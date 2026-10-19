@@ -18,6 +18,9 @@ from transformers import AutoTokenizer
 from .configuration_higgs_multimodal_qwen3 import HiggsMultimodalQwen3Config
 from .modeling_higgs_multimodal_qwen3 import HiggsMultimodalQwen3ForConditionalGeneration
 
+DEVICE = os.environ.get("HIGGS_DEVICE", "xpu:0")
+GPU = torch.cuda if DEVICE == "cuda:0" else torch.xpu
+
 HIGGS_ROOT = Path(os.environ.get("HIGGS_TTS_ROOT", str(Path.home() / "higgs-tts-b60")))
 model = None
 model_mode = None
@@ -30,7 +33,7 @@ def unload_model():
     model = None
     model_mode = None
     gc.collect()
-    torch.xpu.empty_cache()
+    GPU.empty_cache()
 
 
 def load_model():
@@ -49,12 +52,12 @@ def load_model():
     )
     if loading.get("missing_keys") or loading.get("mismatched_keys"):
         raise RuntimeError(f"Incomplete Higgs checkpoint load: {loading}")
-    candidate = candidate.to("xpu:0").eval()
+    candidate = candidate.to(DEVICE).eval()
     candidate.get_audio_codec()
     if candidate.audio_head.weight is not candidate.audio_embedding.weight:
         raise RuntimeError("Higgs audio head is not tied to its trained embedding")
-    if any(p.device.type != "xpu" for p in candidate.parameters()):
-        raise RuntimeError("Higgs TTS 3 did not load entirely on the B60")
+    if any(p.device.type != DEVICE.split(":")[0] for p in candidate.parameters()):
+        raise RuntimeError("Higgs TTS 3 did not load entirely on the configured GPU")
     if tokenizer is None:
         tokenizer = AutoTokenizer.from_pretrained(str(folder), local_files_only=True)
     model, model_mode = candidate, "higgs-tts-3"
@@ -103,9 +106,9 @@ def generate(data, reference, cancelled):
             )
         elif data.reference_codes is not None:
             params["reference_codes"] = torch.tensor(data.reference_codes, dtype=torch.long)
-        torch.xpu.reset_peak_memory_stats()
+        GPU.reset_peak_memory_stats()
         samples, details = current.generate_speech(text, tokenizer, **params)
-        torch.xpu.synchronize()
+        GPU.synchronize()
         check_stop()
         samples = samples.numpy()
         if not len(samples) or not np.isfinite(samples).all():
@@ -115,11 +118,11 @@ def generate(data, reference, cancelled):
         last_generation = dict(
             event="speech.completed",
             model="higgs-tts-3",
-            device="xpu:0",
-            gpu=torch.xpu.get_device_name(0),
+            device=DEVICE,
+            gpu=GPU.get_device_name(0),
             seconds=round(time.monotonic() - started, 3),
             duration=len(samples) / 24000,
-            peak_bytes=torch.xpu.max_memory_allocated(),
+            peak_bytes=GPU.max_memory_allocated(),
             **details,
         )
         return output.getvalue(), last_generation.copy()

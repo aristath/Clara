@@ -24,6 +24,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from clara_gpu_router import ROUTER, run_media
+
 MODEL = "qwen-image-2.1-UC-int8_convrot.safetensors"
 ENCODER = "qwen3vl_8b_heretic-Q8_0.gguf"
 VAE = "qwen_image_2.1_vae_bf16.safetensors"
@@ -203,7 +205,8 @@ class ImageService:
         self.url = "http://127.0.0.1:8195"
         self.verify_runtime()
         # Remove only this adapter's labelled worker after a previous crash.
-        self.remove_worker()
+        if not ROUTER:
+            self.remove_worker()
         for path in self.jobs.glob("*/job.json"):
             job = json.loads(path.read_text())
             if job["status"] not in TERMINAL:
@@ -217,11 +220,14 @@ class ImageService:
 
     def verify_runtime(self):
         manifest = json.loads((self.root / "runtime.json").read_text())
-        if manifest["container_image_id"] != IMAGE_ID or manifest["model"] != MODEL:
-            raise RuntimeError("Image runtime does not match the qualified INT8 pipeline")
-        for filename, expected in manifest["runtime_files_sha256"].items():
-            if hashlib.sha256((self.root / filename).read_bytes()).hexdigest() != expected:
-                raise RuntimeError(f"Image runtime file changed: {filename}")
+        if manifest.get("model") != MODEL:
+            raise RuntimeError("Image runtime uses an unexpected model")
+        if not ROUTER:
+            if manifest["container_image_id"] != IMAGE_ID:
+                raise RuntimeError("Image runtime does not match the qualified INT8 pipeline")
+            for filename, expected in manifest["runtime_files_sha256"].items():
+                if hashlib.sha256((self.root / filename).read_bytes()).hexdigest() != expected:
+                    raise RuntimeError(f"Image runtime file changed: {filename}")
         for key, name in (
             ("diffusion_models", MODEL),
             ("text_encoders", ENCODER),
@@ -234,6 +240,8 @@ class ImageService:
             expected = manifest["models"][name]
             if info.st_size != expected["size"] or info.st_mtime_ns != expected["mtime_ns"]:
                 raise RuntimeError(f"Image weights changed since qualification: {name}")
+        if ROUTER:
+            return
         image = subprocess.check_output(
             ["podman", "image", "inspect", IMAGE_ID, "--format", "{{.Id}}"], text=True
         ).strip()
@@ -285,7 +293,7 @@ class ImageService:
     def capabilities(self):
         return {
             "model": {"name": MODEL},
-            "backend": "Intel OmniXPU ComfyUI",
+            "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
             "runtime": json.loads((self.root / "runtime.json").read_text()),
             "defaults": {
                 "width": 1024,
@@ -317,15 +325,21 @@ class ImageService:
         with self.lock:
             if self.active or self.stopping:
                 raise BlockingIOError("Image backend is busy; no job was submitted")
-            # Reserve the same physical GPU as video before accepting a job.
-            gpu = (self.root.parent.parent / "minimax-h3-b60/runtime/locks/0000:0e:00.0.lock").open(
-                "a"
+            # In router mode this handle is only a local job lifecycle resource;
+            # GPU ownership belongs exclusively to the router's process group.
+            gpu = (
+                (self.root / "gpu-client.lock").open("a")
+                if ROUTER
+                else (
+                    self.root.parent.parent / "minimax-h3-b60/runtime/locks/0000:0e:00.0.lock"
+                ).open("a")
             )
             try:
-                fcntl.flock(gpu, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if not ROUTER:
+                    fcntl.flock(gpu, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BaseException:
                 gpu.close()
-                raise BlockingIOError("B60 is busy; no job was submitted") from None
+                raise BlockingIOError("GPU is busy; no job was submitted") from None
             job_id = secrets.token_hex(16)
             folder = self.jobs / job_id
             try:
@@ -344,7 +358,7 @@ class ImageService:
                     "status": "queued",
                     "created_at": time.time(),
                     "model": MODEL,
-                    "backend": "Intel OmniXPU ComfyUI",
+                    "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
                     "seed": settings["seed"],
                 }
                 atomic_json(folder / "job.json", job)
@@ -384,73 +398,87 @@ class ImageService:
         started = time.monotonic()
         try:
             self.update(job_id, status="generating")
-            try:
-                self.request("/system_stats")
-            except (OSError, urllib.error.URLError):
-                pass
+            execution_started = time.monotonic()
+            if ROUTER:
+                value = run_media(
+                    "image",
+                    {"id": job_id, "workflow": json.loads((folder / "workflow.json").read_text())},
+                    self.cancel,
+                )
+                item = value["history"]
+                atomic_json(folder / "history.json", item)
+                atomic_json(folder / "system-stats.json", value["system_stats"])
+                self.update(job_id, comfy_prompt_id=value["prompt_id"])
             else:
-                raise RuntimeError("Private ComfyUI port is occupied; no prompt submitted")
-            with (folder / "runtime.log").open("w") as log:
-                process = subprocess.Popen(
-                    ["bash", str(self.root / "run-comfy.sh")], stdout=log, stderr=subprocess.STDOUT
-                )
-                while True:
-                    self.check(started, process)
-                    try:
-                        stats = self.request("/system_stats")
-                        break
-                    except (OSError, urllib.error.URLError):
+                try:
+                    self.request("/system_stats")
+                except (OSError, urllib.error.URLError):
+                    pass
+                else:
+                    raise RuntimeError("Private ComfyUI port is occupied; no prompt submitted")
+                with (folder / "runtime.log").open("w") as log:
+                    process = subprocess.Popen(
+                        ["bash", str(self.root / "run-comfy.sh")],
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                    )
+                    while True:
+                        self.check(started, process)
+                        try:
+                            stats = self.request("/system_stats")
+                            break
+                        except (OSError, urllib.error.URLError):
+                            self.cancel.wait(0.5)
+                    devices = stats.get("devices", [])
+                    if (
+                        len(devices) != 1
+                        or devices[0].get("type") != "xpu"
+                        or "Pro B60" not in devices[0].get("name", "")
+                    ):
+                        raise RuntimeError("ComfyUI did not report exclusively Intel XPU B60")
+                    atomic_json(folder / "system-stats.json", stats)
+                    atomic_json(
+                        folder / "container-inspect.json",
+                        json.loads(
+                            subprocess.check_output(["podman", "inspect", CONTAINER], text=True)
+                        ),
+                    )
+                    graph = json.loads((folder / "workflow.json").read_text())
+                    execution_started = time.monotonic()
+                    submitted = self.request("/prompt", {"prompt": graph, "client_id": job_id})
+                    comfy_id = submitted["prompt_id"]
+                    self.update(job_id, comfy_prompt_id=comfy_id)
+                    while True:
+                        self.check(started, process)
+                        history = self.request("/history/" + comfy_id)
+                        if comfy_id in history:
+                            item = history[comfy_id]
+                            atomic_json(folder / "history.json", item)
+                            if item["status"]["status_str"] != "success":
+                                raise RuntimeError("ComfyUI generation failed; see history.json")
+                            break
                         self.cancel.wait(0.5)
-                devices = stats.get("devices", [])
-                if (
-                    len(devices) != 1
-                    or devices[0].get("type") != "xpu"
-                    or "Pro B60" not in devices[0].get("name", "")
-                ):
-                    raise RuntimeError("ComfyUI did not report exclusively Intel XPU B60")
-                atomic_json(folder / "system-stats.json", stats)
-                atomic_json(
-                    folder / "container-inspect.json",
-                    json.loads(
-                        subprocess.check_output(["podman", "inspect", CONTAINER], text=True)
-                    ),
-                )
-                graph = json.loads((folder / "workflow.json").read_text())
-                execution_started = time.monotonic()
-                submitted = self.request("/prompt", {"prompt": graph, "client_id": job_id})
-                comfy_id = submitted["prompt_id"]
-                self.update(job_id, comfy_prompt_id=comfy_id)
-                while True:
-                    self.check(started, process)
-                    history = self.request("/history/" + comfy_id)
-                    if comfy_id in history:
-                        item = history[comfy_id]
-                        atomic_json(folder / "history.json", item)
-                        if item["status"]["status_str"] != "success":
-                            raise RuntimeError("ComfyUI generation failed; see history.json")
-                        break
-                    self.cancel.wait(0.5)
-                images = item["outputs"]["9"]["images"]
-                if len(images) != 1:
-                    raise RuntimeError("Expected exactly one output image")
-                image = images[0]
-                output = (self.root / "output" / image["subfolder"] / image["filename"]).resolve()
-                if not output.is_relative_to((self.root / "output" / job_id).resolve()):
-                    raise RuntimeError("Invalid generated image path")
-                raw = output.read_bytes()
-                if raw[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", raw[16:24]) != (
-                    settings["width"],
-                    settings["height"],
-                ):
-                    raise RuntimeError("Unexpected output image format or dimensions")
-                result = {
-                    "output_format": "png",
-                    "images": [{"b64_json": base64.b64encode(raw).decode()}],
-                    "model": MODEL,
-                    "backend": "Intel OmniXPU ComfyUI",
-                    "seed": settings["seed"],
-                    "execution_seconds": time.monotonic() - execution_started,
-                }
+            images = item["outputs"]["9"]["images"]
+            if len(images) != 1:
+                raise RuntimeError("Expected exactly one output image")
+            image = images[0]
+            output = (self.root / "output" / image["subfolder"] / image["filename"]).resolve()
+            if not output.is_relative_to((self.root / "output" / job_id).resolve()):
+                raise RuntimeError("Invalid generated image path")
+            raw = output.read_bytes()
+            if raw[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", raw[16:24]) != (
+                settings["width"],
+                settings["height"],
+            ):
+                raise RuntimeError("Unexpected output image format or dimensions")
+            result = {
+                "output_format": "png",
+                "images": [{"b64_json": base64.b64encode(raw).decode()}],
+                "model": MODEL,
+                "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
+                "seed": settings["seed"],
+                "execution_seconds": time.monotonic() - execution_started,
+            }
         except Exception as exception:
             error = exception
         finally:

@@ -506,9 +506,10 @@ class GenerationParameterTests(unittest.TestCase):
             ),
             patch.object(native, "unload_model"),
             patch.object(server, "asr_residency"),
-            patch.object(server.torch.xpu, "reset_peak_memory_stats"),
-            patch.object(server.torch.xpu, "synchronize"),
-            patch.object(server.torch.xpu, "max_memory_allocated", return_value=0),
+            patch.object(native.GPU, "reset_peak_memory_stats"),
+            patch.object(native.GPU, "synchronize"),
+            patch.object(native.GPU, "max_memory_allocated", return_value=0),
+            patch.object(native.GPU, "get_device_name", return_value="test GPU"),
         ):
             audio, details = native.generate(
                 server.SpeechInput(
