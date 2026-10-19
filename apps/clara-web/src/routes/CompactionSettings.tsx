@@ -60,7 +60,7 @@ export function CompactionSettings({
 				</Button>
 				<Textarea
 					label="Compaction prompt"
-					description="This instruction is followed by the message to summarize. Changing the model or prompt prepares new summaries in the background."
+					description="This instruction is followed by the message to summarize. Chats prepare summaries in the background when a message is sent, using the selected model and prompt."
 					value={value.prompt}
 					minRows={4}
 					autosize

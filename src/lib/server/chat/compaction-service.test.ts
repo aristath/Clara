@@ -1,11 +1,98 @@
 import { expect, it, vi } from "vitest"
-import { ChatCompactor } from "./compaction-service"
-import { readCompactRecord } from "./compact-view"
+import { ChatCompactor, startChatCompaction, stopChatCompaction } from "./compaction-service"
+import * as compaction from "./compaction"
+import { readCompactRecord, writeCompactRecord } from "./compact-view"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
-import { onChatArchiveChange } from "./file-store"
+import { chatStore, onChatMessageFinalized } from "./file-store"
 import { resolveChatCompaction } from "@clara/shared"
 
 const stopped = (output = "Short.") => ({ output, finish_reason: "stop" })
+it("does no startup or periodic backfill, then prepares only the messaged chat newest first and reuses valid summaries", async () => {
+	const files = chatStore("ari")
+	fixtureSession(files, "dormant")
+	fixtureMessage(files, "dormant", "user", "Dormant original. ".repeat(20))
+	fixtureSession(files, "revisited")
+	const saved = fixtureMessage(files, "revisited", "user", "Already prepared. ".repeat(20))
+	fixtureMessage(files, "revisited", "assistant", "Older missing. ".repeat(20))
+	fixtureMessage(files, "revisited", "user", "Newer missing. ".repeat(20))
+	writeCompactRecord(
+		files.directory,
+		"revisited",
+		await compaction.compactMessage(
+			files.messages("revisited").find((m) => m.id === saved)!,
+			{ slm: () => Promise.resolve(stopped()) },
+			new AbortController().signal,
+		),
+	)
+	vi.useFakeTimers()
+	const slm = vi.spyOn(compaction, "compactionSlm").mockResolvedValue(stopped())
+	try {
+		startChatCompaction()
+		await vi.advanceTimersByTimeAsync(61_000)
+		expect(slm).not.toHaveBeenCalled()
+		files.read("revisited")
+		files.update("revisited", (chat) => {
+			chat.metadata.name = "Renamed"
+		})
+		files.updateMessage("revisited", saved, (message) => {
+			message.reaction = "heart"
+		})
+		await vi.advanceTimersByTimeAsync(61_000)
+		expect(slm).not.toHaveBeenCalled()
+		fixtureMessage(files, "revisited", "user", "Newly sent. ".repeat(20))
+		await vi.advanceTimersByTimeAsync(5_000)
+		expect(slm.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
+			"Newly sent. ".repeat(20),
+			"Newer missing. ".repeat(20),
+			"Older missing. ".repeat(20),
+		])
+		expect(readCompactRecord(files.directory, "dormant", files.messages("dormant")[0])).toBeNull()
+		await stopChatCompaction()
+		slm.mockClear()
+		startChatCompaction()
+		await vi.advanceTimersByTimeAsync(61_000)
+		expect(slm).not.toHaveBeenCalled()
+	} finally {
+		await stopChatCompaction()
+		files.delete("dormant")
+		files.delete("revisited")
+		vi.useRealTimers()
+		slm.mockRestore()
+	}
+})
+
+it("notifies activation for finalized messages, excluding streaming chunks and archive maintenance", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	const existing = fixtureMessage(files, "chat", "user", "Stored message")
+	const changed = vi.fn()
+	const unsubscribe = onChatMessageFinalized(changed)
+	try {
+		fixtureSession(files, "empty")
+		files.update("chat", (chat) => {
+			chat.metadata.name = "New name"
+		})
+		files.updateMessage("chat", existing, (message) => {
+			message.reaction = "heart"
+		})
+		const streaming = fixtureMessage(files, "chat", "assistant", "Initial", 2, "streaming")
+		files.updateMessage("chat", streaming, (message) => {
+			message.content.parts = [{ type: "text", text: "More output" }]
+		})
+		expect(changed).not.toHaveBeenCalled()
+		files.updateMessage("chat", streaming, (message) => {
+			message.state = "final"
+		})
+		expect(changed).toHaveBeenCalledExactlyOnceWith(files, "chat")
+		fixtureMessage(files, "chat", "user", "Sent message")
+		expect(changed).toHaveBeenCalledTimes(2)
+		files.deleteMessage("chat", existing)
+		files.delete("chat")
+		expect(changed).toHaveBeenCalledTimes(2)
+	} finally {
+		unsubscribe()
+	}
+})
 it("discards in-flight output after settings change and prepares it with the new model and prompt", async () => {
 	const files = testChatFiles()
 	fixtureSession(files, "chat")
@@ -53,7 +140,7 @@ it("prioritizes newly finalized messages over historical backfill and schedules 
 	const slm = vi.fn(() => Promise.resolve(stopped()))
 	const queue = new ChatCompactor({ slm }, () => false)
 	queue.schedule(files, "old", false)
-	const unsubscribe = onChatArchiveChange((store, id) => queue.schedule(store, id))
+	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
 	try {
 		const id = fixtureMessage(files, "new", "assistant", "New text. ".repeat(20), 2, "streaming")
 		files.updateMessage("new", id, (message) => {
@@ -72,7 +159,7 @@ it("prioritizes newly finalized messages over historical backfill and schedules 
 		await queue.stop()
 	}
 })
-it("compacts finalized rows serially, skips streaming output, reuses completed records, and backfills after restart", async () => {
+it("compacts finalized rows serially, skips streaming output, reuses completed records, and reuses prepared records when the chat is scheduled again", async () => {
 	const files = testChatFiles()
 	fixtureSession(files, "chat")
 	const first = fixtureMessage(files, "chat", "user", "A long message with detail. ".repeat(10))
