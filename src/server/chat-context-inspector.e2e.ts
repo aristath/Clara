@@ -64,9 +64,13 @@ beforeAll(async () => {
 	saveIdentity("user", "Inspector USER", 0, "ari")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { presenceStore } = await import("$lib/server/presence/store")
+	const { legacyPresence } = await import("$lib/server/presence/test-fixtures")
 	runWithUserContext("ari", () => {
 		presenceStore().write("Older inspector presence", "older", 1000)
-		presenceStore().write("Latest inspector presence", "latest", 2000)
+		for (let i = 0; i < 12; i++) {
+			presenceStore().write(`Latest inspector presence ${i}`, `latest-${i}`, 2000 + i)
+			legacyPresence(presenceStore(), `Latest inspector presence ${i}`, `legacy-duplicate-${i}`, 4000 + i)
+		}
 	})
 	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
@@ -139,7 +143,27 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	await page.keyboard.press("Escape")
 	await page.goto("/app/settings")
 	await page.getByRole("tab", { name: "Identity", exact: true }).click()
-	await page.getByLabel("Presence messages in context", { exact: true }).fill("0")
+	const countField = page.getByLabel("Presence messages in context", { exact: true })
+	await countField.click()
+	await countField.press("ControlOrMeta+A")
+	await countField.pressSequentially("12")
+	const savingTwelve = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === "/api/settings/device" && r.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	const savedTwelve = await savingTwelve
+	expect(savedTwelve.request().postDataJSON()).toMatchObject({ presenceContextMessages: 12 })
+	expect(savedTwelve.ok()).toBe(true)
+	expect(await (await context.request.get("/api/settings")).json()).toMatchObject({ presenceContextMessages: 12 })
+	await page.reload()
+	await page.getByRole("tab", { name: "Identity", exact: true }).click()
+	expect(await countField.inputValue()).toBe("12")
+	const twelvePreview = (await (
+		await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+	).json()) as { snapshot: ChatContextSnapshot }
+	expect(JSON.stringify(twelvePreview.snapshot.request).match(/Latest inspector presence /g)).toHaveLength(12)
+	expect(requests).toHaveLength(before)
+	await countField.fill("0")
 	const saved = page.waitForResponse(
 		(r) => new URL(r.url()).pathname === "/api/settings/device" && r.request().method() === "POST",
 	)

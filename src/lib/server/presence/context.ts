@@ -15,7 +15,7 @@ export function relativePresenceTime(timestamp: string, now = Date.now()): strin
 export async function roomContext(lease?: MCPPoolLease, limit = DEFAULT_PRESENCE_CONTEXT_MESSAGES): Promise<string> {
 	const lines = [llmString("presence.room_instructions")]
 	try {
-		const { entries, warnings } = limit === 0 ? { entries: [], warnings: [] } : presenceStore().list(limit)
+		const { entries, warnings } = limit === 0 ? { entries: [], warnings: [] } : presenceStore().recentUnique(limit)
 		if (warnings.length)
 			lines.push("Some saved presence entries are temporarily unreadable; they have not been deleted.")
 		if (limit === 0) lines.push("Saved presence entries are not included in this context.")

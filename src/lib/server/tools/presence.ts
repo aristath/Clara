@@ -21,7 +21,7 @@ export const presenceTools: BuiltinTool[] = [
 			const entry = presenceStore().write(requiredStringArg(args.text, "text"), ctx?.invocationId)
 			return {
 				ok: true,
-				text: "Presence saved. It will appear in the room on the next model generation.",
+				text: "Presence saved. Identical text reuses its existing entry and timestamp. The room shows the latest distinct states on the next model generation.",
 				data: { entry },
 			}
 		},

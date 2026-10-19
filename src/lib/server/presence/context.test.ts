@@ -1,3 +1,4 @@
+import { legacyPresence } from "./test-fixtures"
 import { describe, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { PresenceStore, presenceStore } from "./store"
@@ -55,5 +56,22 @@ describe("the room", () => {
 		expect(room).toContain("Saved presence is temporarily unavailable")
 		expect(room).not.toContain("No presence entries saved yet")
 		vi.restoreAllMocks()
+	})
+})
+
+it("fills the configured context count with unique historical entries, keeping the latest copy and all saved files", async () => {
+	await runWithUserContext("room-historical-duplicates", async () => {
+		const store = presenceStore()
+		for (let i = 0; i < 14; i++) legacyPresence(store, `Distinct state ${i}.`, `state-${i}`, 1000 + i)
+		for (let i = 0; i < 20; i++)
+			legacyPresence(store, i % 2 ? "  Distinct\nstate 13. " : "Distinct state 13.", `duplicate-${i}`, 2000 + i)
+		const room = await roomContext(undefined, 12)
+		const entries = room.split("\n").filter((line) => line.startsWith("- "))
+		expect(entries).toHaveLength(12)
+		expect(entries[0]).toContain('"  Distinct\\nstate 13. "')
+		for (let i = 2; i < 13; i++) expect(room).toContain(`"Distinct state ${i}."`)
+		expect(room).not.toContain('"Distinct state 0."')
+		expect(room).not.toContain('"Distinct state 1."')
+		expect(store.list(100).entries).toHaveLength(34)
 	})
 })
