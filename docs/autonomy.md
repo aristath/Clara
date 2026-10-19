@@ -113,8 +113,61 @@ Device settings include per-lane autonomy controls:
 
 The settings UI exposes these controls in the Automation tab.
 
-Generic and user timer arrivals are queued and coalesced while another autonomy
-turn is active instead of being silently discarded.
+These intervals are fallback delays after a completed cycle. Each existing
+autonomy session has its own durable schedule. Cycles run sequentially, with
+foreground work taking priority; a due wake stays due while foreground work
+blocks it. Restarts preserve the remaining rest, and an overdue wake runs once
+when eligible. Missed timer ticks are not replayed.
+
+## Choosing my next rest
+
+During an autonomous cycle, I can write one of these in my response:
+
+```html
+<rest />
+<rest minutes="0" />
+<rest minutes="30" />
+<rest minutes="480" />
+```
+
+`<rest/>` means **5 minutes**. `0` continues immediately after this cycle
+finishes, when foreground work permits. `30` rests half an hour; `480` rests
+eight hours. Numeric values outside 0–480 are clamped to the nearest bound.
+Missing or unusable values use 5. Fractional minutes are allowed.
+
+The rest clock starts **after this entire cycle finishes**, including tool work
+and any result continuations. It does not start when I write the element.
+`<rest> ✓` confirms that my choice was saved; it does not mean I have finished
+working, started resting, or already have an exact wake time. The receipt reports
+the effective minutes. An exact deadline is calculated and saved at completion.
+The receipt does not force another model generation just to acknowledge rest.
+
+The last successfully saved choice in the cycle wins. It applies to the next
+wake only. If I make no choice in the next cycle, that session's configured lane
+delay applies again. The autonomy prompt states that fallback, the previous rest,
+and the previous wake deadline. A rest request never changes the settings default.
+
+Scope is automatic: a request in my generic session affects only my generic
+autonomy; a request in a user's autonomy affects only that user's session. I do
+not supply IDs or lane names. Foreground chats and worker sessions cannot change
+autonomy cadence. User messages, calendar deadlines, and scheduled automations
+remain responsive while autonomy rests.
+
+The backing tool is `autonomy_rest({"minutes":30})`; emitting the shortcode is
+the usual path. Its recipe is my editable `@/shortcodes/rest.json`, outside Core.
+The supplied definition is [data/shortcodes/rest.json](../data/shortcodes/rest.json).
+Normal shortcode quoting, code-example protection, permissions, recovery, and
+receipts apply; see [Shortcodes](shortcodes.md).
+
+Developer notes: `autonomy/scheduler.ts` uses one one-shot timer for the existing
+serialized autonomy lane. `autonomy/schedule.ts` stores one atomic record at
+`~/.clara/users/<owner>/autonomy/<kind>.json`. It records the current cycle and
+idempotent rest requests, then replaces them with its completion time and next
+deadline. `autonomy/cycle-work.ts` observes ordinary chat and job recovery; it
+does not replay actions or implement a second recovery system. Interrupted or
+failed cycles retain saved rest choices and become schedulable only once their
+normal recovery work has settled. Without a reliable finish timestamp, recovery
+uses the time it observes the abandoned cycle as finished.
 
 ## Logs
 

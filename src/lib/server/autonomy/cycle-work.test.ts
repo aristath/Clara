@@ -1,0 +1,69 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { runWithUserContext } from "../core/users"
+import { chatStore } from "../chat/file-store"
+import { fixtureRunRecord } from "../chat/file-test-support"
+import { createPersistentChatRun, finishRun } from "../chat/run-state"
+import { createQueueRecord, updateQueueRecord } from "../chat/queue-store"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { ensureAutonomySession } from "./sessions"
+import { cycleCompletedAt } from "./cycle-work"
+
+afterEach(() => vi.useRealTimers())
+it("waits for live chat, async tool work, result delivery, and ordinary continuations before anchoring rest", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(100000)
+	runWithUserContext("clara", () => {
+		const scope = { kind: "generic" as const, userId: "clara" }
+		const sessionId = ensureAutonomySession("generic", "clara")
+		const run = createPersistentChatRun(sessionId)
+		const cycle = { runId: run.id, startedAt: run.createdAt, requests: [] }
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		const jobs = getToolJobStore()
+		const job = jobs.create({
+			name: "read_doc",
+			args: { path: "autonomy.md" },
+			callId: "async-job",
+			mode: "async",
+			owner: { userId: "clara", runId: run.id, sessionId, workspace: "/tmp" },
+			resources: [],
+			dependencies: [],
+		})
+		finishRun(run, "done")
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		vi.setSystemTime(120000)
+		jobs.finish(job.id, "succeeded", { ok: true, text: "done" })
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		jobs.markDelivered(job.id)
+		expect(cycleCompletedAt(scope, cycle)).toBe(120000)
+		const queued = createQueueRecord({
+			request_id: "resume-check",
+			session_id: sessionId,
+			content: "",
+			options: "{}",
+			status: "queued",
+			message_id: null,
+			run_id: null,
+			error: null,
+			created_at: 120000,
+		})
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		updateQueueRecord(queued.id, { status: "done" })
+		const resumed = createPersistentChatRun(sessionId)
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		vi.setSystemTime(130000)
+		finishRun(resumed, "done")
+		expect(cycleCompletedAt(scope, cycle)).toBe(130000)
+	})
+})
+
+it("follows interrupted-record recovery without replaying a cycle or modifying its transcript", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(200000)
+	runWithUserContext("ari", () => {
+		const scope = { kind: "user" as const, userId: "ari" }
+		const sessionId = ensureAutonomySession("user", "ari")
+		fixtureRunRecord(chatStore(), "abandoned", "interrupted", sessionId, "running", 100000, 100000)
+		expect(cycleCompletedAt(scope, { runId: "abandoned", startedAt: 100000, requests: [] })).toBe(200000)
+		expect(chatStore().messages(sessionId)).toHaveLength(0)
+	})
+})

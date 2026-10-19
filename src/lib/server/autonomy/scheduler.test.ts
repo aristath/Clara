@@ -1,0 +1,171 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { AutonomyScheduleStore } from "./schedule"
+import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
+
+let directory: string
+let store: AutonomyScheduleStore
+let scheduler: AutonomyScheduler
+const generic: ScheduledScope = { kind: "generic", userId: "clara", fallbackMs: 1000 }
+const ari: ScheduledScope = { kind: "user", userId: "ari", fallbackMs: 1000 }
+beforeEach(() => {
+	vi.useFakeTimers()
+	vi.setSystemTime(100000)
+	directory = mkdtempSync(join(tmpdir(), "autonomy-scheduler-"))
+	store = new AutonomyScheduleStore((userId) => join(directory, userId))
+})
+afterEach(async () => {
+	await scheduler?.stop()
+	vi.useRealTimers()
+	rmSync(directory, { recursive: true, force: true })
+})
+
+it("waits for the whole cycle, adds no rest at zero, and fairly yields to other due sessions", async () => {
+	const calls: string[] = []
+	let busy = false
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic, ari]),
+		busy: () => busy,
+		completed: () => Date.now(),
+		run: async (scope) => {
+			calls.push(scope.userId)
+			store.begin(scope, "run" + calls.length, Date.now())
+			store.request(scope, "run" + calls.length, "rest", 0)
+			await Promise.resolve()
+			if (calls.length === 3) busy = true
+			return { ran: true }
+		},
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(1000)
+	await vi.advanceTimersByTimeAsync(5)
+	expect(calls).toEqual(["clara", "ari", "clara"])
+	expect(store.read(generic)?.nextWakeAt).toBe(store.read(generic)?.completedAt)
+})
+
+it("preserves a due wake through foreground work without accumulating ticks", async () => {
+	let busy = true
+	const run = vi.fn((scope: ScheduledScope) => {
+		store.begin(scope, "run", Date.now())
+		return Promise.resolve({ ran: true })
+	})
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic]),
+		busy: () => busy,
+		completed: () => Date.now(),
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(60000)
+	expect(run).not.toHaveBeenCalled()
+	expect(store.read(generic)?.nextWakeAt).toBe(101000)
+	busy = false
+	await vi.advanceTimersByTimeAsync(1000)
+	expect(run).toHaveBeenCalledOnce()
+	expect(store.read(generic)?.nextWakeAt).toBe(Date.now() + 1000)
+})
+
+it("recovers a cycle with unfinished jobs before scheduling rest from the actual completion time", async () => {
+	store.begin(generic, "old-run", 90000)
+	store.request(generic, "old-run", "rest", 30)
+	let finished: number | null = null
+	const run = vi.fn(() => Promise.resolve({ ran: false }))
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic]),
+		busy: () => false,
+		completed: () => finished,
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(10000)
+	expect(run).not.toHaveBeenCalled()
+	expect(store.read(generic)?.nextWakeAt).toBeNull()
+	finished = Date.now()
+	await vi.advanceTimersByTimeAsync(1000)
+	expect(store.read(generic)?.nextWakeAt).toBe(finished + 30 * 60000)
+	await scheduler.stop()
+	store = new AutonomyScheduleStore((userId) => join(directory, userId))
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic]),
+		busy: () => false,
+		completed: () => finished,
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(10000)
+	expect(run).not.toHaveBeenCalled()
+})
+
+it("resumes an overdue wake once and does not replay the missed intervals", async () => {
+	store.ensure(generic, 1000, 1)
+	const run = vi.fn((scope: ScheduledScope) => {
+		store.begin(scope, "run", Date.now())
+		return Promise.resolve({ ran: true })
+	})
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic]),
+		busy: () => false,
+		completed: () => Date.now(),
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(0)
+	expect(run).toHaveBeenCalledOnce()
+	expect(store.read(generic)?.nextWakeAt).toBe(101000)
+})
+
+it("retains a disabled session's deadline and avoids spinning when no user context is eligible", async () => {
+	store.ensure(generic, 1000, 90000)
+	let enabled = false
+	const run = vi.fn(() => Promise.resolve({ ran: false }))
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve(enabled ? [generic] : []),
+		busy: () => false,
+		completed: () => Date.now(),
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(10000)
+	expect(run).not.toHaveBeenCalled()
+	expect(store.read(generic)?.nextWakeAt).toBe(91000)
+	enabled = true
+	scheduler.reload()
+	await vi.advanceTimersByTimeAsync(0)
+	expect(run).toHaveBeenCalledOnce()
+	expect(store.read(generic)?.nextWakeAt).toBe(Date.now() + 1000)
+})
+
+it("continues other due sessions after one profile fails", async () => {
+	const dafni = { ...ari, userId: "dafni" }
+	store.ensure(ari, 1000, 90000)
+	store.ensure(dafni, 1000, 90000)
+	const calls: string[] = []
+	const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([ari, dafni]),
+		busy: () => false,
+		completed: () => Date.now(),
+		run: (scope) => {
+			calls.push(scope.userId)
+			if (scope.userId === "ari") return Promise.reject(new Error("ari failed"))
+			store.begin(scope, "dafni-run", Date.now())
+			return Promise.resolve({ ran: true })
+		},
+	})
+	try {
+		scheduler.start()
+		await vi.advanceTimersByTimeAsync(5)
+		expect(calls).toEqual(["ari", "dafni"])
+	} finally {
+		error.mockRestore()
+	}
+})

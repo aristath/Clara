@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto"
+import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
+import { autonomySchedules } from "./schedule"
+import { cycleCompletedAt } from "./cycle-work"
 import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, loadProfileRecords, runWithUserContext } from "../core/users"
@@ -41,13 +45,40 @@ export interface AutonomyTickOptions {
 	signal?: AbortSignal
 }
 
-const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
-const autonomyTimerIntervals: Partial<Record<AutonomyKind, number>> = {}
 let autonomyStarted = false
-let timerGeneration = 0
 let scheduledController = new AbortController()
-let tickInProgress: Promise<void> | null = null
-const pendingScheduledKinds = new Set<AutonomyKind>()
+const scheduler = new AutonomyScheduler({
+	store: autonomySchedules,
+	scopes: async () => {
+		const settings = expandSettings(await loadSettings())
+		const autonomy = normalizeAutonomySettings(settings.autonomy)
+		const scopes: ScheduledScope[] = []
+		if (autonomy.generic.enabled)
+			scopes.push({
+				kind: "generic",
+				userId: GLOBAL_PLAYBOOK_USER_ID,
+				fallbackMs: autonomy.generic.intervalMs,
+				minIdleMs: autonomy.generic.minIdleMs,
+			})
+		if (autonomy.user.enabled)
+			for (const profile of await loadProfileRecords()) {
+				if (profile.id !== GLOBAL_PLAYBOOK_USER_ID)
+					scopes.push({
+						kind: "user",
+						userId: profile.id,
+						fallbackMs: autonomy.user.intervalMs,
+						minIdleMs: autonomy.user.minIdleMs,
+					})
+			}
+		return scopes
+	},
+	busy: (scope) =>
+		defaultIsAgentBusy({
+			recentChatBusyMs: scope.minIdleMs,
+		}),
+	run: (scope) => runAutonomyTick({ kind: scope.kind, userId: scope.userId, signal: scheduledController.signal }),
+	completed: cycleCompletedAt,
+})
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
@@ -100,8 +131,17 @@ async function runAutonomyTickForSession(
 
 	try {
 		options.signal?.throwIfAborted()
+		// Context preparation can await I/O; foreground work may have arrived meanwhile.
+		if (isBusy()) return { ran: false, response: null }
 		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId })
-		const prompt = buildAutonomyPrompt({ userId, context: context.text, now, kind })
+		const prompt = buildAutonomyPrompt({
+			userId,
+			context: [context.text, autonomyScheduleContext(kind, userId, momentSettings.intervalMs)]
+				.filter(Boolean)
+				.join("\n\n"),
+			now,
+			kind,
+		})
 		const runTurn = options.runTurn ?? runScheduledChatTurn
 		const response = await runTurn({ kind, userId, prompt, now })
 		emitAutonomyActivity(kind, "finished", { scope: "autonomy", userId })
@@ -117,111 +157,18 @@ export function startAutonomy(): void {
 	if (autonomyStarted) return
 	autonomyStarted = true
 	scheduledController = new AbortController()
-	void startAutonomyTimers().catch((error: unknown) => {
-		console.error("Autonomy startup failed:", error instanceof Error ? error.message : String(error))
-		autonomyStarted = false
-	})
+	scheduler.start()
 }
 
 export async function stopAutonomy(): Promise<void> {
 	autonomyStarted = false
 	scheduledController.abort()
-	timerGeneration++
-	stopAutonomyTimer("generic")
-	stopAutonomyTimer("user")
-	pendingScheduledKinds.clear()
-	await tickInProgress
+	await scheduler.stop()
 }
 
+// eslint-disable-next-line @typescript-eslint/require-await -- settings callers retain an async reload contract.
 export async function reloadAutonomyTimers(): Promise<void> {
-	if (!autonomyStarted) return
-	await startAutonomyTimers()
-}
-
-async function startAutonomyTimers(): Promise<void> {
-	const generation = timerGeneration
-	const settings = expandSettings(await loadSettings())
-	if (!autonomyStarted || generation !== timerGeneration) return
-	const autonomy = normalizeAutonomySettings(settings.autonomy)
-	for (const kind of ["generic", "user"] as const) {
-		const momentSettings = autonomy[kind]
-		if (!momentSettings.enabled) {
-			stopAutonomyTimer(kind)
-			continue
-		}
-		if (autonomyTimers[kind] && autonomyTimerIntervals[kind] === momentSettings.intervalMs) continue
-		stopAutonomyTimer(kind)
-		startAutonomyTimer(kind, momentSettings.intervalMs)
-	}
-}
-
-function startAutonomyTimer(kind: AutonomyKind, intervalMs: number): void {
-	const tick = () => {
-		pendingScheduledKinds.add(kind)
-		tickInProgress ??= drainScheduledAutonomy()
-	}
-	autonomyTimers[kind] = setInterval(tick, intervalMs)
-	autonomyTimerIntervals[kind] = intervalMs
-	autonomyTimers[kind]?.unref?.()
-}
-
-async function drainScheduledAutonomy(): Promise<void> {
-	try {
-		while (autonomyStarted && pendingScheduledKinds.size > 0) {
-			const kind = pendingScheduledKinds.values().next().value!
-			pendingScheduledKinds.delete(kind)
-			try {
-				await runScheduledAutonomy(kind)
-			} catch (error) {
-				console.error(
-					`${autonomyKindLabel(kind)} autonomy tick failed:`,
-					error instanceof Error ? error.message : String(error),
-				)
-			}
-		}
-	} finally {
-		tickInProgress = null
-		if (autonomyStarted && pendingScheduledKinds.size > 0) tickInProgress = drainScheduledAutonomy()
-	}
-}
-
-async function runScheduledAutonomy(kind: AutonomyKind): Promise<void> {
-	if (kind === "generic") {
-		await runAutonomyTick({ kind, signal: scheduledController.signal })
-		return
-	}
-	const profiles = await loadProfileRecords()
-	await runUserAutonomyProfiles(
-		profiles,
-		(userId) => runAutonomyTick({ kind: "user", userId, signal: scheduledController.signal }),
-		() => autonomyStarted,
-	)
-}
-
-export async function runUserAutonomyProfiles(
-	profiles: { id: string }[],
-	runTick: (userId: string) => Promise<unknown> = (userId) => runAutonomyTick({ kind: "user", userId }),
-	shouldContinue: () => boolean = () => true,
-): Promise<void> {
-	for (const profile of profiles) {
-		if (!shouldContinue()) break
-		if (profile.id === GLOBAL_PLAYBOOK_USER_ID) continue
-		try {
-			await runTick(profile.id)
-		} catch (error) {
-			console.error(
-				`User autonomy tick failed for '${profile.id}':`,
-				error instanceof Error ? error.message : String(error),
-			)
-		}
-	}
-}
-
-function stopAutonomyTimer(kind: AutonomyKind): void {
-	const timer = autonomyTimers[kind]
-	if (timer) clearInterval(timer)
-	delete autonomyTimers[kind]
-	delete autonomyTimerIntervals[kind]
+	scheduler.reload()
 }
 
 export interface AutonomyTurnInput {
@@ -380,24 +327,46 @@ function buildAutonomyPrompt(input: { userId: string; context: string; now: numb
 	})
 }
 
+function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs: number): string {
+	const state = autonomySchedules.read({ kind, userId })
+	return llmString("autonomy.rest.context", {
+		scope: kind === "generic" ? "your own generic autonomy" : "your autonomy for " + userId,
+		fallback_minutes: fallbackMs / 60000,
+		previous_rest:
+			state?.lastRestMinutes === null || state?.lastRestMinutes === undefined
+				? "configured fallback"
+				: `${state.lastRestMinutes} minutes`,
+		previous_wake:
+			state?.nextWakeAt === null || state?.nextWakeAt === undefined
+				? "not yet scheduled"
+				: formatLocalDateTime(state.nextWakeAt),
+	})
+}
+
 async function runScheduledChatTurn(input: AutonomyTurnInput): Promise<string> {
 	const sessionId = ensureAutonomySession(input.kind, input.userId, input.now)
+	const scope = { kind: input.kind, userId: input.userId }
+	const runId = randomUUID()
+	autonomySchedules.begin(scope, runId, Date.now())
 	const userMessage = appendChatMessage(sessionId, "user", input.prompt)
 	if (!userMessage) throw new Error(`Scheduled chat session '${sessionId}' was not found`)
 	const messages = loadChatMessages(sessionId).map((message) => ({
 		role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
 		content: message.content,
 	}))
-	const { run, completion } = startPersistentChatRun({ messages, sessionId })
+	const { run, completion } = startPersistentChatRun({ messages, sessionId }, runId)
 	await completion
-	if (run.status !== "done") {
-		throw new Error(run.error ?? `Scheduled chat ended with status '${run.status}'`)
+	const completedAt = cycleCompletedAt(scope, autonomySchedules.read(scope)!.cycle!)
+	if (completedAt !== null) {
+		const settings = expandSettings(await loadSettings())
+		autonomySchedules.complete(
+			scope,
+			normalizeAutonomySettings(settings.autonomy)[input.kind].intervalMs,
+			completedAt,
+		)
 	}
+	if (run.status !== "done") throw new Error(run.error ?? `Scheduled chat ended with status '${run.status}'`)
 	return run.assistantContent.trim()
-}
-
-function autonomyKindLabel(kind: AutonomyKind): string {
-	return kind === "user" ? "User" : "Generic"
 }
 
 function emitAutonomyActivity(
