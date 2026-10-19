@@ -1,4 +1,4 @@
-import { chatStore, onChatArchiveChange, type FileChatStore } from "./file-store"
+import { onChatMessageFinalized, type FileChatStore } from "./file-store"
 import { compactMessage, compactionSlm, type CompactionModels } from "./compaction"
 import {
 	compactSource,
@@ -9,10 +9,10 @@ import {
 } from "./compact-view"
 import { loadDeviceSettings } from "../core/settings"
 import { resolveChatCompaction } from "@clara/shared"
-import { loadProfiles, runWithUserContext } from "../core/users"
+import { runWithUserContext } from "../core/users"
 import { listAgentWork } from "../core/agent-busy"
 
-/** A single process-owned queue. Missing/stale records in the archive are the durable work list. */
+/** Only chats with newly finalized messages enter this process-owned queue. */
 export class ChatCompactor {
 	private readonly pending = new Map<
 		string,
@@ -96,46 +96,18 @@ let service:
 			queue: ChatCompactor
 			timer: ReturnType<typeof setInterval>
 			unsubscribe: () => void
-			discovery: Promise<void>
 	  }
 	| undefined
 
 export function startChatCompaction(): void {
 	if (service || process.env.CLARA_CHAT_COMPACTION === "off") return
 	const queue = new ChatCompactor({ slm: compactionSlm })
-	const unsubscribe = onChatArchiveChange((store, id) => queue.schedule(store, id))
-	const revisions = new Map<string, string>()
-	let discovering = false
-	const discover = async () => {
-		if (discovering) return
-		discovering = true
-		try {
-			const recipe = compactionFingerprint(resolveChatCompaction(loadDeviceSettings().chatCompaction))
-			for (const profile of await loadProfiles()) {
-				if (service?.queue !== queue) break
-				const store = chatStore(profile.id)
-				for (const entry of store.archiveEntries()) {
-					const key = `${store.directory}/${entry.id}`
-					const revision = `${recipe}:${entry.fingerprint}`
-					if (revisions.get(key) === revision) continue
-					revisions.set(key, revision)
-					queue.schedule(store, entry.id, false)
-				}
-			}
-		} catch {
-			console.warn("Chat compaction discovery deferred")
-		} finally {
-			discovering = false
-		}
-	}
-	let ticks = 0
+	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
 	const timer = setInterval(() => {
 		void queue.tick()
-		if (++ticks % 60 === 0 && service) service.discovery = discover()
 	}, 1000)
 	timer.unref()
-	service = { queue, timer, unsubscribe, discovery: Promise.resolve() }
-	service.discovery = discover()
+	service = { queue, timer, unsubscribe }
 }
 
 export async function stopChatCompaction(): Promise<void> {
@@ -144,5 +116,5 @@ export async function stopChatCompaction(): Promise<void> {
 	service = undefined
 	clearInterval(active.timer)
 	active.unsubscribe()
-	await Promise.all([active.queue.stop(), active.discovery])
+	await active.queue.stop()
 }

@@ -38,7 +38,11 @@ of a tool matters. A shorter string is not proof that meaning survived.
 ## Preparation and acceptance
 
 Core prepares finalized messages in the background, one at a time, and waits
-while foreground agent work is active. Reasoning and tool payloads are removed
+while foreground agent work is active. A newly finalized user or assistant message
+queues only that conversation. Its missing or stale summaries are prepared from
+newest to oldest, reusing valid summaries. Viewing, renaming, reacting to, or
+deleting a conversation does not activate backfilling. There is no archive-wide
+scan at startup or on a timer. Reasoning and tool payloads are removed
 deterministically before inference. Separate text spans between structural
 markers are compressed independently so the model cannot move activity markers
 or collapse the order of an exchange.
@@ -78,8 +82,10 @@ hash excludes reactions and other metadata that do not change context content.
 Edits invalidate derived records; source deletions remove them. Publication
 rechecks the current source after inference, so late results cannot resurrect
 deleted messages or replace newer edits. Corrupt records fall back to the full
-message. Restart discovery resumes missing work from the canonical files;
-periodic fingerprint discovery also notices externally edited archives.
+message. After restart, a conversation resumes backfilling when another message
+is sent there. Existing valid summaries remain available across restarts. Editing
+an inactive conversation or its files does not queue it; its changed messages use
+their full text until the next message activates preparation.
 
 ## Settings and model connection
 
@@ -99,9 +105,10 @@ Open **Settings → Compaction** and save:
 The controls are shared device settings under `chatCompaction` (`recentMessages`,
 `model`, `prompt`). Older clients that omit them preserve the saved values.
 Changing model or prompt invalidates summaries from the previous configuration;
-originals are used until new summaries are prepared. Background discovery notices
-configuration changes within a minute. Results produced during a model/prompt
-change are discarded. Old pipeline records are also invalidated by a version bump.
+originals are used until new summaries are prepared. Queued conversations use the
+current settings; other conversations prepare new summaries when another message
+is sent there. Results produced during a model/prompt change are discarded. Old
+pipeline records are also invalidated by a version bump.
 
 The SLM uses `SLM_BASE_URL` (falling back to the configured LLM base URL), with
 `SLM_API_KEY` or the configured API key. Model discovery uses the same connection's

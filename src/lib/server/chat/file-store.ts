@@ -238,7 +238,15 @@ export class FileChatStore {
 			} catch {
 				console.warn("Could not clean derived chat view; stale records are excluded by source hash")
 			}
-			publishArchiveChange(this, chat.metadata.id)
+			const finalized = new Set(
+				previousMessages?.filter((message) => message.state === "final").map((message) => message.id),
+			)
+			if (
+				chat.messages.some(
+					(message) => message.state === "final" && message.kind !== "summary" && !finalized.has(message.id),
+				)
+			)
+				publishMessageFinalized(this, chat.metadata.id)
 			publishSyncAvailable(this.userId, "sessions")
 			publishSyncAvailable(this.userId, "messages")
 		}
@@ -461,7 +469,6 @@ export class FileChatStore {
 		this.failures.delete(id)
 		if (this.liveEnabled) {
 			this.liveStore().delete(id)
-			publishArchiveChange(this, id)
 			publishSyncAvailable(this.userId, "sessions")
 			publishSyncAvailable(this.userId, "messages")
 		}
@@ -486,15 +493,16 @@ export class FileChatStore {
 	}
 }
 
-const archiveListeners = new Set<(store: FileChatStore, id: string) => void>()
-export function onChatArchiveChange(listener: (store: FileChatStore, id: string) => void): () => void {
-	archiveListeners.add(listener)
+const messageListeners = new Set<(store: FileChatStore, id: string) => void>()
+/** One notification when a canonical write adds a finalized message or finalizes streaming output. */
+export function onChatMessageFinalized(listener: (store: FileChatStore, id: string) => void): () => void {
+	messageListeners.add(listener)
 	return () => {
-		archiveListeners.delete(listener)
+		messageListeners.delete(listener)
 	}
 }
-function publishArchiveChange(store: FileChatStore, id: string): void {
-	for (const listener of archiveListeners) {
+function publishMessageFinalized(store: FileChatStore, id: string): void {
+	for (const listener of messageListeners) {
 		try {
 			listener(store, id)
 		} catch {
