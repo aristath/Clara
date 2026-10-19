@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { resolveChatCompaction } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { textContent } from "$lib/types/chat"
 import {
@@ -12,7 +13,7 @@ import { formatEventContext } from "../events/context"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { compactSource, writeCompactRecord, COMPACT_VERSION } from "./compact-view"
+import { compactSource, compactionFingerprint, writeCompactRecord, COMPACT_VERSION } from "./compact-view"
 import type { IncomingChatMessage } from "./messages"
 
 const mocks = vi.hoisted(() => ({
@@ -101,6 +102,24 @@ const settings: Settings = {
 }
 
 describe("chat context", () => {
+	it.each([0, 3, 10])(
+		"explains the configured compaction window and exact original retrieval (%i)",
+		async (recentMessages) => {
+			const prompt = await buildSystemPrompt({
+				settings: { ...settings, chatCompaction: { ...resolveChatCompaction(), recentMessages } },
+				cleanMessages: [],
+				agent: null,
+				workspace: settings.workspace,
+				sessionId: "chat",
+			})
+			expect(prompt).toContain(
+				recentMessages === 0
+					? "Any prepared transcript message"
+					: `Your latest ${recentMessages} transcript messages`,
+			)
+			expect(prompt).toContain("Use read_chat_messages with session_id and message_ids")
+		},
+	)
 	beforeEach(() => {
 		mocks.heartbeat = ""
 		mocks.identity = { soul: "", user: "" }
@@ -121,7 +140,8 @@ describe("chat context", () => {
 				source: compactSource(mocks.storedMessages[0]),
 				messageId: 1,
 				segments: [{ type: "text", text: "Short historical message." }],
-				methods: ["llmlingua+slm"],
+				methods: ["slm"],
+				recipe: compactionFingerprint(resolveChatCompaction()),
 				createdAt: 1,
 			})
 			const context = await prepareChatExecutionContext({

@@ -2,6 +2,28 @@ import { describe, it, expect } from "vitest"
 import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
 import { defaultWorkspace } from "./workspace"
 
+describe("chat compaction settings", () => {
+	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+	it("accepts a zero window, a router model and a free-form prompt", () => {
+		expect(
+			validateDeviceSettings({
+				...base,
+				chatCompaction: { recentMessages: 0, model: "gemma-cpu", prompt: "Summarize.\nKeep it short." },
+			}).chatCompaction,
+		).toEqual({ recentMessages: 0, model: "gemma-cpu", prompt: "Summarize.\nKeep it short." })
+	})
+	it.each([
+		{ recentMessages: -1, model: "slm", prompt: "Summarize" },
+		{ recentMessages: 1.5, model: "slm", prompt: "Summarize" },
+		{ recentMessages: "10", model: "slm", prompt: "Summarize" },
+		{ recentMessages: 10, model: " ", prompt: "Summarize" },
+		{ recentMessages: 10, model: "slm", prompt: " " },
+		null,
+	])("rejects invalid configuration %j", (chatCompaction) => {
+		expect(() => validateDeviceSettings({ ...base, chatCompaction })).toThrow()
+	})
+})
+
 describe("audio output settings", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	it("accepts independently muted speech and breathing gains", () => {

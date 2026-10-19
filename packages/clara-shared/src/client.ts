@@ -183,6 +183,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		settings: {
 			get: () => request<Settings>("/api/settings"),
+			compactionModels: () =>
+				request<{ models: { id: string; name: string }[] }>("/api/settings/compaction/models"),
 			saveDevice: (settings: Partial<Settings>) =>
 				request<{ ok: true }>("/api/settings/device", jsonInit("POST", settings)),
 			saveUserPreferences: (settings: Partial<Settings>) =>

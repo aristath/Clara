@@ -1,91 +1,94 @@
-import { describe, expect, it, vi } from "vitest"
-import { affirmativeMeaning, compactMessage, type CompactionModels } from "./compaction"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { DEFAULT_CHAT_COMPACTION, resolveChatCompaction } from "@clara/shared"
+import { compactMessage, compactionSlm, type CompactionModels } from "./compaction"
 
 const original =
-	"We considered deploying today, but we rejected that plan. Do not deploy until tomorrow, after the backup is verified. Thank you for catching that, love."
+	"We considered deploying today, but rejected that plan. Do not deploy until tomorrow, after the backup is verified. Thank you for catching that, love."
 const signal = new AbortController().signal
-function models(
-	outputs: { output: string; finish_reason: string }[],
-	draft = "Do not deploy until tomorrow after backup verification. Thank you, love.",
-): CompactionModels {
-	return { compress: vi.fn(() => Promise.resolve(draft)), slm: vi.fn(() => Promise.resolve(outputs.shift()!)) }
-}
 const stopped = (output: string) => ({ output, finish_reason: "stop" })
+const models = (output: string): CompactionModels => ({ slm: vi.fn(() => Promise.resolve(stopped(output))) })
 
-describe("combined compaction acceptance", () => {
-	it("gives the original and draft to the SLM and accepts substantial savings, including prose wrappers", async () => {
-		const deps = models([
-			stopped(
-				"Here is a shorter version:\n<think>private</think>Do not deploy before tomorrow's verified backup. Thanks, love.",
-			),
-		])
-		const result = await compactMessage({ id: 1, role: "user", content: original }, deps, signal)
-		expect(result.segments[0].text).toBe("Do not deploy before tomorrow's verified backup. Thanks, love.")
-		expect(result.methods).toEqual(["llmlingua+slm"])
-		expect(deps.slm).toHaveBeenCalledWith(expect.stringContaining(`Original message:\n${original}`), signal)
-		expect(deps.slm).toHaveBeenCalledWith(
-			expect.stringContaining(
-				"Make the shortened message even shorter while preserving the meaning of the original message.",
-			),
+afterEach(() => {
+	vi.unstubAllGlobals()
+	vi.unstubAllEnvs()
+})
+
+describe("SLM-only compaction", () => {
+	it("sends only the agreed instruction and original text in one call, accepting prose wrappers", async () => {
+		const deps = models(
+			"Here is a shorter version:\n<think>private</think>Do not deploy before tomorrow's verified backup. Thanks, love.",
+		)
+		const record = await compactMessage({ id: 1, role: "user", content: original }, deps, signal)
+		expect(record.segments[0].text).toBe("Do not deploy before tomorrow's verified backup. Thanks, love.")
+		expect(record.methods).toEqual(["slm"])
+		expect(deps.slm).toHaveBeenCalledExactlyOnceWith(
+			`${DEFAULT_CHAT_COMPACTION.prompt}\n\n${original}`,
+			signal,
+			"slm",
+		)
+	})
+	it("uses the saved model and prompt without additional instructions", async () => {
+		const deps = models("Wait for backup, then deploy tomorrow.")
+		const settings = { recentMessages: 3, model: "gemma4-26b-a4b-iq2m-cpu-32k", prompt: "Summarize briefly." }
+		await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 1, settings)
+		expect(deps.slm).toHaveBeenCalledExactlyOnceWith(`Summarize briefly.\n\n${original}`, signal, settings.model)
+	})
+	it("accepts first-person summaries of planned actions", async () => {
+		const record = await compactMessage(
+			{ id: 1, role: "assistant", content: original },
+			models("I will wait for tomorrow's verified backup."),
 			signal,
 		)
+		expect(record.methods).toEqual(["slm"])
+	})
+	it("accepts exactly 40 percent savings, comparing Unicode characters consistently", async () => {
+		const record = await compactMessage(
+			{ id: 1, role: "user", content: "🌱".repeat(100) },
+			models("🌱".repeat(60)),
+			signal,
+		)
+		expect(record.methods).toEqual(["slm"])
+	})
+	it.each([
+		original,
+		original + " extra",
+		"a".repeat(110),
+		"I cannot shorten this message.",
+		"[COMPACTED] fabricated marker",
+	])("retains original text after an insufficient or unusable summary without a second call: %s", async (output) => {
+		const deps = models(output)
+		const record = await compactMessage({ id: 1, role: "user", content: original }, deps, signal)
+		expect(record.segments[0].text).toBe(original)
+		expect(record.methods).toEqual(["original"])
+		expect(record.retryAt).toBeUndefined()
 		expect(deps.slm).toHaveBeenCalledOnce()
 	})
-	it("compares with the original, accepting a candidate longer than the draft", async () => {
-		const result = await compactMessage(
-			{ id: 1, role: "user", content: "a".repeat(100) },
-			models([stopped("b".repeat(60))], "draft"),
+	it.each([
+		stopped(""),
+		{ output: "Deploy tomorrow.", finish_reason: "length" },
+		{ output: "Done.", finish_reason: null },
+	])("retains original text and retries incomplete responses: %j", async (response) => {
+		const record = await compactMessage(
+			{ id: 1, role: "user", content: original },
+			{ slm: () => Promise.resolve(response) },
 			signal,
+			100,
 		)
-		expect(result.methods).toEqual(["llmlingua+slm"])
+		expect(record.segments[0].text).toBe(original)
+		expect(record.retryAt).toBe(300100)
 	})
-	it.each([original + " extra", "a".repeat(110), "I cannot shorten this message.", ""])(
-		"verifies the deletion draft after an unusable result: %s",
-		async (output) => {
-			const deps = models([stopped(output), stopped("Yes, both messages carry the same meaning.")])
-			const result = await compactMessage({ id: 1, role: "user", content: original }, deps, signal)
-			expect(result.methods).toEqual(["llmlingua-verified"])
-			expect(deps.slm).toHaveBeenCalledTimes(2)
-		},
-	)
-	it.each(["No, it drops a condition.", "Yes, but it loses the warmth.", "Unclear."])(
-		"keeps the original on rejection or uncertainty: %s",
-		async (verdict) => {
-			const result = await compactMessage(
-				{ id: 1, role: "user", content: original },
-				models([stopped(original), stopped(verdict)]),
-				signal,
-			)
-			expect(result.segments[0].text).toBe(original)
-			expect(result.methods).toEqual(["original"])
-			expect(result.retryAt).toBeUndefined()
-		},
-	)
-	it("rejects truncated candidates and verdicts, keeping the source and scheduling retry", async () => {
-		const deps = models([
-			{ output: "Deploy tomorrow.", finish_reason: "length" },
-			{ output: "Yes", finish_reason: "length" },
-		])
-		const result = await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 100)
-		expect(result.segments[0].text).toBe(original)
-		expect(result.retryAt).toBe(300100)
-	})
-	it("retains originals on unavailable models; cancellation never publishes a fallback", async () => {
-		const deps: CompactionModels = {
-			compress: vi.fn(() => Promise.reject(new Error("offline"))),
-			slm: vi.fn(),
-		}
-		const result = await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 1)
-		expect(result.segments[0].text).toBe(original)
-		expect(result.retryAt).toBe(300001)
-		expect(deps.slm).not.toHaveBeenCalled()
+	it("retains original text on model failure; cancellation never publishes fallback", async () => {
+		const deps = { slm: vi.fn(() => Promise.reject(new Error("offline"))) }
+		const record = await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 1)
+		expect(record.segments[0].text).toBe(original)
+		expect(record.retryAt).toBe(300001)
 		await expect(
 			compactMessage({ id: 1, role: "user", content: original }, deps, AbortSignal.abort()),
 		).rejects.toThrow()
 	})
-	it("never sends removed tool or reasoning payloads to either model and preserves their positions", async () => {
-		const deps = models([stopped("Wait."), stopped("Done.")])
-		const result = await compactMessage(
+	it("removes reasoning and tool payloads before inference and keeps markers in position", async () => {
+		const deps = models("Wait.")
+		const record = await compactMessage(
 			{
 				id: 1,
 				role: "assistant",
@@ -101,24 +104,28 @@ describe("combined compaction acceptance", () => {
 			deps,
 			signal,
 		)
-		expect(result.segments.map((s) => s.type)).toEqual(["marker", "text", "marker", "marker", "text"])
+		expect(record.segments.map((s) => s.type)).toEqual(["marker", "text", "marker", "marker", "text"])
 		expect(JSON.stringify(vi.mocked(deps.slm).mock.calls)).not.toContain("secret")
-		expect(JSON.stringify(result)).not.toContain("secret")
+		expect(JSON.stringify(record)).not.toContain("secret")
 	})
 })
 
-it.each([
-	"Yes.",
-	"YES — the meaning is preserved.",
-	"Both messages have the same meaning.",
-	"They are semantically equivalent.",
-])("accepts clear prose approval: %s", (text) => expect(affirmativeMeaning(text)).toBe(true))
-it.each([
-	"yesterday",
-	"There is a yes in the original.",
-	"Yes, mostly.",
-	"No. Yes would be misleading.",
-	"Yes, however it omits a detail.",
-	"Probably yes.",
-	'{"yes":false}',
-])("rejects unclear and contradictory verdicts: %s", (text) => expect(affirmativeMeaning(text)).toBe(false))
+it("routes the configured model through the SLM connection with thinking disabled", async () => {
+	vi.stubEnv("SLM_BASE_URL", "http://router.test/v1")
+	vi.stubEnv("SLM_API_KEY", "test-key")
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValue(Response.json({ choices: [{ message: { content: "Gist." }, finish_reason: "stop" }] }))
+	vi.stubGlobal("fetch", fetch)
+	await compactionSlm("Summarize.\n\nMessage.", signal, "gemma-cpu")
+	expect(fetch.mock.calls[0][0]).toBe("http://router.test/v1/chat/completions")
+	expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
+		model: "gemma-cpu",
+		messages: [{ role: "user", content: "Summarize.\n\nMessage." }],
+		stream: false,
+		temperature: 0,
+		max_tokens: 256,
+		chat_template_kwargs: { enable_thinking: false },
+	})
+	expect(resolveChatCompaction().model).toBe("slm")
+})

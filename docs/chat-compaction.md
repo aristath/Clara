@@ -1,7 +1,7 @@
 # Compact conversation context
 
-Clara keeps the latest ten transcript messages in their existing full context
-representation. Earlier messages use a prepared compact view when available.
+Clara keeps a configurable number of recent transcript messages in their existing
+full context representation (ten by default). Earlier messages use a prepared compact view when available.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript.
@@ -43,22 +43,23 @@ deterministically before inference. Separate text spans between structural
 markers are compressed independently so the model cannot move activity markers
 or collapse the order of an exchange.
 
-Each span goes through local LLMLingua-2, then the configured `slm` alias receives
-the original and preliminary draft with this instruction:
+Each visible text span is sent once to the selected SLM, with the saved prompt
+followed by a blank line and the original text. The default prompt is:
 
-> Make the shortened message even shorter while preserving the meaning of the original message.
+> Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread.
 
-A complete, usable SLM answer is accepted if it is at least 40% shorter than
-the original span, counting Unicode characters and excluding markers and source
-headers. Recognizable prose wrappers are removed; strict JSON is not required.
-If that fails, a nonempty, shorter LLMLingua draft is accepted only after a
-clear affirmative SLM meaning check. Negative, hedged, contradictory, and
-unclear verdicts preserve the original visible span. Length-truncated answers
-are never accepted as completed compression or approval.
+There is no preliminary compression or second meaning-check call. A complete,
+usable answer is accepted if it is at least 40% shorter than the original span,
+counting Unicode characters and excluding markers and source headers.
+Recognizable prose wrappers are removed; strict JSON is not required. Empty,
+length-truncated, refused, or insufficiently shortened answers retain original
+visible text. These checks do not establish semantic equivalence: summaries are
+conversational breadcrumbs, and exact or consequential details should be read
+from the original.
 
 Model failures preserve original visible text and retry after five minutes.
-Unchanged successful or semantically rejected messages are not repeatedly sent
-to the models. Missing compact records retain the full context representation
+Unchanged successful or insufficiently shortened messages are not repeatedly sent
+to the model. Missing compact records retain the full context representation
 until preparation succeeds. Chat inference never waits for compaction.
 
 The existing token budget still applies. If even the compact history cannot
@@ -70,8 +71,8 @@ retain the existing paired protocol.
 
 Private derived JSON records live in
 `~/.clara/users/<user-id>/chats/.compact/<session-id>/<message-id>.json`.
-Each holds ordered text/marker segments, source-content hash, version, methods,
-preparation timestamp, and optional retry time. Writes are atomic. The source
+Each holds ordered text/marker segments, source-content hash, version, model/prompt
+fingerprint, methods, preparation timestamp, and optional retry time. Writes are atomic. The source
 hash excludes reactions and other metadata that do not change context content.
 
 Edits invalidate derived records; source deletions remove them. Publication
@@ -80,32 +81,39 @@ deleted messages or replace newer edits. Corrupt records fall back to the full
 message. Restart discovery resumes missing work from the canonical files;
 periodic fingerprint discovery also notices externally edited archives.
 
-## Local model provisioning
+## Settings and model connection
 
-Run this in the same runtime environment and home directory as Core:
+Open **Settings → Compaction** and save:
 
-```sh
-bash scripts/provision-chat-compaction.sh
-```
+- **Recent messages to keep uncompacted**: defaults to ten. Zero permits prepared
+  summaries for every finalized message. This changes context selection immediately
+  and reuses existing summaries.
+- **SLM model**: select a model or alias registered with the inference router.
+  Unloaded models are included and load on demand. The default is the `slm` alias,
+  currently configured for Gemma 4 26B A4B IQ2_M on CPU with a 32K context window.
+  Router profiles own placement and runtime settings. This choice applies to
+  compaction; it does not retarget the router's alias or other SLM callers.
+- **Compaction prompt**: the instruction sent before each visible text span.
+  It needs no template placeholders or structured output instructions.
 
-The provisioner creates an isolated Python environment under
-`~/.local/share/clara-compaction/`, installs CPU PyTorch and LLMLingua, and
-downloads the pinned `microsoft/llmlingua-2-xlm-roberta-large-meetingbank` revision
-`ebaba9b0e874dadd3003ffcff828e4397e568089`. It also prepares the local accounting
-tokenizer cache. Downloads happen only during provisioning.
+The controls are shared device settings under `chatCompaction` (`recentMessages`,
+`model`, `prompt`). Older clients that omit them preserve the saved values.
+Changing model or prompt invalidates summaries from the previous configuration;
+originals are used until new summaries are prepared. Background discovery notices
+configuration changes within a minute. Results produced during a model/prompt
+change are discarded. Old pipeline records are also invalidated by a version bump.
 
-Core owns a warm Python child using two CPU threads and one encoder batch at a
-time. Runtime model loading is offline, requires no HTTP service or GPU, and
-uses no external content-processing endpoint. The SLM uses the existing router
-integration and its configured alias; placement remains owned by the router.
-Shutdown cancels queued/in-flight compaction and stops the child. A background
-message has a two-minute inference deadline before falling back and retrying.
+The SLM uses `SLM_BASE_URL` (falling back to the configured LLM base URL), with
+`SLM_API_KEY` or the configured API key. Model discovery uses the same connection's
+router `/api/models` and `/api/aliases` endpoints. No local Python worker or
+separate compression model is needed. Compaction requests disable thinking and
+use temperature zero and a 256-token output limit, matching qualification.
 
-`LLMLINGUA_PYTHON` overrides the worker interpreter. `LLMLINGUA_MODEL` overrides
-the local model path; retain `xlm-roberta-large` in that path because LLMLingua
-uses it to select tokenizer handling. `TIKTOKEN_CACHE_DIR` overrides the prepared
-local accounting cache. `CLARA_CHAT_COMPACTION=off` disables background compaction
-and compact context selection without removing originals or derived files.
+Shutdown cancels queued/in-flight compaction. Each background message has a
+two-minute inference deadline before falling back and retrying.
+`CLARA_CHAT_COMPACTION=off` disables background compaction and compact context
+selection without removing originals or derived files. Saving compaction settings
+does not override this operational switch.
 
 ## Verification
 
@@ -114,9 +122,6 @@ qualification uses only synthetic messages:
 
 ```sh
 CLARA_COMPACTION_LIVE=1 \
-LLMLINGUA_PYTHON="$HOME/.local/share/clara-compaction/.venv/bin/python" \
-LLMLINGUA_MODEL="$HOME/.local/share/clara-compaction/llmlingua-2-xlm-roberta-large-meetingbank" \
-TIKTOKEN_CACHE_DIR="$HOME/.local/share/clara-compaction/tiktoken" \
 SLM_BASE_URL=http://127.0.0.1:8080/v1 \
 npx vitest run src/lib/server/chat/compaction.live.test.ts
 ```

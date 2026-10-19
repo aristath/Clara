@@ -1,7 +1,14 @@
 import { chatStore, onChatArchiveChange, type FileChatStore } from "./file-store"
 import { compactMessage, compactionSlm, type CompactionModels } from "./compaction"
-import { compactSource, readCompactRecord, writeCompactRecord, pruneCompactRecords } from "./compact-view"
-import { LinguaWorker } from "../integrations/llmlingua"
+import {
+	compactSource,
+	compactionFingerprint,
+	readCompactRecord,
+	writeCompactRecord,
+	pruneCompactRecords,
+} from "./compact-view"
+import { loadDeviceSettings } from "../core/settings"
+import { resolveChatCompaction } from "@clara/shared"
 import { loadProfiles, runWithUserContext } from "../core/users"
 import { listAgentWork } from "../core/agent-busy"
 
@@ -16,6 +23,7 @@ export class ChatCompactor {
 	constructor(
 		private readonly models: CompactionModels,
 		private readonly busy = () => listAgentWork().length > 0,
+		private readonly settings = () => resolveChatCompaction(loadDeviceSettings().chatCompaction),
 	) {}
 
 	schedule(store: FileChatStore, id: string, priority = true): void {
@@ -35,6 +43,8 @@ export class ChatCompactor {
 		this.pending.delete(key)
 		this.running = runWithUserContext(entry.store.userId, async () => {
 			try {
+				const settings = this.settings()
+				const recipe = compactionFingerprint(settings)
 				const messages = entry.store.messages(entry.id)
 				if (entry.reconcile) {
 					pruneCompactRecords(entry.store.directory, entry.id, messages)
@@ -42,7 +52,7 @@ export class ChatCompactor {
 				}
 				let retryAt = Infinity
 				const message = messages.findLast((message) => {
-					const record = readCompactRecord(entry.store.directory, entry.id, message)
+					const record = readCompactRecord(entry.store.directory, entry.id, message, recipe)
 					if (record?.retryAt && record.retryAt > now) retryAt = Math.min(retryAt, record.retryAt)
 					return !record || (record.retryAt !== undefined && record.retryAt <= now)
 				})
@@ -51,11 +61,15 @@ export class ChatCompactor {
 					return
 				}
 				const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(120_000)])
-				const record = await compactMessage(message, this.models, signal, now)
+				const record = await compactMessage(message, this.models, signal, now, settings)
 				this.abort.signal.throwIfAborted()
 				// Re-read after inference: edits, deletions, and finalization can interleave with awaits.
 				const latest = entry.store.messages(entry.id).find((row) => row.id === message.id)
-				if (latest && compactSource(latest) === record.source)
+				if (
+					latest &&
+					compactSource(latest) === record.source &&
+					compactionFingerprint(this.settings()) === recipe
+				)
 					writeCompactRecord(entry.store.directory, entry.id, record)
 				if (!this.pending.has(key)) this.pending.set(key, { ...entry, due: 0 })
 			} catch {
@@ -80,7 +94,6 @@ export class ChatCompactor {
 let service:
 	| {
 			queue: ChatCompactor
-			lingua: LinguaWorker
 			timer: ReturnType<typeof setInterval>
 			unsubscribe: () => void
 			discovery: Promise<void>
@@ -89,8 +102,7 @@ let service:
 
 export function startChatCompaction(): void {
 	if (service || process.env.CLARA_CHAT_COMPACTION === "off") return
-	const lingua = new LinguaWorker()
-	const queue = new ChatCompactor({ compress: (text, signal) => lingua.compress(text, signal), slm: compactionSlm })
+	const queue = new ChatCompactor({ slm: compactionSlm })
 	const unsubscribe = onChatArchiveChange((store, id) => queue.schedule(store, id))
 	const revisions = new Map<string, string>()
 	let discovering = false
@@ -98,13 +110,15 @@ export function startChatCompaction(): void {
 		if (discovering) return
 		discovering = true
 		try {
+			const recipe = compactionFingerprint(resolveChatCompaction(loadDeviceSettings().chatCompaction))
 			for (const profile of await loadProfiles()) {
 				if (service?.queue !== queue) break
 				const store = chatStore(profile.id)
 				for (const entry of store.archiveEntries()) {
 					const key = `${store.directory}/${entry.id}`
-					if (revisions.get(key) === entry.fingerprint) continue
-					revisions.set(key, entry.fingerprint)
+					const revision = `${recipe}:${entry.fingerprint}`
+					if (revisions.get(key) === revision) continue
+					revisions.set(key, revision)
 					queue.schedule(store, entry.id, false)
 				}
 			}
@@ -120,7 +134,7 @@ export function startChatCompaction(): void {
 		if (++ticks % 60 === 0 && service) service.discovery = discover()
 	}, 1000)
 	timer.unref()
-	service = { queue, lingua, timer, unsubscribe, discovery: Promise.resolve() }
+	service = { queue, timer, unsubscribe, discovery: Promise.resolve() }
 	service.discovery = discover()
 }
 
@@ -130,6 +144,5 @@ export async function stopChatCompaction(): Promise<void> {
 	service = undefined
 	clearInterval(active.timer)
 	active.unsubscribe()
-	active.lingua.stop()
 	await Promise.all([active.queue.stop(), active.discovery])
 }

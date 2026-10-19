@@ -556,6 +556,7 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 
 export interface DeviceSettings {
+	chatCompaction?: import("./chat-compaction.ts").ChatCompactionSettings
 	/** Host CPU wake detector. The server assigns userId when a chat is selected. */
 	wakeWord?: {
 		enabled: boolean

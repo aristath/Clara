@@ -10,6 +10,7 @@ import { publishSyncAvailable } from "$lib/server/sync/change-signal"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	DEFAULT_REASONING_LEVELS,
+	resolveChatCompaction,
 	reasoningOptions,
 	defaultToolIntentGuard,
 	defaultToolPermissions,
@@ -38,6 +39,7 @@ function deviceDefaults(): DeviceSettings {
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
+		chatCompaction: resolveChatCompaction(),
 		reasoningLevels: [...DEFAULT_REASONING_LEVELS],
 		defaultReasoningEffort: "xhigh",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
@@ -96,6 +98,7 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 				defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
 				speechVolume: settings.speechVolume ?? existing.speechVolume,
 				breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
+				chatCompaction: settings.chatCompaction ?? existing.chatCompaction,
 			}),
 		)
 	} catch (error) {
@@ -147,6 +150,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(isRecord(raw.chatCompaction) ? { chatCompaction: resolveChatCompaction(raw.chatCompaction) } : {}),
 		...(isRecord(raw.wakeWord) ? { wakeWord: raw.wakeWord as NonNullable<DeviceSettings["wakeWord"]> } : {}),
 		...(typeof raw.audioInputDevice === "string" ? { audioInputDevice: raw.audioInputDevice.trim() } : {}),
 		...(typeof raw.audioOutputDevice === "string" ? { audioOutputDevice: raw.audioOutputDevice.trim() } : {}),

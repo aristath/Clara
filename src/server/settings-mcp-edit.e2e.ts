@@ -130,6 +130,52 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/breathing-output")
 })
 
+describe("conversation compaction settings", () => {
+	it("saves the recent window, router model and prompt and restores them after a browser reload", async () => {
+		await page.route("**/api/settings/compaction/models", (route) =>
+			route.fulfill({
+				json: {
+					models: [
+						{ id: "slm", name: "slm → Gemma CPU" },
+						{ id: "gemma4-26b-a4b-iq2m-cpu-32k", name: "Gemma 4 26B CPU (32K)" },
+					],
+				},
+			}),
+		)
+		await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+		await page.getByRole("tab", { name: "Compaction", exact: true }).click()
+		const window = page.getByRole("textbox", { name: "Recent messages to keep uncompacted", exact: true })
+		await window.fill("5")
+		await page.getByRole("combobox", { name: "SLM model", exact: true }).click()
+		await page.getByRole("option", { name: "Gemma 4 26B CPU (32K)", exact: true }).click()
+		const prompt =
+			"Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread."
+		await page.getByRole("textbox", { name: "Compaction prompt", exact: true }).fill(prompt)
+		const saving = page.waitForResponse(
+			(r) => r.url().endsWith("/api/settings/device") && r.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await saving).ok()).toBe(true)
+		const expected = { recentMessages: 5, model: "gemma4-26b-a4b-iq2m-cpu-32k", prompt }
+		expect(await (await context.request.get(`${baseURL}/api/settings`)).json()).toMatchObject({
+			chatCompaction: expected,
+		})
+		expect(JSON.parse(readFileSync(join(claraDir, "shared", "settings.json"), "utf8"))).toMatchObject({
+			chatCompaction: expected,
+		})
+		await page.reload({ waitUntil: "domcontentloaded" })
+		await page.getByRole("tab", { name: "Compaction", exact: true }).click()
+		await window.waitFor({ state: "visible" })
+		expect(await window.inputValue()).toBe("5")
+		expect(await page.getByRole("combobox", { name: "SLM model", exact: true }).inputValue()).toBe(
+			"Gemma 4 26B CPU (32K)",
+		)
+		expect(await page.getByRole("textbox", { name: "Compaction prompt", exact: true }).inputValue()).toBe(prompt)
+		await page.screenshot({ path: "/tmp/clara-compaction-settings.png", fullPage: true })
+		await page.unroute("**/api/settings/compaction/models")
+	})
+})
+
 describe("audio mix settings", () => {
 	it("saves independent gains and the owned default preset, then preserves them after reload", async () => {
 		await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
