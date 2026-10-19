@@ -26,6 +26,12 @@ Cloudflare connectivity. See [Android setup](../apps/clara-app/README.md).
 
 ## Using `notify_user`
 
+To start a replyable conversation, use `create_chat` with a `title`, opening
+`message`, and optional `silent` flag instead. It saves a normal chat and queues
+a notification linked to it. Generic autonomy targets the configured default
+user; user autonomy targets its own user. Do not also send a separate alert for
+the same opening. See [autonomy](autonomy.md#starting-a-conversation-with-my-human).
+
 `notify_user` defaults to async. To receive the completed queue receipt in the
 same call, add `"_execution":{"mode":"wait"}`. Otherwise its first response
 contains `data.job_id`; wait/inspect that Clara job as described in
