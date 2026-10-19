@@ -1,0 +1,15 @@
+[Unit]
+Description=Clara image jobs (router-managed CUDA worker)
+After=clara-box.service inference-router.service
+Requires=clara-box.service
+Wants=inference-router.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman exec --user %u --env HOME=%h --env CLARA_GPU_ROUTER_URL=http://127.0.0.1:8080 clara /usr/bin/python3 %h/clara/scripts/clara-image-service.py --root %h/clara-media-cuda/image
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

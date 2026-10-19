@@ -18,6 +18,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from clara_gpu_router import ROUTER, run_media
+
 MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
 ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
 FPS = 24
@@ -661,57 +663,70 @@ class VideoService:
             if reference_metadata:
                 snapshot["reference_sha256"] = reference_metadata[0]["sha256"]
             atomic_json(out / "settings.json", snapshot)
-            # Never attach to a manually running worker or interrupt another job.
-            try:
-                self.request("/system_stats")
-            except (OSError, urllib.error.URLError):
-                pass
+            if ROUTER:
+                if media["videos"]:
+                    self.prepare_video_reference_runtime()
+                value = run_media("video", {"id": job_id, "workflow": graph}, self.cancel)
+                item = value["history"]
+                atomic_json(out / "history.json", item)
+                atomic_json(out / "system-stats.json", value["system_stats"])
+                self.update(job_id, comfy_prompt_id=value["prompt_id"])
             else:
-                raise RuntimeError("ComfyUI port 8196 is already occupied; no generation submitted")
-            if media["videos"]:
-                self.prepare_video_reference_runtime()
-            with (out / "runtime.log").open("w") as log:
-                process = subprocess.Popen(
-                    ["bash", str(self.root / "run-in-container.sh")],
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-                ticks = Path(f"/proc/{process.pid}/stat").read_text().split(")", 1)[1].split()[19]
-                self.update(job_id, worker_pid=process.pid, worker_start_ticks=ticks)
-                while True:
-                    self.check(started)
-                    if process.poll() is not None:
-                        raise RuntimeError(
-                            "ComfyUI worker failed to start (GPU may be busy); see runtime.log"
-                        )
-                    try:
-                        stats = self.request("/system_stats")
-                        break
-                    except (OSError, urllib.error.URLError):
-                        self.cancel.wait(1)
-                devices = stats.get("devices", [])
-                if not any(
-                    item.get("type") == "xpu" and "Pro B60" in item.get("name", "")
-                    for item in devices
-                ):
-                    raise RuntimeError("ComfyUI did not report the Intel XPU B60")
-                atomic_json(out / "system-stats.json", stats)
-                submitted = self.request("/prompt", {"prompt": graph, "client_id": job_id})
-                comfy_id = submitted["prompt_id"]
-                self.update(job_id, comfy_prompt_id=comfy_id)
-                while True:
-                    self.check(started)
-                    if process.poll() is not None:
-                        raise RuntimeError("ComfyUI exited before finishing video generation")
-                    history = self.request("/history/" + comfy_id)
-                    if comfy_id in history:
-                        item = history[comfy_id]
-                        atomic_json(out / "history.json", item)
-                        if item["status"]["status_str"] != "success":
-                            raise RuntimeError("ComfyUI generation failed; see history.json")
-                        break
-                    self.cancel.wait(2)
+                # Never attach to a manually running worker or interrupt another job.
+                try:
+                    self.request("/system_stats")
+                except (OSError, urllib.error.URLError):
+                    pass
+                else:
+                    raise RuntimeError(
+                        "ComfyUI port 8196 is already occupied; no generation submitted"
+                    )
+                if media["videos"]:
+                    self.prepare_video_reference_runtime()
+                with (out / "runtime.log").open("w") as log:
+                    process = subprocess.Popen(
+                        ["bash", str(self.root / "run-in-container.sh")],
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                    ticks = (
+                        Path(f"/proc/{process.pid}/stat").read_text().split(")", 1)[1].split()[19]
+                    )
+                    self.update(job_id, worker_pid=process.pid, worker_start_ticks=ticks)
+                    while True:
+                        self.check(started)
+                        if process.poll() is not None:
+                            raise RuntimeError(
+                                "ComfyUI worker failed to start (GPU may be busy); see runtime.log"
+                            )
+                        try:
+                            stats = self.request("/system_stats")
+                            break
+                        except (OSError, urllib.error.URLError):
+                            self.cancel.wait(1)
+                    devices = stats.get("devices", [])
+                    if not any(
+                        item.get("type") == "xpu" and "Pro B60" in item.get("name", "")
+                        for item in devices
+                    ):
+                        raise RuntimeError("ComfyUI did not report the Intel XPU B60")
+                    atomic_json(out / "system-stats.json", stats)
+                    submitted = self.request("/prompt", {"prompt": graph, "client_id": job_id})
+                    comfy_id = submitted["prompt_id"]
+                    self.update(job_id, comfy_prompt_id=comfy_id)
+                    while True:
+                        self.check(started)
+                        if process.poll() is not None:
+                            raise RuntimeError("ComfyUI exited before finishing video generation")
+                        history = self.request("/history/" + comfy_id)
+                        if comfy_id in history:
+                            item = history[comfy_id]
+                            atomic_json(out / "history.json", item)
+                            if item["status"]["status_str"] != "success":
+                                raise RuntimeError("ComfyUI generation failed; see history.json")
+                            break
+                        self.cancel.wait(2)
             images = item["outputs"]["11"]["images"]
             if len(images) != frames:
                 raise RuntimeError(f"Expected {frames} output frames; received {len(images)}")

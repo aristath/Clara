@@ -3,7 +3,11 @@
 For generating speech, voices and expression controls, read the
 [speech usage guide](higgs-tts.md). This document covers service operation.
 
-## Installation and runtime
+Clara now uses the [single GPU media handoff](single-gpu-media.md) for CUDA
+speech, images and video. The B60 installation below is retained as legacy
+runtime documentation.
+
+## Legacy B60 installation and runtime
 
 Run on **clara.local**, not the workstation:
 

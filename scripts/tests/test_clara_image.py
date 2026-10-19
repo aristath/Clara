@@ -72,6 +72,45 @@ class ImageTests(unittest.TestCase):
         service.worker = None
         return service
 
+    def test_router_owns_execution_and_terminal_state_follows_restoration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.service(Path(directory))
+            with (
+                patch.object(image, "ROUTER", "http://router"),
+                patch.object(threading.Thread, "start"),
+            ):
+                job = service.submit({"prompt": "test", "width": 1024, "height": 608})
+            output = service.root / "output" / job["id"] / "image.png"
+            output.parent.mkdir(parents=True)
+            output.write_bytes(PNG)
+
+            def execute(worker, payload, cancelled):
+                self.assertEqual(worker, "image")
+                self.assertEqual(payload["workflow"]["4"]["inputs"]["prompt"], "test")
+                self.assertEqual(service.get(job["id"])["status"], "generating")
+                return {
+                    "prompt_id": "comfy-id",
+                    "system_stats": {"devices": [{"type": "cuda"}]},
+                    "history": {
+                        "outputs": {
+                            "9": {"images": [{"subfolder": job["id"], "filename": "image.png"}]}
+                        }
+                    },
+                }
+
+            with (
+                patch.object(image, "ROUTER", "http://router"),
+                patch.object(image, "run_media", side_effect=execute) as run,
+                patch.object(
+                    image.subprocess, "Popen", side_effect=AssertionError("gateway allocated GPU")
+                ),
+            ):
+                service.generate(*service.worker._args)
+            run.assert_called_once()
+            result = service.get(job["id"])
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["result"]["backend"], "CUDA ComfyUI")
+
     def test_busy_video_lock_rejects_before_a_job_is_created(self):
         with tempfile.TemporaryDirectory() as directory:
             service = self.service(Path(directory))

@@ -22,6 +22,7 @@ import httpx
 import numpy as np
 import soundfile as sf
 import torch
+from clara_gpu_router import ROUTER, run_media
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -204,17 +205,21 @@ asr_active = False
 @asynccontextmanager
 async def lifespan(_app):
     global gpu_name, image_task, gpu_error
-    torch.set_num_threads(4)
-    if not torch.xpu.is_available() or torch.xpu.device_count() != 1:
-        raise RuntimeError("Expected exactly one Intel XPU; CPU fallback is disabled")
-    gpu_name = torch.xpu.get_device_name(0)
-    if "Pro B60" not in gpu_name:
-        raise RuntimeError(f"Expected Intel Arc Pro B60, found {gpu_name}")
+    if ROUTER:
+        # This gateway never initializes CUDA or allocates model tensors.
+        gpu_name = "NVIDIA RTX 3090 (router managed)"
+    else:
+        torch.set_num_threads(4)
+        if not torch.xpu.is_available() or torch.xpu.device_count() != 1:
+            raise RuntimeError("Expected exactly one Intel XPU; CPU fallback is disabled")
+        gpu_name = torch.xpu.get_device_name(0)
+        if "Pro B60" not in gpu_name:
+            raise RuntimeError(f"Expected Intel Arc Pro B60, found {gpu_name}")
     for name in ("model", "codec"):
         if not (HIGGS_ROOT / name / "config.json").is_file():
             raise RuntimeError(f"Higgs {name} is not provisioned")
     # An interrupted gateway must retain ownership of a still-running image job.
-    if IMAGE_LEASE.exists():
+    if not ROUTER and IMAGE_LEASE.exists():
         lease = json.loads(IMAGE_LEASE.read_text())
         lock.acquire()
         if lease.get("job_id"):
@@ -374,6 +379,11 @@ def run_speech_worker(data, cancelled):
 
 def synthesize(data, cancelled):
     global last_generation
+    if ROUTER:
+        value = run_media("speech", data.model_dump(), cancelled)
+        result = base64.b64decode(value["audio"], validate=True)
+        last_generation = value["metadata"]
+        return result, last_generation
     try:
         asr_residency("sleep")
         result, details = run_speech_worker(data, cancelled)
@@ -391,12 +401,12 @@ def synthesize(data, cancelled):
 def health():
     return {
         "ok": gpu_error is None,
-        "device": "xpu:0",
+        "device": "cuda:0" if ROUTER else "xpu:0",
         "gpu": gpu_name,
         "model_mode": "higgs-tts-3" if speech_worker_pid else None,
         "speech_worker_pid": speech_worker_pid,
         "busy": lock.locked(),
-        "allocated_bytes": torch.xpu.memory_allocated(),
+        "allocated_bytes": 0 if ROUTER else torch.xpu.memory_allocated(),
         "gpu_error": gpu_error,
         "asr_active": asr_active,
         "model": "bosonai/higgs-tts-3-4b",
@@ -442,7 +452,7 @@ def asr_info():
     return {
         "ok": ready and gpu_error is None,
         "model": "Qwen3-ASR-1.7B",
-        "device": "xpu:0",
+        "device": "cuda:0" if ROUTER else "xpu:0",
         "gpu": gpu_name,
         "languages": ASR_LANGUAGES,
         "models": json.loads(manifest.read_text()) if manifest.is_file() else {},
@@ -680,7 +690,7 @@ async def asr_stream(client: WebSocket):
 def voices():
     return {
         "model": "bosonai/higgs-tts-3-4b",
-        "device": "xpu:0",
+        "device": "cuda:0" if ROUTER else "xpu:0",
         "gpu": gpu_name,
         "models": manifest(),
         "generation_defaults": DEFAULTS,
@@ -706,7 +716,7 @@ def voices():
 @app.post("/v1/audio/speech")
 async def speech(data: SpeechInput, request: Request):
     validate_input(data)
-    if not lock.acquire(blocking=False):
+    if not ROUTER and not lock.acquire(blocking=False):
         raise HTTPException(
             409, "B60 is busy with image or speech generation; wait for the active request"
         )
@@ -721,7 +731,10 @@ async def speech(data: SpeechInput, request: Request):
         return Response(
             result,
             media_type="audio/wav",
-            headers={"X-TTS-Device": "xpu:0", "X-TTS-Metadata": json.dumps(details)},
+            headers={
+                "X-TTS-Device": "cuda:0" if ROUTER else "xpu:0",
+                "X-TTS-Metadata": json.dumps(details),
+            },
         )
     except asyncio.CancelledError:
         cancelled.set()
@@ -776,6 +789,32 @@ async def release_image_reservation():
 async def image_gateway(path: str, request: Request):
     """Preserve the image API/UI at port 1234 while reserving its GPU until completion."""
     global image_task, gpu_error
+    if ROUTER:
+        # The durable image API submits its workflow to the central router.
+        # Polls and cancellation remain available while inference is queued.
+        async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
+            upstream = await client.request(
+                request.method,
+                f"{IMAGE_BACKEND}/{path}",
+                params=request.query_params,
+                content=await request.body(),
+                headers={
+                    key: value
+                    for key, value in request.headers.items()
+                    if key.lower()
+                    not in {"host", "content-length", "connection", "accept-encoding"}
+                },
+            )
+        return Response(
+            upstream.content,
+            status_code=upstream.status_code,
+            headers={
+                key: value
+                for key, value in upstream.headers.items()
+                if key.lower()
+                not in {"content-length", "content-encoding", "transfer-encoding", "connection"}
+            },
+        )
     cancel = re.fullmatch(r"sdcpp/v1/jobs/[A-Za-z0-9_-]+/cancel", path)
     owns_gpu = request.method in {"POST", "DELETE"} and not cancel
     asynchronous = path in {"sdcpp/v1/img_gen", "sdcpp/v1/vid_gen"}
@@ -844,21 +883,30 @@ async def image_gateway(path: str, request: Request):
 if __name__ == "__main__":
     import sys
 
-    if "--speech-worker" in sys.argv:
-        guard_speech_parent(int(sys.argv[sys.argv.index("--speech-worker") + 1]))
-        from higgs.runtime import generate
-
+    if "--speech-worker" in sys.argv or "--router-speech-worker" in sys.argv:
+        if "--speech-worker" in sys.argv:
+            guard_speech_parent(int(sys.argv[sys.argv.index("--speech-worker") + 1]))
         torch.set_num_threads(4)
         cancelled = threading.Event()
         signal.signal(signal.SIGTERM, lambda *_: cancelled.set())
         try:
-            if (
+            if "--router-speech-worker" in sys.argv:
+                if (
+                    not torch.cuda.is_available()
+                    or torch.cuda.device_count() != 1
+                    or "3090" not in torch.cuda.get_device_name(0)
+                ):
+                    raise RuntimeError("Expected exactly one CUDA RTX 3090")
+                os.environ["HIGGS_DEVICE"] = "cuda:0"
+            elif (
                 not torch.xpu.is_available()
                 or torch.xpu.device_count() != 1
                 or "Pro B60" not in torch.xpu.get_device_name(0)
             ):
                 raise RuntimeError("Expected exactly one Intel Arc Pro B60; no device fallback")
             data = SpeechInput.model_validate_json(sys.stdin.buffer.read(20 * 1024 * 1024))
+            from higgs.runtime import generate
+
             audio, details = generate(data, validate_input(data), cancelled)
             print(
                 json.dumps({"audio": base64.b64encode(audio).decode(), "metadata": details}),
