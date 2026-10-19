@@ -554,8 +554,11 @@ export interface ToolCatalogResponse {
 
 export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
+export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 
 export interface DeviceSettings {
+	/** Number of latest saved presence entries to include in model context; 0 excludes entries. */
+	presenceContextMessages?: number
 	chatCompaction?: import("./chat-compaction.ts").ChatCompactionSettings
 	/** Host CPU wake detector. The server assigns userId when a chat is selected. */
 	wakeWord?: {

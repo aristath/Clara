@@ -27,6 +27,7 @@ import { ChevronRight, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } fro
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 	resolveChatCompaction,
 	defaultToolPermissionProfile,
 	firstNonEmpty,
@@ -717,6 +718,17 @@ export function SettingsView() {
 				</Tabs.Panel>
 
 				<Tabs.Panel value="identity" pt="md">
+					<Card className="panel settings-card" mb="md">
+						<NumberInput
+							label="Presence messages in context"
+							description="Include this many latest saved presence entries in Clara’s context. 0 excludes entries; saved presence history is kept."
+							min={0}
+							allowDecimal={false}
+							allowNegative={false}
+							value={draft.presenceContextMessages}
+							onChange={(value) => patch({ presenceContextMessages: numeric(value, 0) })}
+						/>
+					</Card>
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
@@ -1591,6 +1603,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		llmApiKey: settings.llmApiKey ?? "",
 		defaultModel: settings.defaultModel ?? "",
 		chatCompaction: resolveChatCompaction(settings.chatCompaction),
+		presenceContextMessages: settings.presenceContextMessages ?? DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 		reasoningLevels: reasoningOptions(settings).levels.join(", "),
 		defaultReasoningEffort: reasoningOptions(settings).defaultEffort ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
@@ -1652,6 +1665,7 @@ function payloadFromDraft(
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
 		chatCompaction: draft.chatCompaction,
+		presenceContextMessages: draft.presenceContextMessages,
 		reasoningLevels: parseReasoningLevels(draft.reasoningLevels),
 		defaultReasoningEffort:
 			reasoningOptions({

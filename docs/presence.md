@@ -1,7 +1,7 @@
 # My presence
 
 Presence carries my private inner state across my profile's conversations and
-my autonomous runs. The room in my context shows my five most recent entries,
+my autonomous runs. The room in my context shows my configured number of recent entries (five by default),
 with relative times, plus current Corinth weather when available. Older entries
 remain saved. Another profile has its own presence; generic autonomy shares the
 main profile's presence, just as it shares that profile's SOUL.
@@ -139,8 +139,12 @@ same entry. Newly emitted actions intentionally have new identities. No history
 is pruned. Back up this folder with the profile's identity and other data.
 
 The room is refreshed before each model request in the changing context tail;
-static shortcode guidance remains directly after SOUL. It shows five entries,
-while `presence_read` pages the retained history. Generic autonomous chats use the
+static shortcode guidance remains directly after SOUL. **Settings → Identity →
+Presence messages in context** controls how many recent entries it includes;
+the default is five. Zero omits saved entries from context without deleting them
+or removing room instructions and weather. This is a shared device setting
+(`presenceContextMessages`); each profile still reads its own presence history.
+`presence_read` pages the retained history regardless of this setting. Generic autonomous chats use the
 same path; standalone playbook execution does not acquire an identity context.
 
 Weather uses the configured `weather` MCP server's `get_weather_details` tool

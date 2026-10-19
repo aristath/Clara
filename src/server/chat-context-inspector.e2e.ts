@@ -1,0 +1,157 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type { ChatContextSnapshot } from "@clara/shared"
+import type OpenAI from "openai"
+
+let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page
+const requests: unknown[] = []
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-context-inspector-"))
+	mkdirSync(join(root, "tasks"), { recursive: true })
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		PLAYBOOKS_DIR: join(root, "playbooks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/memory/context", () => ({
+		buildMemoryContext: () => Promise.resolve("Inspector memory context"),
+	}))
+	vi.doMock("$lib/server/memory/vocabulary-context", () => ({
+		memoryVocabularyContext: () => Promise.resolve("Inspector vocabulary"),
+	}))
+	vi.doMock("$lib/server/integrations/llm", async (importOriginal) => ({
+		...(await importOriginal<typeof import("$lib/server/integrations/llm")>()),
+		fetchModelContextWindow: () => Promise.resolve(262144),
+		createLLMClient: () => ({
+			chat: {
+				completions: {
+					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
+						requests.push(JSON.parse(JSON.stringify(params)))
+						return Promise.resolve(
+							params.stream
+								? {
+										async *[Symbol.asyncIterator]() {
+											await Promise.resolve()
+											yield {
+												choices: [
+													{
+														index: 0,
+														delta: { content: "Inspector test reply" },
+														finish_reason: "stop",
+													},
+												],
+											}
+										},
+									}
+								: { choices: [{ message: { content: "Inspector chat" } }] },
+						)
+					},
+				},
+			},
+		}),
+	}))
+	const { saveIdentity } = await import("$lib/server/core/identity")
+	saveIdentity("soul", "Inspector SOUL", 0, "user-1")
+	saveIdentity("user", "Inspector USER", 0, "user-1")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { presenceStore } = await import("$lib/server/presence/store")
+	runWithUserContext("user-1", () => {
+		presenceStore().write("Older inspector presence", "older", 1000)
+		presenceStore().write("Latest inspector presence", "latest", 2000)
+	})
+	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
+	saveDeviceSettings({
+		defaultModel: "inspector",
+		llmBaseUrl: "http://127.0.0.1:1/v1",
+		llmApiKey: "local",
+		mcpServers: [],
+		presenceContextMessages: 1,
+	})
+	await runWithUserContext("user-1", () => saveUserPreferences({ contextSize: 262144, workspace: root }))
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1360, height: 900 } })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	page = await context.newPage()
+})
+afterAll(async () => {
+	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
+	if (root) rmSync(root, { recursive: true, force: true })
+	for (const name of [
+		"$lib/server/core/paths",
+		"$lib/server/memory/context",
+		"$lib/server/memory/vocabulary-context",
+		"$lib/server/integrations/llm",
+	])
+		vi.doUnmock(name)
+})
+it("inspects the actual sent request and a fresh preview, persists the presence setting and never generates from inspection", async () => {
+	await page.goto("/app/chat")
+	const created = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === "/api/sessions" && r.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "New chat", exact: true }).click()
+	const session = (await (await created).json()) as { id: string }
+	await page.getByLabel("Message", { exact: true }).fill("Inspector original request")
+	await page.getByRole("button", { name: "Send", exact: true }).click()
+	await expect.poll(() => page.locator("body").textContent(), { timeout: 10000 }).toContain("Inspector test reply")
+	const response = await context.request.get(`/api/sessions/${session.id}/context`)
+	const { snapshot } = (await response.json()) as { snapshot: ChatContextSnapshot }
+	const sent = requests.find((r) => JSON.stringify(r).includes("Inspector original request"))
+	expect(snapshot.request).toEqual(sent)
+	const system = JSON.stringify(snapshot.request.messages[0])
+	expect(system).toContain("Inspector SOUL")
+	expect(system).toContain("Inspector USER")
+	expect(system).toContain("Inspector memory context")
+	expect(system).toContain("Inspector vocabulary")
+	expect(system).toContain("Latest inspector presence")
+	expect(system).not.toContain("Older inspector presence")
+	const before = requests.length
+	await page.getByRole("button", { name: "Inspect Clara’s context" }).click()
+	await expect.poll(() => page.getByRole("heading", { name: "1 · system" }).count()).toBe(1)
+	expect(await page.locator(".context-inspector-text").first().textContent()).toBe(
+		(snapshot.request.messages[0] as { content: string }).content,
+	)
+	await page.screenshot({ path: "/tmp/clara-context-inspector.png", fullPage: true })
+	await page.getByText("Current preview", { exact: true }).click()
+	await expect.poll(() => page.locator(".context-inspector-entry").last().textContent()).toContain("max_tokens")
+	await expect
+		.poll(() => page.locator(".context-inspector-entry").allTextContents())
+		.toContainEqual(expect.stringContaining("Inspector test reply"))
+	expect(requests).toHaveLength(before)
+	await page.keyboard.press("Escape")
+	await page.goto("/app/settings")
+	await page.getByRole("tab", { name: "Identity", exact: true }).click()
+	await page.getByLabel("Presence messages in context", { exact: true }).fill("0")
+	const saved = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === "/api/settings/device" && r.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	expect((await saved).ok()).toBe(true)
+	await page.reload()
+	await page.getByRole("tab", { name: "Identity", exact: true }).click()
+	expect(await page.getByLabel("Presence messages in context", { exact: true }).inputValue()).toBe("0")
+	const preview = (await (
+		await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+	).json()) as { snapshot: ChatContextSnapshot }
+	expect(JSON.stringify(preview.snapshot.request)).not.toContain("Latest inspector presence")
+	expect(JSON.stringify(preview.snapshot.request)).toContain("Saved presence entries are not included")
+	expect(requests).toHaveLength(before)
+})

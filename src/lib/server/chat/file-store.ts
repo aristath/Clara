@@ -18,6 +18,7 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { compactRecordPath, invalidateCompactRecords, pruneCompactRecords } from "./compact-view.ts"
+import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { publishSyncAvailable } from "../sync/change-signal.ts"
@@ -231,6 +232,13 @@ export class FileChatStore {
 		this.failures.delete(chat.metadata.id)
 		if (this.liveEnabled) {
 			// Derived copies must not retain deleted or edited conversation content.
+			try {
+				if (previousMessages)
+					invalidateContextSnapshot(this.directory, chat.metadata.id, previousMessages, chat.messages)
+				else removeContextSnapshot(this.directory, chat.metadata.id)
+			} catch {
+				console.warn("Could not clean saved model context")
+			}
 			try {
 				if (previousMessages)
 					invalidateCompactRecords(this.directory, chat.metadata.id, previousMessages, chat.messages)
@@ -464,6 +472,7 @@ export class FileChatStore {
 		const compactDirectory = compactRecordPath(this.directory, id)
 		assertChatDirectory(compactDirectory)
 		rmSync(compactDirectory, { recursive: true, force: true })
+		removeContextSnapshot(this.directory, id)
 		this.cache.delete(id)
 		this.summaries.delete(id)
 		this.failures.delete(id)

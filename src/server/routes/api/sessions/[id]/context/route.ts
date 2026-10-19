@@ -1,0 +1,28 @@
+import { error, json, type RequestHandler } from "$lib/server/http-kit"
+import { requireUnlockedChatSession } from "$lib/server/chat/sessions"
+import { SessionLockedError } from "$lib/server/chat/privacy"
+import { chatStore } from "$lib/server/chat/file-store"
+import { readContextSnapshot } from "$lib/server/chat/context-snapshot"
+import { previewChatContext } from "$lib/server/chat/context-preview"
+
+export const GET: RequestHandler = async ({ params, request, url }) => {
+	try {
+		const session = requireUnlockedChatSession(params.id)
+		if (!session) error(404, "Session not found")
+		const source = url.searchParams.get("source") ?? "sent"
+		if (source !== "sent" && source !== "preview") error(400, "Context source must be sent or preview")
+		const temperature = url.searchParams.has("temperature")
+			? Number(url.searchParams.get("temperature"))
+			: undefined
+		if (temperature !== undefined && (!Number.isFinite(temperature) || temperature < 0 || temperature > 2))
+			error(400, "Invalid temperature")
+		const snapshot =
+			source === "sent"
+				? readContextSnapshot(chatStore().directory, params.id)
+				: await previewChatContext(params.id, request.signal, session.agent_id ?? undefined, temperature)
+		return json({ snapshot }, { headers: { "Cache-Control": "no-store" } })
+	} catch (cause) {
+		if (cause instanceof SessionLockedError) error(423, cause.message)
+		throw cause
+	}
+}

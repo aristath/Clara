@@ -5,11 +5,14 @@ import type { LLMOutputLoopError } from "../llm/repetition-guard"
 import type { ChatRun } from "./run-state"
 
 const mocks = vi.hoisted(() => ({
+	saveContextSnapshot: vi.fn(),
 	emitChatActivity: vi.fn(),
 	emitRunContextUsage: vi.fn(),
 	emitRunText: vi.fn(),
 	streamLoopProtectedChatCompletion: vi.fn(),
 }))
+
+vi.mock("./context-snapshot", () => ({ saveContextSnapshot: mocks.saveContextSnapshot }))
 
 vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
@@ -464,4 +467,35 @@ describe("inline shortcodes in the actual assistant stream", () => {
 		).rejects.toThrow("transport failed")
 		expect(onShortcode).not.toHaveBeenCalled()
 	})
+})
+
+it("wires the persistent assistant request boundary to the chat's complete latest snapshot", async () => {
+	const { streamAssistantTurn } = await import("./assistant-turn")
+	const actual = {
+		model: "model",
+		stream: true as const,
+		messages: [{ role: "system" as const, content: "Normalized instructions and runtime additions" }],
+		tools: [],
+	}
+	mocks.streamLoopProtectedChatCompletion.mockImplementation(
+		(_client: unknown, _request: unknown, options: LoopProtectedChatOptions) => {
+			void options.onRequest!(actual)
+			return chunkStream([])
+		},
+	)
+	await streamAssistantTurn({
+		run: fakeRun("chat"),
+		client: {} as OpenAI,
+		model: "model",
+		messages: [],
+		tools: [],
+		requestIndex: 3,
+		signal: new AbortController().signal,
+		tokenSeq: 0,
+	})
+	expect(mocks.saveContextSnapshot).toHaveBeenCalledWith(
+		expect.stringMatching(/users\/user-1\/chats$/),
+		"chat",
+		expect.objectContaining({ source: "sent", runId: "run-1", requestIndex: 3, request: actual }),
+	)
 })

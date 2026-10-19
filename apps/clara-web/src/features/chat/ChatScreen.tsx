@@ -36,6 +36,7 @@ import { Spinner, Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
 import { useVoiceStatus } from "./use-voice-status"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
+import { ChatContextInspector } from "./ChatContextInspector"
 import { Composer } from "./composer/Composer"
 import { SlashPanel } from "./composer/SlashPanel"
 import { SlashSuggestions } from "./composer/SlashSuggestions"
@@ -143,6 +144,8 @@ export function ChatScreen() {
 		loadContextUsageCache(),
 	)
 	const [settingsOpen, setSettingsOpen] = useState(false)
+	const [contextSessionId, setContextSessionId] = useState<string | null>(null)
+	if (contextSessionId !== null && contextSessionId !== activeId) setContextSessionId(null)
 	const [renameTarget, setRenameTarget] = useState(activeSession)
 	const [showRename, setShowRename] = useState(false)
 	const [showDelete, setShowDelete] = useState(false)
@@ -524,6 +527,7 @@ export function ChatScreen() {
 				onRename={openRename}
 				onClear={() => void clearCurrentChat()}
 				onOpenSettings={() => setSettingsOpen(true)}
+				onInspectContext={() => setContextSessionId(activeId)}
 				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
 				onDelete={() => setShowDelete(true)}
 			/>,
@@ -1650,6 +1654,13 @@ export function ChatScreen() {
 				/>
 			</div>
 
+			{contextSessionId === activeId && activeId && !activeSession?.locked && (
+				<ChatContextInspector
+					sessionId={activeId}
+					temperature={temperature}
+					onClose={() => setContextSessionId(null)}
+				/>
+			)}
 			<ChatSettingsSheet
 				listeningMode={activeSession?.listening_mode ?? "disabled"}
 				voiceDisabled={!activeId || archivedMode || Boolean(activeSession?.locked) || session.isMutating}

@@ -436,3 +436,16 @@
 .composer-queued-message {
 	overflow-wrap: anywhere;
 }
+.context-inspector-entry {
+	border: 1px solid var(--mantine-color-default-border);
+	border-radius: var(--mantine-radius-md);
+	padding: var(--mantine-spacing-md);
+}
+
+.context-inspector-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	line-height: 1.6;
+	margin: 12px 0 0;
+}

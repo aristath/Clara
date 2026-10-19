@@ -2,6 +2,7 @@ import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { llmString } from "../llm/strings"
 import { presenceStore } from "./store"
 import { currentRoomWeather } from "./weather"
+import { DEFAULT_PRESENCE_CONTEXT_MESSAGES } from "@clara/shared"
 
 export function relativePresenceTime(timestamp: string, now = Date.now()): string {
 	const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000))
@@ -11,13 +12,14 @@ export function relativePresenceTime(timestamp: string, now = Date.now()): strin
 	return new Intl.RelativeTimeFormat("en", { numeric: "always" }).format(-Math.floor(seconds / divisor), unit)
 }
 
-export async function roomContext(lease?: MCPPoolLease): Promise<string> {
+export async function roomContext(lease?: MCPPoolLease, limit = DEFAULT_PRESENCE_CONTEXT_MESSAGES): Promise<string> {
 	const lines = [llmString("presence.room_instructions")]
 	try {
-		const { entries, warnings } = presenceStore().list(5)
+		const { entries, warnings } = limit === 0 ? { entries: [], warnings: [] } : presenceStore().list(limit)
 		if (warnings.length)
 			lines.push("Some saved presence entries are temporarily unreadable; they have not been deleted.")
-		if (!entries.length && !warnings.length) lines.push("No presence entries saved yet.")
+		if (limit === 0) lines.push("Saved presence entries are not included in this context.")
+		else if (!entries.length && !warnings.length) lines.push("No presence entries saved yet.")
 		for (const entry of entries)
 			lines.push(`- ${relativePresenceTime(entry.created_at)}: ${JSON.stringify(entry.text)}`)
 	} catch {

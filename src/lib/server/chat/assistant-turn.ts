@@ -10,7 +10,11 @@ import { ThinkTagWrapper } from "./think-wrapper"
 import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
-import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
+import { buildModelRequest } from "./model-request"
+export { completionTokenBudget } from "./model-request"
+import { saveContextSnapshot } from "./context-snapshot"
+import { chatsDirectory } from "./file-store"
+import type { ChatModelRequest } from "@clara/shared"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -127,44 +131,32 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	}
 	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
 
-	const response = streamLoopProtectedChatCompletion(
-		input.client,
-		{
-			model: input.model,
-			messages: input.messages,
-			tools: input.tools.length > 0 ? input.tools : undefined,
-			parallel_tool_calls: false,
-			stream: true as const,
-			stream_options: { include_usage: true },
-			temperature: input.temperature,
-			// "off" controls the template, rather than becoming a model effort label.
-			...(input.reasoningEffort === "off"
-				? { chat_template_kwargs: { enable_thinking: false } }
-				: input.reasoningEffort
-					? {
-							reasoning_effort:
-								input.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
-						}
-					: {}),
-			max_tokens: completionTokenBudget(input),
+	const response = streamLoopProtectedChatCompletion(input.client, buildModelRequest(input), {
+		signal: input.signal,
+		onRequest: input.run.sessionId
+			? (request) =>
+					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
+						source: "sent",
+						capturedAt: Date.now(),
+						runId: input.run.id,
+						requestIndex: input.requestIndex,
+						request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
+					})
+			: undefined,
+		onLoopDetected: ({ willRetry }) => {
+			toolCalls = []
+			parser?.finish(false)
+			retryingShortcodes = true
+			parser = makeParser()
+			const tail = thinkWrapper.finalize()
+			if (tail) emitAssistantChunk(tail)
+			emitAssistantChunk(sourceGuard.finish())
+			sourceGuard = new SourceOutputGuard()
+			emitAssistantChunk(willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
+			sourceGuard = new SourceOutputGuard()
+			thinkWrapper = new ThinkTagWrapper()
 		},
-		{
-			signal: input.signal,
-			onLoopDetected: ({ willRetry }) => {
-				toolCalls = []
-				parser?.finish(false)
-				retryingShortcodes = true
-				parser = makeParser()
-				const tail = thinkWrapper.finalize()
-				if (tail) emitAssistantChunk(tail)
-				emitAssistantChunk(sourceGuard.finish())
-				sourceGuard = new SourceOutputGuard()
-				emitAssistantChunk(willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
-				sourceGuard = new SourceOutputGuard()
-				thinkWrapper = new ThinkTagWrapper()
-			},
-		},
-	)
+	})
 
 	let streamError: unknown = null
 	try {
@@ -293,22 +285,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		lastUsageTokens: lastUsage?.totalTokens ?? 0,
 		tokenSeq,
 	}
-}
-
-function normalizeMaxTokens(value: number | undefined): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) return 64_000
-	return Math.max(1, Math.floor(value))
-}
-
-export function completionTokenBudget(
-	input: Pick<AssistantTurnInput, "maxTokens" | "contextWindow" | "messages" | "tools">,
-): number {
-	const desired = normalizeMaxTokens(input.maxTokens)
-	const contextWindow = input.contextWindow
-	if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return desired
-	const promptTokens = estimateRequestSafetyTokens(input.messages, input.tools)
-	const safetyMargin = contextSafetyMargin(contextWindow)
-	return Math.max(1, Math.min(desired, Math.floor(contextWindow) - promptTokens - safetyMargin))
 }
 
 function emitContextUsage(run: ChatRun, usage: { model: string; requestIndex: number } & ChatUsageSnapshot) {

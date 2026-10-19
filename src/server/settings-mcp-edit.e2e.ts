@@ -167,9 +167,9 @@ describe("conversation compaction settings", () => {
 		await page.getByRole("tab", { name: "Compaction", exact: true }).click()
 		await window.waitFor({ state: "visible" })
 		expect(await window.inputValue()).toBe("5")
-		expect(await page.getByRole("combobox", { name: "SLM model", exact: true }).inputValue()).toBe(
-			"Gemma 4 26B CPU (32K)",
-		)
+		await expect
+			.poll(() => page.getByRole("combobox", { name: "SLM model", exact: true }).inputValue())
+			.toBe("Gemma 4 26B CPU (32K)")
 		expect(await page.getByRole("textbox", { name: "Compaction prompt", exact: true }).inputValue()).toBe(prompt)
 		await page.screenshot({ path: "/tmp/clara-compaction-settings.png", fullPage: true })
 		await page.unroute("**/api/settings/compaction/models")

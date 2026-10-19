@@ -10,6 +10,7 @@ import { publishSyncAvailable } from "$lib/server/sync/change-signal"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	DEFAULT_REASONING_LEVELS,
+	DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 	resolveChatCompaction,
 	reasoningOptions,
 	defaultToolIntentGuard,
@@ -39,6 +40,7 @@ function deviceDefaults(): DeviceSettings {
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
+		presenceContextMessages: DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 		chatCompaction: resolveChatCompaction(),
 		reasoningLevels: [...DEFAULT_REASONING_LEVELS],
 		defaultReasoningEffort: "xhigh",
@@ -99,6 +101,7 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 				speechVolume: settings.speechVolume ?? existing.speechVolume,
 				breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
 				chatCompaction: settings.chatCompaction ?? existing.chatCompaction,
+				presenceContextMessages: settings.presenceContextMessages ?? existing.presenceContextMessages,
 			}),
 		)
 	} catch (error) {
@@ -150,6 +153,11 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(typeof raw.presenceContextMessages === "number" &&
+		Number.isSafeInteger(raw.presenceContextMessages) &&
+		raw.presenceContextMessages >= 0
+			? { presenceContextMessages: raw.presenceContextMessages }
+			: {}),
 		...(isRecord(raw.chatCompaction) ? { chatCompaction: resolveChatCompaction(raw.chatCompaction) } : {}),
 		...(isRecord(raw.wakeWord) ? { wakeWord: raw.wakeWord as NonNullable<DeviceSettings["wakeWord"]> } : {}),
 		...(typeof raw.audioInputDevice === "string" ? { audioInputDevice: raw.audioInputDevice.trim() } : {}),

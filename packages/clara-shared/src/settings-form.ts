@@ -172,6 +172,8 @@ export function deviceSettingsFromSettings(
 		deviceSettings.memoryStore = settings.memoryStore
 	}
 	if (settings.chatCompaction !== undefined) deviceSettings.chatCompaction = settings.chatCompaction
+	if (settings.presenceContextMessages !== undefined)
+		deviceSettings.presenceContextMessages = settings.presenceContextMessages
 
 	return deviceSettings
 }
