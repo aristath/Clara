@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { ChatCompactor, startChatCompaction, stopChatCompaction } from "./compaction-service"
+import { ChatCompactor, startChatCompaction, stopChatCompaction, queueChatCompaction } from "./compaction-service"
 import * as compaction from "./compaction"
 import { readCompactRecord, writeCompactRecord } from "./compact-view"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
@@ -236,4 +236,40 @@ it("waits for foreground work, retries transient failures after cooldown, and ca
 	const tick = next.tick(600012)
 	await next.stop()
 	await tick
+})
+
+it("queues only an explicitly opened chat, newest first, and reuses valid records on repeated opens", async () => {
+	const files = chatStore("ari")
+	fixtureSession(files, "opened-chat")
+	fixtureSession(files, "unopened-chat")
+	fixtureMessage(files, "unopened-chat", "user", "Leave this chat dormant. ".repeat(20))
+	fixtureMessage(files, "opened-chat", "user", "Older opened message. ".repeat(20))
+	fixtureMessage(files, "opened-chat", "assistant", "Newer opened message. ".repeat(20))
+	vi.useFakeTimers()
+	const slm = vi.spyOn(compaction, "compactionSlm").mockResolvedValue(stopped())
+	try {
+		startChatCompaction()
+		await vi.advanceTimersByTimeAsync(2000)
+		expect(slm).not.toHaveBeenCalled()
+		expect(queueChatCompaction(files, "opened-chat")).toBe(true)
+		expect(queueChatCompaction(files, "opened-chat")).toBe(true)
+		await vi.advanceTimersByTimeAsync(4000)
+		expect(slm.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
+			"Newer opened message. ".repeat(20),
+			"Older opened message. ".repeat(20),
+		])
+		expect(readCompactRecord(files.directory, "unopened-chat", files.messages("unopened-chat")[0])).toBeNull()
+		queueChatCompaction(files, "opened-chat")
+		await vi.advanceTimersByTimeAsync(2000)
+		expect(slm).toHaveBeenCalledTimes(2)
+		vi.stubEnv("CLARA_CHAT_COMPACTION", "off")
+		expect(queueChatCompaction(files, "opened-chat")).toBe(false)
+	} finally {
+		await stopChatCompaction()
+		files.delete("opened-chat")
+		files.delete("unopened-chat")
+		vi.useRealTimers()
+		vi.unstubAllEnvs()
+		slm.mockRestore()
+	}
 })

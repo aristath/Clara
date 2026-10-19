@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 	enqueue: vi.fn(),
 	steer: vi.fn(),
 	queue: vi.fn(),
+	queueCompaction: vi.fn(),
 	retry: vi.fn(),
 	read: vi.fn(),
 	reconnect: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock("@/client", () => ({
 			replaceMessages: mocks.replaceMessages,
 			editAssistantMessage: mocks.editAssistantMessage,
 			messages: mocks.sessionMessages,
+			queueCompaction: mocks.queueCompaction,
 			reactions: () => Promise.resolve({}),
 		},
 		settings: { get: mocks.settingsGet },
@@ -178,6 +180,7 @@ beforeEach(() => {
 	mocks.settingsGet.mockResolvedValue({ defaultModel: "" })
 	mocks.sessionMessages.mockResolvedValue([])
 	mocks.queue.mockResolvedValue({ messages: [] })
+	mocks.queueCompaction.mockResolvedValue({ queued: true })
 	mocks.enqueue.mockResolvedValue({ message: queued() })
 	mocks.steer.mockRejectedValue(new ClaraApiError("No active chat run to steer", 404, ""))
 	mocks.reconnect.mockResolvedValue(null)
@@ -1176,4 +1179,23 @@ it("opens both context views from the chat header without sending a chat message
 	await flush()
 	expect(mocks.sessionContext).toHaveBeenCalledWith("a", "preview", expect.any(Number), expect.any(AbortSignal))
 	expect(mocks.enqueue).not.toHaveBeenCalled()
+})
+
+it("queues compaction once when each chat opens, without sending a message or requeueing on ordinary renders", async () => {
+	mocks.sessionsList.mockResolvedValue([session("a"), session("b")])
+	await mount(true)
+	expect(mocks.queueCompaction).toHaveBeenCalledExactlyOnceWith("a", expect.any(AbortSignal))
+	type("Unsent draft")
+	await flush()
+	expect(mocks.queueCompaction).toHaveBeenCalledTimes(1)
+	act(() => [...view.container.querySelectorAll("button")].find((b) => b.textContent === "B")!.click())
+	await flush()
+	expect(mocks.queueCompaction).toHaveBeenLastCalledWith("b", expect.any(AbortSignal))
+	expect(mocks.queueCompaction).toHaveBeenCalledTimes(2)
+	expect(mocks.enqueue).not.toHaveBeenCalled()
+})
+it("does not queue compaction for locked chats", async () => {
+	mocks.sessionsList.mockResolvedValue([session("a", true)])
+	await mount()
+	expect(mocks.queueCompaction).not.toHaveBeenCalled()
 })

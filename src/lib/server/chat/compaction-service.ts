@@ -12,7 +12,7 @@ import { resolveChatCompaction } from "@clara/shared"
 import { runWithUserContext } from "../core/users"
 import { listAgentWork } from "../core/agent-busy"
 
-/** Only chats with newly finalized messages enter this process-owned queue. */
+/** Only explicitly opened chats and chats with newly finalized messages enter this queue. */
 export class ChatCompactor {
 	private readonly pending = new Map<
 		string,
@@ -108,6 +108,13 @@ export function startChatCompaction(): void {
 	}, 1000)
 	timer.unref()
 	service = { queue, timer, unsubscribe }
+}
+
+/** Opening one chat activates only its missing summaries, without delaying transcript loading. */
+export function queueChatCompaction(store: FileChatStore, id: string): boolean {
+	if (!service || process.env.CLARA_CHAT_COMPACTION === "off") return false
+	service.queue.schedule(store, id, false)
+	return true
 }
 
 export async function stopChatCompaction(): Promise<void> {

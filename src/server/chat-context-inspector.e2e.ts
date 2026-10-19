@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -178,4 +178,95 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(JSON.stringify(preview.snapshot.request)).not.toContain("Latest inspector presence")
 	expect(JSON.stringify(preview.snapshot.request)).toContain("Saved presence entries are not included")
 	expect(requests).toHaveLength(before)
+})
+
+it("opening an old chat activates only its backfill, newest first, while historical payloads are already absent from preview", async () => {
+	const compaction = await import("$lib/server/chat/compaction")
+	const { startChatCompaction, stopChatCompaction } = await import("$lib/server/chat/compaction-service")
+	const { chatStore } = await import("$lib/server/chat/file-store")
+	const { readCompactRecord } = await import("$lib/server/chat/compact-view")
+	const slm = vi
+		.spyOn(compaction, "compactionSlm")
+		.mockResolvedValue({ output: "Short summary.", finish_reason: "stop" })
+	const old = (await (
+		await context.request.post("/api/sessions", { data: { name: "Old chat to reopen" } })
+	).json()) as { id: string }
+	const dormant = (await (
+		await context.request.post("/api/sessions", { data: { name: "Dormant chat" } })
+	).json()) as { id: string }
+	const prose = "Original visible conversation detail that remains available. ".repeat(15)
+	await context.request.put(`/api/sessions/${old.id}/messages`, {
+		data: {
+			messages: [
+				{ role: "user", content: prose },
+				{
+					role: "assistant",
+					content: {
+						version: 2,
+						parts: [
+							{ type: "text", text: "<think>PRIVATE_HISTORY_REASONING</think>" + prose },
+							{
+								type: "tool_call",
+								id: "historical-call",
+								name: "inspect",
+								args: { secret: "PRIVATE_HISTORY_ARGS" },
+							},
+							{
+								type: "tool_result",
+								id: "historical-call",
+								name: "inspect",
+								result: "PRIVATE_HISTORY_RESULT",
+							},
+						],
+					},
+				},
+			],
+			expectedLastMessageId: null,
+		},
+	})
+	await context.request.put(`/api/sessions/${dormant.id}/messages`, {
+		data: { messages: [{ role: "user", content: prose }], expectedLastMessageId: null },
+	})
+	const source = readFileSync(chatStore("ari").path(old.id), "utf8")
+	const previewResponse = await context.request.get(`/api/sessions/${old.id}/context?source=preview`)
+	expect(previewResponse.ok()).toBe(true)
+	const preview = (await previewResponse.json()) as { snapshot: ChatContextSnapshot }
+	const history = JSON.stringify(preview.snapshot.request.messages)
+	for (const hidden of ["PRIVATE_HISTORY_REASONING", "PRIVATE_HISTORY_ARGS", "PRIVATE_HISTORY_RESULT"])
+		expect(history).not.toContain(hidden)
+	expect(history).toContain("[TOOL CALL COMPACTED: inspect")
+	expect(history).toContain("[TOOL RESULT COMPACTED: inspect")
+	expect(history).toContain("[REASONING COMPACTED]")
+	expect(history).toContain(prose)
+	expect(
+		preview.snapshot.request.messages.some(
+			(m) => (m as { role: string }).role === "tool" || "tool_calls" in (m as object),
+		),
+	).toBe(false)
+	const before = requests.length
+	try {
+		startChatCompaction()
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), old.id)
+		const queued = page.waitForResponse(
+			(r) =>
+				new URL(r.url()).pathname === `/api/sessions/${old.id}/compaction` && r.request().method() === "POST",
+		)
+		await page.goto("/app/chat")
+		expect(await (await queued).json()).toEqual({ queued: true })
+		await expect.poll(() => slm.mock.calls.length, { timeout: 10000 }).toBe(2)
+		const rows = chatStore("ari").messages(old.id)
+		const prepared = rows.map((m) => readCompactRecord(chatStore("ari").directory, old.id, m))
+		expect(prepared.every(Boolean)).toBe(true)
+		expect(prepared[1]!.createdAt).toBeLessThan(prepared[0]!.createdAt)
+		expect(
+			readCompactRecord(chatStore("ari").directory, dormant.id, chatStore("ari").messages(dormant.id)[0]),
+		).toBeNull()
+		expect(readFileSync(chatStore("ari").path(old.id), "utf8")).toBe(source)
+		expect(requests).toHaveLength(before)
+	} finally {
+		await stopChatCompaction()
+		slm.mockRestore()
+		await context.request.delete(`/api/sessions/${old.id}`)
+		await context.request.delete(`/api/sessions/${dormant.id}`)
+	}
 })
