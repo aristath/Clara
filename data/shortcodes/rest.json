@@ -1,0 +1,16 @@
+{
+	"description": "Choose my rest after this autonomous cycle finishes, including its tool work. Minutes default to 5; 0 continues immediately, 480 rests eight hours. Only my current autonomy session changes. Read autonomy.md for the full rules.",
+	"has_content": false,
+	"show_content": false,
+	"continue_on_result": false,
+	"props": {
+		"minutes": {
+			"type": "number",
+			"default": 5,
+			"description": "Delay in minutes, 0–480 inclusive. Finite values outside the range are clamped."
+		}
+	},
+	"tool_call": "autonomy_rest",
+	"tool_call_args": { "minutes": "$props.minutes" },
+	"examples": ["<rest/>", "<rest minutes=\"0\"/>", "<rest minutes=\"30\"/>", "<rest minutes=\"480\"/>"]
+}

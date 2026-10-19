@@ -29,6 +29,7 @@ vi.mock("../chat/runner", async (importOriginal) => {
 
 const { createEventStore } = await import("../events/store")
 const { runAutonomyTick } = await import("./service")
+const { autonomySchedules } = await import("./schedule")
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -84,10 +85,13 @@ describe("scheduled autonomy chats", () => {
 		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(2, "generic", "clara", 2500)
 		expect(mocks.appendChatMessage).toHaveBeenCalledTimes(2)
 		expect(mocks.startPersistentChatRun).toHaveBeenCalledTimes(2)
-		expect(mocks.startPersistentChatRun).toHaveBeenCalledWith({
-			messages: [{ role: "user", content: "scheduled prompt" }],
-			sessionId: "system_autonomy_generic",
-		})
+		expect(mocks.startPersistentChatRun).toHaveBeenCalledWith(
+			{
+				messages: [{ role: "user", content: "scheduled prompt" }],
+				sessionId: "system_autonomy_generic",
+			},
+			expect.any(String),
+		)
 	})
 
 	it("uses a stable per-user session and the same normal chat starter", async () => {
@@ -123,5 +127,32 @@ describe("scheduled autonomy chats", () => {
 		await expect(runAutonomyTick({ settings, now: 1500, isAgentBusy: () => false })).rejects.toThrow(
 			"Scheduled chat ended with status 'cancelled'",
 		)
+	})
+
+	it("starts the rest clock only after the ordinary chat completion resolves", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(100000)
+		let complete!: () => void
+		const completion = new Promise<void>((resolve) => {
+			complete = resolve
+		})
+		const scope = { kind: "generic" as const, userId: "clara" }
+		mocks.startPersistentChatRun.mockImplementation(({ sessionId }: { sessionId: string }, runId: string) => {
+			autonomySchedules.request(scope, runId, "rest", 30)
+			return { run: fakeRun(sessionId), completion }
+		})
+		try {
+			const pending = runAutonomyTick({ settings, now: 100000, isAgentBusy: () => false })
+			await vi.waitFor(() => expect(mocks.startPersistentChatRun).toHaveBeenCalledOnce())
+			expect(autonomySchedules.read(scope)?.nextWakeAt).toBeNull()
+			vi.setSystemTime(160000)
+			complete()
+			await pending
+			expect(autonomySchedules.read(scope)?.completedAt).toBe(160000)
+			expect(autonomySchedules.read(scope)?.nextWakeAt).toBe(160000 + 30 * 60000)
+		} finally {
+			complete()
+			vi.useRealTimers()
+		}
 	})
 })

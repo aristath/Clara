@@ -22,6 +22,10 @@
 		"mode": "wait",
 		"resource": "automations"
 	},
+	"autonomy_rest": {
+		"mode": "wait",
+		"waitOnly": true
+	},
 	"breathing_presets": {
 		"mode": "wait"
 	},

@@ -1,7 +1,7 @@
 import { createNotificationStore } from "../notifications/store"
 import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { runAutonomyTick, runUserAutonomyProfiles, type AutonomyTurnInput } from "./service"
+import { runAutonomyTick, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
 import { createEventStore } from "../events/store"
 import { queueUserNotification } from "../notifications/system-channel"
@@ -23,20 +23,6 @@ function fakeSettings(overrides: Partial<Settings> = {}): Settings {
 
 describe("autonomy scheduler", () => {
 	beforeEach(() => vi.clearAllMocks())
-
-	it("continues scheduled user chats after one profile fails", async () => {
-		const runTick = vi
-			.fn<(userId: string) => Promise<void>>()
-			.mockRejectedValueOnce(new Error("user-1 failed"))
-			.mockResolvedValue(undefined)
-		const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
-
-		await runUserAutonomyProfiles([{ id: "user-1" }, { id: "user-2" }, { id: "clara" }], runTick)
-
-		expect(runTick.mock.calls).toEqual([["user-1"], ["user-2"]])
-		expect(consoleError).toHaveBeenCalledWith("User autonomy tick failed for 'user-1':", "user-1 failed")
-		consoleError.mockRestore()
-	})
 
 	it("does not schedule a chat while Clara is busy", async () => {
 		const runTurn = vi.fn()

@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { autonomyTools } from "./autonomy"
 import { presenceTools } from "./presence"
 import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
@@ -46,6 +47,7 @@ import { releaseGpuForMedia } from "../integrations/slm"
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
 const tools: BuiltinTool[] = [
+	...autonomyTools,
 	...shortcodeTools,
 	...presenceTools,
 	...loopTools,
@@ -86,6 +88,7 @@ const tools: BuiltinTool[] = [
 const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
+	autonomy_rest: "Autonomy",
 	shortcode_recipes: "Shortcodes",
 	presence_write: "Presence",
 	presence_read: "Presence",
