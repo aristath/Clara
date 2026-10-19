@@ -1,4 +1,4 @@
-"""Native Higgs synthesis. Executed only inside a disposable B60 worker process.
+"""Native Higgs synthesis. Executed only inside a disposable GPU worker process.
 
 The Transformers codec retains XPU tensors across unloads in a long-lived process.
 Process exit is therefore the ownership boundary, rather than Python GC alone.

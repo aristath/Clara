@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Serve Clara's image-job API using the qualified Intel ComfyUI INT8 pipeline.
+"""Clara image jobs using the existing Qwen-Image 2.1 UC INT8 pipeline.
 
-The public speech/image gateway retains its GPU lease until a job is terminal.
-This private adapter owns the PCI lock and stops its worker before publishing
-terminal state, so idle image inference cannot block video or speech.
+CUDA generation runs exclusively through inference-router; the retained B60
+mode uses the original gateway lease and labelled Intel container.
 """
 
 import argparse
