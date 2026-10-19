@@ -16,7 +16,7 @@ def main():
     runtime = home / "clara-media-cuda"
     python = runtime / ".venv/bin/python"
     comfy = runtime / "ComfyUI"
-    if not python.is_file() or not (comfy / "main.py").is_file():
+    if not (runtime / ".venv/pyvenv.cfg").is_file() or not (comfy / "main.py").is_file():
         raise RuntimeError("Provision the isolated CUDA environment and ComfyUI source first")
     original = home / "qwen-image21-b60/int8-comfy"
     image = runtime / "image"
