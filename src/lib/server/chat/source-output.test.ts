@@ -19,6 +19,18 @@ describe("generated source header boundary", () => {
 		expect(stream(header.trimEnd())).toBe("")
 		expect(stream(header.replace("\n", "\r\n") + "Saved.")).toBe("Saved.")
 	})
+	it("removes an echoed compact context prefix after reasoning across every token split", () => {
+		const prefix = "[COMPACTED]\n" + header + "[REASONING COMPACTED]\n"
+		for (const newline of ["\n", "\r\n"])
+			for (let size = 1; size <= prefix.length; size++) {
+				const echoed = prefix.replaceAll("\n", newline)
+				expect(stream("<think>Original reasoning</think>\n" + echoed + "Full reply.", size)).toBe(
+					"<think>Original reasoning</think>Full reply.",
+				)
+				expect(stream(echoed, size)).toBe("")
+			}
+		expect(stream("[COMPACTED] \t\r\n" + header + "Full reply.")).toBe("Full reply.")
+	})
 	it.each([
 		"```text\n" + header + "```",
 		"> " + header,
@@ -28,6 +40,12 @@ describe("generated source header boundary", () => {
 		"[clara_s",
 		"<thi",
 		"  literal\n",
+		"[COMPACTED]\nA literal example.",
+		"[COMPACTED]\n[clara_source broken]\n",
+		"[REASONING COMPACTED]\nA literal example.",
+		"[COMPACTED]",
+		"[COMPAC",
+		"```text\n[COMPACTED]\n" + header + "```",
 	])("preserves literal or malformed text %s", (text) => {
 		expect(stream(text)).toBe(text)
 	})

@@ -9,6 +9,12 @@ The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript.
 
+The web chat always renders the original transcript. Only the context inspector
+shows the model's compact view. If the model echoes a leading compact/source
+header into a reply, the output guard removes that runtime prefix before streaming
+or saving the reply; quoted examples and later discussion stay literal. Raw model
+tokens remain available in diagnostic activity.
+
 ## Reading compact messages as Clara
 
 `[COMPACTED]` identifies a derived view, not exact original wording. The following

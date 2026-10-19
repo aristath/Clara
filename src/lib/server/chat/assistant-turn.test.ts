@@ -63,7 +63,7 @@ describe("streamAssistantTurn", () => {
 	})
 
 	it("never streams or returns an echoed source header, but retains raw diagnostic tokens", async () => {
-		const header = '[clara_source session_id="chat" message_id=999]\n'
+		const header = '[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\n'
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([
 				{ choices: [{ delta: { reasoning_content: "Thinking" } }] },
