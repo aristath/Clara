@@ -2,6 +2,8 @@ import { contentText, normalizeContent, type ExternalContextPart } from "$lib/ty
 import { getAsset, getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import {
+	shortcodeReceipt,
+	shortcodeReceiptText,
 	formatToolCallTrace,
 	formatToolResultTrace,
 	isTemporalVisualMimeType,
@@ -339,12 +341,14 @@ function assistantWireMessages(
 		pendingText = ""
 	}
 
+	const resultById = new Map(
+		content.parts
+			.filter((part): part is ToolResultPart => part.type === "tool_result")
+			.map((part) => [part.id, part]),
+	)
+	const consumed = new Set<string>()
 	for (let index = 0; index < content.parts.length; index += 1) {
 		const part = content.parts[index]
-		if (part.type === "tool_call" && part.shortcode)
-			pendingText +=
-				part.shortcode.raw +
-				(part.shortcode.notes.length ? `\nShortcode recovery: ${part.shortcode.notes.join("; ")}\n` : "")
 		if (part.type === "text") {
 			pendingText += stripToolAnnotations(part.text)
 			continue
@@ -363,65 +367,48 @@ function assistantWireMessages(
 			continue
 		}
 		if (part.type === "tool_result") {
-			pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
+			if (consumed.has(part.id)) continue
+			if (shortcodeReceipt(part, content.parts)) {
+				pushPlainAssistant()
+				messages.push({
+					role: "user",
+					name: "shortcode_receipt",
+					content: shortcodeReceiptText(part, content.parts, limitToolResultText(part.result)),
+				})
+			} else pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
 			continue
 		}
 		if (part.type !== "tool_call") continue
-
-		const calls: ToolCallPart[] = []
-		while (index < content.parts.length && content.parts[index]?.type === "tool_call") {
-			calls.push(content.parts[index] as ToolCallPart)
-			index += 1
+		if (part.shortcode) {
+			pendingText += part.shortcode.raw
+			continue
 		}
-		const results: ToolResultPart[] = []
-		while (index < content.parts.length && content.parts[index]?.type === "tool_result") {
-			results.push(content.parts[index] as ToolResultPart)
-			index += 1
-		}
-		index -= 1
-
-		const resultById = new Map(results.map((result) => [result.id, result]))
-		const completeCalls = calls.filter((call) => resultById.has(call.id))
-		const completeCallIds = new Set(completeCalls.map((call) => call.id))
-		const incompleteTrace = calls
-			.filter((call) => !completeCallIds.has(call.id))
+		const calls: ToolCallPart[] = [part]
+		while (content.parts[index + 1]?.type === "tool_call" && !(content.parts[index + 1] as ToolCallPart).shortcode)
+			calls.push(content.parts[++index] as ToolCallPart)
+		const complete = calls.filter((call) => resultById.has(call.id))
+		const incomplete = calls
+			.filter((call) => !resultById.has(call.id))
 			.map((call) => formatToolCallTrace(call.name, call.args))
 			.join("")
-		const orphanedTrace = results
-			.filter((result) => !completeCallIds.has(result.id))
-			.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result)))
-			.join("")
-
-		if (completeCalls.length === 0) {
-			pendingText += incompleteTrace + orphanedTrace
+		if (!complete.length || !supportsTools) {
+			pendingText += calls.map((call) => formatToolCallTrace(call.name, call.args)).join("")
 			continue
 		}
-
-		if (!supportsTools) {
-			pendingText += [
-				...calls.map((call) => formatToolCallTrace(call.name, call.args)),
-				...results.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result))),
-			].join("")
-			continue
-		}
-
 		messages.push({
 			role: "assistant",
-			content: [pendingText, incompleteTrace, orphanedTrace].filter(Boolean).join("") || null,
-			tool_calls: completeCalls.map((call) => ({
+			content: [pendingText, incomplete].filter(Boolean).join("") || null,
+			tool_calls: complete.map((call) => ({
 				id: call.id,
 				type: "function",
 				function: { name: call.name, arguments: stringifyToolArgs(call.args) },
 			})),
 		})
 		pendingText = ""
-		for (const result of results) {
-			if (!completeCallIds.has(result.id)) continue
-			messages.push({
-				role: "tool",
-				tool_call_id: result.id,
-				content: limitToolResultText(result.result),
-			})
+		for (const call of complete) {
+			const result = resultById.get(call.id)!
+			consumed.add(result.id)
+			messages.push({ role: "tool", tool_call_id: result.id, content: limitToolResultText(result.result) })
 		}
 	}
 

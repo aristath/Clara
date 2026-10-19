@@ -90,7 +90,9 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		await getToolJobExecutor().wait(job.id)
 		expect(job.name).toBe("set_status")
 		expect(
-			messages.some((m) => m.role === "tool" && typeof m.content === "string" && m.content.includes("pending")),
+			messages.messages.some(
+				(m) => m.role === "user" && typeof m.content === "string" && m.content.includes("pending"),
+			),
 		).toBe(true)
 		expect(readClaraStatus().text).toBe(value.content)
 		// Admission uses the same ordinary job identity after a retry.
@@ -140,14 +142,14 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			[],
 		)
 		const messages = await executeShortcode(invocation(), input)
-		expect(messages.at(-1)?.content).toContain("denied")
+		expect(messages.messages.at(-1)?.content).toContain("denied")
 		expect(
 			getToolJobExecutor()
 				.store.list()
 				.filter((j) => j.owner.runId === input.run.id),
 		).toEqual([])
 		const empty = { ...invocation(), content: "", error: "Content is missing" }
-		expect((await executeShortcode(empty, { ...input, requestIndex: 1 })).at(-1)?.content).toContain(
+		expect((await executeShortcode(empty, { ...input, requestIndex: 1 })).messages.at(-1)?.content).toContain(
 			"Content is missing",
 		)
 		finishRun(input.run, "done")
@@ -204,19 +206,9 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			loadShortcodeSnapshot(input.toolExposure.availableDefinitions!(), store).recipes.map((s) => s.recipe.name),
 		).toContain("flow")
 		const result = await executeShortcode({ ...invocation("Exact source"), recipe }, input)
-		expect(result[0]).toMatchObject({
-			tool_calls: [
-				{
-					function: {
-						name: "run_playbook",
-						arguments: JSON.stringify({
-							playbook_id: "shortcode-integration",
-							inputs: { source: "Exact source" },
-						}),
-					},
-				},
-			],
-		})
+		expect(result.messages[0]).toMatchObject({ role: "user", name: "shortcode_receipt" })
+		expect(result.messages.some((message) => "tool_calls" in message)).toBe(false)
+
 		const job = getToolJobExecutor()
 			.store.list()
 			.find((j) => j.owner.runId === input.run.id)!
@@ -286,9 +278,9 @@ describe("presence recipe through the shared runtime", () => {
 				expect(values).toHaveLength(1)
 				const receipts = await executeShortcode(values[0], input)
 				expect(
-					receipts.some(
+					receipts.messages.some(
 						(r) =>
-							r.role === "tool" &&
+							r.role === "user" &&
 							(typeof r.content === "string" ? r.content : "").includes("Presence saved"),
 					),
 				).toBe(true)
@@ -339,9 +331,9 @@ describe("presence recipe through the shared runtime", () => {
 		})
 		const receipts = await executeShortcode(values[0], input)
 		expect(
-			receipts.some(
+			receipts.messages.some(
 				(r) =>
-					r.role === "tool" &&
+					r.role === "user" &&
 					(typeof r.content === "string" ? r.content : "").includes("Storage unavailable"),
 			),
 		).toBe(true)
@@ -349,4 +341,23 @@ describe("presence recipe through the shared runtime", () => {
 		vi.restoreAllMocks()
 		finishRun(input.run, "done")
 	})
+})
+
+it("continues only recipes that explicitly depend on their completed result", async () => {
+	const input = context()
+	const value = invocation()
+	value.recipe = validateRecipe("signal", {
+		...definition,
+		continue_on_result: true,
+		tool_call_args: { text: "$content", _execution: { mode: "wait" } },
+	})
+	const execution = await executeShortcode(value, input)
+	expect(execution.continue).toBe(true)
+	expect(execution.messages[0]).toMatchObject({
+		role: "user",
+		name: "shortcode_receipt",
+	})
+	expect(JSON.stringify(execution.messages)).toContain("<signal> ✓")
+	expect(execution.messages.some((m) => "tool_calls" in m)).toBe(false)
+	finishRun(input.run, "done")
 })

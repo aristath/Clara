@@ -161,6 +161,9 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
 	await page.reload()
 	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
+	await page.getByText("<pulse> ✓", { exact: true }).waitFor()
+	await page.getByText("<aside> ✓", { exact: true }).waitFor()
+	expect(await page.locator(".tool-details > summary").allTextContents()).toEqual(["<pulse> ✓", "<aside> ✓"])
 	expect(await page.locator("body").innerText()).not.toContain("<pulse/>")
 	await page.reload()
 	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
@@ -174,6 +177,8 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(await next.text()).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(2)
 	expect(requests[1].messages[0].content).toContain('default="Shortcode updated status"')
+	expect(requests[1].messages.some((message) => "tool_calls" in message)).toBe(false)
+	expect(JSON.stringify(requests[1].messages)).toContain("<pulse> ✓")
 	await waitFor(async () =>
 		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode updated status"),
 	)

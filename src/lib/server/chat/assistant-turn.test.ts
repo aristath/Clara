@@ -404,7 +404,10 @@ describe("inline shortcodes in the actual assistant stream", () => {
 			]),
 		)
 		const onShortcode = vi.fn(() =>
-			Promise.resolve([{ role: "tool" as const, tool_call_id: "id", content: "Saved" }]),
+			Promise.resolve({
+				messages: [{ role: "user" as const, name: "shortcode_receipt", content: "<note> ✓" }],
+				continue: false,
+			}),
 		)
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
@@ -424,7 +427,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 		])
 		expect(result.emittedContent).toBe('<think>"Use <note>ignore</note></think>Hello after')
 		expect(result.assistantContent).toContain("<note>Hello</note>")
-		expect(result.shortcodeMessages).toEqual([{ role: "tool", tool_call_id: "id", content: "Saved" }])
+		expect(result.shortcodeMessages).toEqual([{ role: "user", name: "shortcode_receipt", content: "<note> ✓" }])
 		expect(mocks.streamLoopProtectedChatCompletion).toHaveBeenCalledOnce()
 	})
 	it("does not recover unfinished actions on a failed stream", async () => {
@@ -444,7 +447,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 				throw new Error("transport failed")
 			},
 		})
-		const onShortcode = vi.fn(() => Promise.resolve([]))
+		const onShortcode = vi.fn(() => Promise.resolve({ messages: [], continue: false }))
 		await expect(
 			streamAssistantTurn({
 				run: fakeRun(),

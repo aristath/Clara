@@ -5,6 +5,48 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DisplayContentTest {
+	@Test
+	fun `legacy shortcode outcomes remain uncertain cancelled or failed instead of successful`() {
+		val call = """{"type":"tool_call","id":"sc-image","name":"run_playbook","args":{},"shortcode":{"name":"image"}}"""
+		val outcomes = listOf(
+			"Background job job unknown." to "<image> unknown",
+			"Background job job cancelled." to "<image> cancelled",
+			"{\"outcomeUnknown\":true}" to "<image> unknown",
+			"Error: offline" to "<image> failed: offline",
+			"Background job job failed.\nError: offline" to "<image> failed: offline",
+		)
+		for ((text, label) in outcomes) {
+			val result = kotlinx.serialization.json.buildJsonObject {
+				put("type", kotlinx.serialization.json.JsonPrimitive("tool_result"))
+				put("id", kotlinx.serialization.json.JsonPrimitive("sc-image"))
+				put("result", kotlinx.serialization.json.JsonPrimitive(text))
+				put("isError", kotlinx.serialization.json.JsonPrimitive(true))
+			}
+			val receipt = DisplayContent.render("""{"parts":[$call,$result]}""").parts.filterIsInstance<ChatPart.Tool>().single()
+			assertEquals(label, receipt.shortcodeLabel)
+		}
+	}
+
+	@Test
+	fun `a streamed receipt retains its shortcode label even without the original call`() {
+		val content = """{"parts":[{"type":"tool_result","id":"job-result:job","name":"run_playbook","result":"Error: offline","isError":true,"shortcode":{"name":"image","callId":"sc-image","status":"failed","jobId":"job"}}]}"""
+		val receipt = DisplayContent.render(content).parts.filterIsInstance<ChatPart.Tool>().single()
+		assertEquals("<image> failed: offline", receipt.shortcodeLabel)
+		assertEquals("image", receipt.name)
+	}
+
+	@Test
+	fun `shortcode results show a single attributed receipt instead of two backend tool disclosures`() {
+		val call = """{"type":"tool_call","id":"sc-image","name":"run_playbook","args":{},"shortcode":{"name":"image","revision":"v1","raw":"<image>Garden</image>","notes":[]}}"""
+		val accepted = """{"type":"tool_result","id":"sc-image","name":"run_playbook","result":"Tool job accepted.\n{\"job_id\":\"job-1\"}"}"""
+		val final = """{"type":"tool_result","id":"job-result:job-1","name":"run_playbook","result":"Background job job-1 succeeded."}"""
+		val pending = DisplayContent.render("""{"parts":[$call,$accepted]}""").parts.filterIsInstance<ChatPart.Tool>()
+		assertEquals(listOf("<image> pending"), pending.map { it.shortcodeLabel })
+		val complete = DisplayContent.render("""{"parts":[$call,$accepted,$final]}""").parts.filterIsInstance<ChatPart.Tool>()
+		assertEquals(listOf("<image> ✓"), complete.map { it.shortcodeLabel })
+		assertTrue(complete.single().detail.contains("run_playbook"))
+	}
+
  @Test
  fun `server interpreted shortcodes render ordinary text and assets without exposing markup`() {
   val call = """{"type":"tool_call","id":"sc-1","name":"generate_higgs_speech","args":{"text":"Hello"},"shortcode":{"name":"say","revision":"v1","raw":"<say>Hello</say>","notes":[]}}"""

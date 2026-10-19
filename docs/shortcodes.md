@@ -56,7 +56,7 @@ and property names use lowercase letters, digits, underscores and hyphens,
 starting with a letter. Reasoning/protocol/code names are reserved.
 
 `description` and `has_content` are required. `enabled` and `show_content` default
-to true. `props` and `tool_call_args` default to empty objects; `examples` defaults
+to true. `continue_on_result` defaults to false. `props` and `tool_call_args` default to empty objects; `examples` defaults
 to an empty array. Every declared property requires a valid `default`.
 
 Property types are `string`, `number`, `integer`, `boolean`, `object`, and `array`.
@@ -142,6 +142,12 @@ permits recovery of incomplete syntax. On an automatic model loop retry,
 shortcode execution is suspended for the retry text to avoid replaying actions
 already emitted during that generation.
 
+Receipts identify the element: `<image> ✓`, `<image> pending`, or `<image> failed`.
+Clara authored the shortcode; the harness ran its backend. Backend arguments and
+results remain in collapsed diagnostics rather than appearing as an additional
+ordinary tool call. The same attribution is preserved in loaded and compacted
+history. Runtime receipts enter model context after the current generation ends.
+
 Receipts and attachments use the normal structured chat protocol. Acceptance
 means pending; it is not success. Completion/failure/unknown outcomes return
 through existing job delivery. Do not resubmit pending or uncertain mutations.
@@ -154,7 +160,13 @@ contains the chosen visible content, with markup removed. Web and Android render
 ordinary text, tool disclosures, and asset parts; neither client interprets or
 executes shortcodes. Historical projection makes the original expression and
 receipts available to Clara without executing them. Successful receipts do not
-force another model generation.
+force another model generation by default. Set `continue_on_result: true` on a
+recipe when Clara needs to interpret its result or perform a dependent next step.
+A completed wait result continues the run; an accepted async job waits for its
+completion before scheduling the continuation through existing job delivery.
+Leave this false for routine status or presence writes. Each receipt preserves
+the originating invocation and any pending job id; do not emit the element again
+simply to check whether it succeeded.
 
 ## Extending the vocabulary
 

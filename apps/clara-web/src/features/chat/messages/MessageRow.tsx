@@ -1,3 +1,5 @@
+import { ShortcodePart } from "./ShortcodePart"
+import { shortcodeReceipt, shortcodeLabel } from "@clara/shared"
 import { MessageVideo } from "./MessageVideo"
 import {
 	displayText,
@@ -168,6 +170,21 @@ export function MessageRow({
 						return part.text ? (
 							<MarkdownSegments key={`text:${index}`} text={part.text} streaming={streaming} />
 						) : null
+					}
+					if (part.type === "tool_call" && part.shortcode)
+						return <ShortcodePart key={`shortcode:${part.id}`} call={part} parts={content.parts} />
+					if (part.type === "tool_result") {
+						const receipt = shortcodeReceipt(part, content.parts)
+						if (receipt)
+							return content.parts.some(
+								(p) => p.type === "tool_call" && p.id === receipt.callId,
+							) ? null : (
+								<StructuredToolParts
+									key={`receipt:${part.id}`}
+									parts={[part]}
+									label={shortcodeLabel(receipt, part.result)}
+								/>
+							)
 					}
 					if (part.type === "tool_call" || part.type === "tool_result") {
 						return (

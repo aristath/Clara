@@ -13,6 +13,7 @@ export interface ShortcodeRecipe {
 	enabled: boolean
 	has_content: boolean
 	show_content: boolean
+	continue_on_result: boolean
 	props: Record<string, ShortcodeProperty>
 	tool_call?: string
 	playbook?: string
@@ -55,6 +56,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		"enabled",
 		"has_content",
 		"show_content",
+		"continue_on_result",
 		"props",
 		"tool_call",
 		"playbook",
@@ -65,7 +67,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 	if (value.name !== undefined && value.name !== name) throw new Error("Recipe name must match its filename")
 	if (typeof value.description !== "string" || !value.description.trim())
 		throw new Error("description must explain what the shortcode does")
-	for (const key of ["enabled", "has_content", "show_content"])
+	for (const key of ["enabled", "has_content", "show_content", "continue_on_result"])
 		if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error(`${key} must be boolean`)
 	if (typeof value.has_content !== "boolean") throw new Error("has_content must be true or false")
 	if ((typeof value.tool_call === "string") === (typeof value.playbook === "string"))
@@ -116,6 +118,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		enabled: value.enabled !== false,
 		has_content: value.has_content,
 		show_content: value.show_content !== false,
+		continue_on_result: value.continue_on_result === true,
 		props,
 		...(typeof value.tool_call === "string"
 			? { tool_call: value.tool_call.trim() }
