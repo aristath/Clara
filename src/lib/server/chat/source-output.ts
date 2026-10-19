@@ -5,6 +5,7 @@ export class SourceOutputGuard {
 	private pending = ""
 	private prefix = true
 	private reasoning = false
+	private compacted = false
 	push(text: string, final = false): string {
 		this.pending += text
 		let output = ""
@@ -37,16 +38,36 @@ export class SourceOutputGuard {
 				this.reasoning = true
 				continue
 			}
-			if (!final && ("<think>".startsWith(rest.toLowerCase()) || "[clara_source ".startsWith(rest))) break
-			if (rest.startsWith("[clara_source ")) {
-				const newline = rest.indexOf("\n")
+			if (
+				!final &&
+				("<think>".startsWith(rest.toLowerCase()) ||
+					"[clara_source ".startsWith(rest) ||
+					"[COMPACTED]\n".startsWith(rest) ||
+					"[COMPACTED]\r\n".startsWith(rest) ||
+					/^\[COMPACTED\][ \t]*\r?$/.test(rest) ||
+					(this.compacted && "[REASONING COMPACTED]".startsWith(rest)))
+			)
+				break
+			if (this.compacted && rest.startsWith("[REASONING COMPACTED]")) {
+				if (!final && !rest.includes("\n")) break
+				if (/^\[REASONING COMPACTED\](?:[ \t\r]*\n|[ \t\r]*$)/.test(rest)) {
+					this.pending = rest.replace(/^\[REASONING COMPACTED\][ \t\r]*(?:\n|$)/, "")
+					continue
+				}
+			}
+			const compacted = /^\[COMPACTED\][ \t]*\r?\n/.exec(rest)
+			const source = compacted ? rest.slice(compacted[0].length) : rest
+			if (!final && compacted && "[clara_source ".startsWith(source)) break
+			if (source.startsWith("[clara_source ")) {
+				const newline = source.indexOf("\n")
 				if (newline < 0 && !final) break
-				const line = newline < 0 ? rest : rest.slice(0, newline)
+				const line = newline < 0 ? source : source.slice(0, newline)
 				const match = /^\[clara_source session_id=("(?:[^"\\\r\n]|\\.)*") message_id=\d+\][ \t\r]*$/.exec(line)
 				if (match) {
 					try {
 						JSON.parse(match[1])
-						this.pending = newline < 0 ? "" : rest.slice(newline + 1)
+						this.compacted ||= !!compacted
+						this.pending = newline < 0 ? "" : source.slice(newline + 1)
 						continue
 					} catch {
 						/* malformed JSON is literal text */

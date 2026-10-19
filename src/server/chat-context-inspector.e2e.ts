@@ -41,15 +41,18 @@ beforeAll(async () => {
 								? {
 										async *[Symbol.asyncIterator]() {
 											await Promise.resolve()
-											yield {
-												choices: [
-													{
-														index: 0,
-														delta: { content: "Inspector test reply" },
-														finish_reason: "stop",
-													},
-												],
-											}
+											const reply =
+												'[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\nInspector test reply'
+											for (const content of reply)
+												yield {
+													choices: [
+														{
+															index: 0,
+															delta: { content },
+															finish_reason: null,
+														},
+													],
+												}
 										},
 									}
 								: { choices: [{ message: { content: "Inspector chat" } }] },
@@ -116,6 +119,12 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	await page.getByLabel("Message", { exact: true }).fill("Inspector original request")
 	await page.getByRole("button", { name: "Send", exact: true }).click()
 	await expect.poll(() => page.locator("body").textContent(), { timeout: 10000 }).toContain("Inspector test reply")
+	expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("[COMPACTED]")
+	const stored = await (await context.request.get(`/api/sessions/${session.id}/messages`)).text()
+	expect(stored).toContain("Inspector original request")
+	expect(stored).toContain("Inspector test reply")
+	expect(stored).not.toContain("[COMPACTED]")
+	expect(stored).not.toContain("clara_source")
 	const response = await context.request.get(`/api/sessions/${session.id}/context`)
 	const { snapshot } = (await response.json()) as { snapshot: ChatContextSnapshot }
 	const sent = requests.find((r) => JSON.stringify(r).includes("Inspector original request"))
@@ -262,6 +271,8 @@ it("opening an old chat activates only its backfill, newest first, while histori
 			readCompactRecord(chatStore("user-1").directory, dormant.id, chatStore("user-1").messages(dormant.id)[0]),
 		).toBeNull()
 		expect(readFileSync(chatStore("user-1").path(old.id), "utf8")).toBe(source)
+		await expect.poll(() => page.locator(".chat-message.assistant").textContent()).toContain(prose.trim())
+		expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("[COMPACTED]")
 		expect(requests).toHaveLength(before)
 	} finally {
 		await stopChatCompaction()
