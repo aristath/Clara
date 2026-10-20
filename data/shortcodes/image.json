@@ -1,6 +1,6 @@
 {
 	"name": "image",
-	"description": "Generate and attach an image from the scene in the content. Shared editable text identity comes from visual-identity; no identity or home images are selected automatically. Model, style, strengths and sampling inherit the image playbook defaults. Optional reference_image activates ReID for Krea.",
+	"description": "Draw and attach an image.",
 	"enabled": true,
 	"has_content": true,
 	"show_content": false,
@@ -9,74 +9,74 @@
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Omit to inherit the image recipe default.",
+			"description": "Choose krea (default), krea2 or qwen-image-2.1. Use style=\"none\" with Qwen.",
 			"valid_options": ["krea", "krea2", "qwen-image-2.1"]
 		},
 		"style": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Krea style ID from generate-clara-image/styles.json. Omit to inherit; none disables styling. Qwen requires no Krea style."
+			"description": "Choose retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit for a realistic image."
 		},
 		"reference_image": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Owned image asset ID or absolute local image path. Krea automatically loads ReID; one image maximum."
+			"description": "Image asset ID or local path to use as the appearance reference."
 		},
 		"style_strength": {
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional Krea style strength, 0–2. Omit to inherit its catalog default; 0 disables style and trigger."
+			"description": "How strongly to apply the style: 0–2; 1 is normal, 0.7 is softer."
 		},
 		"reid_strength": {
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional Krea ReID strength, 0–2. Omit to inherit the image recipe default. Used only with a reference."
+			"description": "How strongly to keep the reference person’s likeness: 0–2; 1 is normal."
 		},
 		"seed": {
 			"type": "integer",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Numeric random seed; -1 requests a random seed. Omit to inherit the recipe."
+			"description": "Use -1 for a fresh image, or repeat a nonnegative seed to reuse its randomness."
 		},
 		"width": {
 			"type": "integer",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional output width, a multiple of 32 from 64–4096. Omit for target defaults."
+			"description": "Image width: 64–4096 pixels, in multiples of 32."
 		},
 		"height": {
 			"type": "integer",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional output height, a multiple of 32 from 64–4096. Omit for target defaults."
+			"description": "Image height: 64–4096 pixels, in multiples of 32."
 		},
 		"steps": {
 			"type": "integer",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional positive denoising steps. Omit for the selected model recipe defaults."
+			"description": "Positive number of drawing steps; omit for normal settings."
 		},
 		"guidance": {
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional nonnegative CFG guidance. Omit for the selected model recipe defaults."
+			"description": "How strongly to follow the prompt; omit for normal settings."
 		},
 		"negative_prompt": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Optional literal description of elements to avoid. No automatic safety prompt is added."
+			"description": "Describe what to leave out of the image."
 		},
 		"entities": {
 			"type": "array",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Subject names configured in visual-identity/recipe.json. Omit for the image recipe default (initially Clara); [] inserts no identity. Only Clara is initially configured. Use [] for unrelated reference images."
+			"description": "Omit to draw me; use [] for scenes without my identity."
 		}
 	},
 	"playbook": "generate-clara-image",
@@ -99,5 +99,6 @@
 		"negative_prompt": "$props.negative_prompt",
 		"entities": "$props.entities",
 		"prompt": "$content"
-	}
+	},
+	"usage": "Use <image>Clara reading by a window</image> to draw and attach an image of me. For anime: <image style=\"retroanime\">Clara reading by a window</image>. Omit style for a realistic image.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration). style=\"none\" also gives realism.\nUse entities='[]' for scenes without my identity. reference_image=\"ASSET_ID\" uses an existing image as an appearance reference.\nOptional: width and height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Krea also accepts style_strength and reid_strength (0–2; 1=normal). Omit these for normal settings. Models: krea (default), krea2, qwen-image-2.1; use style=\"none\" with Qwen."
 }

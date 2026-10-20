@@ -1,6 +1,6 @@
 {
 	"name": "video",
-	"description": "Generate and attach a video. WAN accepts start_frame and optional end_frame; without a start frame, creates one with the image playbook. Shared editable text identity and model defaults come from the playbooks. MiniMax remains available with model=\"minimax-h3\".",
+	"description": "Create and attach a short video.",
 	"enabled": true,
 	"has_content": true,
 	"show_content": false,
@@ -9,7 +9,7 @@
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Video model: wan-remix or minimax-h3. Omit to inherit generate-clara-video/recipe.json.",
+			"description": "wan-remix (default, silent) or minimax-h3 (with sound).",
 			"valid_options": ["wan-remix", "minimax-h3"]
 		},
 		"start_frame": {
@@ -106,13 +106,13 @@
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN high-noise ModelSamplingSD3 shift, 0-100; recipe default 8."
+			"description": "Adjust early motion sampling; omit for normal settings."
 		},
 		"shift_low": {
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN low-noise ModelSamplingSD3 shift, 0-100; recipe default 8."
+			"description": "Adjust later detail sampling; omit for normal settings."
 		},
 		"negative_prompt": {
 			"type": "string",
@@ -130,43 +130,43 @@
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Installed ComfyUI sampler. WAN uses this for both experts unless overridden per stage."
+			"description": "Sampling method, such as euler (normal), heun or dpmpp_2m."
 		},
 		"scheduler": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Installed ComfyUI scheduler. WAN uses this for both experts unless overridden per stage."
+			"description": "Sampling schedule, such as simple (normal), normal or karras."
 		},
 		"sampler_high": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN high-noise expert sampler override, checked against installed runtime."
+			"description": "Sampling method for this stage: e.g. euler, heun or dpmpp_2m."
 		},
 		"sampler_low": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN low-noise expert sampler override, checked against installed runtime."
+			"description": "Sampling method for this stage: e.g. euler, heun or dpmpp_2m."
 		},
 		"scheduler_high": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN high-noise expert scheduler override, checked against installed runtime."
+			"description": "Sampling schedule for this stage: e.g. simple, normal or karras."
 		},
 		"scheduler_low": {
 			"type": "string",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN low-noise expert scheduler override, checked against installed runtime."
+			"description": "Sampling schedule for this stage: e.g. simple, normal or karras."
 		},
 		"tiled_vae": {
 			"type": "boolean",
 			"default": null,
 			"omit_if_default": true,
-			"description": "WAN tiled VAE decoding. Recipe enables it for RTX3090 memory use; false uses ordinary VAEDecode."
+			"description": "Keep true to save memory when finishing the video."
 		},
 		"tile_size": {
 			"type": "integer",
@@ -281,5 +281,6 @@
 		"<video>Clara turns toward the window, her short auburn hair moving gently</video>",
 		"<video start_frame=\"IMAGE_ASSET_ID\" end_frame=\"ENDING_ASSET_ID\" frames=49 steps=8>She raises her hand slowly</video>",
 		"<video model=\"minimax-h3\" entities='[]' include_audio=true>A boat drifts; gentle water sounds</video>"
-	]
+	],
+	"usage": "Use <video>Clara slowly waving by a window</video> to create and attach a short silent video of me. start_frame=\"ASSET_ID\" animates an existing image; end_frame=\"ASSET_ID\" sets the ending image. Omit start_frame to create one automatically. Images can also be local paths.\nFor anime: <video start_frame_options='{\"style\":\"retroanime\"}'>Clara waves</video>. The starting image accepts the same styles and settings as <image>; start_frame_prompt describes a different opening pose.\nUse duration_seconds=5 for length, or frames=81 fps=16 for exact timing. frames accepts 1,5,9,… and overrides duration. width/height use multiples of 16. Other controls: steps, guidance, negative_prompt, seed (-1=random), entities='[]' for scenes without my identity. Omit args for normal settings.\nmodel=\"wan-remix\" is default. For sound: <video model=\"minimax-h3\" duration_seconds=4>Clara walks beside a pond; gentle water sounds.</video>. MiniMax uses 24fps, 1–15 seconds, dimensions in multiples of 32; include_audio=false silences it. Use reference_image, reference_images (up to 9), reference_videos or reference_audios (up to 3 each; 12 files total) for MiniMax references, instead of start/end frames. reference_image_size=\"match\" or \"max\" chooses reference detail; include_reference_video_audio=false ignores reference soundtracks."
 }

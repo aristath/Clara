@@ -11,6 +11,10 @@ export function shortcodeInstructions(
 	]
 	if (!snapshots.length) lines.push(llmString("shortcodes.empty"))
 	for (const { recipe: r } of snapshots) {
+		if (r.usage) {
+			lines.push(`\n${r.usage}`)
+			continue
+		}
 		lines.push(
 			`\n<${r.name}> — ${r.description}`,
 			`Minimal: ${r.has_content ? `<${r.name}>your content</${r.name}>` : `<${r.name}/>`}`,
