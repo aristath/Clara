@@ -4,6 +4,7 @@ import { normalizeBoolean, normalizeNumber } from "../tools/argument-normalizati
 export interface ShortcodeProperty {
 	type: "string" | "number" | "integer" | "boolean" | "object" | "array"
 	default: unknown
+	omit_if_default?: boolean
 	valid_options?: unknown[]
 	description?: string
 }
@@ -37,6 +38,7 @@ export function object(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value)
 }
 export function propertyAccepts(prop: ShortcodeProperty, value: unknown): boolean {
+	if (value === null && prop.default === null && prop.omit_if_default) return true
 	const matches =
 		prop.type === "array"
 			? Array.isArray(value)
@@ -81,8 +83,14 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 			throw new Error(`Invalid property name ${key}`)
 		if (!object(raw) || !["string", "number", "integer", "boolean", "object", "array"].includes(String(raw.type)))
 			throw new Error(`Invalid property type for ${key}`)
-		if (Object.keys(raw).some((k) => !["type", "default", "valid_options", "description"].includes(k)))
+		if (
+			Object.keys(raw).some(
+				(k) => !["type", "default", "omit_if_default", "valid_options", "description"].includes(k),
+			)
+		)
 			throw new Error(`Unknown property field in ${key}`)
+		if (raw.omit_if_default !== undefined && typeof raw.omit_if_default !== "boolean")
+			throw new Error(`omit_if_default for ${key} must be boolean`)
 		if (raw.valid_options !== undefined && (!Array.isArray(raw.valid_options) || !raw.valid_options.length))
 			throw new Error(`valid_options for ${key} must be a nonempty array`)
 		if (raw.description !== undefined && typeof raw.description !== "string")
@@ -144,7 +152,17 @@ export function resolveArguments(
 			if (value.startsWith("$props.")) return structuredClone(props[value.slice(7)])
 		}
 		if (Array.isArray(value)) return value.map(resolve)
-		if (object(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolve(item)]))
+		if (object(value))
+			return Object.fromEntries(
+				Object.entries(value)
+					.filter(([, item]) => {
+						if (typeof item !== "string" || !item.startsWith("$props.")) return true
+						const name = item.slice(7),
+							prop = recipe.props[name]
+						return !prop?.omit_if_default || !isDeepStrictEqual(props[name], prop.default)
+					})
+					.map(([key, item]) => [key, resolve(item)]),
+			)
 		return value
 	}
 	return resolve(recipe.tool_call_args) as Record<string, unknown>
@@ -167,6 +185,10 @@ export function resolveProperties(
 		const key = candidates[0],
 			prop = recipe.props[key]
 		if (key !== rawKey) notes.push(`Interpreted ${rawKey} as ${key}`)
+		if (prop.default === null && prop.omit_if_default && rawValue.trim().toLowerCase() === "null") {
+			props[key] = null
+			continue
+		}
 		let value: unknown = rawValue
 		if (prop.type === "number" || prop.type === "integer") value = normalizeNumber(value)
 		if (prop.type === "boolean") value = normalizeBoolean(value)

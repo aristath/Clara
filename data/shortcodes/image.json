@@ -1,0 +1,103 @@
+{
+	"name": "image",
+	"description": "Generate and attach an image from the scene in the content. Shared editable text identity comes from visual-identity; no identity or home images are selected automatically. Model, style, strengths and sampling inherit the image playbook defaults. Optional reference_image activates ReID for Krea.",
+	"enabled": true,
+	"has_content": true,
+	"show_content": false,
+	"props": {
+		"model": {
+			"type": "string",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Omit to inherit the image recipe default.",
+			"valid_options": ["krea", "krea-lusty", "qwen-image-2.1"]
+		},
+		"style": {
+			"type": "string",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Krea style ID from generate-clara-image/styles.json. Omit to inherit; none disables styling. Qwen requires no Krea style."
+		},
+		"reference_image": {
+			"type": "string",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Owned image asset ID or absolute local image path. Krea automatically loads ReID; one image maximum."
+		},
+		"style_strength": {
+			"type": "number",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional Krea style strength, 0–2. Omit to inherit its catalog default; 0 disables style and trigger."
+		},
+		"reid_strength": {
+			"type": "number",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional Krea ReID strength, 0–2. Omit to inherit the image recipe default. Used only with a reference."
+		},
+		"seed": {
+			"type": "integer",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Numeric random seed; -1 requests a random seed. Omit to inherit the recipe."
+		},
+		"width": {
+			"type": "integer",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional output width, a multiple of 32 from 64–4096. Omit for target defaults."
+		},
+		"height": {
+			"type": "integer",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional output height, a multiple of 32 from 64–4096. Omit for target defaults."
+		},
+		"steps": {
+			"type": "integer",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional positive denoising steps. Omit for the selected model recipe defaults."
+		},
+		"guidance": {
+			"type": "number",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional nonnegative CFG guidance. Omit for the selected model recipe defaults."
+		},
+		"negative_prompt": {
+			"type": "string",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Optional literal description of elements to avoid. No automatic safety prompt is added."
+		},
+		"entities": {
+			"type": "array",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Subject names configured in visual-identity/recipe.json. Omit for the image recipe default (initially Clara); [] inserts no identity. Only Clara is initially configured. Use [] for unrelated reference images."
+		}
+	},
+	"playbook": "generate-clara-image",
+	"examples": [
+		"<image>Clara reading beside a sunlit window, relaxed posture, medium shot</image>",
+		"<image style=\"retroanime\">Clara walking through a quiet garden, soft afternoon light</image>",
+		"<image entities='[]' model=\"qwen-image-2.1\">A blue ceramic teapot on a wooden table</image>"
+	],
+	"tool_call_args": {
+		"model": "$props.model",
+		"style": "$props.style",
+		"reference_image": "$props.reference_image",
+		"style_strength": "$props.style_strength",
+		"reid_strength": "$props.reid_strength",
+		"seed": "$props.seed",
+		"width": "$props.width",
+		"height": "$props.height",
+		"steps": "$props.steps",
+		"guidance": "$props.guidance",
+		"negative_prompt": "$props.negative_prompt",
+		"entities": "$props.entities",
+		"prompt": "$content"
+	}
+}

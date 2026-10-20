@@ -63,6 +63,18 @@ Property types are `string`, `number`, `integer`, `boolean`, `object`, and `arra
 `valid_options`, when supplied, is a nonempty array of values of the declared
 type; the default must be one of them. Property `description` is optional.
 
+Set `omit_if_default: true` on a property to omit object arguments mapped from
+that property whenever its value equals its default. In particular,
+`{"type":"number","default":null,"omit_if_default":true}` means “inherit the
+target's default unless a number is supplied.” This nullable default works with
+every property type; an explicit `null` attribute also requests inheritance.
+The null inheritance default need not be listed in `valid_options`.
+Explicit `0`, `false`, empty strings and empty arrays remain overrides when the
+default is null. Literal null arguments and array positions are preserved. This
+keeps model, style and sampling defaults in their owning playbooks rather than
+duplicating them in shortcode recipes. Without `omit_if_default`, existing
+default forwarding is unchanged.
+
 Argument values may be literal JSON, exactly `"$content"`, or exactly
 `"$props.PROPERTY"`. References retain their types inside nested objects and
 arrays. `"$$content"` means the literal string `"$content"`. There is no string
@@ -167,6 +179,32 @@ completion before scheduling the continuation through existing job delivery.
 Leave this false for routine status or presence writes. Each receipt preserves
 the originating invocation and any pending job id; do not emit the element again
 simply to check whether it succeeded.
+
+## Images
+
+The supplied [image recipe](../data/shortcodes/image.json) calls
+`generate-clara-image`, which gets editable text appearances from `visual-identity`.
+`<image>Clara reading by a window</image>` inherits the image playbook's subjects,
+model, style and sampling defaults. `entities='[]'` requests a general image
+without text identity. Other subject names must exist in the visual identity
+recipe; they no longer select photographs. The old `count` property is retired.
+
+The supplied [editing recipe](../data/shortcodes/edit_image.json) calls
+`edit_image`. For example,
+`<edit_image reference_image="OWNED_ASSET_ID">Change the blouse to blue.</edit_image>`.
+Supply an owned asset ID or absolute local image path. This shortcut uses the
+reference for identity and does not insert Clara's text appearance. Omitting the
+reference fails before generation. Krea loads ReID automatically; a style such
+as `style="retroanime"` stacks its LoRA and appends its trigger. Both recipes
+expose model/style overrides, adapter strengths and sampling controls. An
+omitted control inherits its target's defaults, without copying those defaults
+into the shortcode. See [Images](./images.md) for supported models and styles.
+
+Install these definitions into `@/shortcodes/` through `shortcode_recipes` with
+the current `expected_revision` (or `"missing"` for a new definition). Installation
+is explicit: the bundled examples never overwrite Clara's live customizations
+automatically. Prior definitions remain in recipe history. After installation,
+edits take effect on the next generation without restarting Core.
 
 ## Extending the vocabulary
 
