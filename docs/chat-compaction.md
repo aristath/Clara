@@ -7,7 +7,11 @@ reasoning, tool calls, tool results, and shortcode payloads are replaced with
 markers throughout history, including the recent window, without waiting for the SLM.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
-Compaction never rewrites the transcript.
+Compaction never rewrites the transcript. Automatic recollections are separate
+model-context entries reconstructed from `meta.related_memories` references after
+compact-view selection. They are never included in the SLM's message input or the
+message source hash. A compacted message can retain its complete associated
+memories; rolling-window eviction removes the message and its recollections together.
 
 The web chat always renders the original transcript. Only the context inspector
 shows the model's compact view. If the model echoes a leading compact/source
@@ -175,7 +179,7 @@ Message content is displayed verbatim, without Markdown interpretation or
 truncation. **Download JSON** exports the complete request body, including media
 payloads. Refresh explicitly to fetch a newer snapshot or rebuild the preview.
 Neither view triggers assistant inference. Preview assembly reads normal context
-sources, including memory and optional cached weather.
+sources, including associated memories and optional cached weather.
 
 Only the latest submitted request per chat is saved, privately and atomically,
 in `chats/.context/<session-id>.json`. There is no historical capture for requests

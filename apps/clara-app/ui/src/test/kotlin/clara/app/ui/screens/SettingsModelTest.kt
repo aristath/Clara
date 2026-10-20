@@ -13,7 +13,7 @@ class SettingsModelTest {
 		"""
 		{
 		  "defaultModel":"clara",
-			  "userPreferences":{"contextSize":32768,"workspace":"/srv/clara","contextCompaction":{"enabled":true,"model":"summary-model","reservePercent":30,"keepRecentTokens":12000,"summaryMaxTokens":4000},"memoryContext":{"enabled":false,"limit":8,"minScore":0.42,"maxChars":2400,"timeoutMs":2200}},
+			  "userPreferences":{"contextSize":32768,"workspace":"/srv/clara","contextCompaction":{"enabled":true,"model":"summary-model","reservePercent":30,"keepRecentTokens":12000,"summaryMaxTokens":4000},"memoryContext":{"enabled":false,"user":{"limit":8,"minScore":0.42},"assistant":{"limit":0,"minScore":0.9},"timeoutMs":2200}},
 		  "device":{
 		    "llmBaseUrl":"http://router/v1","llmApiKeyConfigured":true,"defaultModel":"clara",
 		    "urlSummarizerBaseUrl":"http://summary","browserSearchBaseUrl":"http://search","activityHeartbeatMs":1200,
@@ -34,7 +34,7 @@ class SettingsModelTest {
 
 		assertEquals(32768, settings.user.contextSize)
 		assertFalse(settings.user.memoryContext.enabled)
-		assertEquals(0.42, settings.user.memoryContext.minScore)
+		assertEquals(0.42, settings.user.memoryContext.userMinScore)
 		assertTrue(settings.device.llmApiKeyConfigured)
 		assertFalse(settings.device.soulUpdateEnabled)
 		assertEquals(4200, settings.device.pipePort)
@@ -55,7 +55,9 @@ class SettingsModelTest {
 		val settings = parseClaraSettings(minimal)!!
 
 		assertTrue(settings.user.memoryContext.enabled)
-		assertEquals(5, settings.user.memoryContext.limit)
+		assertEquals(3, settings.user.memoryContext.userLimit)
+		assertEquals(1, settings.user.memoryContext.assistantLimit)
+		assertEquals(0.8, settings.user.memoryContext.assistantMinScore)
 		assertEquals(1500, settings.device.activityHeartbeatMs)
 		assertTrue(settings.device.soulUpdateEnabled)
 		assertTrue(settings.device.pipeEnabled)
@@ -72,7 +74,12 @@ class SettingsModelTest {
 		assertEquals("user", payload["scope"]?.toString()?.trim('"'))
 		assertEquals(32768, ((payload["patch"] as JsonObject)["contextSize"]?.toString()?.toInt()))
 		assertFalse((payload["patch"] as JsonObject).containsKey("contextCompaction"))
-		assertEquals("Memory score must be between 0 and 1", draft.copy(memoryMinScore = "1.1").validationError())
+		val memory = (payload["patch"] as JsonObject)["memoryContext"] as JsonObject
+		assertEquals("0", (memory["assistant"] as JsonObject)["limit"].toString())
+		assertFalse(memory.containsKey("maxChars"))
+		assertNull(draft.copy(memoryUserLimit = "0").validationError())
+
+		assertEquals("Memory relevance must be between -1 and 1", draft.copy(memoryUserMinScore = "1.1").validationError())
 		assertEquals("Workspace is required", draft.copy(workspace = " ").validationError())
 	}
 

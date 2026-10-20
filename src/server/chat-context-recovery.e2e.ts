@@ -31,7 +31,10 @@ beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-context-e2e-"))
 	mkdirSync(join(directory, "tasks"), { recursive: true })
 	vi.resetModules()
-	vi.doMock("$lib/server/memory/context", () => ({ buildMemoryContext: () => Promise.resolve("") }))
+	vi.doMock("$lib/server/memory/context", () => ({
+		recallPendingMemories: () => Promise.resolve(),
+		loadRecollections: () => Promise.resolve(new Map()),
+	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),

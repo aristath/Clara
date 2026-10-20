@@ -65,54 +65,39 @@ describe("deviceSettingsFromSettings", () => {
 	})
 })
 
-describe("memoryContextFromSettings", () => {
-	it("fills missing memory-context settings with app defaults", () => {
-		expect(memoryContextFromSettings(baseSettings)).toEqual({
+describe("contextual memory settings", () => {
+	it("uses separate defaults, ignoring obsolete leading-recall limits", () => {
+		expect(
+			memoryContextFromSettings({ ...baseSettings, memoryContext: { limit: 5, maxChars: 2000, minScore: 0.2 } }),
+		).toEqual({
 			enabled: true,
-			limit: 5,
-			minScore: 0.35,
-			maxChars: 1600,
+			user: { limit: 3, minScore: 0.5 },
+			assistant: { limit: 1, minScore: 0.8 },
 			timeoutMs: 1800,
 		})
 	})
-
-	it("preserves explicit disabled and numeric values", () => {
-		expect(
-			memoryContextFromSettings({
-				...baseSettings,
-				memoryContext: {
-					enabled: false,
-					limit: 9,
-					minScore: 0.6,
-					maxChars: 2400,
-					timeoutMs: 700,
-				},
-			}),
-		).toEqual({
+	it("preserves zero counts, independent thresholds and the master switch", () => {
+		const memoryContext = {
 			enabled: false,
-			limit: 9,
-			minScore: 0.6,
-			maxChars: 2400,
+			user: { limit: 0, minScore: 0.4 },
+			assistant: { limit: 2, minScore: 0.9 },
 			timeoutMs: 700,
-		})
+		}
+		expect(memoryContextFromSettings({ ...baseSettings, memoryContext })).toEqual(memoryContext)
+		expect(memoryContextFromForm(memoryContext)).toEqual(memoryContext)
 	})
-})
-
-describe("memoryContextFromForm", () => {
-	it("clamps invalid low integer fields without mutating boolean or score", () => {
+	it("normalizes invalid fields to the search engine's supported ranges", () => {
 		expect(
 			memoryContextFromForm({
-				enabled: false,
-				limit: -2,
-				minScore: -4,
-				maxChars: 99,
+				enabled: true,
+				user: { limit: -2, minScore: -4 },
+				assistant: { limit: NaN, minScore: Infinity },
 				timeoutMs: 50,
 			}),
 		).toEqual({
-			enabled: false,
-			limit: 1,
-			minScore: -4,
-			maxChars: 200,
+			enabled: true,
+			user: { limit: 0, minScore: -1 },
+			assistant: { limit: 1, minScore: 0.8 },
 			timeoutMs: 100,
 		})
 	})

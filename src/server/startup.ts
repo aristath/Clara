@@ -1,3 +1,4 @@
+import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$lib/server/phone-notifications/recovery"
 import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
@@ -35,6 +36,7 @@ export function startBackgroundServices(): void {
 	startToolJobs()
 	startChatMessageQueue()
 	startChatCompaction()
+	startMemoryRecall()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
@@ -76,6 +78,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopPlaybookQueue,
 		stopChatMessageQueue,
 		stopChatCompaction,
+		stopMemoryRecall,
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,

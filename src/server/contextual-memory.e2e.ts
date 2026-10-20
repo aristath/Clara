@@ -1,0 +1,289 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { createServer, type Server } from "node:http"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type { ChatContextSnapshot } from "@clara/shared"
+import type OpenAI from "openai"
+
+let root: string, server: ServerType, embeddings: Server, browser: Browser, context: BrowserContext, page: Page
+const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
+const embeddingInputs: string[] = []
+const records = new Map<string, string>()
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-contextual-memory-"))
+	mkdirSync(join(root, "tasks"), { recursive: true })
+	embeddings = createServer((req, res) => {
+		let body = ""
+		req.on("data", (part: Buffer) => {
+			body += part.toString()
+		})
+		req.on("end", () => {
+			const { input } = JSON.parse(body) as { input: string[] }
+			embeddingInputs.push(...input)
+			res.setHeader("Content-Type", "application/json")
+			res.end(
+				JSON.stringify({
+					data: input.map((text, index) => ({
+						index,
+						embedding: text.toLowerCase().includes("garlic")
+							? [0, 1, 0]
+							: text.toLowerCase().includes("basil")
+								? [0, 0, 1]
+								: [1, 0, 0],
+					})),
+				}),
+			)
+		})
+	})
+	await new Promise<void>((resolve) => embeddings.listen(0, "127.0.0.1", resolve))
+	const address = embeddings.address() as { port: number }
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		PLAYBOOKS_DIR: join(root, "playbooks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/integrations/llm", async (original) => ({
+		...(await original<typeof import("$lib/server/integrations/llm")>()),
+		fetchModelContextWindow: () => Promise.resolve(262144),
+		createLLMClient: () => ({
+			chat: {
+				completions: {
+					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
+						requests.push(JSON.parse(JSON.stringify(params)) as OpenAI.Chat.ChatCompletionCreateParams)
+						const latest = params.messages.filter((m) => m.role === "user").at(-1)
+						const latestText =
+							typeof latest?.content === "string" ? latest.content : JSON.stringify(latest?.content)
+						const continuation = latestText?.includes("continuation-test")
+						const hasNote = params.messages.some(
+							(m) => m.role === "tool" && m.tool_call_id === "recall-note",
+						)
+						const answer =
+							continuation && hasNote
+								? "Continuation finished."
+								: latestText?.includes("garlic")
+									? "Garlic answer."
+									: "Basil is lovely."
+						return Promise.resolve(
+							params.stream
+								? {
+										async *[Symbol.asyncIterator]() {
+											await Promise.resolve()
+											yield {
+												choices: [
+													{
+														index: 0,
+														delta: {
+															content: answer,
+															...(continuation && !hasNote
+																? {
+																		tool_calls: [
+																			{
+																				index: 0,
+																				id: "recall-note",
+																				type: "function",
+																				function: {
+																					name: "conversation_memory_write",
+																					arguments: JSON.stringify({
+																						content: "Temporary note",
+																					}),
+																				},
+																			},
+																		],
+																	}
+																: {}),
+														},
+														finish_reason: null,
+													},
+												],
+											}
+											yield { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }
+										},
+									}
+								: { choices: [{ message: { content: "Food discussion" } }] },
+						)
+					},
+				},
+			},
+		}),
+	}))
+	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	saveDeviceSettings({
+		defaultModel: "recall-test",
+		llmBaseUrl: "http://127.0.0.1:1/v1",
+		llmApiKey: "local",
+		mcpServers: [],
+		memoryStore: {
+			backend: "markdown",
+			mem0: {
+				userId: "user-1",
+				collectionName: "test",
+				embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+				embeddingModel: "fixture",
+				embeddingDims: 3,
+			},
+		},
+	})
+	await runWithUserContext("user-1", () => saveUserPreferences({ contextSize: 262144, workspace: root }))
+	const { loadSettings } = await import("$lib/server/core/settings")
+	const { markdownMemoryEngine } = await import("$lib/server/memory/markdown-config")
+	const engine = markdownMemoryEngine(await runWithUserContext("user-1", () => loadSettings()))
+	for (const word of ["pasta", "basil", "garlic"]) {
+		const record = await engine.run("create", {
+			title: `${word} recollection`,
+			body: `Saved ${word} memory, distinct from the spoken message.`,
+		})
+		records.set(word, record.id)
+	}
+	const { startMemoryRecall } = await import("$lib/server/memory/context")
+	startMemoryRecall()
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1360, height: 900 } })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	page = await context.newPage()
+})
+afterAll(async () => {
+	await (await import("$lib/server/memory/context")).stopMemoryRecall()
+	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	await new Promise<void>((resolve) => (embeddings ? embeddings.close(() => resolve()) : resolve()))
+	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
+	if (root) rmSync(root, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/integrations/llm")
+})
+
+it("recalls pasta, Clara's basil association and garlic in place, preserving clean chat text and exact inspected requests", async () => {
+	const session = (await (await context.request.post("/api/sessions", { data: { name: "Food" } })).json()) as {
+		id: string
+	}
+	await page.goto("/app/chat")
+	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
+	await page.reload()
+	async function send(text: string, answer: string) {
+		await page.getByLabel("Message", { exact: true }).fill(text)
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		await expect
+			.poll(() => page.locator(".chat-message.assistant").allTextContents())
+			.toContainEqual(expect.stringContaining(answer))
+		await expect
+			.poll(async () => {
+				const { hasRunningChatRun } = await import("$lib/server/chat/run-state")
+				return hasRunningChatRun(session.id) ? 1 : 0
+			})
+			.toBe(0)
+	}
+	await send("pasta", "Basil is lovely.")
+	const first = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
+		snapshot: ChatContextSnapshot
+	}
+	const firstMessages = first.snapshot.request.messages as { role: string; name?: string; content: string }[]
+	const pastaAt = firstMessages.findIndex((m) => m.role === "user" && m.content.endsWith("pasta"))
+	expect(firstMessages[pastaAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
+	expect(firstMessages[pastaAt + 1].content).toContain(records.get("pasta"))
+	expect(firstMessages[0].content).not.toContain("Saved pasta memory")
+	await send("garlic", "Garlic answer.")
+	const second = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
+		snapshot: ChatContextSnapshot
+	}
+	const exact = requests.findLast((r) => r.stream && JSON.stringify(r.messages).includes("Saved garlic memory"))
+	expect(second.snapshot.request).toEqual(exact)
+	const wire = second.snapshot.request.messages as { role: string; name?: string; content: string }[]
+	const blocks = wire.filter((m) => m.name === "recalled_memory")
+	expect(
+		blocks.map((m) => (JSON.parse(m.content.split("\n").slice(1).join("\n")) as { memory_id: string }).memory_id),
+	).toEqual([records.get("pasta"), records.get("basil"), records.get("garlic")])
+	for (const word of ["pasta", "basil", "garlic"]) {
+		const at = wire.findIndex((m) => m.name === "recalled_memory" && m.content.includes(records.get(word)!))
+		expect(wire[at - 1].role).toBe(word === "basil" ? "assistant" : "user")
+	}
+	const { chatStore } = await import("$lib/server/chat/file-store")
+	const files = chatStore("user-1"),
+		chat = files.read(session.id)!
+	expect(Object.keys(chat.metadata.meta.related_memories as object)).toHaveLength(4)
+	for (const message of chat.messages) expect(JSON.stringify(message.content)).not.toContain("Saved ")
+	const file = readFileSync(files.path(session.id), "utf8")
+	expect(file).toContain('"related_memories"')
+	expect(file).not.toContain("Saved pasta memory")
+	const before = embeddingInputs.length
+	await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+	expect(embeddingInputs).toHaveLength(before)
+	await page.getByRole("button", { name: "Inspect Clara’s context" }).click()
+	await expect
+		.poll(() => page.locator(".context-inspector-text").allTextContents())
+		.toContainEqual(expect.stringContaining("Saved pasta memory"))
+	await page.keyboard.press("Escape")
+	expect(await page.locator(".chat-message").allTextContents()).not.toContainEqual(
+		expect.stringContaining("Saved pasta memory"),
+	)
+})
+
+it("makes Clara's finalized recollection available during a tool continuation without starting an extra turn", async () => {
+	const session = (await (
+		await context.request.post("/api/sessions", { data: { name: "Continuation" } })
+	).json()) as { id: string }
+	await page.goto("/app/chat")
+	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
+	await page.reload()
+	await page.getByLabel("Message", { exact: true }).fill("continuation-test")
+	await page.getByRole("button", { name: "Send", exact: true }).click()
+	await expect
+		.poll(() => page.locator(".chat-message.assistant").allTextContents())
+		.toContainEqual(expect.stringContaining("Continuation finished."))
+	const continuationRequests = requests.filter(
+		(r) =>
+			r.stream &&
+			r.messages.some(
+				(m) => m.role === "user" && typeof m.content === "string" && m.content.includes("continuation-test"),
+			),
+	)
+	expect(continuationRequests).toHaveLength(2)
+	const wire = continuationRequests[1].messages as {
+		role: string
+		name?: string
+		content?: string
+		tool_call_id?: string
+	}[]
+	const noteAt = wire.findIndex((m) => m.role === "tool" && m.tool_call_id === "recall-note")
+	expect(noteAt).toBeGreaterThan(0)
+	expect(wire[noteAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
+	expect(wire[noteAt + 1].content).toContain(records.get("basil"))
+	expect(embeddingInputs.filter((text) => text === "Basil is lovely.")).toHaveLength(2)
+})
+
+it("edits separate recall controls in Memory settings and preserves zero after saving and reopening", async () => {
+	await page.goto("/app/settings")
+	await page.getByRole("tab", { name: "Memory", exact: true }).click()
+	expect(await page.getByLabel("Memories per user message", { exact: true }).inputValue()).toBe("3")
+	expect(await page.getByLabel("Memories per Clara response", { exact: true }).inputValue()).toBe("1")
+	await page.getByLabel("Memories per user message", { exact: true }).fill("0")
+	await page.getByLabel("Clara response relevance threshold", { exact: true }).fill("0.9")
+	const saved = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === "/api/settings/user-preferences" && r.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	expect((await saved).ok()).toBe(true)
+	expect(await (await context.request.get("/api/settings")).json()).toMatchObject({
+		memoryContext: { user: { limit: 0, minScore: 0.5 }, assistant: { limit: 1, minScore: 0.9 } },
+	})
+	await page.reload()
+	await page.getByRole("tab", { name: "Memory", exact: true }).click()
+	expect(await page.getByLabel("Memories per user message", { exact: true }).inputValue()).toBe("0")
+	expect(await page.getByLabel("Clara response relevance threshold", { exact: true }).inputValue()).toBe("0.9")
+	expect(await page.getByText("Maximum context characters", { exact: true }).count()).toBe(0)
+})

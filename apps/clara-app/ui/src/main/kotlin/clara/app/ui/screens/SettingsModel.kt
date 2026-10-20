@@ -15,9 +15,10 @@ import kotlinx.serialization.json.put
 
 data class MemoryContextSettings(
 	val enabled: Boolean,
-	val limit: Int,
-	val minScore: Double,
-	val maxChars: Int,
+	val userLimit: Int,
+	val userMinScore: Double,
+	val assistantLimit: Int,
+	val assistantMinScore: Double,
 	val timeoutMs: Int,
 )
 
@@ -99,20 +100,22 @@ data class UserSettingsDraft(
 	val contextSize: String,
 	val workspace: String,
 	val memoryContextEnabled: Boolean,
-	val memoryLimit: String,
-	val memoryMinScore: String,
-	val memoryMaxChars: String,
+	val memoryUserLimit: String,
+	val memoryUserMinScore: String,
+	val memoryAssistantLimit: String,
+	val memoryAssistantMinScore: String,
 	val memoryTimeoutMs: String,
 ) {
 	fun validationError(): String? {
 		if (contextSize.toIntOrNull()?.let { it >= 0 } != true) return "Context size must be a whole number of zero or more"
 		if (workspace.isBlank()) return "Workspace is required"
-		if (memoryLimit.toIntOrNull()?.let { it >= 1 } != true) return "Memory result limit must be at least 1"
-		if (memoryMinScore.toDoubleOrNull()?.let { it.isFinite() && it in 0.0..1.0 } != true) {
-			return "Memory score must be between 0 and 1"
+		for (limit in listOf(memoryUserLimit, memoryAssistantLimit)) {
+			if (limit.toIntOrNull()?.let { it in 0..100 } != true) return "Memory candidate counts must be between 0 and 100"
 		}
-		if (memoryMaxChars.toIntOrNull()?.let { it >= 200 } != true) return "Memory context must allow at least 200 characters"
-		if (memoryTimeoutMs.toIntOrNull()?.let { it >= 100 } != true) return "Memory timeout must be at least 100 ms"
+		for (score in listOf(memoryUserMinScore, memoryAssistantMinScore)) {
+			if (score.toDoubleOrNull()?.let { it.isFinite() && it in -1.0..1.0 } != true) return "Memory relevance must be between -1 and 1"
+		}
+		if (memoryTimeoutMs.toIntOrNull()?.let { it in 100..10000 } != true) return "Memory timeout must be between 100 and 10000 ms"
 		return null
 	}
 
@@ -123,9 +126,14 @@ data class UserSettingsDraft(
 			put("workspace", workspace.trim())
 			put("memoryContext", buildJsonObject {
 				put("enabled", memoryContextEnabled)
-				put("limit", memoryLimit.toInt())
-				put("minScore", memoryMinScore.toDouble())
-				put("maxChars", memoryMaxChars.toInt())
+				put("user", buildJsonObject {
+					put("limit", memoryUserLimit.toInt())
+					put("minScore", memoryUserMinScore.toDouble())
+				})
+				put("assistant", buildJsonObject {
+					put("limit", memoryAssistantLimit.toInt())
+					put("minScore", memoryAssistantMinScore.toDouble())
+				})
 				put("timeoutMs", memoryTimeoutMs.toInt())
 			})
 		})
@@ -197,9 +205,10 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 			workspace = preferences.string("workspace") ?: return null,
 			memoryContext = MemoryContextSettings(
 				enabled = memory.bool("enabled") ?: true,
-				limit = memory.int("limit") ?: 5,
-				minScore = (memory["minScore"] as? JsonPrimitive)?.doubleOrNull ?: 0.35,
-				maxChars = memory.int("maxChars") ?: 1600,
+				userLimit = memory.objectValue("user")?.int("limit") ?: 3,
+				userMinScore = (memory.objectValue("user")?.get("minScore") as? JsonPrimitive)?.doubleOrNull ?: 0.5,
+				assistantLimit = memory.objectValue("assistant")?.int("limit") ?: 1,
+				assistantMinScore = (memory.objectValue("assistant")?.get("minScore") as? JsonPrimitive)?.doubleOrNull ?: 0.8,
 				timeoutMs = memory.int("timeoutMs") ?: 1800,
 			),
 		),
@@ -234,9 +243,10 @@ fun UserSettings.toDraft(): UserSettingsDraft =
 		contextSize = contextSize.toString(),
 		workspace = workspace,
 		memoryContextEnabled = memoryContext.enabled,
-		memoryLimit = memoryContext.limit.toString(),
-		memoryMinScore = memoryContext.minScore.toString(),
-		memoryMaxChars = memoryContext.maxChars.toString(),
+		memoryUserLimit = memoryContext.userLimit.toString(),
+		memoryUserMinScore = memoryContext.userMinScore.toString(),
+		memoryAssistantLimit = memoryContext.assistantLimit.toString(),
+		memoryAssistantMinScore = memoryContext.assistantMinScore.toString(),
 		memoryTimeoutMs = memoryContext.timeoutMs.toString(),
 	)
 

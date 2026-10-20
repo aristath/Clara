@@ -2,7 +2,7 @@ import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { shortcodeInstructions } from "../shortcodes/instructions"
 import { rollingContext } from "./rolling-context"
-import { withoutMessageReference } from "./message-projection"
+import { messageReference } from "./message-projection"
 import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
 import { responseReserve } from "./request-budget"
 import { toolInventoryMessage } from "./tool-exposure"
@@ -29,7 +29,8 @@ import {
 	parseSlashCommand,
 } from "@clara/shared"
 import { llmString } from "../llm/strings"
-import { buildMemoryContext } from "../memory/context"
+import { recallPendingMemories, loadRecollections } from "../memory/context"
+import type { Recollection } from "./related-memories"
 import { formatEventContext } from "../events/context"
 import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
@@ -51,9 +52,12 @@ export interface ChatContextInput {
 	temperature?: number
 	maxTokens?: number
 	signal: AbortSignal
+	/** Context inspection must never initiate retrieval. */
+	retrieveMemories?: boolean
 }
 
 export interface ChatExecutionContext {
+	recollections?: ReadonlyMap<number, Recollection[]>
 	shortcodePrompt?: string
 	roomPrompt?: string
 	continuation?: JobOwner["continuation"]
@@ -76,6 +80,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
+	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
 	const compaction = resolveChatCompaction(settings.chatCompaction)
 	const messages =
@@ -186,10 +191,22 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				() => shortcodeSnapshot.instructions,
 			)
 		const window = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
-		const selected = rollingContext([...systemMessages, toolInventoryMessage(toolExposure), ...planningMessages], {
+		const selectionOptions = {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
 			tools: toolExposure.visibleTools(),
-		})
+		}
+		const combined = [...systemMessages, toolInventoryMessage(toolExposure), ...planningMessages]
+		const preliminary = rollingContext(combined, selectionOptions)
+		const messageIds = new Set(
+			preliminary.sourceMessages.flatMap((m) => {
+				const ref = messageReference(m)
+				return ref ? [ref.messageId] : []
+			}),
+		)
+		const recollections = input.sessionId
+			? await loadRecollections(input.sessionId, settings, chatStore(), messageIds)
+			: new Map<number, Recollection[]>()
+		const selected = rollingContext(combined, { ...selectionOptions, recollections })
 		const retained = new Set(selected.sourceMessages)
 		if (input.sessionId && selected.omittedMessages && typeof systemMessages[0].content === "string")
 			systemMessages[0].content += `\n\n${selected.omittedMessages} older context entries were omitted from this request. The complete discussion remains in ${input.sessionId}.md. If the latest request depends on earlier decisions or says to continue previous work, read the relevant earlier entries with chat_search_files and chat_read_file before assuming what was agreed.`
@@ -204,6 +221,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		).flat()
 
 		return {
+			recollections,
 			shortcodePrompt: shortcodeSnapshot.instructions,
 			roomPrompt,
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
@@ -267,7 +285,7 @@ export async function buildSystemPrompt(input: {
 }): Promise<string> {
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
-	// prefix across turns. Volatile content (timestamp, memory, events) goes last:
+	// prefix across turns. Volatile content (timestamp, events) goes last:
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
 	const identity = loadIdentity()
@@ -333,8 +351,7 @@ export async function buildSystemPrompt(input: {
 	// --- Volatile tail: changes between turns; kept last to preserve the cache prefix.
 	parts.push(llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() }))
 
-	const memoryContext = await buildMemoryContext(input.settings, input.cleanMessages.map(withoutMessageReference))
-	if (memoryContext) parts.push(memoryContext)
+	if (input.settings.memoryContext?.enabled !== false) parts.push(llmString("memory.contextual.instructions"))
 
 	try {
 		const eventContext = formatEventContext()

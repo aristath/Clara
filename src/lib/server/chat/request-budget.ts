@@ -1,3 +1,4 @@
+import { inheritMessageReference } from "./message-projection"
 import type OpenAI from "openai"
 import type { ToolJobStore } from "../tools/jobs/store"
 import { estimateRequestSafetyTokens, contextSafetyMargin } from "./context-budget"
@@ -12,28 +13,32 @@ export function boundModelToolMessages(
 	sessionId: string,
 	budget = MODEL_RESULT_BYTES,
 ): Message[] {
-	return messages.map((message) => {
-		if (message.role === "tool" && typeof message.content === "string")
-			return { ...message, content: boundedResultText(message.content, undefined, budget) }
-		if (message.role !== "assistant" || !message.tool_calls?.length) return message
-		return {
-			...message,
-			tool_calls: message.tool_calls.map((call) => {
-				if (call.type !== "function" || Buffer.byteLength(call.function.arguments) <= budget) return call
-				const row = db?.latestCall(call.id, sessionId)
-				return {
-					...call,
-					function: {
-						...call.function,
-						arguments: JSON.stringify({
-							arguments_omitted: true,
-							...(row ? { arguments_id: `job:${row.id}:arguments` } : { history: "read_chat_messages" }),
-						}),
-					},
-				}
-			}),
-		}
-	})
+	return messages
+		.map((message) => {
+			if (message.role === "tool" && typeof message.content === "string")
+				return { ...message, content: boundedResultText(message.content, undefined, budget) }
+			if (message.role !== "assistant" || !message.tool_calls?.length) return message
+			return {
+				...message,
+				tool_calls: message.tool_calls.map((call) => {
+					if (call.type !== "function" || Buffer.byteLength(call.function.arguments) <= budget) return call
+					const row = db?.latestCall(call.id, sessionId)
+					return {
+						...call,
+						function: {
+							...call.function,
+							arguments: JSON.stringify({
+								arguments_omitted: true,
+								...(row
+									? { arguments_id: `job:${row.id}:arguments` }
+									: { history: "read_chat_messages" }),
+							}),
+						},
+					}
+				}),
+			}
+		})
+		.map((projected, index) => inheritMessageReference(messages[index], projected))
 }
 
 export function requestBudgetBreakdown(messages: Message[], tools: OpenAI.Chat.ChatCompletionTool[] = []) {

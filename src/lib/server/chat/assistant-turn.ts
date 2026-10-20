@@ -36,6 +36,7 @@ const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
 const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
+	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	shortcodes?: readonly RecipeSnapshot[]
 	onShortcode?: (invocation: ShortcodeInvocation) => Promise<ShortcodeExecution>
 	run: ChatRun
@@ -136,6 +137,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		onRequest: input.run.sessionId
 			? (request) =>
 					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
+						memoryOmissions: input.memoryOmissions,
 						source: "sent",
 						capturedAt: Date.now(),
 						runId: input.run.id,

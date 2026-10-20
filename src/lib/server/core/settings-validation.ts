@@ -274,6 +274,16 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 			memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
 		if (typeof input.memoryContext.timeoutMs === "number")
 			memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
+		for (const side of ["user", "assistant"] as const) {
+			const value = input.memoryContext[side]
+			if (!isRecord(value)) continue
+			const policy: { limit?: number; minScore?: number } = {}
+			if (typeof value.limit === "number" && Number.isFinite(value.limit))
+				policy.limit = Math.max(0, Math.min(100, Math.floor(value.limit)))
+			if (typeof value.minScore === "number" && Number.isFinite(value.minScore))
+				policy.minScore = Math.max(-1, Math.min(1, value.minScore))
+			memoryContext[side] = policy
+		}
 		result.memoryContext = memoryContext
 	}
 	return result

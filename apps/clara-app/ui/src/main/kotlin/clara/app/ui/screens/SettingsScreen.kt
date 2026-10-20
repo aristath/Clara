@@ -845,12 +845,14 @@ private fun ContextSettingsCard(
 				label = { Text("Workspace") },
 				singleLine = true,
 			)
-			SettingSwitch("Long-term memory", "Retrieve relevant memories for new turns", draft.memoryContextEnabled) {
+			SettingSwitch("Long-term memory", "Recall memories beside the messages that evoke them", draft.memoryContextEnabled) {
 				onChange(draft.copy(memoryContextEnabled = it))
 			}
-			NumberField("Memory results", draft.memoryLimit) { onChange(draft.copy(memoryLimit = it)) }
-			DecimalField("Minimum relevance", draft.memoryMinScore) { onChange(draft.copy(memoryMinScore = it)) }
-			NumberField("Maximum memory characters", draft.memoryMaxChars) { onChange(draft.copy(memoryMaxChars = it)) }
+			Text("Counts limit retrieved candidates before relevance filtering and deduplication. Zero disables that side. Memories have no character limit.", style = MaterialTheme.typography.bodySmall)
+			NumberField("Memories per user message", draft.memoryUserLimit) { onChange(draft.copy(memoryUserLimit = it)) }
+			DecimalField("User message relevance threshold", draft.memoryUserMinScore) { onChange(draft.copy(memoryUserMinScore = it)) }
+			NumberField("Memories per Clara response", draft.memoryAssistantLimit) { onChange(draft.copy(memoryAssistantLimit = it)) }
+			DecimalField("Clara response relevance threshold", draft.memoryAssistantMinScore) { onChange(draft.copy(memoryAssistantMinScore = it)) }
 			NumberField("Memory timeout (ms)", draft.memoryTimeoutMs) { onChange(draft.copy(memoryTimeoutMs = it)) }
 			SettingsSaveButton("Save context settings", onSave)
 		}

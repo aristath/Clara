@@ -3,6 +3,18 @@ import { reasoningSegments } from "./reasoning-text"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
 const originalMessages = new WeakMap<Message, Message>()
+const references = new WeakMap<Message, MessageReference>()
+export function messageReference(message: Message): MessageReference | undefined {
+	return references.get(message)
+}
+export function tagMessageReference(message: Message, reference: MessageReference): Message {
+	references.set(message, reference)
+	return message
+}
+export function inheritMessageReference(source: Message, target: Message): Message {
+	const reference = references.get(source)
+	return reference ? tagMessageReference(target, reference) : target
+}
 
 /** Recover literal content for internal consumers without parsing or trusting header-like user text. */
 export function withoutMessageReference(message: Message): Message {
@@ -22,7 +34,7 @@ export function withoutArchivedReasoning(message: Message): Message {
 		.filter((segment) => segment.type === "MESSAGE")
 		.map((segment) => segment.body)
 		.join("")
-	return content === message.content ? message : { ...message, content }
+	return content === message.content ? message : inheritMessageReference(message, { ...message, content })
 }
 
 /** Only trusted record identities enter here. Never infer provenance by parsing message text. */
@@ -49,6 +61,7 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 			? [{ type: "text" as const, text: header }, ...visible.content]
 			: header + (visible.content ?? ""),
 	} as Message
+	tagMessageReference(projected, reference)
 	originalMessages.set(projected, visible)
 	return projected
 }

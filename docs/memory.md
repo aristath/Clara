@@ -193,8 +193,8 @@ collection selects another location; it never moves records. Fields left blank
 inherit server configuration. Saving unrelated settings preserves absent overrides.
 Clearing an explicit override restores environment/default resolution.
 
-Automatic recall controls memories injected into chat context, not
-explicit memory-tool searches or the taxonomy names always supplied to Clara.
+Automatic recall controls recollections placed beside individual messages in model context.
+It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
 Embedding settings apply to semantic/hybrid retrieval in the unified collection;
 writes, lexical searches and taxonomy queries do not need embeddings. The page
 has no vector-database, history, inference, or deduplication controls. Existing
@@ -244,16 +244,66 @@ from Clara's explicit read.
 
 ## Automatic recall and chat search
 
-Optional `memoryContext` controls semantic context injection under Relevant Memory,
-including limit, minimum score, character budget, and timeout. Date-based event
-context is a separate Events block. Use [event tools](events-todos.md) for
-calendar entries and recurring schedules, todo tools for tasks, and automation
-rules for scheduled actions. Date-filtered personal accounts remain memories.
-A remembered life event may still have a typed date;
-it does not schedule a reminder. Automatic recall defaults to enabled, with five
-records, minimum score 0.35, a 1600-character budget, and an 1800 ms timeout.
-It uses recent user text and skips a query shorter than 24 characters. Failure
-to retrieve automatic context does not prevent explicit memory-tool use.
+Automatic recall brings saved memories forward beside the messages that evoke them.
+These are internal recollections, separate from either participant's words. They
+appear only in the model context and context inspector, not as ordinary chat bubbles.
+
+**Settings > Memory** provides a master switch and separate controls for user and
+Clara messages. Defaults are three candidates at minimum relevance 0.5 for user
+messages, and one candidate at minimum relevance 0.8 for Clara responses. Set a
+side's count to zero to disable it. These are cosine similarity thresholds, not
+confidence percentages. The lookup timeout defaults to 1800 ms (100–10000 ms).
+
+Each finalized message triggers a semantic search using its original visible text,
+before compaction. Reasoning, tool payloads, external-context payloads and existing
+recollections are excluded. Short nonempty text is eligible; empty text is skipped.
+User-message associations are ready before Clara's response; Clara-message
+associations become available on the next model call, including continuations.
+Retrieval alone never starts another response or creates a new memory.
+
+The configured count is the top N **retrieved candidates**. The relevance threshold
+is applied next, then IDs already present in the retained context are suppressed.
+Duplicates and below-threshold candidates are never replaced with extra results.
+A memory can become eligible again when its earlier association leaves context.
+Deduplication is independent for each chat and based on actually rendered memories.
+
+There is no separate character budget or truncation: recall uses complete standalone
+memory text, while original testimony remains available through memory tools.
+The model's finite context window still applies. Older message/recollection groups
+leave together. A memory too large to fit beside required instructions and the
+current message is omitted whole, with its message/memory IDs reported in the
+context inspector. Other fitting candidates can still be included.
+
+The chat Markdown metadata's `related_memories` map records associations keyed by
+triggering message ID: source-content hash, status (`pending`, `complete` or
+`failed`), collection scope, the threshold used, and the top-N candidate IDs/scores (including
+below-threshold candidates, which are not injected). A complete empty list is a real
+no-match result. A failed lookup is eligible for retry after five minutes when the
+chat next does recall work; it is never treated as a permanent no-match result.
+Concurrent callers share work. New finalizations trigger lookup; reopening or
+restarting reconstructs recorded associations without searching historical messages.
+There is no archive-wide backfill. Edits invalidate changed associations; deletion
+removes them; results finishing against obsolete message text are discarded.
+
+References are resolved to current memory text on each model request, so corrections
+are reflected and deleted memories disappear. A collection-scope change does not
+reinterpret old references in the new collection. Associations do not duplicate
+memory bodies or modify message text, and never enter message compaction inputs.
+
+Settings use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
+`.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Legacy top-level
+`limit`, `minScore`, and `maxChars` remain readable for older clients but do not
+control contextual recall; absent role settings use the new defaults.
+Turning recall off removes automatic recollections from requests while preserving
+stored associations. Explicit memory tools and taxonomy discovery remain available.
+An unavailable embedding service defers automatic recall; lexical fallback scores
+are never interpreted as semantic relevance.
+
+Date-based event context remains a separate Events block. Use event tools for
+appointments/reminders, todos for tasks, and automation rules for scheduled actions.
+A dated personal account is a memory; storing it does not schedule a reminder.
+SOUL continues to govern what Clara chooses to save, revise or forget. Associations
+are selective historical context, not new instructions or evidence of completeness.
 
 [chat/search.ts](../src/lib/server/chat/search.ts) searches the conversation files
 without an embedding service or database index. `search_previous_chats` includes

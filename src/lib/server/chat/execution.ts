@@ -1,3 +1,5 @@
+import { recallPendingMemories, loadRecollections } from "../memory/context"
+import { messageReference } from "./message-projection"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { executeShortcode } from "../shortcodes/runtime"
 import { rollingContext } from "./rolling-context"
@@ -101,6 +103,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			temperature,
 			maxTokens,
 			signal,
+			retrieveMemories: true,
 		})
 		mcpLease = context.mcpLease
 		const {
@@ -360,12 +363,23 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				activeContextWindow,
 				reserved,
 			)
+			if (run.sessionId) await recallPendingMemories(run.sessionId, settings)
+			const recollectionIds = new Set(
+				currentMessages.flatMap((message) => {
+					const reference = messageReference(message)
+					return reference ? [reference.messageId] : []
+				}),
+			)
+			const recollections = run.sessionId
+				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds)
+				: context.recollections
 			const projected = rollingContext(currentMessages, {
 				tools,
 				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
 				protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
+				recollections,
 			})
-			currentMessages = projected.messages
+			currentMessages = projected.sourceMessages
 			if (projected.omittedMessages)
 				emitChatActivity(run, "chat.context.window_changed", {
 					requestIndex,
@@ -379,7 +393,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				continue
 			}
 			const streamEventStart = run.streamEvents.length
-			assertRequestBudget(currentMessages, tools, activeContextWindow, reserved)
+			assertRequestBudget(projected.messages, tools, activeContextWindow, reserved)
 			let turn
 			try {
 				run.phase = "responding"
@@ -399,7 +413,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					client,
 					requestIndex,
 					model: settings.defaultModel,
-					messages: currentMessages,
+					messages: projected.messages,
+					memoryOmissions: projected.memoryOmissions,
 					tools,
 					temperature: effectiveTemperature,
 					reasoningEffort: effectiveReasoningEffort,

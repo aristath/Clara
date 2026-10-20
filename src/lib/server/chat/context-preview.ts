@@ -44,6 +44,7 @@ export async function previewChatContext(
 		const combined: OpenAI.Chat.ChatCompletionMessageParam[] = [...systems, ...history]
 		const selected = rollingContext(combined, {
 			tools,
+			recollections: context.recollections,
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window),
 		})
 		const request = normalizeChatRequest(
@@ -57,6 +58,7 @@ export async function previewChatContext(
 			}),
 		)
 		return {
+			memoryOmissions: selected.memoryOmissions,
 			source: "preview",
 			capturedAt: Date.now(),
 			request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,

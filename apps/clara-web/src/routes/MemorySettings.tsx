@@ -1,3 +1,4 @@
+import { memoryContextFromSettings } from "@clara/shared"
 import {
 	Card,
 	Checkbox,
@@ -18,7 +19,7 @@ import { ErrorPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
 
 export function memorySettingsDraft(settings: Settings) {
-	const context = settings.memoryContext ?? {}
+	const context = memoryContextFromSettings(settings)
 	const config = settings.memoryStore?.mem0 ?? {}
 	return {
 		memoryBackend: settings.memoryStore?.backend,
@@ -29,9 +30,10 @@ export function memorySettingsDraft(settings: Settings) {
 		embeddingApiKey: config.embeddingApiKey ?? "",
 		embeddingDimensions: config.embeddingDims?.toString() ?? "",
 		memoryContextEnabled: context.enabled !== false,
-		memoryContextLimit: context.limit ?? 5,
-		memoryContextMinScore: context.minScore ?? 0.35,
-		memoryContextMaxChars: context.maxChars ?? 1600,
+		memoryContextUserLimit: context.user.limit,
+		memoryContextUserMinScore: context.user.minScore,
+		memoryContextAssistantLimit: context.assistant.limit,
+		memoryContextAssistantMinScore: context.assistant.minScore,
 		memoryContextTimeoutMs: context.timeoutMs ?? 1800,
 	}
 }
@@ -173,34 +175,44 @@ export function MemorySettings({
 							checked={draft.memoryContextEnabled}
 							onChange={(event) => onChange({ memoryContextEnabled: event.currentTarget.checked })}
 						/>
-						<NumberInput
-							label="Maximum memories"
-							description="Limits automatic recall, not tool searches."
-							value={draft.memoryContextLimit}
-							min={1}
-							max={12}
-							allowDecimal={false}
-							disabled={!draft.memoryContextEnabled}
-							onChange={(value) => onChange({ memoryContextLimit: Number(value) || 5 })}
-						/>
-						<NumberInput
-							label="Minimum relevance score"
-							value={draft.memoryContextMinScore}
-							min={-10}
-							max={10}
-							step={0.05}
-							disabled={!draft.memoryContextEnabled}
-							onChange={(value) => onChange({ memoryContextMinScore: Number(value) || 0 })}
-						/>
-						<NumberInput
-							label="Maximum context characters"
-							value={draft.memoryContextMaxChars}
-							min={400}
-							max={6000}
-							step={100}
-							disabled={!draft.memoryContextEnabled}
-							onChange={(value) => onChange({ memoryContextMaxChars: Number(value) || 1600 })}
-						/>
+						<Text size="sm" c="dimmed">
+							Recollections appear beside the message that evoked them, separately from the discussion.
+							Counts limit retrieved candidates; duplicates and low scores are skipped without
+							replacements. Zero disables that side. Full memories are included within the model’s context
+							window.
+						</Text>
+						{(["User", "Assistant"] as const).map((side) => (
+							<SimpleGrid key={side} cols={2}>
+								<NumberInput
+									label={
+										side === "User" ? "Memories per user message" : "Memories per Clara response"
+									}
+									value={draft[`memoryContext${side}Limit`]}
+									min={0}
+									max={100}
+									allowDecimal={false}
+									disabled={!draft.memoryContextEnabled}
+									onChange={(value) =>
+										onChange({ [`memoryContext${side}Limit`]: Number(value) || 0 })
+									}
+								/>
+								<NumberInput
+									label={
+										side === "User"
+											? "User message relevance threshold"
+											: "Clara response relevance threshold"
+									}
+									value={draft[`memoryContext${side}MinScore`]}
+									min={-1}
+									max={1}
+									step={0.05}
+									disabled={!draft.memoryContextEnabled}
+									onChange={(value) =>
+										onChange({ [`memoryContext${side}MinScore`]: Number(value) || 0 })
+									}
+								/>
+							</SimpleGrid>
+						))}
 						<NumberInput
 							label="Recall timeout (ms)"
 							description="Recall is skipped if this time is exceeded."

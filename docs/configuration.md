@@ -116,6 +116,14 @@ Defaults and precedence are in [configuration normalization](../src/lib/server/m
 and [embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
 changing scope, collection, dimensions, or model.
 
+Automatic contextual recall is configured per profile in `memoryContext`:
+`enabled` (master switch), `user: { limit: 3, minScore: 0.5 }`,
+`assistant: { limit: 1, minScore: 0.8 }`, and `timeoutMs: 1800` by default.
+Zero count disables that side. Counts limit candidates before threshold filtering
+and deduplication; there is no character budget. Legacy leading-recall
+`limit`/`minScore`/`maxChars` are retained for compatibility but ignored by this
+policy. Edit these controls in **Settings > Memory**; see [memory](memory.md).
+
 ## Tools and instruction overlays
 
 Tool permissions use exact names, including canonical `mcp__<server>__<tool>`

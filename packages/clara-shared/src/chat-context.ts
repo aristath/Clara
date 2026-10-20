@@ -7,6 +7,7 @@ export interface ChatModelRequest {
 }
 
 export interface ChatContextSnapshot {
+	memoryOmissions?: { messageId: number; memoryId: string; reason: "context_window" }[]
 	source: "sent" | "preview"
 	capturedAt: number
 	runId?: string

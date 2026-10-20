@@ -1,15 +1,13 @@
 import type { DeviceSettings, Settings } from "./types.ts"
 
-export type MemoryContextSettings = Required<NonNullable<Settings["memoryContext"]>>
-export type MemoryStoreSettings = NonNullable<Settings["memoryStore"]>
-
-export interface MemoryContextForm {
+export interface MemoryContextSettings {
 	enabled: boolean
-	limit: number
-	minScore: number
-	maxChars: number
+	user: { limit: number; minScore: number }
+	assistant: { limit: number; minScore: number }
 	timeoutMs: number
 }
+export type MemoryContextForm = MemoryContextSettings
+export type MemoryStoreSettings = NonNullable<Settings["memoryStore"]>
 
 export interface MemoryStoreForm {
 	backend?: "mem0" | "markdown"
@@ -23,14 +21,6 @@ export interface MemoryStoreForm {
 	duplicateThreshold: number
 }
 
-const DEFAULT_MEMORY_CONTEXT: MemoryContextSettings = {
-	enabled: true,
-	limit: 5,
-	minScore: 0.35,
-	maxChars: 1600,
-	timeoutMs: 1800,
-}
-
 const DEFAULT_MEM0 = {
 	userId: "user-1",
 	collectionName: "clara_memories",
@@ -42,25 +32,25 @@ const DEFAULT_MEM0 = {
 	duplicateThreshold: 0.96,
 }
 
-export function memoryContextFromSettings(settings: Settings): MemoryContextSettings {
+/** Legacy leading-recall limits are ignored; role-specific recall has its own defaults. */
+export function memoryContextFromSettings(settings: Pick<Settings, "memoryContext">): MemoryContextSettings {
 	const source = settings.memoryContext ?? {}
+	const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
+		Number.isFinite(value) ? Math.max(min, Math.min(max, value!)) : fallback
+	const side = (value: typeof source.user, limit: number, minScore: number) => ({
+		limit: Math.floor(clamp(value?.limit, limit, 0, 100)),
+		minScore: clamp(value?.minScore, minScore, -1, 1),
+	})
 	return {
 		enabled: source.enabled !== false,
-		limit: source.limit ?? DEFAULT_MEMORY_CONTEXT.limit,
-		minScore: source.minScore ?? DEFAULT_MEMORY_CONTEXT.minScore,
-		maxChars: source.maxChars ?? DEFAULT_MEMORY_CONTEXT.maxChars,
-		timeoutMs: source.timeoutMs ?? DEFAULT_MEMORY_CONTEXT.timeoutMs,
+		user: side(source.user, 3, 0.5),
+		assistant: side(source.assistant, 1, 0.8),
+		timeoutMs: Math.floor(clamp(source.timeoutMs, 1800, 100, 10000)),
 	}
 }
 
 export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSettings {
-	return {
-		enabled: form.enabled,
-		limit: Math.max(1, Math.floor(Number(form.limit) || DEFAULT_MEMORY_CONTEXT.limit)),
-		minScore: Number(form.minScore) || 0,
-		maxChars: Math.max(200, Math.floor(Number(form.maxChars) || DEFAULT_MEMORY_CONTEXT.maxChars)),
-		timeoutMs: Math.max(100, Math.floor(Number(form.timeoutMs) || DEFAULT_MEMORY_CONTEXT.timeoutMs)),
-	}
+	return memoryContextFromSettings({ memoryContext: form })
 }
 
 export function memoryStoreFromSettings(settings: Settings): MemoryStoreSettings {

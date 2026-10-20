@@ -110,7 +110,7 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 
 [context.ts](../src/lib/server/chat/context.ts) rebuilds the leading system message
 from current time/workspace, agent/skill instructions, SOUL/USER, runtime policy,
-chat voice preferences, and bounded memory/event context. External phone/file
+chat voice preferences, recall instructions, and event context. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
 conversation scope while sharing the main user's SOUL and omitting USER; see
 [autonomy](autonomy.md).
@@ -139,9 +139,10 @@ the same annotation, so request budgets include the metadata and window selectio
 drops it with its message. Persisted steers and earlier assistant output receive
 references during a live run; reconstructed continuations reload current records.
 Web, Android, and voice messages share this path. The headers never enter canonical
-message bodies, UI bubbles, or saved original memory accounts. Internal semantic
-memory queries use the original projection through an in-memory association,
-without parsing or stripping user-written header examples.
+message bodies, UI bubbles, or saved original memory accounts. Automatic memory searches use the original visible text of each triggering message,
+not its compacted or runtime-annotated projection. Recorded associations materialize
+as separate internal recollection entries beside the trigger; they never enter
+message content or compaction. See [memory](memory.md#automatic-recall-and-chat-search).
 
 Every run initially exposes `tool_search` and permitted tools marked Common in
 Settings > Tools, plus the permitted runtime conversation bookkeeping, working

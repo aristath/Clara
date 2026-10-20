@@ -1,3 +1,4 @@
+import { isRecollection } from "../chat/related-memories"
 import type OpenAI from "openai"
 import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
@@ -277,9 +278,14 @@ export function normalizeChatRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
 	const messages = normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))
-	const systems = messages.filter((message) => message.role === "system")
+	const systems = messages.filter(
+		(message): message is OpenAI.Chat.ChatCompletionSystemMessageParam =>
+			message.role === "system" && !isRecollection(message),
+	)
 	// Runtime events and restart checkpoints arrive between conversation turns.
-	// The provider accepts one leading system message, so combine their guidance
+	// Combine runtime guidance into one leading system message. Recollections remain
+	// in place as explicitly named historical context entries, outside that guidance.
+	// Merge other system content
 	// at the shared wire boundary without changing the stored history or tool pairs.
 	if (systems.length && (systems.length > 1 || messages[0].role !== "system")) {
 		const content = systems.every((message) => typeof message.content === "string")
@@ -292,7 +298,10 @@ export function normalizeChatRequest(
 				])
 		return {
 			...params,
-			messages: [{ ...systems[0], content }, ...messages.filter((message) => message.role !== "system")],
+			messages: [
+				{ ...systems[0], content },
+				...messages.filter((message) => message.role !== "system" || isRecollection(message)),
+			],
 			stream: true,
 		}
 	}

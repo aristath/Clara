@@ -39,9 +39,10 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 				put("contextSize", user.contextSize)
 				put("workspace", user.workspace)
 				put("memoryContextEnabled", user.memoryContextEnabled)
-				put("memoryLimit", user.memoryLimit)
-				put("memoryMinScore", user.memoryMinScore)
-				put("memoryMaxChars", user.memoryMaxChars)
+				put("memoryUserLimit", user.memoryUserLimit)
+				put("memoryUserMinScore", user.memoryUserMinScore)
+				put("memoryAssistantLimit", user.memoryAssistantLimit)
+				put("memoryAssistantMinScore", user.memoryAssistantMinScore)
 				put("memoryTimeoutMs", user.memoryTimeoutMs)
 			})
 		}
@@ -110,9 +111,10 @@ private fun JsonObject.toUserDraft(): UserSettingsDraft? {
 		contextSize = string("contextSize") ?: return null,
 		workspace = string("workspace") ?: return null,
 		memoryContextEnabled = bool("memoryContextEnabled") ?: return null,
-		memoryLimit = string("memoryLimit") ?: return null,
-		memoryMinScore = string("memoryMinScore") ?: return null,
-		memoryMaxChars = string("memoryMaxChars") ?: return null,
+		memoryUserLimit = string("memoryUserLimit") ?: "3",
+		memoryUserMinScore = string("memoryUserMinScore") ?: "0.5",
+		memoryAssistantLimit = string("memoryAssistantLimit") ?: "1",
+		memoryAssistantMinScore = string("memoryAssistantMinScore") ?: "0.8",
 		memoryTimeoutMs = string("memoryTimeoutMs") ?: return null,
 	)
 }
