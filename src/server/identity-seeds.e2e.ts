@@ -154,7 +154,7 @@ beforeAll(async () => {
 		)
 		return {
 			...original,
-			generateQwenImage: (input: import("$lib/server/integrations/imagegen").ImageGenerationInput) => {
+			generateImage: (input: import("$lib/server/integrations/imagegen").ImageGenerationInput) => {
 				generations.push(input)
 				if (unknownGeneration)
 					throw new original.ImageOutcomeUnknownError(
@@ -468,7 +468,7 @@ it.each([1, 3, 4])("selects an explicit count of %s identity images", async (cou
 	selection = "default"
 })
 
-it.each(["image", "video"])("forwards an explicit seed count through %s generation", async (medium) => {
+it.each(["video"])("forwards an explicit seed count through %s generation", async (medium) => {
 	for (const count of [1, 4]) {
 		const selected = [ids.best, ids.second, ids.third, ids.fourth].slice(0, count)
 		selection = JSON.stringify(selected)
@@ -710,7 +710,7 @@ function savedReferencePlan(runId: string) {
 	})
 }
 
-it.each(["image", "video"])(
+it.each(["video"])(
 	"supports named humans, dogs and mixed groups for %s",
 	async (medium) => {
 		selection = "default"
@@ -807,7 +807,7 @@ it.each(["image", "video"])(
 	60_000,
 )
 
-it.each(["image", "video"])("uses two references per subject plus the household setting for %s", async (medium) => {
+it.each(["video"])("uses two references per subject plus the household setting for %s", async (medium) => {
 	selection = "default"
 	const scene = "Clara, Daphne, Aristeidis and their dogs drink coffee at the household table"
 	settingChoices.set(scene, ids["house-table"])
@@ -829,7 +829,7 @@ it.each(["image", "video"])("uses two references per subject plus the household 
 	}
 })
 
-it.each(["image", "video"])(
+it.each(["video"])(
 	"selects household references without Clara and honors explicit empty entities for %s",
 	async (medium) => {
 		for (const entities of [["Daphne", "Aristeidis"], ["Dog 3"], []]) {
@@ -865,7 +865,7 @@ it.each(["image", "video"])(
 	30_000,
 )
 
-it.each(["image", "video"])(
+it.each(["video"])(
 	"rejects unknown entities, missing catalogs and impossible %s allocations without generation",
 	async (medium) => {
 		const before = generations.length + videoGenerations.length
@@ -944,7 +944,7 @@ it("maps a shared portrait to both subjects without duplicating backend inputs",
 	entitySelections.set("Daphne", [shared[0], entityIds.Daphne[0], shared[1]])
 	entitySelections.set("Aristeidis", [shared[1], entityIds.Aristeidis[0], shared[0]])
 	try {
-		for (const medium of ["image", "video"]) {
+		for (const medium of ["video"]) {
 			const completed = await generateClara(
 				{ prompt: "Daphne and Aristeidis at the beach", entities: ["Daphne", "Aristeidis"], count: 3 },
 				"ari",
@@ -970,98 +970,136 @@ it("maps a shared portrait to both subjects without duplicating backend inputs",
 	}
 })
 
-it("generates Clara with the default preset, preserves the prompt byte for byte, and returns an owned attachment", async () => {
-	selection = JSON.stringify([ids.best, ids.second])
-	const scene = "  Clara writes in a notebook. A quiet, wistful evening.\nKeep the setting ambiguous.  "
-	const before = generations.length
-	const agentBefore = requests.length
+it("generates Clara from the shared text identity without querying seed or home images", async () => {
+	const scene = "  Clara writes in a notebook.\nKeep this scene verbatim.  "
+	const before = generations.length,
+		agentBefore = requests.length
 	const completed = await generateClara({ prompt: scene }, "ari", "low")
-	expect(completed.result).toMatchObject({
-		ok: true,
-		data: { status: "succeeded", final: true },
-		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" }],
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(completed.result.attachments).toEqual([
+		{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" },
+	])
+	expect(requests).toHaveLength(agentBefore)
+	const appearance = (
+		JSON.parse(readFileSync(join(process.cwd(), "data/playbooks/visual-identity/recipe.json"), "utf8")) as {
+			identities: { description: string }[]
+		}
+	).identities[0].description
+	expect(generations[before]).toMatchObject({
+		model: "wild_krea2_turbo_q8_0.gguf",
+		prompt: appearance + "\n\n" + scene,
+		references: [],
+		steps: 8,
+		guidance: 1,
 	})
-	expect(completed.run).toMatchObject({ runAsUserId: "ari", reasoningEffort: "low" })
-	for (const request of requests.slice(agentBefore)) expect(request.thinking).toBe(false)
-	expect(requests.length - agentBefore).toBe(2) // One SLM call for setting and one for character.
-	const generation = generations[before]
-	expect(generation.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
-	const { appRoot } = await import("$lib/server/core/app-root")
-	const style = JSON.parse(readFileSync(join(appRoot(), "data/image-styles/clara-anime.json"), "utf8")) as {
-		instructions: string
-	}
-	expect(generation.prompt).toContain(style.instructions)
-	expect(generation.prompt).toContain(
-		'Identity reference for Clara, the person requested as "Clara": <image1>, <image2>',
-	)
-	expect(generation.prompt).toContain("long auburn hair")
-	expect(generation.references).toEqual([assetPaths.best, assetPaths.second].map((path) => readFileSync(path)))
-	expect(generations.length - before).toBe(1)
+	expect(generations[before].style).toBeUndefined()
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
-		playbookId: "generation-references",
-		reasoningEffort: "low",
+		playbookId: "visual-identity",
 		status: "succeeded",
-		runAsUserId: "ari",
-		inputs: { prompt: scene, medium: "image", style: "clara-anime" },
+		inputs: { subject: "Clara" },
 	})
-	expect(existsSync(join(root, "playbooks/artifacts/generation-references", completed.child!.runId))).toBe(false)
-	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", completed.runId))).toBe(false)
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { getAsset, getAssetPath } = await import("$lib/server/chat/assets")
+	const { getAsset, getAssetPath, getAssetProvenance } = await import("$lib/server/chat/assets")
 	const assetId = completed.result.attachments![0].assetId
-	await runWithUserContext("ari", async () => {
-		expect(getAsset(assetId)?.mimeType).toBe("image/png")
+	runWithUserContext("ari", () => {
 		expect(readFileSync(getAssetPath(assetId)!)).toEqual(png)
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const job = getToolJobExecutor()
-			.store.list()
-			.find((item) => item.name === "generate_image" && item.owner.runId === completed.runId)!
-		expect(job.status).toBe("succeeded")
-		expect(job.result?.attachments).toEqual(completed.result.attachments)
+		const parameters = getAssetProvenance(assetId)!.parameters!
+		expect(parameters).toMatchObject({
+			identities: [{ subject: "Clara", description: appearance }],
+			model_id: "krea",
+			image_recipe_sha256: expect.any(String) as unknown,
+			reid: null,
+		})
 	})
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
-	await runWithUserContext("dafni", async () => {
-		const foreign = (await callBuiltinTool("read_playbook_run", { run_id: completed.runId })) as ToolResult
-		expect(foreign.ok).toBe(false)
-		expect(foreign.attachments).toBeUndefined()
-		expect(getAsset(assetId)).toBeNull()
+	runWithUserContext("dafni", () => expect(getAsset(assetId)).toBeNull())
+})
+it("forwards model and style overrides, explicit references and sampling options", async () => {
+	const scene = "Keep the person, change the blouse to blue"
+	const completed = await generateClara({
+		prompt: scene,
+		style: "retroanime",
+		reference_image: assetPaths.best,
+		style_strength: 0.7,
+		reid_strength: 0.8,
+		width: 768,
+		height: 1024,
+		steps: 9,
+		seed: 123,
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "wild_krea2_turbo_q8_0.gguf",
+		width: 768,
+		height: 1024,
+		steps: 9,
+		seed: 123,
+		reidStrength: 0.8,
+		style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 },
+		references: [readFileSync(assetPaths.best)],
+	})
+	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
+	const qwen = await generateClara({ prompt: "An empty beach", entities: [], model: "qwen-image-2.1" })
+	expect(qwen.result.ok, qwen.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+		prompt: "An empty beach",
+		steps: 25,
+		references: [],
 	})
 })
-
-it("accepts an explicit preset with the two selected identity references", async () => {
-	selection = JSON.stringify([ids.best, ids.second])
-	const completed = await generateClara({ prompt: "Clara reads", style: "clara-anime" })
-	expect(completed.result.ok).toBe(true)
-	expect(generations.at(-1)!.references).toHaveLength(2)
-	expect(generations.at(-1)!.prompt).toContain("<image2>")
+it("uses edits to the identity and model recipes without changing Core", async () => {
+	const { ensureUserFolderCopy } = await import("$lib/server/playbooks/folder-files")
+	const identityFolder = ensureUserFolderCopy("visual-identity"),
+		imageFolder = ensureUserFolderCopy("generate-clara-image")
+	try {
+		const identity = JSON.parse(readFileSync(join(identityFolder, "recipe.json"), "utf8")) as {
+			identities: { description: string }[]
+		}
+		identity.identities[0].description = "  Clara’s edited appearance.\nExact text.  "
+		writeFileSync(join(identityFolder, "recipe.json"), JSON.stringify(identity))
+		const recipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
+			default_model: string
+			models: Record<string, { steps: number }>
+		}
+		recipe.default_model = "qwen-image-2.1"
+		recipe.models["qwen-image-2.1"].steps = 31
+		writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(recipe))
+		const completed = await generateClara({ prompt: "Scene" })
+		expect(completed.result.ok, completed.result.text).toBe(true)
+		expect(generations.at(-1)).toMatchObject({
+			model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+			steps: 31,
+			prompt: identity.identities[0].description + "\n\nScene",
+		})
+	} finally {
+		rmSync(identityFolder, { recursive: true, force: true })
+		rmSync(imageFolder, { recursive: true, force: true })
+	}
 })
-
 it.each(["watercolor", "../../video/clara-visual-profile"])(
-	"rejects unknown style %s before agent work or generation",
+	"rejects unknown style %s without model inference",
 	async (style) => {
 		const before = generations.length,
 			agentBefore = requests.length
 		const failed = await generateClara({ prompt: "Clara reads", style })
 		expect(failed.result.ok).toBe(false)
-		expect(failed.result.text).toContain("Unknown image style preset")
-		expect(failed.child).toBeUndefined()
+		expect(failed.result.text).toContain("Unknown Krea style")
 		expect(generations).toHaveLength(before)
 		expect(requests).toHaveLength(agentBefore)
 	},
 )
-
-it("stops before generation when identity selection contains invalid IDs or the wrong number of references", async () => {
-	const before = generations.length
-	selection = JSON.stringify(["invented", ids.best])
-	const invalid = await generateClara({ prompt: "Clara reads" })
-	expect(invalid.result.ok).toBe(false)
-	expect(invalid.result.text).toContain("Selected image IDs must come from available-images.json")
-	selection = "[]"
-	const empty = await generateClara({ prompt: "Clara reads" })
-	expect(empty.result.ok).toBe(false)
-	expect(empty.result.text).toContain("exactly 2 nonempty strings")
+it("rejects unconfigured text identities and retired seed counts without inference", async () => {
+	const before = generations.length,
+		agentBefore = requests.length
+	const missing = await generateClara({ prompt: "Someone reads", entities: ["Unconfigured"] })
+	expect(missing.result.ok).toBe(false)
+	expect(missing.result.text).toContain("text identity")
+	const count = await generateClara({ prompt: "Clara reads", count: 2 })
+	expect(count.result.ok).toBe(false)
+	expect(count.result.text).toContain("count is retired")
 	expect(generations).toHaveLength(before)
+	expect(requests).toHaveLength(agentBefore)
 })
 
 it("honors generation permissions and rejects missing input before creating work files", async () => {
@@ -1100,7 +1138,7 @@ it("recovers child and image results after workspace cleanup even when their par
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "ari",
-			inputs: { prompt: scene, entities: JSON.stringify(["Daphne", "Clara", "Pup"]) },
+			inputs: { prompt: scene, entities: JSON.stringify(["Clara"]) },
 		})
 		const invokeEngine = () =>
 			executePlaybook(
@@ -1108,7 +1146,7 @@ it("recovers child and image results after workspace cleanup even when their par
 				settings,
 				undefined,
 				undefined,
-				{ prompt: scene, entities: JSON.stringify(["Daphne", "Clara", "Pup"]) },
+				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
 				"medium",
 				undefined,
 				{
@@ -1120,7 +1158,7 @@ it("recovers child and image results after workspace cleanup even when their par
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
 		const output = event.value.output
-		expect(generations.at(-1)!.references).toHaveLength(7)
+		expect(generations.at(-1)!.references).toEqual([])
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
@@ -1154,7 +1192,7 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 	unknownGeneration = true
 	let failed: Awaited<ReturnType<typeof generateClara>>
 	try {
-		failed = await generateClara({ prompt: "Daphne walks with Dog 3", entities: ["Daphne", "Dog 3"] })
+		failed = await generateClara({ prompt: "Clara walks", entities: ["Clara"] })
 	} finally {
 		unknownGeneration = false
 	}
@@ -1530,7 +1568,7 @@ const homeScenes = [
 	{ scene: "Clara relaxing in her garden chair", image: "house-garden" },
 	{ scene: "Clara arranging a telescope on her balcony at home", image: "house-garden" },
 ]
-const homeGenerations = ["generate-clara-image", "generate-clara-video"].flatMap((playbookId) =>
+const homeGenerations = ["generate-clara-video"].flatMap((playbookId) =>
 	homeScenes.map((scene) => ({ playbookId, ...scene })),
 )
 it.each(homeGenerations)(
@@ -1639,29 +1677,28 @@ const outsideScenes = [
 	"Clara holding a mug in a portrait with an abstract background",
 	"Clara reading; keep the setting ambiguous",
 ]
-it.each(
-	["generate-clara-image", "generate-clara-video"].flatMap((playbookId) =>
-		outsideScenes.map((scene) => ({ playbookId, scene })),
-	),
-)("$playbookId respects external or deliberately ambiguous setting: $scene", async ({ playbookId, scene }) => {
-	selection = "default"
-	const completed = await generateClara({ prompt: scene }, "ari", "low", playbookId)
-	expect(completed.result.ok).toBe(true)
-	if (playbookId === "generate-clara-image") {
-		expect(generations.at(-1)!.references).toHaveLength(2)
-		expect(generations.at(-1)!.prompt).not.toContain("Home setting reference")
-		expect(generations.at(-1)!.prompt).not.toContain("<image4>")
-		expect(generations.at(-1)!.prompt.startsWith(scene)).toBe(true)
-	} else {
-		expect(videoGenerations.at(-1)!.reference_images).toHaveLength(2)
-		expect(videoGenerations.at(-1)!.prompt).not.toContain("<Picture 4>")
-		expect(videoGenerations.at(-1)!.prompt).toContain(`Action and setting: ${scene}`)
-	}
-	const settingPrompt = latestSettingPrompt()
-	expect(settingPrompt).toContain("An explicitly different setting takes precedence over the activity")
-	expect(settingPrompt).toContain("Do not infer home merely from a mug, chair, plant")
-	expect(settingPrompt).toContain("Handle negation and contrasts by the actual requested location")
-})
+it.each(["generate-clara-video"].flatMap((playbookId) => outsideScenes.map((scene) => ({ playbookId, scene }))))(
+	"$playbookId respects external or deliberately ambiguous setting: $scene",
+	async ({ playbookId, scene }) => {
+		selection = "default"
+		const completed = await generateClara({ prompt: scene }, "ari", "low", playbookId)
+		expect(completed.result.ok).toBe(true)
+		if (playbookId === "generate-clara-image") {
+			expect(generations.at(-1)!.references).toHaveLength(2)
+			expect(generations.at(-1)!.prompt).not.toContain("Home setting reference")
+			expect(generations.at(-1)!.prompt).not.toContain("<image4>")
+			expect(generations.at(-1)!.prompt.startsWith(scene)).toBe(true)
+		} else {
+			expect(videoGenerations.at(-1)!.reference_images).toHaveLength(2)
+			expect(videoGenerations.at(-1)!.prompt).not.toContain("<Picture 4>")
+			expect(videoGenerations.at(-1)!.prompt).toContain(`Action and setting: ${scene}`)
+		}
+		const settingPrompt = latestSettingPrompt()
+		expect(settingPrompt).toContain("An explicitly different setting takes precedence over the activity")
+		expect(settingPrompt).toContain("Do not infer home merely from a mug, chair, plant")
+		expect(settingPrompt).toContain("Handle negation and contrasts by the actual requested location")
+	},
+)
 
 it.each([
 	{ person: "other", stored: "Other", extra: true },
@@ -1707,17 +1744,17 @@ it.each([
 ])("rejects invalid environment selection: $name", async ({ value }) => {
 	selection = "default"
 	settingSelection = typeof value === "function" ? value() : value
-	const before = generations.length
+	const before = videoGenerations.length
 	try {
-		const failed = await generateClara({ prompt: "Clara drinking coffee at the table" })
+		const failed = await generateClaraVideo({ prompt: "Clara drinking coffee at the table" })
 		expect(failed.result).toMatchObject({ ok: false, data: { status: "failed" } })
-		expect(generations).toHaveLength(before)
+		expect(videoGenerations).toHaveLength(before)
 	} finally {
 		settingSelection = undefined
 	}
 })
 
-it("continues with Clara's two references when the caller has no house catalog, without using another user's house", async () => {
+it("generates images without any house or identity-image catalog", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
 	await runWithUserContext("ari", async () => {
@@ -1728,8 +1765,8 @@ it("continues with Clara's two references when the caller has no house catalog, 
 		const before = requests.length
 		const completed = await generateClara({ prompt: "Clara drinking coffee at the table" })
 		expect(completed.result.ok).toBe(true)
-		expect(generations.at(-1)!.references).toHaveLength(2)
-		expect(requests).toHaveLength(before + 1)
+		expect(generations.at(-1)!.references).toEqual([])
+		expect(requests).toHaveLength(before)
 	} finally {
 		await runWithUserContext("ari", async () => {
 			for (const name of ["house-table", "house-sink", "house-garden"])

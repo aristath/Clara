@@ -1,9 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises"
 import { readImageDimensions } from "../chat/assets"
-import { DEFAULT_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
+import { QWEN_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
 
 export interface ImageGenerationInput {
 	prompt: string
+	model: string
+	style?: { id: string; filename: string; strength: number }
+	reidStrength?: number
 	negativePrompt?: string
 	width: number
 	height: number
@@ -23,7 +26,7 @@ interface Job {
 	id: string
 	status: string
 	error?: { message?: string } | null
-	result?: { output_format?: string; images?: { b64_json?: string }[] } | null
+	result?: { output_format?: string; images?: { b64_json?: string }[]; seed?: number } | null
 }
 
 class ImageAdmissionBusyError extends Error {}
@@ -37,10 +40,10 @@ export class ImageOutcomeUnknownError extends Error {
 }
 
 /** Use the router-managed CUDA service; never repeat an accepted submission. */
-export async function generateQwenImage(
+export async function generateImage(
 	input: ImageGenerationInput,
 	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
-): Promise<{ buffer: Buffer; jobId: string; prompt?: string; model?: string; backend?: string }> {
+): Promise<{ buffer: Buffer; jobId: string; prompt?: string; model?: string; backend?: string; seed?: number }> {
 	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
 	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
 	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) {
@@ -74,7 +77,7 @@ export async function generateQwenImage(
 		signal.throwIfAborted()
 		if ((input.references?.length ?? 0) > MAX_IMAGE_REFERENCES)
 			throw new Error("Qwen-Image-2.1 supports at most 10 references")
-		const capabilities = await request<{
+		interface Capabilities {
 			model?: { name?: string }
 			backend?: string
 			runtime?: { container_image_id?: string; pipeline?: string; device?: string }
@@ -82,15 +85,17 @@ export async function generateQwenImage(
 			samplers?: string[]
 			schedulers?: string[]
 			limits?: { min_width?: number; max_width?: number; min_height?: number; max_height?: number }
-		}>("/sdcpp/v1/capabilities")
-		const expectedModel = process.env.IMAGEGEN_MODEL ?? DEFAULT_IMAGE_MODEL
+		}
+		const catalog = await request<Capabilities & { models?: Capabilities[] }>("/sdcpp/v1/capabilities")
+		const expectedModel = input.model
+		const capabilities = catalog.models?.find((value) => value.model?.name === expectedModel) ?? catalog
 		if (capabilities.model?.name !== expectedModel) {
 			throw new Error(
 				`Image backend model mismatch: expected ${expectedModel}, received ${capabilities.model?.name ?? "unknown"}`,
 			)
 		}
 		if (
-			expectedModel === DEFAULT_IMAGE_MODEL &&
+			expectedModel === QWEN_IMAGE_MODEL &&
 			(capabilities.backend !== "CUDA ComfyUI" ||
 				capabilities.runtime?.container_image_id !== IMAGE_RUNTIME_ID ||
 				capabilities.runtime?.pipeline !== "int8-convrot-cuda" ||
@@ -98,6 +103,13 @@ export async function generateQwenImage(
 		) {
 			throw new Error("Image backend runtime mismatch: expected the RTX 3090 CUDA INT8 ComfyUI pipeline")
 		}
+		if (
+			expectedModel !== QWEN_IMAGE_MODEL &&
+			(capabilities.backend !== "CUDA ComfyUI" ||
+				capabilities.runtime?.pipeline !== "krea2-cuda" ||
+				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
+		)
+			throw new Error("Image backend runtime mismatch: expected the RTX 3090 Krea CUDA pipeline")
 		if (input.references?.length && capabilities.features?.ref_images === false)
 			throw new Error("Image backend does not support reference images")
 		if (input.sampler && !capabilities.samplers?.includes(input.sampler))
@@ -111,10 +123,13 @@ export async function generateQwenImage(
 				throw new Error(`${dimension} is outside the image backend's supported range`)
 		}
 		const prompt =
-			input.transparentBackground === undefined
+			input.transparentBackground === undefined || expectedModel !== QWEN_IMAGE_MODEL
 				? input.prompt
 				: `${input.transparentBackground ? "This is an RGBA image with transparency. The image has alpha channel and the background is transparent." : "This is an RGB image with an opaque background."}\n\n${input.prompt}`
 		const body = JSON.stringify({
+			model: expectedModel,
+			...(input.style ? { style: input.style } : {}),
+			...(input.reidStrength === undefined ? {} : { reid_strength: input.reidStrength }),
 			prompt,
 			negative_prompt: input.negativePrompt ?? "",
 			width: input.width,
@@ -178,7 +193,14 @@ export async function generateQwenImage(
 				) {
 					throw new Error("Image backend returned invalid image bytes or unexpected dimensions")
 				}
-				return { buffer, jobId, prompt, model: capabilities.model?.name, backend: capabilities.backend }
+				return {
+					buffer,
+					jobId,
+					prompt,
+					model: capabilities.model?.name,
+					backend: capabilities.backend,
+					...(typeof job.result.seed === "number" ? { seed: job.result.seed } : {}),
+				}
 			}
 			if (job.status === "failed" || job.status === "cancelled") {
 				terminal = true

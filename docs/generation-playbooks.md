@@ -1,10 +1,23 @@
 # Image and video generation playbooks
 
 Use these playbooks to generate household images and animations from an original
-scene prompt, with reference selection handled inside the playbook. Call
+scene prompt. Images use a shared editable text identity; videos retain reference-image selection. Call
 `list_playbooks` to discover the effective installed definitions; a user override
 can change a bundled contract. The descriptions below describe the bundled
 playbooks. For creating or modifying them, read [playbook authoring](playbooks.md).
+
+## Shared text visual identity
+
+`visual-identity` returns `{subject, description, recipe_sha256}` for `inputs.subject`
+(default Clara). It reads the exact description from its editable `recipe.json`;
+it does not select images or ask an LLM to rewrite the identity. All pipelines
+can call this same provider. The image pipeline uses it now; animation continues
+using the legacy image selector until its own migration.
+
+Edit `visual-identity/recipe.json` using the existing playbook file editor/tools.
+The first edit creates a complete user override, leaving the bundled recipe
+intact. Add subjects/aliases there to support further text identities. Each
+image saves the descriptions and recipe hash used at generation time.
 
 ## Identity images from a prompt
 
@@ -64,7 +77,7 @@ and checkpoint for inspection; a new invocation receives a different run ID.
 ### Automatic home references
 
 The same selector supports `inputs.purpose: "home-setting"`, with person defaulting
-to `house`. Both generation playbooks call this through their shared reference planner
+to `house`. The video generation playbook calls this through its reference planner
 before allocating character slots; Clara still makes just one generation playbook call
 with the original scene prompt. No setting argument or manual image IDs are required.
 
@@ -126,7 +139,7 @@ invent identity references for unnamed subjects.
 }
 ```
 
-Both parents call the durable `generation-references` child. It resolves metadata,
+The video parent calls the durable `generation-references` child. The image parent uses `visual-identity` instead. It resolves metadata,
 counts owned image catalogs, asks `identity-seeds` for the automatic home decision,
 allocates subject slots deterministically, and calls that same selector once per
 resolved entity. Only reference selection uses an agent; scene text is never rewritten.
@@ -234,31 +247,47 @@ Source: [shared planner](../data/playbooks/generation-references/playbook.js),
 
 ## Generate an image of Clara
 
-The retained `generate-clara-image` ID accepts required `inputs.prompt`, optional
-`inputs.entities`, `inputs.count`, and optional named `inputs.style`. `count` is
-1–10 references per subject, default two, constrained by the shared backend
-budget. Omitted or blank style uses
-`clara-anime`; unknown styles fail before selection or generation. The playbook
-resolves the shared plan's owned IDs to local paths in the same order and calls
-`generate_image` through the existing durable job ledger with normal generation
-settings. Filenames use the sole entity's ID or a generic image prefix for groups
-and empty entity arrays. Captions name the requested canonical subjects.
+`generate-clara-image` accepts `inputs.prompt`. `entities` defaults to the recipe's
+`default_subjects` (initially Clara); `[]` produces a general image without identity
+text. Each named subject must have a description in `visual-identity/recipe.json`.
+Images no longer select identity or home pictures automatically. `count` is
+retired for this image playbook; explicit reference inputs remain available.
 
-`read_playbook_run` returns the saved caller-owned image attachment with asset ID
-and URL metadata. No manual media search or reference IDs are required.
-These are the image playbook's consumed input fields. Width, height, sampler,
-and other direct `generate_image` options are not forwarded by this bundled
-playbook. Use the [direct image tool](images.md) or a user override when those
-controls are needed.
+`recipe.json` owns `default_model`, `default_style`, style/ReID strengths and
+model-specific width, height, steps, guidance, seed, sampler and scheduler defaults.
+`styles.json` maps each Krea style to its adapter file, trigger phrase and default strength. Both
+are editable through the playbook tools. Omitted model/style arguments use this
+recipe; explicit arguments override it. The same recipe supplies defaults to the
+raw image tools. There is no second hardcoded default model in Core.
 
-Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
-[file helpers](../data/playbooks/generate-clara-image/files.mjs), and
-[anime preset](../data/image-styles/clara-anime.json).
+Initially `krea` selects Wild Krea-2 Turbo Q8 at 8 steps/CFG 1; `krea-lusty` selects
+Lusty Q8 at 52 steps/CFG 3.5; `qwen-image-2.1` retains the existing UC INT8 model at
+25 steps/CFG 1. No style adapter is loaded unless selected (or configured as the
+recipe default); `style: "none"` disables it. Styles are Krea-only. A Krea image
+reference automatically loads ReID; a selected style is stacked before ReID.
+
+The playbook forwards model, style, style_strength, reid_strength, reference_image,
+reference_paths, width, height, steps, guidance, seed, negative_prompt, sampler,
+scheduler, transparent_background, filename and alt to the image tool. Krea
+supports one explicit reference; Qwen supports ten. `reference_image` accepts an
+owned image asset ID or absolute local path. Transparency requires Qwen.
+
+Prompt order is the verbatim identity descriptions, then the verbatim scene,
+then the selected style trigger once at the end. The owned PNG and its provenance
+retain the exact assembled prompt, identity snapshots, image recipe, selected
+model/adapters, strengths, references and effective generation parameters.
+`read_playbook_run` returns the saved attachment. Accepted jobs are never repeated
+automatically to obtain status.
+
+Source: [image orchestrator](../data/playbooks/generate-clara-image/playbook.js),
+[image recipe](../data/playbooks/generate-clara-image/recipe.json),
+[style catalog](../data/playbooks/generate-clara-image/styles.json), and
+[text identity recipe](../data/playbooks/visual-identity/recipe.json).
 
 ## Generate a video of Clara
 
-The retained `generate-clara-video` ID accepts the same prompt, entities and style
-contract, plus existing video controls. It sends selected IDs directly to
+The retained `generate-clara-video` ID retains its reference-based prompt, entities, count and anime-style
+contract, plus existing video controls. It does not yet consume the text identity provider. It sends selected IDs directly to
 `generate_video`; no intermediate image is generated. Scene text remains verbatim
 inside `Action and setting:`. Captions name the requested canonical subjects.
 

@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { generateQwenImage } from "./imagegen"
+import { generateImage } from "./imagegen"
 
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",
 )
-const input = { prompt: "a teapot", width: 1, height: 1, steps: 25, guidance: 3, seed: 42 }
+const input = {
+	model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+	prompt: "a teapot",
+	width: 1,
+	height: 1,
+	steps: 25,
+	guidance: 3,
+	seed: 42,
+}
 const capabilities = {
 	model: { name: "qwen-image-2.1-UC-int8_convrot.safetensors" },
 	backend: "CUDA ComfyUI",
@@ -27,6 +35,35 @@ afterEach(() => {
 })
 
 describe("Qwen image job client", () => {
+	it("selects a Krea capability without falling back and forwards resolved adapters and effective seed", async () => {
+		const krea = {
+			model: { name: "wild_krea2_turbo_q8_0.gguf" },
+			backend: "CUDA ComfyUI",
+			runtime: { pipeline: "krea2-cuda", device: "NVIDIA RTX 3090 CUDA" },
+		}
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(json({ ...capabilities, models: [capabilities, krea] }))
+			.mockResolvedValueOnce(json({ id: "job_1" }))
+			.mockResolvedValueOnce(json({ ...completed, result: { ...completed.result, seed: 1234 } }))
+		vi.stubGlobal("fetch", fetch)
+		const style = { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 }
+		const result = await generateImage({ ...input, model: krea.model.name, style, reidStrength: 0.8 })
+		expect(result).toMatchObject({ model: krea.model.name, seed: 1234 })
+		expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toMatchObject({
+			model: krea.model.name,
+			style,
+			reid_strength: 0.8,
+			prompt: input.prompt,
+			negative_prompt: "",
+		})
+	})
+	it("does not silently replace an unavailable Krea model with the legacy Qwen backend", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(capabilities))
+		vi.stubGlobal("fetch", fetch)
+		await expect(generateImage({ ...input, model: "wild_krea2_turbo_q8_0.gguf" })).rejects.toThrow("model mismatch")
+		expect(fetch).toHaveBeenCalledOnce()
+	})
 	it("submits one reference job, polls the queue, and decodes the PNG", async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>()
@@ -36,7 +73,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ status: "generating" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		const result = await generateQwenImage({ ...input, references: [png] }, { pollMs: 1 })
+		const result = await generateImage({ ...input, references: [png] }, { pollMs: 1 })
 		expect(result).toEqual({
 			buffer: png,
 			jobId: "job_1",
@@ -57,7 +94,7 @@ describe("Qwen image job client", () => {
 	it("refuses a different model before submission", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ model: { name: "sd3.5" } }))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateQwenImage(input)).rejects.toThrow("model mismatch")
+		await expect(generateImage(input)).rejects.toThrow("model mismatch")
 		expect(fetch).toHaveBeenCalledTimes(1)
 	})
 	it("refuses the INT8 weights served by an unqualified runtime before submission", async () => {
@@ -71,7 +108,7 @@ describe("Qwen image job client", () => {
 		]) {
 			const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ ...capabilities, ...override }))
 			vi.stubGlobal("fetch", fetch)
-			await expect(generateQwenImage(input)).rejects.toThrow("runtime mismatch")
+			await expect(generateImage(input)).rejects.toThrow("runtime mismatch")
 			expect(fetch).toHaveBeenCalledOnce()
 		}
 	})
@@ -83,7 +120,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ id: "job_1" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		const result = await generateQwenImage({
+		const result = await generateImage({
 			...input,
 			references: [png, second],
 			transparentBackground: true,
@@ -104,7 +141,7 @@ describe("Qwen image job client", () => {
 					json({ ...capabilities, samplers: ["euler"], schedulers: ["simple"], limits: { max_width: 32 } }),
 				)
 			vi.stubGlobal("fetch", fetch)
-			await expect(generateQwenImage({ ...input, ...change })).rejects.toThrow()
+			await expect(generateImage({ ...input, ...change })).rejects.toThrow()
 			expect(fetch).toHaveBeenCalledOnce()
 		}
 	})
@@ -116,7 +153,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ id: "job_1", status: "queued" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		const result = await generateQwenImage(input, { admissionRetryMs: 1 })
+		const result = await generateImage(input, { admissionRetryMs: 1 })
 		expect(result.jobId).toBe("job_1")
 		expect(fetch).toHaveBeenCalledTimes(4)
 	})
@@ -133,7 +170,7 @@ describe("Qwen image job client", () => {
 					.mockResolvedValueOnce(json({ id: "job_1" }))
 					.mockResolvedValueOnce(json(result)),
 			)
-			await expect(generateQwenImage({ ...input, width: 32 })).rejects.toThrow(
+			await expect(generateImage({ ...input, width: 32 })).rejects.toThrow(
 				"invalid image bytes or unexpected dimensions",
 			)
 		}
@@ -145,7 +182,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ id: "job_1" }))
 			.mockResolvedValueOnce(json({ status: "failed", error: { message: "out of memory" } }))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateQwenImage(input)).rejects.toThrow("out of memory")
+		await expect(generateImage(input)).rejects.toThrow("out of memory")
 		expect(fetch).toHaveBeenCalledTimes(3)
 	})
 	it("cancels a queued job on chat abort using an independent signal", async () => {
@@ -160,7 +197,7 @@ describe("Qwen image job client", () => {
 			})
 			.mockResolvedValueOnce(json({ status: "cancelled" }))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateQwenImage(input, { signal: controller.signal, pollMs: 1 })).rejects.toThrow(
+		await expect(generateImage(input, { signal: controller.signal, pollMs: 1 })).rejects.toThrow(
 			"queued job was cancelled",
 		)
 		expect(fetch.mock.calls[3][0]).toMatch(/job_1\/cancel$/)
@@ -174,7 +211,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ status: "generating" }))
 			.mockResolvedValueOnce(json({ error: "cannot interrupt" }, 409))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateQwenImage(input, { timeoutMs: 50, pollMs: 100 })).rejects.toThrow(
+		await expect(generateImage(input, { timeoutMs: 50, pollMs: 100 })).rejects.toThrow(
 			"may finish in the background",
 		)
 		expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(2)
@@ -189,14 +226,14 @@ describe("Qwen image job client", () => {
 				.mockResolvedValueOnce(json(capabilities))
 				.mockImplementationOnce(() => response)
 			vi.stubGlobal("fetch", fetch)
-			await expect(generateQwenImage(input)).rejects.toThrow(/connection lost|HTTP 429/)
+			await expect(generateImage(input)).rejects.toThrow(/connection lost|HTTP 429/)
 			expect(fetch).toHaveBeenCalledTimes(2)
 		}
 	})
 	it("does no work for a pre-cancelled call", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>()
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateQwenImage(input, { signal: AbortSignal.abort() })).rejects.toThrow()
+		await expect(generateImage(input, { signal: AbortSignal.abort() })).rejects.toThrow()
 		expect(fetch).not.toHaveBeenCalled()
 	})
 })

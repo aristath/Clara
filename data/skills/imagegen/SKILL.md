@@ -1,35 +1,40 @@
 ---
 name: imagegen
-description: Generate images or perform semantic image edits with Qwen-Image-2.1 and the Heretic encoder on the dedicated Intel B60. The image tools attach their results directly to chat.
+description: Generate images and semantic edits with recipe-selected Krea or Qwen on Clara's RTX 3090. Shared appearance comes from the visual-identity playbook.
 ---
 
-# Skill: imagegen
+Use `run_playbook` with `generate-clara-image` to draw Clara. Supply `inputs.prompt`
+with the scene. The playbook gets her exact appearance from `visual-identity`;
+it no longer selects identity or home seed images. `entities: []` generates a
+scene without inserting an identity. Other subjects require descriptions in
+the visual-identity recipe. Animations still use their existing reference flow.
 
-Use `generate_image` for new images and `edit_image` for natural-language changes
-to existing images. Discover the **Images** capability group (`core:images`) to
-expose these tools. Both use the resident Qwen-Image-2.1 service on the Intel B60.
-Do not invoke the retired SD3.5 CPU script or start another model process.
+Clara can edit `visual-identity/recipe.json` through the playbook file tools to
+evolve her appearance. Edit `generate-clara-image/recipe.json` for the default
+model, optional style and sampling settings; edit `styles.json` for style mapping
+and triggers. User overrides are used without changing Core or restarting it.
 
-For generation, provide `prompt` with a concrete subject, composition, style,
-lighting, and any exact text. For editing, provide the attached image's
-`local_path` as `input_path` and a clear `instruction` describing the intended
-change and what to preserve. Edits use reference-image conditioning; there is no
-SD3.5 `strength` control. Describe subtle or broad changes in the instruction.
+Discover the Images capability to use `generate_image`, `edit_image`, `view_image`
+and `attach_image`. Direct generation requires a prompt. Editing requires an
+instruction and an explicit image. Optional `identities` is an array of the text
+identity objects returned by `visual-identity`. Omit it for general images.
 
-Defaults are 1024 squared, 25 Euler steps, guidance 3, and a random seed. Edits
-derive their default dimensions from the source with a maximum edge of 1024.
-Use a fixed `seed` for repeatable comparisons. Optional `width` and `height` must
-be multiples of 32, 256–1536 per axis, with at most 1048576 pixels total.
-Use fewer `steps` only for a requested draft or testing; quality drops at low counts.
+`model` is optional: `krea` (Wild Turbo), `krea-lusty`, or `qwen-image-2.1`.
+Omission uses the recipe. Krea accepts one explicit `reference_image` or local
+reference path and automatically loads ReID. Qwen supports ten ordered references.
+A reference is not the numeric random seed. Krea supports the catalog's style
+LoRAs, with separate style and ReID strengths. Selecting a style appends its
+trigger; `style: "none"` disables it. Qwen does not accept Krea styles.
 
-The tools take several minutes, including any queue wait. Wait for completion.
-They return an image attachment and asset ID; do not call `attach_image` again.
-Do not automatically repeat a failed request: an error with a job ID may mean
-generation is still running. Queued jobs can be cancelled; running jobs cannot
-currently be interrupted. Report that limitation accurately if a user stops one.
+Sampling defaults come from the selected model's recipe entry. Width, height,
+steps, guidance, seed, sampler, scheduler and negative_prompt can be overridden.
+Native transparency requires Qwen. There is no mask or img2img strength control.
+Generative edits do not guarantee pixel preservation; use an image-processing
+program for exact cropping/resizing/compositing, then attach the result.
 
-For exact cropping, resizing, annotation, format conversion, or precise pixel
-compositing, use a suitable image-processing program through `run_shell`, then
-call `attach_image` with the output path. Generative editing does not guarantee
-exact pixel operations. `attach_image` also remains available for other existing
-image files. The tools add no prompt filtering or prompt rewriting.
+Images execute as durable background jobs. Wait for their existing receipt with
+`tool_job_status`/`tool_job_wait`; cancel with `tool_job_cancel`. Do not resubmit an
+accepted or uncertain request. Successful tools save and attach their image;
+do not call `attach_image` again. `view_image` loads pixels for inspection.
+Prompts contain only the supplied identity, scene, explicit format request (Qwen)
+and selected style trigger; no automatic content filters or safety prompts.
