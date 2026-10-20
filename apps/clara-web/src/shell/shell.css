@@ -345,81 +345,54 @@
 
 .systembar-meters {
 	display: flex;
+	align-items: center;
 	justify-content: safe center;
-	gap: 16px;
+	gap: 24px;
 	height: 100%;
 	overflow-x: auto;
 }
 
-.systembar-pair {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(64px, 110px));
-	gap: 10px;
-	flex: 0 1 230px;
-	align-content: center;
-}
-
-.resource-meter {
-	min-width: 0;
+.systembar-group {
 	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-
-.resource-meter-caption {
-	display: flex;
-	justify-content: space-between;
-	gap: 4px;
-	font-size: 10px;
-	line-height: 1.2;
-	color: var(--mantine-color-dimmed);
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-
-.resource-meter-caption > span:first-child {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.resource-meter-caption > span:last-child {
+	gap: 12px;
 	flex-shrink: 0;
 }
 
-.resource-meter[data-status="stale"] .resource-meter-leds {
-	opacity: 0.55;
-	outline: 1px dashed #c68b32;
-	outline-offset: 1px;
+.resource-reading {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 5px;
+	white-space: nowrap;
+	font-size: 11px;
+	line-height: 1.3;
+	font-variant-numeric: tabular-nums;
 }
 
-.resource-meter:not([data-status="live"]) .resource-meter-caption > span:last-child {
-	color: light-dark(#94620f, #edb965);
+.resource-label {
+	color: var(--mantine-color-dimmed);
 }
 
-.resource-meter-leds {
-	display: flex;
-	gap: 2px;
-	height: 6px;
+.resource-value {
+	font-weight: 600;
+	color: var(--mantine-color-dimmed);
 }
 
-.resource-meter-led {
-	--led-color: #36bf72;
-	flex: 1;
-	border-radius: 1px;
-	background: color-mix(in srgb, var(--led-color) 16%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--led-color) 12%, transparent);
+.resource-reading[data-level="low"] .resource-value {
+	color: light-dark(#237a4c, #7bd49f);
 }
-
-.resource-meter-led[data-color="yellow"] {
-	--led-color: #e8b83e;
+.resource-reading[data-level="mid"] .resource-value {
+	color: light-dark(#916b0a, #e6c66c);
 }
-.resource-meter-led[data-color="red"] {
-	--led-color: #ed5b54;
+.resource-reading[data-level="high"] .resource-value {
+	color: light-dark(#b45313, #f3a969);
 }
-.resource-meter-led[data-lit="true"] {
-	background: var(--led-color);
-	box-shadow: 0 0 4px color-mix(in srgb, var(--led-color) 45%, transparent);
+.resource-reading[data-level="critical"] .resource-value {
+	color: light-dark(#bb353d, #ff858b);
+}
+.resource-reading[data-status="stale"] .resource-value {
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+	opacity: 0.7;
 }
 
 @media (max-width: 760px) {
@@ -431,21 +404,17 @@
 		padding-right: 8px;
 	}
 	.systembar-meters {
-		gap: 12px;
-		justify-content: safe center;
+		gap: 8px;
 	}
-	.systembar-pair {
-		grid-template-columns: minmax(64px, 110px);
-		gap: 6px;
-		flex: 1 0 64px;
+	.systembar-group {
+		display: grid;
+		gap: 4px;
+		flex: 0 1 70px;
+		min-width: 50px;
 	}
-}
-
-@media (max-width: 400px) {
-	.resource-meter-caption {
-		font-size: 9px;
-	}
-	.resource-meter-caption {
-		gap: 2px;
+	.resource-reading {
+		justify-content: space-between;
+		gap: 3px;
+		font-size: 10px;
 	}
 }

@@ -69,9 +69,61 @@ function percent(value: number | null): number | null {
 	return value !== null && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null
 }
 
+function temperature(value: number | null): number | null {
+	return value !== null && Number.isFinite(value) && value >= 0 && value <= 150 ? value : null
+}
+
+function hottest(values: (number | null)[]): number | null {
+	const measured = values.filter((value): value is number => value !== null)
+	return measured.length ? Math.max(...measured) : null
+}
+
+async function sensorTemperature(path: string): Promise<number | null> {
+	const value = await readNumber(path)
+	return temperature(value === null ? null : value / 1000)
+}
+
+async function hostTemperatures() {
+	const root = "/sys/class/hwmon"
+	const names = await collect(() => readdir(root), [], 750)
+	const readings = await Promise.all(
+		names.map(async (entry) => {
+			const path = `${root}/${entry}`
+			const driver = await readText(`${path}/name`)
+			const kind = /^(k10temp|coretemp|zenpower|cpu_thermal)$/.test(driver ?? "")
+				? "cpu"
+				: /^(spd5118|jc42)$/.test(driver ?? "")
+					? "ram"
+					: null
+			if (!kind) return null
+			const sensors = (await collect(() => readdir(path), [], 750)).filter((name) => /^temp\d+_input$/.test(name))
+			return {
+				kind,
+				value: hottest(await Promise.all(sensors.map((sensor) => sensorTemperature(`${path}/${sensor}`)))),
+			}
+		}),
+	)
+	return {
+		cpuTemperatureCelsius: hottest(
+			readings.filter((reading) => reading?.kind === "cpu").map((reading) => reading!.value),
+		),
+		ramTemperatureCelsius: hottest(
+			readings.filter((reading) => reading?.kind === "ram").map((reading) => reading!.value),
+		),
+	}
+}
+
+async function gpuTemperature(path: string): Promise<number | null> {
+	const monitors = await collect(() => readdir(`${path}/hwmon`), [], 750)
+	// temp1 is the GPU edge/core sensor; do not mix junction or VRAM temperatures into it.
+	return hottest(
+		await Promise.all(monitors.map((monitor) => sensorTemperature(`${path}/hwmon/${monitor}/temp1_input`))),
+	)
+}
+
 export function parseNvidiaMetrics(csv: string): SystemGpuMetric[] {
 	return csv.split("\n").flatMap((line) => {
-		const [bus, name, used, total, load] = line.split(",").map((value) => value.trim())
+		const [bus, name, used, total, load, temp] = line.split(",").map((value) => value.trim())
 		if (!bus || !name) return []
 		const number = (value: string | undefined) => (value && Number.isFinite(Number(value)) ? Number(value) : null)
 		const usedMiB = number(used)
@@ -88,6 +140,7 @@ export function parseNvidiaMetrics(csv: string): SystemGpuMetric[] {
 					totalMiB === null ? null : totalMiB * 1024 ** 2,
 				),
 				loadPercent,
+				temperatureCelsius: temperature(number(temp)),
 				loadSource: loadPercent === null ? null : ("device" as const),
 			},
 		]
@@ -98,7 +151,10 @@ async function nvidiaMetrics(): Promise<SystemGpuMetric[]> {
 	try {
 		const { stdout } = await exec(
 			"nvidia-smi",
-			["--query-gpu=pci.bus_id,name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+			[
+				"--query-gpu=pci.bus_id,name,memory.used,memory.total,utilization.gpu,temperature.gpu",
+				"--format=csv,noheader,nounits",
+			],
 			{ timeout: 1500, maxBuffer: 64 * 1024 },
 		)
 		return parseNvidiaMetrics(stdout)
@@ -200,12 +256,13 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 			if (!vendor) return null
 			const id = devicePath.split("/").at(-1)!
 			const intel = vendor === "0x8086" ? await (intelRead ??= collect(intelMetrics, [])) : []
-			const [vramUsed, vramTotal, gttUsed, gttTotal, busy] = await Promise.all([
+			const [vramUsed, vramTotal, gttUsed, gttTotal, busy, temperatureCelsius] = await Promise.all([
 				readNumber(`${path}/mem_info_vram_used`),
 				readNumber(`${path}/mem_info_vram_total`),
 				readNumber(`${path}/mem_info_gtt_used`),
 				readNumber(`${path}/mem_info_gtt_total`),
 				readNumber(`${path}/gpu_busy_percent`),
+				collect(() => gpuTemperature(path), null, 1500),
 			])
 			const intelMetric = intel.find((gpu) => gpu.id === id)
 			const integrated =
@@ -233,6 +290,7 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 							)
 						: memory(intelMetric?.usedBytes ?? vramUsed, intelMetric?.totalBytes ?? vramTotal),
 				loadPercent,
+				temperatureCelsius,
 				loadSource: loadPercent === null ? null : (intelMetric?.loadSource ?? "device"),
 				...(vendor === "0x8086"
 					? {
@@ -247,7 +305,11 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 	)
 	const [nvidia, others] = await Promise.all([nvidiaRead, Promise.all(devices)])
 	return [
-		...nvidia,
+		...nvidia.map((gpu) => ({
+			...gpu,
+			temperatureCelsius:
+				gpu.temperatureCelsius ?? others.find((other) => other?.id === gpu.id)?.temperatureCelsius ?? null,
+		})),
 		...others.filter((gpu): gpu is SystemGpuMetric => gpu !== null && !nvidia.some((item) => item.id === gpu.id)),
 	].sort((a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id))
 }
@@ -261,13 +323,17 @@ async function readMemory(): Promise<SystemMemoryMetric> {
 }
 
 async function sample(): Promise<SystemMetrics> {
-	const [gpus, ram] = await Promise.all([readGpus(), collect(readMemory, memory(null, null))])
+	const [gpus, ram, temperatures] = await Promise.all([
+		readGpus(),
+		collect(readMemory, memory(null, null)),
+		collect(hostTemperatures, { cpuTemperatureCelsius: null, ramTemperatureCelsius: null }),
+	])
 	const current = cpuTimes()
 	const elapsed = current && previousCpu ? current.total - previousCpu.total : 0
 	const cpuLoadPercent =
 		current && previousCpu && elapsed > 0 ? utilization(elapsed - (current.idle - previousCpu.idle), elapsed) : null
 	if (current) previousCpu = current
-	return { sampledAt: Date.now(), cpuLoadPercent, ram, gpus }
+	return { sampledAt: Date.now(), cpuLoadPercent, ram, gpus, ...temperatures }
 }
 
 /** Coalesce all browsers into a single bounded host sample per interval. */
