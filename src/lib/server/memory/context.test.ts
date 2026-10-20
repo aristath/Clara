@@ -188,6 +188,33 @@ describe("contextual automatic recall", () => {
 			load.mockRestore()
 		}
 	})
+	it.each(["autonomy", "worker"])(
+		"ignores %s control prompts while recalling from Clara's own words",
+		async (kind) => {
+			const files = setup()
+			files.update("chat", (chat) => {
+				chat.metadata.meta.system =
+					kind === "autonomy"
+						? { kind, autonomyKind: "generic", ownerUserId: "clara" }
+						: { kind, jobId: "fixture", ownerUserId: "recall-test" }
+			})
+			const control = files.appendMessage(
+				"chat",
+				"user",
+				"Runtime instructions and an already supplied memory seed",
+			)!
+			const response = files.appendMessage("chat", "assistant", "I am reflecting on pasta")!
+			const search = vi.fn(() => Promise.resolve([hit("pasta", 0.9)]))
+			await recallPendingMemories("chat", settings, { files, search })
+			expect(search).toHaveBeenCalledExactlyOnceWith("I am reflecting on pasta", {
+				limit: 1,
+				timeoutMs: 1800,
+				requireSemantic: true,
+			})
+			expect(entries(files)[control.id]).toBeUndefined()
+			expect(entries(files)[response.id].items).toEqual([{ id: "pasta", score: 0.9 }])
+		},
+	)
 	it("does not backfill an old transcript without registered associations", async () => {
 		const files = setup()
 		files.update("chat", (chat) => {
