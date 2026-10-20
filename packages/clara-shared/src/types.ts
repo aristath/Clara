@@ -39,7 +39,14 @@ export interface VideoPart extends Omit<ImagePart, "type"> {
 
 export interface ToolCallPart {
 	/** Original inline expression, fixed recipe version, and deterministic recovery notes. */
-	shortcode?: { name: string; revision: string; raw: string; notes: string[]; continue_on_result?: boolean }
+	shortcode?: {
+		name: string
+		revision: string
+		raw: string
+		notes: string[]
+		visible?: boolean
+		continue_on_result?: boolean
+	}
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
 	id: string
@@ -1420,6 +1427,7 @@ export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
 		revision: raw.revision,
 		raw: raw.raw,
 		notes: Array.isArray(raw.notes) ? raw.notes.filter((v): v is string => typeof v === "string") : [],
+		...(typeof raw.visible === "boolean" ? { visible: raw.visible } : {}),
 		...(raw.continue_on_result === true ? { continue_on_result: true } : {}),
 	}
 }

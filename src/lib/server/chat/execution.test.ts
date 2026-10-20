@@ -271,6 +271,7 @@ describe("chat execution", () => {
 			const snapshots: AssistantTurnInput["messages"][] = []
 			const initial = {
 				assistantContent: "<image>A garden</image>",
+				contextContent: "",
 				emittedContent: "",
 				hasVisibleContent: false,
 				lastUsageTokens: 0,
@@ -296,7 +297,7 @@ describe("chat execution", () => {
 				const wire = snapshots[1]
 				expect(
 					wire.filter((m) => m.role === "assistant" && m.content === "<image>A garden</image>"),
-				).toHaveLength(1)
+				).toHaveLength(0)
 				expect(wire.filter((m) => m.role === "user" && m.name === "shortcode_receipt")).toHaveLength(1)
 				expect(wire.filter((m) => "tool_calls" in m)).toHaveLength(0)
 			}
@@ -1049,11 +1050,15 @@ describe("chat execution steering", () => {
 				typeof message.content === "string" &&
 				message.content.includes("A spoken correction"),
 		)!
-		expect(source.content).toMatch(new RegExp(`^\\[clara_source session_id="session-1" message_id=${steer.id}\\]`))
+		expect(
+			continuation.messages.some(
+				(m) => typeof m.content === "string" && m.content.includes('"message_id":' + steer.id),
+			),
+		).toBe(true)
 		expect(source.content).toContain("Spoken message transcribed from audio")
 		expect(continuation.messages).toContainEqual({
 			role: "assistant",
-			content: `[clara_source session_id="session-1" message_id=${assistantId}]\nEarlier answer`,
+			content: "Earlier answer",
 		})
 		expect(chatStore().findMessage(steer.id)?.message.content).toEqual(steer.content)
 		expect(JSON.stringify(continuation.messages)).not.toContain("Hidden")
@@ -1193,7 +1198,7 @@ describe("chat execution steering", () => {
 		)
 		expect(secondCall.messages[steerIndex - 1]).toMatchObject({
 			role: "assistant",
-			content: '[clara_source session_id="session-1" message_id=5]\nfinal answer',
+			content: "final answer",
 		})
 		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")

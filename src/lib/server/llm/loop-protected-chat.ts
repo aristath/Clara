@@ -283,18 +283,13 @@ export function normalizeChatRequest(
 			messages.push(message)
 			continue
 		}
-		// Chat templates commonly permit system messages only at the beginning.
-		// Transport internal recollections as explicitly delimited runtime data on
-		// a request-only copy of the preceding message, without inventing a turn or
-		// a tool result. Storage, compaction and source selection never see this.
-		const previous = messages.at(-1)
-		if (!previous || previous.role === "system" || previous.role === "developer") continue
-		const content = typeof message.content === "string" ? message.content : ""
-		const text = `\n\n<clara_recollection>\n${content}\n</clara_recollection>`
-		if (!Array.isArray(previous.content)) previous.content = (previous.content ?? "") + text
-		else if (previous.role === "user") previous.content = [...previous.content, { type: "text", text }]
-		else if (previous.role === "assistant") previous.content = [...previous.content, { type: "text", text }]
-		else if (previous.role === "tool") previous.content = [...previous.content, { type: "text", text }]
+		// Keep recollections beside their triggers as separate runtime observations.
+		// User-role transport is compatible with templates allowing only leading system messages.
+		messages.push({
+			role: "user",
+			name: "clara_runtime",
+			content: typeof message.content === "string" ? message.content : "",
+		})
 	}
 	const systems = messages.filter(
 		(message): message is OpenAI.Chat.ChatCompletionSystemMessageParam => message.role === "system",

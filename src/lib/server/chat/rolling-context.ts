@@ -1,3 +1,4 @@
+import { isRuntimeObservation } from "@clara/shared"
 import { withoutArchivedReasoning, messageReference } from "./message-projection"
 export { withoutArchivedReasoning } from "./message-projection"
 import type OpenAI from "openai"
@@ -48,7 +49,7 @@ export function rollingContext(
 	// A previous projection may have recollections; they are always rebuilt from current references/text.
 	messages = messages.filter((m) => !isRecollection(m))
 	const protectedSet = new Set(options.protectedMessages ?? [])
-	const latestUser = messages.findLast((m) => m.role === "user" && !isImageObservation(m))
+	const latestUser = messages.findLast((m) => m.role === "user" && !isImageObservation(m) && !isRuntimeObservation(m))
 	const groups: {
 		messages: Message[]
 		originals: Message[]

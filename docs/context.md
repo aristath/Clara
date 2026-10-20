@@ -264,7 +264,7 @@ Structural boundary only. Inserts no string; structured roles, tool calls/result
 The template assembles instructions; it does not change canonical messages,
 compaction or ranking. Automatic recollections stay attached to selected messages
 and are deduplicated there. At the API boundary they use marked runtime-data
-blocks on request-only copies for model compatibility. Tool schemas and reserved
+blocks in separate user-role transport observations for model compatibility. They are not authored turns or new user requests. Message source identities, compaction annotations and inline action receipts use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
 execution controls remain structured API fields. Native call/result pairing,
 media projections, rolling selection and token budgets retain their own logic.
 

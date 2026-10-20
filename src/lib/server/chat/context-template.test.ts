@@ -80,7 +80,7 @@ describe("context template contract", () => {
 		const documented = [...guide.matchAll(/^### `\{\{([A-Z_]+)\}\}`/gm)].map((m) => m[1])
 		expect(documented.sort()).toEqual([...CONTEXT_PLACEHOLDERS].sort())
 		const shipped = readFileSync(join(appRoot(), "data/CONTEXT.md"), "utf8")
-		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your inline shortcodes")
+		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your inline actions")
 	})
 	it("budgets the rendered header and preserves native tools, media and recollections without changing source bodies", () => {
 		const frame: SystemContextFrame = {
@@ -118,9 +118,9 @@ describe("context template contract", () => {
 			recollections: new Map([[2, [{ id: "pasta", score: 0.9, content: "Full pasta memory" }]]]),
 		})
 		const request = normalizeChatRequest({ model: "test", stream: true, messages: projected.messages })
-		expect(request.messages.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user"])
+		expect(request.messages.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user", "user"])
 		expect(request.messages[2]).toMatchObject({ tool_call_id: "call", content: "Result" })
-		expect(JSON.stringify(request.messages[3])).toContain("Full pasta memory")
+		expect(JSON.stringify(request.messages[4])).toContain("Full pasta memory")
 		expect(structuredClone(messages.slice(1))).toEqual(original)
 		expect(estimateRequestSafetyTokens(request.messages)).toBeLessThanOrEqual(projected.safetyTokens)
 	})

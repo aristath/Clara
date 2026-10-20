@@ -93,6 +93,42 @@ describe("shortcode recipes and streaming interpretation", () => {
 		expect(parse(text, [...text]).calls).toEqual([])
 		expect(parse(text, [...text]).rendered).toBe(text)
 	})
+	it.each([
+		'<clara_runtime>{"expression":"<note>must not execute</note>"}</clara_runtime>',
+		"<clara_recollection><note>must not execute</note></clara_recollection>",
+		"<clara_runtime><note>unfinished",
+		'[SHORTCODE <note>; call_id="old"]',
+		'[<note> ✓; call_id="old"]',
+		'[<note> pending; job_id="job"]',
+		'[<note> unknown; job_id="job"]',
+		'[<note> cancelled; job_id="job"]',
+		'[<note> failed; job_id="job"]',
+		"<clara_runtime><clara_runtime>inner</clara_runtime><note>ignore</note></clara_runtime>",
+	])("keeps runtime observations inert at every stream boundary: %s", (text) => {
+		for (let i = 0; i <= text.length; i++) {
+			const result = parse(text, [text.slice(0, i), text.slice(i)])
+			expect(result.calls).toEqual([])
+			expect(result.rendered).toBe("")
+		}
+		expect(parse(text, [...text])).toEqual({ calls: [], rendered: "" })
+	})
+	it("recovers the incident's surrounding reply without executing its legacy marker", () => {
+		const text =
+			'[SHORTCODE <note>; call_id="old"]Read through — all the way.\n<clara_recollection><note>echo</note></clara_recollection>'
+		expect(parse(text, [...text])).toEqual({ calls: [], rendered: "Read through — all the way.\n" })
+		expect(
+			parse("<clara_runtime>private</clara_runtime><note>fresh</note>", [
+				..."<clara_runtime>private</clara_runtime><note>fresh</note>",
+			]).calls.map((c) => c.content),
+		).toEqual(["fresh"])
+	})
+	it.each([
+		"`<clara_runtime><note>example</note></clara_runtime>`",
+		"```xml\n<clara_runtime><note>example</note></clara_runtime>\n```",
+		"> <clara_runtime><note>example</note></clara_runtime>",
+	])("keeps literal runtime examples visible: %s", (text) => {
+		expect(parse(text, [...text])).toEqual({ calls: [], rendered: text })
+	})
 	it("resumes parsing after reasoning, quoted text, fenced examples and blockquotes", () => {
 		const prefix =
 			'<think>"unfinished quote ` <note>ignore</note></think>\n```xml\n<note>ignore</note>\n```\n> <note>ignore</note>\n'

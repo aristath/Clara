@@ -73,6 +73,9 @@ function unusableCandidate(text: string): boolean {
 	return (
 		/^(?:I (?:can't|cannot|am unable to) (?:shorten|summarize|compress)|here(?:'s| is)|(?:sure|certainly)[!,.:])/i.test(
 			text,
-		) || /\[(?:COMPACTED|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED)/.test(text)
+		) ||
+		/\[(?:COMPACTED|SHORTCODE|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED)|<clara_[a-z0-9_-]*(?:[\s/>]|$)/i.test(
+			text,
+		)
 	)
 }

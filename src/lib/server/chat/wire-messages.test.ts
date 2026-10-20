@@ -136,7 +136,7 @@ describe("toWireMessages", () => {
 		expect(msgs[4]).toMatchObject({ role: "assistant", content: "Posted." })
 	})
 
-	it("replays an interrupted tool call as plain assistant history instead of an invalid native tool turn", async () => {
+	it("replays an interrupted tool call as separate runtime data instead of inventing an assistant call", async () => {
 		const msgs = await toWireMessages(
 			assistant([
 				{ type: "text", text: "I started checking." },
@@ -144,10 +144,10 @@ describe("toWireMessages", () => {
 			]),
 		)
 
-		expect(msgs).toHaveLength(1)
-		expect(msgs[0]).toMatchObject({ role: "assistant" })
-		expect(msgs[0].content).toContain("I started checking.")
-		expect(msgs[0].content).toContain("run_shell")
+		expect(msgs).toHaveLength(2)
+		expect(msgs[0]).toEqual({ role: "assistant", content: "I started checking." })
+		expect(msgs[1]).toMatchObject({ role: "user", name: "clara_runtime" })
+		expect(msgs[1].content).toContain("run_shell")
 		expect("tool_calls" in msgs[0]).toBe(false)
 	})
 

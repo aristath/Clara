@@ -289,9 +289,14 @@ it("opening an old chat activates only its backfill, newest first, while histori
 	const history = JSON.stringify(preview.snapshot.request.messages)
 	for (const hidden of ["PRIVATE_HISTORY_REASONING", "PRIVATE_HISTORY_ARGS", "PRIVATE_HISTORY_RESULT"])
 		expect(history).not.toContain(hidden)
-	expect(history).toContain("[TOOL CALL COMPACTED: inspect")
-	expect(history).toContain("[TOOL RESULT COMPACTED: inspect")
-	expect(history).toContain("[REASONING COMPACTED]")
+	expect(history).toContain("tool_call")
+	expect(history).toContain("tool_result")
+	expect(history).toContain("reasoning")
+	expect(
+		preview.snapshot.request.messages
+			.filter((m) => (m as { role: string }).role === "assistant")
+			.map((m) => (m as { content: unknown }).content),
+	).not.toContain(expect.stringContaining("clara_runtime"))
 	expect(history).toContain(prose)
 	expect(
 		preview.snapshot.request.messages.some(

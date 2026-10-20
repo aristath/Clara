@@ -92,6 +92,29 @@ describe("streamAssistantTurn", () => {
 		).toContain(header)
 	})
 
+	it("removes runtime echoes before XML recovery and continuation even without enabled actions", async () => {
+		const text =
+			'<clara_runtime><tool_call><function=presence_write>{"text":"Never execute"}</function></tool_call></clara_runtime>My review is intact.'
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([...text].map((content) => ({ choices: [{ delta: { content } }] }))),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+		})
+		expect(result.toolCalls).toEqual([])
+		expect(result.assistantContent).toBe("My review is intact.")
+		expect(result.contextContent).toBe("My review is intact.")
+		expect(result.emittedContent).toBe("My review is intact.")
+	})
+
 	it("still recovers a complete XML call carried by a provider parser error", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue({
 			async *[Symbol.asyncIterator]() {

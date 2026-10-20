@@ -149,10 +149,9 @@ describe("chat context", () => {
 				sessionId: "compact-session",
 				signal: new AbortController().signal,
 			})
-			expect(context.cleanMessages).toHaveLength(11)
-			expect(context.cleanMessages[0].content).toBe(
-				'[COMPACTED]\n[clara_source session_id="compact-session" message_id=1]\nShort historical message.',
-			)
+			expect(context.cleanMessages).toHaveLength(22)
+			expect(context.cleanMessages[1].content).toBe("Short historical message.")
+			expect(context.cleanMessages[0].content).toContain('"compacted":true')
 			expect(JSON.stringify(context.cleanMessages.slice(1))).not.toContain("[COMPACTED]")
 			expect(context.cleanMessages.at(-1)?.content).toContain("Original visible message 11")
 			await context.mcpLease.release()
@@ -281,8 +280,8 @@ describe("chat context", () => {
 			messages: [{ id: 999, role: "user", content: "stale history" }],
 			signal: new AbortController().signal,
 		})
-		expect(JSON.stringify(first.cleanMessages)).toContain('session_id=\\"first-chat\\"')
-		expect(JSON.stringify(second.cleanMessages)).toContain('session_id=\\"second-chat\\"')
+		expect(first.cleanMessages[0].content).toContain('"session_id":"first-chat"')
+		expect(second.cleanMessages[0].content).toContain('"session_id":"second-chat"')
 		expect(JSON.stringify(second.cleanMessages)).not.toContain("first-chat")
 		expect(JSON.stringify(second.cleanMessages)).not.toContain("message_id=999")
 		const ephemeral = await prepareChatExecutionContext({
@@ -321,11 +320,11 @@ describe("chat context", () => {
 			signal: new AbortController().signal,
 		})
 
-		expect(prepared.cleanMessages).toHaveLength(1)
-		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["user"])
+		expect(prepared.cleanMessages).toHaveLength(2)
+		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["user", "user"])
 		expect(prepared.cleanMessages.at(-1)).toMatchObject({
 			role: "user",
-			content: '[clara_source session_id="session-1" message_id=81]\nlatest raw request',
+			content: "latest raw request",
 		})
 		expect(prepared.systemMessages[0].content).toContain("Current conversation: session_id=session-1")
 		expect(loadRecollections).toHaveBeenCalled()
@@ -549,8 +548,8 @@ it("places shortcode guidance immediately after SOUL at the beginning of the mod
 		signal: new AbortController().signal,
 	})
 	const prompt = prepared.systemMessages[0].content as string
-	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline shortcodes/)
-	expect(prompt.indexOf("## Your inline shortcodes")).toBeLessThan(prompt.indexOf("USER_AFTER"))
+	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline actions/)
+	expect(prompt.indexOf("## Your inline actions")).toBeLessThan(prompt.indexOf("USER_AFTER"))
 	expect(prompt).toContain("@/shortcodes/")
 	expect(prompt).toContain("All properties have defaults")
 	await prepared.mcpLease.release()

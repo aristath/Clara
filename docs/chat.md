@@ -121,30 +121,19 @@ conversation scope while sharing the main user's SOUL and omitting USER; see
 [autonomy](autonomy.md).
 
 For persistent conversations the system context explicitly names the current
-`session_id`. Each visible stored user/assistant message begins with runtime
-metadata in the model-facing projection:
+`session_id`. A separate request-only runtime observation identifies each stored message group:
 
 ```text
-[clara_source session_id="conversation-id" message_id=8470]
-The original message text follows here.
+<clara_runtime>
+{"kind":"message_source","session_id":"conversation-id","message_id":8470,"role":"user"}
+</clara_runtime>
 ```
 
-These are actual stored record IDs, not message positions or run/request IDs.
-Clara can cite them directly or supply relevant user-message references to
-[user-history capture through memory_record](user-history.md), without searching for IDs already
-visible. Headers inside quoted body text are not runtime metadata. Native tool
-results, tool-image observations, ephemeral prompts and generated continuation
-notices do not receive fabricated transcript references. Multiple assistant
-projections from one stored turn reference that same record while retaining
-native call/result ordering.
+The following group contains the participant's words and any associated tool or media projections. These are stored record IDs, not positions or run IDs. Clara can use them in `source_messages` or `context_messages` without searching for already visible identities. Literal lookalikes in authored text do not acquire provenance.
 
-[message-projection.ts](../src/lib/server/chat/message-projection.ts) adds these
-headers after excluding archived reasoning. Planning and materialization use
-the same annotation, so request budgets include the metadata and window selection
-drops it with its message. Persisted steers and earlier assistant output receive
-references during a live run; reconstructed continuations reload current records.
-Web, Android, and voice messages share this path. The headers never enter canonical
-message bodies, UI bubbles, or saved original memory accounts. Automatic memory searches use the original visible text of each triggering message,
+[message-projection.ts](../src/lib/server/chat/message-projection.ts) tags source groups after excluding archived reasoning. Planning and materialization use the same observations, and window selection budgets and evicts them with their owner. No observation is inserted between a native call and its result. Ephemeral prompts receive no fabricated source identity. Persisted steers and assistant continuations use the same convention.
+
+Runtime observations never enter canonical message bodies, UI bubbles or saved original memory accounts. Automatic memory searches use the original visible text of each triggering message,
 not its compacted or runtime-annotated projection. Recorded associations materialize
 as separate internal recollection entries beside the trigger; they never enter
 message content or compaction. See [memory](memory.md#automatic-recall-and-chat-search).
@@ -242,9 +231,6 @@ message identities, speaker and timestamp; message reads also return attachment
 references. Set `include_archived: true` to inspect reasoning and tool traces.
 Raw chat file tools retain literal file semantics for archive inspection.
 
-Runtime source headers are input-only annotations. A streaming output guard
-suppresses complete leading reserved source lines before broadcast and
-persistence, including lines fragmented across provider chunks. Quoted examples,
-fenced code, later references and malformed/incomplete candidates remain literal.
-Raw provider tokens remain available in diagnostic activity. Existing history
-and saved original accounts are not rewritten.
+Runtime observations are input-only data. Inline action history and receipts use separate `<clara_runtime>` JSON blocks; recollections use `<clara_recollection>` blocks beside their triggers. Markup in payloads is JSON-escaped. Source bodies remain participant text, with visible inline action content appearing once. Native tools retain native call/result pairing.
+
+The streaming parser drops unquoted echoed runtime blocks, including incomplete blocks at normal generation end, without executing nested elements. Legacy bracketed harness markers are inert too. Quoted examples and fenced code stay literal. The legacy leading-source guard remains for older providers/history. Raw provider tokens remain available in diagnostics; they are never fed back as authored continuation text. Genuine fresh inline actions retain defaulted properties and forgiving syntax recovery.

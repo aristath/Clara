@@ -3,9 +3,10 @@ import { getAsset, getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import {
 	shortcodeReceipt,
+	toolResultStatus,
+	inlineActionData,
+	runtimeData,
 	shortcodeReceiptText,
-	formatToolCallTrace,
-	formatToolResultTrace,
 	isTemporalVisualMimeType,
 	modelCapabilitiesFor,
 	modelSupportsMultimodalInput,
@@ -16,11 +17,17 @@ import {
 import { llmString } from "../llm/strings"
 import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
-import { withMessageReference, tagMessageReference, inheritMessageReference } from "./message-projection"
-import { COMPACTED_CONTEXT } from "./compact-view"
+import {
+	withMessageReference,
+	tagMessageReference,
+	inheritMessageReference,
+	sourceObservation,
+} from "./message-projection"
+import { COMPACTED_CONTEXT, CONTEXT_SEGMENTS, type CompactSegment } from "./compact-view"
 
 export interface IncomingChatMessage {
 	[COMPACTED_CONTEXT]?: true
+	[CONTEXT_SEGMENTS]?: CompactSegment[]
 	id?: number
 	role: "user" | "assistant"
 	content: unknown
@@ -227,14 +234,32 @@ function referencedWireMessages(
 	options: ToOpenAIMessageOptions,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	const reference =
-		options.sessionId && source.id !== undefined
+		options.sessionId && source.id !== undefined && Number.isSafeInteger(source.id) && source.id > 0
 			? { sessionId: options.sessionId, messageId: source.id, compacted: source[COMPACTED_CONTEXT] === true }
 			: undefined
-	return wire.flatMap((message) => {
+	const projected = wire.flatMap((message) => {
+		if (source[CONTEXT_SEGMENTS] && (typeof source.content === "string" || !messageParamText(message).trim()))
+			return []
 		// Tool results and vision observations are projections, not independent transcript rows.
 		const projected = message.role === source.role ? withMessageReference(message, reference) : message
 		return projected ? [reference ? tagMessageReference(projected, reference) : projected] : []
 	})
+	const segments = source[CONTEXT_SEGMENTS]
+	if (segments) {
+		const history = segments.map(
+			(segment): OpenAI.Chat.ChatCompletionMessageParam =>
+				segment.type === "text"
+					? { role: source.role, content: segment.text }
+					: {
+							role: "user",
+							name: "clara_runtime",
+							content: `<clara_runtime>\n${segment.text}\n</clara_runtime>`,
+						},
+		)
+		// The caller's content contains only surviving native media, never duplicated prose.
+		projected.unshift(...history.map((m) => (reference ? tagMessageReference(m, reference) : m)))
+	}
+	return reference && projected.length ? [sourceObservation(reference, source.role), ...projected] : projected
 }
 
 const TOOL_IMAGE_PREFIX = "clara-tool-image:"
@@ -376,29 +401,57 @@ function assistantWireMessages(
 					name: "shortcode_receipt",
 					content: shortcodeReceiptText(part, content.parts, limitToolResultText(part.result)),
 				})
-			} else pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
+			} else {
+				pushPlainAssistant()
+				messages.push({
+					role: "user",
+					name: "clara_runtime",
+					content: runtimeData({
+						kind: "tool_result",
+						name: part.name,
+						call_id: part.id,
+						result: limitToolResultText(part.result),
+						status: toolResultStatus(part),
+					}),
+				})
+			}
 			continue
 		}
 		if (part.type !== "tool_call") continue
 		if (part.shortcode) {
-			pendingText += part.shortcode.raw
+			pushPlainAssistant()
+			messages.push({
+				role: "user",
+				name: "clara_runtime",
+				content: runtimeData(JSON.parse(inlineActionData(part, content.parts))),
+			})
 			continue
 		}
 		const calls: ToolCallPart[] = [part]
 		while (content.parts[index + 1]?.type === "tool_call" && !(content.parts[index + 1] as ToolCallPart).shortcode)
 			calls.push(content.parts[++index] as ToolCallPart)
 		const complete = calls.filter((call) => resultById.has(call.id))
-		const incomplete = calls
-			.filter((call) => !resultById.has(call.id))
-			.map((call) => formatToolCallTrace(call.name, call.args))
-			.join("")
-		if (!complete.length || !supportsTools) {
-			pendingText += calls.map((call) => formatToolCallTrace(call.name, call.args)).join("")
-			continue
+		const observed = supportsTools ? calls.filter((call) => !resultById.has(call.id)) : calls
+		if (observed.length) {
+			pushPlainAssistant()
+			for (const call of observed)
+				messages.push({
+					role: "user",
+					name: "clara_runtime",
+					content: runtimeData({
+						kind: "tool_call",
+						name: call.name,
+						call_id: call.id,
+						arguments: call.args,
+						outcome: "See matching result; do not repeat an uncertain action.",
+					}),
+				})
 		}
+		if (!complete.length || !supportsTools) continue
+
 		messages.push({
 			role: "assistant",
-			content: [pendingText, incomplete].filter(Boolean).join("") || null,
+			content: pendingText || null,
 			tool_calls: complete.map((call) => ({
 				id: call.id,
 				type: "function",
@@ -414,5 +467,9 @@ function assistantWireMessages(
 	}
 
 	pushPlainAssistant()
-	return messages.length > 0 ? messages : [{ role: "assistant", content: EMPTY_ASSISTANT_FALLBACK }]
+	return messages.length > 0
+		? messages
+		: message[CONTEXT_SEGMENTS]
+			? []
+			: [{ role: "assistant", content: EMPTY_ASSISTANT_FALLBACK }]
 }

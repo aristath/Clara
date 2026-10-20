@@ -30,7 +30,7 @@ export interface RecipeSnapshot {
 export const RECIPE_NAME = /^[a-z][a-z0-9_-]*$/
 const RESERVED = new Set(["think", "analysis", "tool_call", "tool_response", "script", "style", "pre", "code"])
 export function recipeName(name: string): string {
-	if (!RECIPE_NAME.test(name) || RESERVED.has(name))
+	if (!RECIPE_NAME.test(name) || RESERVED.has(name) || name.startsWith("clara_"))
 		throw new Error(
 			"Use a lowercase shortcode name starting with a letter; reasoning, code and protocol names are reserved.",
 		)
