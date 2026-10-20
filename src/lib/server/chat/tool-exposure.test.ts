@@ -6,16 +6,14 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
-import { createRunToolExposure, toolInventoryMessage } from "./tool-exposure"
+import { createRunToolExposure } from "./tool-exposure"
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
 }
 
 function inventory(exposure: ReturnType<typeof createRunToolExposure>): string[] {
-	const content = toolInventoryMessage(exposure).content
-	if (typeof content !== "string") throw new Error("Inventory must be text")
-	return JSON.parse(content.split("Available tool names: ")[1]) as string[]
+	return exposure.availableToolNames?.() ?? []
 }
 
 function searchResult(result: string | ToolResult): {

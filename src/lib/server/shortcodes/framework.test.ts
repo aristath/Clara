@@ -293,7 +293,7 @@ describe("Clara-owned JSON source of truth", () => {
 		expect(first.recipes).toHaveLength(1)
 		expect(first.instructions).toContain("<note>your content</note>")
 		expect(first.instructions).toContain('default="warm"')
-		expect(first.instructions).toContain("Recipe management is unavailable")
+		expect(first.managementAvailable).toBe(false)
 		writeFileSync(
 			join(store.directory, "note.json"),
 			JSON.stringify({ ...definition, description: "New definition" }),
@@ -302,7 +302,7 @@ describe("Clara-owned JSON source of truth", () => {
 		const next = loadShortcodeSnapshot([target], store)
 		expect(next.recipes[0].revision).not.toBe(first.recipes[0].revision)
 		expect(first.recipes[0].recipe.description).toBe("Write a status")
-		expect(next.instructions).toContain("broken.json")
+		expect(next.errors.join("\n")).toContain("broken.json")
 		expect(loadShortcodeSnapshot([], store).recipes).toEqual([])
 	})
 	it("supports reversible edits/deletion, concurrency checks and private files", () => {

@@ -26,7 +26,7 @@ export function formatEventContext(options: EventContextOptions = {}): string | 
 	})
 	if (!sections.length) return null
 
-	return ["# Events", "Nearest past and upcoming events within two weeks.", "", ...sections].join("\n")
+	return sections.join("\n")
 }
 
 function eventContextWindow(now: number): { from: number; to: number } {

@@ -1,3 +1,5 @@
+import { prepareSystemContext } from "./system-context"
+import { goalContext } from "./goals"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { fixtureSession, resetTestChatFiles } from "./file-test-support"
@@ -71,7 +73,42 @@ vi.mock("./search", () => ({
 }))
 
 vi.mock("./context", () => ({
-	prepareChatExecutionContext: mocks.prepareChatExecutionContext,
+	prepareChatExecutionContext: async (input: { sessionId?: string }) => {
+		const context = (await mocks.prepareChatExecutionContext(input)) as ChatExecutionContext
+		const initial = context.systemMessages.find((m) => m.role === "system")?.content
+		const systemMessages = context.systemMessages.length
+			? context.systemMessages
+			: [{ role: "system" as const, content: "Base context" }]
+		const systemContext = () =>
+			prepareSystemContext({
+				settings: Object.assign(
+					{
+						llmBaseUrl: "",
+						llmApiKey: "",
+						workspace: "/tmp",
+						mcpServers: [],
+						memoryStore: { backend: "markdown" as const },
+					},
+					context.settings,
+				),
+				workspace: context.workspace ?? "/tmp",
+				sessionId: input.sessionId,
+				exposure: context.toolExposure,
+				lease: context.mcpLease,
+				additionalSystemPrompt: typeof initial === "string" && !initial.includes("REFRESH_") ? initial : "",
+				goal: input.sessionId ? goalContext(input.sessionId) : null,
+			})
+		return {
+			...context,
+			systemMessages,
+			systemContext,
+			contextFrame: {
+				template: { kind: "default", path: "fixture", sha256: "fixture" },
+				shortcodes: [],
+				render: () => "Base context",
+			},
+		}
+	},
 }))
 
 vi.mock("./assistant-turn", () => ({
@@ -195,7 +232,7 @@ describe("chat execution", () => {
 			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn.mockResolvedValue({
 			emittedContent: "hello",
@@ -273,7 +310,6 @@ describe("chat execution", () => {
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			...context,
-			roomPrompt: initialRoom,
 			systemMessages: [{ role: "system", content: `Static instructions\n\n${initialRoom}` }],
 		})
 		const snapshots: string[] = []
@@ -330,8 +366,8 @@ describe("chat execution", () => {
 		const vocabulary = await import("../memory/vocabulary-context")
 		const lookup = vi
 			.spyOn(vocabulary, "memoryVocabularyContext")
-			.mockResolvedValueOnce("Memory taxonomy names: []")
-			.mockResolvedValueOnce('Memory taxonomy names: ["people"]')
+			.mockResolvedValueOnce('{"names":[]}')
+			.mockResolvedValueOnce('{"names":["people"]}')
 		try {
 			const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 			mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -358,9 +394,9 @@ describe("chat execution", () => {
 			const { executeChatRun } = await import("./execution")
 			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Store a memory" }] })
 			expect(requests).toHaveLength(2)
-			expect(requests[0]).toContain("Memory taxonomy names: []")
+			expect(requests[0]).toContain('\\"names\\":[]')
 			expect(requests[1]).toContain("people")
-			expect(requests[1]).not.toContain("Memory taxonomy names: []")
+			expect(requests[1]).not.toContain('\\"names\\":[]')
 		} finally {
 			lookup.mockRestore()
 		}
@@ -408,7 +444,7 @@ describe("chat execution", () => {
 
 				await executeChatRun(run, { sessionId: "chat", messages: [], resumeJobIds: [job.id] })
 				const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
-				expect(JSON.stringify(input.messages)).not.toContain("clara_source")
+				expect(JSON.stringify(input.messages.filter((m) => m.role !== "system"))).not.toContain("clara_source")
 				expect(input.messages).toContainEqual(
 					expect.objectContaining({
 						role: "assistant",
@@ -648,7 +684,7 @@ describe("chat execution", () => {
 			toolExposure,
 			tools: [discoveryTool],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
@@ -737,7 +773,7 @@ describe("chat execution", () => {
 			toolPermissionScope: { profile: "chat", settings: {} },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
 			emittedContent: "I need a tool for that.",
@@ -788,7 +824,7 @@ describe("chat execution", () => {
 			client: {},
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
 			emittedContent: assistantContent,
@@ -828,7 +864,7 @@ describe("chat execution", () => {
 			toolPermissionScope: { profile: "chat", settings: {} },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
@@ -891,7 +927,7 @@ describe("chat execution", () => {
 			toolPermissionScope: { profile: "chat", settings: {} },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
@@ -939,7 +975,7 @@ describe("chat execution", () => {
 			toolPermissionScope: { profile: "chat", settings: {} },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.resolveEffectiveContextWindow.mockReturnValue(1_000)
 		mocks.estimateRequestTokens.mockReturnValueOnce(0).mockReturnValueOnce(900).mockReturnValue(100)
@@ -1043,7 +1079,7 @@ describe("chat execution steering", () => {
 			toolContext: {},
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.streamAssistantTurn.mockResolvedValue({
 			emittedContent: "steered reply",
@@ -1175,7 +1211,7 @@ describe("chat execution steering", () => {
 			toolContext: {},
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.resolveEffectiveContextWindow.mockReturnValue(1_000)
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
@@ -1205,7 +1241,7 @@ describe("chat execution steering", () => {
 			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
 			tools: [],
 			workspace: "/tmp",
-			systemMessages: [],
+			systemMessages: [{ role: "system", content: "Base context" }],
 		})
 		mocks.resolveEffectiveContextWindow.mockReturnValue(undefined)
 		mocks.estimateRequestTokens.mockReturnValue(10)

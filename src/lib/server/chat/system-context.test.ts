@@ -1,0 +1,96 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR } from "../core/paths"
+import { saveIdentity } from "../core/identity"
+import { runWithUserContext } from "../core/users"
+import { chatStore } from "./file-store"
+import { fixtureSession } from "./file-test-support"
+import { prepareSystemContext } from "./system-context"
+import type { Settings } from "@clara/shared"
+
+vi.mock("../presence/weather", () => ({ currentRoomWeather: () => Promise.resolve(undefined) }))
+const override = join(CLARA_DIR, "CONTEXT.md")
+const settings: Settings = {
+	llmBaseUrl: "http://unused.invalid",
+	llmApiKey: "test",
+	defaultModel: "unused",
+	workspace: "/tmp",
+	contextSize: 32768,
+	mcpServers: [],
+}
+afterEach(() => rmSync(override, { force: true }))
+
+it("retains prior selection omissions when rendering the next request's additional omissions", async () => {
+	mkdirSync(CLARA_DIR, { recursive: true })
+	writeFileSync(override, "Omitted {{OMITTED_MESSAGES}} entries.\n{{CHAT_MESSAGES}}")
+	const frame = await prepareSystemContext({ settings, workspace: "/tmp", omittedMessages: 2 })
+	expect(frame.render()).toBe("Omitted 2 entries.")
+	expect(frame.render(3)).toBe("Omitted 5 entries.")
+})
+
+it("uses the next template on successive generations while preserving the prior frame and provenance", async () => {
+	mkdirSync(CLARA_DIR, { recursive: true })
+	writeFileSync(override, "First {{DATE_TIME}}\n{{CHAT_MESSAGES}}")
+	const first = await prepareSystemContext({ settings, workspace: "/tmp" })
+	const rendered = first.render()
+	writeFileSync(override, "Other {{DATE_TIME}}\n{{CHAT_MESSAGES}}")
+	const second = await prepareSystemContext({ settings, workspace: "/tmp" })
+	expect(first.render()).toBe(rendered)
+	expect(second.render()).toMatch(/^Other /)
+	expect(first.template.kind).toBe("override")
+	expect(second.template.sha256).not.toBe(first.template.sha256)
+	rmSync(override)
+	expect((await prepareSystemContext({ settings, workspace: "/tmp" })).template.kind).toBe("default")
+})
+
+it("keeps each profile's identity separate and does not load chat documents into tool prompts", async () => {
+	for (const user of ["context-ari", "context-dafni"]) {
+		saveIdentity("soul", `Soul of ${user}`, 0, user)
+		saveIdentity("user", `User of ${user}`, 0, user)
+	}
+	for (const user of ["context-ari", "context-dafni"])
+		await runWithUserContext(user, async () => {
+			const frame = await prepareSystemContext({ settings, workspace: `/tmp/${user}` })
+			expect(frame.render()).toContain(`Soul of ${user}`)
+			expect(frame.render()).toContain(`User of ${user}`)
+			const other = user === "context-ari" ? "context-dafni" : "context-ari"
+			expect(frame.render()).not.toContain(`Soul of ${other}`)
+			const tool = await prepareSystemContext({
+				kind: "tool",
+				settings,
+				workspace: "/tmp/tool",
+				toolsEnabled: false,
+				additionalSystemPrompt: "Caller data instructions",
+				playbookId: "fixture",
+				playbookCwd: "/tmp/pipeline",
+			})
+			expect(tool.render()).toContain("Caller data instructions")
+			expect(tool.render()).toContain("/tmp/pipeline")
+			expect(tool.render()).not.toContain("SOUL")
+			expect(tool.render()).not.toContain("Your inline shortcodes")
+			expect(tool.render()).not.toContain("Available tool names")
+		})
+})
+
+it("keeps generic autonomy free of USER context while user autonomy receives its own scoped guidance", async () => {
+	await runWithUserContext("context-autonomy", async () => {
+		saveIdentity("soul", "Autonomy soul", 0, "context-autonomy")
+		saveIdentity("user", "Private user context", 0, "context-autonomy")
+		for (const kind of ["generic", "user"]) {
+			fixtureSession(chatStore(), kind)
+			chatStore().update(kind, (chat) => {
+				chat.metadata.meta.system = { kind: "autonomy", autonomyKind: kind, ownerUserId: "context-autonomy" }
+			})
+			const frame = await prepareSystemContext({ settings, workspace: "/tmp", sessionId: kind })
+			expect(frame.render()).toContain("Autonomy soul")
+			if (kind === "generic") {
+				expect(frame.render()).not.toContain("Private user context")
+				expect(frame.render()).not.toContain("Only act on pending reminders")
+			} else {
+				expect(frame.render()).toContain("Private user context")
+				expect(frame.render()).toContain("Only act on pending reminders")
+			}
+		}
+	})
+})

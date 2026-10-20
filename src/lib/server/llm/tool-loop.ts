@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, formatLocalDateTimeWithWeekday } from "@clara/shared"
+import { errorMessage } from "@clara/shared"
 import { defaultWorkspace, ensurePlaybookWorkspace, resolvePlaybookCwd, valueUsesPlaybookCwd } from "../core/workspace"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
@@ -12,18 +12,18 @@ import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
 import type { ToolRunner } from "./agent/execute"
-import { createRunToolExposure, toolInventoryMessage } from "../chat/tool-exposure"
+import { createRunToolExposure } from "../chat/tool-exposure"
 import { createWorkingMemoryLoader } from "../chat/working-memory"
 import { toolJobRunId } from "../tools/jobs/service"
 import { materializeToolResult } from "../chat/tool-result-files"
 import { boundedResultText, resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "../chat/request-budget"
-import { rollingContext } from "../chat/rolling-context"
 import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { expandToolArguments } from "../tools/argument-paths"
-import { memoryVocabularyContext } from "../memory/vocabulary-context"
+import { prepareSystemContext, projectSystemContext } from "../chat/system-context"
+import { loadSettings } from "../core/settings"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -107,17 +107,9 @@ export async function* streamWithTools(
 	const playbookCwd = playbookId
 		? (opts?.playbookCwd ?? playbookCwdResolver?.(playbookId) ?? resolvePlaybookCwd(playbookId))
 		: undefined
-	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
-	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const playbookWorkspaceNote = playbookId
-		? `\n${llmString("system.playbook_workspace_note", { playbook_id: playbookId, playbook_cwd: playbookCwd })}`
-		: ""
-	const toolInstructions =
-		opts?.useTools === false ? "" : `\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
-	const baseSystem = `${datePrefix}\n${workspaceNote}${playbookWorkspaceNote}${toolInstructions}`
-	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
+	const settings = await loadSettings()
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-		{ role: "system" as const, content: systemPrompt },
+		{ role: "system", content: "" },
 		{ role: "user", content: userContent },
 	]
 	const maxRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
@@ -125,14 +117,20 @@ export async function* streamWithTools(
 
 	const stream: AgentStream = async function* (msgs, tools) {
 		const requestMessages = [...msgs]
-		if (opts?.useTools !== false) {
-			const vocabulary = await memoryVocabularyContext(undefined, opts?.signal)
-			if (vocabulary) requestMessages.splice(1, 0, { role: "system", content: vocabulary })
-		}
-		if (opts?.useTools !== false && toolExposure.availableToolNames)
-			requestMessages.splice(1, 0, toolInventoryMessage(toolExposure))
-		const memory = await loadWorkingMemory(resultBudget)
-		if (memory) requestMessages.splice(1, 0, { role: "system", content: memory })
+		const frame = await prepareSystemContext({
+			kind: "tool",
+			settings,
+			workspace,
+			toolsEnabled: opts?.useTools !== false,
+			exposure: toolExposure,
+			lease: mcpLease,
+			signal: opts?.signal,
+			additionalSystemPrompt: opts?.systemPrompt,
+			playbookId,
+			playbookCwd,
+			workingMemory: await loadWorkingMemory(resultBudget),
+		})
+		requestMessages[0] = { role: "system", content: frame.render() }
 		const bounded = boundModelToolMessages(
 			requestMessages,
 			opts?.toolCtx?.sessionId ? getToolJobStore() : undefined,
@@ -145,7 +143,7 @@ export async function* streamWithTools(
 			contextWindow,
 			reserved,
 		)
-		const projected = rollingContext(bounded, {
+		const projected = projectSystemContext(frame, bounded, {
 			tokenLimit: contextWindow - contextSafetyMargin(contextWindow) - reserved,
 			tools,
 		}).messages

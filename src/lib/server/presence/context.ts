@@ -1,5 +1,4 @@
 import type { MCPPoolLease } from "../integrations/mcp-pool"
-import { llmString } from "../llm/strings"
 import { presenceStore } from "./store"
 import { currentRoomWeather } from "./weather"
 import { DEFAULT_PRESENCE_CONTEXT_MESSAGES } from "@clara/shared"
@@ -13,7 +12,7 @@ export function relativePresenceTime(timestamp: string, now = Date.now()): strin
 }
 
 export async function roomContext(lease?: MCPPoolLease, limit = DEFAULT_PRESENCE_CONTEXT_MESSAGES): Promise<string> {
-	const lines = [llmString("presence.room_instructions")]
+	const lines: string[] = []
 	try {
 		const { entries, warnings } = limit === 0 ? { entries: [], warnings: [] } : presenceStore().recentUnique(limit)
 		if (warnings.length)
@@ -23,7 +22,7 @@ export async function roomContext(lease?: MCPPoolLease, limit = DEFAULT_PRESENCE
 		for (const entry of entries)
 			lines.push(`- ${relativePresenceTime(entry.created_at)}: ${JSON.stringify(entry.text)}`)
 	} catch {
-		lines.push("Saved presence is temporarily unavailable. Do not infer an emotional state from its absence.")
+		lines.push("Saved presence is temporarily unavailable.")
 	}
 	try {
 		const weather = await currentRoomWeather(lease)

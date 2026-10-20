@@ -1,0 +1,133 @@
+import { formatLocalDateTimeWithWeekday, resolveChatCompaction } from "@clara/shared"
+import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
+import { loadIdentity } from "../core/identity"
+import type { Skill } from "../instructions/skills"
+import type { MCPPoolLease } from "../integrations/mcp-pool"
+import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
+import { formatEventContext } from "../events/context"
+import { memoryVocabularyContext } from "../memory/vocabulary-context"
+import { markdownMemoryEnabled } from "../memory/markdown-config"
+import { roomContext } from "../presence/context"
+import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
+import type { RecipeSnapshot } from "../shortcodes/recipes"
+import { chatStore } from "./file-store"
+import { parseAutonomySessionMetadata } from "./internal-sessions"
+import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
+import type { ToolExposure } from "./tool-exposure"
+import { loadContextTemplate, type ContextValues } from "./context-template"
+import { rollingContext } from "./rolling-context"
+import type OpenAI from "openai"
+
+export interface SystemContextInput {
+	kind?: "chat" | "tool"
+	settings: Settings
+	workspace: string
+	sessionId?: string
+	agent?: ResolvedAgent | null
+	forcedSkill?: Skill | null
+	additionalSystemPrompt?: string
+	lease?: MCPPoolLease
+	exposure?: ToolExposure
+	signal?: AbortSignal
+	toolsEnabled?: boolean
+	goal?: string | null
+	playbookId?: string
+	playbookCwd?: string
+	workingMemory?: string | null
+	/** Entries already removed before this request's final selection. */
+	omittedMessages?: number
+}
+
+export interface SystemContextFrame {
+	template: ContextTemplateSource
+	shortcodes: readonly RecipeSnapshot[]
+	/** Re-budgeting uses the same template and provider snapshot. */
+	render: (omittedMessages?: number) => string
+}
+
+/** Shared by chats, continuations, previews and tool/Playbook model requests. */
+export async function prepareSystemContext(input: SystemContextInput): Promise<SystemContextFrame> {
+	const template = loadContextTemplate()
+	const chat = input.kind !== "tool"
+	const tools = input.toolsEnabled !== false
+	const values: ContextValues = {
+		IS_CHAT: chat,
+		TOOLS_ENABLED: tools,
+		WORKSPACE: input.workspace,
+		DATE_TIME: formatLocalDateTimeWithWeekday(),
+		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
+		AVAILABLE_TOOL_NAMES: JSON.stringify(input.exposure?.availableToolNames?.() ?? []),
+		MEMORY_CONFIGURED: markdownMemoryEnabled(input.settings),
+		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",
+		PLAYBOOK_ID: input.playbookId ?? "",
+		PLAYBOOK_CWD: input.playbookCwd ?? "",
+		WORKING_MEMORY: input.workingMemory ?? "",
+	}
+	let shortcodes: readonly RecipeSnapshot[] = []
+	if (chat) {
+		const identity = loadIdentity()
+		const session = input.sessionId ? chatStore().session(input.sessionId) : null
+		const autonomy = parseAutonomySessionMetadata(session?.meta)
+		const snapshot = loadShortcodeSnapshot(input.exposure?.availableDefinitions?.() ?? [])
+		shortcodes = snapshot.recipes
+		Object.assign(values, {
+			SOUL: identity.soul.trim() ? identity.soul : "",
+			USER: autonomy?.system.autonomyKind !== "generic" && identity.user.trim() ? identity.user : "",
+			SHORTCODES: snapshot.instructions,
+			SHORTCODE_ERRORS: snapshot.errors.join("\n"),
+			SHORTCODE_MANAGEMENT_AVAILABLE: snapshot.managementAvailable,
+			SESSION_ID: input.sessionId ?? "",
+			RECENT_MESSAGES: resolveChatCompaction(input.settings.chatCompaction).recentMessages,
+			AGENT_INSTRUCTIONS: input.agent?.systemPrompt ?? "",
+			SKILL: input.forcedSkill?.content ?? "",
+			SKILL_NAME: input.forcedSkill?.name ?? "",
+			USER_AUTONOMY: autonomy?.system.autonomyKind === "user",
+			VOICE_PREFERENCES: session
+				? JSON.stringify(chatVoiceSettings({ ...session, id: input.sessionId } as VoiceSession))
+				: "",
+			MEMORY_ENABLED: input.settings.memoryContext?.enabled !== false,
+			ROOM: await roomContext(input.lease, input.settings.presenceContextMessages),
+			GOAL: input.goal ?? "",
+		})
+		if (autonomy?.system.autonomyKind === "generic") {
+			try {
+				values.HEARTBEAT = await loadHeartbeatInstructions()
+			} catch (error) {
+				console.warn("HEARTBEAT.md lookup skipped:", error instanceof Error ? error.message : String(error))
+			}
+		}
+		try {
+			values.EVENTS = formatEventContext() ?? ""
+		} catch (error) {
+			console.warn("event context lookup skipped:", error instanceof Error ? error.message : String(error))
+		}
+	}
+	return {
+		template: template.source,
+		shortcodes,
+		render: (omittedMessages = 0) =>
+			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
+	}
+}
+
+/** Render and select together so template prose participates in the final token budget. */
+export function projectSystemContext(
+	frame: SystemContextFrame,
+	messages: OpenAI.Chat.ChatCompletionMessageParam[],
+	options: Parameters<typeof rollingContext>[1],
+) {
+	const index = messages.findIndex((message) => message.role === "system")
+	// Each selected request owns its header; later generations cannot mutate a
+	// prior captured/request snapshot through a shared message object.
+	messages = messages.map((message, at) => (at === index ? { ...message } : message))
+	const header = messages[index]
+	if (!header) throw new Error("Context template requires a leading system message")
+	let omitted = 0
+	for (let step = 0; step <= messages.length + 1; step++) {
+		header.content = frame.render(omitted)
+		const selected = rollingContext(messages, options)
+		if (selected.omittedMessages === omitted) return selected
+		omitted = selected.omittedMessages
+	}
+	throw new Error("Context template omission notice did not stabilize")
+}

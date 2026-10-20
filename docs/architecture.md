@@ -1,5 +1,6 @@
 # Architecture
 
+Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara Core is a TypeScript modular monolith. It owns assistant execution and durable
 personal data; clients share the same contracts. Local inference and auxiliary
 services have separate process lifecycles.
@@ -67,8 +68,11 @@ persistent and ephemeral runs. See [chat queue](chat-queue.md).
 [runner.ts](../src/lib/server/chat/runner.ts) is the facade;
 [execution.ts](../src/lib/server/chat/execution.ts) owns busy state, cancellation,
 the 100-iteration tool loop, persistence, steering, and bounded recovery.
-[context.ts](../src/lib/server/chat/context.ts) assembles current identity,
-agent/skill instructions, settings, memory/events, and a leased MCP generation.
+[context.ts](../src/lib/server/chat/context.ts) prepares scoped settings, history
+and the MCP lease. [system-context.ts](../src/lib/server/chat/system-context.ts)
+collects dynamic values and renders the single [CONTEXT.md template](context.md).
+Chats, continuations, previews and tool/playbook calls share this renderer;
+structured conversation projection and tool schemas remain outside Markdown.
 [assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) streams a provider turn.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
 opens operational schema groups. Execution uses its exact selected binding.

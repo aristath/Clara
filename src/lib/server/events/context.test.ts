@@ -23,8 +23,6 @@ describe("event context", () => {
 				now,
 			})
 
-			expect(context).toContain("# Events")
-			expect(context).toContain("Nearest past and upcoming events within two weeks.")
 			expect(context).toContain("Past:")
 			expect(context).toContain("Take medication: Rosuvastatin")
 			expect(context).toContain('metadata={"medication":"rosuvastatin"}')

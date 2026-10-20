@@ -1,5 +1,6 @@
 # Configuration
 
+Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara separates device settings from user preferences. The contract is
 [DeviceSettings/UserPreferences](../packages/clara-shared/src/types.ts); defaults
 and persistence are in [settings.ts](../src/lib/server/core/settings.ts), with

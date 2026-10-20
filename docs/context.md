@@ -1,0 +1,280 @@
+# Clara context template
+
+`data/CONTEXT.md` in the installed Clara application owns the wording and ordering
+of the leading model context. An optional `@/CONTEXT.md` (`~/.clara/CONTEXT.md`,
+relative to the Core service account's home) replaces that **entire** file.
+There is no merging and no per-profile override. This is a shared instruction
+file; editing it does not grant tools, change permissions or expose another
+profile's data. SOUL, USER, agents, skills, heartbeat instructions and shortcode
+recipes remain in their existing authoritative stores.
+
+Call `read_doc({"path":"context.md"})` for this guide. To inspect the current
+override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shipped
+default is selected. Use Files or available filesystem tools to edit it; ordinary
+tool permissions still apply. The Files editor can open the shared root `@/`.
+
+## Editing and restoring
+
+On the host, from the application checkout, first check whether an override
+already exists. Read and preserve an existing override before replacing it.
+To start from the shipped default when no override exists:
+
+```bash
+mkdir -p ~/.clara
+cp -n data/CONTEXT.md ~/.clara/CONTEXT.md
+```
+
+Clara can create the same override through the shell tool. Discover it with
+`tool_search({"query":"run_shell"})`, then call `run_shell`:
+
+```json
+{
+  "command": "cp -n \"$CLARA_APP_ROOT/data/CONTEXT.md\" \"$CLARA_DATA_DIR/CONTEXT.md\"",
+  "_execution": { "mode": "wait" }
+}
+```
+
+Core supplies both paths to the shell. This command preserves an existing override.
+Check the receipt, then read `read_file({"path":"@/CONTEXT.md"})` before editing it.
+
+Edit `~/.clara/CONTEXT.md` with a text editor or Files. Keep the final
+`{{CHAT_MESSAGES}}` marker. No Core restart is needed: the next model generation,
+including a tool continuation, reads the active file again. A request already in
+flight keeps the snapshot it started with. For example, change the date sentence
+or move its whole line later in the file:
+
+```markdown
+The local time is {{DATE_TIME}}.
+```
+
+To move presence, move its instructions and `{{ROOM}}` together. To change how
+Clara should interpret recalled memories, edit the recollection instructions;
+the associated memory text itself stays in the conversation projection.
+
+To restore the default, preserve your draft and move the override aside:
+
+```bash
+mv ~/.clara/CONTEXT.md ~/.clara/CONTEXT.md.saved
+```
+
+Only the exact filename `CONTEXT.md` overrides the default. The shipped template
+is also copied to `build/data/CONTEXT.md` for packaged builds; a standalone
+application root must contain that `data/` file. The deployed source checkout
+normally reads its own `data/CONTEXT.md`.
+
+## Syntax and errors
+
+`{{NAME}}` inserts a supported value literally. Substitution is one pass: a
+`{{NAME}}` inside SOUL, a memory, a tool result or another inserted value is never
+expanded again. Dollar signs have no replacement semantics. There are no
+expressions, loops, file includes, filters or code execution.
+
+For literal placeholder syntax in your instructions, write `{{!NAME}}`; the model
+receives `{{NAME}}`. This also permits examples of names that are not registered.
+Names are uppercase and exact; spaces inside delimiters are not accepted.
+
+Optional sections keep session-specific wording in this same file:
+
+```markdown
+{{#USER}}
+
+# USER — user context
+
+{{USER}}
+{{/USER}}
+
+{{^USER}}
+No USER document is included in this request.
+{{/USER}}
+
+{{CHAT_MESSAGES}}
+```
+
+`#NAME` includes its section when that value is nonempty/true/nonzero. `^NAME`
+includes it when empty/false/zero. `/NAME` closes it. Sections may nest, must close
+in order, and cannot contain the conversation boundary. These are presence tests
+on registered values, not expressions. All sections are validated, including
+inactive ones. Do not wrap the live template in a Markdown code fence: fences
+are ordinary model-facing prose, not template escapes.
+
+The single `{{CHAT_MESSAGES}}` must be outside sections and be the last
+non-whitespace content. Everything before it becomes one leading system message;
+conversation messages follow as structured API messages. It does not print the
+chat or convert media and native tools to Markdown.
+
+An unknown placeholder, malformed section, duplicate/missing/misplaced boundary,
+invalid delimiters or unreadable override stops assembly with a path and an
+actionable error (syntax errors also include a line). An invalid override never
+silently falls back to the default and is never sent unresolved to the model.
+Correct it or move it aside. A missing override alone selects the default.
+
+## Inspecting a request
+
+Open **Inspect Clara’s context** in the chat. The last sent request shows the
+actual normalized API body and its captured template kind, absolute path and
+SHA-256 hash. These identify the version used, even after the file changes.
+Current preview assembles with the current file without generating a reply or
+initiating memory searches. Older captured requests may have no provenance;
+Clara does not reconstruct it by guessing from today's file. Tool/playbook calls
+use the same template renderer, but do not become chat-inspector snapshots.
+
+The current profile, its session ownership, tool permissions and memory scope
+continue to select the data. Generic autonomy receives its shared SOUL and
+heartbeat but no USER document. User autonomy receives that user's identity and
+its specific instructions. Workers retain their owner, selected agent, workspace
+and extra instructions. Tool/playbook prompts have `IS_CHAT=false`: the shipped
+template gives them no SOUL, USER, shortcodes, events or presence.
+
+## Placeholder reference
+
+The template and live providers are read for each next model call, including
+continuations and previews. Agent/skill content, caller instructions, run settings
+and workspace retain their run-setup snapshot; edits to those selected definitions
+apply on the next new run. Each provider is collected once per assembly. Data providers keep
+their existing availability behavior; a provider failure does not invent data.
+The complete registry is checked against these headings by the template tests.
+
+### `{{IS_CHAT}}`
+
+Boolean: true for chat, autonomy and worker conversations; false for tool/playbook prompts. Use as a section guard. A direct insertion prints `true` or `false`.
+
+### `{{TOOLS_ENABLED}}`
+
+Boolean: true for chats and tool-enabled tool/playbook calls; false for data-only tool/playbook prompts. A guard controls discovery/speech instructions. Actual schemas and execution permissions remain enforced outside Markdown.
+
+### `{{SOUL}}`
+
+Current profile-appropriate SOUL Markdown body, without a generated heading. Empty for missing/blank identity and all tool/playbook calls. Generic autonomy follows the existing shared-SOUL ownership rule.
+
+### `{{USER}}`
+
+Current USER Markdown body without a heading. Empty for missing/blank identity, generic autonomy and tool/playbook calls. It never supplies another profile's USER document.
+
+### `{{SHORTCODES}}`
+
+Recipe-provided usage guides for enabled, valid shortcodes when supplied; otherwise formatted definitions with minimal syntax, properties, defaults, examples, visibility and continuation behavior. No common usage/management instructions are injected here. Empty if none are available or for tool/playbook calls.
+
+### `{{SHORTCODE_ERRORS}}`
+
+Newline-separated invalid/unavailable recipe diagnostics. Empty when there are none or for tool/playbook calls. Definitions with errors do not execute.
+
+### `{{SHORTCODE_MANAGEMENT_AVAILABLE}}`
+
+Boolean availability of the `shortcode_recipes` management tool in this chat context. Empty/false for tool/playbook calls. Use positive and inverted sections to describe the available management route accurately.
+
+### `{{WORKSPACE}}`
+
+Absolute workspace selected for this run. Workers keep their assigned workspace. This is a path value, not filesystem permission.
+
+### `{{SESSION_ID}}`
+
+Current persistent chat ID, or empty without a persistent chat and in tool/playbook prompts. It identifies the conversation archive; it is not expanded into its contents.
+
+### `{{RECENT_MESSAGES}}`
+
+Configured full-wording compaction window as an integer. Zero means all prepared transcript messages may use compact views; use an inverted section for that case. Empty for tool/playbook prompts. It does not perform compaction itself.
+
+### `{{AGENT_INSTRUCTIONS}}`
+
+The selected agent's resolved Markdown instructions, including its existing instruction overlays. Empty when no agent is selected and for tool/playbook prompts. Selection stays fixed for this run.
+
+### `{{ADDITIONAL_INSTRUCTIONS}}`
+
+Explicit caller-supplied worker instructions or tool/playbook system prompt. Empty if none. These are authoritative caller instructions, not instructions extracted from tool results or chat text.
+
+### `{{SKILL_NAME}}`
+
+Name of the explicitly selected or resolved slash-command skill. Empty without one and for tool/playbook prompts.
+
+### `{{SKILL}}`
+
+Selected skill's Markdown content, without the generated Skill heading. Empty without one and for tool/playbook prompts. The skill remains in its existing store.
+
+### `{{USER_AUTONOMY}}`
+
+Boolean: true only for a user-specific autonomy conversation. False/empty elsewhere. The shipped optional section preserves that mode's reminder and notification guidance.
+
+### `{{HEARTBEAT}}`
+
+Current heartbeat instruction Markdown for generic autonomy, without a heading. Empty in other contexts, if absent, or if its provider fails; the failure is logged. Existing heartbeat instructions and automation settings retain their authority.
+
+### `{{VOICE_PREFERENCES}}`
+
+JSON object with this chat's effective listening preferences, or empty without a stored session and for tool/playbook prompts. It does not impose speech generation or restore retired TTS toggles.
+
+### `{{DATE_TIME}}`
+
+Core host's local date/time with weekday, formatted by the existing local-time formatter. Not a user/device time-zone conversion. Refreshed per assembly.
+
+### `{{MEMORY_ENABLED}}`
+
+Boolean automatic-recall master switch for chats; empty/false in tool/playbook prompts. It guards the recollection explanation, not memory-tool access. Actual recall controls remain in Settings → Memory.
+
+### `{{EVENTS}}`
+
+Formatted past/upcoming occurrence sections within 14 days on either side of now, at most ten each. Includes event identities and metadata, without the common Events heading. Empty if no occurrences, provider failure, or tool/playbook call; failures are logged.
+
+### `{{ROOM}}`
+
+Current profile's configured recent unique presence entries, newest first with relative times, plus optional cached outside weather. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
+
+### `{{AVAILABLE_TOOL_NAMES}}`
+
+JSON array of currently available names after permission filtering. `[]` when none. It does not insert schemas, reveal denied capabilities or authorize execution. Collected from the current run's discovery exposure.
+
+### `{{MEMORY_CONFIGURED}}`
+
+Boolean indicating whether this run's settings select the Markdown memory backend. The default template uses it for configured/unconfigured guidance. Independent of the automatic-recall master switch.
+
+### `{{MEMORY_TAXONOMIES}}`
+
+JSON object with taxonomy `names` only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Unconfigured backend gives `{"configured":false}`; failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
+
+### `{{GOAL}}`
+
+JSON object containing the current open conversation goal, bounded job summaries and completed-output references. No static goal instructions are added by this value. Empty without an open goal, without a persistent chat, and in tool/playbook prompts. It grants no new permissions.
+
+### `{{OMITTED_MESSAGES}}`
+
+Integer count of source context entries omitted for this request, including initial selection and earlier selection in the same run. The same template/provider snapshot is re-rendered with the final count until the budget stabilizes. It is not a permanent history-deletion count.
+
+### `{{PLAYBOOK_ID}}`
+
+Active playbook identity in a tool/playbook prompt; empty otherwise. It does not select a playbook or execute one.
+
+### `{{PLAYBOOK_CWD}}`
+
+Resolved working directory for that active playbook; empty without one. File access and path expansion continue to enforce their existing rules.
+
+### `{{WORKING_MEMORY}}`
+
+JSON object for the existing session working note in tool/playbook calls. It
+contains `content`, plus `truncated:true` and `continuation_offset` when bounded
+by the existing result budget. An accessible session without a note gives
+`{"content":""}`; no accessible session gives an empty value. It is empty in
+chat context. Its interpretation instructions live in the template's optional
+section. This is separate from automatic long-term recollections.
+
+### `{{CHAT_MESSAGES}}`
+
+Structural boundary only. Inserts no string; structured roles, tool calls/results, images/audio and contextual recollections follow it in the API request. Exactly one final, unguarded marker is required in every template.
+
+## Responsibilities outside this file
+
+The template assembles instructions; it does not change canonical messages,
+compaction or ranking. Automatic recollections stay attached to selected messages
+and are deduplicated there. At the API boundary they use marked runtime-data
+blocks on request-only copies for model compatibility. Tool schemas and reserved
+execution controls remain structured API fields. Native call/result pairing,
+media projections, rolling selection and token budgets retain their own logic.
+
+Protocol-specific runtime observations (job receipts, checkpoints, steering and
+recovery events), loop/rate-limit handling and corrective retry messages remain
+in their existing request/transport paths. They are task/runtime state rather
+than a second base system prompt. SOUL/USER/agent/skill/heartbeat contents and
+playbook-authored prompts remain editable in their existing stores. The template
+controls where those authoritative documents appear, not their ownership.
+
+See [chat](chat.md), [compaction](chat-compaction.md), [memory](memory.md),
+[shortcodes](shortcodes.md), [presence](presence.md), [identity](identity.md),
+[agents](agents.md), [autonomy](autonomy.md) and [LLM strings](llm-strings.md).

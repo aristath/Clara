@@ -289,7 +289,7 @@ describe("Clara Markdown memory integration", () => {
 		const updated = await memoryVocabularyContext(config)
 		expect(updated).toContain('"names":["places"]')
 		expect(updated).not.toContain("Private place")
-		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toContain("Select Markdown files")
+		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toContain('"configured":false')
 	})
 
 	it("uses an explicit HTTP embedding service only for semantic recall, caches documents and exposes fallback honestly", async () => {
