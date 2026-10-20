@@ -17,6 +17,45 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 1024, 608)
 
 
 class ImageTests(unittest.TestCase):
+    def test_krea_styles_and_reference_dispatch_preserve_the_written_prompt(self):
+        request = {
+            "model": "krea",
+            "prompt": "My identity.\n\nMy scene.\n\nPurple retro anime style",
+            "style": {
+                "id": "retroanime",
+                "filename": "krea2_retroanime.safetensors",
+                "strength": 0.7,
+            },
+            "reid_strength": 0.8,
+            "ref_images": [base64.b64encode(PNG).decode()],
+        }
+        settings, refs = image.normalize(request)
+        graph = image.workflow(settings, "job", ["source.png"])
+        self.assertEqual(settings["model"], "wild_krea2_turbo_q8_0.gguf")
+        self.assertEqual(settings["prompt"], request["prompt"])
+        self.assertEqual(len(refs), 1)
+        self.assertEqual(graph["20"]["inputs"]["model"], ["30", 0])
+        self.assertEqual(graph["20"]["inputs"]["strength_model"], 0.8)
+        self.assertTrue(graph["21"]["inputs"]["kv_cache"])
+        self.assertEqual(graph["4"]["inputs"]["prompt"], request["prompt"])
+        self.assertEqual(graph["9"]["inputs"]["filename_prefix"], "job/image")
+        settings, _ = image.normalize({"model": "krea-lusty", "prompt": "Text only"})
+        graph = image.workflow(settings, "text")
+        self.assertNotIn("20", graph)
+        self.assertNotIn("11", graph)
+        self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
+
+    def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
+        for change in [
+            {"ref_images": [base64.b64encode(PNG).decode()] * 2},
+            {"model": "unknown"},
+            {"reid_strength": float("nan")},
+            {"style": {"filename": "../../foreign.safetensors", "strength": 1}},
+            {"style": {"filename": "krea2_retroanime.safetensors", "strength": 3}},
+        ]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                image.normalize({"model": "krea", "prompt": "Test", **change})
+
     def test_default_and_ten_ordered_references_reach_qualified_workflow(self):
         settings, refs = image.normalize(
             {
