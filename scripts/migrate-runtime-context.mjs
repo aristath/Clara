@@ -90,12 +90,13 @@ if (apply) {
 		manifest.files.push({ path: relative(root, path), sha256: hash(bytes) })
 	}
 	writeFileSync(join(backup, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o600 })
+	// Check each canonical file once before and after the batch. Cache hashes still
+	// guard every replacement; old hashes can never hide an edited source at read time.
+	for (const [path, bytes] of sources)
+		if (hash(regular(path)) !== hash(bytes)) throw new Error("Source changed; stop Core before applying")
 	for (const change of changes) {
-		if (
-			hash(regular(change.sourcePath)) !== hash(sources.get(change.sourcePath)) ||
-			hash(regular(change.path)) !== hash(change.original)
-		)
-			throw new Error("Source changed; stop Core before applying")
+		if (hash(regular(change.path)) !== hash(change.original))
+			throw new Error("Cache changed; stop Core before applying")
 		writeCompactRecord(change.directory, change.sessionId, change.record)
 		const persisted = JSON.parse(regular(change.path).toString())
 		if (JSON.stringify(persisted) !== JSON.stringify(change.record))
