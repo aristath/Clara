@@ -21,11 +21,7 @@ The Chat checkbox controls permission; Common controls immediate
 exposure. Common does not override permissions or the session's advanced-tools
 toggle. Existing settings default to no common tools; the user selects them.
 
-System context also includes a JSON array of all currently available, permitted
-tool names, without descriptions or schemas for those tools. This array
-refreshes with the live bindings before each model request, including after
-context rollover. Clara can choose a name directly and search it to load its full schema.
-
+System context lists only the advertised discovery entry points, currently `tool_search`, through `{{DISCOVERY_TOOL_NAMES}}`. It never dumps the operational catalog. Use enabled inline actions directly when they fit; their backend definitions remain internally available for validation and execution without needing model discovery. Executing an inline action does not reveal or retain its backend as a native tool. Explicit Common selections still apply independently.
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
 Exact tool identifiers take precedence over keyword matching. An explicitly named
 disabled tool returns an unavailable reason without exposing its schema. Natural-language
@@ -44,7 +40,7 @@ available on the next model step. Subsequent searches replace pending candidates
 instead of accumulating them. When a completed model step invokes a discovered
 candidate, the unused candidates are cleared; a step that invokes none does not
 consume them.
-Only invoked tools remain exposed during the run, including after execution errors
+Only model-invoked native tools remain exposed during the run, including after execution errors
 and context rollover. Common tools remain visible, and a later run starts with
 Common tools again. Planning reads do not consume candidates; both execution loops
 advance exposure at the completed model-turn boundary.
@@ -57,11 +53,6 @@ when you know it; otherwise use a short focused query such as `"media list"`.
 Do not guess a tool's arguments from its name. If search returns `no_match`,
 try a focused synonym; if it returns `unavailable`, inspect the reported reason
 rather than claiming the capability does not exist.
-
-`capability_groups`, `capability_tools`, and `capability_tool_reveal` remain executable
-for historical calls but are not advertised. Group listings return metadata without
-opening schemas; an individual reveal temporarily exposes only the selected tool.
-[tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) is the source of truth.
 
 Permissions filter exact operational names before binding. Revealing schemas does
 not grant permission. Device settings contain Chat and Playbooks permission

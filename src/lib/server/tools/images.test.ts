@@ -85,14 +85,6 @@ describe("image tools", () => {
 				release: () => Promise.resolve(),
 			},
 		})
-		const group = JSON.parse(
-			toolResultToText(await exposure.execute("capability_tools", { parent: "core:images" })),
-		) as {
-			tools: { name: string }[]
-		}
-		expect(group.tools.map((t) => t.name)).toEqual(
-			expect.arrayContaining(["generate_image", "edit_image", "attach_image"]),
-		)
 		await expect(exposure.execute("generate_image", { prompt: "a cat" })).rejects.toThrow()
 		expect(generateImage).not.toHaveBeenCalled()
 	})

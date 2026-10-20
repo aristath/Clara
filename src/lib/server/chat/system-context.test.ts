@@ -6,7 +6,8 @@ import { saveIdentity } from "../core/identity"
 import { runWithUserContext } from "../core/users"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
-import { prepareSystemContext } from "./system-context"
+import { createRunToolExposure } from "./tool-exposure"
+import { prepareSystemContext, projectSystemContext } from "./system-context"
 import type { Settings } from "@clara/shared"
 
 vi.mock("../presence/weather", () => ({ currentRoomWeather: () => Promise.resolve(undefined) }))
@@ -94,3 +95,70 @@ it("keeps generic autonomy free of USER context while user autonomy receives its
 		}
 	})
 })
+
+it.each(["chat", "tool", "generic", "user", "worker"])(
+	"projects only discovery entry points for %s, with operational schemas separate",
+	async (mode) => {
+		const sessionId = `discovery-${mode}`
+		fixtureSession(chatStore(), sessionId)
+		if (["generic", "user"].includes(mode))
+			chatStore().update(sessionId, (chat) => {
+				chat.metadata.meta.system = {
+					kind: "autonomy",
+					autonomyKind: mode as "generic" | "user",
+					ownerUserId: "ari",
+				}
+			})
+		const exposure = createRunToolExposure({
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: { chat: { default: "allow", tools: {}, common: ["event_query"] } },
+					},
+				},
+			},
+		})
+		const input = {
+			kind: mode === "tool" ? ("tool" as const) : ("chat" as const),
+			settings,
+			workspace: "/tmp",
+			sessionId,
+			exposure,
+		}
+		for (const overrideTemplate of [false, true]) {
+			if (overrideTemplate)
+				writeFileSync(override, "My entry points: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}")
+			const frame = await prepareSystemContext(input)
+			const messages = [
+				{ role: "system" as const, content: "" },
+				{ role: "user" as const, content: "Original words" },
+			]
+			const original = structuredClone(messages)
+			const request = {
+				model: "test",
+				messages: projectSystemContext(frame, messages, { tokenLimit: 50000 }).messages,
+				tools: exposure.visibleTools(),
+			}
+			expect(request.messages[0].content).toContain('["tool_search"]')
+			expect(request.messages[0].content).not.toContain('"event_query"')
+			expect(request.messages[0].content).not.toContain('"generate_image"')
+			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
+				"tool_search",
+				"event_query",
+			])
+			expect(messages).toEqual(original)
+			expect(request.messages[1]).toEqual(original[1])
+			expect((await prepareSystemContext({ ...input, toolsEnabled: false })).render()).not.toContain(
+				'["tool_search"]',
+			)
+		}
+	},
+)

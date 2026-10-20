@@ -401,7 +401,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
-				...(turn.shortcodeToolNames ?? []),
 			])
 			if (turn.shortcodeMessages?.length) {
 				executedToolCalls = true

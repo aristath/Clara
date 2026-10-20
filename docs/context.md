@@ -218,9 +218,9 @@ Formatted past/upcoming occurrence sections within 14 days on either side of now
 
 Current profile's configured recent unique presence entries, newest first with relative times, plus optional cached outside weather. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
 
-### `{{AVAILABLE_TOOL_NAMES}}`
+### `{{DISCOVERY_TOOL_NAMES}}`
 
-JSON array of currently available names after permission filtering. `[]` when none. It does not insert schemas, reveal denied capabilities or authorize execution. Collected from the current run's discovery exposure.
+JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tool_search"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
 
 ### `{{MEMORY_CONFIGURED}}`
 

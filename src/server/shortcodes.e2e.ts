@@ -14,6 +14,7 @@ let directory: string,
 	baseURL: string,
 	cookie = ""
 let modelOutput = "<pulse/><aside>Visible shortcode content.</aside> Finished."
+let continuationOutput: string | undefined
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
 const pulse = {
 	description: "Set a test status",
@@ -61,11 +62,16 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
+	vi.doMock("$lib/server/llm/loop-protected-chat", async (original) => ({
+		...(await original<typeof import("$lib/server/llm/loop-protected-chat")>()),
 		createLoopProtectedChatCompletion: () => ({}),
 		streamLoopProtectedChatCompletion: (_client: unknown, request: OpenAI.Chat.ChatCompletionCreateParams) => {
 			requests.push(request)
 			const text = modelOutput
+			if (continuationOutput !== undefined) {
+				modelOutput = continuationOutput
+				continuationOutput = undefined
+			}
 			return {
 				async *[Symbol.asyncIterator]() {
 					await Promise.resolve()
@@ -313,4 +319,43 @@ it("keeps echoed runtime data and the historical incident marker out of executio
 	expect(await page.locator(".tool-details").count()).toBe(0)
 	expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("Must not save")
 	await page.close()
+})
+
+it("keeps harness backends hidden in an actual inline-action continuation request", async () => {
+	writeFileSync(
+		join(directory, "shortcodes/pulse.json"),
+		JSON.stringify({
+			...pulse,
+			continue_on_result: true,
+			tool_call_args: { ...pulse.tool_call_args, _execution: { mode: "wait" } },
+		}),
+	)
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "discovery-inline-continuation" }) })
+	).json()) as { id: string }
+	const before = requests.length
+	modelOutput = "<pulse/>"
+	continuationOutput = "Saved."
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({ sessionId, messages: [{ role: "user", content: "Use pulse once." }] }),
+	})
+	expect(await response.text()).not.toContain('"type":"error"')
+	const actual = requests.slice(before)
+	expect(actual).toHaveLength(2)
+	for (const request of actual) {
+		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+		expect(request.messages[0].content).not.toContain('"set_status"')
+		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(false)
+		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tool_search")).toBe(true)
+	}
+	expect(actual[1].messages.some((m) => "name" in m && m.name === "shortcode_receipt")).toBe(true)
+	const preview = (await (await api(`/api/sessions/${sessionId}/context?source=preview`)).json()) as {
+		snapshot: { request: OpenAI.Chat.ChatCompletionCreateParams }
+	}
+	expect(preview.snapshot.request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+	expect(preview.snapshot.request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(
+		false,
+	)
 })

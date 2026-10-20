@@ -133,7 +133,7 @@ beforeAll(async () => {
 					if (current < finalTurn) {
 						const calls =
 							current === 1
-								? [{ name: "capability_tools", args: { parent: "core:voice" } }]
+								? [{ name: "tool_search", args: { query: "generate_speech" } }]
 								: [
 										{
 											name: "generate_speech",

@@ -291,7 +291,15 @@ describe("chat execution", () => {
 					snapshots.push(structuredClone(input.messages))
 					return { ...initial, assistantContent: "Done.", shortcodeMessages: [], shortcodeContinue: false }
 				})
+			const completeStep = vi.fn<(calls: readonly string[]) => void>()
+			const prepared = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+			mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+				...prepared,
+				toolExposure: { ...prepared.toolExposure, completeStep },
+			})
 			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Use the image element" }] })
+			expect(completeStep.mock.calls.every(([calls]) => calls.length === 0)).toBe(true)
+			expect(completeStep).toHaveBeenCalled()
 			expect(snapshots).toHaveLength(continueOnResult ? 2 : 1)
 			if (continueOnResult) {
 				const wire = snapshots[1]
@@ -665,7 +673,7 @@ describe("chat execution", () => {
 	it("uses newly revealed definitions on the next inference request", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
-		const discoveryTool = { type: "function", function: { name: "capability_tool_reveal" } }
+		const discoveryTool = { type: "function", function: { name: "tool_search" } }
 		const revealedTool = { type: "function", function: { name: "mcp__search__web_search" } }
 		let revealed = false
 		const toolExposure = {
@@ -693,7 +701,7 @@ describe("chat execution", () => {
 				assistantContent: "",
 				lastUsageTokens: 0,
 				tokenSeq: 0,
-				toolCalls: [{ id: "reveal-1", function: { name: "capability_tool_reveal", arguments: "{}" } }],
+				toolCalls: [{ id: "reveal-1", function: { name: "tool_search", arguments: "{}" } }],
 			})
 			.mockResolvedValueOnce({
 				emittedContent: "done",
@@ -703,7 +711,7 @@ describe("chat execution", () => {
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockImplementationOnce(() => {
-			expect(toolExposure.completeStep).toHaveBeenCalledWith(["capability_tool_reveal"])
+			expect(toolExposure.completeStep).toHaveBeenCalledWith(["tool_search"])
 			revealed = true
 			return Promise.resolve([{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" }])
 		})
@@ -716,7 +724,7 @@ describe("chat execution", () => {
 			revealedTool,
 		])
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
-		expect(toolExposure.completeStep.mock.calls).toEqual([[["capability_tool_reveal"]], [[]]])
+		expect(toolExposure.completeStep.mock.calls).toEqual([[["tool_search"]], [[]]])
 	})
 
 	it("refreshes common MCP tools that connected after the initial context snapshot", async () => {

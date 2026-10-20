@@ -212,7 +212,10 @@ describe("functional chat with a rolling context window", () => {
 		expect(modelRequests).toHaveLength(2)
 		expect(JSON.stringify(modelRequests[0].messages)).toContain("Continue now")
 		expect(JSON.stringify(modelRequests[1].messages)).toContain("And continue again")
-		for (const request of modelRequests) expect(request.messages[0].content).toContain('"media_get"')
+		for (const request of modelRequests) {
+			expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+			expect(request.messages[0].content).not.toContain('"media_get"')
+		}
 		expect(JSON.stringify(modelRequests[0].messages)).not.toContain(oldReply)
 		const rows = (await (await api(`/api/sessions/${id}/messages`)).json()) as { content: MessageContent }[]
 		expect(

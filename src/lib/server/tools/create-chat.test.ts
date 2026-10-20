@@ -140,7 +140,9 @@ describe("create_chat", () => {
 				mcpServers: [],
 				permissionScope: { profile: "chat", settings: {} },
 			})
-			expect(exposure.availableToolNames!()).toContain("create_chat")
+			expect(
+				exposure.availableDefinitions!().flatMap((d) => (d.type === "function" ? [d.function.name] : [])),
+			).toContain("create_chat")
 			await exposure.execute("tool_search", { query: "create_chat" })
 			expect(
 				exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])),
@@ -165,7 +167,9 @@ describe("create_chat", () => {
 					},
 				},
 			})
-			expect(denied.availableToolNames!()).not.toContain("create_chat")
+			expect(
+				denied.availableDefinitions!().flatMap((d) => (d.type === "function" ? [d.function.name] : [])),
+			).not.toContain("create_chat")
 			await expect(denied.execute("create_chat", opening)).rejects.toThrow()
 		})
 	})

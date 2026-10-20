@@ -112,7 +112,7 @@ fun parseActivity(value: JsonObject?): List<ActivityRow> =
 
 private fun activityDetail(type: String, event: JsonObject?): String {
 	if (type.startsWith("capability.discovery.")) {
-		val target = event?.string("tool", "parent")
+		val target = event?.string("query")
 		val operation = event?.string("name") ?: "Capability discovery"
 		if (!target.isNullOrBlank()) return "$operation · $target"
 	}

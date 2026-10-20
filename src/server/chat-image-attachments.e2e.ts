@@ -109,7 +109,7 @@ beforeAll(async () => {
 					if (current < finalTurn) {
 						const calls =
 							current === 1
-								? [{ name: "capability_tools", args: { parent: "core:images" } }]
+								? [{ name: "tool_search", args: { query: "generate_image" } }]
 								: [
 										{
 											name: "generate_image",

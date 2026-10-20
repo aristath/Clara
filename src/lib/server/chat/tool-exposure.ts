@@ -4,7 +4,7 @@ import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
-import { llmString, maybeLlmString } from "../llm/strings"
+import { llmString } from "../llm/strings"
 import {
 	callBuiltinTool,
 	getBuiltinToolCatalog,
@@ -34,8 +34,6 @@ import { explicitToolNames, searchToolCatalog } from "./tool-search"
 import { getSessionGoal, GOAL_TOOL_NAMES, GOAL_BOOKKEEPING_TOOLS } from "./goals"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
 
-const DISCOVERY_TOOL_NAMES = ["tool_search", "capability_groups", "capability_tools", "capability_tool_reveal"] as const
-const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 
 interface ResolvedToolBinding {
@@ -51,21 +49,11 @@ interface ResolvedToolBinding {
 	): Promise<string | ToolResult>
 }
 
-interface CapabilityGroup {
-	id: string
-	title: string
-	description: string
-	source: "core" | "mcp"
-	status: "available" | "connecting" | "unavailable"
-	reason?: MCPServerState["reason"]
-	lastAttemptAt?: number
-}
-
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
-	availableToolNames?: () => string[]
+	discoveryToolNames?: () => string[]
 	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
-	/** Expire unused discoveries only after a model turn has completed, retaining invoked tools. */
+	/** Record model-authored native calls only; harness executions do not retain schemas. */
 	completeStep?: (calledTools: readonly string[]) => void
 	prepareCommonTools?: () => Promise<void>
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
@@ -88,6 +76,11 @@ export function createRunToolExposure(input: {
 	signal?: AbortSignal
 }): ToolExposure {
 	const discoveryDefinitions = createDiscoveryDefinitions()
+	const discoveryNames = new Set(
+		discoveryDefinitions.flatMap((definition) =>
+			definition.type === "function" ? [definition.function.name] : [],
+		),
+	)
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const discoveredTools = new Set<string>()
 	const usedTools = new Set<string>()
@@ -99,7 +92,6 @@ export function createRunToolExposure(input: {
 			: [],
 	)
 	if (input.shortcodesEnabled) commonTools.add("shortcode_recipes")
-	const builtinParentIds = new Set<string>()
 	if (input.toolContext?.sessionId)
 		for (const name of [
 			...GOAL_TOOL_NAMES,
@@ -124,16 +116,15 @@ export function createRunToolExposure(input: {
 			modelFacing: true,
 		},
 		input.permissionScope,
+		discoveryNames,
 	)) {
 		addBinding(bindings, binding)
-		builtinParentIds.add(binding.parentId)
 	}
 	const syncBuiltinBindings = () => {
 		const enabled = advancedToolsEnabled(input.permissionScope)
 		if (enabled === advanced) return
 		advanced = enabled
 		for (const [name, binding] of bindings) if (binding.catalog.source === "builtin") bindings.delete(name)
-		builtinParentIds.clear()
 		for (const binding of builtinBindings(
 			{
 				...input.toolContext,
@@ -142,9 +133,9 @@ export function createRunToolExposure(input: {
 				modelFacing: true,
 			},
 			input.permissionScope,
+			discoveryNames,
 		)) {
 			addBinding(bindings, binding)
-			builtinParentIds.add(binding.parentId)
 		}
 	}
 
@@ -162,21 +153,6 @@ export function createRunToolExposure(input: {
 			addBinding(bindings, binding)
 	}
 	syncMcpBindings()
-
-	const ensureMcpParent = async (parentId: string): Promise<MCPServerState | null> => {
-		if (!parentId.startsWith("mcp:")) return null
-		const serverName = parentId.slice("mcp:".length)
-		if (!input.mcpServers.some((server) => server.name === serverName)) return null
-		let state = stateFor(input.mcpLease, serverName)
-		if (state.status !== "available") {
-			await input.mcpLease.ensureConnected(serverName)
-			state = stateFor(input.mcpLease, serverName)
-		}
-		// The pool reconnects independently of assistant runs. Its live handle may
-		// have changed even when the state was already available.
-		syncMcpBindings()
-		return state
-	}
 
 	const exposure: ToolExposure = {
 		availableDefinitions: () => {
@@ -216,10 +192,7 @@ export function createRunToolExposure(input: {
 			input.signal?.throwIfAborted()
 			syncMcpBindings()
 		},
-		availableToolNames: () => {
-			syncMcpBindings()
-			return ["tool_search", ...bindings.keys()].sort()
-		},
+		discoveryToolNames: () => [...discoveryNames],
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
@@ -234,12 +207,12 @@ export function createRunToolExposure(input: {
 					.map((binding) => executionDefinition(binding.definition)),
 			]
 		},
-		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
+		isDiscoveryTool: (name) => discoveryNames.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
-			if (!DISCOVERY_TOOL_NAME_SET.has(name)) assertToolAllowed(input.permissionScope, name)
+			if (!discoveryNames.has(name)) assertToolAllowed(input.permissionScope, name)
 			const { recoveryJobIds, maxContextBytes, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
-			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
+			if (discoveryNames.has(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
 					throw new Error("Discovery tools require an immediate wait result")
 				return exposure.execute(name, args)
@@ -254,7 +227,6 @@ export function createRunToolExposure(input: {
 			}
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
-			usedTools.add(name)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
 			if (GOAL_TOOL_NAMES.has(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
@@ -358,7 +330,7 @@ export function createRunToolExposure(input: {
 		},
 		execute: async (name, args) => {
 			syncBuiltinBindings()
-			if (!DISCOVERY_TOOL_NAME_SET.has(name)) assertToolAllowed(input.permissionScope, name)
+			if (!discoveryNames.has(name)) assertToolAllowed(input.permissionScope, name)
 			if (name === "tool_search") {
 				const query = requiredString(args.query, "tool_errors.capability.search_query_required")
 				const limit = args.limit === undefined ? 5 : args.limit
@@ -451,53 +423,6 @@ export function createRunToolExposure(input: {
 					unavailable_sources: unavailableSources,
 				})
 			}
-			if (name === "capability_groups") {
-				syncMcpBindings()
-				return JSON.stringify({
-					groups: capabilityGroups(bindings, builtinParentIds, input.mcpServers, input.mcpLease),
-				})
-			}
-			if (name === "capability_tools") {
-				const parent = requiredString(args.parent, "tool_errors.capability.parent_required")
-				const state = await ensureMcpParent(parent)
-				assertKnownParent(parent, bindings, builtinParentIds, input.mcpServers)
-				if (state && state.status !== "available") {
-					return JSON.stringify({ parent, ...publicState(state), tools: [] })
-				}
-				return JSON.stringify({
-					parent,
-					status: "available",
-					tools: [...bindings.values()]
-						.filter((binding) => binding.parentId === parent)
-						.map(({ catalog }) => ({
-							name: catalog.name,
-							description: catalog.description,
-							descriptionSource: catalog.descriptionSource ?? "clara",
-						})),
-				})
-			}
-			if (name === "capability_tool_reveal") {
-				const parent = requiredString(args.parent, "tool_errors.capability.parent_required")
-				const tool = requiredString(args.tool, "tool_errors.capability.tool_required")
-				const state = await ensureMcpParent(parent)
-				assertKnownParent(parent, bindings, builtinParentIds, input.mcpServers)
-				if (state && state.status !== "available") {
-					return JSON.stringify({ parent, tool, revealed: false, ...publicState(state) })
-				}
-				const binding = bindings.get(tool)
-				if (binding?.parentId !== parent) {
-					throw new Error(llmString("tool_errors.capability.tool_unavailable", { parent, tool }))
-				}
-				discoveredTools.clear()
-				discoveredTools.add(tool)
-				return JSON.stringify({
-					parent,
-					tool,
-					revealed: true,
-					status: "available",
-					definition: binding.definition,
-				})
-			}
 
 			let binding = bindings.get(name)
 			if (!binding && name.startsWith("mcp__")) {
@@ -512,7 +437,6 @@ export function createRunToolExposure(input: {
 				}
 			}
 			if (!binding) throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
-			usedTools.add(name)
 			return await binding.execute(args)
 		},
 	}
@@ -554,13 +478,14 @@ function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
 function builtinBindings(
 	context: ToolContext | undefined,
 	scope: ToolPermissionScope | undefined,
+	discoveryNames: ReadonlySet<string>,
 ): ResolvedToolBinding[] {
 	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope)
 	const catalogByName = new Map(getBuiltinToolCatalog(context).map((item) => [item.name, item]))
 	return definitions.flatMap((definition) => {
 		if (definition.type !== "function") return []
 		const name = definition.function.name
-		if (name.startsWith("mcp__") || DISCOVERY_TOOL_NAME_SET.has(name)) {
+		if (name.startsWith("mcp__") || discoveryNames.has(name)) {
 			throw new Error(`Reserved builtin tool name: ${name}`)
 		}
 		const catalog = catalogByName.get(name)
@@ -642,44 +567,6 @@ function addBinding(bindings: Map<string, ResolvedToolBinding>, binding: Resolve
 	bindings.set(binding.name, binding)
 }
 
-function capabilityGroups(
-	bindings: Map<string, ResolvedToolBinding>,
-	builtinParentIds: Set<string>,
-	mcpServers: MCPServerConfig[],
-	mcpLease: MCPPoolLease,
-): CapabilityGroup[] {
-	const core = [...builtinParentIds]
-		.map((id): CapabilityGroup => {
-			const category =
-				[...bindings.values()].find((binding) => binding.parentId === id)?.catalog.category ?? id.slice(5)
-			const slug = categorySlug(category)
-			return {
-				id,
-				title: category,
-				description:
-					maybeLlmString(`capabilities.core.${slug}.description`) ??
-					llmString("capabilities.core.default_description", { category }),
-				source: "core",
-				status: "available",
-			}
-		})
-		.sort((a, b) => a.title.localeCompare(b.title))
-
-	const mcp = mcpServers.map((server): CapabilityGroup => {
-		const state = stateFor(mcpLease, server.name)
-		const title = trimmedOrUndefined(server.title) ?? humanize(server.name)
-		return {
-			id: `mcp:${server.name}`,
-			title,
-			description:
-				trimmedOrUndefined(server.description) ?? llmString("capabilities.mcp.default_description", { title }),
-			source: "mcp",
-			...publicState(state),
-		}
-	})
-	return [...core, ...mcp]
-}
-
 function stateFor(lease: MCPPoolLease, serverName: string): MCPServerState {
 	return (
 		lease.states().find((state) => state.name === serverName) ?? {
@@ -698,17 +585,6 @@ function publicState(state: MCPServerState): Pick<MCPServerState, "status" | "re
 	}
 }
 
-function assertKnownParent(
-	parent: string,
-	bindings: Map<string, ResolvedToolBinding>,
-	builtinParentIds: Set<string>,
-	mcpServers: MCPServerConfig[],
-): void {
-	if (builtinParentIds.has(parent) || [...bindings.values()].some((binding) => binding.parentId === parent)) return
-	if (parent.startsWith("mcp:") && mcpServers.some((server) => `mcp:${server.name}` === parent)) return
-	throw new Error(llmString("tool_errors.capability.parent_unavailable", { parent }))
-}
-
 function requiredString(value: unknown, errorKey: string): string {
 	if (typeof value !== "string" || !value.trim()) throw new Error(llmString(errorKey))
 	return value.trim()
@@ -722,17 +598,4 @@ function categorySlug(category: string): string {
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/^-|-$/g, "") || "other"
 	)
-}
-
-function humanize(value: string): string {
-	return value
-		.replace(/[_-]+/g, " ")
-		.replace(/\b\w/g, (character) => character.toUpperCase())
-		.trim()
-}
-
-function trimmedOrUndefined(value: string | undefined): string | undefined {
-	const trimmed = value?.trim()
-	if (!trimmed) return undefined
-	return trimmed
 }
