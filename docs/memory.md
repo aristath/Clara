@@ -256,7 +256,9 @@ confidence percentages. The lookup timeout defaults to 1800 ms (100–10000 ms).
 
 Each finalized message triggers a semantic search using its original visible text,
 before compaction. Reasoning, tool payloads, external-context payloads and existing
-recollections are excluded. Short nonempty text is eligible; empty text is skipped.
+recollections are excluded. Runtime autonomy wake-up prompts and worker control
+prompts do not trigger user-side recall; Clara’s own visible responses remain
+eligible. Short nonempty text is eligible; empty text is skipped.
 User-message associations are ready before Clara's response; Clara-message
 associations become available on the next model call, including continuations.
 Retrieval alone never starts another response or creates a new memory.
