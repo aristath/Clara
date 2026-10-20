@@ -380,7 +380,18 @@ function assistantWireMessages(
 			continue
 		}
 		if (part.type === "audio") {
-			pendingText += `\n[Audio: ${part.filename}]${part.transcript ? ` ${part.transcript}` : ""}\n`
+			pushPlainAssistant()
+			messages.push({
+				role: "user",
+				name: "clara_runtime",
+				content: runtimeData({
+					kind: "attachment",
+					type: "audio",
+					asset_id: part.assetId,
+					filename: part.filename,
+					...(part.transcript ? { transcript: part.transcript } : {}),
+				}),
+			})
 			continue
 		}
 		if (part.type === "image") {
@@ -389,7 +400,17 @@ function assistantWireMessages(
 			continue
 		}
 		if (part.type === "video") {
-			pendingText += `\n[Generated video: ${part.filename}; asset_id: ${part.assetId}]\n`
+			pushPlainAssistant()
+			messages.push({
+				role: "user",
+				name: "clara_runtime",
+				content: runtimeData({
+					kind: "attachment",
+					type: "video",
+					asset_id: part.assetId,
+					filename: part.filename,
+				}),
+			})
 			continue
 		}
 		if (part.type === "tool_result") {

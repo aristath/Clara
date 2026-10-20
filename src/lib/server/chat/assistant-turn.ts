@@ -1,5 +1,5 @@
 import type { ShortcodeExecution } from "../shortcodes/runtime"
-import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
+import { ShortcodeParser, withoutRuntimeObservations, type ShortcodeInvocation } from "../shortcodes/parser"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { SourceOutputGuard } from "./source-output"
 import type OpenAI from "openai"
@@ -256,7 +256,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 				? errorParser.sourceText
 				: ""
 		if (recoverySource.includes("<tool_call>")) {
-			const xmlCalls = extractXmlToolCalls(recoverySource)
+			const xmlCalls = extractXmlToolCalls(withoutRuntimeObservations(recoverySource))
 			if (xmlCalls.length > 0) {
 				recoveredParserError = Boolean(streamError) && !assistantContent.includes("<tool_call>")
 				if (assistantContent.includes("<tool_call>")) assistantContent = stripXmlToolCalls(assistantContent)

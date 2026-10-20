@@ -140,7 +140,8 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 
 /** Recent history retains visible wording and media, while completed traces become retrieval markers. */
 function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage {
-	// Keep media parts for native projection; structural observations travel separately.
+	// Only native vision/external inputs need materialization. Audio/video references and
+	// transcripts already live in the structural segments; projecting them again duplicates speech.
 	const segments = compactSegments(message)
 	if (!segments.some((s) => s.type === "marker")) return message
 	return {
@@ -150,7 +151,7 @@ function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage
 		content: {
 			version: 2,
 			parts: normalizeContent(message.content).parts.filter(
-				(p) => p.type !== "text" && p.type !== "tool_call" && p.type !== "tool_result",
+				(p) => p.type === "image" || p.type === "external_context",
 			),
 		},
 	}
