@@ -8,8 +8,7 @@ export function memoryDetails(
 	const fields: Pick<MemoryStoreUpdateInput, "title" | "kind" | "taxonomies" | "originalAccount"> = {}
 	for (const name of ["title", "kind"] as const) {
 		if (!Object.hasOwn(body, name)) continue
-		if (typeof body[name] !== "string" || (name === "title" && !body[name].trim()))
-			error(400, `${name} must be ${name === "title" ? "a nonempty" : "a"} string`)
+		if (typeof body[name] !== "string") error(400, `${name} must be a string`)
 		fields[name] = body[name].trim()
 	}
 	if (Object.hasOwn(body, "taxonomies")) {

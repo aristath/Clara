@@ -5,6 +5,25 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DisplayContentTest {
+ @Test
+ fun `remember visibility comes from server text while receipts retain hidden diagnostics`() {
+  val visible = "Aristeidis likes salmon with pligouri."
+  val hidden = "Daphne cooked salmon on 2026-10-17."
+  val call = """{"type":"tool_call","id":"sc-memory","name":"memory_record","args":{"record":{"body":"$hidden"}},"shortcode":{"name":"remember","raw":"<remember hidden=\"true\">$hidden</remember>"}}"""
+  val text = """{"type":"text","text":"I remember $visible Thank you."}"""
+  val result = """{"type":"tool_result","id":"sc-memory","name":"memory_record","result":"Memory saved.","shortcode":{"name":"remember","callId":"sc-memory","status":"completed"}}"""
+  val history = DisplayContent.render("""{"version":2,"parts":[$text,$call,$result]}""")
+  assertEquals("I remember $visible Thank you.", history.text)
+  assertEquals("<remember> ✓", history.parts.filterIsInstance<ChatPart.Tool>().single().shortcodeLabel)
+  val stream = BufferedChatStream(startedAt = 1_000)
+  listOf(text,call,result).forEachIndexed { index, value ->
+   stream.append(index.toLong(), kotlinx.serialization.json.Json.parseToJsonElement(value) as kotlinx.serialization.json.JsonObject)
+  }
+  val streamed=DisplayContent.render(stream.content())
+  assertEquals(history.text,streamed.text)
+  assertEquals("<remember> ✓",streamed.parts.filterIsInstance<ChatPart.Tool>().single().shortcodeLabel)
+ }
+
 	@Test
 	fun `legacy shortcode outcomes remain uncertain cancelled or failed instead of successful`() {
 		val call = """{"type":"tool_call","id":"sc-image","name":"run_playbook","args":{},"shortcode":{"name":"image"}}"""

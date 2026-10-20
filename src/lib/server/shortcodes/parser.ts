@@ -47,7 +47,7 @@ export class ShortcodeParser {
 	}
 	finish(normal = true) {
 		if (this.stopped) return
-		this.drain(normal)
+		this.drain(true, normal)
 		if (this.buffer) this.output(this.buffer)
 		this.stopped = true
 	}
@@ -61,7 +61,7 @@ export class ShortcodeParser {
 		this.line = text.includes("\n") ? text.slice(text.lastIndexOf("\n") + 1) : this.line + text
 		this.consume(text.length)
 	}
-	private drain(final: boolean) {
+	private drain(final: boolean, execute = true) {
 		while (this.buffer) {
 			const text = this.buffer,
 				ch = text[0]
@@ -210,8 +210,8 @@ export class ShortcodeParser {
 			}
 			this.consume(length)
 			// The callback persists original markup before any execution starts.
-			this.invoke(invocation)
-			if (snapshot.recipe.show_content && content) {
+			if (execute) this.invoke(invocation)
+			if (snapshot.recipe.show_content && !resolved.props[snapshot.recipe.hide_content_prop ?? ""] && content) {
 				this.emit(content)
 				this.line = content.includes("\n") ? content.slice(content.lastIndexOf("\n") + 1) : this.line + content
 			}

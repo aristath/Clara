@@ -58,7 +58,10 @@ starting with a letter. Reasoning/protocol/code names are reserved.
 Optional `usage` supplies the complete model-facing how-to guide. Keep it brief, include copyable examples and valid choices; when present it replaces the generated property/schema listing. Configuration and argument handling are unchanged.
 
 `description` and `has_content` are required. `enabled` and `show_content` default
-to true. `continue_on_result` defaults to false. `props` and `tool_call_args` default to empty objects; `examples` defaults
+to true. Optional `hide_content_prop` names a declared boolean property; its resolved
+true value hides the body for that invocation. `show_content: false` always hides
+the body. Existing recipes without this field keep their display behavior.
+`continue_on_result` defaults to false. `props` and `tool_call_args` default to empty objects; `examples` defaults
 to an empty array. Every declared property requires a valid `default`.
 
 Property types are `string`, `number`, `integer`, `boolean`, `object`, and `array`.
@@ -140,7 +143,8 @@ Recovery is deterministic:
 - Missing free-form content is never invented. A recognizable request without
   its required body produces a failure receipt instead of executing.
 - Cancellation, transport failure, and automatic loop retries do not complete
-  unfinished elements. Unfinished text remains in history. Complete requests
+  unfinished elements. Recognized unfinished elements use their display rules,
+  so hidden bodies do not leak into the reply; they are not executed. Complete requests
   already admitted to execution retain their normal job lifecycle.
 
 ## Execution, receipts, and display
@@ -216,3 +220,63 @@ generation receives the new instructions automatically. Memory drafting,
 deduplication, media generation, and other capability-specific work belong in
 their tools/playbooks; this framework only interprets Clara's chosen expression
 and dispatches it reliably.
+
+## Remember while responding
+
+The supplied [remember recipe](../data/shortcodes/remember.json) records memories
+through `memory_record`, using the same store, indexes, scope and permissions.
+Use it for routine new memories while composing a response:
+
+```xml
+I remember <remember>Aristeidis quit smoking in 2024 and misses smoking.</remember>
+```
+
+The passage stays visible in that position; only the tags disappear. To save a
+passage without saying it in the visible reply:
+
+```xml
+I hear you. <remember hidden="true">Daphne made salmon with pligouri for Aristeidis on 2026-10-17.</remember> That sounds lovely.
+```
+
+`hidden` defaults to false. No title, taxonomies or other fields are required.
+The saved body is the authored passage, with the framework's existing XML entity
+decoding; there is no model rewrite, summary, classification or automatic splitting.
+Surrounding response text and whitespace are preserved. Hidden bodies stay in
+inspectable invocation diagnostics, outside ordinary reply text.
+
+Write small, compact memories, each containing one idea. Each memory should make
+sense if you read it two years later with no surrounding conversation. If you’re
+remembering several things, save them as separate memories. For example:
+
+```xml
+<remember>Aristeidis likes salmon with pligouri.</remember>
+<remember>Daphne made salmon with pligouri for Aristeidis on 2026-10-17.</remember>
+<remember>Aristeidis loves everything Daphne does.</remember>
+```
+
+`<remember> ✓` means saved; pending is unfinished; failed is not confirmed saved.
+Receipts use the existing lifecycle and do not force another model generation.
+Inspect the original receipt/job before repeating an uncertain action. Retrying
+the same invocation uses its operation identity; independent saves of the same
+text remain independent records. Memories participate in normal semantic recall;
+embeddings are populated through the existing search/index mechanism.
+
+The runtime attaches the originating assistant message and invocation references.
+These identify Clara's expression, including hidden passages in its shortcode
+metadata; they are not verbatim user testimony. Existing explicit user-evidence
+and supporting-context arguments remain available through memory tools. Source
+references are useful for investigation, but the memory must stand on its own.
+
+Install the shipped definition only when no `@/shortcodes/remember.json` exists,
+using `shortcode_recipes` with `expected_revision="missing"`, or, on the host:
+
+```bash
+mkdir -p ~/.clara/shortcodes
+cp -n data/shortcodes/remember.json ~/.clara/shortcodes/remember.json
+```
+
+Read `shortcode_recipes({"action":"read","name":"remember"})` before editing.
+Its `usage` is the complete editable how-to included with the available shortcodes
+in the initial context, after SOUL. Save with the returned `expected_revision`;
+changes apply on the next generation. Preserve existing custom or disabled recipes.
+No SOUL changes are required or performed by installation.

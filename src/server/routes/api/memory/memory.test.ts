@@ -153,7 +153,7 @@ describe("Memory API routes", () => {
 		})
 	})
 
-	it.each([{ title: "" }, { title: 5 }, { taxonomies: { event_time: "2008" } }, { originalAccount: 3 }])(
+	it.each([{ title: 5 }, { taxonomies: { event_time: "2008" } }, { originalAccount: 3 }])(
 		"rejects malformed memory detail fields %j",
 		async (fields) => {
 			const create = await import("./memories/route")

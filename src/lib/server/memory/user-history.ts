@@ -3,13 +3,13 @@ import type { ContextSource } from "./source-context"
 import type { MemoryOriginalAccount } from "@clara/shared"
 
 interface MemoryMetadata {
-	title: string
+	title?: string
 	memory: string
 }
 
-export function validateStandalone(title: string, memory: string): void {
-	if (!title?.trim() || !memory?.trim()) throw new Error("A title and standalone memory are required")
-	if (/\p{Script=Greek}/u.test(title + memory))
+export function validateStandalone(title: string | undefined, memory: string): void {
+	if (!memory?.trim()) throw new Error("A standalone memory is required")
+	if (/\p{Script=Greek}/u.test((title ?? "") + memory))
 		throw new Error("Write the standalone memory in English with Latin names; original testimony stays verbatim")
 }
 
@@ -17,7 +17,7 @@ const ACCOUNTS_MARKER = "\n\n## Original accounts — verbatim\n\n"
 
 function renderMemory(metadata: MemoryMetadata, tail: string): string {
 	// An explicit byte boundary keeps arbitrary memory text separate from its attachments.
-	return `\n# ${metadata.title}\n\n## Memory\n\n<!-- clara-memory-summary-bytes:${Buffer.byteLength(metadata.memory, "utf8")} -->\n${metadata.memory}${tail}`
+	return `\n${metadata.title ? `# ${metadata.title}\n\n` : ""}## Memory\n\n<!-- clara-memory-summary-bytes:${Buffer.byteLength(metadata.memory, "utf8")} -->\n${metadata.memory}${tail}`
 }
 
 function originalSection(account: OriginalAccount, index: number): string {
@@ -42,7 +42,7 @@ export function memoryBody(
 }
 
 /** Body arguments are always literal standalone text, never a storage document. */
-export function replaceMemoryText(body: string, title: string, text: string): string {
+export function replaceMemoryText(body: string, title: string | undefined, text: string): string {
 	const previous = standaloneMemory(body)
 	if (previous) return renderMemory({ title, memory: text }, body.slice(previous.endOffset))
 	// A literal account can itself describe a complete memory document.
@@ -53,7 +53,7 @@ export function replaceMemoryText(body: string, title: string, text: string): st
 export function standaloneMemory(
 	body: string,
 ): { text: string; startLine: number; endLine: number; endOffset: number } | undefined {
-	const header = /^\n?# [^\n]+\n\n## Memory\n\n<!-- clara-memory-summary-bytes:(\d+) -->\n/.exec(body)
+	const header = /^\n?(?:# [^\n]+\n\n)?## Memory\n\n<!-- clara-memory-summary-bytes:(\d+) -->\n/.exec(body)
 	if (header) {
 		const length = Number(header[1])
 		const bytes = Buffer.from(body.slice(header[0].length), "utf8")

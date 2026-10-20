@@ -85,15 +85,16 @@ Create a record:
 {
   "action": "create",
   "record": {
-    "title": "Coffee preference",
     "body": "Aristeidis prefers his morning coffee without sugar.",
     "taxonomies": { "people": [{ "type": "text", "text": "Aristeidis" }] }
   }
 }
 ```
 
-`record.title` must be nonempty, single-line, and at most 256 bytes. `body` is
-the standalone text Clara writes. Optional fields are `id`, `kind`, `taxonomies`,
+`body` is the standalone text Clara writes. A title is not required or generated.
+An optional `record.title` must be single-line and at most 256 bytes when nonempty;
+an empty title clears it on edit. Existing titled memories remain supported.
+Optional fields are `id`, `kind`, `taxonomies`,
 `links`, `sources`, and `extra`. Prefer generated IDs. `kind` is an optional native
 record field; `memory_type` is an optional taxonomy, not a required two-value enum.
 No memory category is added automatically. Creation returns an ID/path/hash
@@ -375,6 +376,20 @@ operation. Conversation recall does not require embeddings. Back up authoritativ
 Markdown memory records and private conversation files according to [storage](storage.md);
 the memory engine's `.memory/` indexes and vectors are rebuildable. PostgreSQL is
 not the selected Markdown backend's source of memory records.
+
+## Inline memory recording
+
+Use the [remember shortcode](shortcodes.md#remember-while-responding) for routine
+new memories. Its default form keeps the saved passage in the visible reply;
+`hidden="true"` hides it. Clara supplies only the body. IDs, timestamps,
+invocation identity and assistant source references are runtime-owned. Sources
+are supporting context, not original user testimony. Saving does not require
+another model call, a title or categories. The existing memory tools remain
+available for search, reads, corrections and deletion.
+
+Write small, compact memories, each containing one idea. Each memory should make
+sense if you read it two years later with no surrounding conversation. If you’re
+remembering several things, save them as separate memories.
 
 ## One memory store with open taxonomies
 

@@ -15,6 +15,7 @@ export interface ShortcodeRecipe {
 	enabled: boolean
 	has_content: boolean
 	show_content: boolean
+	hide_content_prop?: string
 	continue_on_result: boolean
 	props: Record<string, ShortcodeProperty>
 	tool_call?: string
@@ -60,6 +61,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		"enabled",
 		"has_content",
 		"show_content",
+		"hide_content_prop",
 		"continue_on_result",
 		"props",
 		"tool_call",
@@ -106,6 +108,11 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 			throw new Error(`valid_options for ${key} must match its type`)
 		props[key] = structuredClone(prop)
 	}
+	if (
+		value.hide_content_prop !== undefined &&
+		(typeof value.hide_content_prop !== "string" || props[value.hide_content_prop]?.type !== "boolean")
+	)
+		throw new Error("hide_content_prop must name a declared boolean property")
 	const args = value.tool_call_args ?? {}
 	if (!object(args)) throw new Error("tool_call_args must be an object")
 	walk(args, (item) => {
@@ -131,6 +138,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		enabled: value.enabled !== false,
 		has_content: value.has_content,
 		show_content: value.show_content !== false,
+		...(typeof value.hide_content_prop === "string" ? { hide_content_prop: value.hide_content_prop } : {}),
 		continue_on_result: value.continue_on_result === true,
 		props,
 		...(typeof value.tool_call === "string"

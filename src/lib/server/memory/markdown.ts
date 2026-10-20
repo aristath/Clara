@@ -342,7 +342,7 @@ function recordFields(input: MemoryStoreInput): MarkdownRecord {
 		else opaque[key] = data
 	}
 	return {
-		title: input.title ?? Array.from(input.content.replace(/\s+/g, " ").trim()).slice(0, 60).join(""),
+		...(input.title ? { title: input.title } : {}),
 		...(input.kind === undefined ? {} : { kind: input.kind }),
 		body: input.content,
 		taxonomies: { ...taxonomies, ...input.taxonomies },

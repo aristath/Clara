@@ -1,6 +1,6 @@
 import { loadSettings } from "../core/settings"
 import { requireMarkdownMemory, markdownMemoryEngine } from "../memory/markdown-config"
-import type { MarkdownRecord, EngineQuery } from "../memory/markdown-engine"
+import type { EngineQuery } from "../memory/markdown-engine"
 import { standaloneMemory, originalAccounts } from "../memory/user-history"
 import { createMemoryRecord, patchMemoryRecord, memoryTypes, memoryText, type MemoryEvidence } from "../memory/records"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
@@ -135,9 +135,26 @@ export const markdownMemoryTools: BuiltinTool[] = [
 				const { operation_id, source_messages, context_messages, original_account } = args
 				const receipt = await createMemoryRecord(
 					engine,
-					object(args.record, "record") as unknown as MarkdownRecord,
-					{ operation_id, source_messages, context_messages, original_account } as MemoryEvidence,
-					options,
+					object(args.record, "record"),
+					{
+						operation_id:
+							operation_id ?? (object(args.record, "record").id ? undefined : ctx?.invocationId),
+						source_messages,
+						context_messages,
+						original_account,
+					} as MemoryEvidence,
+					{
+						...options,
+						...(ctx?.sessionId && ctx.messageId && ctx.invocationId
+							? {
+									origin: {
+										session_id: ctx.sessionId,
+										message_id: ctx.messageId,
+										invocation_id: ctx.invocationId,
+									},
+								}
+							: {}),
+					},
 				)
 				return { ok: true, text: "Memory saved.", data: receipt }
 			}

@@ -15,7 +15,8 @@ Original accounts can be attached to any memory. They are optional and remain in
 their source language. Attach selected user-message references when available;
 contextual user messages and assistant questions can help explain an account,
 while unconfirmed assistant assertions are not user facts.
-For capture with attached evidence, write the standalone title/body in English
+Titles are optional, including when attaching evidence. For capture with attached
+evidence, write the standalone body (and an optional title) in English
 using Latin-script names. That capture path rejects Greek text in the title or
 standalone summary; the attached original remains verbatim, including Greek.
 This validation applies to evidence capture regardless of `memory_type`.
