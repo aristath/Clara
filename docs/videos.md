@@ -1,7 +1,10 @@
 # Video generation
 
 Two local tools use MiniMax H3 Ref2VA with the qualified Q4_K_M transformer and
-Qwen3-VL encoder, ComfyUI and Intel PyTorch XPU on Clara's Arc Pro B60:
+Qwen3-VL encoder, ComfyUI and PyTorch CUDA on Clara's RTX 3090. The
+inference-router owns GPU handoff and launches a disposable worker; see
+[single GPU media handoffs](single-gpu-media.md). The client checks the existing
+model and encoder identities and the CUDA backend before submission:
 
 - `generate_video`: required `prompt`; optional ordered `reference_images`,
   `reference_videos` and `reference_audios`, with `reference_image` retained as a
@@ -122,8 +125,9 @@ For comparison, arguments to the legacy `generate_clara_animation` tool are:
 
 Both tools default to durable background execution. The existing `tool_job_status`,
 `tool_job_wait` and `tool_job_cancel` tools handle follow-up. They share
-`host:gpu-b60` with image and speech tools, including while an external video job
-is pending. Completion attaches an owned playable MP4 to the originating chat;
+the compatibility resource key `host:gpu-b60` with image and speech tools,
+including while an external video job is pending. That key is a logical lock;
+actual GPU placement is CUDA on the RTX 3090. Completion attaches an owned playable MP4 to the originating chat;
 web chat uses native video controls, and the Android source provides a Play video
 action. Android changes require an updated APK.
 
@@ -133,18 +137,19 @@ inference. Backend restarts mark unfinished work unknown and stop identified
 orphan workers; uncertain jobs are never regenerated automatically.
 
 The lightweight [video service](../scripts/clara-video-service.py) listens only
-on `127.0.0.1:8896`; `VIDEOGEN_BASE_URL` overrides the client address. It starts the
-existing private ComfyUI worker on port 8196 for one job, acquires the existing
-PCI/shared image-TTS locks through its launcher, verifies Intel XPU placement,
-and stops the worker before publishing terminal status. An occupied ComfyUI port
-or GPU rejects execution without attaching to another worker.
+on `127.0.0.1:8896`; `VIDEOGEN_BASE_URL` overrides the client address. In CUDA mode
+it submits the workflow to the inference-router, which drains GPU inference,
+starts the private ComfyUI worker on port 8196, verifies RTX 3090 CUDA placement,
+cleans up and restores the LLM before returning. An occupied private ComfyUI
+port rejects execution without attaching to another worker.
 
-Install [clara-video.service](../systemd/clara-video.service) in Clara's user
-systemd directory and enable it. It uses the existing `clara` toolbox and
-`~/minimax-h3-b60/comfy-xpu` runtime. That previously qualified runtime, its
-`run-in-container.sh`, private GGUF loader, model symlinks and verified FFmpeg
-under `~/minimax-h3-b60/runtime/export/bin` are prerequisites; no weights are
-downloaded or converted by the tools. The original Vulkan runtime is preserved.
+Use [single GPU provisioning](single-gpu-media.md#provisioning-on-claralocal)
+to configure `clara-video.service` with `CLARA_GPU_ROUTER_URL` and its registered
+CUDA worker. It reuses the existing `~/minimax-h3-b60/comfy-xpu` ComfyUI checkout,
+private GGUF loader, model symlinks and verified FFmpeg under
+`~/minimax-h3-b60/runtime/export/bin`. These historical path names do not select
+an Intel GPU. Only the disposable worker uses `~/clara-media-cuda/.venv`;
+no weights are downloaded or converted by the tools.
 
 Each job saves its complete request/profile, prompt, reference snapshot, workflow,
 runtime log, ComfyUI history, settings, frames, MP4 and report. Backend receipts

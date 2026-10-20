@@ -10,7 +10,7 @@ const input: VideoRequest = {
 	duration_seconds: 4,
 	include_audio: true,
 }
-const health = { model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "Intel XPU" }
+const health = { model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "CUDA ComfyUI" }
 afterEach(() => vi.unstubAllGlobals())
 it("verifies the backend and passes the stable idempotency key on submission", async () => {
 	const fetcher = vi
@@ -24,10 +24,17 @@ it("verifies the backend and passes the stable idempotency key on submission", a
 	expect(JSON.parse(body)).toEqual(input)
 })
 it("refuses an unexpected backend before submission", async () => {
-	const fetcher = vi.fn().mockResolvedValue(Response.json({ ...health, backend: "Vulkan" }))
-	vi.stubGlobal("fetch", fetcher)
-	await expect(submitVideo(input)).rejects.toThrow("qualified")
-	expect(fetcher).toHaveBeenCalledOnce()
+	for (const override of [
+		{ backend: "Intel XPU" },
+		{ backend: "Vulkan" },
+		{ model: "another-model" },
+		{ encoder: "another-encoder" },
+	]) {
+		const fetcher = vi.fn().mockResolvedValue(Response.json({ ...health, ...override }))
+		vi.stubGlobal("fetch", fetcher)
+		await expect(submitVideo(input)).rejects.toThrow("qualified")
+		expect(fetcher).toHaveBeenCalledOnce()
+	}
 })
 it("requires the updated backend for newly exposed reference and sampling options", async () => {
 	const fetcher = vi.fn().mockResolvedValue(Response.json(health))
