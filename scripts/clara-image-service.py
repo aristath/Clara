@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from clara_gpu_router import ROUTER, run_media
+from clara_krea import KREA_MODELS, krea_workflow
 
 MODEL = "qwen-image-2.1-UC-int8_convrot.safetensors"
 ENCODER = "qwen3vl_8b_heretic-Q8_0.gguf"
@@ -56,12 +57,19 @@ def normalize(data):
         if data.get(key):
             raise ValueError(f"Unsupported image setting: {key}")
     params = data.get("sample_params", {})
+    model = data.get("model", MODEL)
+    model = {"qwen-image-2.1": MODEL, **{value: key for key, value in KREA_MODELS.items()}}.get(
+        model, model
+    )
+    if model not in (MODEL, *KREA_MODELS):
+        raise ValueError("Unsupported image model")
     guidance = params.get("guidance", {}).get("txt_cfg", 1)
     sampler = params.get("sample_method", "euler")
     scheduler = params.get("scheduler", "simple")
     if sampler not in SAMPLERS or scheduler not in SCHEDULERS:
         raise ValueError("Unsupported image sampler or scheduler")
     result = {
+        "model": model,
         "prompt": data["prompt"],
         "negative_prompt": data.get("negative_prompt", ""),
         "width": data.get("width", 1024),
@@ -87,8 +95,28 @@ def normalize(data):
     if result["seed"] == -1:
         result["seed"] = secrets.randbelow(9007199254740992)
     references = data.get("ref_images", [])
-    if not isinstance(references, list) or len(references) > 10:
-        raise ValueError("At most ten ordered reference images are supported")
+    limit = 1 if model in KREA_MODELS else 10
+    if not isinstance(references, list) or len(references) > limit:
+        raise ValueError(f"This image model supports at most {limit} reference images")
+    style = data.get("style")
+    if style:
+        if model not in KREA_MODELS or not isinstance(style, dict):
+            raise ValueError("Style LoRAs require a Krea model")
+        import re
+
+        if (
+            not isinstance(style.get("filename"), str)
+            or not re.fullmatch(r"krea2_[a-z0-9_]+\.safetensors", style["filename"])
+            or type(style.get("strength")) not in (float, int)
+            or not math.isfinite(style["strength"])
+            or not 0 <= style["strength"] <= 2
+        ):
+            raise ValueError("Invalid Krea style adapter")
+        result["style"] = style if style["strength"] > 0 else None
+    reid = data.get("reid_strength", 1)
+    if type(reid) not in (float, int) or not math.isfinite(reid) or not 0 <= reid <= 2:
+        raise ValueError("Invalid ReID strength")
+    result["reid_strength"] = reid
     decoded = []
     for reference in references:
         try:
@@ -112,6 +140,8 @@ def normalize(data):
 
 
 def workflow(settings, job_id, references=()):
+    if settings.get("model", MODEL) in KREA_MODELS:
+        return krea_workflow(settings, job_id, references)
     graph = {
         "1": {
             "class_type": "UNETLoader",
@@ -240,6 +270,14 @@ class ImageService:
             if info.st_size != expected["size"] or info.st_mtime_ns != expected["mtime_ns"]:
                 raise RuntimeError(f"Image weights changed since qualification: {name}")
         if ROUTER:
+            self.krea_root = self.root.parent / "krea"
+            self.krea_runtime = None
+            if (self.krea_root / "runtime.json").is_file():
+                self.krea_runtime = json.loads((self.krea_root / "runtime.json").read_text())
+                for relative, expected in self.krea_runtime["weights"].items():
+                    info = (self.krea_root / "models" / relative).stat()
+                    if info.st_size != expected["size"] or info.st_mtime_ns != expected["mtime_ns"]:
+                        raise RuntimeError(f"Krea weights changed since provisioning: {relative}")
             return
         image = subprocess.check_output(
             ["podman", "image", "inspect", IMAGE_ID, "--format", "{{.Id}}"], text=True
@@ -290,7 +328,7 @@ class ImageService:
             return job
 
     def capabilities(self):
-        return {
+        capabilities = {
             "model": {"name": MODEL},
             "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
             "runtime": json.loads((self.root / "runtime.json").read_text()),
@@ -318,9 +356,36 @@ class ImageService:
             "schedulers": SCHEDULERS,
             "output_formats": ["png"],
         }
+        models = [{**capabilities, "model": {"id": "qwen-image-2.1", "name": MODEL}}]
+        if getattr(self, "krea_runtime", None):
+            for name, alias in KREA_MODELS.items():
+                models.append(
+                    {
+                        **capabilities,
+                        "model": {"id": alias, "name": name},
+                        "runtime": self.krea_runtime,
+                        "limits": {**capabilities["limits"], "max_reference_images": 1},
+                        "features": {
+                            **capabilities["features"],
+                            "transparency": False,
+                            "styles": True,
+                            "reid": True,
+                        },
+                    }
+                )
+        return {**capabilities, "models": models}
 
     def submit(self, data):
         settings, references = normalize(data)
+        is_krea = settings["model"] in KREA_MODELS
+        runtime = self.krea_root if is_krea and getattr(self, "krea_runtime", None) else self.root
+        if is_krea and not getattr(self, "krea_runtime", None):
+            raise ValueError("Krea CUDA runtime is not provisioned; no job submitted")
+        if (
+            settings.get("style")
+            and not (runtime / "models/loras" / settings["style"]["filename"]).is_file()
+        ):
+            raise ValueError("Krea style adapter is not installed; no job submitted")
         with self.lock:
             if self.active or self.stopping:
                 raise BlockingIOError("Image backend is busy; no job was submitted")
@@ -347,7 +412,7 @@ class ImageService:
                 hashes = []
                 for index, (raw, extension) in enumerate(references, 1):
                     filename = f"{job_id}-{index}.{extension}"
-                    (self.root / "input" / filename).write_bytes(raw)
+                    (runtime / "input" / filename).write_bytes(raw)
                     paths.append(filename)
                     hashes.append(hashlib.sha256(raw).hexdigest())
                 atomic_json(folder / "settings.json", {**settings, "reference_sha256": hashes})
@@ -356,7 +421,7 @@ class ImageService:
                     "id": job_id,
                     "status": "queued",
                     "created_at": time.time(),
-                    "model": MODEL,
+                    "model": settings["model"],
                     "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
                     "seed": settings["seed"],
                 }
@@ -391,6 +456,8 @@ class ImageService:
 
     def generate(self, job_id, settings, gpu, references):
         folder = self.jobs / job_id
+        is_krea = settings["model"] in KREA_MODELS
+        runtime = self.krea_root if is_krea else self.root
         process = None
         result = None
         error = None
@@ -401,7 +468,11 @@ class ImageService:
             if ROUTER:
                 value = run_media(
                     "image",
-                    {"id": job_id, "workflow": json.loads((folder / "workflow.json").read_text())},
+                    {
+                        "id": job_id,
+                        "runtime": "krea" if is_krea else "qwen",
+                        "workflow": json.loads((folder / "workflow.json").read_text()),
+                    },
                     self.cancel,
                 )
                 item = value["history"]
@@ -461,8 +532,8 @@ class ImageService:
             if len(images) != 1:
                 raise RuntimeError("Expected exactly one output image")
             image = images[0]
-            output = (self.root / "output" / image["subfolder"] / image["filename"]).resolve()
-            if not output.is_relative_to((self.root / "output" / job_id).resolve()):
+            output = (runtime / "output" / image["subfolder"] / image["filename"]).resolve()
+            if not output.is_relative_to((runtime / "output" / job_id).resolve()):
                 raise RuntimeError("Invalid generated image path")
             raw = output.read_bytes()
             if raw[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", raw[16:24]) != (
@@ -473,7 +544,7 @@ class ImageService:
             result = {
                 "output_format": "png",
                 "images": [{"b64_json": base64.b64encode(raw).decode()}],
-                "model": MODEL,
+                "model": settings["model"],
                 "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
                 "seed": settings["seed"],
                 "execution_seconds": time.monotonic() - execution_started,
@@ -495,7 +566,7 @@ class ImageService:
                 with self.lock:
                     gpu.close()
                     for filename in references:
-                        (self.root / "input" / filename).unlink(missing_ok=True)
+                        (runtime / "input" / filename).unlink(missing_ok=True)
                     if error:
                         self.update(
                             job_id,
