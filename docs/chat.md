@@ -1,5 +1,6 @@
 # Chat system
 
+Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
@@ -108,9 +109,13 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 
 ## Model context and tools
 
-[context.ts](../src/lib/server/chat/context.ts) rebuilds the leading system message
-from current time/workspace, agent/skill instructions, SOUL/USER, runtime policy,
-chat voice preferences, recall instructions, and event context. External phone/file
+[context.ts](../src/lib/server/chat/context.ts) prepares the run's scoped resources.
+[system-context.ts](../src/lib/server/chat/system-context.ts) collects provider data
+and renders [CONTEXT.md](context.md) for each generation, including continuations
+and previews. The template owns wording and ordering for SOUL/USER, shortcodes,
+time/workspace, agent/skill instructions, voice preferences, recall guidance,
+events, presence, discovery, taxonomies and goal state. The inspector captures
+the normalized request with its template source path and content hash. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
 conversation scope while sharing the main user's SOUL and omitting USER; see
 [autonomy](autonomy.md).

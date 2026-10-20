@@ -4,6 +4,7 @@ import { SessionLockedError } from "$lib/server/chat/privacy"
 import { chatStore } from "$lib/server/chat/file-store"
 import { readContextSnapshot } from "$lib/server/chat/context-snapshot"
 import { previewChatContext } from "$lib/server/chat/context-preview"
+import { ContextTemplateError } from "$lib/server/chat/context-template"
 
 export const GET: RequestHandler = async ({ params, request, url }) => {
 	try {
@@ -22,6 +23,7 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 				: await previewChatContext(params.id, request.signal, session.agent_id ?? undefined, temperature)
 		return json({ snapshot }, { headers: { "Cache-Control": "no-store" } })
 	} catch (cause) {
+		if (cause instanceof ContextTemplateError) error(503, cause.message)
 		if (cause instanceof SessionLockedError) error(423, cause.message)
 		throw cause
 	}

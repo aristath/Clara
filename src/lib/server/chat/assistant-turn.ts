@@ -36,6 +36,7 @@ const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
 const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
+	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	shortcodes?: readonly RecipeSnapshot[]
 	onShortcode?: (invocation: ShortcodeInvocation) => Promise<ShortcodeExecution>
@@ -137,6 +138,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		onRequest: input.run.sessionId
 			? (request) =>
 					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
+						template: input.template,
 						memoryOmissions: input.memoryOmissions,
 						source: "sent",
 						capturedAt: Date.now(),

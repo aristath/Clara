@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -42,8 +42,49 @@ beforeAll(async () => {
 								? {
 										async *[Symbol.asyncIterator]() {
 											await Promise.resolve()
-											const reply =
-												'[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\nInspector test reply'
+											const templateTest = params.messages.some(
+												(m) =>
+													m.role === "user" &&
+													typeof m.content === "string" &&
+													m.content.includes("template-continuation"),
+											)
+											const continued = params.messages.some(
+												(m) => m.role === "tool" && m.tool_call_id === "template-read",
+											)
+											if (templateTest && !continued) {
+												yield {
+													choices: [
+														{
+															index: 0,
+															delta: {
+																tool_calls: [
+																	{
+																		index: 0,
+																		id: "template-read",
+																		type: "function",
+																		function: {
+																			name: "presence_read",
+																			arguments: "{}",
+																		},
+																	},
+																],
+															},
+															finish_reason: null,
+														},
+													],
+												}
+												writeFileSync(
+													join(root, "CONTEXT.md"),
+													"Second template {{SOUL}}\n{{CHAT_MESSAGES}}\n",
+												)
+												yield {
+													choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+												}
+												return
+											}
+											const reply = templateTest
+												? "Template continuation complete"
+												: '[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\nInspector test reply'
 											for (const content of reply)
 												yield {
 													choices: [
@@ -83,6 +124,7 @@ beforeAll(async () => {
 		llmApiKey: "local",
 		mcpServers: [],
 		presenceContextMessages: 1,
+		memoryStore: { backend: "markdown" },
 	})
 	await runWithUserContext("user-1", () => saveUserPreferences({ contextSize: 262144, workspace: root }))
 	const { createApp } = await import("./app"),
@@ -130,6 +172,8 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	const { snapshot } = (await response.json()) as { snapshot: ChatContextSnapshot }
 	const sent = requests.find((r) => JSON.stringify(r).includes("Inspector original request"))
 	expect(snapshot.request).toEqual(sent)
+	expect(snapshot.template?.kind).toBe("default")
+	expect(snapshot.template?.path).toMatch(/data\/CONTEXT\.md$/)
 	const system = JSON.stringify(snapshot.request.messages[0])
 	expect(system).toContain("Inspector SOUL")
 	expect(system).toContain("Inspector USER")
@@ -143,6 +187,7 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(await page.locator(".context-inspector-text").first().textContent()).toBe(
 		(snapshot.request.messages[0] as { content: string }).content,
 	)
+	await expect.poll(() => page.getByText(/Template: default/).isVisible()).toBe(true)
 	await page.screenshot({ path: "/tmp/clara-context-inspector.png", fullPage: true })
 	await page.getByText("Current preview", { exact: true }).click()
 	await expect.poll(() => page.locator(".context-inspector-entry").last().textContent()).toContain("max_tokens")
@@ -280,5 +325,68 @@ it("opening an old chat activates only its backfill, newest first, while histori
 		slm.mockRestore()
 		await context.request.delete(`/api/sessions/${old.id}`)
 		await context.request.delete(`/api/sessions/${dormant.id}`)
+	}
+})
+
+it("refreshes an override during a native tool continuation and keeps captured provenance independent of later edits", async () => {
+	const override = join(root, "CONTEXT.md")
+	writeFileSync(override, "First template {{SOUL}}\n{{CHAT_MESSAGES}}\n")
+	const session = (await (
+		await context.request.post("/api/sessions", { data: { name: "Template continuation" } })
+	).json()) as { id: string }
+	const before = requests.length
+	try {
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
+		await page.goto("/app/chat")
+		await page.getByLabel("Message", { exact: true }).fill("template-continuation")
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		await expect
+			.poll(() => page.locator(".chat-message.assistant").allTextContents(), { timeout: 10000 })
+			.toContainEqual(expect.stringContaining("Template continuation complete"))
+		const actual = requests
+			.slice(before)
+			.filter((r) => (r as { stream?: boolean }).stream) as OpenAI.Chat.ChatCompletionCreateParamsStreaming[]
+		expect(actual).toHaveLength(2)
+		expect(actual[0].messages[0].content).toBe("First template Inspector SOUL")
+		expect(actual[1].messages[0].content).toBe("Second template Inspector SOUL")
+		expect(
+			actual[1].messages.filter(
+				(m) => m.role === "assistant" && m.tool_calls?.some((c) => c.id === "template-read"),
+			),
+		).toHaveLength(1)
+		expect(actual[1].messages.filter((m) => m.role === "tool" && m.tool_call_id === "template-read")).toHaveLength(
+			1,
+		)
+		const captured = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
+			snapshot: ChatContextSnapshot
+		}
+		expect(captured.snapshot.request).toEqual(actual[1])
+		expect(captured.snapshot.template).toMatchObject({ kind: "override", path: override })
+		const oldHash = captured.snapshot.template!.sha256
+		writeFileSync(override, "Third template {{SOUL}}\n{{CHAT_MESSAGES}}\n")
+		const preview = (await (
+			await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+		).json()) as { snapshot: ChatContextSnapshot }
+		expect((preview.snapshot.request.messages[0] as { content: string }).content).toBe(
+			"Third template Inspector SOUL",
+		)
+		expect(preview.snapshot.template?.sha256).not.toBe(oldHash)
+		const retained = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
+			snapshot: ChatContextSnapshot
+		}
+		expect(retained.snapshot).toEqual(captured.snapshot)
+		writeFileSync(override, "{{UNKNOWN}}\n{{CHAT_MESSAGES}}\n")
+		const invalid = await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+		expect(invalid.status()).toBe(503)
+		expect(await invalid.text()).toContain("Unknown placeholder")
+		rmSync(override)
+		const restored = (await (
+			await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
+		).json()) as { snapshot: ChatContextSnapshot }
+		expect(restored.snapshot.template?.kind).toBe("default")
+		expect(requests.slice(before).filter((r) => (r as { stream?: boolean }).stream)).toHaveLength(2)
+	} finally {
+		rmSync(override, { force: true })
+		await context.request.delete(`/api/sessions/${session.id}`)
 	}
 })

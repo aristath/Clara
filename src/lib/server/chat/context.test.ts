@@ -30,7 +30,7 @@ vi.mock("../memory/context", () => ({
 }))
 
 vi.mock("../events/context", () => ({
-	formatEventContext: vi.fn(() => "# Events\nNear-now event."),
+	formatEventContext: vi.fn(() => "Near-now event."),
 }))
 
 vi.mock("../core/identity", () => ({
@@ -86,7 +86,6 @@ vi.mock("../integrations/mcp-pool", () => ({
 	acquireMcpPool: vi.fn(() => Promise.resolve({ release: vi.fn() })),
 }))
 vi.mock("./tool-exposure", () => ({
-	toolInventoryMessage: () => ({ role: "system", content: "Available tools" }),
 	createRunToolExposure: vi.fn(() => ({
 		prepareCommonTools: vi.fn(() => Promise.resolve()),
 		visibleTools: () => [],
@@ -348,7 +347,7 @@ describe("chat context", () => {
 			expect(prompt).toContain("Speech generation is available in every chat")
 			expect(prompt).toContain('"listening_mode":"always-on"')
 			expect(prompt).toContain(mocks.identity.soul)
-			expect(prompt).not.toContain("must call generate_higgs_speech")
+			expect(prompt).not.toContain("must call generate_speech")
 		},
 	)
 
@@ -550,7 +549,7 @@ it("places shortcode guidance immediately after SOUL at the beginning of the mod
 		signal: new AbortController().signal,
 	})
 	const prompt = prepared.systemMessages[0].content as string
-	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n\n## Your inline shortcodes/)
+	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline shortcodes/)
 	expect(prompt.indexOf("## Your inline shortcodes")).toBeLessThan(prompt.indexOf("USER_AFTER"))
 	expect(prompt).toContain("@/shortcodes/")
 	expect(prompt).toContain("All properties have defaults")

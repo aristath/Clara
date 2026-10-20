@@ -73,16 +73,6 @@ export interface ToolExposure {
 	) => Promise<string | ToolResult>
 }
 
-export function toolInventoryMessage(exposure: ToolExposure): OpenAI.Chat.ChatCompletionSystemMessageParam {
-	return {
-		role: "system",
-		name: "available_tools",
-		content: llmString("system.available_tool_names", {
-			names_json: JSON.stringify(exposure.availableToolNames?.() ?? []),
-		}),
-	}
-}
-
 export function createRunToolExposure(input: {
 	/** Only chat runtimes with the shortcode interpreter preload recipe management. */
 	shortcodesEnabled?: boolean

@@ -1,12 +1,14 @@
 # LLM Strings
 
-Code-owned text shown to the model lives in `data/llm-strings.json`.
+The base context wording and ordering live in [the context template](context.md),
+`data/CONTEXT.md`, with an optional full override in `@/CONTEXT.md`.
+Other code-owned text shown to the model lives in `data/llm-strings.json`.
 
 That file is the editable source for:
 
-- chat and tool-loop system prompt fragments
+- protocol-specific chat and tool-loop notices and retry messages
 - autonomy prompt fragments
-- memory context headings and labels
+- memory tool errors and result labels
 - built-in and contextual tool descriptions
 - the default MCP tool description, plus optional per-server/per-tool MCP overrides
 - discovery tool prose and core capability-group descriptions
@@ -59,7 +61,8 @@ Native revealed MCP definitions use Clara-owned descriptions. Add
 parameter description. External MCP schema descriptions are otherwise stripped
 before a definition is shown to the model.
 
-When adding new model-facing text in TypeScript, add a stable key to `data/llm-strings.json` and read it with `llmString()` or `maybeLlmString()` from `src/lib/server/llm/strings.ts`.
+When changing base context instructions, edit `data/CONTEXT.md`. For other new
+model-facing text in TypeScript, add a stable key to `data/llm-strings.json` and read it with `llmString()` or `maybeLlmString()` from `src/lib/server/llm/strings.ts`.
 
 Tool execution adds a runtime policy suffix and the reserved `_execution` schema
 through [execution-policy.ts](../src/lib/server/tools/execution-policy.ts).

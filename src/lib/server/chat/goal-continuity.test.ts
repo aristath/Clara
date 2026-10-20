@@ -4,7 +4,7 @@ import { chatStore } from ".//file-store"
 import { fixtureSession } from ".//file-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createUserStateDb } from "../core/user-db"
-import { GOAL_CONTEXT_PREFIX, GoalStore, goalContext } from "./goals"
+import { GoalStore, goalContext } from "./goals"
 import { ToolJobStore } from "../tools/jobs/store"
 import type { ToolResult } from "../tools/types"
 
@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => mocks.handle.db.close())
 function context(sessionId = "story", visibleMessages: Parameters<typeof goalContext>[1] = []) {
 	const text = goalContext(sessionId, visibleMessages)!
-	return JSON.parse(text.slice(GOAL_CONTEXT_PREFIX.length).split("\n")[0]) as {
+	return JSON.parse(text) as {
 		progress: string
 		continuity_summary?: { message_id: number; text: string }
 		jobs: { id: string; result_id: string }[]

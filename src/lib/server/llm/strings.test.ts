@@ -5,7 +5,9 @@ import { applyLlmStringsToToolDefinition, llmString, llmStringsPath } from "./st
 describe("LLM strings", () => {
 	it("loads model-facing text from the central editable file", () => {
 		expect(llmStringsPath()).toMatch(/data\/llm-strings\.json$/)
-		expect(llmString("system.date_prefix", { datetime: "2026-05-13 09:30:00" })).toContain("2026-05-13 09:30:00")
+		expect(
+			llmString("tool_results.execution_error", { tool_name: "fixture", error: "2026-05-13 09:30:00" }),
+		).toContain("2026-05-13 09:30:00")
 	})
 
 	it("applies central text to exposed tool definitions", () => {
@@ -23,7 +25,7 @@ describe("LLM strings", () => {
 	})
 
 	it("rejects missing template variables instead of silently blanking model-facing text", () => {
-		expect(() => llmString("system.date_prefix")).toThrow(/Missing variable "datetime"/)
+		expect(() => llmString("tool_results.execution_error")).toThrow(/Missing variable "tool_name"/)
 	})
 
 	it("requires central text for contextual and built-in tool definitions", () => {

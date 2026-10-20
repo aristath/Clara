@@ -16,10 +16,8 @@ export function loadShortcodeSnapshot(definitions: CapabilityDefinitions, store 
 	}
 	return {
 		recipes,
-		instructions: shortcodeInstructions(
-			recipes,
-			errors,
-			definitions.some((d) => d.type === "function" && d.function.name === "shortcode_recipes"),
-		),
+		instructions: shortcodeInstructions(recipes),
+		errors,
+		managementAvailable: definitions.some((d) => d.type === "function" && d.function.name === "shortcode_recipes"),
 	}
 }

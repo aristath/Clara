@@ -1,15 +1,6 @@
-import { llmString } from "../llm/strings"
 import type { RecipeSnapshot } from "./recipes"
-export function shortcodeInstructions(
-	snapshots: readonly RecipeSnapshot[],
-	errors: readonly string[] = [],
-	managementAvailable = true,
-): string {
-	const lines = [
-		llmString("shortcodes.instructions"),
-		llmString(managementAvailable ? "shortcodes.management" : "shortcodes.management_unavailable"),
-	]
-	if (!snapshots.length) lines.push(llmString("shortcodes.empty"))
+export function shortcodeInstructions(snapshots: readonly RecipeSnapshot[]): string {
+	const lines: string[] = []
 	for (const { recipe: r } of snapshots) {
 		if (r.usage) {
 			lines.push(`\n${r.usage}`)
@@ -27,7 +18,5 @@ export function shortcodeInstructions(
 			)
 		for (const example of r.examples) lines.push(`Example: ${example}`)
 	}
-	if (errors.length)
-		lines.push("\nUnavailable/invalid recipes (use ordinary tools or repair the definition):", ...errors)
 	return lines.join("\n")
 }

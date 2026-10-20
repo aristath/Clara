@@ -1,3 +1,5 @@
+import { prepareSystemContext } from "./system-context"
+import { goalContext } from "./goals"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { fixtureAllRows } from ".//file-test-support"
 
@@ -11,7 +13,6 @@ import OpenAI from "openai"
 import { displayText, normalizeContent } from "@clara/shared"
 import { GoalStore } from "./goals"
 import { createRunToolExposure } from "./tool-exposure"
-import { llmString } from "../llm/strings"
 import type { ChatExecutionContext } from "./context"
 import type { ToolJob } from "../tools/jobs/store"
 type Handle = ReturnType<typeof import("../core/user-db").createUserStateDb>
@@ -136,7 +137,7 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 	await once(server, "listening")
 	const address = server.address() as { port: number }
 	const client = new OpenAI({ baseURL: `http://127.0.0.1:${address.port}/v1`, apiKey: "local-test", maxRetries: 0 })
-	mocks.context.mockImplementation((input: { sessionId: string }): Promise<ChatExecutionContext> => {
+	mocks.context.mockImplementation(async (input: { sessionId: string }): Promise<ChatExecutionContext> => {
 		const lease = {
 			handles: () => [],
 			states: () => [],
@@ -163,7 +164,19 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 		const rows = fixtureAllRows(chatStore())
 			.filter((row) => row.session_id === input.sessionId && row.role === "user")
 			.map(({ role, content }) => ({ role, content })) as { role: "user"; content: string }[]
-		return Promise.resolve({
+		const systemContext = () =>
+			prepareSystemContext({
+				settings,
+				workspace: "/tmp",
+				sessionId: input.sessionId,
+				lease,
+				exposure: tools,
+				goal: goalContext(input.sessionId),
+			})
+		const contextFrame = await systemContext()
+		return {
+			systemContext,
+			contextFrame,
 			settings,
 			modelContextWindow: 65536,
 			effectiveTemperature: undefined,
@@ -175,8 +188,8 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 			toolExposure: tools,
 			tools: tools.visibleTools(),
 			workspace: "/tmp",
-			systemMessages: [{ role: "system", content: llmString("system.goals") }],
-		})
+			systemMessages: [{ role: "system", content: contextFrame.render() }],
+		}
 	})
 	const queue = await import("./message-queue")
 	const { getToolJobExecutor } = await import("../tools/jobs/service")

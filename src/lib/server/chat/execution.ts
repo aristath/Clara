@@ -1,8 +1,7 @@
+import { projectSystemContext } from "./system-context"
 import { recallPendingMemories, loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
-import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { executeShortcode } from "../shortcodes/runtime"
-import { rollingContext } from "./rolling-context"
 import { chatStore } from "./file-store"
 import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
@@ -36,22 +35,14 @@ import {
 	releaseToolJobFailures,
 	toolJobResumeMessages,
 } from "./tool-job-failures"
-import {
-	TOOL_RECOVERY_INSTRUCTIONS,
-	acknowledgeToolCheckpoints,
-	checkpointMessage,
-	combineToolCheckpoints,
-} from "./tool-checkpoints"
+import { acknowledgeToolCheckpoints, checkpointMessage, combineToolCheckpoints } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
-import { workingContextSuffix } from "./working-context"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 import {
 	GOAL_BOOKKEEPING_TOOLS,
 	GOAL_INSPECTION_TOOLS,
-	GOAL_CONTEXT_PREFIX,
 	getSessionGoal,
-	goalContext,
 	sessionGoalStore,
 	type GoalResume,
 } from "./goals"
@@ -135,35 +126,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let tools = initialTools
 		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const resultBudget = resultContextBudget(effectiveContextWindow)
-		const systemMessages = baseSystemMessages.map((message) =>
-			message.role === "system"
-				? {
-						...message,
-						content:
-							typeof message.content === "string"
-								? `${message.content}\n\n${TOOL_RECOVERY_INSTRUCTIONS}`
-								: [...message.content, { type: "text" as const, text: TOOL_RECOVERY_INSTRUCTIONS }],
-					}
-				: message,
-		)
-		const systemHeader = systemMessages.find((message) => message.role === "system")
-		let staticHeader = systemHeader?.content
-		if (typeof staticHeader === "string" && context.roomPrompt)
-			staticHeader = staticHeader.replace(`\n\n${context.roomPrompt}`, "")
-		let shortcodeSnapshot = loadShortcodeSnapshot(toolExposure?.availableDefinitions?.() ?? [])
-		let shortcodePrompt = context.shortcodePrompt
+		const systemMessages = [...baseSystemMessages]
+		const systemHeader = systemMessages.find((message) => message.role === "system")!
+		let contextFrame = context.contextFrame
+		let omittedContextEntries = 0
 		const refreshWorkingContext = async () => {
-			if (!systemHeader || staticHeader === undefined) return
-			shortcodeSnapshot = loadShortcodeSnapshot(toolExposure?.availableDefinitions?.() ?? [])
-			if (typeof staticHeader === "string" && shortcodePrompt)
-				staticHeader = staticHeader.replace(shortcodePrompt, () => shortcodeSnapshot.instructions)
-			shortcodePrompt = shortcodeSnapshot.instructions
-			const content = await workingContextSuffix(mcpLease, toolExposure, settings, signal)
-			systemHeader.content = !content
-				? staticHeader
-				: typeof staticHeader === "string"
-					? `${staticHeader}\n\n${content}`
-					: [...staticHeader, { type: "text", text: content }]
+			contextFrame = await context.systemContext(omittedContextEntries)
+			systemHeader.content = contextFrame.render()
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		const appendAssistantTurn = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
@@ -172,28 +141,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				messageId: run.assistantMessageId,
 			})
 			if (projected) currentMessages.push(projected)
-		}
-		let goalMessage: OpenAI.Chat.ChatCompletionMessageParam | undefined
-		const refreshGoal = (visibleMessages = currentMessages) => {
-			if (goalMessage) {
-				const index = systemMessages.indexOf(goalMessage)
-				if (index >= 0) systemMessages.splice(index, 1)
-				currentMessages = currentMessages.filter(
-					(message) =>
-						message !== goalMessage &&
-						!(
-							message.role === "system" &&
-							typeof message.content === "string" &&
-							message.content.startsWith(GOAL_CONTEXT_PREFIX)
-						),
-				)
-			}
-			const content = run.sessionId ? goalContext(run.sessionId, visibleMessages) : null
-			goalMessage = content ? { role: "system", content } : undefined
-			if (goalMessage) {
-				systemMessages.push(goalMessage)
-				currentMessages.splice(systemMessages.length - 1, 0, goalMessage)
-			}
 		}
 		const recoveryMessages = body.resumeJobIds?.length
 			? toolJobResumeMessages(body.resumeJobIds, run.sessionId, resultBudget)
@@ -323,7 +270,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					requestIndex: iterations,
 				})
 			}
-			refreshGoal()
 			const requestIndex = iterations
 			tools = toolExposure?.visibleTools() ?? tools
 			await refreshWorkingContext()
@@ -373,20 +319,20 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			const recollections = run.sessionId
 				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds)
 				: context.recollections
-			const projected = rollingContext(currentMessages, {
+			const projected = projectSystemContext(contextFrame, currentMessages, {
 				tools,
 				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
 				protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
 				recollections,
 			})
 			currentMessages = projected.sourceMessages
+			omittedContextEntries += projected.omittedMessages
 			if (projected.omittedMessages)
 				emitChatActivity(run, "chat.context.window_changed", {
 					requestIndex,
 					omittedMessages: projected.omittedMessages,
 					safetyTokens: projected.safetyTokens,
 				})
-			refreshGoal()
 			const refreshedTools = toolExposure?.visibleTools() ?? tools
 			if (JSON.stringify(refreshedTools) !== JSON.stringify(tools)) {
 				tools = refreshedTools
@@ -398,7 +344,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			try {
 				run.phase = "responding"
 				turn = await streamAssistantTurn({
-					shortcodes: shortcodeSnapshot.recipes,
+					shortcodes: contextFrame.shortcodes,
+					template: contextFrame.template,
 					onShortcode: (invocation) =>
 						executeShortcode(invocation, {
 							run,

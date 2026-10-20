@@ -108,6 +108,12 @@ export function ChatContextInspector({
 							{snapshot.request.messages.length} messages
 							{snapshot.requestIndex !== undefined ? ` · request ${snapshot.requestIndex}` : ""}
 						</Text>
+						{snapshot.template && (
+							<Text size="sm" style={{ overflowWrap: "anywhere" }}>
+								Template: {snapshot.template.kind} · {snapshot.template.path} · SHA-256{" "}
+								{snapshot.template.sha256}
+							</Text>
+						)}
 						{!!snapshot.memoryOmissions?.length && (
 							<>
 								<Text size="sm">
