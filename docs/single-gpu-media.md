@@ -4,13 +4,23 @@ On Clara's RTX 3090, the inference-router owns GPU scheduling for Qwen, images,
 MiniMax H3 video and Higgs speech. Every app must use router port 8080 for LLM
 inference. Private backend ports are implementation details.
 
-A media request waits for active inference and streaming responses to drain.
-New inference requests queue in the router, including calls from other apps.
+A media request waits for active GPU inference and streaming responses to drain.
+New GPU requests without a CPU fallback queue in the router, including calls
+from other apps. CPU inference runs independently alongside media.
 The router stops the LLM process group, verifies that its workers exited, and
 runs one registered media worker. It kills/reaps the media process group before
 restoring the `default` LLM through its normal readiness check. Only then does
 it release the queued requests and return the media result. This also applies
 to speech. CPU ASR stays resident and available.
+
+The router alias editor has an optional **Fallback during media generation**
+selector. Clara's `default` alias uses `fast` as its fallback; `fast` and `slm`
+both resolve to the CPU model. New `default` requests use that model while media
+is draining, generating or restoring Qwen, then return to Qwen once GPU admission
+reopens. Each request stays on its chosen model through the end of its response.
+Only CPU-only GGUF models and aliases resolving to them can be selected. The
+fallback receives the full request, so its context and modality limits apply.
+There is no automatic truncation, retry or replay.
 
 The image/video HTTP services keep their existing durable job IDs, polling,
 cancellation and output validation. They hold no GPU model. ComfyUI runs as a
@@ -20,7 +30,8 @@ CUDA process. Shortcodes and Clara's media tools keep the same API.
 
 `GET http://127.0.0.1:8080/api/gpu` reports the phase, queue counts and recovery
 error. Failed/cancelled media still triggers cleanup and Qwen restoration. If
-restoration cannot be confirmed, inference fails explicitly with HTTP 503.
+restoration cannot be confirmed, GPU requests without a usable CPU fallback
+fail explicitly with HTTP 503. CPU routes and configured fallbacks remain usable.
 After fixing the reported cause, `POST /api/gpu/recover` verifies cleanup and
 restores Qwen before reopening inference. Never clear a process checkpoint by
 hand while a worker could still be alive. Client timeouts/disconnects cancel
