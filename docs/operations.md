@@ -97,12 +97,22 @@ Invalid Intel counters affect only their own device or field; timestamp validati
 and the requirement for device-wide GPU activity remain in place.
 
 The bottom bar polls every two seconds after a request completes and retries after
-network failures or its five-second request timeout. Each meter retains its own
-last valid reading. A missing reading displays `~` before that last percentage,
-with a dimmed, dashed meter and a tooltip giving the last update time. A meter
-that has never received data displays `↻`. These are recoverable states, not zero
-usage. New valid readings, including an idle zero, automatically clear the stale
-state. Percentages and retry markers remain visible on narrow screens.
+network failures or its five-second request timeout. The text readouts retain their
+last valid value. Missing readings display `~` before that value, with a dotted
+underline and a tooltip giving the last update time. A reading that has never
+received data displays `—` in a neutral colour. These are recoverable states, not
+zero usage. Valid readings, including an idle zero, automatically clear the stale
+state. Text remains visible on narrow screens.
+
+Values use green (low), amber (mid), orange (high), and red (critical). The mid,
+high, and critical bands start at 50/80/95% for usage, 60/80/95°C for CPU,
+60/75/85°C for GPU, and 50/65/80°C for RAM. Bands follow the rounded displayed
+value. These are display thresholds, not hardware shutdown limits; each tooltip
+includes the bands, and screen readers receive the level alongside the value.
+Memory tooltips retain used/total GiB. CPU and RAM temperatures show the hottest
+available package/core or DIMM sensor; GPU temperature is the core/edge sensor.
+Unsupported, unreadable or implausible sensors remain unavailable and do not
+suppress healthy measurements. No additional sensor daemon is required.
 
 ### Host and services
 

@@ -92,8 +92,8 @@ in the conversation file. See [chat](chat.md).
   sync contracts, and cross-language vectors. Pairing URLs use v4; framing remains CLP1.
 
 The web shell's bottom bar samples `/api/system/metrics` every two seconds. It shows
-horizontal segmented meters for each discrete GPU's VRAM/load, integrated GPU
-memory/load, and host CPU/RAM. The authenticated endpoint coalesces concurrent
+compact coloured text for each discrete GPU's VRAM/load, integrated GPU
+memory/load, and host CPU/RAM, plus GPU, CPU and RAM temperatures where available. The authenticated endpoint coalesces concurrent
 requests and caches samples for 1.5 seconds; missing readings remain `null`.
 CPU usage measures aggregate core-time deltas; RAM usage excludes Linux's
 `MemAvailable` (including reclaimable caches). NVIDIA counters come from `nvidia-smi`,
@@ -104,8 +104,10 @@ that process scope, which can exclude processes owned by other users. AMD APUs w
 at most 1 GiB of reserved VRAM show their reserved plus shared GTT memory pool.
 The runtime needs access to host `/sys` and `/proc`, `nvidia-smi` for NVIDIA, and
 Python 3 plus the Level Zero loader/runtime for Intel. Polling and subprocesses have
-timeouts; failed refreshes preserve each meter's last reading with a stale marker
-until a valid sample arrives. See [operations](operations.md#intel-gpu-telemetry).
+timeouts; failed refreshes preserve each reading's last value with a stale marker
+until a valid sample arrives. Linux hwmon supplies CPU package/core and DIMM
+temperatures (the hottest valid sensor in each category); GPU temperatures come
+from NVIDIA core telemetry or the device's DRM hwmon edge/core sensor. See [operations](operations.md#intel-gpu-telemetry).
 
 Android uses one Cloudflare WebSocket endpoint, disposable caches, and durable
 unacknowledged work. Read the actual transport trust boundary in [Pipe](pipe.md)

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
 import { clara } from "@/client"
 import type { SystemMetrics } from "@clara/shared"
-import { ResourceMeter, SystemBar } from "./SystemBar"
+import { ResourceReading, SystemBar } from "./SystemBar"
 
 let view: RenderResult | null = null
 afterEach(() => {
@@ -14,19 +14,61 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 
-it("shows missing readings as unavailable and leaves all LEDs off", async () => {
-	view = await renderUi(<ResourceMeter label="GPU1 load" value={null} detail="RTX 3090" />)
-	const meter = view.container.querySelector('[role="meter"]')!
-	expect(meter.getAttribute("aria-valuetext")).toBe("Retrying")
-	expect(meter.hasAttribute("aria-valuenow")).toBe(false)
-	expect(view.container.querySelectorAll('[data-lit="true"]')).toHaveLength(0)
+it("shows missing readings as neutral text without inventing a zero", async () => {
+	view = await renderUi(<ResourceReading label="GPU1 load" value={null} detail="RTX 3090" />)
+	const reading = view.container.querySelector('[role="meter"]')!
+	expect(reading.getAttribute("aria-valuetext")).toBe("Unavailable; retrying")
+	expect(reading.hasAttribute("aria-valuenow")).toBe(false)
+	expect(reading.hasAttribute("data-level")).toBe(false)
+	expect(reading.textContent).toContain("—")
+	expect(view.container.querySelector(".resource-meter-leds")).toBeNull()
 })
 
-it("clamps percentages and illuminates the full green/yellow/red range at capacity", async () => {
-	view = await renderUi(<ResourceMeter label="RAM load" value={150} detail="Host RAM" />)
-	expect(view.container.querySelector('[role="meter"]')?.getAttribute("aria-valuenow")).toBe("100")
-	expect(view.container.querySelectorAll('[data-lit="true"]')).toHaveLength(10)
-	expect(view.container.querySelectorAll('[data-color="red"][data-lit="true"]')).toHaveLength(2)
+it.each([
+	[0, "low"],
+	[49, "low"],
+	[50, "mid"],
+	[49.5, "mid"],
+	[79, "mid"],
+	[80, "high"],
+	[94, "high"],
+	[95, "critical"],
+	[94.5, "critical"],
+	[150, "critical"],
+])("colours %s percent as %s and clamps percentages at capacity", async (value, level) => {
+	view = await renderUi(<ResourceReading label="RAM load" value={value} detail="Host RAM" />)
+	const reading = view.container.querySelector('[role="meter"]')!
+	expect(reading.getAttribute("aria-valuenow")).toBe(String(Math.min(100, value)))
+	expect(reading.getAttribute("data-level")).toBe(level)
+	expect(reading.getAttribute("aria-valuetext")).toContain(level)
+})
+
+it.each([
+	["cpu", 59, "low"],
+	["cpu", 60, "mid"],
+	["cpu", 80, "high"],
+	["cpu", 95, "critical"],
+	["gpu", 59, "low"],
+	["gpu", 60, "mid"],
+	["gpu", 75, "high"],
+	["gpu", 85, "critical"],
+	["ram", 49, "low"],
+	["ram", 50, "mid"],
+	["ram", 65, "high"],
+	["ram", 80, "critical"],
+	["cpu", 105, "critical"],
+] as const)("colours %s temperature %s°C as %s", async (kind, value, level) => {
+	view = await renderUi(<ResourceReading label="Temperature" kind={kind} value={value} detail="Sensor" />)
+	const reading = view.container.querySelector('[role="meter"]')!
+	expect(reading.getAttribute("data-level")).toBe(level)
+	expect(reading.getAttribute("aria-valuenow")).toBe(String(value))
+	expect(reading.textContent).toContain(`${value}°C`)
+	expect(reading.getAttribute("title")).toContain("critical ≥")
+})
+
+it.each([NaN, Infinity, -1, 200])("rejects invalid temperature %s", async (value) => {
+	view = await renderUi(<ResourceReading label="Temperature" kind="cpu" value={value} detail="Sensor" />)
+	expect(view.container.querySelector('[data-status="unavailable"]')).not.toBeNull()
 })
 
 it("retains all readings during disconnection, marks them stale, retries and cancels on unmount", async () => {
@@ -34,6 +76,8 @@ it("retains all readings during disconnection, marks them stale, retries and can
 	const metrics = {
 		sampledAt: Date.now(),
 		cpuLoadPercent: 25,
+		cpuTemperatureCelsius: 70,
+		ramTemperatureCelsius: 45,
 		ram: { usedBytes: 1024 ** 3, totalBytes: 2 * 1024 ** 3, loadPercent: 50 },
 		gpus: [false, false, true].map((integrated, index) => ({
 			id: String(index),
@@ -41,6 +85,7 @@ it("retains all readings during disconnection, marks them stale, retries and can
 			integrated,
 			memoryKind: integrated ? ("shared" as const) : ("vram" as const),
 			memory: { usedBytes: 1024 ** 3, totalBytes: 2 * 1024 ** 3, loadPercent: 50 },
+			temperatureCelsius: 65,
 			loadPercent: 80,
 			loadSource: "device" as const,
 		})),
@@ -51,21 +96,21 @@ it("retains all readings during disconnection, marks them stale, retries and can
 		.mockRejectedValueOnce(new Error("offline"))
 		.mockResolvedValue(metrics)
 	view = await renderUi(<SystemBar />)
-	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(8)
-	expect(view.container.textContent).toContain("iGPU RAM")
-	expect(view.container.textContent).toContain("GPU2 VRAM")
+	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(13)
+	expect(view.container.querySelector('[aria-label="iGPU RAM"]')).not.toBeNull()
+	expect(view.container.querySelector('[aria-label="GPU2 VRAM"]')).not.toBeNull()
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[data-lit="true"]').length).toBeGreaterThan(0)
-	expect(view.container.querySelectorAll('[data-status="stale"]')).toHaveLength(8)
+	expect(view.container.textContent).toContain("80%")
+	expect(view.container.querySelectorAll('[data-status="stale"]')).toHaveLength(13)
 	expect(view.container.querySelector('[aria-label="GPU2 load"]')?.getAttribute("aria-valuetext")).toContain(
 		"last known; retrying",
 	)
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[data-lit="true"]').length).toBeGreaterThan(0)
+	expect(view.container.textContent).toContain("80%")
 	expect(view.container.querySelectorAll('[data-status="stale"]')).toHaveLength(0)
 	view.unmount()
 	view = null
@@ -78,6 +123,8 @@ function snapshot(): SystemMetrics {
 	return {
 		sampledAt: Date.now(),
 		cpuLoadPercent: 25,
+		cpuTemperatureCelsius: 70,
+		ramTemperatureCelsius: 45,
 		ram: { usedBytes: 1, totalBytes: 2, loadPercent: 50 },
 		gpus: [false, false, true].map((integrated, index) => ({
 			id: String(index),
@@ -85,6 +132,7 @@ function snapshot(): SystemMetrics {
 			integrated,
 			memoryKind: integrated ? "shared" : "vram",
 			memory: { usedBytes: 1, totalBytes: 2, loadPercent: 50 },
+			temperatureCelsius: 65,
 			loadPercent: 80,
 			loadSource: "device",
 		})),
@@ -119,7 +167,7 @@ it("keeps a failed GPU load stale while its memory and all other readings contin
 	})
 	expect(gpu.getAttribute("aria-valuenow")).toBe("0")
 	expect(gpu.getAttribute("data-status")).toBe("live")
-	expect(gpu.querySelectorAll('[data-lit="true"]')).toHaveLength(0)
+	expect(gpu.textContent).toContain("0%")
 })
 
 it("retains a device that disappears from one sample without resetting its meters or other device labels", async () => {
@@ -134,7 +182,7 @@ it("retains a device that disappears from one sample without resetting its meter
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(8)
+	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(13)
 	expect(view.container.querySelector('[aria-label="GPU1 load"]')?.getAttribute("data-status")).toBe("stale")
 	expect(view.container.querySelector('[aria-label="GPU2 load"]')?.getAttribute("data-status")).toBe("live")
 	await act(async () => {
@@ -149,13 +197,13 @@ it("keeps retrying GPU placeholders when initial discovery fails, while CPU and 
 		.mockResolvedValueOnce({ ...snapshot(), gpus: [] })
 		.mockResolvedValue(snapshot())
 	view = await renderUi(<SystemBar />)
-	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(8)
-	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(2)
-	expect(view.container.querySelectorAll('[data-status="unavailable"]')).toHaveLength(6)
+	expect(view.container.querySelectorAll('[role="meter"]')).toHaveLength(13)
+	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(4)
+	expect(view.container.querySelectorAll('[data-status="unavailable"]')).toHaveLength(9)
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(8)
+	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(13)
 })
 
 it("recovers after the initial request and a later timed-out request without blanking known readings", async () => {
@@ -180,14 +228,42 @@ it("recovers after the initial request and a later timed-out request without bla
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(8)
+	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(13)
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(7000)
 	})
-	expect(view.container.querySelectorAll('[data-status="stale"]')).toHaveLength(8)
+	expect(view.container.querySelectorAll('[data-status="stale"]')).toHaveLength(13)
 	expect(view.container.querySelector('[aria-label="GPU1 load"]')?.getAttribute("aria-valuenow")).toBe("80")
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(2000)
 	})
-	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(8)
+	expect(view.container.querySelectorAll('[data-status="live"]')).toHaveLength(13)
+})
+
+it("retains an interrupted temperature while updating other readings and recovering automatically", async () => {
+	vi.useFakeTimers()
+	const partial = snapshot()
+	partial.cpuTemperatureCelsius = null
+	partial.gpus[0].temperatureCelsius = null
+	partial.ramTemperatureCelsius = 55
+	vi.spyOn(clara.system, "metrics")
+		.mockResolvedValueOnce(snapshot())
+		.mockResolvedValueOnce(partial)
+		.mockResolvedValue(snapshot())
+	view = await renderUi(<SystemBar />)
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	const cpu = view.container.querySelector('[aria-label="CPU temperature"]')!
+	expect(cpu.getAttribute("data-status")).toBe("stale")
+	expect(cpu.textContent).toContain("~70°C")
+	expect(cpu.getAttribute("title")).toContain("Last received")
+	expect(view.container.querySelector('[aria-label="GPU1 temperature"]')?.getAttribute("data-status")).toBe("stale")
+	expect(view.container.querySelector('[aria-label="RAM temperature"]')?.textContent).toContain("55°C")
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	expect(cpu.getAttribute("data-status")).toBe("live")
+	expect(cpu.textContent).toContain("70°C")
+	expect(cpu.textContent).not.toContain("~")
 })

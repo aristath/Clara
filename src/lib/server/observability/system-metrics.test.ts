@@ -7,7 +7,7 @@ const fixtures = vi.hoisted(() => ({
 		Promise.resolve({
 			stdout:
 				command === "nvidia-smi"
-					? "00000000:01:00.0, RTX 3090, 12288, 24576, 88"
+					? "00000000:01:00.0, RTX 3090, 12288, 24576, 88, 47"
 					: JSON.stringify([
 							{
 								id: "0000:0e:00.0",
@@ -20,6 +20,18 @@ const fixtures = vi.hoisted(() => ({
 		}),
 	),
 	blockedPaths: new Set<string>(),
+	sensors: new Map<string, string>([
+		["/sys/class/hwmon/hwmon0/name", "k10temp"],
+		["/sys/class/hwmon/hwmon0/temp1_input", "70125"],
+		["/sys/class/hwmon/hwmon0/temp3_input", "68000"],
+		["/sys/class/hwmon/hwmon1/name", "spd5118"],
+		["/sys/class/hwmon/hwmon1/temp1_input", "55250"],
+		["/sys/class/hwmon/hwmon2/name", "spd5118"],
+		["/sys/class/hwmon/hwmon2/temp1_input", "51000"],
+		["/sys/class/hwmon/hwmon3/name", "nvme"],
+		["/sys/class/hwmon/hwmon3/temp1_input", "100000"],
+		["/sys/class/drm/card1/device/hwmon/hwmon4/temp1_input", "62000"],
+	]),
 	totalMemory: vi.fn(() => 32 * 1024 ** 3),
 	cpu: vi.fn(() => [{ times: { user: 100, nice: 0, sys: 100, idle: 800, irq: 0 } }]),
 }))
@@ -33,7 +45,18 @@ vi.mock("node:child_process", () => ({
 }))
 vi.mock("node:os", () => ({ cpus: fixtures.cpu, totalmem: fixtures.totalMemory, freemem: () => 1 }))
 vi.mock("node:fs/promises", () => ({
-	readdir: () => Promise.resolve(["card0", "card1", "card2", "card0-DP-1", "renderD128"]),
+	readdir: (path: string) =>
+		Promise.resolve(
+			path === "/sys/class/drm"
+				? ["card0", "card1", "card2", "card0-DP-1", "renderD128"]
+				: path === "/sys/class/hwmon"
+					? ["hwmon0", "hwmon1", "hwmon2", "hwmon3"]
+					: path === "/sys/class/drm/card1/device/hwmon"
+						? ["hwmon4"]
+						: path.startsWith("/sys/class/hwmon/")
+							? ["temp1_input", "temp3_input", "temp1_max"]
+							: [],
+		),
 	realpath: (path: string) =>
 		Promise.resolve(
 			`/devices/${path.includes("card0") ? "0000:0e:00.0" : path.includes("card1") ? "0000:10:00.0" : "0000:01:00.0"}`,
@@ -44,6 +67,7 @@ vi.mock("node:fs/promises", () => ({
 			return new Promise<string>(() => {
 				/* Simulate a stalled driver read. */
 			})
+		if (fixtures.sensors.has(path)) return fixtures.sensors.get(path)!
 		if (path === "/run/host/run/clara/gpu-metrics.json")
 			return JSON.stringify(
 				fixtures.hostSnapshot() ?? {
@@ -81,17 +105,19 @@ afterEach(() => {
 
 it("normalizes NVIDIA device identities, converts MiB to bytes, and preserves missing counters", () => {
 	const rows = parseNvidiaMetrics(
-		"00000000:01:00.0, NVIDIA GeForce RTX 3090, 12288, 24576, 88\n00000000:02:00.0, NVIDIA GPU, [N/A], 24576, [N/A]\n",
+		"00000000:01:00.0, NVIDIA GeForce RTX 3090, 12288, 24576, 88, 47\n00000000:02:00.0, NVIDIA GPU, [N/A], 24576, [N/A], [N/A]\n",
 	)
 	expect(rows).toHaveLength(2)
 	expect(rows[0]).toMatchObject({
 		id: "0000:01:00.0",
 		loadPercent: 88,
+		temperatureCelsius: 47,
 		integrated: false,
 		memory: { usedBytes: 12288 * 1024 ** 2, loadPercent: 50 },
 	})
 	expect(rows[1]).toMatchObject({
 		loadPercent: null,
+		temperatureCelsius: null,
 		loadSource: null,
 		memory: { usedBytes: null, loadPercent: null },
 	})
@@ -111,6 +137,8 @@ it("samples all three GPUs and host CPU/RAM, deduplicates NVIDIA, and coalesces 
 	expect(readSystemMetrics()).toBe(first)
 	const result = await first
 	expect(result.cpuLoadPercent).toBe(50)
+	expect(result.cpuTemperatureCelsius).toBe(70.125)
+	expect(result.ramTemperatureCelsius).toBe(55.25)
 	expect(result.ram.loadPercent).toBe(50)
 	expect(result.gpus.map((gpu) => gpu.id)).toEqual(["0000:01:00.0", "0000:0e:00.0", "0000:10:00.0"])
 	expect(result.gpus[1]).toMatchObject({
@@ -122,6 +150,7 @@ it("samples all three GPUs and host CPU/RAM, deduplicates NVIDIA, and coalesces 
 		integrated: true,
 		memoryKind: "shared",
 		loadPercent: 35,
+		temperatureCelsius: 62,
 		memory: { usedBytes: 805306368, totalBytes: 16642998272 },
 	})
 	expect(await readSystemMetrics()).toBe(result)
@@ -260,4 +289,47 @@ it("keeps healthy Intel devices and a healthy load when another device or memory
 	expect(result).toHaveLength(2)
 	expect(result[0]).toMatchObject({ loadPercent: 80, usedBytes: null, totalBytes: 200 })
 	expect(result[1]).toMatchObject({ loadPercent: 0, loadSource: "device" })
+})
+
+it("does not turn missing, invalid or implausible NVIDIA temperatures into zero", () => {
+	for (const temp of ["", "[N/A]", "NaN", "-2", "151"]) {
+		expect(parseNvidiaMetrics(`00000000:01:00.0, GPU, 100, 200, 50, ${temp}`)[0]).toMatchObject({
+			temperatureCelsius: null,
+			loadPercent: 50,
+		})
+	}
+	expect(parseNvidiaMetrics("00000000:01:00.0, GPU, 100, 200, 0, 0")[0].temperatureCelsius).toBe(0)
+})
+
+it("isolates a stalled CPU temperature sensor from healthy temperatures and utilization, then recovers", async () => {
+	vi.useFakeTimers()
+	vi.resetModules()
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	fixtures.blockedPaths.add("/sys/class/hwmon/hwmon0/temp1_input")
+	const reading = read()
+	await vi.advanceTimersByTimeAsync(1000)
+	const result = await reading
+	expect(result.cpuTemperatureCelsius).toBe(68)
+	expect(result.ramTemperatureCelsius).toBe(55.25)
+	expect(result.gpus[0]).toMatchObject({ loadPercent: 88, temperatureCelsius: 47 })
+	expect(result.ram.loadPercent).toBe(50)
+	fixtures.blockedPaths.clear()
+	await vi.advanceTimersByTimeAsync(2000)
+	expect((await read()).cpuTemperatureCelsius).toBe(70.125)
+})
+
+it("reports absent CPU, RAM and GPU sensors as null while preserving usage", async () => {
+	vi.resetModules()
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	const original = new Map(fixtures.sensors)
+	try {
+		fixtures.sensors.clear()
+		const result = await read()
+		expect(result.cpuTemperatureCelsius).toBeNull()
+		expect(result.ramTemperatureCelsius).toBeNull()
+		expect(result.gpus[2].temperatureCelsius).toBeNull()
+		expect(result.gpus[2].loadPercent).toBe(35)
+	} finally {
+		for (const [path, value] of original) fixtures.sensors.set(path, value)
+	}
 })

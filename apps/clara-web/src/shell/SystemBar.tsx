@@ -2,7 +2,6 @@ import type { SystemGpuMetric, SystemMemoryMetric, SystemMetrics } from "@clara/
 import { useEffect, useState } from "react"
 import { clara } from "@/client"
 
-const segments = Array.from({ length: 10 }, (_, index) => index)
 const emptyMemory: SystemMemoryMetric = { usedBytes: null, totalBytes: null, loadPercent: null }
 const placeholders: SystemGpuMetric[] = [false, false, true].map((integrated, index) => ({
 	id: `pending-${index}`,
@@ -12,6 +11,7 @@ const placeholders: SystemGpuMetric[] = [false, false, true].map((integrated, in
 	memory: emptyMemory,
 	loadPercent: null,
 	loadSource: null,
+	temperatureCelsius: null,
 }))
 
 function memoryDetail(metric: SystemMemoryMetric) {
@@ -19,62 +19,82 @@ function memoryDetail(metric: SystemMemoryMetric) {
 	return `${(metric.usedBytes / 1024 ** 3).toFixed(1)} / ${(metric.totalBytes / 1024 ** 3).toFixed(1)} GiB`
 }
 
-export function ResourceMeter({
+type ReadingKind = "percent" | "cpu" | "gpu" | "ram"
+const thresholds: Record<ReadingKind, [number, number, number]> = {
+	percent: [50, 80, 95],
+	cpu: [60, 80, 95],
+	gpu: [60, 75, 85],
+	ram: [50, 65, 80],
+}
+const levels = ["low", "mid", "high", "critical"] as const
+
+/** Text-only measurements; severity is also available without relying on colour. */
+export function ResourceReading({
 	label,
+	caption = label,
 	value,
 	detail,
 	sampledAt,
+	kind = "percent",
 }: {
 	label: string
+	caption?: string
 	value: number | null
 	detail: string
 	sampledAt?: number
+	kind?: ReadingKind
 }) {
-	const percent = value !== null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null
-	const [lastReading, setLastReading] = useState(() => ({ value: percent, detail, at: sampledAt ?? Date.now() }))
+	const current =
+		value !== null && Number.isFinite(value) && value >= 0
+			? kind === "percent"
+				? Math.min(100, value)
+				: value <= 150
+					? value
+					: null
+			: null
+	const [lastReading, setLastReading] = useState(() => ({ value: current, detail, at: sampledAt ?? Date.now() }))
 	const receivedAt = sampledAt ?? lastReading.at
 	if (
-		percent !== null &&
-		(percent !== lastReading.value || detail !== lastReading.detail || receivedAt !== lastReading.at)
+		current !== null &&
+		(current !== lastReading.value || detail !== lastReading.detail || receivedAt !== lastReading.at)
 	)
-		setLastReading({ value: percent, detail, at: receivedAt })
-	const displayed = percent ?? lastReading.value
-	const stale = percent === null && displayed !== null
-	const status = percent !== null ? "live" : stale ? "stale" : "unavailable"
+		setLastReading({ value: current, detail, at: receivedAt })
+	const displayed = current ?? lastReading.value
+	const stale = current === null && displayed !== null
+	const status = current !== null ? "live" : stale ? "stale" : "unavailable"
+	const unit = kind === "percent" ? "%" : "°C"
+	const bands = thresholds[kind]
+	const rounded = displayed === null ? null : Math.round(displayed)
+	const level = rounded === null ? undefined : levels[bands.filter((threshold) => rounded >= threshold).length]
+	const formatted = rounded === null ? "—" : `${rounded}${unit}`
 	const valueText =
-		displayed === null ? "Retrying" : `${Math.round(displayed)}%${stale ? " (last known; retrying)" : ""}`
+		displayed === null
+			? "Unavailable; retrying"
+			: `${formatted} · ${level}${stale ? " (last known; retrying)" : ""}`
 	const readingDetail = stale
-		? `${lastReading.detail} · Last received ${new Date(lastReading.at).toLocaleTimeString()} · Retrying automatically${detail !== lastReading.detail ? ` · ${detail}` : ""}`
+		? `${lastReading.detail} · Last received ${new Date(lastReading.at).toLocaleTimeString()} · Retrying automatically`
 		: displayed === null
 			? `${detail} · Retrying automatically`
 			: detail
 	return (
-		<div
-			className="resource-meter"
+		<span
+			className="resource-reading"
 			data-status={status}
+			data-level={level}
 			role="meter"
 			aria-label={label}
 			aria-valuemin={0}
-			aria-valuemax={100}
+			aria-valuemax={kind === "percent" ? 100 : 150}
 			aria-valuenow={displayed ?? undefined}
 			aria-valuetext={valueText}
-			title={`${label}: ${valueText} · ${readingDetail}`}
+			title={`${label}: ${valueText} · ${readingDetail} · Low <${bands[0]}${unit}; mid ≥${bands[0]}${unit}; high ≥${bands[1]}${unit}; critical ≥${bands[2]}${unit}`}
 		>
-			<div className="resource-meter-caption">
-				<span>{label}</span>
-				<span>{displayed === null ? "↻" : `${stale ? "~" : ""}${Math.round(displayed)}%`}</span>
-			</div>
-			<div className="resource-meter-leds" aria-hidden="true">
-				{segments.map((index) => (
-					<span
-						key={index}
-						className="resource-meter-led"
-						data-color={index < 5 ? "green" : index < 8 ? "yellow" : "red"}
-						data-lit={displayed !== null && displayed > index * 10}
-					/>
-				))}
-			</div>
-		</div>
+			<span className="resource-label">{caption}</span>
+			<span className="resource-value">
+				{stale ? "~" : ""}
+				{formatted}
+			</span>
+		</span>
 	)
 }
 
@@ -92,10 +112,16 @@ export function SystemBar() {
 				)
 				if (controller.signal.aborted) return
 				setMetrics((previous) => {
-					// A failed device probe must not unmount its meters and lose their last readings.
+					// Keep failed devices mounted so their last readings survive a missed probe.
 					const byId = new Map(result.gpus.map((gpu) => [gpu.id, gpu]))
 					for (const gpu of previous?.gpus ?? []) {
-						if (!byId.has(gpu.id)) byId.set(gpu.id, { ...gpu, memory: emptyMemory, loadPercent: null })
+						if (!byId.has(gpu.id))
+							byId.set(gpu.id, {
+								...gpu,
+								memory: emptyMemory,
+								loadPercent: null,
+								temperatureCelsius: null,
+							})
 						else {
 							const current = byId.get(gpu.id)!
 							if (current.memory.totalBytes === null)
@@ -137,34 +163,64 @@ export function SystemBar() {
 						: `GPU${++discreteIndex}`
 					const identity = `${gpu.name} (${gpu.id})`
 					return (
-						<div className="systembar-pair" key={gpu.id}>
-							<ResourceMeter
+						<div className="systembar-group" key={gpu.id}>
+							<ResourceReading
 								sampledAt={metrics?.sampledAt}
+								label={`${label} load`}
+								caption={label}
+								value={online ? gpu.loadPercent : null}
+								detail={`${identity}${gpu.loadSource === "visible-processes" ? " · Activity of readable GPU processes" : ""}${gpu.loadError ? ` · ${gpu.loadError}` : ""}`}
+							/>
+							<ResourceReading
+								sampledAt={metrics?.sampledAt}
+								caption={gpu.memoryKind === "shared" ? "RAM" : "VRAM"}
 								label={`${label} ${gpu.memoryKind === "shared" ? "RAM" : "VRAM"}`}
 								value={online ? gpu.memory.loadPercent : null}
 								detail={`${identity} · ${memoryDetail(gpu.memory)}${gpu.memoryKind === "shared" ? " · Reserved and shared GPU memory" : ""}`}
 							/>
-							<ResourceMeter
+							<ResourceReading
+								label={`${label} temperature`}
+								caption="Temp"
+								kind="gpu"
+								value={online ? (gpu.temperatureCelsius ?? null) : null}
 								sampledAt={metrics?.sampledAt}
-								label={`${label} load`}
-								value={online ? gpu.loadPercent : null}
-								detail={`${identity}${gpu.loadSource === "visible-processes" ? " · Activity of readable GPU processes" : ""}${gpu.loadError ? ` · ${gpu.loadError}` : ""}`}
+								detail={`${identity} · GPU core/edge temperature`}
 							/>
 						</div>
 					)
 				})}
-				<div className="systembar-pair">
-					<ResourceMeter
+				<div className="systembar-group">
+					<ResourceReading
 						sampledAt={metrics?.sampledAt}
 						label="CPU load"
+						caption="CPU"
 						value={online ? (metrics?.cpuLoadPercent ?? null) : null}
 						detail="Host CPU usage across all cores"
 					/>
-					<ResourceMeter
+					<ResourceReading
+						label="CPU temperature"
+						caption="Temp"
+						kind="cpu"
+						value={online ? (metrics?.cpuTemperatureCelsius ?? null) : null}
+						sampledAt={metrics?.sampledAt}
+						detail="Hottest CPU package/core sensor"
+					/>
+				</div>
+				<div className="systembar-group">
+					<ResourceReading
 						sampledAt={metrics?.sampledAt}
 						label="RAM load"
+						caption="RAM"
 						value={online ? (metrics?.ram.loadPercent ?? null) : null}
 						detail={memoryDetail(metrics?.ram ?? emptyMemory)}
+					/>
+					<ResourceReading
+						label="RAM temperature"
+						caption="Temp"
+						kind="ram"
+						value={online ? (metrics?.ramTemperatureCelsius ?? null) : null}
+						sampledAt={metrics?.sampledAt}
+						detail="Hottest RAM module sensor"
 					/>
 				</div>
 			</div>

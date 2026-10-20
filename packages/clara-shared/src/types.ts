@@ -1404,6 +1404,7 @@ export interface SystemGpuMetric {
 	memory: SystemMemoryMetric
 	loadPercent: number | null
 	loadSource: "device" | "visible-processes" | null
+	temperatureCelsius: number | null
 	/** Diagnostic reason when device load is unavailable. */
 	loadError?: string | null
 }
@@ -1411,6 +1412,9 @@ export interface SystemGpuMetric {
 export interface SystemMetrics {
 	sampledAt: number
 	cpuLoadPercent: number | null
+	/** Hottest CPU package/core and DIMM sensor respectively; null if unavailable. */
+	cpuTemperatureCelsius: number | null
+	ramTemperatureCelsius: number | null
 	ram: SystemMemoryMetric
 	gpus: SystemGpuMetric[]
 }

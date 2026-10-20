@@ -15,6 +15,8 @@ let offline = false
 const snapshot: SystemMetrics = {
 	sampledAt: Date.now(),
 	cpuLoadPercent: 25,
+	cpuTemperatureCelsius: 97,
+	ramTemperatureCelsius: 55,
 	ram: { usedBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3, loadPercent: 25 },
 	gpus: [false, false, true].map((integrated, index) => ({
 		id: `0000:0${index + 1}:00.0`,
@@ -22,6 +24,7 @@ const snapshot: SystemMetrics = {
 		integrated,
 		memoryKind: integrated ? "shared" : "vram",
 		memory: { usedBytes: 12 * 1024 ** 3, totalBytes: 24 * 1024 ** 3, loadPercent: 50 },
+		temperatureCelsius: [55, 70, 80][index],
 		loadPercent: 80,
 		loadSource: "device",
 	})),
@@ -63,7 +66,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/observability/system-metrics")
 })
 
-it("authenticates telemetry and keeps eight horizontal meters clear of the composer on desktop/mobile", async () => {
+it("authenticates telemetry and keeps coloured text readings clear of the composer on desktop/mobile", async () => {
 	expect((await fetch(`${baseURL}/api/system/metrics`)).status).toBe(401)
 	expect((await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })).ok()).toBe(true)
 	const response = await context.request.get("/api/system/metrics")
@@ -80,13 +83,11 @@ it("authenticates telemetry and keeps eight horizontal meters clear of the compo
 		const layout = await page.evaluate(() => {
 			const bar = document.querySelector(".app-systembar")!.getBoundingClientRect()
 			const composer = document.querySelector(".composer-row")!.getBoundingClientRect()
-			const meters = [...document.querySelectorAll(".resource-meter")]
+			const meters = [...document.querySelectorAll(".resource-reading")]
 			return {
 				count: meters.length,
 				valuesVisible: meters.every(
-					(meter) =>
-						getComputedStyle(meter.querySelector(".resource-meter-caption > span:last-child")!).display !==
-						"none",
+					(meter) => getComputedStyle(meter.querySelector(".resource-value")!).display !== "none",
 				),
 				noPageOverflow: document.documentElement.scrollWidth === innerWidth,
 				composerVisible: composer.bottom <= bar.top,
@@ -97,34 +98,41 @@ it("authenticates telemetry and keeps eight horizontal meters clear of the compo
 						rect.left >= 0 && rect.right <= innerWidth && rect.top >= bar.top && rect.bottom <= bar.bottom
 					)
 				}),
-				horizontal: meters.every((meter) => {
-					const leds = [...meter.querySelectorAll(".resource-meter-led")].map((led) =>
-						led.getBoundingClientRect(),
-					)
-					return leds.every(
-						(led, index) => led.top === leds[0].top && (index === 0 || led.left >= leds[index - 1].right),
-					)
-				}),
+				textOnly: !document.querySelector(".resource-meter-leds"),
 			}
 		})
 		expect(layout).toEqual({
-			count: 8,
+			count: 13,
 			valuesVisible: true,
 			noPageOverflow: true,
 			composerVisible: true,
 			pinned: true,
 			inside: true,
-			horizontal: true,
+			textOnly: true,
 		})
 		if (width === 1280 || width === 360)
 			await page.screenshot({ path: `/tmp/clara-systembar-${width}.png`, fullPage: true })
 	}
+	// Real styles must distinguish all four bands in both themes.
+	for (const theme of ["light", "dark"]) {
+		await page.evaluate(
+			(scheme) => document.documentElement.setAttribute("data-mantine-color-scheme", scheme),
+			theme,
+		)
+		const colours = await page.evaluate(() =>
+			["low", "mid", "high", "critical"].map((level) => {
+				const value = document.querySelector(`.resource-reading[data-level="${level}"] .resource-value`)!
+				return getComputedStyle(value).color
+			}),
+		)
+		expect(new Set(colours).size).toBe(4)
+	}
 	offline = true
-	await page.waitForFunction(() => document.querySelectorAll('.resource-meter[data-status="stale"]').length === 8)
-	expect(await page.locator('.resource-meter-led[data-lit="true"]').count()).toBeGreaterThan(0)
+	await page.waitForFunction(() => document.querySelectorAll('.resource-reading[data-status="stale"]').length === 13)
+	expect(await page.getByRole("meter", { name: "CPU temperature", exact: true }).textContent()).toContain("~97°C")
 	expect(await page.getByRole("meter", { name: "GPU1 load", exact: true }).getAttribute("aria-valuenow")).toBe("80")
 	offline = false
-	await page.waitForFunction(() => document.querySelectorAll('.resource-meter[data-status="live"]').length === 8)
+	await page.waitForFunction(() => document.querySelectorAll('.resource-reading[data-status="live"]').length === 13)
 	await page.getByLabel("Open terminal").click()
 	await page.locator(".terminal-pane").waitFor()
 	expect(
