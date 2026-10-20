@@ -54,12 +54,12 @@ it("applies Clara's snapshot identity and reference to pictures and animations",
 					character: "clara",
 					prompt: "She gently taps the glass",
 					include_audio: false,
-					narration: { text: "Listen.", style: "whispering" },
+					narration: { text: "Listen.", instructions: "Whisper softly." },
 				},
 			],
 		}),
 	)
-	expect(compiled.tasks.map((task) => task.tool)).toEqual(["edit_image", "generate_video", "generate_higgs_speech"])
+	expect(compiled.tasks.map((task) => task.tool)).toEqual(["edit_image", "generate_video", "generate_speech"])
 	expect(compiled.tasks[0].args.instruction).toContain("long auburn")
 	expect(compiled.tasks[0].args.instruction).toContain("Corinth garden")
 	expect(compiled.tasks[0].args.instruction).not.toContain("Future nightclub")
@@ -70,7 +70,7 @@ it("applies Clara's snapshot identity and reference to pictures and animations",
 		duration_seconds: 4,
 		reference_image: expect.any(String) as unknown,
 	})
-	expect(compiled.tasks[2].args).toMatchObject({ style: "whispering" })
+	expect(compiled.tasks[2].args).toMatchObject({ instructions: "Whisper softly." })
 	expect(compiled.scenes[0]).toMatchObject({ caption: "A quiet moment", advance: "manual" })
 	expect(compiled.profile).toMatchObject({ version: 2 })
 	expect(saveAssetBuffer).toHaveBeenCalledOnce()

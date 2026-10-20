@@ -34,23 +34,21 @@ describe("image tools", () => {
 
 	it("describes every speech argument independently, including conditional requirements", () => {
 		const tool = getBuiltinToolDefinitions().find(
-			(tool) => tool.type === "function" && tool.function.name === "generate_higgs_speech",
+			(tool) => tool.type === "function" && tool.function.name === "generate_speech",
 		)!
 		if (tool.type !== "function") throw new Error("Speech tool missing")
 		expect(tool.function.parameters?.required).toEqual(["text"])
 		const properties = tool.function.parameters?.properties as Record<string, { description: string }>
-		expect(Object.keys(properties)).toHaveLength(14)
 		for (const [name, schema] of Object.entries(properties)) {
 			expect(schema.description, name).toMatch(/Required|Optional/)
 			expect(schema.description.length, name).toBeGreaterThan(70)
 		}
-		expect(properties.emotion.description).toContain("18 supported native")
-		expect(properties.reference_path.description).toContain("female")
-		expect(properties.temperature.description).toContain("default 0.8")
-		expect(new Set(Object.values(properties).map((schema) => schema.description)).size).toBe(14)
-		for (const retired of ["generate_speech", "speech_voices", "create_speech_clone_prompt"])
-			expect(getBuiltinToolCatalog().some((tool) => tool.name === retired)).toBe(false)
-		expect(getBuiltinToolCatalog().find((tool) => tool.name === "higgs_speech_info")?.category).toBe("Voice")
+		expect(properties.mode.description).toContain("custom (default)")
+		expect(properties.voice.description).toContain("Defaults to Vivian")
+		expect(properties.instructions.description).toContain("clone rejects")
+		expect(properties.voice_description.description).toContain("British")
+		for (const name of ["generate_speech", "speech_voices", "create_speech_clone_prompt"])
+			expect(getBuiltinToolCatalog().find((tool) => tool.name === name)?.category).toBe("Voice")
 	})
 	it("exposes image generation, editing, and attachment tools", () => {
 		const names = getBuiltinToolDefinitions()

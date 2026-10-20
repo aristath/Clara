@@ -119,9 +119,9 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
-	vi.doMock("$lib/server/integrations/higgs-tts", () => ({
-		generateHiggsSpeech: () => Promise.resolve({ audio: wav, metadata: {} }),
-		higgsSpeechInfo: () => Promise.resolve({ emotions: ["amusement"] }),
+	vi.doMock("$lib/server/integrations/tts", () => ({
+		generateSpeech: () => Promise.resolve({ audio: wav, metadata: {} }),
+		speechVoices: () => Promise.resolve({ emotions: ["amusement"] }),
 	}))
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
 		createLoopProtectedChatCompletion: () => ({}),
@@ -136,7 +136,7 @@ beforeAll(async () => {
 								? [{ name: "capability_tools", args: { parent: "core:voice" } }]
 								: [
 										{
-											name: "generate_higgs_speech",
+											name: "generate_speech",
 											args: {
 												_execution: { mode: "wait" },
 												text: "Hello from Clara.",
@@ -224,7 +224,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/integrations/higgs-tts")
+	vi.doUnmock("$lib/server/integrations/tts")
 	vi.doUnmock("$lib/server/integrations/audio-output")
 	vi.doUnmock("$lib/server/integrations/playback-meter")
 	vi.doUnmock("$lib/server/audio/voice-listener")

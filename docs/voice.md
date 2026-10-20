@@ -1,13 +1,13 @@
 # Clara's voice
 
-`generate_higgs_speech` runs Higgs TTS 3 locally on the Intel Arc Pro B60. Successful
+`generate_speech` runs Qwen3-TTS locally on the NVIDIA RTX 3090. Successful
 speech is stored as a WAV asset and attached automatically to the assistant's
 message. Web users can play, pause and download it and reveal its transcript.
 Android downloads through the authenticated, hash-verified Clara pipe and uses
 the existing shared audio player. Cached clips remain playable offline.
 
 Speech generation is available in every chat. Clara decides whether to call
-`generate_higgs_speech` based on the conversation context and her instructions,
+`generate_speech` based on the conversation context and her instructions,
 including SOUL. There is no per-chat TTS toggle; previously saved TTS preferences
 are ignored. The model still receives the chat's `listening_mode` in its context. The app
 does not generate audio automatically after a response. Generated clips still
@@ -55,7 +55,7 @@ reservation, sleep/wake call, or automatic model fallback.
 
 Language detection defaults to Auto, including English and Greek. The 1.7B model
 replaces the earlier 0.6B recognizer; the separate CPU service and streaming
-protocol are unchanged. Model downloads occur only when provisioning. TTS uses Higgs TTS 3 on the B60, with a published English female reference and native expression tags. See [the Higgs integration](higgs-tts.md).
+protocol are unchanged. Model downloads occur only when provisioning. TTS uses Qwen3-TTS on the RTX 3090, with Vivian speaking English by default and natural-language delivery instructions. See [the Qwen integration](qwen-tts.md).
 
 Settings → Runtime → Clara's voice includes a **Microphone** selector for the
 host's physical input sources. It stores a stable source name, excludes speaker
@@ -201,13 +201,13 @@ Continuous breathing has a separate preset cache and CPU-only generator; see
 [Clara's breathing](breathing.md) for `start_breathing`, `stop_breathing`, and
 `breathing_presets`. Cached breathing does not load a model or consume VRAM.
 
-- `higgs_speech_info({})`: read the speech usage guide, examples and currently available controls. This does not generate audio.
-- `generate_higgs_speech({"text":"I'm here."})`: generate speech with the default English female voice and attach the audio to chat. Add `emotion`, `style` or `prosody` to shape delivery; supply `reference_path` to use another recorded voice.
+- `speech_voices({})`: read the speech usage guide, examples and currently available controls. This does not generate audio.
+- `generate_speech({"text":"I'm here."})`: generate speech with the default Vivian voice speaking English and attach the audio to chat. Add `instructions` to shape delivery; use mode `clone` with a reference recording to preserve a particular voice.
 
-See [Generate speech](higgs-tts.md) for practical recipes, every expression
-control, pause and vocal-sound syntax, voice references and longer passages.
+See [Generate speech](qwen-tts.md) for practical recipes, mode selection, delivery
+instructions, voice references and longer passages.
 For installation, GPU sharing, cancellation and verification, use the separate
-[runtime guide](higgs-tts-runtime.md). Qwen ASR is independent and remains on CPU.
+[runtime guide](qwen-tts-runtime.md). Qwen ASR is independent and remains on CPU.
 
 ## Audio output and automatic playback
 
@@ -218,7 +218,7 @@ whichever output is currently the host default. Refresh devices after connecting
 or replacing hardware. Test output plays a short tone using the draft selection
 without saving it or invoking the speech model.
 
-Automatically play generated speech is enabled by default. `generate_higgs_speech`
+Automatically play generated speech is enabled by default. `generate_speech`
 saves its attachment first, then plays the new clip once on the configured host
 output. Reopening history, reconnecting, or replaying a chat stream does not
 start playback. Disabling this option leaves generated clips attached for manual

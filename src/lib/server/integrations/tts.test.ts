@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { generateHiggsSpeech, higgsSpeechInfo } from "./higgs-tts"
+import { generateSpeech, speechVoices } from "./tts"
 
 const fetchMock = vi.fn<typeof fetch>()
-const input = { input: "Hello", emotion: "amusement" } as const
+const input = { input: "Hello", mode: "design", language: "English", instructions: "Warmly." } as const
 afterEach(() => {
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 	vi.resetAllMocks()
 })
 const setup = () => vi.stubGlobal("fetch", fetchMock)
-describe("Higgs speech integration", () => {
+describe("Qwen speech integration", () => {
 	it("submits once, passes cancellation and accepts only a WAV result", async () => {
 		setup()
 		const wav = Buffer.alloc(44)
@@ -21,7 +21,7 @@ describe("Higgs speech integration", () => {
 			}),
 		)
 		const signal = new AbortController().signal
-		expect(await generateHiggsSpeech(input, signal)).toEqual({ audio: wav, metadata: { finish_reason: "stop" } })
+		expect(await generateSpeech(input, signal)).toEqual({ audio: wav, metadata: { finish_reason: "stop" } })
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8893/v1/audio/speech")
 		expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual(input)
@@ -34,21 +34,21 @@ describe("Higgs speech integration", () => {
 	])("rejects failures without retrying", async (response) => {
 		setup()
 		fetchMock.mockResolvedValue(response)
-		await expect(generateHiggsSpeech(input)).rejects.toThrow()
+		await expect(generateSpeech(input)).rejects.toThrow()
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 	})
 	it("honors an already cancelled request and invalid timeout before submission", async () => {
 		setup()
-		await expect(generateHiggsSpeech(input, AbortSignal.abort())).rejects.toThrow()
+		await expect(generateSpeech(input, AbortSignal.abort())).rejects.toThrow()
 		vi.stubEnv("TTS_TIMEOUT_MS", "invalid")
-		await expect(generateHiggsSpeech(input)).rejects.toThrow("TTS_TIMEOUT_MS")
+		await expect(generateSpeech(input)).rejects.toThrow("TTS_TIMEOUT_MS")
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 	it("fetches voice metadata from the configured backend", async () => {
 		setup()
 		vi.stubEnv("TTS_BASE_URL", "http://tts:8893/")
-		fetchMock.mockResolvedValue(Response.json({ emotions: ["amusement"] }))
-		expect(await higgsSpeechInfo()).toEqual({ emotions: ["amusement"] })
-		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8893/v1/higgs/info")
+		fetchMock.mockResolvedValue(Response.json({ modes: ["design", "custom", "clone"] }))
+		expect(await speechVoices()).toEqual({ modes: ["design", "custom", "clone"] })
+		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8893/v1/voices")
 	})
 })

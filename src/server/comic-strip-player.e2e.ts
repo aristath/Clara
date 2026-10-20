@@ -262,7 +262,7 @@ async function start() {
 
 describe("Monogatari comic player on the local workstation", () => {
 	it.skipIf(!realSampleDir)(
-		"plays previously generated Clara picture, Higgs narration and H3 animation without inference",
+		"plays previously generated Clara picture, Qwen narration and H3 animation without inference",
 		async () => {
 			await open(realStory)
 			await ready()

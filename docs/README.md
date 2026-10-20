@@ -90,9 +90,9 @@ current feature guide and inspect the actual operation's result.
 - [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
-- [Generate speech](higgs-tts.md) — examples, voice selection, expression controls, pauses and vocal sounds.
+- [Generate speech](qwen-tts.md) — examples, voice selection, expression controls, pauses and vocal sounds.
 - [Single GPU media](single-gpu-media.md) — router queues, CUDA workers, deployment and recovery.
-- [Higgs TTS runtime](higgs-tts-runtime.md) — installation, service operation and verification.
+- [Qwen3-TTS runtime](qwen-tts-runtime.md) — installation, service operation and verification.
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
 - [Small language model](slm.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.

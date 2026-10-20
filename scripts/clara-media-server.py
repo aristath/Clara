@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Higgs TTS 3 gateway with router-managed CUDA and a retained legacy B60 mode."""
+"""Model-free Qwen3-TTS gateway, CPU ASR and router-managed CUDA media."""
 
 import asyncio
 import base64
 import fcntl
-import io
 import json
 import os
 import re
@@ -16,62 +15,30 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import copy_context
 from functools import partial
 from pathlib import Path
-from typing import Annotated
 
 import httpx
-import numpy as np
-import soundfile as sf
 import torch
 from clara_gpu_router import ROUTER, run_media
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
+from qwen_speech.contract import (
+    DEFAULT_DESCRIPTION,
+    DEFAULT_MODE,
+    DEFAULT_VOICE,
+    LANGUAGES,
+    MODEL_NAMES,
+    VOICES,
+    SpeechInput,
+    model_manifest,
+    validate_input,
+)
+from qwen_speech.contract import (
+    ROOT as TTS_ROOT,
+)
 
 ROOT = Path(os.environ.get("CLARA_GPU_COORD_ROOT", str(Path.home() / "qwen3-tts-b60")))
-HIGGS_ROOT = Path(os.environ.get("HIGGS_TTS_ROOT", str(Path.home() / "higgs-tts-b60")))
-EMOTIONS = [
-    "elation",
-    "amusement",
-    "enthusiasm",
-    "determination",
-    "pride",
-    "contentment",
-    "relief",
-    "contemplation",
-    "confusion",
-    "surprise",
-    "awe",
-    "anger",
-    "fear",
-    "disgust",
-    "bitterness",
-    "sadness",
-    "shame",
-    "helplessness",
-]
-STYLES = ["singing", "shouting", "whispering"]
-PROSODY = [
-    "speed_very_slow",
-    "speed_slow",
-    "speed_fast",
-    "speed_very_fast",
-    "pitch_low",
-    "pitch_high",
-    "expressive_high",
-    "expressive_low",
-]
-SOUND_EFFECTS = {
-    "cough": "Ahem",
-    "laughter": "Haha",
-    "crying": "Boohoo",
-    "screaming": "Ahh",
-    "burping": "Burp",
-    "humming": "Hmm",
-    "sigh": "Uh",
-    "sniff": "Sff",
-    "sneeze": "Achoo",
-}
-DEFAULTS = {"temperature": 0.8, "top_p": 0.8, "top_k": 30, "max_new_tokens": 2048}
+
 last_generation = None
 speech_worker_pid = None
 
@@ -215,9 +182,13 @@ async def lifespan(_app):
         gpu_name = torch.xpu.get_device_name(0)
         if "Pro B60" not in gpu_name:
             raise RuntimeError(f"Expected Intel Arc Pro B60, found {gpu_name}")
-    for name in ("model", "codec"):
-        if not (HIGGS_ROOT / name / "config.json").is_file():
-            raise RuntimeError(f"Higgs {name} is not provisioned")
+    if not ROUTER:
+        raise RuntimeError(
+            "Qwen CUDA speech requires CLARA_GPU_ROUTER_URL; direct GPU loading is disabled"
+        )
+    for name in MODEL_NAMES.values():
+        if not (TTS_ROOT / "models" / name / "config.json").is_file():
+            raise RuntimeError(f"Qwen {name} is not provisioned")
     # An interrupted gateway must retain ownership of a still-running image job.
     if not ROUTER and IMAGE_LEASE.exists():
         lease = json.loads(IMAGE_LEASE.read_text())
@@ -238,84 +209,6 @@ app = FastAPI(lifespan=lifespan)
 image_app = FastAPI()
 
 
-class SpeechInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
-    input: str = Field(min_length=1)
-    emotion: str | None = None
-    style: str | None = None
-    prosody: list[str] = Field(default_factory=list)
-    reference_audio: str | None = Field(default=None, max_length=14_000_000)
-    reference_text: str | None = None
-    reference_codes: list[list[Annotated[int, Field(ge=0, le=1023)]]] | None = Field(
-        default=None, min_length=1, max_length=750
-    )
-    use_default_reference: bool = True
-    temperature: float = Field(default=0.8, ge=0)
-    top_p: float = Field(default=0.8, gt=0, le=1)
-    top_k: int = Field(default=30, ge=0)
-    max_new_tokens: int = Field(default=2048, ge=8, le=8192)
-    seed: int | None = Field(default=None, ge=0, le=4294967295)
-
-    @model_validator(mode="after")
-    def controls(self):
-        for value, allowed, name in [
-            (self.emotion, EMOTIONS, "emotion"),
-            (self.style, STYLES, "style"),
-        ]:
-            if value is not None and value not in allowed:
-                raise ValueError(f"Unsupported {name}: {value}")
-        for match in re.finditer(r"<\|emotion:([^|]+)\|>", self.input, re.IGNORECASE):
-            if match.group(1).strip().lower() not in EMOTIONS:
-                raise ValueError("Unsupported inline emotion")
-        if any(v not in PROSODY for v in self.prosody):
-            raise ValueError("Unsupported prosody; pauses belong inline in input")
-        if self.reference_audio is not None and self.reference_codes is not None:
-            raise ValueError("reference_audio and reference_codes are alternatives")
-        if self.reference_codes and any(len(row) != 8 for row in self.reference_codes):
-            raise ValueError("reference_codes must have shape [T,8]")
-        if not self.input.strip():
-            raise ValueError("input must contain text")
-        return self
-
-
-def manifest():
-    return json.loads((HIGGS_ROOT / "model-manifest.json").read_text())
-
-
-def validate_input(data):
-    raw = None
-    transcript = data.reference_text
-    if data.reference_audio is not None:
-        try:
-            raw = base64.b64decode(data.reference_audio, validate=True)
-        except ValueError as error:
-            raise HTTPException(422, "Invalid reference base64") from error
-    elif data.reference_codes is None and data.use_default_reference:
-        default = manifest()["default_reference"]
-        raw = (HIGGS_ROOT / default["path"]).read_bytes()
-        if transcript is None:
-            transcript = default["transcript"]
-    if raw is None:
-        if transcript and data.reference_codes is None:
-            raise HTTPException(422, "reference_text requires reference audio or codes")
-        return None, transcript
-    try:
-        if len(raw) > 10 * 1024 * 1024:
-            raise ValueError("Reference audio exceeds 10 MiB")
-        with sf.SoundFile(io.BytesIO(raw)) as source:
-            duration = len(source) / source.samplerate
-            if not 1 <= duration <= 30 or source.channels > 2 or source.samplerate > 192000:
-                raise ValueError(
-                    "Reference must be 1-30 seconds of mono/stereo audio, at most 192 kHz"
-                )
-            samples = source.read(dtype="float32", always_2d=True).mean(axis=1)
-            if not np.isfinite(samples).all():
-                raise ValueError("Non-finite reference samples")
-            return (samples, source.samplerate), transcript
-    except Exception as error:
-        raise HTTPException(422, f"Invalid reference audio: {error}") from error
-
-
 def guard_speech_parent(parent_pid):
     """Do not leave native GPU workers alive after an abrupt gateway exit."""
     import ctypes
@@ -330,7 +223,6 @@ def guard_speech_parent(parent_pid):
 def run_speech_worker(data, cancelled):
     """The parent owns the GPU lock until the native process has actually exited."""
     global speech_worker_pid
-    import sys
     import tempfile
 
     started = time.monotonic()
@@ -342,7 +234,12 @@ def run_speech_worker(data, cancelled):
         incoming.write(data.model_dump_json().encode())
         incoming.seek(0)
         worker = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "--speech-worker", str(os.getpid())],
+            [
+                str(TTS_ROOT / ".venv/bin/python"),
+                str(Path(__file__).with_name("qwen3-tts-worker.py")),
+                "--parent",
+                str(os.getpid()),
+            ],
             stdin=incoming,
             stdout=outgoing,
             stderr=errors,
@@ -377,11 +274,22 @@ def run_speech_worker(data, cancelled):
             speech_worker_pid = None
 
 
-def synthesize(data, cancelled):
+def synthesize(data, cancelled, prompt_only=False):
     global last_generation
     if ROUTER:
-        value = run_media("speech", data.model_dump(), cancelled)
-        result = base64.b64decode(value["audio"], validate=True)
+        value = run_media(
+            "speech",
+            {
+                **data.model_dump(exclude_unset=True),
+                "_operation": "clone_prompt" if prompt_only else "speech",
+            },
+            cancelled,
+        )
+        result = (
+            json.dumps(value["prompt"]).encode()
+            if prompt_only
+            else base64.b64decode(value["audio"], validate=True)
+        )
         last_generation = value["metadata"]
         return result, last_generation
     try:
@@ -403,13 +311,14 @@ def health():
         "ok": gpu_error is None,
         "device": "cuda:0" if ROUTER else "xpu:0",
         "gpu": gpu_name,
-        "model_mode": "higgs-tts-3" if speech_worker_pid else None,
+        "model_mode": None,
+        "model_loaded": False,
         "speech_worker_pid": speech_worker_pid,
         "busy": lock.locked(),
         "allocated_bytes": 0 if ROUTER else torch.xpu.memory_allocated(),
         "gpu_error": gpu_error,
         "asr_active": asr_active,
-        "model": "bosonai/higgs-tts-3-4b",
+        "model": "Qwen3-TTS-12Hz-1.7B",
         "last_generation": last_generation,
     }
 
@@ -686,42 +595,97 @@ async def asr_stream(client: WebSocket):
                 await client.close()
 
 
-@app.get("/v1/higgs/info")
+@app.get("/v1/voices")
 def voices():
     return {
-        "model": "bosonai/higgs-tts-3-4b",
-        "device": "cuda:0" if ROUTER else "xpu:0",
+        "model": "Qwen3-TTS-12Hz-1.7B",
+        "device": "cuda:0",
         "gpu": gpu_name,
-        "models": manifest(),
-        "generation_defaults": DEFAULTS,
-        "emotions": EMOTIONS,
-        "styles": STYLES,
-        "prosody": PROSODY,
-        "inline_prosody": ["pause", "long_pause"],
-        "sound_effects": SOUND_EFFECTS,
+        "models": model_manifest(),
+        "languages": LANGUAGES,
+        "voices": VOICES,
+        "default_mode": DEFAULT_MODE,
+        "default_language": "English",
+        "default_voice": DEFAULT_VOICE,
+        "default_voice_description": DEFAULT_DESCRIPTION,
         "sample_rate": 24000,
-        "trained_context_tokens": 8192,
-        "default_voice": (
-            "Published English female reference; override with reference audio/codes "
-            "or disable use_default_reference"
-        ),
-        "guidance": (
-            "Delivery tags lead the turn. Pauses/SFX go inline. Every SFX needs matching "
-            "onomatopoeia immediately after its tag. Language follows text, not a language "
-            "selector. No freeform voice-design instructions."
-        ),
+        "dtype": "bfloat16",
+        "attention": "sdpa",
+        "modes": {
+            "design": (
+                "Describe a voice with voice_description; instructions add "
+                "delivery. Identity may vary between takes."
+            ),
+            "custom": (
+                "Select a built-in voice; instructions control delivery. Preset "
+                "identity/accent is not voice design."
+            ),
+            "clone": (
+                "Reference recording + exact transcript, or saved JSON "
+                "voice_clone_prompt. No instructions. x_vector_only_mode allows no"
+                " transcript with less control."
+            ),
+        },
+        "generation_defaults": {"max_new_tokens": 2048, "non_streaming_mode": True},
+        "generation_controls": [
+            key
+            for key in SpeechInput.model_fields
+            if key
+            in {
+                "non_streaming_mode",
+                "do_sample",
+                "top_k",
+                "top_p",
+                "temperature",
+                "repetition_penalty",
+                "subtalker_dosample",
+                "subtalker_top_k",
+                "subtalker_top_p",
+                "subtalker_temperature",
+                "max_new_tokens",
+                "eos_token_id",
+                "seed",
+            }
+        ],
     }
+
+
+@app.post("/v1/voice-clone-prompt")
+async def clone_prompt(request: Request):
+    try:
+        payload = await request.json()
+    except ValueError as error:
+        raise HTTPException(422, "Expected a JSON reference request") from error
+    if not isinstance(payload, dict) or set(payload) - {
+        "reference_audio",
+        "reference_text",
+        "x_vector_only_mode",
+    }:
+        raise HTTPException(
+            422, "Clone prompt accepts reference_audio, reference_text and x_vector_only_mode"
+        )
+    from pydantic import ValidationError
+
+    try:
+        data = SpeechInput(input="Clone prompt", mode="clone", **payload)
+    except ValidationError as error:
+        raise HTTPException(422, str(error)) from error
+    return await serve_speech(data, request, prompt_only=True)
 
 
 @app.post("/v1/audio/speech")
 async def speech(data: SpeechInput, request: Request):
+    return await serve_speech(data, request)
+
+
+async def serve_speech(data, request, prompt_only=False):
     validate_input(data)
     if not ROUTER and not lock.acquire(blocking=False):
         raise HTTPException(
             409, "B60 is busy with image or speech generation; wait for the active request"
         )
     cancelled = threading.Event()
-    task = asyncio.create_task(asyncio.to_thread(synthesize, data, cancelled))
+    task = asyncio.create_task(asyncio.to_thread(synthesize, data, cancelled, prompt_only))
     try:
         while not task.done():
             if await request.is_disconnected():
@@ -730,7 +694,7 @@ async def speech(data: SpeechInput, request: Request):
         result, details = await task
         return Response(
             result,
-            media_type="audio/wav",
+            media_type="application/json" if prompt_only else "audio/wav",
             headers={
                 "X-TTS-Device": "cuda:0" if ROUTER else "xpu:0",
                 "X-TTS-Metadata": json.dumps(details),
@@ -881,41 +845,6 @@ async def image_gateway(path: str, request: Request):
 
 
 if __name__ == "__main__":
-    import sys
-
-    if "--speech-worker" in sys.argv or "--router-speech-worker" in sys.argv:
-        if "--speech-worker" in sys.argv:
-            guard_speech_parent(int(sys.argv[sys.argv.index("--speech-worker") + 1]))
-        torch.set_num_threads(4)
-        cancelled = threading.Event()
-        signal.signal(signal.SIGTERM, lambda *_: cancelled.set())
-        try:
-            if "--router-speech-worker" in sys.argv:
-                if (
-                    not torch.cuda.is_available()
-                    or torch.cuda.device_count() != 1
-                    or "3090" not in torch.cuda.get_device_name(0)
-                ):
-                    raise RuntimeError("Expected exactly one CUDA RTX 3090")
-                os.environ["HIGGS_DEVICE"] = "cuda:0"
-            elif (
-                not torch.xpu.is_available()
-                or torch.xpu.device_count() != 1
-                or "Pro B60" not in torch.xpu.get_device_name(0)
-            ):
-                raise RuntimeError("Expected exactly one Intel Arc Pro B60; no device fallback")
-            data = SpeechInput.model_validate_json(sys.stdin.buffer.read(20 * 1024 * 1024))
-            from higgs.runtime import generate
-
-            audio, details = generate(data, validate_input(data), cancelled)
-            print(
-                json.dumps({"audio": base64.b64encode(audio).decode(), "metadata": details}),
-                flush=True,
-            )
-        except Exception as error:
-            print(json.dumps({"error": str(error)}), flush=True)
-            sys.exit(1)
-        sys.exit(0)
     import uvicorn
 
     class Server(uvicorn.Server):
