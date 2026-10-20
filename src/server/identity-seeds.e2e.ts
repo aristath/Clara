@@ -970,6 +970,77 @@ it("maps a shared portrait to both subjects without duplicating backend inputs",
 	}
 })
 
+async function mediaShortcode(name: string, text: string) {
+	const { validateRecipe, targetInvocation } = await import("$lib/server/shortcodes/recipes")
+	const { ShortcodeParser } = await import("$lib/server/shortcodes/parser")
+	const recipe = validateRecipe(
+		name,
+		JSON.parse(readFileSync(join(process.cwd(), `data/shortcodes/${name}.json`), "utf8")),
+	)
+	const calls: ReturnType<typeof targetInvocation>[] = []
+	const parser = new ShortcodeParser(
+		[{ recipe, revision: "fixture" }],
+		() => undefined,
+		(call) => {
+			calls.push(targetInvocation(call.recipe, call.props, call.content))
+		},
+	)
+	for (const char of text) parser.push(char)
+	parser.finish()
+	expect(calls).toHaveLength(1)
+	return calls[0]
+}
+
+it("maps the image shortcode to shared text identity and recipe defaults without retired inputs", async () => {
+	const target = await mediaShortcode("image", "<image>Clara reading by a window</image>")
+	expect(target).toEqual({
+		name: "run_playbook",
+		args: { playbook_id: "generate-clara-image", inputs: { prompt: "Clara reading by a window" } },
+	})
+	const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({ model: "wild_krea2_turbo_q8_0.gguf", steps: 8, references: [] })
+	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
+	const override = await mediaShortcode(
+		"image",
+		'<image entities=\'[]\' model="qwen-image-2.1" seed="0">A teapot</image>',
+	)
+	const qwen = await generateClara(override.args.inputs as Parameters<typeof generateClara>[0])
+	expect(qwen.result.ok, qwen.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+		prompt: "A teapot",
+		steps: 25,
+		seed: 0,
+	})
+})
+it("maps editing shortcodes to explicit references with automatic ReID and optional styles", async () => {
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const target = await mediaShortcode(
+		"edit_image",
+		`<edit_image reference_image="${assetPaths.best}" style="retroanime" style_strength="0.7" reid_strength="0.8" seed="0">Change the blouse to blue.</edit_image>`,
+	)
+	expect(target.name).toBe("edit_image")
+	const result = (await runWithUserContext("user-1", () => callBuiltinTool(target.name, target.args))) as ToolResult
+	expect(result?.ok, result?.text).toBe(true)
+	expect(result?.attachments).toHaveLength(1)
+	expect(generations.at(-1)).toMatchObject({
+		model: "wild_krea2_turbo_q8_0.gguf",
+		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
+		seed: 0,
+		style: { id: "retroanime", strength: 0.7 },
+		reidStrength: 0.8,
+		references: [readFileSync(assetPaths.best)],
+	})
+	const missing = await mediaShortcode("edit_image", "<edit_image>Change the blouse to blue.</edit_image>")
+	const before = generations.length
+	await expect(runWithUserContext("user-1", () => callBuiltinTool(missing.name, missing.args))).rejects.toThrow(
+		"requires",
+	)
+	expect(generations).toHaveLength(before)
+})
+
 it("generates Clara from the shared text identity without querying seed or home images", async () => {
 	const scene = "  Clara writes in a notebook.\nKeep this scene verbatim.  "
 	const before = generations.length,
@@ -1065,7 +1136,8 @@ it("uses edits to the identity and model recipes without changing Core", async (
 		recipe.default_model = "qwen-image-2.1"
 		recipe.models["qwen-image-2.1"].steps = 31
 		writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(recipe))
-		const completed = await generateClara({ prompt: "Scene" })
+		const target = await mediaShortcode("image", "<image>Scene</image>")
+		const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({
 			model: "qwen-image-2.1-UC-int8_convrot.safetensors",

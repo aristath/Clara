@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest"
 import { mkdtempSync, writeFileSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { validateRecipe, resolveArguments, targetInvocation, type RecipeSnapshot } from "./recipes"
+import { validateRecipe, resolveArguments, resolveProperties, targetInvocation, type RecipeSnapshot } from "./recipes"
 import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
 import { ShortcodeStore } from "./store"
 import { loadShortcodeSnapshot } from "./snapshot"
@@ -182,6 +182,73 @@ describe("shortcode recipes and streaming interpretation", () => {
 		p.push(`<typed options='{"a":1,"b":2}' items='[1,true]'/>`)
 		p.finish()
 		expect(calls[0].props).toEqual({ options: { a: 1, b: 2 }, items: [1, true] })
+	})
+	it("inherits target defaults without losing explicit zero, false, empty and nested overrides", () => {
+		const recipe = validateRecipe("inherit", {
+			...definition,
+			props: {
+				steps: { type: "integer", default: null, omit_if_default: true },
+				flag: { type: "boolean", default: null, omit_if_default: true },
+				text: { type: "string", default: null, omit_if_default: true },
+				items: { type: "array", default: null, omit_if_default: true },
+				options: { type: "object", default: null, omit_if_default: true },
+			},
+			tool_call_args: {
+				steps: "$props.steps",
+				flag: "$props.flag",
+				text: "$props.text",
+				items: "$props.items",
+				nested: { options: "$props.options", literal: null },
+				positions: ["$props.steps", null],
+			},
+		})
+		expect(resolveArguments(recipe, resolveProperties(recipe, {}).props, "")).toEqual({
+			nested: { literal: null },
+			positions: [null, null],
+		})
+		const explicit = resolveProperties(recipe, { steps: "0", flag: "false", text: "", items: "[]", options: "{}" })
+		expect(explicit.notes).toEqual([])
+		expect(resolveArguments(recipe, explicit.props, "")).toEqual({
+			steps: 0,
+			flag: false,
+			text: "",
+			items: [],
+			nested: { options: {}, literal: null },
+			positions: [0, null],
+		})
+		const reset = resolveProperties(recipe, { steps: "null", flag: "NULL", items: "invalid" })
+		expect(reset.props.steps).toBeNull()
+		expect(reset.props.flag).toBeNull()
+		expect(reset.notes).toHaveLength(1)
+		expect(() =>
+			validateRecipe("inherit", { ...definition, props: { text: { type: "string", default: null } } }),
+		).toThrow("default")
+		expect(() =>
+			validateRecipe("inherit", {
+				...definition,
+				props: { text: { type: "string", default: "", omit_if_default: "yes" } },
+			}),
+		).toThrow("boolean")
+	})
+	it("validates omitted optional target arguments while retaining required argument checks", () => {
+		const recipe = validateRecipe("inherit", {
+			...definition,
+			props: { text: { type: "string", default: null, omit_if_default: true } },
+			tool_call_args: { text: "$props.text" },
+		})
+		expect(() => validateRecipeTarget(recipe, [target])).toThrow("required")
+		validateRecipeTarget(recipe, [
+			{
+				...target,
+				function: {
+					...target.function,
+					parameters: { type: "object", properties: { text: { type: "string" } } },
+				},
+			},
+		])
+		const store = new ShortcodeStore(mkdtempSync(join(tmpdir(), "shortcode-inherit-")))
+		store.save("inherit", { ...recipe, tool_call_args: { text: "$content" } })
+		expect(loadShortcodeSnapshot([target], store).instructions).toContain("default omits mapped arguments")
 	})
 	it("rejects invalid recipes before runtime rather than asking Clara to supply required props", () => {
 		expect(() => validateRecipe("note", { ...definition, props: { style: { type: "string" } } })).toThrow("default")

@@ -19,7 +19,7 @@ export function shortcodeInstructions(
 		)
 		for (const [name, p] of Object.entries(r.props))
 			lines.push(
-				`  ${name}: ${p.type}; default=${JSON.stringify(p.default)}${p.valid_options ? `; allowed=${JSON.stringify(p.valid_options)}` : ""}${p.description ? `; ${p.description}` : ""}`,
+				`  ${name}: ${p.type}; default=${JSON.stringify(p.default)}${p.omit_if_default ? "; default omits mapped arguments so the target supplies its default" : ""}${p.valid_options ? `; allowed=${JSON.stringify(p.valid_options)}` : ""}${p.description ? `; ${p.description}` : ""}`,
 			)
 		for (const example of r.examples) lines.push(`Example: ${example}`)
 	}
