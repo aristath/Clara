@@ -127,6 +127,13 @@ class WanTests(unittest.TestCase):
                     base64.b64decode(settings["start_frame"]["base64"]),
                 )
 
+    def test_one_frame_and_native_sixteen_pixel_dimensions(self):
+        settings = video.validate_input(self.settings(frames=1, width=560, height=752))
+        self.assertEqual(settings["duration_seconds"], 1 / 16)
+        graph, frames, _ = wan.workflow(settings, "tool-wan-test", {"start_frame": "start.png"})
+        self.assertEqual(frames, 1)
+        self.assertEqual(graph["6"]["inputs"]["width"], 560)
+
     def test_export_uses_requested_playback_rate(self):
         command = video.export_command("ffmpeg", "list", "video", 49, fps=12)
         self.assertEqual(command[command.index("-r") + 1], "12")

@@ -90,10 +90,10 @@ it("exposes two discoverable GPU tools with distinct contracts and background de
 		]),
 	)
 })
-it("snapshots Clara's reference and visual profile while leaving expression and setting to the caller", async () => {
+it("snapshots Clara's shared text identity while leaving expression and setting to the caller", async () => {
 	const signal = new AbortController().signal
 	const result = await tool("generate_clara_animation").execute(
-		{ prompt: "Smiling, she waves beneath an olive tree.", seed: 42 },
+		{ model: "minimax-h3", prompt: "Smiling, she waves beneath an olive tree.", seed: 42 },
 		{ parentJobId: "stable-job", signal },
 	)
 	const [input, forwarded] = vi.mocked(submitVideo).mock.calls[0]
@@ -105,13 +105,20 @@ it("snapshots Clara's reference and visual profile while leaving expression and 
 		steps: 5,
 		seed: 42,
 		include_audio: true,
-		profile: { version: 2 },
-		reference: { mime: "image/webp" },
+		provenance: {
+			identities: [
+				{
+					subject: "Clara",
+					description: expect.any(String) as unknown,
+					recipe_sha256: expect.any(String) as unknown,
+				},
+			],
+		},
 	})
 	expect(input.prompt).toContain("Smiling, she waves beneath an olive tree.")
-	expect(input.prompt).toContain("<Picture 1>")
-	expect(input.prompt).toContain("Her pose, gaze and expression follow the requested action")
-	expect(input.prompt).toContain("graphic cel-shaded")
+	expect(input.reference).toBeUndefined()
+	expect(input.prompt).toContain("35-year-old")
+	expect(input.prompt).toContain("textured tousled bob")
 	expect(input.prompt).not.toContain("open book")
 	expect(forwarded).toBe(signal)
 	expect(result).toMatchObject({ ok: true, data: { video_job_id: "stable-job" } })
@@ -127,11 +134,18 @@ it("reconnects to an accepted job without reopening references or resubmitting",
 })
 it("supports a generic text-only clip without adding Clara's appearance or style", async () => {
 	await tool("generate_video").execute(
-		{ prompt: "A paper boat drifts across a puddle.", width: 608, height: 1024, duration_seconds: 1 },
+		{
+			model: "minimax-h3",
+			prompt: "A paper boat drifts across a puddle.",
+			width: 608,
+			height: 1024,
+			duration_seconds: 1,
+		},
 		{ parentJobId: "generic-job" },
 	)
 	expect(submitVideo).toHaveBeenCalledWith(
 		expect.objectContaining({
+			model: "minimax-h3",
 			prompt: "A paper boat drifts across a puddle.",
 			width: 608,
 			height: 1024,
@@ -147,6 +161,7 @@ it.each(["generate_video", "generate_clara_animation"])(
 	async (name) => {
 		await tool(name).execute(
 			{
+				model: "minimax-h3",
 				prompt: "scene",
 				width: 1344,
 				height: 768,
@@ -169,23 +184,28 @@ it.each(["generate_video", "generate_clara_animation"])(
 		})
 	},
 )
-it("keeps Clara's saved identity first and appends extra references", async () => {
+it("keeps Clara's text identity and only explicit image references", async () => {
 	await tool("generate_clara_animation").execute(
 		{
+			model: "minimax-h3",
 			prompt: "Clara beside another character from <Picture 2>",
 			reference_images: [resolve("data/video/clara-reference.webp")],
 		},
 		{ parentJobId: "extra-ref" },
 	)
 	const input = vi.mocked(submitVideo).mock.calls[0][0]
-	expect(input.reference_images).toHaveLength(2)
-	expect(input.profile?.reference_sha256).toBeDefined()
-	expect(input.prompt).toContain("Clara is the young woman from <Picture 1>")
+	expect(input.reference_images).toBeUndefined()
+	expect(input.reference).toBeDefined()
+	expect(input.prompt).toContain("35-year-old")
 	expect(input.prompt).toContain("<Picture 2>")
 })
 it("passes all nine image references in order for generic generation", async () => {
 	await tool("generate_video").execute(
-		{ prompt: "scene", reference_images: Array(9).fill(resolve("data/video/clara-reference.webp")) },
+		{
+			model: "minimax-h3",
+			prompt: "scene",
+			reference_images: Array(9).fill(resolve("data/video/clara-reference.webp")),
+		},
 		{ parentJobId: "nine" },
 	)
 	expect(vi.mocked(submitVideo).mock.calls[0][0].reference_images).toHaveLength(9)
@@ -201,17 +221,23 @@ it.each([
 	},
 ])("rejects references beyond the model limits before reading them: %j", async (args) => {
 	await expect(
-		tool("generate_video").execute({ prompt: "scene", ...args }, { parentJobId: "bad-refs" }),
+		tool("generate_video").execute({ model: "minimax-h3", prompt: "scene", ...args }, { parentJobId: "bad-refs" }),
 	).rejects.toThrow("at most 9")
 	expect(submitVideo).not.toHaveBeenCalled()
 })
 it.each(["generate_video", "generate_clara_animation"])("lets %s explicitly request a silent clip", async (name) => {
-	await tool(name).execute({ prompt: "Clara watches a butterfly.", include_audio: false }, { parentJobId: "silent" })
+	await tool(name).execute(
+		{ model: "minimax-h3", prompt: "Clara watches a butterfly.", include_audio: false },
+		{ parentJobId: "silent" },
+	)
 	expect(vi.mocked(submitVideo).mock.calls[0][0].include_audio).toBe(false)
 })
 it.each(["generate_video", "generate_clara_animation"])("rejects an invalid audio choice for %s", async (name) => {
 	await expect(
-		tool(name).execute({ prompt: "scene", include_audio: "sometimes" }, { parentJobId: "invalid" }),
+		tool(name).execute(
+			{ model: "minimax-h3", prompt: "scene", include_audio: "sometimes" },
+			{ parentJobId: "invalid" },
+		),
 	).rejects.toThrow()
 	expect(submitVideo).not.toHaveBeenCalled()
 })
@@ -220,22 +246,22 @@ it.each([
 	{ duration_seconds: 1.1 },
 	{ width: 1000 },
 	{ steps: 0 },
-	{ seed: -1 },
+	{ seed: -2 },
 	{ width: 16416 },
 	{ prompt: "" },
 ])("rejects invalid settings before accepting inference %j", async (args) => {
 	await expect(
-		tool("generate_video").execute({ prompt: "scene", ...args }, { parentJobId: "bad-job" }),
+		tool("generate_video").execute({ model: "minimax-h3", prompt: "scene", ...args }, { parentJobId: "bad-job" }),
 	).rejects.toThrow()
 	expect(submitVideo).not.toHaveBeenCalled()
 })
 it("rejects unsupported checkpoint options rather than silently ignoring them", async () => {
 	await expect(
 		tool("generate_clara_animation").execute(
-			{ prompt: "Waving", first_frame: "/other.jpg" },
+			{ model: "minimax-h3", prompt: "Waving", first_frame: "/other.jpg" },
 			{ parentJobId: "bad-job" },
 		),
-	).rejects.toThrow("Unsupported Ref2VA option")
+	).rejects.toThrow("Unsupported video option")
 	expect(submitVideo).not.toHaveBeenCalled()
 })
 it("publishes completed video and preview as user-owned assets", async () => {
@@ -283,4 +309,101 @@ it("preserves cancellation and uncertain outcomes without inventing attachments"
 		data: { cancelled: true },
 	})
 	expect(saveAssetFile).not.toHaveBeenCalled()
+})
+
+it("loads both WAN endpoints and forwards all two-expert sampling controls", async () => {
+	const frame = resolve("data/video/clara-reference.webp")
+	await tool("generate_video").execute(
+		{
+			prompt: "She waves",
+			start_frame: frame,
+			end_frame: frame,
+			frames: 17,
+			fps: 12,
+			steps: 7,
+			switch_step: 3,
+			seed: -1,
+			guidance_high: 2,
+			guidance_low: 1.5,
+			shift_high: 7,
+			shift_low: 6,
+			sampler_high: "heun",
+			sampler_low: "euler",
+			scheduler_high: "normal",
+			scheduler_low: "simple",
+			tiled_vae: true,
+			tile_size: 384,
+			tile_overlap: 32,
+			temporal_size: 24,
+			temporal_overlap: 4,
+		},
+		{ parentJobId: "wan-options" },
+	)
+	const input = vi.mocked(submitVideo).mock.calls[0][0]
+	expect(input).toMatchObject({
+		model: "wan-remix",
+		frames: 17,
+		fps: 12,
+		duration_seconds: 17 / 12,
+		steps: 7,
+		switch_step: 3,
+		guidance_high: 2,
+		guidance_low: 1.5,
+		shift_high: 7,
+		shift_low: 6,
+		sampler_high: "heun",
+		sampler_low: "euler",
+		scheduler_high: "normal",
+		scheduler_low: "simple",
+		tiled_vae: true,
+		tile_size: 384,
+		tile_overlap: 32,
+		temporal_size: 24,
+		temporal_overlap: 4,
+		include_audio: false,
+		start_frame: { mime: "image/webp" },
+		end_frame: { mime: "image/webp" },
+	})
+	expect(input.seed).toBeGreaterThanOrEqual(0)
+	expect(input.prompt).toBe("She waves")
+	expect(input.negative_prompt).toBeUndefined()
+	expect(input.provenance).toMatchObject({ requested_seed: -1, video_recipe_sha256: expect.any(String) as unknown })
+})
+it("rounds requested WAN duration onto its native frame grid", async () => {
+	await tool("generate_video").execute(
+		{ prompt: "A boat", start_frame: resolve("data/video/clara-reference.webp"), duration_seconds: 2 },
+		{ parentJobId: "wan-duration" },
+	)
+	expect(vi.mocked(submitVideo).mock.calls[0][0]).toMatchObject({ frames: 33, fps: 16, duration_seconds: 33 / 16 })
+})
+it.each([{ frames: 48 }, { switch_step: 8 }, { include_audio: true }, { tile_overlap: 256 }, { temporal_overlap: 32 }])(
+	"rejects invalid WAN controls before submitting: %j",
+	async (options) => {
+		await expect(
+			tool("generate_video").execute(
+				{ prompt: "scene", start_frame: "/missing.png", ...options },
+				{ parentJobId: "wan-invalid" },
+			),
+		).rejects.toThrow()
+		expect(submitVideo).not.toHaveBeenCalled()
+	},
+)
+
+it("accepts a one-frame WAN preview at native sixteen-pixel dimensions", async () => {
+	await tool("generate_video").execute(
+		{
+			prompt: "A boat",
+			start_frame: resolve("data/video/clara-reference.webp"),
+			frames: 1,
+			width: 560,
+			height: 752,
+		},
+		{ parentJobId: "wan-one-frame" },
+	)
+	expect(vi.mocked(submitVideo).mock.calls[0][0]).toMatchObject({
+		frames: 1,
+		width: 560,
+		height: 752,
+		duration_seconds: 1 / 16,
+	})
 })

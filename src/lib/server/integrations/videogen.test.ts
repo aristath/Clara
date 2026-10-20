@@ -10,7 +10,7 @@ const input: VideoRequest = {
 	duration_seconds: 4,
 	include_audio: true,
 }
-const health = { model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "CUDA ComfyUI" }
+const health = { capabilities: { api_version: 3 }, model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "CUDA ComfyUI" }
 afterEach(() => vi.unstubAllGlobals())
 it("verifies the backend and passes the stable idempotency key on submission", async () => {
 	const fetcher = vi
@@ -37,7 +37,7 @@ it("refuses an unexpected backend before submission", async () => {
 	}
 })
 it("requires the updated backend for newly exposed reference and sampling options", async () => {
-	const fetcher = vi.fn().mockResolvedValue(Response.json(health))
+	const fetcher = vi.fn().mockResolvedValue(Response.json({ ...health, capabilities: { api_version: 2 } }))
 	vi.stubGlobal("fetch", fetcher)
 	await expect(submitVideo({ ...input, reference_images: [] })).rejects.toThrow("no job submitted")
 	expect(fetcher).toHaveBeenCalledOnce()
@@ -52,7 +52,7 @@ it("forwards multiple reference types to the updated backend", async () => {
 	}
 	const fetcher = vi
 		.fn<typeof fetch>()
-		.mockResolvedValueOnce(Response.json({ ...health, capabilities: { api_version: 2 } }))
+		.mockResolvedValueOnce(Response.json({ ...health, capabilities: { api_version: 3 } }))
 		.mockResolvedValueOnce(Response.json({ id: input.id, status: "queued" }))
 	vi.stubGlobal("fetch", fetcher)
 	await submitVideo(request)
@@ -86,4 +86,17 @@ it("cancels only the named job and rejects malformed handles", async () => {
 	expect(fetcher.mock.calls[0][0]).toBe("http://127.0.0.1:8896/jobs/stable-id/cancel")
 	await expect(videoJobStatus("../other")).rejects.toThrow("Invalid")
 	expect(fetcher).toHaveBeenCalledOnce()
+})
+
+it("requires the requested WAN model, encoder and provisioned runtime before submission", async () => {
+	for (const entry of [
+		undefined,
+		{ model: "wan-remix", encoder: "wrong", ready: true },
+		{ model: "wan-remix", encoder: "wan_remix_umt5_bf16_comfy.safetensors", ready: false },
+	]) {
+		const fetcher = vi.fn().mockResolvedValue(Response.json({ ...health, models: { "wan-remix": entry } }))
+		vi.stubGlobal("fetch", fetcher)
+		await expect(submitVideo({ ...input, model: "wan-remix", include_audio: false })).rejects.toThrow("qualified")
+		expect(fetcher).toHaveBeenCalledOnce()
+	}
 })
