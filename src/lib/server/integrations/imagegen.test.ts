@@ -8,10 +8,11 @@ const png = Buffer.from(
 const input = { prompt: "a teapot", width: 1, height: 1, steps: 25, guidance: 3, seed: 42 }
 const capabilities = {
 	model: { name: "qwen-image-2.1-UC-int8_convrot.safetensors" },
-	backend: "Intel OmniXPU ComfyUI",
+	backend: "CUDA ComfyUI",
 	runtime: {
 		container_image_id: "29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2",
-		pipeline: "int8-convrot-v1",
+		pipeline: "int8-convrot-cuda",
+		device: "NVIDIA RTX 3090 CUDA",
 	},
 }
 const completed = {
@@ -60,7 +61,14 @@ describe("Qwen image job client", () => {
 		expect(fetch).toHaveBeenCalledTimes(1)
 	})
 	it("refuses the INT8 weights served by an unqualified runtime before submission", async () => {
-		for (const override of [{ backend: "stock ComfyUI" }, { runtime: { pipeline: "other" } }]) {
+		for (const override of [
+			{ backend: "Intel OmniXPU ComfyUI" },
+			{ backend: "stock ComfyUI" },
+			{ runtime: { ...capabilities.runtime, pipeline: "int8-convrot-v1" } },
+			{ runtime: { ...capabilities.runtime, container_image_id: "other" } },
+			{ runtime: { ...capabilities.runtime, device: "Intel Arc Pro B60" } },
+			{ runtime: undefined },
+		]) {
 			const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ ...capabilities, ...override }))
 			vi.stubGlobal("fetch", fetch)
 			await expect(generateQwenImage(input)).rejects.toThrow("runtime mismatch")

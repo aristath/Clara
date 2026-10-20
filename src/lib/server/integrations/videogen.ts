@@ -83,9 +83,9 @@ export async function submitVideo(input: VideoRequest, signal?: AbortSignal): Pr
 	if (
 		capabilities.model !== VIDEO_MODEL ||
 		capabilities.encoder !== VIDEO_ENCODER ||
-		capabilities.backend !== "Intel XPU"
+		capabilities.backend !== "CUDA ComfyUI"
 	)
-		throw new Error("Video backend does not match the qualified MiniMax H3 Intel XPU runtime")
+		throw new Error("Video backend does not match the qualified MiniMax H3 CUDA ComfyUI runtime")
 	if (
 		(input.reference_images !== undefined ||
 			input.reference_videos !== undefined ||

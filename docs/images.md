@@ -1,7 +1,10 @@
 # Image generation, editing, and attachments
 
 Clara's Images capability uses Qwen-Image-2.1 UC INT8 ConvRot through the qualified
-Intel OmniXPU ComfyUI asynchronous service on the Arc Pro B60.
+CUDA ComfyUI asynchronous service on the RTX 3090. The inference-router runs a
+disposable GPU worker and restores the LLM after generation; see
+[single GPU media handoffs](single-gpu-media.md). The client validates the CUDA
+pipeline and RTX 3090 runtime before submitting a job.
 [images.ts](../src/lib/server/tools/images.ts) owns model-facing tools;
 [imagegen.ts](../src/lib/server/integrations/imagegen.ts) owns submission, polling,
 backend checks, timeout, and cancellation.
@@ -121,31 +124,36 @@ text, so clients display them on streaming, history, and replay.
 
 `IMAGEGEN_BASE_URL` defaults to `http://127.0.0.1:1234`.
 `IMAGEGEN_MODEL` defaults to `qwen-image-2.1-UC-int8_convrot.safetensors` and is checked before
-submission. The default also requires the qualified Intel ComfyUI container ID
-and pipeline identity; a mismatch fails before submission without model or runtime fallback.
+submission. The default also requires the CUDA backend, `int8-convrot-cuda`
+pipeline, RTX 3090 device identity, and recorded ComfyUI source provenance;
+a mismatch fails before submission without model or runtime fallback.
 `IMAGEGEN_TIMEOUT_MS` defaults to 1,800,000 (30 minutes including
 queueing), with a one-hour maximum. Individual HTTP requests use a 30-second timeout.
 
-On the B60 deployment, port 1234 is the shared GPU gateway and the native image
-adapter is private on 1235. [qwen-image21-b60.service](../systemd/qwen-image21-b60.service)
-runs [clara-image-service.py](../scripts/clara-image-service.py). The existing
+Port 1234 is the media gateway and the native image adapter is private on 1235.
+`clara-image.service` runs [clara-image-service.py](../scripts/clara-image-service.py)
+with `CLARA_GPU_ROUTER_URL=http://127.0.0.1:8080`. The existing
 `/sdcpp/v1/capabilities`, `/sdcpp/v1/img_gen`, job polling and cancellation contract
-is retained for Core and the gateway. The adapter starts a private ComfyUI worker
-on 8195 for each accepted job and stops it before publishing terminal state.
-Worker startup/cleanup therefore adds time beyond the warm benchmark's execution timings.
-The worker does not hold GPU memory while idle; speech and the separate video runtime
-can use the shared B60 between image jobs.
-GPU selection belongs to the service; Core does not load another model copy,
-select a second GPU, or fall back to CPU/CUDA. The gateway rejects contention with
-speech/image jobs before accepting another overlapping job. See [voice](voice.md).
+is retained for Core and the gateway. The router drains GPU inference and starts
+a disposable CUDA ComfyUI worker on 8195 for each admitted image job, then
+cleans it up and restores the LLM before returning. No image model remains
+resident while idle. GPU selection belongs to the worker, which requires exactly
+one CUDA RTX 3090; Core does not load another model copy or select a second GPU.
+Speech, images and video share the router's exclusive GPU admission.
 The gateway accepts requests up to 512 MiB so ten uploaded references fit without
 the old 32 MiB combined-request restriction. Core checks the encoded request
 size before submission. Activate the updated speech/image gateway together with
 Core when deploying this change; its script runs separately from the web service.
 
-## Qualified runtime and persistence
+The current runtime is `~/clara-media-cuda/image`, using ComfyUI from
+`~/clara-media-cuda/ComfyUI` and Python from `~/clara-media-cuda/.venv`.
+`runtime.json` records the reused weights, source provenance and CUDA device.
+Per-job settings, reference hashes, workflow, CUDA device report, history and PNG
+remain under this runtime. See [single GPU provisioning](single-gpu-media.md#provisioning-on-claralocal).
 
-The production runtime is `~/qwen-image21-b60/int8-comfy`, independently copied
+## Legacy B60 runtime and persistence
+
+The retained B60 runtime is `~/qwen-image21-b60/int8-comfy`, independently copied
 from the qualified benchmark runtime with [install-clara-image-int8.py](../scripts/install-clara-image-int8.py).
 This installer verifies weight checksums and copies the loader and launcher;
 it does not restart services or convert weights. Model links expose only the

@@ -36,7 +36,7 @@ export class ImageOutcomeUnknownError extends Error {
 	}
 }
 
-/** Use the resident B60 service; never spawn another model process or repeat an accepted submission. */
+/** Use the router-managed CUDA service; never repeat an accepted submission. */
 export async function generateQwenImage(
 	input: ImageGenerationInput,
 	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
@@ -77,7 +77,7 @@ export async function generateQwenImage(
 		const capabilities = await request<{
 			model?: { name?: string }
 			backend?: string
-			runtime?: { container_image_id?: string; pipeline?: string }
+			runtime?: { container_image_id?: string; pipeline?: string; device?: string }
 			features?: { ref_images?: boolean }
 			samplers?: string[]
 			schedulers?: string[]
@@ -91,11 +91,12 @@ export async function generateQwenImage(
 		}
 		if (
 			expectedModel === DEFAULT_IMAGE_MODEL &&
-			(capabilities.backend !== "Intel OmniXPU ComfyUI" ||
+			(capabilities.backend !== "CUDA ComfyUI" ||
 				capabilities.runtime?.container_image_id !== IMAGE_RUNTIME_ID ||
-				capabilities.runtime?.pipeline !== "int8-convrot-v1")
+				capabilities.runtime?.pipeline !== "int8-convrot-cuda" ||
+				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
 		) {
-			throw new Error("Image backend runtime mismatch: expected the qualified Intel INT8 ComfyUI pipeline")
+			throw new Error("Image backend runtime mismatch: expected the RTX 3090 CUDA INT8 ComfyUI pipeline")
 		}
 		if (input.references?.length && capabilities.features?.ref_images === false)
 			throw new Error("Image backend does not support reference images")
