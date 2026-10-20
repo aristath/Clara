@@ -248,6 +248,14 @@ Automatic recall brings saved memories forward beside the messages that evoke th
 These are internal recollections, separate from either participant's words. They
 appear only in the model context and context inspector, not as ordinary chat bubbles.
 
+For compatibility with model chat templates, the final API request appends a
+`<clara_recollection>` runtime-data block to a copy of the preceding message's
+content (after the results for a native tool round). It does not send additional
+mid-conversation system messages or invent a conversation turn. The block contains
+the triggering message ID, memory ID, relevance and full memory text. This wire
+projection never changes stored messages or compaction inputs. The context inspector
+shows the exact projected request.
+
 **Settings > Memory** provides a master switch and separate controls for user and
 Clara messages. Defaults are three candidates at minimum relevance 0.5 for user
 messages, and one candidate at minimum relevance 0.8 for Clara responses. Set a
