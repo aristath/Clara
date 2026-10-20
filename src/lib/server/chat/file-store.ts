@@ -1,3 +1,4 @@
+import { pruneRelatedMemories, registerMemoryRecall, recallSource } from "./related-memories.ts"
 import { recoverFileChats } from "./recovery.ts"
 import { assertChatDirectory } from "./file-records.ts"
 import { randomUUID } from "node:crypto"
@@ -218,6 +219,7 @@ export class FileChatStore {
 
 	/** Atomic replacement leaves the old transcript intact if serialization or writing fails. */
 	write(chat: MarkdownChat, createOnly = false): void {
+		pruneRelatedMemories(chat)
 		const content = serializeMarkdownChat(chat)
 		parseMarkdownChat(content)
 		let previousMessages: FileChatMessage[] | undefined
@@ -392,6 +394,7 @@ export class FileChatStore {
 			...(options.requestId ? { request_id: options.requestId } : {}),
 		}
 		chat.messages.push(message)
+		registerMemoryRecall(chat, message)
 		chat.metadata.updated_at = now
 		this.write(chat)
 		if (state === "streaming" && this.liveEnabled)
@@ -423,6 +426,7 @@ export class FileChatStore {
 			const index = archive.messages.findIndex((message) => message.id === id)
 			if (index < 0) return null
 			archive.messages[index] = streaming
+			registerMemoryRecall(archive, streaming)
 			archive.metadata.updated_at = now
 			this.write(archive)
 			liveStore.delete(sessionId)
@@ -431,7 +435,11 @@ export class FileChatStore {
 		const chat = this.read(sessionId)
 		const message = chat?.messages.find((message) => message.id === id)
 		if (!chat || !message) return null
+		const previousSource = recallSource(message)
+		const previousState = message.state
 		operation(message)
+		if (message.state === "final" && (previousState !== "final" || previousSource !== recallSource(message)))
+			registerMemoryRecall(chat, message)
 		if (message.id !== id || message.session_id !== sessionId) throw new Error("Cannot change a message's identity")
 		chat.metadata.updated_at = now
 		this.write(chat)

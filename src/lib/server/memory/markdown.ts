@@ -79,6 +79,8 @@ export class MarkdownMemoryStore implements MemoryStore {
 			},
 			{ timeoutMs: options.timeoutMs },
 		)
+		if (options.requireSemantic && results.mode !== "semantic")
+			throw new Error("Semantic memory recall unavailable")
 		if (results.degraded?.length) console.warn(`Markdown memory search degraded: ${results.degraded.join("; ")}`)
 		const documents = new Map(
 			(await this.documents(results.items.map((hit) => hit.id))).map((doc) => [doc.record.id, doc]),

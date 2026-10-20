@@ -23,7 +23,8 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/memory/context", () => ({
-		buildMemoryContext: () => Promise.resolve("Inspector memory context"),
+		recallPendingMemories: () => Promise.resolve(),
+		loadRecollections: () => Promise.resolve(new Map()),
 	}))
 	vi.doMock("$lib/server/memory/vocabulary-context", () => ({
 		memoryVocabularyContext: () => Promise.resolve("Inspector vocabulary"),
@@ -132,7 +133,7 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	const system = JSON.stringify(snapshot.request.messages[0])
 	expect(system).toContain("Inspector SOUL")
 	expect(system).toContain("Inspector USER")
-	expect(system).toContain("Inspector memory context")
+	expect(system).toContain("Automatically recalled memories")
 	expect(system).toContain("Inspector vocabulary")
 	expect(system).toContain("Latest inspector presence")
 	expect(system).not.toContain("Older inspector presence")

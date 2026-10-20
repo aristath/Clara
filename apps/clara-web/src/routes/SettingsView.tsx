@@ -1706,9 +1706,8 @@ function payloadFromDraft(
 
 		memoryContext: {
 			enabled: draft.memoryContextEnabled,
-			limit: Math.max(1, Math.floor(draft.memoryContextLimit)),
-			minScore: draft.memoryContextMinScore,
-			maxChars: Math.max(200, Math.floor(draft.memoryContextMaxChars)),
+			user: { limit: draft.memoryContextUserLimit, minScore: draft.memoryContextUserMinScore },
+			assistant: { limit: draft.memoryContextAssistantLimit, minScore: draft.memoryContextAssistantMinScore },
 			timeoutMs: Math.max(100, Math.floor(draft.memoryContextTimeoutMs)),
 		},
 	}

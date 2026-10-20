@@ -8,7 +8,7 @@ import {
 	resolveRunMessages,
 	slashSkillIdFromLatestUserMessage,
 } from "./context"
-import { buildMemoryContext } from "../memory/context"
+import { loadRecollections } from "../memory/context"
 import { formatEventContext } from "../events/context"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -25,7 +25,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("../memory/context", () => ({
-	buildMemoryContext: vi.fn(() => Promise.resolve("# Relevant Memory\nLong-term fact.")),
+	loadRecollections: vi.fn(() => Promise.resolve(new Map())),
+	recallPendingMemories: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock("../events/context", () => ({
@@ -328,9 +329,7 @@ describe("chat context", () => {
 			content: '[clara_source session_id="session-1" message_id=81]\nlatest raw request',
 		})
 		expect(prepared.systemMessages[0].content).toContain("Current conversation: session_id=session-1")
-		expect(vi.mocked(buildMemoryContext).mock.calls.at(-1)?.[1].at(-1)?.content).toEqual([
-			{ type: "text", text: "latest raw request" },
-		])
+		expect(loadRecollections).toHaveBeenCalled()
 	})
 
 	it.each([true, false])(
@@ -367,7 +366,7 @@ describe("chat context", () => {
 		expect(prompt).toContain(settings.workspace)
 	})
 
-	it("injects relevant memory and event context as separate context blocks", async () => {
+	it("explains contextual recollections without placing retrieved memory in the system header", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: "user", content: "What is happening today?" }],
@@ -375,15 +374,15 @@ describe("chat context", () => {
 			workspace: settings.workspace,
 		})
 
-		expect(buildMemoryContext).toHaveBeenCalled()
 		expect(formatEventContext).toHaveBeenCalledWith()
-		expect(prompt).toContain("# Relevant Memory")
-		expect(prompt).toContain("Long-term fact.")
+		expect(prompt).toContain("Automatically recalled memories")
+		expect(prompt).not.toContain("# Relevant Memory")
+		expect(prompt).not.toContain("Long-term fact.")
 		expect(prompt).toContain("# Events")
 		expect(prompt).toContain("Near-now event.")
 	})
 
-	it("continues chat context construction when memory lookup fails", async () => {
+	it("continues chat context construction when event lookup fails", async () => {
 		vi.mocked(formatEventContext).mockImplementationOnce(() => {
 			throw new Error("events unavailable")
 		})
@@ -395,7 +394,7 @@ describe("chat context", () => {
 			workspace: settings.workspace,
 		})
 
-		expect(prompt).toContain("# Relevant Memory")
+		expect(prompt).toContain("Automatically recalled memories")
 		expect(prompt).not.toContain("# Events")
 	})
 

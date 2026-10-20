@@ -384,6 +384,18 @@ describe("validateUserPreferences - retired compaction settings", () => {
 })
 
 describe("validateUserPreferences — memoryContext", () => {
+	it("round-trips independent recall controls including disabled counts", () => {
+		const memoryContext = {
+			enabled: true,
+			user: { limit: 0, minScore: 0.5 },
+			assistant: { limit: 1, minScore: 0.8 },
+			timeoutMs: 1800,
+		}
+		expect(validateUserPreferences({ contextSize: 0, workspace: "", memoryContext }).memoryContext).toEqual(
+			memoryContext,
+		)
+	})
+
 	it("preserves memory context settings when present", () => {
 		const result = validateUserPreferences({
 			contextSize: 0,

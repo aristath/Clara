@@ -653,9 +653,12 @@ export interface UserPreferences {
 	defaultBreathingPreset?: string
 	memoryContext?: {
 		enabled?: boolean
+		/** Legacy leading-recall options; retained for older clients, no longer used. */
 		limit?: number
 		minScore?: number
 		maxChars?: number
+		user?: { limit?: number; minScore?: number }
+		assistant?: { limit?: number; minScore?: number }
 		timeoutMs?: number
 	}
 }
@@ -1029,13 +1032,7 @@ export interface DiagnosticsResponse {
 		contextSize?: number
 		workspace?: string
 		postRunHook?: { playbookId?: string | null } | null
-		memoryContext?: {
-			enabled?: boolean
-			limit?: number
-			minScore?: number
-			maxChars?: number
-			timeoutMs?: number
-		} | null
+		memoryContext?: UserPreferences["memoryContext"] | null
 	}
 	llm?: {
 		ok?: boolean
@@ -1055,13 +1052,7 @@ export interface DiagnosticsResponse {
 		errors?: { id: string; error: string }[]
 	}
 	memory?: {
-		context?: {
-			enabled?: boolean
-			limit?: number
-			minScore?: number
-			maxChars?: number
-			timeoutMs?: number
-		}
+		context?: UserPreferences["memoryContext"]
 		reviewPlaybook?: { id?: string; enabled?: boolean; schedule?: string | null } | null
 	}
 	mcp?: {

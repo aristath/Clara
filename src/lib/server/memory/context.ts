@@ -1,158 +1,192 @@
-import type OpenAI from "openai"
+import { memoryContextFromSettings } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
-import { messageParamText, stripToolAnnotations } from "../chat/messages"
-import { llmString } from "../llm/strings"
+import { chatStore, onChatMessageFinalized, type FileChatStore } from "../chat/file-store"
+import {
+	relatedMemories,
+	recallSource,
+	recallText,
+	type MemoryAssociation,
+	type Recollection,
+} from "../chat/related-memories"
+import { runWithUserContext } from "../core/users"
+import { loadSettings } from "../core/settings"
 import { createMemoryStore } from "./factory"
+import { normalizeMem0Config } from "./mem0/config"
+import { markdownMemoryEnabled, markdownMemoryEngine, requireMarkdownMemory } from "./markdown-config"
+import { memoryText } from "./records"
 import type { MemorySearchMatch } from "./store"
 
-const DEFAULT_LIMIT = 5
-const DEFAULT_MIN_SCORE = 0.35
-const DEFAULT_MAX_CHARS = 1600
-const DEFAULT_TIMEOUT_MS = 1800
-const MAX_TIMEOUT_MS = 10_000
-const MIN_QUERY_CHARS = 24
-
-interface MemoryContextOptions {
-	queryRecords?: (query: string, opts: { limit: number; timeoutMs: number }) => Promise<MemorySearchMatch[]>
+const active = new Map<string, Promise<void>>()
+const scheduled = new Set<Promise<void>>()
+const RETRY_MS = 300_000
+const deferred = new Map<string, number>()
+function scope(settings: Settings): string {
+	const config = normalizeMem0Config(settings)
+	return JSON.stringify([config.userId, config.collectionName])
+}
+interface RecallOptions {
+	files?: FileChatStore
+	now?: () => number
+	search?: (
+		text: string,
+		options: { limit: number; timeoutMs: number; requireSemantic: boolean },
+	) => Promise<MemorySearchMatch[]>
 }
 
-export async function buildMemoryContext(
+/** Drain only explicitly registered messages. Concurrent foreground/background callers join one lookup. */
+export async function recallPendingMemories(
+	sessionId: string,
 	settings: Settings,
-	messages: OpenAI.Chat.ChatCompletionMessageParam[],
-	options: MemoryContextOptions = {},
-): Promise<string | null> {
-	const config = normalizeMemoryContextConfig(settings)
-	if (!config.enabled) return null
+	options: RecallOptions = {},
+): Promise<void> {
+	const files = options.files ?? chatStore()
+	const key = `${files.directory}/${sessionId}`
+	if ((deferred.get(key) ?? 0) > (options.now ?? Date.now)()) return
+	deferred.delete(key)
+	const running = active.get(key)
+	if (running) {
+		await running
+		// Another message can finalize while that lookup is settling.
+		return recallPendingMemories(sessionId, settings, options)
+	}
+	const run = async () => {
+		const config = memoryContextFromSettings(settings)
+		const now = options.now ?? Date.now
+		while (true) {
+			const chat = files.read(sessionId)
+			if (!chat) return
+			const entries = relatedMemories(chat)
+			const message = chat.messages.find((message) => {
+				const entry = entries[message.id]
+				return (
+					message.state === "final" &&
+					entry?.source === recallSource(message) &&
+					(entry.status === "pending" || (entry.status === "failed" && (entry.retryAt ?? Infinity) <= now()))
+				)
+			})
+			if (!message) return
+			const source = recallSource(message)
+			const policy = config[message.role]
+			const text = recallText(message)
+			let next: MemoryAssociation = {
+				source,
+				scope: scope(settings),
+				status: "complete",
+				minScore: policy.minScore,
+				items: [],
+			}
+			try {
+				if (config.enabled && policy.limit > 0 && text) {
+					requireMarkdownMemory(settings)
+					const hits = await (
+						options.search ?? ((text, opts) => createMemoryStore(settings).search(text, opts))
+					)(text, {
+						limit: policy.limit,
+						timeoutMs: config.timeoutMs,
+						requireSemantic: true,
+					})
+					next.items = hits
+						.slice(0, policy.limit)
+						.flatMap((hit) =>
+							typeof hit.relevance === "number" && Number.isFinite(hit.relevance)
+								? [{ id: hit.id, score: hit.relevance }]
+								: [],
+						)
+				}
+			} catch {
+				next = { source, scope: scope(settings), status: "failed", items: [], retryAt: now() + RETRY_MS }
+			}
+			// Synchronous read-modify-write after the await: never publish against changed/deleted sources.
+			const latest = files.read(sessionId)
+			const current = latest?.messages.find((m) => m.id === message.id)
+			if (!latest || current?.state !== "final" || recallSource(current) !== source) continue
+			files.update(sessionId, (chat) => {
+				chat.metadata.meta.related_memories = { ...relatedMemories(chat), [message.id]: next }
+			})
+		}
+	}
+	const promise = run()
+		.catch(() => {
+			// Storage/backend failure never stops the conversation. Pending records survive for recovery.
+			deferred.set(key, (options.now ?? Date.now)() + RETRY_MS)
+			console.warn("Contextual memory recall deferred")
+		})
+		.finally(() => {
+			active.delete(key)
+		})
+	active.set(key, promise)
+	await promise
+}
 
-	const query = buildMemoryQuery(messages)
-	if (query.length < MIN_QUERY_CHARS) return null
-
+/** Re-read current text on each request; no search/backfill and no persisted memory bodies. */
+export async function loadRecollections(
+	sessionId: string,
+	settings: Settings,
+	files = chatStore(),
+	messageIds?: ReadonlySet<number>,
+): Promise<Map<number, Recollection[]>> {
+	const result = new Map<number, Recollection[]>()
+	if (!memoryContextFromSettings(settings).enabled || !markdownMemoryEnabled(settings)) return result
 	try {
-		const records = await (
-			options.queryRecords ?? ((text, opts) => createMemoryStore(settings).search(text, opts))
-		)(query, {
-			limit: config.limit,
-			timeoutMs: config.timeoutMs,
+		const chat = files.read(sessionId)
+		if (!chat) return result
+		const entries = relatedMemories(chat)
+		const valid = chat.messages.flatMap((message) => {
+			const entry = entries[message.id]
+			return (!messageIds || messageIds.has(message.id)) &&
+				entry?.status === "complete" &&
+				entry.scope === scope(settings) &&
+				entry.source === recallSource(message)
+				? [{ message, entry }]
+				: []
 		})
-		return formatMemoryContext(records, config.minScore, config.maxChars, config.limit)
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
-		console.warn(`memory context lookup skipped: ${message}`)
-		return null
+		const ids = [
+			...new Set(
+				valid.flatMap(({ entry }) =>
+					entry.items.filter((item) => item.score >= (entry.minScore ?? 1)).map((item) => item.id),
+				),
+			),
+		]
+		if (!ids.length) return result
+		const documents = await markdownMemoryEngine(settings).run(
+			"get-many",
+			{ ids },
+			{ timeoutMs: memoryContextFromSettings(settings).timeoutMs },
+		)
+		const byId = new Map(documents.items.map((doc) => [doc.record.id, memoryText(doc.record)]))
+		for (const { message, entry } of valid) {
+			result.set(
+				message.id,
+				entry.items.flatMap((item) => {
+					if (item.score < (entry.minScore ?? 1)) return []
+					const content = byId.get(item.id)
+					return content?.trim() ? [{ ...item, content }] : []
+				}),
+			)
+		}
+	} catch {
+		console.warn("Recalled memory text unavailable")
 	}
+	return result
 }
 
-export function buildMemoryQuery(messages: OpenAI.Chat.ChatCompletionMessageParam[]): string {
-	const userLines = messages
-		.filter((message) => message.role === "user")
-		.slice(-4)
-		.map((message) => cleanText(messageParamText(message)))
-		.filter(Boolean)
-
-	const lines =
-		userLines.length > 0
-			? userLines
-			: messages
-					.slice(-4)
-					.map((message) => cleanText(messageParamText(message)))
-					.filter(Boolean)
-
-	return truncate(lines.join("\n"), 1200)
-}
-
-export function formatMemoryContext(
-	records: MemorySearchMatch[],
-	minScore = DEFAULT_MIN_SCORE,
-	maxChars = DEFAULT_MAX_CHARS,
-	limit = DEFAULT_LIMIT,
-): string | null {
-	const seen = new Set<string>()
-	const selected = records
-		.filter((record) => {
-			const relevance = typeof record.relevance === "number" ? record.relevance : null
-			if (relevance === null || relevance < minScore) return false
-			const content = cleanText(record.content)
-			if (!content || seen.has(content)) return false
-			seen.add(content)
-			return true
+let unsubscribe: (() => void) | undefined
+export function startMemoryRecall(): void {
+	if (unsubscribe) return
+	unsubscribe = onChatMessageFinalized((files, id) => {
+		const work = runWithUserContext(files.userId, async () => {
+			try {
+				await recallPendingMemories(id, await loadSettings(), { files })
+			} catch {
+				console.warn("Contextual memory recall deferred")
+			}
 		})
-		.slice(0, clampInt(limit, 1, 12))
-
-	if (!selected.length) return null
-
-	const lines: string[] = [llmString("memory.relevant.heading"), llmString("memory.relevant.instructions"), ""]
-	let used = lines.join("\n").length
-	for (const record of selected) {
-		const line = formatMemoryLine(record)
-		if (used + line.length + 1 > maxChars) break
-		lines.push(line)
-		used += line.length + 1
-	}
-	return lines.length > 3 ? lines.join("\n") : null
-}
-
-function formatMemoryLine(record: MemorySearchMatch): string {
-	const relevance =
-		typeof record.relevance === "number"
-			? llmString("memory.relevant.relevance_label", { relevance: record.relevance.toFixed(3) })
-			: ""
-	return llmString("memory.relevant.line", {
-		memory_id: record.id,
-		relevance,
-		label: memoryLabel(record),
-		content: cleanText(record.content),
+		scheduled.add(work)
+		void work.finally(() => scheduled.delete(work))
 	})
 }
-
-function memoryLabel(record: MemorySearchMatch): string {
-	const values = record.taxonomies?.memory_type
-	const metadata =
-		record.metadata && typeof record.metadata === "object" ? (record.metadata as Record<string, unknown>) : {}
-	const categories = values
-		? values.flatMap((value) => (value.type === "text" && value.text ? [value.text] : []))
-		: Array.isArray(metadata.memory_type)
-			? metadata.memory_type.filter((value): value is string => typeof value === "string")
-			: typeof metadata.memory_type === "string"
-				? [metadata.memory_type]
-				: []
-	return categories.length ? ` [memory_type=${JSON.stringify(categories)}]` : ""
-}
-
-function normalizeMemoryContextConfig(settings: Settings): {
-	enabled: boolean
-	limit: number
-	minScore: number
-	maxChars: number
-	timeoutMs: number
-} {
-	const raw = settings.memoryContext ?? {}
-	return {
-		enabled: raw.enabled !== false,
-		limit: clampInt(raw.limit ?? DEFAULT_LIMIT, 1, 12),
-		minScore: clampNumber(raw.minScore ?? DEFAULT_MIN_SCORE, -10, 10),
-		maxChars: clampInt(raw.maxChars ?? DEFAULT_MAX_CHARS, 400, 6000),
-		timeoutMs: clampInt(raw.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100, MAX_TIMEOUT_MS),
-	}
-}
-
-function cleanText(text: string): string {
-	return stripToolAnnotations(text)
-		.replace(/<think>[\s\S]*?<\/think>/gi, "")
-		.replace(/<think>[\s\S]*/gi, "")
-		.replace(/\s+/g, " ")
-		.trim()
-}
-
-function truncate(text: string, max: number): string {
-	return text.length <= max ? text : `${text.slice(0, max - 1).trim()}...`
-}
-
-function clampInt(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, Math.floor(value)))
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, value))
+export async function stopMemoryRecall(): Promise<void> {
+	unsubscribe?.()
+	unsubscribe = undefined
+	await Promise.allSettled([...scheduled, ...active.values()])
 }

@@ -5,7 +5,7 @@ import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
 import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
-import { errorMessage, modelCapabilitiesFor } from "@clara/shared"
+import { errorMessage, modelCapabilitiesFor, memoryContextFromSettings } from "@clara/shared"
 import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
 import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
@@ -45,7 +45,7 @@ export async function GET() {
 			contextSize: settings.contextSize,
 			workspace: settings.workspace,
 			postRunHook: settings.postRunHook ?? null,
-			memoryContext: settings.memoryContext ?? null,
+			memoryContext: memoryContextFromSettings(settings),
 		},
 		llm,
 		audioTranscription:
@@ -65,13 +65,7 @@ export async function GET() {
 					}
 				: { ok: false, error: errorMessage(playbooks.reason) },
 		memory: {
-			context: settings.memoryContext ?? {
-				enabled: true,
-				limit: 5,
-				minScore: 0.35,
-				maxChars: 1600,
-				timeoutMs: 1800,
-			},
+			context: memoryContextFromSettings(settings),
 			reviewPlaybook: chatMemoryPlaybook
 				? {
 						id: chatMemoryPlaybook.id,

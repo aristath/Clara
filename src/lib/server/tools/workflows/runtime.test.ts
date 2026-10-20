@@ -71,7 +71,10 @@ vi.mock("../../core/identity", async (original) => ({
 	...(await original<typeof import("../../core/identity")>()),
 	loadIdentity: () => ({ soul: "SOUL_MARKER", user: "USER_MARKER" }),
 }))
-vi.mock("../../memory/context", () => ({ buildMemoryContext: () => Promise.resolve("") }))
+vi.mock("../../memory/context", () => ({
+	loadRecollections: () => Promise.resolve(new Map()),
+	recallPendingMemories: () => Promise.resolve(),
+}))
 vi.mock("../../events/context", () => ({ formatEventContext: () => "" }))
 vi.mock("../../instructions/skills", async (original) => ({
 	...(await original<typeof import("../../instructions/skills")>()),

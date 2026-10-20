@@ -16,7 +16,7 @@ import {
 import { llmString } from "../llm/strings"
 import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
-import { withMessageReference } from "./message-projection"
+import { withMessageReference, tagMessageReference, inheritMessageReference } from "./message-projection"
 import { COMPACTED_CONTEXT } from "./compact-view"
 
 export interface IncomingChatMessage {
@@ -233,7 +233,7 @@ function referencedWireMessages(
 	return wire.flatMap((message) => {
 		// Tool results and vision observations are projections, not independent transcript rows.
 		const projected = message.role === source.role ? withMessageReference(message, reference) : message
-		return projected ? [projected] : []
+		return projected ? [reference ? tagMessageReference(projected, reference) : projected] : []
 	})
 }
 
@@ -262,7 +262,7 @@ function toolImageMessage(assetId: string, label?: string): OpenAI.Chat.ChatComp
 }
 
 async function resolveToolImageMessages(messages: OpenAI.Chat.ChatCompletionMessageParam[]) {
-	return Promise.all(
+	const resolved = await Promise.all(
 		messages.map(async (message) => {
 			if (message.role !== "user" || !Array.isArray(message.content)) return message
 			const content = await Promise.all(
@@ -281,6 +281,7 @@ async function resolveToolImageMessages(messages: OpenAI.Chat.ChatCompletionMess
 			return { ...message, content }
 		}),
 	)
+	return resolved.map((message, index) => inheritMessageReference(messages[index], message))
 }
 
 /**

@@ -108,6 +108,14 @@ export function ChatContextInspector({
 							{snapshot.request.messages.length} messages
 							{snapshot.requestIndex !== undefined ? ` · request ${snapshot.requestIndex}` : ""}
 						</Text>
+						{!!snapshot.memoryOmissions?.length && (
+							<>
+								<Text size="sm">
+									Recalled memories omitted because they could not fit the model context:
+								</Text>
+								<pre className="context-inspector-text">{json(snapshot.memoryOmissions)}</pre>
+							</>
+						)}
 						{snapshot.request.messages.map((value, index) => {
 							const message = record(value)
 							const other = message

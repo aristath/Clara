@@ -121,6 +121,10 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 			userPreferencesFrom({
 				...preferences,
 				defaultBreathingPreset: preferences.defaultBreathingPreset ?? existing.defaultBreathingPreset,
+				memoryContext:
+					preferences.memoryContext === undefined
+						? existing.memoryContext
+						: { ...existing.memoryContext, ...preferences.memoryContext },
 			}),
 			null,
 			2,

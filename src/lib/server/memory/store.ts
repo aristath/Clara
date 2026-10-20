@@ -147,6 +147,8 @@ export interface MemoryIdQueryOptions {
 }
 
 export interface MemorySearchOptions {
+	/** Automatic recall must not interpret lexical fallback scores as semantic relevance. */
+	requireSemantic?: boolean
 	limit?: number
 	timeoutMs?: number
 	filters?: MemoryMetadataFilters
