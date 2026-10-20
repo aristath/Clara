@@ -1,7 +1,7 @@
 # Single GPU media handoffs
 
 On Clara's RTX 3090, the inference-router owns GPU scheduling for Qwen, images,
-MiniMax H3 video and Higgs speech. Every app must use router port 8080 for LLM
+MiniMax H3 video and Qwen speech. Every app must use router port 8080 for LLM
 inference. Private backend ports are implementation details.
 
 A media request waits for active GPU inference and streaming responses to drain.
@@ -25,7 +25,7 @@ There is no automatic truncation, retry or replay.
 The image/video HTTP services keep their existing durable job IDs, polling,
 cancellation and output validation. They hold no GPU model. ComfyUI runs as a
 child in the router's process group, with no detached container or session.
-The speech gateway also holds no model; each Higgs request gets a disposable
+The speech gateway also holds no model; each Qwen request gets a disposable
 CUDA process. Shortcodes and Clara's media tools keep the same API.
 
 `GET http://127.0.0.1:8080/api/gpu` reports the phase, queue counts and recovery

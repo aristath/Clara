@@ -67,11 +67,13 @@ def main():
             ],
             "timeout_secs": timeout,
         }
+    speech_python = home / "qwen3-tts-cuda/.venv/bin/python"
+    if not speech_python.is_file():
+        raise RuntimeError("Run scripts/provision-qwen-tts.py first")
     workers["speech"] = {
         "command": [
-            str(python),
-            str(repo / "scripts/clara-media-server.py"),
-            "--router-speech-worker",
+            str(speech_python),
+            str(repo / "scripts/qwen3-tts-worker.py"),
         ],
         "timeout_secs": 900,
     }

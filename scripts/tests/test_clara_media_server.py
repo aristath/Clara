@@ -1,4 +1,4 @@
-"""GPU ownership regression tests; run with the provisioned Higgs Python environment."""
+"""GPU ownership regression tests; run with the provisioned Qwen Python environment."""
 
 import asyncio
 import importlib.util
@@ -20,7 +20,6 @@ spec = importlib.util.spec_from_file_location(
 )
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
-native = importlib.import_module("higgs.runtime")
 
 OriginalClient = httpx.AsyncClient
 
@@ -126,9 +125,7 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
             async with OriginalClient(
                 transport=httpx.ASGITransport(app=server.app), base_url="http://speech"
             ) as speech:
-                busy = await speech.post(
-                    "/v1/audio/speech", json={"input": "hi", "use_default_reference": False}
-                )
+                busy = await speech.post("/v1/audio/speech", json={"input": "hi"})
                 self.assertEqual(busy.status_code, 409)
             state["status"] = "completed"
             await asyncio.wait_for(server.image_task, 2)
@@ -440,157 +437,6 @@ class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(workers[0].poll())
         self.assertFalse(server.lock.locked())
         self.assertFalse(server.asr_active)
-
-
-class GenerationParameterTests(unittest.TestCase):
-    def test_all_native_controls_are_in_request_schema(self):
-        import inspect
-
-        from higgs.modeling_higgs_multimodal_qwen3 import (
-            HiggsMultimodalQwen3ForConditionalGeneration,
-        )
-
-        native = set(
-            inspect.signature(
-                HiggsMultimodalQwen3ForConditionalGeneration.generate_speech
-            ).parameters
-        )
-        native -= {
-            "self",
-            "text",
-            "tokenizer",
-            "reference_sample_rate",
-            "stop_callback",
-            "return_details",
-        }
-        self.assertTrue(native <= set(server.SpeechInput.model_fields), native)
-
-    def test_invalid_controls_fail_before_gpu_reservation(self):
-        from pydantic import ValidationError
-
-        for override in [
-            {"top_p": 0},
-            {"top_p": 2},
-            {"temperature": -1},
-            {"top_k": 1.2},
-            {"max_new_tokens": 8193},
-            {"seed": -1},
-            {"emotion": "invented"},
-            {"style": "gentle"},
-            {"prosody": ["pause"]},
-            {"reference_codes": [[1] * 7]},
-            {"reference_codes": [[1024] * 8]},
-            {"reference_audio": "a", "reference_codes": [[1] * 8]},
-        ]:
-            with self.subTest(override=override), self.assertRaises(ValidationError):
-                server.SpeechInput(input="hello", **override)
-
-    def test_native_controls_tags_and_cancellation_reach_decoder(self):
-        from types import SimpleNamespace
-
-        captured = {}
-
-        def generate(text, tokenizer, **kwargs):
-            captured.update(kwargs)
-            captured["text"] = text
-            kwargs["stop_callback"]()
-            return server.torch.zeros(24000), {
-                "finish_reason": "stop",
-                "generated_steps": 32,
-                "prompt_tokens": 10,
-            }
-
-        with (
-            patch.object(
-                native, "load_model", return_value=SimpleNamespace(generate_speech=generate)
-            ),
-            patch.object(native, "unload_model"),
-            patch.object(server, "asr_residency"),
-            patch.object(native.GPU, "reset_peak_memory_stats"),
-            patch.object(native.GPU, "synchronize"),
-            patch.object(native.GPU, "max_memory_allocated", return_value=0),
-            patch.object(native.GPU, "get_device_name", return_value="test GPU"),
-        ):
-            audio, details = native.generate(
-                server.SpeechInput(
-                    input="Hello <|prosody:pause|> there",
-                    emotion="affection",
-                    style="whispering",
-                    prosody=["pitch_low"],
-                    temperature=0,
-                    top_p=1.0,
-                    top_k=0,
-                    max_new_tokens=512,
-                    reference_codes=[[1] * 8],
-                    reference_text="Reference",
-                ),
-                (None, "Reference"),
-                threading.Event(),
-            )
-        self.assertEqual(audio[:4], b"RIFF")
-        self.assertEqual(
-            captured["text"],
-            "<|emotion:affection|><|style:whispering|><|prosody:pitch_low|>"
-            "Hello <|prosody:pause|> there",
-        )
-        self.assertEqual(captured["temperature"], 0)
-        self.assertEqual(captured["top_p"], 1)
-        self.assertEqual(captured["top_k"], 0)
-        self.assertEqual(captured["max_new_tokens"], 512)
-        self.assertEqual(captured["reference_codes"].tolist(), [[1] * 8])
-        self.assertEqual(captured["reference_text"], "Reference")
-        self.assertEqual(details["finish_reason"], "stop")
-
-    def test_cancelled_generation_unloads_before_gpu_release(self):
-        from types import SimpleNamespace
-
-        events = []
-        event = threading.Event()
-        event.set()
-        with (
-            patch.object(native, "load_model", return_value=SimpleNamespace()),
-            patch.object(server, "asr_residency"),
-            patch.object(native, "unload_model", side_effect=lambda: events.append("unloaded")),
-            self.assertRaisesRegex(RuntimeError, "cancelled"),
-        ):
-            native.generate(server.SpeechInput(input="Hello"), (None, None), event)
-        self.assertEqual(events, ["unloaded"])
-
-    def test_reference_validation_and_default_transcript(self):
-        import base64
-        import io
-
-        import numpy as np
-        import soundfile as sf
-
-        with (
-            tempfile.TemporaryDirectory() as folder,
-            patch.object(server, "HIGGS_ROOT", Path(folder)),
-        ):
-            audio = io.BytesIO()
-            sf.write(audio, np.zeros(24000), 24000, format="WAV")
-            root = Path(folder)
-            (root / "female.wav").write_bytes(audio.getvalue())
-            (root / "model-manifest.json").write_text(
-                json.dumps(
-                    {"default_reference": {"path": "female.wav", "transcript": "Exact transcript"}}
-                )
-            )
-            ref, transcript = server.validate_input(server.SpeechInput(input="Hello"))
-            self.assertEqual(transcript, "Exact transcript")
-            self.assertEqual(len(ref[0]), 24000)
-            self.assertEqual(
-                server.validate_input(
-                    server.SpeechInput(input="Hello", use_default_reference=False)
-                ),
-                (None, None),
-            )
-            custom = server.SpeechInput(
-                input="Hello", reference_audio=base64.b64encode(audio.getvalue()).decode()
-            )
-            self.assertIsNone(server.validate_input(custom)[1])
-            with self.assertRaises(server.HTTPException):
-                server.validate_input(server.SpeechInput(input="Hello", reference_audio="invalid"))
 
 
 class SpeechWorkerLifecycleTests(unittest.TestCase):

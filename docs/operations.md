@@ -45,7 +45,7 @@ ongoing health guarantee or a release of these documentation changes.
 
 The recognition configuration recorded on 2026-10-16 used resident `Qwen3-ASR-1.7B` on CPU,
 pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS used
-Higgs TTS 3 model with the English female reference and native expression controls. See [voice](voice.md).
+Qwen3-TTS model with Vivian speaking English and natural-language delivery controls. See [voice](voice.md).
 
 ## Tool-job storage cutover
 
