@@ -25,6 +25,10 @@ def main():
     args = parser.parse_args()
     request = json.load(sys.stdin)
     is_krea = args.kind == "image" and request.get("runtime") == "krea"
+    is_wan = args.kind == "video" and request.get("runtime") == "wan"
+    if is_wan:
+        args.root = Path.home() / "clara-media-cuda/wan"
+        args.comfy = args.root.parent / "ComfyUI"
     if is_krea:
         args.root = args.root.parent / "krea"
     url = f"http://127.0.0.1:{args.port}"
@@ -52,9 +56,14 @@ def main():
         "PYTHONUNBUFFERED": "1",
     }
     env.pop("ONEAPI_DEVICE_SELECTOR", None)
-    if is_krea:
+    if is_krea or is_wan:
         runtime = json.loads((args.root / "runtime.json").read_text())
         env["CUDA_VISIBLE_DEVICES"] = runtime["gpu_uuid"]
+        if is_wan:
+            for relative, record in runtime["weights"].items():
+                info = (args.root / "models" / relative).stat()
+                if info.st_size != record["size"] or info.st_mtime_ns != record["mtime_ns"]:
+                    raise RuntimeError(f"WAN weight changed since verification: {relative}")
     command = [
         sys.executable,
         str(args.comfy / "main.py"),
@@ -77,7 +86,9 @@ def main():
         "--disable-all-custom-nodes",
         "--whitelist-custom-nodes",
     ]
-    if is_krea:
+    if is_wan:
+        command += ["ComfyUI-ClipProj"]
+    elif is_krea:
         command += ["ComfyUI-GGUF", "ComfyUI-ClipProj", "ComfyUI-Krea2-Ostris-Edit"]
     else:
         command += ["ComfyUI-GGUF-Qwen21-XPU"] if args.kind == "image" else ["MiniMaxH3GGUF"]

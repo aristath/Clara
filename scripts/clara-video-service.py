@@ -18,6 +18,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import clara_wan as wan
 from clara_gpu_router import ROUTER, run_media
 
 MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
@@ -61,6 +62,13 @@ def validate_input(value):
         "sampler",
         "scheduler",
     }
+    if value.get("model", "minimax-h3") == wan.MODEL:
+        return wan.validate(value, allowed, validate_input)
+    if value.get("model", "minimax-h3") != "minimax-h3":
+        raise ValueError("Unknown video model")
+    allowed |= {"model", "provenance"}
+    if set(value) & wan.CONTROLS:
+        raise ValueError("Frame anchoring and WAN sampling controls require model=wan-remix")
     if set(value) - allowed:
         raise ValueError("Unknown generation option")
     if type(value.get("include_audio", True)) is not bool:
@@ -174,7 +182,7 @@ def workflow(settings, prefix, reference_name=None, media=None):
         key = 4 if index == 1 else 20 + index
         node(key, "LoadImage", image=name)
         refs[f"ref_images.ref_image_{index}"] = [str(key), 0]
-    for index, item in enumerate(media["videos"], 1):
+    for index, item in enumerate(media.get("videos", []), 1):
         key = 40 + index * 2
         node(key, "LoadVideo", file=item["name"])
         node(key + 1, "GetVideoComponents", video=[str(key), 0])
@@ -185,7 +193,9 @@ def workflow(settings, prefix, reference_name=None, media=None):
         key = 60 + index
         node(key, "LoadAudio", audio=name)
         refs[f"ref_audios.ref_audio_{index}"] = [str(key), 0]
-    reference_audio = bool(media["audios"]) or any(item["audio"] for item in media["videos"])
+    reference_audio = bool(media.get("audios", [])) or any(
+        item["audio"] for item in media.get("videos", [])
+    )
     if settings.get("include_audio", True) or reference_audio:
         node(12, "VAELoader", vae_name="minimax_h3_audio_vae_fp32.safetensors")
     if reference_audio:
@@ -244,7 +254,7 @@ def workflow(settings, prefix, reference_name=None, media=None):
     return graph, frames, native_frames
 
 
-def export_command(ffmpeg, listing, video, frames, audio=None):
+def export_command(ffmpeg, listing, video, frames, audio=None, fps=FPS):
     command = [
         str(ffmpeg),
         "-hide_banner",
@@ -255,14 +265,14 @@ def export_command(ffmpeg, listing, video, frames, audio=None):
         "-safe",
         "0",
         "-r",
-        str(FPS),
+        str(fps),
         "-i",
         str(listing),
     ]
     if audio is None:
         command += ["-an"]
     else:
-        duration = str(frames / FPS)
+        duration = str(frames / fps)
         command += [
             "-i",
             str(audio),
@@ -294,6 +304,7 @@ def export_command(ffmpeg, listing, video, frames, audio=None):
 
 
 def validate_output(probe, settings, frames):
+    fps = settings.get("fps", FPS)
     streams = probe["streams"]
     videos = [stream for stream in streams if stream["codec_type"] == "video"]
     audio = [stream for stream in streams if stream["codec_type"] == "audio"]
@@ -307,7 +318,7 @@ def validate_output(probe, settings, frames):
     video = videos[0]
     if video["width"] != settings["width"] or video["height"] != settings["height"]:
         raise RuntimeError("Unexpected MP4 dimensions")
-    duration = frames / FPS
+    duration = frames / fps
     if int(video["nb_frames"]) != frames or abs(float(video["duration"]) - duration) > 0.01:
         raise RuntimeError("Unexpected MP4 video duration or frame count")
     if abs(float(probe["format"]["duration"]) - duration) > 0.01:
@@ -374,9 +385,16 @@ class VideoService:
             return job
 
     def submit(self, settings):
-        validate_input(settings)
-        samplers, schedulers = self.sampling_options()
-        for name, choices in (("sampler", samplers), ("scheduler", schedulers)):
+        normalized = validate_input(settings)
+        samplers, schedulers = self.sampling_options(settings.get("model"))
+        for name, choices in (
+            ("sampler", samplers),
+            ("scheduler", schedulers),
+            ("sampler_high", samplers),
+            ("sampler_low", samplers),
+            ("scheduler_high", schedulers),
+            ("scheduler_low", schedulers),
+        ):
             if name in settings and settings[name] not in choices:
                 raise ValueError(f"Unsupported {name}: {settings[name]}")
         digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
@@ -401,7 +419,7 @@ class VideoService:
             atomic_json(folder / "job.json", job)
             self.active = job_id
             self.cancel.clear()
-            self.worker = threading.Thread(target=self.generate, args=(settings,), daemon=False)
+            self.worker = threading.Thread(target=self.generate, args=(normalized,), daemon=False)
             self.worker.start()
             return job
 
@@ -448,8 +466,10 @@ class VideoService:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=10)
 
-    def sampling_options(self):
-        path = self.root / "ComfyUI/comfy/samplers.py"
+    def sampling_options(self, model=None):
+        path = (
+            wan.ROOT.parent / "ComfyUI" if model == wan.MODEL else self.root / "ComfyUI"
+        ) / "comfy/samplers.py"
         if not path.exists():
             return ["euler"], ["simple"]
         assignments = {}
@@ -625,7 +645,10 @@ class VideoService:
     def generate(self, settings):
         job_id = settings["id"]
         prefix = "tool-" + job_id
-        out = self.root / "output" / prefix
+        is_wan = settings.get("model") == wan.MODEL
+        runtime_root = wan.ROOT if is_wan else self.root
+        fps = settings.get("fps", FPS)
+        out = runtime_root / "output" / prefix
         process = None
         started = time.monotonic()
         result = None
@@ -636,37 +659,57 @@ class VideoService:
             self.check(started)
             out.mkdir(exist_ok=False)
             (out / "prompt.txt").write_text(settings["prompt"] + "\n")
-            media, reference_metadata = self.prepare_references(settings, prefix, out, started)
+            if is_wan:
+                if not ROUTER:
+                    raise RuntimeError("WAN requires the CUDA inference router")
+                media, reference_metadata = wan.prepare(settings, prefix, out)
+            else:
+                media, reference_metadata = self.prepare_references(settings, prefix, out, started)
             effective = dict(settings)
-            labels = [f"<Picture {i}>" for i in range(1, len(media["images"]) + 1)]
+            labels = [f"<Picture {i}>" for i in range(1, len(media.get("images", [])) + 1)]
             audio_index = 0
-            for index, item in enumerate(media["videos"], 1):
+            for index, item in enumerate(media.get("videos", []), 1):
                 labels.append(f"<Video {index}>")
                 if item["audio"]:
                     audio_index += 1
                     labels.append(f"<Audio {audio_index}> is the soundtrack of <Video {index}>")
-            labels += [f"<Audio {audio_index + i}>" for i in range(1, len(media["audios"]) + 1)]
+            labels += [
+                f"<Audio {audio_index + i}>" for i in range(1, len(media.get("audios", [])) + 1)
+            ]
             if labels:
                 effective["prompt"] = (
                     "Reference inputs in order: " + "; ".join(labels) + ".\n\n" + settings["prompt"]
                 )
             (out / "prompt.txt").write_text(effective["prompt"] + "\n")
-            graph, frames, native_frames = workflow(effective, prefix, media=media)
+            graph, frames, native_frames = (wan.workflow if is_wan else workflow)(
+                effective, prefix, media=media
+            )
             atomic_json(out / "workflow-api.json", graph)
             snapshot = {
                 key: value
                 for key, value in settings.items()
                 if key
-                not in {"reference", "reference_images", "reference_videos", "reference_audios"}
+                not in {
+                    "reference",
+                    "reference_images",
+                    "reference_videos",
+                    "reference_audios",
+                    "start_frame",
+                    "end_frame",
+                }
             }
             snapshot["references"] = reference_metadata
             if reference_metadata:
                 snapshot["reference_sha256"] = reference_metadata[0]["sha256"]
             atomic_json(out / "settings.json", snapshot)
             if ROUTER:
-                if media["videos"]:
+                if media.get("videos"):
                     self.prepare_video_reference_runtime()
-                value = run_media("video", {"id": job_id, "workflow": graph}, self.cancel)
+                value = run_media(
+                    "video",
+                    {"id": job_id, "workflow": graph, **({"runtime": "wan"} if is_wan else {})},
+                    self.cancel,
+                )
                 item = value["history"]
                 atomic_json(out / "history.json", item)
                 atomic_json(out / "system-stats.json", value["system_stats"])
@@ -681,7 +724,7 @@ class VideoService:
                     raise RuntimeError(
                         "ComfyUI port 8196 is already occupied; no generation submitted"
                     )
-                if media["videos"]:
+                if media.get("videos"):
                     self.prepare_video_reference_runtime()
                 with (out / "runtime.log").open("w") as log:
                     process = subprocess.Popen(
@@ -732,7 +775,7 @@ class VideoService:
                 raise RuntimeError(f"Expected {frames} output frames; received {len(images)}")
             paths = []
             for image in images:
-                path = (self.root / "output" / image["subfolder"] / image["filename"]).resolve()
+                path = (runtime_root / "output" / image["subfolder"] / image["filename"]).resolve()
                 if not path.is_relative_to(out.resolve()) or not path.is_file():
                     raise RuntimeError("Invalid output frame path")
                 paths.append(path)
@@ -758,7 +801,7 @@ class VideoService:
             video = out / "video.mp4"
             self.check(started)
             subprocess.run(
-                export_command(ffmpeg, listing, video, frames, audio_path),
+                export_command(ffmpeg, listing, video, frames, audio_path, fps),
                 check=True,
                 timeout=60,
             )
@@ -790,26 +833,30 @@ class VideoService:
                 "report_path": str(out / "report.json"),
                 "width": settings["width"],
                 "height": settings["height"],
-                "duration_seconds": frames / FPS,
-                "fps": FPS,
+                "duration_seconds": frames / fps,
+                "fps": fps,
                 "frames": frames,
                 "native_frames": native_frames,
                 "steps": settings["steps"],
                 "seed": settings["seed"],
                 "backend": "CUDA ComfyUI" if ROUTER else "Intel XPU",
-                "model": MODEL,
-                "encoder": ENCODER,
+                "model": wan.MODEL if is_wan else MODEL,
+                "encoder": wan.ENCODER if is_wan else ENCODER,
                 "include_audio": include_audio,
                 "audio_vae_loaded": include_audio
-                or bool(media["audios"])
-                or any(item["audio"] for item in media["videos"]),
-                "audio_encoded": bool(media["audios"])
-                or any(item["audio"] for item in media["videos"]),
+                or bool(media.get("audios", []))
+                or any(item["audio"] for item in media.get("videos", [])),
+                "audio_encoded": bool(media.get("audios", []))
+                or any(item["audio"] for item in media.get("videos", [])),
                 "audio_decoded": include_audio,
                 "audio_exported": include_audio,
                 "audio_sample_rate": int(audio_stream["sample_rate"]) if audio_stream else None,
                 "audio_channels": audio_stream["channels"] if audio_stream else None,
-                "joint_audio_latent_sampling": True,
+                "joint_audio_latent_sampling": not is_wan,
+                "frame_conditioning": ("first_last" if "end_frame" in media else "first")
+                if is_wan
+                else None,
+                "settings": snapshot,
                 "profile": settings.get("profile"),
                 "reference_sha256": snapshot.get("reference_sha256"),
                 "references": reference_metadata,
@@ -856,8 +903,30 @@ def handler_for(service):
                         "encoder": ENCODER,
                         "backend": "CUDA ComfyUI" if ROUTER else "Intel XPU",
                         "active_job": service.active,
+                        "models": {
+                            "minimax-h3": {
+                                "model": MODEL,
+                                "encoder": ENCODER,
+                                "fps": 24,
+                                "audio": True,
+                                "start_frame": False,
+                                "end_frame": False,
+                            },
+                            "wan-remix": {
+                                "model": wan.MODEL,
+                                "encoder": wan.ENCODER,
+                                "fps": 16,
+                                "audio": False,
+                                "start_frame": True,
+                                "end_frame": True,
+                                "ready": (wan.ROOT / "runtime.json").exists(),
+                                "controls": sorted(wan.CONTROLS),
+                                "samplers": service.sampling_options(wan.MODEL)[0],
+                                "schedulers": service.sampling_options(wan.MODEL)[1],
+                            },
+                        },
                         "capabilities": {
-                            "api_version": 2,
+                            "api_version": 3,
                             "reference_images": 9,
                             "reference_videos": 3,
                             "reference_audios": 3,
