@@ -277,14 +277,31 @@ class ChoiceState {
 export function normalizeChatRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
-	const messages = normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))
+	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
+	for (const message of normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))) {
+		if (!isRecollection(message)) {
+			messages.push(message)
+			continue
+		}
+		// Chat templates commonly permit system messages only at the beginning.
+		// Transport internal recollections as explicitly delimited runtime data on
+		// a request-only copy of the preceding message, without inventing a turn or
+		// a tool result. Storage, compaction and source selection never see this.
+		const previous = messages.at(-1)
+		if (!previous || previous.role === "system" || previous.role === "developer") continue
+		const content = typeof message.content === "string" ? message.content : ""
+		const text = `\n\n<clara_recollection>\n${content}\n</clara_recollection>`
+		if (!Array.isArray(previous.content)) previous.content = (previous.content ?? "") + text
+		else if (previous.role === "user") previous.content = [...previous.content, { type: "text", text }]
+		else if (previous.role === "assistant") previous.content = [...previous.content, { type: "text", text }]
+		else if (previous.role === "tool") previous.content = [...previous.content, { type: "text", text }]
+	}
 	const systems = messages.filter(
-		(message): message is OpenAI.Chat.ChatCompletionSystemMessageParam =>
-			message.role === "system" && !isRecollection(message),
+		(message): message is OpenAI.Chat.ChatCompletionSystemMessageParam => message.role === "system",
 	)
 	// Runtime events and restart checkpoints arrive between conversation turns.
-	// Combine runtime guidance into one leading system message. Recollections remain
-	// in place as explicitly named historical context entries, outside that guidance.
+	// Combine runtime guidance into one leading system message. Recollections stay
+	// beside their triggers as runtime data, outside that guidance.
 	// Merge other system content
 	// at the shared wire boundary without changing the stored history or tool pairs.
 	if (systems.length && (systems.length > 1 || messages[0].role !== "system")) {
@@ -298,10 +315,7 @@ export function normalizeChatRequest(
 				])
 		return {
 			...params,
-			messages: [
-				{ ...systems[0], content },
-				...messages.filter((message) => message.role !== "system" || isRecollection(message)),
-			],
+			messages: [{ ...systems[0], content }, ...messages.filter((message) => message.role !== "system")],
 			stream: true,
 		}
 	}

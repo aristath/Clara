@@ -57,6 +57,8 @@ beforeAll(async () => {
 			chat: {
 				completions: {
 					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
+						if (params.messages.some((m, i) => m.role === "system" && i !== 0))
+							throw new Error("400 System message must be at the beginning.")
 						requests.push(JSON.parse(JSON.stringify(params)) as OpenAI.Chat.ChatCompletionCreateParams)
 						const latest = params.messages.filter((m) => m.role === "user").at(-1)
 						const latestText =
@@ -193,9 +195,10 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 		snapshot: ChatContextSnapshot
 	}
 	const firstMessages = first.snapshot.request.messages as { role: string; name?: string; content: string }[]
-	const pastaAt = firstMessages.findIndex((m) => m.role === "user" && m.content.endsWith("pasta"))
-	expect(firstMessages[pastaAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
-	expect(firstMessages[pastaAt + 1].content).toContain(records.get("pasta"))
+	const pastaAt = firstMessages.findIndex((m) => m.role === "user" && m.content.includes("pasta"))
+	expect(pastaAt).toBeGreaterThan(0)
+	expect(firstMessages[pastaAt].content).toContain("<clara_recollection>")
+	expect(firstMessages[pastaAt].content).toContain(records.get("pasta"))
 	expect(firstMessages[0].content).not.toContain("Saved pasta memory")
 	await send("garlic", "Garlic answer.")
 	const second = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
@@ -204,14 +207,13 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 	const exact = requests.findLast((r) => r.stream && JSON.stringify(r.messages).includes("Saved garlic memory"))
 	expect(second.snapshot.request).toEqual(exact)
 	const wire = second.snapshot.request.messages as { role: string; name?: string; content: string }[]
-	const blocks = wire.filter((m) => m.name === "recalled_memory")
-	expect(
-		blocks.map((m) => (JSON.parse(m.content.split("\n").slice(1).join("\n")) as { memory_id: string }).memory_id),
-	).toEqual([records.get("pasta"), records.get("basil"), records.get("garlic")])
+	expect(wire.filter((m) => m.role !== "system" && m.content?.includes("<clara_recollection>"))).toHaveLength(3)
 	for (const word of ["pasta", "basil", "garlic"]) {
-		const at = wire.findIndex((m) => m.name === "recalled_memory" && m.content.includes(records.get(word)!))
-		expect(wire[at - 1].role).toBe(word === "basil" ? "assistant" : "user")
+		const block = wire.find((m) => m.content?.includes(`"memory_id":"${records.get(word)!}"`))
+		expect(block?.role).toBe(word === "basil" ? "assistant" : "user")
+		expect(block?.content).toContain("<clara_recollection>")
 	}
+	expect(wire.filter((m) => m.role === "system")).toHaveLength(1)
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const files = chatStore("user-1"),
 		chat = files.read(session.id)!
@@ -261,8 +263,8 @@ it("makes Clara's finalized recollection available during a tool continuation wi
 	}[]
 	const noteAt = wire.findIndex((m) => m.role === "tool" && m.tool_call_id === "recall-note")
 	expect(noteAt).toBeGreaterThan(0)
-	expect(wire[noteAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
-	expect(wire[noteAt + 1].content).toContain(records.get("basil"))
+	expect(wire[noteAt].content).toContain("<clara_recollection>")
+	expect(wire[noteAt].content).toContain(records.get("basil"))
 	expect(embeddingInputs.filter((text) => text === "Basil is lovely.")).toHaveLength(2)
 })
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { createLoopProtectedChatCompletion, streamLoopProtectedChatCompletion } from "./loop-protected-chat"
+import { recollectionMessage } from "../chat/related-memories"
 import { LLMOutputLoopError } from "./repetition-guard"
 
 function chunkStream(chunks: unknown[]) {
@@ -130,6 +131,64 @@ describe("streamLoopProtectedChatCompletion", () => {
 			})
 			expect(sent.slice(1)).toEqual(original.filter((m) => m.role !== "system"))
 			expect(messages).toEqual(original)
+		},
+	)
+
+	it.each([true, false])(
+		"transports recollections through strict chat templates (streaming=%s)",
+		async (streaming) => {
+			const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+				{ role: "system", content: "SOUL" },
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: "Pasta" },
+						{ type: "image_url", image_url: { url: "https://example.com/pasta.png" } },
+					],
+				},
+				recollectionMessage(1, { id: "pasta", score: 0.9, content: "Our pasta night" }),
+				recollectionMessage(1, { id: "garlic", score: 0.8, content: "Garlic memory" }),
+				{
+					role: "assistant",
+					content: null,
+					tool_calls: [{ id: "call", type: "function", function: { name: "inspect", arguments: "{}" } }],
+				},
+				{ role: "tool", tool_call_id: "call", content: "Actual result" },
+				recollectionMessage(2, { id: "Clara", score: 0.9, content: "Clara remembers" }),
+				{ role: "user", content: "Next" },
+			]
+			const original = structuredClone(messages)
+			const observed: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+			const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+				if (request.messages.some((m, i) => m.role === "system" && i !== 0))
+					throw new Error("400 System message must be at the beginning.")
+				return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "Accepted" } }] }]))
+			})
+			const client = { chat: { completions: { create } } } as unknown as OpenAI
+			const options = {
+				loopGuard: false as const,
+				onRequest: (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+					observed.push(structuredClone(request))
+				},
+			}
+			if (streaming)
+				await drain(
+					streamLoopProtectedChatCompletion(client, { model: "model", messages, stream: true }, options),
+				)
+			else await createLoopProtectedChatCompletion(client, { model: "model", messages }, options)
+			const sent = create.mock.calls[0][0]
+			expect(observed).toEqual([sent])
+			expect(sent.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "user"])
+			expect(sent.messages[0].content).toBe("SOUL")
+			const parts = sent.messages[1].content as { type: string; text?: string }[]
+			expect(parts.slice(0, 2)).toEqual(messages[1].content)
+			expect(parts[2].text).toContain('"memory_id":"pasta"')
+			expect(parts[3].text).toContain('"memory_id":"garlic"')
+			expect(sent.messages[2]).toEqual(original[4])
+			expect(sent.messages[3]).toMatchObject({ tool_call_id: "call" })
+			expect(sent.messages[3].content).toMatch(/^Actual result\n\n<clara_recollection>/)
+			expect(sent.messages[4]).toEqual(original[7])
+			expect(structuredClone(messages)).toEqual(original)
 		},
 	)
 

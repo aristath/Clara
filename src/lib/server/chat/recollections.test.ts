@@ -34,20 +34,17 @@ describe("recollections in the model context", () => {
 		const input: Message[] = [{ role: "system", content: "SOUL" }, pasta, reply, garlic]
 		const result = rollingContext(input, { tokenLimit: 10000, recollections })
 		const request = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
-		expect(request.messages.map((m) => m.role)).toEqual([
-			"system",
-			"user",
-			"system",
-			"assistant",
-			"system",
-			"user",
-			"system",
-		])
-		expect(memories(request.messages)).toEqual([
-			{ memory_id: "pasta", relevance: 0.9, memory: "pasta memory" },
-			{ memory_id: "Clara", relevance: 0.9, memory: "Clara memory" },
-			{ memory_id: "garlic", relevance: 0.9, memory: "garlic memory" },
-		])
+		expect(request.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"])
+		for (const [index, id] of [
+			[1, "pasta"],
+			[2, "Clara"],
+			[3, "garlic"],
+		] as const) {
+			expect(request.messages[index].content).toContain("<clara_recollection>")
+			expect(request.messages[index].content).toContain(`"memory_id":"${id}"`)
+		}
+		expect(memories(result.messages)).toHaveLength(3)
+		expect(estimateRequestSafetyTokens(request.messages)).toBeLessThanOrEqual(result.safetyTokens)
 		expect(request.messages[0].content).toBe("SOUL")
 		expect(input).toHaveLength(4)
 		expect(result.sourceMessages).toEqual(input)
@@ -122,9 +119,10 @@ describe("recollections in the model context", () => {
 			{ tokenLimit: 2000, recollections: new Map([[1, [memory("tool-adjacent")]]]) },
 		)
 		const normalized = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
-		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "system", "user"])
+		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "user"])
 		expect(normalized.messages[1]).toMatchObject({ tool_call_id: "call" })
-		expect(memories(normalized.messages)[0].memory_id).toBe("tool-adjacent")
+		expect(normalized.messages[1].content).toContain('"memory_id":"tool-adjacent"')
+		expect(result.messages[1].content).toBe("Result")
 	})
 	it("deduplicates separately for each chat/request", () => {
 		for (const session of ["a", "b"]) {
