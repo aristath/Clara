@@ -140,7 +140,7 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		for (const invocation of invocations) {
 			const receipt = await executeShortcode(invocation, input)
 			expect(receipt.continue).toBe(false)
-			expect(JSON.stringify(receipt.messages)).toContain("<remember> ✓")
+			expect(JSON.stringify(receipt.messages)).toContain("inline_action_result")
 			await executeShortcode(invocation, input)
 		}
 		emitRunText(run, "I remember John prefers illustrated library books. ")
@@ -181,7 +181,7 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 			{ id: saved.id, role: "assistant", content: saved.content },
 			{ sessionId: run.sessionId },
 		)
-		expect(JSON.stringify(wire)).toContain("<remember> ✓")
+		expect(JSON.stringify(wire)).toContain("inline_action_result")
 		expect(wire.some((m) => "tool_calls" in m)).toBe(false)
 		expect(
 			compactSegments({ id: saved.id, role: "assistant", content: saved.content })
@@ -236,7 +236,7 @@ it("reports denied and empty captures without publishing a memory", async () => 
 		const invocations = parse("<remember>John prefers books.</remember><remember/>").invocations
 		for (const invocation of invocations) {
 			const result = await executeShortcode(invocation, { run, requestIndex: 0, workspace: "/tmp", toolExposure })
-			expect(JSON.stringify(result.messages)).toContain("<remember> failed")
+			expect(JSON.stringify(result.messages)).toContain("failed")
 		}
 		expect((await markdownMemoryEngine(config).run("query", {})).items).toEqual([])
 	} finally {

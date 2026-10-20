@@ -1,3 +1,4 @@
+import { isRuntimeObservation } from "@clara/shared"
 import { getToolJobStore } from "../jobs/runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureAllRows } from "../../chat/file-test-support"
@@ -177,16 +178,13 @@ function call(
 }
 function promptText(message: Request["messages"][number] | undefined): string {
 	const text = typeof message?.content === "string" ? message.content : ""
-	const reference = /^\[clara_source session_id=("[^"]+") message_id=(\d+)\]\n/.exec(text)
-	if (reference) {
-		// The fake model reads the metadata envelope, and proves it points to a real worker record.
-		expect(chatStore().findMessage(Number(reference[2]))?.chat.metadata.id).toBe(JSON.parse(reference[1]))
-	}
-	return reference ? text.slice(reference[0].length) : text
+	return text
 }
 async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompletionChunk> {
 	await Promise.resolve()
-	const users = request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
+	const users = request.messages.filter(
+		(message) => message.role === "user" && !isRuntimeObservation(message) && typeof message.content === "string",
+	)
 	const prompt = promptText(users.at(-1))
 	const toolResults = request.messages.filter((message) => message.role === "tool")
 	const step = toolResults.length
@@ -609,10 +607,16 @@ it.each(["wait", "async"])(
 		expect(rows[1].result?.data?.child_job_ids).toEqual([])
 		const secondRequest = requests.find(
 			(request) =>
-				request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
-					.length === 2,
+				request.messages.filter(
+					(message) =>
+						message.role === "user" &&
+						!isRuntimeObservation(message) &&
+						typeof message.content === "string",
+				).length === 2,
 		)!
-		expect(JSON.stringify(secondRequest.messages)).toContain("[TOOL CALL COMPACTED: generate_image")
+		expect(
+			secondRequest.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n"),
+		).toContain('"kind":"tool_call","name":"generate_image"')
 		expect(
 			secondRequest.messages.some(
 				(message) =>

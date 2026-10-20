@@ -1,3 +1,4 @@
+import { isRuntimeObservation } from "@clara/shared"
 import { inheritMessageReference } from "./message-projection"
 import type OpenAI from "openai"
 import type { ToolJobStore } from "../tools/jobs/store"
@@ -46,8 +47,12 @@ export function requestBudgetBreakdown(messages: Message[], tools: OpenAI.Chat.C
 	return {
 		instructions: cost(messages.filter((m) => m.role === "system" || m.role === "developer")),
 		tools: estimateRequestSafetyTokens([], tools),
-		requests: cost(messages.filter((m) => m.role === "user")),
-		observations: cost(messages.filter((m) => m.role !== "system" && m.role !== "developer" && m.role !== "user")),
+		requests: cost(messages.filter((m) => m.role === "user" && !isRuntimeObservation(m))),
+		observations: cost(
+			messages.filter(
+				(m) => m.role !== "system" && m.role !== "developer" && (m.role !== "user" || isRuntimeObservation(m)),
+			),
+		),
 		total: estimateRequestSafetyTokens(messages, tools),
 	}
 }

@@ -1,6 +1,6 @@
-# Inline shortcodes
+# Inline actions
 
-Shortcodes let Clara request actions while writing a response. One shared
+Inline actions let Clara request actions while writing a response. One shared
 interpreter maps editable JSON recipes to existing tools or playbooks. Adding a
 name never requires changing a parser switch, UI component, or prompt template.
 
@@ -122,7 +122,7 @@ Attribute values accept single/double quotes or simple unquoted values. Standard
 XML entities are decoded. The parser is incremental and independent of network
 chunk boundaries.
 
-Only newly generated response content executes shortcodes. Reasoning, quoted
+Only newly generated response content executes inline actions. Reserved runtime blocks (`clara_runtime`, `clara_recollection` and other `clara_` names) are inert, including unfinished echoes at normal generation end. Legacy bracketed harness markers are also inert. Quoted or code examples remain literal. Reasoning, quoted
 examples, Markdown blockquotes, inline/fenced code, escaped markup, user input,
 tool output, loaded history, and message edits are inert. Use ordinary tool calls
 inside reasoning. Shortcodes do not nest; content is treated as an opaque body.
@@ -160,8 +160,8 @@ permits recovery of incomplete syntax. On an automatic model loop retry,
 shortcode execution is suspended for the retry text to avoid replaying actions
 already emitted during that generation.
 
-Receipts identify the element: `<image> ✓`, `<image> pending`, or `<image> failed`.
-Clara authored the shortcode; the harness ran its backend. Backend arguments and
+The UI labels receipts `<image> ✓`, `<image> pending`, or `<image> failed`. Model-facing receipts are separate user-role transport observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
+Clara authored the inline action; the harness ran its backend. Backend arguments and
 results remain in collapsed diagnostics rather than appearing as an additional
 ordinary tool call. The same attribution is preserved in loaded and compacted
 history. Runtime receipts enter model context after the current generation ends.
@@ -176,8 +176,7 @@ an external side effect can be deduplicated. There is no blanket retry count.
 Original markup stays in the tool call's `shortcode` metadata. Response text
 contains the chosen visible content, with markup removed. Web and Android render
 ordinary text, tool disclosures, and asset parts; neither client interprets or
-executes shortcodes. Historical projection makes the original expression and
-receipts available to Clara without executing them. Successful receipts do not
+executes shortcodes. Historical projection places action intent and receipts in separate runtime observations. Hidden expressions remain available as escaped JSON data; visible action bodies appear once as assistant text. It never reconstructs executable markup as assistant speech. The technical `shortcode_recipes` tool, `shortcodes/` directory and stored `shortcode` metadata retain their names for compatibility; Clara-facing prose calls these inline actions. Successful receipts do not
 force another model generation by default. Set `continue_on_result: true` on a
 recipe when Clara needs to interpret its result or perform a dependent next step.
 A completed wait result continues the run; an accepted async job waits for its
@@ -254,7 +253,7 @@ remembering several things, save them as separate memories. For example:
 <remember>John added the astronomy book to his reading list.</remember>
 ```
 
-`<remember> ✓` means saved; pending is unfinished; failed is not confirmed saved.
+The UI shows `<remember> ✓` after saving. Clara receives a runtime receipt named `remember` with status `completed`; pending is unfinished and failed is not confirmed saved.
 Receipts use the existing lifecycle and do not force another model generation.
 Inspect the original receipt/job before repeating an uncertain action. Retrying
 the same invocation uses its operation identity; independent saves of the same

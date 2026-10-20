@@ -3,7 +3,10 @@ import { existsSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import {
 	normalizeContent,
-	shortcodeLabel,
+	inlineActionData,
+	runtimeJson,
+	acceptedShortcodeJob,
+	toolResultStatus,
 	shortcodeReceipt,
 	stripToolTraceBlocks,
 	type MessagePart,
@@ -15,8 +18,9 @@ import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-rec
 import type { IncomingChatMessage } from "./messages"
 import { DEFAULT_CHAT_COMPACTION, type ChatCompactionSettings } from "@clara/shared"
 
-export const COMPACT_VERSION = 3
+export const COMPACT_VERSION = 4
 export const COMPACTED_CONTEXT = Symbol("compacted-context")
+export const CONTEXT_SEGMENTS = Symbol("context-segments")
 export interface CompactSegment {
 	type: "text" | "marker"
 	text: string
@@ -47,12 +51,27 @@ export function compactSource(message: IncomingChatMessage): string {
 }
 
 function toolMarker(part: ToolCallPart | ToolResultPart, parts: MessagePart[]): string {
-	if (part.type === "tool_call" && part.shortcode)
-		return `[SHORTCODE <${part.shortcode.name}>; call_id=${JSON.stringify(part.id)}]`
+	if (part.type === "tool_call" && part.shortcode) return inlineActionData(part, parts)
 	const receipt = part.type === "tool_result" ? shortcodeReceipt(part, parts) : null
 	if (receipt)
-		return `[${shortcodeLabel(receipt)}; call_id=${JSON.stringify(receipt.callId)}${receipt.jobId ? `; job_id=${JSON.stringify(receipt.jobId)}` : ""}]`
-	return `[TOOL ${part.type === "tool_call" ? "CALL" : "RESULT"} COMPACTED: ${part.name}; call_id=${JSON.stringify(part.id)}]`
+		return runtimeJson({
+			kind: "inline_action_result",
+			name: receipt.name,
+			call_id: receipt.callId,
+			status: receipt.status,
+			...(receipt.jobId ? { job_id: receipt.jobId } : {}),
+		})
+	return runtimeJson({
+		kind: part.type,
+		name: part.name,
+		call_id: part.id,
+		...(part.type === "tool_result"
+			? {
+					status: toolResultStatus(part),
+					...(acceptedShortcodeJob(part.result) ? { job_id: acceptedShortcodeJob(part.result) } : {}),
+				}
+			: {}),
+	})
 }
 
 /** Structural removal never passes reasoning, tool payloads, or metadata to the compressor. */
@@ -71,7 +90,7 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 			for (const segment of message.role === "assistant"
 				? reasoningSegments(part.text, true)
 				: [{ type: "MESSAGE", body: part.text }]) {
-				if (segment.type === "REASONING") push("marker", "[REASONING COMPACTED]")
+				if (segment.type === "REASONING") push("marker", runtimeJson({ kind: "reasoning", omitted: true }))
 				else {
 					// Historical transcripts can contain inline tool traces instead of structured parts.
 					const pattern =
@@ -84,7 +103,11 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 						const name = /Tool (?:call|result):\s*`([^`]+)`/.exec(match[0])?.[1]
 						push(
 							"marker",
-							`[TOOL ${match[0].includes("Tool result:") ? "RESULT" : "CALL"} COMPACTED${name ? `: ${name}` : ""}]`,
+							runtimeJson({
+								kind: match[0].includes("Tool result:") ? "tool_result" : "tool_call",
+								...(name ? { name } : {}),
+								omitted: true,
+							}),
 						)
 						offset = match.index + match[0].length
 					}
@@ -96,12 +119,18 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 		} else if (part.type === "external_context") {
 			push(
 				"marker",
-				`[EXTERNAL CONTEXT COMPACTED: ${JSON.stringify({ label: part.label, uri: part.uri, source: part.source })}]`,
+				runtimeJson({
+					kind: "external_context",
+					label: part.label,
+					uri: part.uri,
+					source: part.source,
+					omitted: true,
+				}),
 			)
 		} else {
 			push(
 				"marker",
-				`[${part.type.toUpperCase()} ATTACHMENT: ${JSON.stringify({ asset_id: part.assetId, filename: part.filename })}]`,
+				runtimeJson({ kind: "attachment", type: part.type, asset_id: part.assetId, filename: part.filename }),
 			)
 			if (part.type === "audio" && part.transcript) push("text", part.transcript)
 		}
@@ -111,23 +140,20 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 
 /** Recent history retains visible wording and media, while completed traces become retrieval markers. */
 function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage {
-	const content = normalizeContent(message.content)
-	let changed = false
-	const parts = content.parts.map((part): MessagePart => {
-		if (part.type === "tool_call" || part.type === "tool_result") {
-			changed = true
-			return { type: "text", text: `\n${toolMarker(part, content.parts)}\n` }
-		}
-		if (part.type === "text") {
-			const segments = compactSegments({ ...message, content: { version: 2, parts: [part] } })
-			if (segments.some((s) => s.type === "marker")) {
-				changed = true
-				return { ...part, text: segments.map((s) => s.text).join("\n") }
-			}
-		}
-		return part
-	})
-	return changed ? { ...message, [COMPACTED_CONTEXT]: true, content: { ...content, parts } } : message
+	// Keep media parts for native projection; structural observations travel separately.
+	const segments = compactSegments(message)
+	if (!segments.some((s) => s.type === "marker")) return message
+	return {
+		...message,
+		[COMPACTED_CONTEXT]: true,
+		[CONTEXT_SEGMENTS]: segments,
+		content: {
+			version: 2,
+			parts: normalizeContent(message.content).parts.filter(
+				(p) => p.type !== "text" && p.type !== "tool_call" && p.type !== "tool_result",
+			),
+		},
+	}
 }
 
 export function compactRecordPath(directory: string, sessionId: string, messageId?: number): string {
@@ -145,7 +171,33 @@ export function readCompactRecord(
 ): CompactRecord | null {
 	if (!message.id) return null
 	try {
-		const record = readChatRecord<CompactRecord>(compactRecordPath(directory, sessionId, message.id))
+		let record = readChatRecord<CompactRecord>(compactRecordPath(directory, sessionId, message.id))
+		if (
+			record?.version === 3 &&
+			record.messageId === message.id &&
+			record.source ===
+				createHash("sha256")
+					.update(JSON.stringify([3, message.role, normalizeContent(message.content)]))
+					.digest("hex") &&
+			Array.isArray(record.segments)
+		) {
+			const fresh = compactSegments(message),
+				markers = fresh.filter((s) => s.type === "marker")
+			let index = 0
+			if (
+				record.segments.every(
+					(s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string",
+				) &&
+				record.segments.filter((s) => s.type === "marker").length === markers.length
+			) {
+				record = {
+					...record,
+					version: COMPACT_VERSION,
+					source: compactSource(message),
+					segments: record.segments.map((s) => (s.type === "marker" ? markers[index++] : s)),
+				}
+			}
+		}
 		if (
 			record?.version !== COMPACT_VERSION ||
 			record.source !== compactSource(message) ||
@@ -212,7 +264,11 @@ export function compactContextMessages(
 		return {
 			...message,
 			[COMPACTED_CONTEXT]: true,
-			content: record.segments.map((s) => s.text).join("\n") || "[EMPTY MESSAGE]",
+			[CONTEXT_SEGMENTS]: record.segments,
+			content: record.segments
+				.filter((s) => s.type === "text")
+				.map((s) => s.text)
+				.join("\n"),
 		}
 	})
 }

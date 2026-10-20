@@ -206,7 +206,10 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			loadShortcodeSnapshot(input.toolExposure.availableDefinitions!(), store).recipes.map((s) => s.recipe.name),
 		).toContain("flow")
 		const result = await executeShortcode({ ...invocation("Exact source"), recipe }, input)
-		expect(result.messages[0]).toMatchObject({ role: "user", name: "shortcode_receipt" })
+		expect(result.messages.find((m) => m.role === "user" && m.name === "shortcode_receipt")).toMatchObject({
+			role: "user",
+			name: "shortcode_receipt",
+		})
 		expect(result.messages.some((message) => "tool_calls" in message)).toBe(false)
 
 		const job = getToolJobExecutor()
@@ -353,11 +356,11 @@ it("continues only recipes that explicitly depend on their completed result", as
 	})
 	const execution = await executeShortcode(value, input)
 	expect(execution.continue).toBe(true)
-	expect(execution.messages[0]).toMatchObject({
+	expect(execution.messages.find((m) => m.role === "user" && m.name === "shortcode_receipt")).toMatchObject({
 		role: "user",
 		name: "shortcode_receipt",
 	})
-	expect(JSON.stringify(execution.messages)).toContain("<signal> ✓")
+	expect(JSON.stringify(execution.messages)).toContain("inline_action_result")
 	expect(execution.messages.some((m) => "tool_calls" in m)).toBe(false)
 	finishRun(input.run, "done")
 })

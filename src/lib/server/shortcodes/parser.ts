@@ -22,7 +22,10 @@ const decode = (text: string) =>
 	})
 /** Consumes only newly generated text. Never run this parser over stored messages. */
 export class ShortcodeParser {
+	private display = ""
 	private buffer = ""
+	/** Generated author text after removing echoed runtime observations. */
+	sourceText = ""
 	private offset = 0
 	private line = ""
 	private quote = ""
@@ -44,12 +47,18 @@ export class ShortcodeParser {
 		if (this.stopped) throw new Error("Shortcode parser already finished")
 		this.buffer += text
 		this.drain(false)
+		this.flush()
 	}
 	finish(normal = true) {
 		if (this.stopped) return
 		this.drain(true, normal)
 		if (this.buffer) this.output(this.buffer)
 		this.stopped = true
+		this.flush()
+	}
+	private flush() {
+		if (this.display) this.emit(this.display)
+		this.display = ""
 	}
 	private consume(count: number) {
 		this.buffer = this.buffer.slice(count)
@@ -57,7 +66,8 @@ export class ShortcodeParser {
 	}
 	private output(text: string) {
 		if (!text) return
-		this.emit(text)
+		this.sourceText += text
+		this.display += text
 		this.line = text.includes("\n") ? text.slice(text.lastIndexOf("\n") + 1) : this.line + text
 		this.consume(text.length)
 	}
@@ -123,6 +133,32 @@ export class ShortcodeParser {
 				this.output(ch)
 				continue
 			}
+			// Historical harness markers are observations, never executable element wrappers.
+			if (!this.quote && ch === "[") {
+				const prefixes = [
+					"[SHORTCODE ",
+					"[TOOL CALL COMPACTED",
+					"[TOOL RESULT COMPACTED",
+					"[REASONING COMPACTED",
+					"[clara_source ",
+					"[COMPACTED]",
+				]
+				const candidate =
+					/^\[(?:SHORTCODE\s|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED|clara_source\s|COMPACTED\]|<[a-z][a-z0-9_-]*>\s+(?:✓|pending|failed|unknown|cancelled))/i.test(
+						text,
+					)
+				if (
+					!final &&
+					(prefixes.some((p) => p.startsWith(text)) || /^\[<[a-z0-9_-]*(?:>\s*(?:[a-z]*|✓)?)?$/i.test(text))
+				)
+					return
+				if (candidate) {
+					const end = text.indexOf("]")
+					if (end < 0 && !final) return
+					this.consume(end < 0 ? text.length : end + 1)
+					continue
+				}
+			}
 			if (ch === "\n") this.quote = ""
 			if (ch !== "<" || this.quote) {
 				this.output(ch)
@@ -145,6 +181,32 @@ export class ShortcodeParser {
 				}
 				this.reasoning = !match[1]
 				this.output(text.slice(0, end + 1))
+				continue
+			}
+			if (name.startsWith("clara_")) {
+				// Buffer the entire reserved observation, including unfinished EOF echoes.
+				// Never expose its nested tags to action recovery or display its private payload.
+				const end = text.indexOf(">")
+				if (end < 0 && !final) return
+				const selfClosing = /\/\s*>$/.test(text.slice(0, end + 1))
+				let length = end + 1
+				if (!match[1] && !selfClosing) {
+					const tags = new RegExp(`<(/?)${name}(?=[\\s/>])[^>]*>`, "gi")
+					tags.lastIndex = Math.max(0, end + 1)
+					let depth = 1,
+						token: RegExpExecArray | null
+					while ((token = tags.exec(text))) {
+						if (token[1]) depth--
+						else if (!/\/\s*>$/.test(token[0])) depth++
+						if (!depth) {
+							length = token.index + token[0].length
+							break
+						}
+					}
+					if (depth && !final) return
+					if (depth) length = text.length
+				}
+				this.consume(Math.max(length, end < 0 ? text.length : 0))
 				continue
 			}
 			const snapshot = this.recipes.get(name)
@@ -204,15 +266,24 @@ export class ShortcodeParser {
 				props: resolved.props,
 				notes: [...notes, ...resolved.notes],
 				offset: this.offset,
-				...(snapshot.recipe.has_content && !content.trim()
-					? { error: "Content is missing; supply the text inside the element. No content was invented." }
-					: {}),
+				...(/<clara_[a-z0-9_-]*(?:[\s/>]|$)/i.test(content)
+					? { error: "Runtime observations cannot be used as an inline action body. Write a fresh action." }
+					: snapshot.recipe.has_content && !content.trim()
+						? { error: "Content is missing; supply the text inside the element. No content was invented." }
+						: {}),
 			}
+			this.sourceText += invocation.raw
 			this.consume(length)
+			this.flush()
 			// The callback persists original markup before any execution starts.
 			if (execute) this.invoke(invocation)
-			if (snapshot.recipe.show_content && !resolved.props[snapshot.recipe.hide_content_prop ?? ""] && content) {
-				this.emit(content)
+			if (
+				snapshot.recipe.show_content &&
+				!resolved.props[snapshot.recipe.hide_content_prop ?? ""] &&
+				content &&
+				!invocation.error?.startsWith("Runtime observations")
+			) {
+				this.display += content
 				this.line = content.includes("\n") ? content.slice(content.lastIndexOf("\n") + 1) : this.line + content
 			}
 		}

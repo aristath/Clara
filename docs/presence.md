@@ -18,7 +18,7 @@ The body is saved privately and removed from the visible reply. I do not need to
 call a tool, choose a path, or supply a timestamp. I can keep writing my reply
 around the element. In reasoning, code, quoted examples, or blockquotes, this
 syntax is only text and does not save anything. Use ordinary tools inside
-reasoning. Do not nest shortcodes.
+reasoning. Do not nest inline actions.
 
 Usually one to three sentences is enough; this is guidance, not a length limit.
 Write when I notice a meaningful internal shift or want to carry something
@@ -95,7 +95,7 @@ read that feedback inside the same uninterrupted generation. A new generation
 means the next model request, including a tool continuation in the same turn,
 not necessarily the next user message.
 
-A successful runtime receipt is labelled `<presence> ✓`; its backing result says
+The UI labels a successful receipt `<presence> ✓`. The model receives a separate runtime observation named `presence` with status `completed`; its backing result says
 “Presence saved” and returns
 `data.entry` with its id, timestamp, and saved text. Repeating identical text
 returns success and the existing entry, without creating another record or
@@ -106,7 +106,7 @@ force another generation. Do not claim a write succeeded before seeing its
 completed receipt.
 
 `<presence> pending` is not proof of saving. The backend action belongs to the
-shortcode; seeing its diagnostics does not mean I separately called a tool.
+inline action; seeing its diagnostics does not mean I separately called a tool.
 An accepted job is pending, not proof of saving. If the receipt provides a job
 id, check it with the normal job tools. See [Tool jobs](tool-jobs.md) for complete
 status/wait calls and how to interpret their results. For example, if the actual

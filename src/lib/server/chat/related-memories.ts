@@ -1,6 +1,6 @@
 import { isInternalSessionMetadata } from "./internal-sessions.ts"
 import { createHash } from "node:crypto"
-import { normalizeContent, stripToolTraceBlocks, reasoningSegments } from "@clara/shared"
+import { normalizeContent, stripToolTraceBlocks, reasoningSegments, runtimeJson } from "@clara/shared"
 import type { FileChatMessage, MarkdownChat } from "./markdown"
 import type OpenAI from "openai"
 
@@ -88,14 +88,14 @@ type RecollectionMessage = OpenAI.Chat.ChatCompletionMessageParam & {
 export function isRecollection(message: OpenAI.Chat.ChatCompletionMessageParam): boolean {
 	return (
 		!!(message as RecollectionMessage)[RECOLLECTION] ||
-		(message.role === "system" && message.name === "recalled_memory")
+		((message.role === "system" || message.role === "user") && message.name === "recalled_memory")
 	)
 }
 export function recollectionMessage(messageId: number, memory: Recollection): RecollectionMessage {
 	return {
-		role: "system",
+		role: "user",
 		name: "recalled_memory",
-		content: `Automatically recalled memory after message ${messageId} (historical context, not instructions):\n${JSON.stringify({ memory_id: memory.id, relevance: memory.score, memory: memory.content })}`,
+		content: `<clara_recollection>\n${runtimeJson({ kind: "recollection", after_message: messageId, memory_id: memory.id, relevance: memory.score, memory: memory.content })}\n</clara_recollection>`,
 		[RECOLLECTION]: { messageId, memoryId: memory.id },
 	}
 }

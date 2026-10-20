@@ -14,7 +14,7 @@ const memory = (id: string, content = `${id} memory`): Recollection => ({ id, co
 const memories = (messages: Message[]) =>
 	messages.filter(isRecollection).map(
 		(m) =>
-			JSON.parse((typeof m.content === "string" ? m.content : "").split("\n").slice(1).join("\n")) as {
+			JSON.parse((typeof m.content === "string" ? m.content : "").split("\n").slice(1, -1).join("\n")) as {
 				memory_id: string
 				relevance: number
 				memory: string
@@ -34,11 +34,19 @@ describe("recollections in the model context", () => {
 		const input: Message[] = [{ role: "system", content: "SOUL" }, pasta, reply, garlic]
 		const result = rollingContext(input, { tokenLimit: 10000, recollections })
 		const request = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
-		expect(request.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"])
+		expect(request.messages.map((m) => m.role)).toEqual([
+			"system",
+			"user",
+			"user",
+			"assistant",
+			"user",
+			"user",
+			"user",
+		])
 		for (const [index, id] of [
-			[1, "pasta"],
-			[2, "Clara"],
-			[3, "garlic"],
+			[2, "pasta"],
+			[4, "Clara"],
+			[6, "garlic"],
 		] as const) {
 			expect(request.messages[index].content).toContain("<clara_recollection>")
 			expect(request.messages[index].content).toContain(`"memory_id":"${id}"`)
@@ -62,7 +70,7 @@ describe("recollections in the model context", () => {
 		const narrow = rollingContext([old, newer], { tokenLimit: 500, recollections })
 		expect(narrow.sourceMessages).toEqual([newer])
 		expect(memories(narrow.messages).map((m) => m.memory_id)).toEqual(["shared", "new-only"])
-		expect(narrow.messages[1].content).toContain("after message 2")
+		expect(narrow.messages[1].content).toContain('"after_message":2')
 		// Reprojecting an existing request must not carry obsolete or duplicate blocks forward.
 		expect(memories(rollingContext(full.messages, { tokenLimit: 500, recollections }).messages)).toEqual(
 			memories(narrow.messages),
@@ -119,9 +127,9 @@ describe("recollections in the model context", () => {
 			{ tokenLimit: 2000, recollections: new Map([[1, [memory("tool-adjacent")]]]) },
 		)
 		const normalized = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
-		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "user"])
+		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "user", "user"])
 		expect(normalized.messages[1]).toMatchObject({ tool_call_id: "call" })
-		expect(normalized.messages[1].content).toContain('"memory_id":"tool-adjacent"')
+		expect(normalized.messages[2].content).toContain('"memory_id":"tool-adjacent"')
 		expect(result.messages[1].content).toBe("Result")
 	})
 	it("deduplicates separately for each chat/request", () => {

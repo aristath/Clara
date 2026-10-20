@@ -58,6 +58,7 @@ export interface AssistantTurnResult {
 	shortcodeMessages?: OpenAI.Chat.ChatCompletionMessageParam[]
 	shortcodeContinue?: boolean
 	shortcodeToolNames?: string[]
+	contextContent?: string
 	assistantContent: string
 	emittedContent: string
 	hasVisibleContent: boolean
@@ -107,23 +108,22 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		emitRunText(input.run, text)
 	}
 	let retryingShortcodes = false
-	const makeParser = (): ShortcodeParser | undefined =>
-		input.onShortcode
-			? new ShortcodeParser(input.shortcodes ?? [], render, (invocation) => {
-					shortcodeToolNames.push(invocation.recipe.playbook ? "run_playbook" : invocation.recipe.tool_call!)
-					const task = input.onShortcode!(
-						retryingShortcodes
-							? {
-									...invocation,
-									error: "Automatic model retry: inspect prior receipts before repeating this action.",
-								}
-							: invocation,
-					)
-					// Attach rejection handling immediately; failures are rethrown after stream cleanup.
-					void task.catch(() => undefined)
-					shortcodeTasks.push(task)
-				})
-			: undefined
+	let priorSourceText = ""
+	const makeParser = (): ShortcodeParser =>
+		new ShortcodeParser(input.onShortcode ? (input.shortcodes ?? []) : [], render, (invocation) => {
+			shortcodeToolNames.push(invocation.recipe.playbook ? "run_playbook" : invocation.recipe.tool_call!)
+			const task = input.onShortcode!(
+				retryingShortcodes
+					? {
+							...invocation,
+							error: "Automatic model retry: inspect prior receipts before repeating this action.",
+						}
+					: invocation,
+			)
+			// Attach rejection handling immediately; failures are rethrown after stream cleanup.
+			void task.catch(() => undefined)
+			shortcodeTasks.push(task)
+		})
 	let parser = makeParser()
 	const emitFiltered = (text: string) => {
 		if (!text) return
@@ -150,6 +150,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		onLoopDetected: ({ willRetry }) => {
 			toolCalls = []
 			parser?.finish(false)
+			priorSourceText += parser.sourceText
 			retryingShortcodes = true
 			parser = makeParser()
 			const tail = thinkWrapper.finalize()
@@ -235,16 +236,24 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	parser?.finish(!streamError && !input.signal.aborted)
 	const shortcodeExecutions = await Promise.all(shortcodeTasks)
 	const shortcodeMessages = shortcodeExecutions.flatMap((execution) => execution.messages)
+	assistantContent = priorSourceText + parser.sourceText
 
 	// Recover XML-dialect tool calls the backend could not parse natively — from
 	// streamed content, or from a backend parse error whose message carries the
 	// raw <tool_call> text.
 	let recoveredParserError = false
 	if (toolCalls.length === 0) {
+		const errorParser = new ShortcodeParser(
+			[],
+			() => undefined,
+			() => undefined,
+		)
+		if (streamError) errorParser.push(errorMessage(streamError))
+		errorParser.finish(false)
 		const recoverySource = assistantContent.includes("<tool_call>")
 			? assistantContent
 			: streamError
-				? errorMessage(streamError)
+				? errorParser.sourceText
 				: ""
 		if (recoverySource.includes("<tool_call>")) {
 			const xmlCalls = extractXmlToolCalls(recoverySource)
@@ -282,6 +291,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		shortcodeMessages,
 		shortcodeContinue: shortcodeExecutions.some((execution) => execution.continue),
 		shortcodeToolNames,
+		contextContent: shortcodeMessages.length ? emittedContent : assistantContent,
 		assistantContent,
 		emittedContent,
 		hasVisibleContent: visibleAssistantContent(emittedContent).length > 0,

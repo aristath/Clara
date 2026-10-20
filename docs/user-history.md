@@ -40,7 +40,7 @@ This validation applies to evidence capture regardless of `memory_type`.
 }
 ```
 
-Use real runtime `clara_source` references or references returned by the chat tools.
+Use real runtime `message_source` references or references returned by the chat tools.
 The example IDs are placeholders. Selected original messages must be final user
 messages; supporting references can select final user or visible assistant text.
 Missing, locked and cross-user references are rejected. `original_account` is an

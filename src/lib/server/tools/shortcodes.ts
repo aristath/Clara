@@ -46,7 +46,7 @@ export const shortcodeTools: BuiltinTool[] = [
 			if (action === "list")
 				return {
 					ok: true,
-					text: "Shortcode recipes. Definitions live in @/shortcodes/; changes apply next generation.",
+					text: "Inline action recipes. Definitions live in @/shortcodes/; changes apply next generation.",
 					data: { directory: store.directory, ...store.list() },
 				}
 			const name = requiredStringArg(args.name, "name"),
@@ -74,7 +74,7 @@ export const shortcodeTools: BuiltinTool[] = [
 						? { ...store.readRecipe(name).recipe, enabled: action === "enable" }
 						: validateRecipe(name, args.recipe)
 			if (!["validate", "save", "enable", "disable", "restore"].includes(action))
-				throw new Error("Unknown shortcode recipe action")
+				throw new Error("Unknown inline action recipe action")
 			recipe = validateRecipe(name, recipe)
 			const { getBuiltinToolDefinitions } = await import("./registry")
 			const { getResolvedMcpTools } = await import("../integrations/mcp")

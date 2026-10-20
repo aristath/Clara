@@ -78,14 +78,14 @@ describe("streamLoopProtectedChatCompletion", () => {
 		else await createLoopProtectedChatCompletion(client, { model: "model", messages }, { loopGuard: false })
 		const sent = create.mock.calls[0][0].messages
 		expect(sent.slice(0, 4)).toEqual(original.slice(0, 4))
-		expect(sent.slice(7)).toEqual(original.slice(7))
-		expect(sent.slice(4, 7).every((message) => message.role === "assistant" && !("tool_calls" in message))).toBe(
+		expect(sent.slice(9)).toEqual(original.slice(7))
+		expect(sent[4]).toEqual({ role: "assistant", content: [{ type: "text", text: "Attempt" }] })
+		expect(sent.slice(5, 9).every((message) => message.role === "user" && message.name === "clara_runtime")).toBe(
 			true,
 		)
-		expect(sent[4].content).toMatchObject([{ type: "text", text: "Attempt" }, { type: "text" }])
-		expect(JSON.stringify(sent[4].content)).toContain("unterminated")
-		expect(sent[5].content).toContain("not executed")
-		expect(sent[6].content).toContain("Saved successfully; do not repeat")
+		expect(sent[5].content).toContain("unterminated")
+		expect(sent[7].content).toContain("not executed")
+		expect(sent[8].content).toContain("Saved successfully; do not repeat")
 		expect(messages).toEqual(original)
 	})
 	it.each([true, false])(
@@ -178,16 +178,25 @@ describe("streamLoopProtectedChatCompletion", () => {
 			else await createLoopProtectedChatCompletion(client, { model: "model", messages }, options)
 			const sent = create.mock.calls[0][0]
 			expect(observed).toEqual([sent])
-			expect(sent.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "user"])
+			expect(sent.messages.map((m) => m.role)).toEqual([
+				"system",
+				"user",
+				"user",
+				"user",
+				"assistant",
+				"tool",
+				"user",
+				"user",
+			])
 			expect(sent.messages[0].content).toBe("SOUL")
-			const parts = sent.messages[1].content as { type: string; text?: string }[]
-			expect(parts.slice(0, 2)).toEqual(messages[1].content)
-			expect(parts[2].text).toContain('"memory_id":"pasta"')
-			expect(parts[3].text).toContain('"memory_id":"garlic"')
-			expect(sent.messages[2]).toEqual(original[4])
-			expect(sent.messages[3]).toMatchObject({ tool_call_id: "call" })
-			expect(sent.messages[3].content).toMatch(/^Actual result\n\n<clara_recollection>/)
-			expect(sent.messages[4]).toEqual(original[7])
+			expect(sent.messages[1]).toEqual(original[1])
+			expect(sent.messages[2].content).toContain('"memory_id":"pasta"')
+			expect(sent.messages[3].content).toContain('"memory_id":"garlic"')
+			expect(sent.messages[4]).toEqual(original[4])
+			expect(sent.messages[5]).toEqual(original[5])
+			expect(sent.messages[6]).toMatchObject({ name: "clara_runtime" })
+			expect(sent.messages[6].content).toContain('"memory_id":"Clara"')
+			expect(sent.messages[7]).toEqual(original[7])
 			expect(structuredClone(messages)).toEqual(original)
 		},
 	)

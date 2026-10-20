@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { MessagePart } from "@clara/shared"
-import { toPlanningWireMessages } from "../chat/messages"
+import { toPlanningWireMessages, messageParamText } from "../chat/messages"
 import { compactSegments } from "../chat/compact-view"
 const imageParts: MessagePart[] = [
-	{ type: "text", text: "Just the shortcode, nothing else." },
+	{ type: "text", text: "Here is the kitchen." },
 	{
 		type: "tool_call",
 		id: "sc-image",
@@ -11,29 +11,30 @@ const imageParts: MessagePart[] = [
 		args: { playbook_id: "generate-clara-image" },
 		shortcode: { name: "image", revision: "v1", raw: "<image>The kitchen at dusk</image>", notes: [] },
 	},
-	{
-		type: "tool_result",
-		id: "sc-image",
-		name: "run_playbook",
-		result: 'Playbook run "Generate an image" succeeded.\nAsset ID: image-asset',
-	},
+	{ type: "tool_result", id: "sc-image", name: "run_playbook", result: "Playbook succeeded. Asset ID: image-asset" },
 ]
-describe("shortcode attribution in model history", () => {
-	it("replays the authored element and one receipt without inventing a native call", () => {
+const observation = (content: string) => JSON.parse(content.split("\n")[1]) as Record<string, unknown>
+describe("inline action attribution in model history", () => {
+	it("retains hidden expression and one receipt as data without inventing assistant words or native calls", () => {
 		const wire = toPlanningWireMessages({ role: "assistant", content: { parts: imageParts } })
-		expect(wire.filter((m) => "tool_calls" in m)).toHaveLength(0)
-		expect(wire.filter((m) => m.role === "tool")).toHaveLength(0)
-		expect(wire.filter((m) => m.role === "user")).toEqual([expect.objectContaining({ name: "shortcode_receipt" })])
-		expect(
-			wire
-				.filter((m) => m.role === "assistant")
-				.flatMap((m) => (typeof m.content === "string" ? [m.content] : []))
-				.join(""),
-		).toContain("<image>The kitchen at dusk</image>")
-		expect(JSON.stringify(wire)).toContain("<image> ✓")
+		expect(wire.map((m) => m.role)).toEqual(["assistant", "user", "user"])
+		expect(wire[0].content).toBe("Here is the kitchen.")
+		expect(observation(messageParamText(wire[1]))).toMatchObject({
+			kind: "inline_action",
+			name: "image",
+			call_id: "sc-image",
+			expression: "<image>The kitchen at dusk</image>",
+		})
+		expect(messageParamText(wire[1])).not.toContain("<image>")
+		expect(observation(messageParamText(wire[2]))).toMatchObject({
+			kind: "inline_action_result",
+			name: "image",
+			status: "completed",
+		})
 		expect(JSON.stringify(wire)).toContain("image-asset")
+		expect(wire.some((m) => "tool_calls" in m || m.role === "tool")).toBe(false)
 	})
-	it("keeps a genuinely separate native call separate from the shortcode", () => {
+	it("keeps a genuinely separate native call paired with its result", () => {
 		const parts: MessagePart[] = [
 			...imageParts.slice(0, 2),
 			{ type: "tool_call", id: "native", name: "set_status", args: { text: "Busy" } },
@@ -41,16 +42,41 @@ describe("shortcode attribution in model history", () => {
 			{ type: "tool_result", id: "native", name: "set_status", result: "Updated" },
 		]
 		const wire = toPlanningWireMessages({ role: "assistant", content: { parts } })
-		const calls = wire.flatMap((m) => ("tool_calls" in m ? (m.tool_calls ?? []) : []))
-		expect(calls).toHaveLength(1)
-		expect(calls[0]).toMatchObject({ id: "native", function: { name: "set_status" } })
-		expect(JSON.stringify(wire)).toContain("<image> ✓")
+		const index = wire.findIndex((m) => "tool_calls" in m)
+		expect(wire[index]).toMatchObject({
+			role: "assistant",
+			tool_calls: [{ id: "native", function: { name: "set_status" } }],
+		})
+		expect(wire[index + 1]).toMatchObject({ role: "tool", tool_call_id: "native" })
+		expect(wire.filter((m) => m.role === "tool")).toHaveLength(1)
 	})
-	it("preserves provenance and outcomes in compacted context without executing markup", () => {
+	it.each([false, true])(
+		"includes visible action content once in recent and compact history (new metadata=%s)",
+		(metadata) => {
+			const parts: MessagePart[] = [
+				{ type: "text", text: "The kitchen at dusk" },
+				{
+					...imageParts[1],
+					shortcode: {
+						...(imageParts[1] as import("@clara/shared").ToolCallPart).shortcode!,
+						...(metadata ? { visible: true } : {}),
+					},
+				} as MessagePart,
+				imageParts[2],
+			]
+			const wire = toPlanningWireMessages({ role: "assistant", content: { parts } })
+			expect(JSON.stringify(wire).split("The kitchen at dusk")).toHaveLength(2)
+			const segments = compactSegments({ role: "assistant", content: { parts } })
+			expect(JSON.stringify(segments).split("The kitchen at dusk")).toHaveLength(2)
+		},
+	)
+	it("preserves intent and status in compact history using escaped data", () => {
 		const segments = compactSegments({ role: "assistant", content: { parts: imageParts } })
-		const text = segments.map((s) => s.text).join("\n")
-		expect(text).toContain("SHORTCODE <image>")
-		expect(text).toContain("<image> ✓")
-		expect(text).not.toContain("TOOL CALL COMPACTED: run_playbook")
+		const observations = segments.filter((s) => s.type === "marker").map((s) => JSON.parse(s.text) as unknown)
+		expect(observations).toMatchObject([
+			{ kind: "inline_action", name: "image", expression: "<image>The kitchen at dusk</image>" },
+			{ kind: "inline_action_result", name: "image", status: "completed" },
+		])
+		expect(segments.map((s) => s.text).join("\n")).not.toContain("<image>")
 	})
 })

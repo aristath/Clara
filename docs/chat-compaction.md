@@ -3,8 +3,7 @@
 Clara keeps a configurable number of recent transcript messages in their existing
 full visible wording and recent attachments (ten messages by default). Earlier messages
 use shortened text when a prepared compact view is available. Completed historical
-reasoning, tool calls, tool results, and shortcode payloads are replaced with
-markers throughout history, including the recent window, without waiting for the SLM.
+reasoning and ordinary tool payloads are replaced with separate runtime observations throughout history, including the recent window, without waiting for the SLM.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
@@ -21,20 +20,15 @@ tokens remain available in diagnostic activity.
 
 ## Reading compact messages as Clara
 
-`[COMPACTED]` identifies a derived view, not exact original wording. The following
-`clara_source` header gives the original `session_id` and `message_id`.
+A separate `message_source` observation records `compacted: true` for a derived view, along with the original `session_id` and `message_id`. It is not part of the speaker's words.
 
-`[TOOL CALL COMPACTED: ...]` and `[TOOL RESULT COMPACTED: ...]` replace tool
-payloads in their original positions and retain names and call IDs. A marker
-means activity was recorded; it does not establish success. `[REASONING COMPACTED]`
-marks omitted reasoning. Attachment markers retain filenames and asset IDs.
-
+Runtime observations describe omitted reasoning and tools, retain call IDs, and preserve action names and known outcome status. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
 To recover the original words, call:
 
 ```json
 {
   "message_ids": [8470],
-  "session_id": "the-session-id-from-clara_source"
+  "session_id": "the-session-id-from-message_source"
 }
 ```
 
@@ -60,7 +54,7 @@ UI explicitly posts to `/api/sessions/[id]/compaction` when an unlocked chat ope
 opening it never waits for compaction or generates a reply. There is no archive-wide
 scan at startup or on a timer. Reasoning and tool payloads are removed
 deterministically before inference. Separate text spans between structural
-markers are compressed independently so the model cannot move activity markers
+observations are compressed independently so the model cannot move activity observations
 or collapse the order of an exchange.
 
 Each visible text span is sent once to the selected SLM, with the saved prompt
@@ -70,7 +64,7 @@ followed by a blank line and the original text. The default prompt is:
 
 There is no preliminary compression or second meaning-check call. A complete,
 usable answer is accepted if it is at least 40% shorter than the original span,
-counting Unicode characters and excluding markers and source headers.
+counting Unicode characters and excluding runtime observations.
 Recognizable prose wrappers are removed; strict JSON is not required. Empty,
 length-truncated, refused, or insufficiently shortened answers retain original
 visible text. These checks do not establish semantic equivalence: summaries are
@@ -81,7 +75,7 @@ Model failures preserve original visible text and retry after five minutes.
 Unchanged successful or insufficiently shortened messages are not repeatedly sent
 to the model. Missing or stale compact records retain full visible wording until preparation
 succeeds, while completed historical reasoning and tool payloads already use
-deterministic markers. Recent attachments keep their existing representation. Chat inference never waits for compaction.
+deterministic observations. Recent attachments keep their existing representation. Chat inference never waits for compaction.
 
 The existing token budget still applies. If even the compact history cannot
 fit, oldest optional entries leave context while the complete archive remains
@@ -188,3 +182,21 @@ invalidate the saved snapshot; deleting the chat removes it. New messages do not
 rewrite that historical request until the next model call. The Markdown archive
 remains unchanged. Normal profile ownership and private-chat locking apply to
 both views; snapshots contain sensitive context and should be backed up privately.
+
+## Existing archives and cache migration
+
+Canonical Markdown chats already hold structured tool/action parts and metadata; no blanket rewrite of participant speech is needed. Version 4 compact records use escaped JSON observations instead of bracketed markers. Reads of valid version 3 records reuse their text summaries and reconstruct only structural observations from the hash-matched canonical source. Stale, malformed or incompatible records fall back to the source, never guessed text.
+
+To migrate existing prepared caches explicitly, preview with:
+
+```sh
+node --experimental-transform-types scripts/migrate-runtime-context.mjs ~/.clara
+```
+
+Wait for all Clara runs/jobs to finish, stop Core, then apply with an unused backup directory outside `~/.clara`:
+
+```sh
+node --experimental-transform-types scripts/migrate-runtime-context.mjs ~/.clara --apply ~/clara-context-backup-TIMESTAMP
+```
+
+The script backs up every affected source chat and old cache with SHA-256 manifest entries before writing. It checks source/cache bytes before each atomic update, verifies saved records, preserves all text summaries and chat bytes, and is idempotent. It does not alter SOUL, presence entries, memories, receipts or jobs. Restart Core after completion. The read-time compatibility path also supports archives restored from older backups.

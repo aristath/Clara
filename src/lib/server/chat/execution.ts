@@ -1,3 +1,4 @@
+import { isRuntimeObservation } from "@clara/shared"
 import { projectSystemContext } from "./system-context"
 import { recallPendingMemories, loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
@@ -6,7 +7,7 @@ import { chatStore } from "./file-store"
 import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
-import { withMessageReference } from "./message-projection"
+import { withMessageReference, sourceObservation, tagMessageReference } from "./message-projection"
 import { beginAgentWork } from "../core/agent-busy"
 import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
@@ -140,7 +141,19 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				sessionId: run.sessionId,
 				messageId: run.assistantMessageId,
 			})
-			if (projected) currentMessages.push(projected)
+			if (projected) {
+				currentMessages.push(
+					...(run.sessionId && run.assistantMessageId > 0
+						? [
+								sourceObservation(
+									{ sessionId: run.sessionId, messageId: run.assistantMessageId },
+									"assistant",
+								),
+							]
+						: []),
+					projected,
+				)
+			}
 		}
 		const recoveryMessages = body.resumeJobIds?.length
 			? toolJobResumeMessages(body.resumeJobIds, run.sessionId, resultBudget)
@@ -167,6 +180,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			.filter(
 				(message) =>
 					message.role === "user" &&
+					!isRuntimeObservation(message) &&
 					!(
 						Array.isArray(message.content) &&
 						message.content.some(
@@ -258,7 +272,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					)
 				).flat()
 				currentMessages.push(...steeredWireMessages)
-				activeUserMessages.push(...steeredWireMessages.filter((message) => message.role === "user"))
+				activeUserMessages.push(
+					...steeredWireMessages.filter(
+						(message) => message.role === "user" && !isRuntimeObservation(message),
+					),
+				)
 				const newAssistantMessageId = splitAssistantMessage(run)
 				emitRunSteer(
 					run,
@@ -392,7 +410,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
 				(message.role === "tool" ||
-					(message.role === "user" && message.name === "shortcode_receipt") ||
+					isRuntimeObservation(message) ||
 					pendingTransientMessages.includes(message)) &&
 				typeof message.content === "string"
 					? [message.content]
@@ -411,8 +429,18 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			tokenSeq = turn.tokenSeq
 			if (turn.toolCalls.length === 0) {
 				if (turn.shortcodeMessages?.length) {
-					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
-					currentMessages.push(...turn.shortcodeMessages)
+					appendAssistantTurn({
+						role: "assistant",
+						content: (turn.contextContent ?? turn.assistantContent) || null,
+					})
+					currentMessages.push(
+						...turn.shortcodeMessages.map((message) =>
+							tagMessageReference(message, {
+								sessionId: run.sessionId,
+								messageId: run.assistantMessageId,
+							}),
+						),
+					)
 					if (turn.shortcodeContinue) continue
 				}
 				// A steer that arrived while this final turn was streaming is honored in the
@@ -421,7 +449,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				// what Clara just wrote, not just the steer.
 				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
 					if (!turn.shortcodeMessages?.length)
-						appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
+						appendAssistantTurn({
+							role: "assistant",
+							content: (turn.contextContent ?? turn.assistantContent) || null,
+						})
 					continue
 				}
 				const goal = getSessionGoal(run.sessionId)
@@ -450,7 +481,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					goalCorrectionPending = true
 					correctionGoalId = goal.id
 					if (!turn.shortcodeMessages?.length)
-						appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
+						appendAssistantTurn({
+							role: "assistant",
+							content: (turn.contextContent ?? turn.assistantContent) || null,
+						})
 					const notice = {
 						role: "system" as const,
 						content:
@@ -474,7 +508,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						toolIntentCorrections++
 						appendAssistantTurn({
 							role: "assistant",
-							content: turn.assistantContent || null,
+							content: (turn.contextContent ?? turn.assistantContent) || null,
 						})
 						const notice = {
 							role: "user",
@@ -502,7 +536,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (didWork) goalCorrectionPending = false
 			appendAssistantTurn({
 				role: "assistant",
-				content: turn.assistantContent || null,
+				content: (turn.contextContent ?? turn.assistantContent) || null,
 				tool_calls: turn.toolCalls.map((toolCall) => ({
 					id: toolCall.id!,
 					type: "function" as const,
@@ -522,7 +556,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					emitRunParts(run, parts)
 				},
 			})
-			currentMessages.push(...toolResultMessages, ...(turn.shortcodeMessages ?? []))
+			currentMessages.push(
+				...[...toolResultMessages, ...(turn.shortcodeMessages ?? [])].map((message) =>
+					tagMessageReference(message, { sessionId: run.sessionId, messageId: run.assistantMessageId }),
+				),
+			)
 			tools = toolExposure?.visibleTools() ?? tools
 
 			const goal = getSessionGoal(run.sessionId)

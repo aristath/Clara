@@ -70,7 +70,7 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 							toolExposure: exposure,
 						})
 						expect(execution.continue).toBe(false)
-						expect(JSON.stringify(execution.messages)).toContain("<rest> ✓")
+						expect(JSON.stringify(execution.messages)).toContain("inline_action_result")
 						expect(autonomySchedules.read(scope)?.cycle?.requests.at(-1)?.minutes).toBe(minutes)
 						expect(autonomySchedules.read(scope)?.nextWakeAt).toBeNull()
 					}

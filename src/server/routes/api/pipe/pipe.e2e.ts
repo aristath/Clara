@@ -921,9 +921,11 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const firstDialogue = llmRequests[0]?.messages.filter(
 			(message) => message.role === "user" || message.role === "assistant",
 		)
-		const referenced = (id: unknown, text: string) =>
-			`[clara_source session_id=${JSON.stringify(sessionId)} message_id=${String(id)}]\n${text}`
-		expect(firstDialogue?.map((message) => message.content)).toEqual([referenced(userMessageId, "hi via pipe")])
+		expect(firstDialogue?.map((message) => message.content)).toEqual([
+			expect.stringContaining(`"message_id":${String(userMessageId)}`),
+			"hi via pipe",
+		])
+		expect(firstDialogue?.[0]).toMatchObject({ role: "user", name: "clara_runtime" })
 		expect(firstDialogue?.at(-1)?.role).toBe("user")
 
 		// Re-subscribe AFTER completion: the most-recent-run fallback must
@@ -1000,10 +1002,13 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const dialogue = secondRequest?.messages
 			.filter((message) => message.role === "user" || message.role === "assistant")
 			.map((message) => message.content)
-		expect(dialogue?.slice(0, 3)).toEqual([
-			referenced(userMessageId, "hi via pipe"),
-			referenced(assistantMessageId, "hello from the pipe"),
-			referenced(followUp.ref?.userMessageId, "follow up via pipe"),
+		expect(dialogue?.slice(0, 6)).toEqual([
+			expect.stringContaining(`"message_id":${String(userMessageId)}`),
+			"hi via pipe",
+			expect.stringContaining(`"message_id":${String(assistantMessageId)}`),
+			"hello from the pipe",
+			expect.stringContaining(`"message_id":${String(followUp.ref?.userMessageId)}`),
+			"follow up via pipe",
 		])
 	})
 

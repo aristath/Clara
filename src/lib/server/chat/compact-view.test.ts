@@ -7,12 +7,13 @@ import {
 	writeCompactRecord,
 	compactSegments,
 	compactionFingerprint,
+	CONTEXT_SEGMENTS,
 } from "./compact-view"
 import { normalizeContent, resolveChatCompaction } from "@clara/shared"
 import { compactMessage } from "./compaction"
 import { FileChatStore } from "./file-store"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
-import { toPlanningWireMessages, toWireMessages } from "./messages"
+import { toPlanningWireMessages, toWireMessages, messageParamText } from "./messages"
 import { readChatMessages } from "../tools/chat"
 import { rollingContext } from "./rolling-context"
 
@@ -79,12 +80,13 @@ describe("derived context view", () => {
 			toPlanningWireMessages(selected[0], { sessionId: "chat" }),
 			await toWireMessages(selected[0], { sessionId: "chat" }),
 		]) {
-			expect(wire).toHaveLength(1)
-			expect(wire[0].content).toMatch(/^\[COMPACTED\]\n\[clara_source session_id="chat" message_id=/)
-			expect(wire[0].content).toContain('[TOOL CALL COMPACTED: inspect; call_id="call1"]')
-			expect(wire[0].content).toContain('[TOOL RESULT COMPACTED: inspect; call_id="call1"]')
-			expect(wire[0].content).toContain("image1")
-			expect(wire[0].content).not.toContain("raw result")
+			const text = wire.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")
+			expect(text).toContain('"compacted":true')
+			expect(text).toContain('"kind":"tool_call","name":"inspect","call_id":"call1"')
+			expect(text).toContain('"kind":"tool_result","name":"inspect","call_id":"call1","status":"completed"')
+			expect(text).toContain("image1")
+			expect(text).not.toContain("raw result")
+			expect(wire.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Short." }])
 		}
 		expect(files.messages("chat")).toEqual(rows)
 		expect(readFileSync(files.path("chat"), "utf8")).toBe(before)
@@ -114,8 +116,8 @@ describe("derived context view", () => {
 		expect(initial[0]).toEqual(files.messages("chat")[0])
 		for (const message of initial.slice(1)) {
 			const wire = await toWireMessages(message, { model: "default", sessionId: "chat" })
-			expect(wire.every((m) => m.role === "assistant" && !("tool_calls" in m))).toBe(true)
-			expect(JSON.stringify(wire)).toContain("TOOL RESULT COMPACTED")
+			expect(wire.every((m) => m.role === "user" && m.name === "clara_runtime")).toBe(true)
+			expect(wire.map(messageParamText).join("\n")).toContain('"kind":"tool_result"')
 			expect(JSON.stringify(wire)).not.toContain('"result":"result"')
 		}
 		fixtureMessage(files, "chat", "user", "latest")
@@ -123,9 +125,15 @@ describe("derived context view", () => {
 		expect(compactContextMessages(restarted.messages("chat"), files.directory, "chat")[0].content).toBe("Short.")
 		const unavailable = compactContextMessages(restarted.messages("chat"), files.directory, "other")
 		expect(unavailable[0]).toEqual(files.messages("chat")[0])
-		expect(unavailable.slice(1, -1).every((m) => JSON.stringify(m.content).includes("TOOL CALL COMPACTED"))).toBe(
-			true,
-		)
+		expect(
+			unavailable
+				.slice(1, -1)
+				.every((m) =>
+					m[CONTEXT_SEGMENTS]?.some(
+						(s) => s.type === "marker" && (JSON.parse(s.text) as { kind: string }).kind === "tool_call",
+					),
+				),
+		).toBe(true)
 	})
 	it("invalidates edits and deletes derived content with either individual or whole-chat deletion", async () => {
 		const files = testChatFiles()
@@ -163,7 +171,7 @@ describe("derived context view", () => {
 		expect(compactSegments({ role: "user", content: text })).toEqual([{ type: "text", text }])
 		expect(compactSegments({ role: "assistant", content: text })).toEqual([
 			{ type: "text", text: "Before" },
-			{ type: "marker", text: "[TOOL CALL COMPACTED: search]" },
+			{ type: "marker", text: JSON.stringify({ kind: "tool_call", name: "search", omitted: true }) },
 			{ type: "text", text: "After" },
 		])
 	})
@@ -189,17 +197,17 @@ it("removes recent and unprepared historical payloads without shortening visible
 	const rows = files.messages("chat")
 	for (const window of [0, 10]) {
 		const projected = compactContextMessages(rows, files.directory, "chat", window)[0]
-		const text = JSON.stringify(projected.content)
+		const text = JSON.stringify(projected[CONTEXT_SEGMENTS])
 		for (const value of ["PRIVATE_REASONING", "PRIVATE_ARGUMENTS", "PRIVATE_RESULT", "PRIVATE_LEGACY"])
 			expect(text).not.toContain(value)
 		for (const value of [
 			"Keep every visible word here.",
 			"After the tool.",
 			"Done.",
-			"[REASONING COMPACTED]",
-			"[TOOL CALL COMPACTED: inspect",
-			"[TOOL RESULT COMPACTED: inspect",
-			"[TOOL RESULT COMPACTED: legacy]",
+			"reasoning",
+			"tool_call",
+			"tool_result",
+			"legacy",
 		])
 			expect(text).toContain(value)
 		expect(normalizeContent(projected.content).parts.find((part) => part.type === "image")).toMatchObject({
@@ -212,8 +220,8 @@ it("removes recent and unprepared historical payloads without shortening visible
 			toPlanningWireMessages(projected, { sessionId: "chat" }),
 			await toWireMessages(projected, { sessionId: "chat" }),
 		]) {
-			expect(JSON.stringify(wire)).toContain("[COMPACTED]")
-			expect(JSON.stringify(wire)).toContain(`message_id=${id}`)
+			expect(wire.map(messageParamText).join("\n")).toContain('"compacted":true')
+			expect(wire.map(messageParamText).join("\n")).toContain(`"message_id":${id}`)
 			expect(wire.some((m) => m.role === "tool" || "tool_calls" in m)).toBe(false)
 		}
 	}

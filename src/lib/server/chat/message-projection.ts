@@ -1,3 +1,4 @@
+import { runtimeData } from "@clara/shared"
 import type OpenAI from "openai"
 import { reasoningSegments } from "./reasoning-text"
 
@@ -54,14 +55,25 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 		(visible.content === null || (typeof visible.content === "string" && !visible.content.trim()))
 	)
 		return null
-	const header = `${reference.compacted ? "[COMPACTED]\n" : ""}[clara_source session_id=${JSON.stringify(reference.sessionId)} message_id=${reference.messageId}]\n`
-	const projected = {
-		...visible,
-		content: Array.isArray(visible.content)
-			? [{ type: "text" as const, text: header }, ...visible.content]
-			: header + (visible.content ?? ""),
-	} as Message
-	tagMessageReference(projected, reference)
-	originalMessages.set(projected, visible)
-	return projected
+	tagMessageReference(visible, reference)
+	originalMessages.set(visible, visible)
+	return visible
+}
+
+/** A separate request-only observation identifies the source; neither speaker authored it. */
+export function sourceObservation(reference: MessageReference, role: "user" | "assistant"): Message {
+	return tagMessageReference(
+		{
+			role: "user",
+			name: "clara_runtime",
+			content: runtimeData({
+				kind: "message_source",
+				session_id: reference.sessionId,
+				message_id: reference.messageId,
+				role,
+				...(reference.compacted ? { compacted: true } : {}),
+			}),
+		},
+		reference,
+	)
 }

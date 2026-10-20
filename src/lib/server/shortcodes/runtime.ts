@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto"
 import type OpenAI from "openai"
-import { shortcodeReceipt, shortcodeReceiptText, type ToolCallPart, type ToolResultPart } from "@clara/shared"
+import {
+	inlineActionData,
+	runtimeData,
+	shortcodeReceipt,
+	shortcodeReceiptText,
+	type ToolCallPart,
+	type ToolResultPart,
+} from "@clara/shared"
 import { emitRunParts } from "../chat/run-state"
 import { executeToolCalls, type ExecuteToolCallsInput } from "../chat/tool-execution"
 import { targetInvocation } from "./recipes"
@@ -22,6 +29,7 @@ export async function executeShortcode(
 		name: invocation.recipe.name,
 		revision: invocation.revision,
 		raw: invocation.raw,
+		visible: invocation.recipe.show_content && !invocation.props[invocation.recipe.hide_content_prop ?? ""],
 		notes: invocation.notes,
 		...(invocation.recipe.continue_on_result ? { continue_on_result: true } : {}),
 	}
@@ -34,6 +42,11 @@ export async function executeShortcode(
 		const receipt = shortcodeReceipt(result, [call, result])!
 		return {
 			messages: [
+				{
+					role: "user",
+					name: "clara_runtime",
+					content: runtimeData(JSON.parse(inlineActionData(call, [call]))),
+				},
 				{
 					role: "user",
 					name: "shortcode_receipt",
