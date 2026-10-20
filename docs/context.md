@@ -230,10 +230,6 @@ Boolean indicating whether this run's settings select the Markdown memory backen
 
 JSON object with taxonomy `names` only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Unconfigured backend gives `{"configured":false}`; failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
 
-### `{{GOAL}}`
-
-JSON object containing the current open conversation goal, bounded job summaries and completed-output references. No static goal instructions are added by this value. Empty without an open goal, without a persistent chat, and in tool/playbook prompts. It grants no new permissions.
-
 ### `{{OMITTED_MESSAGES}}`
 
 Integer count of source context entries omitted for this request, including initial selection and earlier selection in the same run. The same template/provider snapshot is re-rendered with the final count until the budget stabilizes. It is not a permanent history-deletion count.

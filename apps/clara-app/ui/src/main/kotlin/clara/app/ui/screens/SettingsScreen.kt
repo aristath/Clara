@@ -676,28 +676,6 @@ private fun AutomationSettingsCard(
 				onChange(draft.copy(userMinIdleMs = it))
 			}
 
-			Text("Tool intent", style = MaterialTheme.typography.titleMedium)
-			SettingSwitch(
-				"Intent guard",
-				"Keep promised tool actions aligned with what Clara actually runs",
-				draft.intentGuardEnabled,
-			) { onChange(draft.copy(intentGuardEnabled = it)) }
-			OutlinedTextField(
-				draft.preTurnPhrases,
-				{ onChange(draft.copy(preTurnPhrases = it)) },
-				modifier = Modifier.fillMaxWidth().testTag("automation-pre-turn-phrases"),
-				label = { Text("Phrases that imply tool use") },
-				supportingText = { Text("One phrase per line") },
-				minLines = 4,
-			)
-			OutlinedTextField(
-				draft.postTurnPhrases,
-				{ onChange(draft.copy(postTurnPhrases = it)) },
-				modifier = Modifier.fillMaxWidth().testTag("automation-post-turn-phrases"),
-				label = { Text("Promises that require a completed tool action") },
-				supportingText = { Text("One phrase per line") },
-				minLines = 4,
-			)
 			SettingsSaveButton("Save automation settings", onSave)
 		}
 	}

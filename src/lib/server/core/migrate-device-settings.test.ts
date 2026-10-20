@@ -26,7 +26,7 @@ const settings = {
 	reasoningLevels: [],
 	defaultReasoningEffort: "",
 	wakeWord: { enabled: false, sessionId: "", phrase: "Clara", threshold: 0 },
-	toolPermissions: { profiles: { chat: { common: [] } } },
+	toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } },
 	mcpServers: [{ name: "private", env: { TOKEN: "private-token" }, args: [] }],
 	memoryStore: { mem0: { userId: "clara", collectionName: "existing" } },
 	futureSetting: { enabled: false, count: 0, text: "", nothing: null },

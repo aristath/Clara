@@ -40,25 +40,6 @@ function fixture() {
 }
 
 describe("durable bounded tool context", () => {
-	it("scopes goal replay to the current goal and releases inspected unknown actions for replacement", () => {
-		const { store, create } = fixture()
-		const args = { prompt: "garden" }
-		const old = create("generate_image", args)
-		patchJob(store, old.id, { owner: { ...old.owner, goalId: "old-goal" } })
-		store.finish(old.id, "succeeded", { ok: true, text: "old.png" })
-		const goal = { id: "current-goal", resolved_job_ids: [] as string[] }
-		expect(reuseAcceptedToolJob(store, [old.id], "chat", "user-1", "generate_image", args, goal)).toBeUndefined()
-		const unknown = create("generate_image", args)
-		patchJob(store, unknown.id, { owner: { ...unknown.owner, goalId: goal.id } })
-		store.finish(unknown.id, "unknown", { ok: false, text: "Inspect target first" })
-		expect(
-			reuseAcceptedToolJob(store, [old.id, unknown.id], "chat", "user-1", "generate_image", args, goal)?.text,
-		).toContain("not resubmitted")
-		goal.resolved_job_ids.push(unknown.id)
-		expect(
-			reuseAcceptedToolJob(store, [old.id, unknown.id], "chat", "user-1", "generate_image", args, goal),
-		).toBeUndefined()
-	})
 	it("combines restart and background events into one manifest under a small total budget", () => {
 		const { store, create } = fixture()
 		const ids: string[] = []

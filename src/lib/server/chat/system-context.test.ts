@@ -121,7 +121,7 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 				profile: "chat",
 				settings: {
 					toolPermissions: {
-						profiles: { chat: { default: "allow", tools: {}, common: ["event_query"] } },
+						profiles: { chat: { default: "allow", tools: {} } },
 					},
 				},
 			},
@@ -150,10 +150,7 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 			expect(request.messages[0].content).toContain('["tool_search"]')
 			expect(request.messages[0].content).not.toContain('"event_query"')
 			expect(request.messages[0].content).not.toContain('"generate_image"')
-			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
-				"tool_search",
-				"event_query",
-			])
+			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
 			expect(messages).toEqual(original)
 			expect(request.messages[1]).toEqual(original[1])
 			expect((await prepareSystemContext({ ...input, toolsEnabled: false })).render()).not.toContain(

@@ -826,10 +826,7 @@ internal fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray =
 				put("generic", buildJsonObject { put("enabled", true); put("intervalMs", 1_800_000); put("minIdleMs", 600_000) })
 				put("user", buildJsonObject { put("enabled", true); put("intervalMs", 300_000); put("minIdleMs", 60_000) })
 			})
-			put("toolIntentGuard", buildJsonObject {
-				put("enabled", true); put("preTurnPhrases", buildJsonArray { add(JsonPrimitive("check")) })
-				put("postTurnPhrases", buildJsonArray { add(JsonPrimitive("I will save")) })
-			})
+
 			put("memoryStore", buildJsonObject {
 				put("mem0", buildJsonObject {
 					put("userId", "user-1"); put("collectionName", "clara_memories"); put("vectorStoreProvider", "pgvector")

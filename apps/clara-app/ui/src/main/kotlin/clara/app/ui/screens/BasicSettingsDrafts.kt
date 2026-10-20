@@ -54,9 +54,6 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 				put("userEnabled", automation.userEnabled)
 				put("userIntervalMs", automation.userIntervalMs)
 				put("userMinIdleMs", automation.userMinIdleMs)
-				put("intentGuardEnabled", automation.intentGuardEnabled)
-				put("preTurnPhrases", automation.preTurnPhrases)
-				put("postTurnPhrases", automation.postTurnPhrases)
 			})
 		}
 		drafts.toolPermissions?.let { permissions ->
@@ -127,9 +124,6 @@ private fun JsonObject.toAutomationDraft(): AutomationDraft? {
 		userEnabled = bool("userEnabled") ?: return null,
 		userIntervalMs = string("userIntervalMs") ?: return null,
 		userMinIdleMs = string("userMinIdleMs") ?: return null,
-		intentGuardEnabled = bool("intentGuardEnabled") ?: return null,
-		preTurnPhrases = string("preTurnPhrases") ?: return null,
-		postTurnPhrases = string("postTurnPhrases") ?: return null,
 	)
 }
 

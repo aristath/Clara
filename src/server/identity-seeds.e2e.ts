@@ -70,7 +70,6 @@ beforeAll(async () => {
 								...(denyGeneration ? { generate_image: "deny" } : {}),
 								...(denyVideo ? { generate_video: "deny" } : {}),
 							},
-							common: ["write_file"],
 						},
 					},
 				},

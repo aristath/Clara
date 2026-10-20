@@ -11,7 +11,7 @@ class BasicSettingsDraftsTest {
 		val runtime = RuntimeSettingsDraft("http://router/v2", "", "qwen", "http://summary", "http://search", "1500", true, true, "4100")
 			.copy(audioInputDevice = "jabra-microphone", audioOutputDevice = "jabra-stable", audioAutoPlay = false, wakeEnabled = true, wakePhrase = "Clara", wakeSessionId = "11111111-2222-3333-4444-555555555555", wakeThreshold = "0.25")
 		val user = UserSettingsDraft("65536", "user-1", true, "3", "0.5", "1", "0.8", "1800")
-		val automation = AutomationDraft(true, "3600000", "600000", false, "900000", "120000", true, "check", "I will save")
+		val automation = AutomationDraft(true, "3600000", "600000", false, "900000", "120000")
 		val permissions =
 			ToolPermissionsDraft(
 				defaults = mapOf("chat" to "deny", "autonomy" to "allow"),

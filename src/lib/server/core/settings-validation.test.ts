@@ -279,7 +279,7 @@ describe("validateDeviceSettings — toolPermissions", () => {
 			mcpServers: [],
 			toolPermissions: {
 				profiles: {
-					chat: { default: "allow", tools: { run_shell: "deny" }, common: ["event_query"] },
+					chat: { default: "allow", tools: { run_shell: "deny" } },
 					tasks: { default: "allow", tools: { event_item_add: "deny", event_item_change: "deny" } },
 					autonomy: { default: "allow", tools: { run_shell: "deny", notify_user: "deny" } },
 				},
@@ -288,7 +288,6 @@ describe("validateDeviceSettings — toolPermissions", () => {
 
 		expect(result.toolPermissions?.profiles.chat).toMatchObject({
 			default: "allow",
-			common: ["event_query"],
 			tools: { run_shell: "deny" },
 		})
 		expect((result.toolPermissions?.profiles as Record<string, unknown>).autonomy).toBeUndefined()
@@ -311,28 +310,6 @@ describe("validateDeviceSettings — autonomy", () => {
 		expect(result.autonomy).toEqual({
 			generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 			user: { enabled: true, intervalMs: 60000, minIdleMs: 0 },
-		})
-	})
-})
-
-describe("validateDeviceSettings — toolIntentGuard", () => {
-	it("preserves editable tool-intent guard settings", () => {
-		const result = validateDeviceSettings({
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			mcpServers: [],
-			toolIntentGuard: {
-				enabled: false,
-				preTurnPhrases: ["check", "deploy"],
-				postTurnPhrases: ["I'll check"],
-			},
-		})
-
-		expect(result.toolIntentGuard).toEqual({
-			enabled: false,
-			preTurnPhrases: ["check", "deploy"],
-			postTurnPhrases: ["I'll check"],
 		})
 	})
 })

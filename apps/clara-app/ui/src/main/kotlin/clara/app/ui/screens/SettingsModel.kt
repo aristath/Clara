@@ -66,7 +66,6 @@ data class DeviceSettings(
 	val mcpServers: List<McpServerSettings>,
 	val autonomy: Map<String, AutonomyMomentSettings>,
 	val toolPermissions: JsonObject,
-	val toolIntentGuard: JsonObject,
 	val memoryStore: JsonObject,
 	val audioInputDevice: String = "",
 	val audioOutputDevice: String = "",
@@ -232,7 +231,6 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 			mcpServers = parseMcpServers(device.arrayValue("mcpServers")),
 			autonomy = parseAutonomy(device.objectValue("autonomy")),
 			toolPermissions = device.objectValue("toolPermissions") ?: JsonObject(emptyMap()),
-			toolIntentGuard = device.objectValue("toolIntentGuard") ?: JsonObject(emptyMap()),
 			memoryStore = device.objectValue("memoryStore") ?: JsonObject(emptyMap()),
 		),
 	)

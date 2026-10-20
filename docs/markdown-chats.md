@@ -50,7 +50,7 @@ conversation IDs. Archived and private conversations use the same format.
 
 JSON front matter between `---` lines holds the title, title source, creation and
 update timestamps, agent, archive timestamp, and conversation metadata. Existing
-privacy password verifiers and goal metadata retain their values; passwords are
+privacy password verifiers retain their values; passwords are
 never written to the file. `meta.related_memories` records per-message automatic
 recall associations, keyed by message ID. Entries hold source hashes, lookup state,
 collection scope and memory IDs/scores, never copied memory bodies. These references
@@ -103,7 +103,7 @@ the final request again with the existing safety estimator.
 ## Runtime integration
 
 All chat operations use the file store: messages and streaming persistence,
-privacy, titles, reactions, queue receipts, goals, voice selection, worker and
+privacy, titles, reactions, queue receipts, voice selection, worker and
 autonomy conversations, background delivery, search, memory review and client sync.
 The old SQL chat readers and compaction engine are removed.
 
@@ -188,7 +188,7 @@ apply the committed change and leave editing without requiring a second read.
 Web history actions stay disabled until the write completes; rejected writes
 leave the editor and history intact. Resends use the ordinary retryable outbox.
 
-An edit invalidates the old pending sends and goal continuation. The transcript
+An edit invalidates the old pending sends. The transcript
 stores the queue cutoff with the edit, so restart recovery cannot dispatch the old
 branch if the process stopped before receipt cleanup. Receipts remain available
 for duplicate request detection. Background results for retained messages still

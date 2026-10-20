@@ -27,59 +27,21 @@ describe("ToolAdministration", () => {
 		document.querySelectorAll(".mantine-Modal-root").forEach((node) => node.remove())
 	})
 
-	it("marks built-in and MCP tools common independently of their Chat permission", async () => {
+	it("keeps tool permissions editable without obsolete preload or intent-guard controls", async () => {
 		const onPermissionsChange = vi.fn<(permissions: ToolPermissionsSettings) => void>()
-		const tools: ToolCatalogItem[] = [
-			{ name: "event_query", description: "Find calendar events", category: "Events", source: "builtin" },
-			{
-				name: "mcp__searxng__web_search",
-				description: "Search the web",
-				category: "MCP",
-				source: "mcp",
-				serverName: "searxng",
-			},
-		]
-		const permissions = defaultToolPermissions()
-		permissions.profiles.chat!.common = ["event_query"]
-		view = await renderUi(toolAdministration({ servers: [searchServer], tools, permissions, onPermissionsChange }))
-		click(buttonContaining(view.container, "Events"))
-		expect(view.container.querySelector<HTMLInputElement>('input[aria-label="Common event_query"]')?.checked).toBe(
-			true,
-		)
-		click(view.container.querySelector('input[aria-label="Common event_query"]'))
-		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.common).toEqual([])
-		click(view.container.querySelector('input[aria-label="Chat event_query"]'))
-		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat).toMatchObject({
-			common: ["event_query"],
-			tools: { event_query: "deny" },
-		})
-		click(buttonContaining(view.container, "Search"))
-		click(view.container.querySelector('input[aria-label="Common mcp__searxng__web_search"]'))
-		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.common).toEqual([
-			"event_query",
-			"mcp__searxng__web_search",
-		])
-	})
-
-	it("disables Common for a tool denied in Chat without discarding its saved selection", async () => {
-		const permissions = defaultToolPermissions()
-		permissions.profiles.chat!.common = ["event_query"]
-		permissions.profiles.chat!.tools.event_query = "deny"
 		view = await renderUi(
 			toolAdministration({
 				servers: [],
-				tools: [
-					{ name: "event_query", description: "Find calendar events", category: "Events", source: "builtin" },
-				],
-				permissions,
+				tools: [{ name: "event_query", description: "Find events", category: "Events", source: "builtin" }],
+				onPermissionsChange,
 			}),
 		)
 		click(buttonContaining(view.container, "Events"))
-		const checkbox = view.container.querySelector<HTMLInputElement>('input[aria-label="Common event_query"]')!
-		expect(checkbox.disabled).toBe(true)
-		expect(checkbox.checked).toBe(true)
+		expect(view.container.querySelector('input[aria-label="Common event_query"]')).toBeNull()
+		expect(view.container.textContent).not.toContain("Tool intent guard")
+		click(view.container.querySelector('input[aria-label="Chat event_query"]'))
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.tools.event_query).toBe("deny")
 	})
-
 	it("keeps the add form hidden until the add button opens its modal", async () => {
 		view = await renderUi(toolAdministration({ servers: [] }))
 
@@ -191,12 +153,6 @@ function toolAdministration({
 			tools={tools}
 			error=""
 			loading={false}
-			guardEnabled
-			guardPreTurnPhrases=""
-			guardPostTurnPhrases=""
-			onGuardEnabledChange={vi.fn()}
-			onGuardPreTurnPhrasesChange={vi.fn()}
-			onGuardPostTurnPhrasesChange={vi.fn()}
 		/>
 	)
 }

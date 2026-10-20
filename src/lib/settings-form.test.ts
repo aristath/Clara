@@ -33,11 +33,6 @@ describe("deviceSettingsFromSettings", () => {
 					},
 				},
 			},
-			toolIntentGuard: {
-				enabled: false,
-				preTurnPhrases: ["pause"],
-				postTurnPhrases: ["done"],
-			},
 			autonomy: {
 				generic: { enabled: false, intervalMs: 1000, minIdleMs: 2000 },
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
@@ -57,7 +52,6 @@ describe("deviceSettingsFromSettings", () => {
 			activityHeartbeatMs: 2500,
 			mcpServers: [],
 			toolPermissions: settings.toolPermissions,
-			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
 			postRunHook: settings.postRunHook,
 			memoryStore: settings.memoryStore,

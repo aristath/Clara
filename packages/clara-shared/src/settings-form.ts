@@ -149,9 +149,6 @@ export function deviceSettingsFromSettings(
 	if (settings.toolPermissions !== undefined) {
 		deviceSettings.toolPermissions = settings.toolPermissions
 	}
-	if (settings.toolIntentGuard !== undefined) {
-		deviceSettings.toolIntentGuard = settings.toolIntentGuard
-	}
 	if (settings.autonomy !== undefined) {
 		deviceSettings.autonomy = settings.autonomy
 	}

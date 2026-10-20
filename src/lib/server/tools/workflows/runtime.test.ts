@@ -60,7 +60,6 @@ vi.mock("../../core/settings", () => ({
 			workspace: mocks.dir,
 			mcpServers: [{ name: "test", command: "unused" }],
 			contextCompaction: { enabled: false },
-			toolIntentGuard: { enabled: false },
 			toolPermissions: {
 				profiles: {
 					chat: { default: "allow", tools: Object.fromEntries(mocks.denied.map((name) => [name, "deny"])) },

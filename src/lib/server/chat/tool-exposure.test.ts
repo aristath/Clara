@@ -45,6 +45,32 @@ const searchServer: MCPServerConfig = {
 }
 
 describe("run-scoped tool exposure", () => {
+	it("starts persistent chats with discovery alone while keeping inline backends available internally", () => {
+		const exposure = createRunToolExposure({
+			toolContext: { sessionId: "chat" },
+			mcpLease: lease({}),
+			mcpServers: [],
+		})
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		expect(inventory(exposure)).toEqual(
+			expect.arrayContaining([
+				"generate_speech",
+				"presence_write",
+				"memory_record",
+				"shortcode_recipes",
+				"scratchpad_read",
+				"conversation_memory_write",
+			]),
+		)
+	})
+	it.each(["goal_create", "goal_update", "goal_complete"])(
+		"does not advertise or execute removed %s",
+		async (name) => {
+			const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+			expect(inventory(exposure)).not.toContain(name)
+			await expect(exposure.execute(name, {})).rejects.toThrow("not available")
+		},
+	)
 	it("keeps retired capture helpers out of model discovery", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		for (const name of ["legacy_memory_prepare", "legacy_memory_store"]) {
@@ -92,7 +118,6 @@ describe("run-scoped tool exposure", () => {
 							chat: {
 								default: "allow",
 								tools: { [name]: "allow" },
-								common: [name],
 							},
 						},
 					},
@@ -119,33 +144,6 @@ describe("run-scoped tool exposure", () => {
 			).rejects.toThrow("requires wait execution")
 		},
 	)
-	it("exposes working memory and separate scratchpad tools immediately in a persistent chat, respecting denied tools", () => {
-		const exposure = createRunToolExposure({
-			toolContext: { sessionId: "chat" },
-			mcpLease: lease({}),
-			mcpServers: [],
-			permissionScope: {
-				profile: "chat",
-				settings: {
-					toolPermissions: {
-						profiles: {
-							chat: {
-								default: "allow",
-								common: [],
-								tools: { conversation_memory_write: "deny", scratchpad_write: "deny" },
-							},
-						},
-					},
-				},
-			},
-		})
-		const visible = names(exposure.visibleTools())
-		expect(visible).toEqual(
-			expect.arrayContaining(["conversation_memory_read", "scratchpad_read", "scratchpad_list"]),
-		)
-		expect(visible).not.toContain("conversation_memory_write")
-		expect(visible).not.toContain("scratchpad_write")
-	})
 	it("refreshes the internal permitted registry without advertising operational names or schemas", async () => {
 		const handles: MCPClientHandle[] = []
 		const exposure = createRunToolExposure({ mcpLease: lease({ handles }), mcpServers: [searchServer] })
@@ -170,39 +168,6 @@ describe("run-scoped tool exposure", () => {
 		expect(inventory(exposure)).toEqual(expect.arrayContaining(["media_get", "mcp__search__find_nebulas"]))
 		handles.splice(0)
 		expect(inventory(exposure)).not.toContain("mcp__search__find_nebulas")
-	})
-	it("exposes only user-selected common tools alongside search, respecting permission and advanced-tool gates", async () => {
-		const exposure = createRunToolExposure({
-			mcpLease: lease({}),
-			mcpServers: [],
-			permissionScope: {
-				profile: "chat",
-				settings: {
-					toolPermissions: {
-						profiles: {
-							chat: {
-								default: "allow",
-								tools: { event_item_add: "deny" },
-								common: ["event_query", "event_item_add", "run_shell", "read_file"],
-							},
-						},
-					},
-				},
-			},
-		})
-		expect(names(exposure.visibleTools())).toEqual(["tool_search", "event_query"])
-		const available = inventory(exposure)
-		expect(available).toEqual(expect.arrayContaining(["media_get"]))
-		for (const denied of ["event_item_add", "run_shell", "read_file", "write_file"])
-			expect(available).not.toContain(denied)
-		const result = JSON.parse(
-			toolResultToText(await exposure.execute("tool_search", { query: "run shell read file" })),
-		) as { tools: { name: string }[] }
-		expect(result.tools.map((tool) => tool.name)).not.toContain("run_shell")
-		expect(result.tools.map((tool) => tool.name)).not.toContain("read_file")
-		await expect(exposure.execute("run_shell", { command: "must not execute" })).rejects.toThrow(
-			"requires advanced tools",
-		)
 	})
 
 	it("finds individual deferred tools in one search and uses their live MCP binding", async () => {
@@ -249,7 +214,7 @@ describe("run-scoped tool exposure", () => {
 				profile: "chat",
 				settings: {
 					toolPermissions: {
-						profiles: { chat: { default: "deny", tools: { event_query: "allow" }, common: [] } },
+						profiles: { chat: { default: "deny", tools: { event_query: "allow" } } },
 					},
 				},
 			},
@@ -265,29 +230,6 @@ describe("run-scoped tool exposure", () => {
 				workspace: "/tmp",
 			}),
 		).rejects.toThrow("immediate wait")
-	})
-
-	it("preloads common MCP tools without opening sibling schemas", () => {
-		const handle: MCPClientHandle = {
-			name: "search",
-			tools: [
-				{ name: "web_search", inputSchema: { type: "object", properties: {} } },
-				{ name: "other", inputSchema: { type: "object", properties: {} } },
-			],
-		}
-		const exposure = createRunToolExposure({
-			mcpLease: lease({ handles: [handle] }),
-			mcpServers: [searchServer],
-			permissionScope: {
-				profile: "chat",
-				settings: {
-					toolPermissions: {
-						profiles: { chat: { default: "allow", tools: {}, common: ["mcp__search__web_search"] } },
-					},
-				},
-			},
-		})
-		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
 	})
 
 	it("expires unused discoveries at model-step boundaries and retains invoked tools, including failed calls", async () => {
@@ -405,13 +347,12 @@ describe("run-scoped tool exposure", () => {
 	})
 
 	it("handles synthetic searches without retaining unused or unrelated tool schemas", async () => {
-		const common = ["generate_image", "tool_job_status", "tool_job_wait"]
 		const exposure = createRunToolExposure({
 			mcpLease: lease({}),
 			mcpServers: [],
 			permissionScope: {
 				profile: "chat",
-				settings: { toolPermissions: { profiles: { chat: { default: "allow", tools: {}, common } } } },
+				settings: { toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } } },
 			},
 		})
 		// Synthetic queries cover exact names, broad terms, and mixed-topic searches.
@@ -447,7 +388,7 @@ describe("run-scoped tool exposure", () => {
 				).toEqual([])
 		}
 		exposure.completeStep!([])
-		expect(new Set(names(exposure.visibleTools()))).toEqual(new Set(["tool_search", ...common]))
+		expect(new Set(names(exposure.visibleTools()))).toEqual(new Set(["tool_search"]))
 		for (const [query, expected] of [
 			["media list", "media_list"],
 			["calendar events", "event_query"],
@@ -520,37 +461,6 @@ describe("run-scoped tool exposure", () => {
 		}
 	})
 
-	it("waits for a pending common MCP connection without opening its sibling schemas", async () => {
-		const handles: MCPClientHandle[] = []
-		const ensureConnected = vi.fn(() => {
-			const handle: MCPClientHandle = {
-				name: "search",
-				tools: [
-					{ name: "web_search", inputSchema: { type: "object", properties: {} } },
-					{ name: "other", inputSchema: { type: "object", properties: {} } },
-				],
-			}
-			handles.push(handle)
-			return Promise.resolve(handle)
-		})
-		const exposure = createRunToolExposure({
-			mcpLease: lease({ handles, ensureConnected }),
-			mcpServers: [searchServer, { name: "unrelated", command: "unused" }],
-			permissionScope: {
-				profile: "chat",
-				settings: {
-					toolPermissions: {
-						profiles: { chat: { default: "allow", tools: {}, common: ["mcp__search__web_search"] } },
-					},
-				},
-			},
-		})
-		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
-		await exposure.prepareCommonTools!()
-		expect(ensureConnected).toHaveBeenCalledExactlyOnceWith("search", { signal: undefined, timeoutMs: 1_000 })
-		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
-	})
-
 	it("derives its names-only context contract from advertised discovery definitions", () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		expect(exposure.discoveryToolNames!()).toEqual(names(exposure.visibleTools()))
@@ -568,7 +478,7 @@ describe("run-scoped tool exposure", () => {
 					profile: "chat",
 					settings: {
 						toolPermissions: {
-							profiles: { chat: { default: "allow", tools: { [name]: "allow" }, common: [name] } },
+							profiles: { chat: { default: "allow", tools: { [name]: "allow" } } },
 						},
 					},
 				},
@@ -746,22 +656,4 @@ describe("run-scoped tool exposure", () => {
 
 		await expect(exposure.execute("web_search", {})).rejects.toThrow("not available")
 	})
-})
-
-it("preloads recipe management only for runtimes that execute shortcodes and respects denial", () => {
-	const exposure = createRunToolExposure({ shortcodesEnabled: true, mcpLease: lease({}), mcpServers: [] })
-	expect(names(exposure.visibleTools())).toEqual(["tool_search", "shortcode_recipes"])
-	const denied = createRunToolExposure({
-		shortcodesEnabled: true,
-		mcpLease: lease({}),
-		mcpServers: [],
-		permissionScope: {
-			profile: "chat",
-			settings: {
-				toolPermissions: { profiles: { chat: { default: "allow", tools: { shortcode_recipes: "deny" } } } },
-			},
-		},
-	})
-	expect(names(denied.visibleTools())).toEqual(["tool_search"])
-	expect(names(denied.availableDefinitions!())).not.toContain("shortcode_recipes")
 })

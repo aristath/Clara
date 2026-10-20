@@ -291,7 +291,6 @@ export function mobileSettingsSnapshot(settings: Settings): Record<string, unkno
 			activityHeartbeatMs: settings.activityHeartbeatMs,
 			mcpServers: settings.mcpServers,
 			toolPermissions: settings.toolPermissions,
-			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
 			soulUpdate: settings.soulUpdate,
 			pipe: settings.pipe,

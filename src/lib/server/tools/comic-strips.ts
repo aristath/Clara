@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { currentUserId } from "../core/users"
 import { defaultWorkspace } from "../core/workspace"
-import { sessionGoalStore } from "../chat/goals"
 import { getAsset } from "../chat/assets"
 import { getToolJobExecutor, dispatchToolJob } from "./jobs/service"
 import { ComicStore } from "./comic-strips/store"
@@ -9,7 +8,7 @@ import { parseComicRequest } from "./comic-strips/spec"
 import { requiredStringArg, type BuiltinTool } from "./types"
 
 /** Runtime admission, not a request for the model to remember extra bookkeeping. */
-export function prepareComicGoal(args: Record<string, unknown>, sessionId?: string, callId?: string) {
+export function validateComicRequest(args: Record<string, unknown>): void {
 	const request = parseComicRequest(args)
 	for (const id of request.asset_ids ?? [])
 		if (!getAsset(id)) throw new Error(`Media asset ${id} does not belong to this user`)
@@ -26,17 +25,6 @@ export function prepareComicGoal(args: Record<string, unknown>, sessionId?: stri
 				"Inspect unfinished or unknown source jobs before repairing; accepted work will not be repeated",
 			)
 	}
-	if (!sessionId) return null
-	const store = sessionGoalStore(),
-		existing = store.get(sessionId)
-	return existing && !["completed", "cancelled"].includes(existing.status)
-		? existing
-		: store.create(
-				sessionId,
-				`Create the requested comic story: ${(request.title ?? request.story).slice(0, 1500)}`,
-				"Every requested scene is generated or reused, visually inspected and accepted; narration and animation sound match the request; a playable story manifest is delivered.",
-				callId,
-			)
 }
 export const comicStripTools: BuiltinTool[] = [
 	{
@@ -62,7 +50,7 @@ export const comicStripTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const goal = prepareComicGoal(args, ctx?.sessionId)
+			validateComicRequest(args)
 			return dispatchToolJob({
 				name: "generate_comic_strip",
 				args,
@@ -71,7 +59,6 @@ export const comicStripTools: BuiltinTool[] = [
 				owner: {
 					userId: currentUserId(),
 					sessionId: ctx?.sessionId,
-					goalId: goal?.id,
 					parentJobId: ctx?.parentJobId,
 					runId: randomUUID(),
 					workspace: defaultWorkspace(),

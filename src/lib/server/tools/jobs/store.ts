@@ -89,12 +89,9 @@ export class ToolJobStore {
 	listMetadata(statuses?: JobStatus[]): ToolJobMetadata[] {
 		return this.files.list(statuses).map(metadata)
 	}
-	sessionJobs(sessionId: string, goalId?: string): ToolJobMetadata[] {
+	sessionJobs(sessionId: string): ToolJobMetadata[] {
 		this.files.requireInventory(sessionId)
-		return this.files
-			.list(undefined, sessionId)
-			.filter((row) => goalId === undefined || row.owner.goalId === goalId)
-			.map(metadata)
+		return this.files.list(undefined, sessionId).map(metadata)
 	}
 	latestCall(callId: string, sessionId: string): ToolJobMetadata | undefined {
 		return this.sessionJobs(sessionId).findLast((row) => row.callId === callId)

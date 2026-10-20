@@ -19,7 +19,6 @@ import {
 	type ChatRun,
 } from "./run-state"
 
-vi.mock("./goals", () => ({ getSessionGoal: () => null, goalIsOpen: () => false }))
 let run: ChatRun | undefined
 beforeEach(() => {
 	run = undefined

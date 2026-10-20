@@ -104,7 +104,7 @@ function root(
 		args,
 		callId: "story",
 		mode: "async",
-		owner: { userId: "test", sessionId: "chat", goalId: "goal", runId: "run", workspace: "/tmp" },
+		owner: { userId: "test", sessionId: "chat", runId: "run", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],
 	})
@@ -156,7 +156,6 @@ it("plans once and never starts the next scene before a native visual verdict ac
 	await plan(state, job)
 	const visual = latest(state.jobs, job.id)
 	expect(visual.name).toBe("generate_image")
-	expect(visual.owner.goalId).toBe("goal")
 	done(state.jobs, visual.id, { ok: true, text: "Image", attachments: [{ assetId: "first-image" }] })
 	await state.coordinator.poll(job, signal)
 	const critic = latest(state.jobs, job.id)

@@ -8,7 +8,6 @@ import type OpenAI from "openai"
 import { currentUserId } from "../core/users"
 import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
-import { getSessionGoal, goalIsOpen } from "./goals"
 
 /** A restart resumes accepted work from its ledger rather than replaying the user request. */
 export function toolJobResumeMessages(
@@ -74,22 +73,13 @@ export function dispatchToolFailures(): void {
 	if (!store) return
 	for (const sessionId of new Set(store.failures().map((e) => e.sessionId))) {
 		if (hasRunningChatRun(sessionId)) continue
-		// Goals own their wake-up: wait for their dependencies together and honor pause/block.
-		const goal = getSessionGoal(sessionId)
-		if (goal && goalIsOpen(goal)) continue
 		const session = getChatSession(sessionId)
 		if (!session || session.archived_at || chatSessionIsLocked(sessionId)) continue
 		const waitingUser = queuedRecords().some(
 			(row) => row.session_id === sessionId && ["queued", "running"].includes(row.status),
 		)
 		if (waitingUser) continue // The ordinary queued message will consume the event.
-		const events = store.failures(sessionId).filter((event) => {
-			const owner = store.getMetadata(event.jobId)?.owner
-			if (!owner?.goalId) return true
-			// Closed goal events need no new model response; the canonical job remains inspectable.
-			store.dismissFailure(event.id)
-			return false
-		})
+		const events = store.failures(sessionId)
 		if (!events.length) continue
 		const context = store.getMetadata(events[0].jobId)?.owner.continuation ?? {}
 		const matching = events.filter(

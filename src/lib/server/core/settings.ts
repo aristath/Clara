@@ -13,11 +13,9 @@ import {
 	DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 	resolveChatCompaction,
 	reasoningOptions,
-	defaultToolIntentGuard,
 	defaultToolPermissions,
 	normalizeActivityHeartbeatMs,
 	normalizeAutonomySettings,
-	normalizeToolIntentGuard,
 	normalizeToolPermissions,
 } from "@clara/shared"
 import {
@@ -51,7 +49,6 @@ function deviceDefaults(): DeviceSettings {
 		),
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
-		toolIntentGuard: defaultToolIntentGuard(),
 		autonomy: normalizeAutonomySettings(undefined),
 	}
 }
@@ -194,9 +191,6 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(raw.toolPermissions !== undefined
 			? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) }
-			: {}),
-		...(raw.toolIntentGuard !== undefined
-			? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) }
 			: {}),
 		...(autonomy ? { autonomy } : {}),
 		...(soulUpdate ? { soulUpdate } : {}),

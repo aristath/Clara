@@ -528,17 +528,10 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
-	common?: string[]
 }
 
 export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
-}
-
-export interface ToolIntentGuardSettings {
-	enabled: boolean
-	preTurnPhrases: string[]
-	postTurnPhrases: string[]
 }
 
 export interface ToolCatalogItem {
@@ -597,7 +590,6 @@ export interface DeviceSettings {
 	activityHeartbeatMs?: number
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
-	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
 	postRunHook?: { playbookId: string }
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */

@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { prepareComicGoal } from "../tools/comic-strips"
+import { validateComicRequest } from "../tools/comic-strips"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
@@ -29,9 +29,7 @@ import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
-import { isToolAllowed, normalizeToolPermissions } from "@clara/shared"
 import { explicitToolNames, searchToolCatalog } from "./tool-search"
-import { getSessionGoal, GOAL_TOOL_NAMES, GOAL_BOOKKEEPING_TOOLS } from "./goals"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
@@ -55,7 +53,6 @@ export interface ToolExposure {
 	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
 	/** Record model-authored native calls only; harness executions do not retain schemas. */
 	completeStep?: (calledTools: readonly string[]) => void
-	prepareCommonTools?: () => Promise<void>
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
 	dispatch?: (
@@ -67,8 +64,6 @@ export interface ToolExposure {
 }
 
 export function createRunToolExposure(input: {
-	/** Only chat runtimes with the shortcode interpreter preload recipe management. */
-	shortcodesEnabled?: boolean
 	toolContext?: ToolContext
 	mcpLease: MCPPoolLease
 	mcpServers: MCPServerConfig[]
@@ -84,28 +79,6 @@ export function createRunToolExposure(input: {
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const discoveredTools = new Set<string>()
 	const usedTools = new Set<string>()
-	const commonTools = new Set(
-		input.permissionScope
-			? normalizeToolPermissions(input.permissionScope.settings.toolPermissions).profiles[
-					input.permissionScope.profile
-				]?.common
-			: [],
-	)
-	if (input.shortcodesEnabled) commonTools.add("shortcode_recipes")
-	if (input.toolContext?.sessionId)
-		for (const name of [
-			...GOAL_TOOL_NAMES,
-			...WORKING_MEMORY_TOOLS,
-			"chat_read_file",
-			"chat_write_file",
-			"chat_list_files",
-			"chat_search_files",
-			"scratchpad_read",
-			"scratchpad_write",
-			"scratchpad_list",
-			"read_tool_result",
-		])
-			commonTools.add(name)
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -168,42 +141,13 @@ export function createRunToolExposure(input: {
 				if (definition.type === "function") usedTools.add(definition.function.name)
 			if (calledTools.some((name) => discoveredTools.has(name))) discoveredTools.clear()
 		},
-		prepareCommonTools: async () => {
-			const names = [...commonTools].filter(
-				(name) =>
-					!input.permissionScope ||
-					isToolAllowed(input.permissionScope.settings, input.permissionScope.profile, name),
-			)
-			await Promise.allSettled(
-				input.mcpServers
-					.filter((server) => {
-						// Hashed model tool names retain at most 54 characters before their suffix.
-						const prefix = `mcp__${server.name}__`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 54)
-						return names.some((name) => name.startsWith(prefix))
-					})
-					.filter((server) => !input.mcpLease.handles().some((handle) => handle.name === server.name))
-					.map((server) =>
-						input.mcpLease.ensureConnected(server.name, {
-							signal: input.signal,
-							timeoutMs: DISCOVERY_CONNECTION_TIMEOUT_MS,
-						}),
-					),
-			)
-			input.signal?.throwIfAborted()
-			syncMcpBindings()
-		},
 		discoveryToolNames: () => [...discoveryNames],
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
 				...discoveryDefinitions,
 				...[...bindings.values()]
-					.filter(
-						(binding) =>
-							commonTools.has(binding.name) ||
-							discoveredTools.has(binding.name) ||
-							usedTools.has(binding.name),
-					)
+					.filter((binding) => discoveredTools.has(binding.name) || usedTools.has(binding.name))
 					.map((binding) => executionDefinition(binding.definition)),
 			]
 		},
@@ -228,24 +172,7 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
-			if (GOAL_TOOL_NAMES.has(name)) {
-				if (options.mode === "async" || options.depends_on?.length)
-					throw new Error("Goal tools require an immediate wait result")
-				const result = await callBuiltinTool(name, normalized, {
-					...input.toolContext,
-					sessionId: owner.sessionId,
-					signal: input.signal,
-					goalCallId: `${owner.runId}:${callId}`,
-					goalContinuation: owner.continuation,
-					modelFacing: true,
-				})
-				if (!result) throw new Error("Goal tool is unavailable")
-				return result
-			}
-			if (name === "generate_comic_strip") prepareComicGoal(normalized, owner.sessionId, callId)
-			const goal = getSessionGoal(owner.sessionId)
-			if (goal?.status === "paused" && !GOAL_BOOKKEEPING_TOOLS.has(name))
-				throw new Error("This conversation's goal is paused. Resume or cancel it before starting more work.")
+			if (name === "generate_comic_strip") validateComicRequest(normalized)
 			if (
 				[
 					"tool_job_status",
@@ -293,7 +220,6 @@ export function createRunToolExposure(input: {
 						currentUserId(),
 						name,
 						normalized,
-						goal ?? undefined,
 					)
 				: undefined
 			if (accepted) return accepted
@@ -305,10 +231,6 @@ export function createRunToolExposure(input: {
 				mode,
 				owner: {
 					...jobOwner,
-					goalId:
-						goal && !["completed", "cancelled"].includes(goal.status) && !GOAL_BOOKKEEPING_TOOLS.has(name)
-							? goal.id
-							: undefined,
 					userId,
 					profile: input.permissionScope?.profile,
 					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
