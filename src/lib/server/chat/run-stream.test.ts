@@ -5,7 +5,6 @@ import { fixtureSession } from "./file-test-support"
 import { createPersistentChatRun, emitRunText, finishRun, type ChatRun } from "./run-state"
 import { streamChatRun } from "./run-stream"
 
-vi.mock("./goals", () => ({ getSessionGoal: () => null, goalIsOpen: () => false }))
 let run: ChatRun
 beforeEach(() => {
 	for (const chat of chatStore().list()) chatStore().delete(chat.metadata.id)

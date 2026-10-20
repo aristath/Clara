@@ -53,7 +53,6 @@ current feature guide and inspect the actual operation's result.
 - [Chat compaction](chat-compaction.md) — per-message compact context, original retrieval, and local model provisioning.
 - [Web live updates](web-live-updates.md) — shared transport, recovery, and connection ownership.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
-- [Conversation goals](chat-goals.md) — persistent objectives, progress, and job continuation.
 - [Agents](agents.md) — instruction overlays and delegated runs.
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.

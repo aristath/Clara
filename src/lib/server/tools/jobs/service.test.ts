@@ -1,5 +1,4 @@
 import { corruptJobPayloads } from "./test-support"
-import { getToolJobStore } from "./runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureRunRecord } from "../../chat/file-test-support"
 import { createQueueRecord } from "../../chat/queue-store"
@@ -12,7 +11,6 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { normalizeContent, serializeContent } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import type { ToolResult } from "../types"
-import { GoalStore } from "../../chat/goals"
 type Sessions = ReturnType<typeof import("../../core/user-db").createUserStateDb>
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as Sessions,
@@ -130,75 +128,6 @@ it("waits for a memory operation to finish and returns its result instead of an 
 	expect(service.getToolJobExecutor().store.list()[0].status).toBe("succeeded")
 })
 
-it("holds goal-owned queued work while paused and starts the same job after resume", async () => {
-	const goals = new GoalStore(getToolJobStore())
-	const goal = goals.create("chat", "Task", "Verified")
-	goals.update("chat", goal.id, { status: "paused", progress: "User paused" })
-	const executor = service.getToolJobExecutor()
-	const job = executor.store.create({
-		name: "generate_image",
-		args: {},
-		callId: "paused-image",
-		mode: "async",
-		owner: { ...owner, goalId: goal.id },
-		resources: [],
-		dependencies: [],
-	})
-	await executor.tick()
-	await settle()
-	expect(executor.store.get(job.id)?.status).toBe("queued")
-	expect(mocks.execute).not.toHaveBeenCalled()
-	goals.update("chat", goal.id, { status: "active" })
-	await executor.tick()
-	await settle()
-	expect(mocks.execute).toHaveBeenCalledOnce()
-	resolve({ ok: true, text: "Ready" })
-	await vi.waitFor(() => expect(executor.store.get(job.id)?.status).toBe("succeeded"))
-})
-
-it("never executes an accepted wait override after its goal has closed", async () => {
-	const goals = new GoalStore(getToolJobStore())
-	const goal = goals.create("chat", "Task", "Verified")
-	goals.update("chat", goal.id, { status: "cancelled" })
-	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not execute" }))
-	const result = await service.dispatchToolJob({
-		name: "run_shell",
-		args: {},
-		callId: "closed-override",
-		mode: "wait",
-		owner: { ...owner, goalId: goal.id },
-		resources: [],
-		dependencies: [],
-		execute,
-	})
-	expect(result.ok).toBe(false)
-	expect(result.data).toMatchObject({ cancelled: true })
-	expect(execute).not.toHaveBeenCalled()
-})
-
-it.each(["waiting", "paused", "blocked", "cancelled"] as const)(
-	"never lets the failure outbox wake a %s goal independently",
-	async (status) => {
-		const goals = new GoalStore(getToolJobStore())
-		const goal = goals.create("chat", "Task", "Verified")
-		const executor = service.getToolJobExecutor()
-		const job = executor.store.create({
-			name: "generate_image",
-			args: {},
-			callId: "failure-image",
-			mode: "async",
-			owner: { ...owner, goalId: goal.id },
-			resources: [],
-			dependencies: [],
-		})
-		goals.update("chat", goal.id, status === "waiting" ? { status, job_ids: [job.id] } : { status })
-		executor.store.finish(job.id, "failed", { ok: false, text: "Failed" })
-		const events = await import("../../chat/tool-job-failures")
-		events.dispatchToolFailures()
-		expect(mocks.start).not.toHaveBeenCalled()
-		if (status === "cancelled") expect(executor.store.failures("chat")).toEqual([])
-	},
-)
 function persistAcknowledgement(result: ToolResult) {
 	const stored = fixtureAllRows(chatStore())
 		.filter((row) => row.id === owner.messageId)

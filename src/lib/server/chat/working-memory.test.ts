@@ -76,7 +76,7 @@ it("bounds automatic context without changing the saved note and honors denied r
 				settings: {
 					toolPermissions: {
 						profiles: {
-							chat: { default: "allow", tools: { conversation_memory_read: "deny" }, common: [] },
+							chat: { default: "allow", tools: { conversation_memory_read: "deny" } },
 						},
 					},
 				},

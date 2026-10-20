@@ -45,7 +45,6 @@ be paged with `read_tool_result` without enabling filesystem tools.
 
 ## Plan, generate, inspect, accept
 
-The runtime attaches the request to the current conversation goal or creates one.
 A focused story-planning subagent builds the scene sequence in a fresh context.
 Numbered user sequences must retain their scene count. It chooses reference roles
 explicitly: identity when the subject's face is visible, earlier approved scenes
@@ -90,8 +89,7 @@ The parent job's file-backed `comic.json` checkpoint saves the original request,
 current phase, scene assets, resolved references, attempts and visual verdicts.
 Media jobs and the focused planning/review jobs are children in the existing ledger.
 No browser storage, new scheduler or additional persistence table is used.
-The parent goal context includes the strip ID and phase independently of its
-short recent-jobs list. Planning/review contexts contain only relevant task data,
+Read `comic_strip_get` with the strip ID for current progress. Planning/review contexts contain only relevant task data,
 not the parent's entire chat, memories or tool catalogue.
 
 A restart resumes saved planning/review work without regenerating an accepted

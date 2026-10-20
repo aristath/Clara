@@ -4,7 +4,6 @@ export {
 	type DeviceSettings,
 	type MCPServerConfig,
 	type Settings,
-	type ToolIntentGuardSettings,
 	type ToolPermissionProfileId,
 	type ToolPermissionProfileSettings,
 	type ToolPermissionValue,

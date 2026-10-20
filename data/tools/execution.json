@@ -145,15 +145,6 @@
 	"get_available_assets_tags": {
 		"mode": "wait"
 	},
-	"goal_complete": {
-		"mode": "wait"
-	},
-	"goal_create": {
-		"mode": "wait"
-	},
-	"goal_update": {
-		"mode": "wait"
-	},
 	"speech_voices": {
 		"mode": "wait"
 	},

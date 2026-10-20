@@ -2,20 +2,6 @@ import { describe, expect, it } from "vitest"
 import { defaultToolPermissions, isToolAllowed, normalizeToolPermissions } from "@clara/shared"
 
 describe("tool permissions", () => {
-	it("normalizes common tools without changing their permission", () => {
-		const permissions = normalizeToolPermissions({
-			profiles: {
-				chat: {
-					default: "allow",
-					tools: { run_shell: "deny" },
-					common: ["event_query", " event_query ", "run_shell", null, ""],
-				},
-			},
-		})
-		expect(permissions.profiles.chat?.common).toEqual(["event_query", "run_shell"])
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(false)
-		expect(defaultToolPermissions().profiles.chat?.common).toEqual([])
-	})
 	it("allows tools by default and treats denies as explicit exceptions", () => {
 		const permissions = defaultToolPermissions()
 

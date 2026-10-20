@@ -99,7 +99,6 @@ beforeAll(async () => {
 					llmBaseUrl: "http://localhost:9",
 					llmApiKey: "e2e-key",
 					mcpServers: [],
-					toolIntentGuard: { enabled: false },
 					memoryStore: { backend: "markdown", mem0: { userId: "ari", collectionName: "shortcode-records" } },
 					memoryContext: { enabled: false },
 				}),
@@ -146,6 +145,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	const stream = await response.text()
 	expect(stream).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(1)
+	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
 	expect(system).toContain('default="Shortcode initial status"')
@@ -347,7 +347,7 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	for (const request of actual) {
 		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
 		expect(request.messages[0].content).not.toContain('"set_status"')
-		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(false)
+		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
 		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tool_search")).toBe(true)
 	}
 	expect(actual[1].messages.some((m) => "name" in m && m.name === "shortcode_receipt")).toBe(true)

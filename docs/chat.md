@@ -4,8 +4,6 @@ Base context wording and ordering use the [context template](context.md), with a
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
-Substantive work can use [conversation goals](chat-goals.md), saved server-side
-in session metadata and restored across context rollover and job continuations.
 
 ## Sending, queueing, and steering
 
@@ -27,7 +25,7 @@ active assistant message ID, including while another user instruction is pending
 Queued sends appear in the transcript, with failures and retry controls beside
 the composer.
 The queue state also reports the actual active run and pending steering IDs,
-including goal continuations. A steer acknowledgement reports whether its
+including background continuations. A steer acknowledgement reports whether its
 receipt still awaits delivery, so retrying an already-consumed receipt does not
 show it as queued again.
 
@@ -53,7 +51,7 @@ and steering the current turn are distinct operations.
 Completed assistant messages have an edit button. Thinking and response text use
 separate fields; **Save correction** updates the existing message without
 regenerating a reply or removing later messages. Tools, attachments, message IDs,
-timestamps, reactions, queued sends and conversation goals are preserved. Editing
+timestamps, reactions and queued sends are preserved. Editing
 is unavailable while the conversation is running. If another client changes the
 same text before saving, the correction is rejected and the draft remains open.
 
@@ -114,7 +112,7 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 and renders [CONTEXT.md](context.md) for each generation, including continuations
 and previews. The template owns wording and ordering for SOUL/USER, shortcodes,
 time/workspace, agent/skill instructions, voice preferences, recall guidance,
-events, presence, discovery, taxonomies and goal state. The inspector captures
+events, presence, discovery and taxonomies. The inspector captures
 the normalized request with its template source path and content hash. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
 conversation scope while sharing the main user's SOUL and omitting USER; see
@@ -138,16 +136,7 @@ not its compacted or runtime-annotated projection. Recorded associations materia
 as separate internal recollection entries beside the trigger; they never enter
 message content or compaction. See [memory](memory.md#automatic-recall-and-chat-search).
 
-Every run initially exposes `tool_search` and permitted tools marked Common in
-Settings > Tools, plus the permitted runtime conversation bookkeeping, working
-memory, scratchpad, chat-file, and retained-output tools. Search loads a bounded set of matching tool schemas for subsequent
-model steps, using exact-name lookup or focused keyword matching ranked by BM25.
-New searches replace pending candidates; once a model step invokes a discovered
-candidate, unused candidates from that search are cleared. Invoked and Common
-tools remain exposed for the run. Searches report
-disabled named tools and unavailable sources explicitly. A later run starts with
-Common tools again. Legacy group discovery
-calls remain executable for historical messages but are no longer advertised.
+Every run initially exposes only `tool_search`. Explicit searches load matching permitted schemas; new searches replace unused candidates and model-invoked tools remain visible for that run. A later run starts with discovery alone.
 Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
 normalization. Wait/async execution and accepted-job completion are described in
 [tool jobs](tool-jobs.md); acceptance does not mean a detached action finished.
@@ -157,9 +146,7 @@ See [tools](tools.md).
 native tool deltas and local-model XML recovery when native calls are absent.
 Reasoning provider fields are wrapped in `<think>` tags for the text view.
 Tool errors return to the model as tool results; cancellation remains separate.
-The orchestrator bounds a chat run to 100 tool iterations and the intent guard
-can request corrective tool use when an assistant's visible response claims action
-without calls. Reasoning inside `<think>` blocks is excluded from that check.
+The orchestrator bounds a chat run to 100 tool iterations. It does not inject keyword-triggered tool-use demands or force continuation of an unfinished conversation goal.
 Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
 
 ## Multipart messages and assets

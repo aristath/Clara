@@ -87,7 +87,6 @@ vi.mock("../integrations/mcp-pool", () => ({
 }))
 vi.mock("./tool-exposure", () => ({
 	createRunToolExposure: vi.fn(() => ({
-		prepareCommonTools: vi.fn(() => Promise.resolve()),
 		visibleTools: () => [],
 	})),
 }))
@@ -207,22 +206,6 @@ describe("chat context", () => {
 		for (const marker of ["SOUL_MARKER", "USER_MARKER", "WORKER_MARKER", "AGENT_MARKER"])
 			expect(prepared.systemMessages[0].content).toContain(marker)
 		expect(prepared.systemMessages[0].content).not.toContain("tts_enabled")
-	})
-	it("awaits common MCP initialization before taking the initial tool snapshot", async () => {
-		const { createRunToolExposure } = await import("./tool-exposure")
-		let connected = false
-		const common = { type: "function" as const, function: { name: "mcp__search__web_search" } }
-		vi.mocked(createRunToolExposure).mockReturnValueOnce({
-			prepareCommonTools: async () => {
-				await Promise.resolve()
-				connected = true
-			},
-			visibleTools: () => (connected ? [common] : []),
-			execute: vi.fn(),
-			isDiscoveryTool: () => false,
-		})
-		const prepared = await prepareChatExecutionContext({ messages: [], signal: new AbortController().signal })
-		expect(prepared.tools).toEqual([common])
 	})
 	it(" failure dispatcher options lose selected agent, forced skill and temperature", async () => {
 		const { resolveAgent } = await import("../instructions/agents")

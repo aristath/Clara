@@ -11,7 +11,7 @@ validation in [settings-validation.ts](../src/lib/server/core/settings-validatio
 Device settings in `~/.clara/shared/settings.json` include:
 
 - LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
-- MCP connections/metadata, tool permissions, and intent guard;
+- MCP connections/metadata and tool permissions;
 - Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
@@ -55,7 +55,7 @@ a large essential request can still exceed that budget and fail before dispatch.
 
 The chat topbar's **Reasoning level** selector saves a choice per conversation in
 server-side session metadata (`reasoning_effort`). It applies to the next chat run,
-including goal/job continuations, and survives refresh and restart. Worker runs
+including job continuations, and survives refresh and restart. Worker runs
 use their own optional `reasoning_effort`, defaulting to the lowest available
 level rather than the parent chat's choice. In Settings, edit **Reasoning levels** as
 comma-separated model-supported values ordered lowest to highest and choose a **Default reasoning level**.
@@ -130,9 +130,6 @@ policy. Edit these controls in **Settings > Memory**; see [memory](memory.md).
 Tool permissions use exact names, including canonical `mcp__<server>__<tool>`
 children. The profiles are Chat and Playbooks; durable autonomy uses normal Chat
 permissions. See [tools](tools.md) and [autonomy](autonomy.md).
-The intent guard's user-trigger phrases inject a tool-use notice; assistant
-action-claim phrases trigger corrective continuation when a turn claims action
-without tools. It does not verify that an external action succeeded.
 
 MCP servers have unique machine names and optional bounded title (120 chars)
 and description (500 chars). Connection edits replace that server's pooled

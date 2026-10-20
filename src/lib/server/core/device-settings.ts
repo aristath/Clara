@@ -10,7 +10,7 @@ interface FieldTypes {
 }
 
 const autonomyFields: FieldTypes = { enabled: "boolean", intervalMs: "number", minIdleMs: "number" }
-const permissionProfileFields: FieldTypes = { default: "string", tools: "stringRecord", common: "strings" }
+const permissionProfileFields: FieldTypes = { default: "string", tools: "stringRecord" }
 
 // Check supplied fields, without requiring defaults or changing legacy/unknown values.
 const fieldTypes = {
@@ -39,7 +39,6 @@ const fieldTypes = {
 	// activityHeartbeatMs deliberately accepts legacy values through its existing normalizer.
 	mcpServers: "array",
 	toolPermissions: { profiles: { chat: permissionProfileFields, playbooks: permissionProfileFields } },
-	toolIntentGuard: { enabled: "boolean", preTurnPhrases: "strings", postTurnPhrases: "strings" },
 	autonomy: { generic: autonomyFields, user: autonomyFields },
 	postRunHook: { playbookId: "string" },
 	soulUpdate: { enabled: "boolean" },

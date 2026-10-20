@@ -30,7 +30,6 @@ export interface SystemContextInput {
 	exposure?: ToolExposure
 	signal?: AbortSignal
 	toolsEnabled?: boolean
-	goal?: string | null
 	playbookId?: string
 	playbookCwd?: string
 	workingMemory?: string | null
@@ -87,7 +86,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				: "",
 			MEMORY_ENABLED: input.settings.memoryContext?.enabled !== false,
 			ROOM: await roomContext(input.lease, input.settings.presenceContextMessages),
-			GOAL: input.goal ?? "",
 		})
 		if (autonomy?.system.autonomyKind === "generic") {
 			try {

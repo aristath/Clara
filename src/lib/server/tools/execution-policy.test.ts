@@ -17,8 +17,6 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 	})
 	for (const d of definitions)
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)
-	for (const name of ["goal_create", "goal_update", "goal_complete"])
-		expect(toolExecutionPolicy(name).mode).toBe("wait")
 	expect(toolExecutionPolicy("himalaya_message_tags_update").mode).toBe("async")
 	expect(toolExecutionPolicy("himalaya_message_tags_search").mode).toBe("wait")
 	expect(policies).not.toHaveProperty("himalaya_configure")

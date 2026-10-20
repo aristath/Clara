@@ -67,7 +67,7 @@ describe("file device settings", () => {
 		const store = await import("./device-settings")
 		const config = {
 			wakeWord: { enabled: false },
-			toolPermissions: { profiles: { chat: { common: [] } } },
+			toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } },
 			autonomy: { generic: { minIdleMs: 0 } },
 			soulUpdate: { enabled: false },
 			memoryStore: {

@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { clearQueueRecords, discardQueuedHistory, queuedRecords } from "./queue-store"
 import { error } from "../http-kit"
 import { hasRunningChatRun } from "./run-state"
@@ -17,7 +18,6 @@ import { isInternalSessionMetadata, isAutonomySessionMetadata } from "./internal
 import { chatVoiceSettings } from "./voice-settings"
 import type { AssistantTextEdit, VoiceListeningMode } from "@clara/shared"
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
-import { sessionGoalStore } from "./goals"
 import { abortChatRun, getActiveOrRecentChatRun } from "./run-state"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
@@ -197,10 +197,10 @@ export function updateChatSession(
 export function deleteChatSession(id: string): boolean {
 	if (!getChatSession(id)) return false
 	clearQueueRecords(id)
-	const jobs = stopConversationGoal(id)
+	const jobs = stopConversationRun(id)
 	lockSession(id, chatStore(), false)
 	const removed = chatStore().delete(id)
-	cancelGoalJobs(jobs)
+	cancelConversationJobs(jobs)
 	return removed
 }
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
@@ -253,8 +253,6 @@ export function replaceChatMessages(
 		.reduce((max, row) => Math.max(max, row.id), 0)
 	store.update(sessionId, (chat) => {
 		chat.messages = replacement
-		// A reverted conversation must not continue the old goal on the next queue tick.
-		delete chat.metadata.meta.goal
 		// Commit invalidation with the transcript, including recovery after a crash before receipt cleanup.
 		chat.metadata.meta.history_queue_cutoff = queueCutoff
 		chat.metadata.updated_at = now
@@ -267,18 +265,17 @@ export function replaceChatMessages(
 export function deleteChatMessages(sessionId: string): boolean {
 	if (!getChatSession(sessionId)) return false
 	clearQueueRecords(sessionId)
-	const jobs = stopConversationGoal(sessionId)
+	const jobs = stopConversationRun(sessionId)
 	chatStore().update(sessionId, (chat) => {
 		chat.messages = []
-		delete chat.metadata.meta.goal
 		delete chat.metadata.meta.chat_queue
 		chat.metadata.updated_at = Date.now()
 	})
-	cancelGoalJobs(jobs)
+	cancelConversationJobs(jobs)
 	return true
 }
 
-/** Correct finalized assistant text in place; keep subsequent turns, jobs and goal state. */
+/** Correct finalized assistant text in place; keep subsequent turns and jobs. */
 export function editAssistantMessage(sessionId: string, messageId: number, edits: AssistantTextEdit[]): boolean {
 	if (!requireUnlockedChatSession(sessionId)) return false
 	if (hasRunningChatRun(sessionId)) error(409, "Stop the active reply before editing this conversation")
@@ -301,19 +298,19 @@ export function editAssistantMessage(sessionId: string, messageId: number, edits
 	emitActivity({ type: "chat.message.updated", userId: currentUserId(), sessionId, messageId })
 	return true
 }
-function stopConversationGoal(sessionId: string): string[] {
-	const ids = sessionGoalStore()
-		.pending(sessionId)
-		.map((job) => job.id)
+function stopConversationRun(sessionId: string): string[] {
 	const run = getActiveOrRecentChatRun(sessionId)
 	if (run?.status === "running") abortChatRun(run)
-	return ids
+	return getToolJobStore()
+		.sessionJobs(sessionId)
+		.filter((job) => ["queued", "running", "pending"].includes(job.status))
+		.map((job) => job.id)
 }
-function cancelGoalJobs(ids: string[]): void {
+function cancelConversationJobs(ids: string[]): void {
 	if (!ids.length) return
 	void import("../tools/jobs/service")
 		.then(({ getToolJobExecutor }) => Promise.all(ids.map((id) => getToolJobExecutor().cancel(id))))
-		.catch((error: unknown) => console.error("Conversation goal cancellation failed:", error))
+		.catch((error: unknown) => console.error("Conversation job cancellation failed:", error))
 }
 export function appendChatMessage(
 	sessionId: string,

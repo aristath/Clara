@@ -100,7 +100,6 @@ export async function* streamWithTools(
 		permissionScope: opts?.toolPermissionScope,
 		signal: opts?.signal,
 	})
-	if (opts?.useTools !== false) await toolExposure.prepareCommonTools?.()
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const playbookId = opts?.playbookId
 	const playbookCwdResolver = opts?.playbookCwdResolver

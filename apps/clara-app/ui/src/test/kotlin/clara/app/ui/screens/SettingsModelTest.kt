@@ -21,7 +21,6 @@ class SettingsModelTest {
 		    "mcpServers":[{"name":"private","transport":"http","url":"https://mcp.example","headers":{"AuthorizationConfigured":true,"X-Label":"safe"}}],
 		    "autonomy":{"generic":{"enabled":false,"intervalMs":9000,"minIdleMs":8000},"user":{"enabled":true,"intervalMs":7000,"minIdleMs":6000}},
 		    "toolPermissions":{"profiles":{"chat":{"default":"allow","tools":{}}}},
-		    "toolIntentGuard":{"enabled":true,"preTurnPhrases":["check"],"postTurnPhrases":[]},
 		    "memoryStore":{"mem0":{"embeddingModel":"local","embeddingApiKeyConfigured":true}}
 		  }
 		}
@@ -41,7 +40,6 @@ class SettingsModelTest {
 		assertEquals(1, settings.device.mcpServers.single().configuredSecrets)
 		assertEquals(9000, settings.device.autonomy.getValue("generic").intervalMs)
 		assertTrue(settings.device.toolPermissions.isNotEmpty())
-		assertTrue(settings.device.toolIntentGuard.isNotEmpty())
 		assertTrue(settings.device.memoryStore.isNotEmpty())
 		assertFalse(settings.toString().contains("Bearer"))
 	}

@@ -6,10 +6,8 @@ import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
@@ -21,9 +19,6 @@ data class AutomationDraft(
 	val userEnabled: Boolean,
 	val userIntervalMs: String,
 	val userMinIdleMs: String,
-	val intentGuardEnabled: Boolean,
-	val preTurnPhrases: String,
-	val postTurnPhrases: String,
 ) {
 	fun validationError(): String? {
 		for ((label, raw) in listOf(
@@ -48,11 +43,7 @@ data class AutomationDraft(
 				put("generic", autonomyMoment(genericEnabled, genericIntervalMs, genericMinIdleMs))
 				put("user", autonomyMoment(userEnabled, userIntervalMs, userMinIdleMs))
 			})
-			put("toolIntentGuard", buildJsonObject {
-				put("enabled", intentGuardEnabled)
-				put("preTurnPhrases", phraseArray(preTurnPhrases))
-				put("postTurnPhrases", phraseArray(postTurnPhrases))
-			})
+
 		})
 	}
 }
@@ -164,7 +155,6 @@ data class ToolPermissionsDraft(
 fun DeviceSettings.toAutomationDraft(): AutomationDraft {
 	val generic = autonomy.getValue("generic")
 	val user = autonomy.getValue("user")
-	val guard = toolIntentGuard
 	return AutomationDraft(
 		genericEnabled = generic.enabled,
 		genericIntervalMs = generic.intervalMs.toString(),
@@ -172,9 +162,6 @@ fun DeviceSettings.toAutomationDraft(): AutomationDraft {
 		userEnabled = user.enabled,
 		userIntervalMs = user.intervalMs.toString(),
 		userMinIdleMs = user.minIdleMs.toString(),
-		intentGuardEnabled = guard.bool("enabled") ?: true,
-		preTurnPhrases = guard.arrayValue("preTurnPhrases").asLines(),
-		postTurnPhrases = guard.arrayValue("postTurnPhrases").asLines(),
 	)
 }
 
@@ -235,13 +222,6 @@ private fun autonomyMoment(enabled: Boolean, intervalMs: String, minIdleMs: Stri
 		put("minIdleMs", minIdleMs.toLong())
 	}
 
-private fun phraseArray(value: String): JsonArray =
-	buildJsonArray {
-		value.lineSequence().map(String::trim).filter(String::isNotEmpty).distinctBy(String::lowercase).forEach { add(JsonPrimitive(it)) }
-	}
-
-private fun JsonArray?.asLines(): String =
-	this?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString("\n").orEmpty()
 
 private fun advancedSettingsMutation(patch: JsonObject): JsonObject =
 	buildJsonObject {

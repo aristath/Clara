@@ -3,9 +3,6 @@
 The data root is `~/.clara`, derived from the process owner's home in
 [paths.ts](../src/lib/server/core/paths.ts). `@/` always expands to it.
 The user's `workspace` preference does not redirect databases or Clara Files.
-Conversation [goals](chat-goals.md) live in the user's Markdown front matter `meta.goal`.
-Goals and their queue continuations use server-owned files; browser
-storage is not involved.
 `CLARA_APP_ROOT` changes the checkout/resource root, not the data root.
 
 ## Device-wide state
@@ -41,7 +38,7 @@ See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 ## User-private state
 
 `users/<user-id>/chats/<conversation-id>.md` owns complete conversations and
-metadata: titles, privacy, archive state, goals, reactions, receipts and structured
+metadata: titles, privacy, archive state, reactions, receipts and structured
 content. `.live/` persists streaming output; `.queue/` and `.runs/` persist accepted
 sends and run state. `.results/` holds exact tool-result overflow, and `.recovery/`
 holds checkpoint manifests and consumed job versions. `.sync/` contains hashes and phone revision/delete cursors,

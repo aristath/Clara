@@ -868,16 +868,6 @@ export function SettingsView() {
 								(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
 							}
 							loading={toolsQuery.isLoading}
-							guardEnabled={draft.toolIntentGuardEnabled}
-							guardPreTurnPhrases={draft.toolIntentPreTurnPhrases}
-							guardPostTurnPhrases={draft.toolIntentPostTurnPhrases}
-							onGuardEnabledChange={(toolIntentGuardEnabled) => patch({ toolIntentGuardEnabled })}
-							onGuardPreTurnPhrasesChange={(toolIntentPreTurnPhrases) =>
-								patch({ toolIntentPreTurnPhrases })
-							}
-							onGuardPostTurnPhrasesChange={(toolIntentPostTurnPhrases) =>
-								patch({ toolIntentPostTurnPhrases })
-							}
 						/>
 					</Card>
 				</Tabs.Panel>
@@ -963,12 +953,6 @@ export function ToolAdministration({
 	tools,
 	error,
 	loading,
-	guardEnabled,
-	guardPreTurnPhrases,
-	guardPostTurnPhrases,
-	onGuardEnabledChange,
-	onGuardPreTurnPhrasesChange,
-	onGuardPostTurnPhrasesChange,
 }: {
 	servers: MCPServerConfig[]
 	onServersChange: (servers: MCPServerConfig[]) => void
@@ -977,12 +961,6 @@ export function ToolAdministration({
 	tools: ToolCatalogItem[]
 	error: string
 	loading: boolean
-	guardEnabled: boolean
-	guardPreTurnPhrases: string
-	guardPostTurnPhrases: string
-	onGuardEnabledChange: (enabled: boolean) => void
-	onGuardPreTurnPhrasesChange: (phrases: string) => void
-	onGuardPostTurnPhrasesChange: (phrases: string) => void
 }) {
 	const [editorOpened, setEditorOpened] = useState(false)
 	const [editingIndex, setEditingIndex] = useState<number | null>(null)
@@ -1032,7 +1010,6 @@ export function ToolAdministration({
 		const nextProfile: ToolPermissionProfileSettings = {
 			default: current.default,
 			tools: { ...current.tools },
-			common: [...(current.common ?? [])],
 		}
 		update(nextProfile)
 		onPermissionsChange({
@@ -1053,19 +1030,6 @@ export function ToolAdministration({
 	function setTool(profile: ToolPermissionProfileId, toolName: string, allowed: boolean) {
 		updateProfile(profile, (settings) => {
 			settings.tools[toolName] = allowed ? "allow" : "deny"
-		})
-	}
-
-	function isCommon(toolName: string): boolean {
-		return profileSettings("chat").common?.includes(toolName) ?? false
-	}
-
-	function setCommon(toolName: string, common: boolean) {
-		updateProfile("chat", (settings) => {
-			const names = new Set(settings.common)
-			if (common) names.add(toolName)
-			else names.delete(toolName)
-			settings.common = [...names]
 		})
 	}
 
@@ -1144,8 +1108,7 @@ export function ToolAdministration({
 				<div>
 					<Title order={2}>Tools</Title>
 					<Text size="sm" c="dimmed">
-						Enable tools for chats and mark common tools to expose them immediately. Other enabled tools are
-						available through tool search.
+						Enable the tools Clara may discover and use. Permitted tools are available through tool search.
 					</Text>
 				</div>
 				<Tooltip label="Add MCP server">
@@ -1184,8 +1147,6 @@ export function ToolAdministration({
 							emptyText="No tools are currently available from this server."
 							isAllowed={isAllowed}
 							onPermissionChange={setTool}
-							isCommon={isCommon}
-							onCommonChange={setCommon}
 							actions={
 								<Group gap={4} wrap="nowrap">
 									{server.headers && Object.keys(server.headers).length > 0 ? (
@@ -1226,8 +1187,6 @@ export function ToolAdministration({
 						tools={group.tools}
 						isAllowed={isAllowed}
 						onPermissionChange={setTool}
-						isCommon={isCommon}
-						onCommonChange={setCommon}
 					/>
 				))}
 			</div>
@@ -1258,38 +1217,6 @@ export function ToolAdministration({
 						))}
 					</SimpleGrid>
 				</div>
-			</details>
-
-			<details className="tool-administration-settings">
-				<summary>
-					<Text span size="sm" fw={800}>
-						Tool intent guard
-					</Text>
-					<Text size="xs" c="dimmed">
-						Checks that claimed actions are backed by tool use
-					</Text>
-				</summary>
-				<Stack gap="sm" className="tool-administration-settings-body">
-					<Checkbox
-						label="Enable deterministic tool-intent guard"
-						checked={guardEnabled}
-						onChange={(event) => onGuardEnabledChange(event.currentTarget.checked)}
-					/>
-					<Textarea
-						label="User request trigger phrases"
-						value={guardPreTurnPhrases}
-						onChange={(event) => onGuardPreTurnPhrasesChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-					<Textarea
-						label="Assistant action-claim phrases"
-						value={guardPostTurnPhrases}
-						onChange={(event) => onGuardPostTurnPhrasesChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-				</Stack>
 			</details>
 
 			<Modal
@@ -1415,8 +1342,6 @@ function CollapsibleToolGroup({
 	actions,
 	isAllowed,
 	onPermissionChange,
-	isCommon,
-	onCommonChange,
 }: {
 	title: string
 	description?: string
@@ -1427,8 +1352,6 @@ function CollapsibleToolGroup({
 	actions?: ReactNode
 	isAllowed: (profile: ToolPermissionProfileId, toolName: string) => boolean
 	onPermissionChange: (profile: ToolPermissionProfileId, toolName: string, allowed: boolean) => void
-	isCommon: (toolName: string) => boolean
-	onCommonChange: (toolName: string, common: boolean) => void
 }) {
 	const [expanded, setExpanded] = useState(false)
 
@@ -1477,7 +1400,6 @@ function CollapsibleToolGroup({
 										{TOOL_PERMISSION_PROFILES.map((profile) => (
 											<Table.Th key={profile.id}>{profile.label}</Table.Th>
 										))}
-										<Table.Th>Common</Table.Th>
 									</Table.Tr>
 								</Table.Thead>
 								<Table.Tbody>
@@ -1508,16 +1430,6 @@ function CollapsibleToolGroup({
 													/>
 												</Table.Td>
 											))}
-											<Table.Td>
-												<Checkbox
-													aria-label={`Common ${tool.name}`}
-													checked={isCommon(tool.name)}
-													disabled={!isAllowed("chat", tool.name)}
-													onChange={(event) =>
-														onCommonChange(tool.name, event.currentTarget.checked)
-													}
-												/>
-											</Table.Td>
 										</Table.Tr>
 									))}
 								</Table.Tbody>
@@ -1597,7 +1509,6 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 
 function draftFromSettings(settings: Settings, identity: Identity, heartbeatInstructions: string) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
-	const toolIntentGuard = settings.toolIntentGuard ?? { enabled: true, preTurnPhrases: [], postTurnPhrases: [] }
 	return {
 		llmBaseUrl: settings.llmBaseUrl ?? "",
 		llmApiKey: settings.llmApiKey ?? "",
@@ -1635,9 +1546,6 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		...memorySettingsDraft(settings),
 		mcpServers: (settings.mcpServers ?? []).map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(settings.toolPermissions),
-		toolIntentGuardEnabled: toolIntentGuard.enabled,
-		toolIntentPreTurnPhrases: phrasesToText(toolIntentGuard.preTurnPhrases),
-		toolIntentPostTurnPhrases: phrasesToText(toolIntentGuard.postTurnPhrases),
 	}
 }
 
@@ -1677,11 +1585,7 @@ function payloadFromDraft(
 		activityHeartbeatMs: Math.max(100, Math.floor(draft.activityHeartbeatMs)),
 		mcpServers: draft.mcpServers.map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(draft.toolPermissions),
-		toolIntentGuard: {
-			enabled: draft.toolIntentGuardEnabled,
-			preTurnPhrases: phrasesFromText(draft.toolIntentPreTurnPhrases),
-			postTurnPhrases: phrasesFromText(draft.toolIntentPostTurnPhrases),
-		},
+
 		autonomy: {
 			generic: {
 				enabled: draft.genericAutonomyEnabled,
@@ -1812,21 +1716,6 @@ function groupTools(items: ToolCatalogItem[]): { category: string; tools: ToolCa
 function mcpChildToolName(toolName: string, serverName: string): string {
 	const prefix = `mcp__${serverName}__`
 	return toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName
-}
-
-function phrasesToText(phrases: string[] | undefined): string {
-	return (phrases ?? []).join("\n")
-}
-
-function phrasesFromText(text: string): string[] {
-	return [
-		...new Set(
-			text
-				.split(/\r?\n/)
-				.map((line) => line.trim())
-				.filter(Boolean),
-		),
-	]
 }
 
 function numeric(value: string | number, fallback: number): number {

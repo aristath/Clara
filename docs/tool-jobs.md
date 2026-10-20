@@ -88,7 +88,7 @@ Use `_execution: {"mode":"wait"}` on a normal tool call when its result is
 needed for the next step. `depends_on` delays execution until existing
 prerequisite jobs settle successfully; it does not substitute their results into
 arguments. Read their outputs explicitly to construct dependent arguments.
-Immediate conversation/goal/job-control tools reject unsupported async or
+Immediate conversation/job-control tools reject unsupported async or
 dependency options. Read each revealed schema and execution description.
 
 ## Bounded model context
@@ -155,7 +155,7 @@ needs completion. Each `body` contains either `tool` and optional `args`, or
 `spawn_agent` accepts the same optional `reasoning_effort`. Workers default to the
 first configured reasoning level (the lowest entry in Settings),
 independently of the parent chat. An explicit choice is saved with the worker
-conversation and restored on tool/goal continuations and repeated iterations.
+conversation and restored on tool continuations and repeated iterations.
 If that choice becomes unavailable, the worker falls back to the lowest current
 level. An empty configured list omits reasoning effort. Nested workers default
 to the lowest too, unless their caller supplies a choice. Direct tool bodies do not

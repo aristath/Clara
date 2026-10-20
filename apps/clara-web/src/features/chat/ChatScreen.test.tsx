@@ -490,10 +490,10 @@ describe("chat/ChatScreen transcript continuity", () => {
 		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("first request")
 	})
 
-	it("shows preparation for a goal continuation without a visible queued user message", async () => {
+	it("shows preparation for a background continuation without a visible queued user message", async () => {
 		mocks.queue.mockResolvedValue({
 			messages: [],
-			run: { id: "goal-run", assistantMessageId: 2, phase: "preparing" },
+			run: { id: "background-run", assistantMessageId: 2, phase: "preparing" },
 			pendingSteerIds: [],
 		})
 		mocks.reconnect.mockImplementation(

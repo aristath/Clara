@@ -4,9 +4,6 @@ The web composer stays editable while Clara is working. Send saves each chat mes
 in private files under the requesting user's `chats/.queue/` before returning HTTP 202. Pending messages
 are server-owned: refreshing, closing the browser, and restarting Clara do not discard them.
 The server returns acknowledgement only after the conversation and its queue receipt are durably saved.
-The same server queue also resumes [conversation goals](chat-goals.md). Internal
-goal entries stay out of the composer queue and never create user transcript rows.
-Real messages take priority over background goal continuations.
 The browser labels requests **Sending** until the server acknowledges them, and
 loads acknowledged **Queued** messages from the server.
 
@@ -46,12 +43,11 @@ whose acknowledgement was lost; a conflicting reuse returns 409. The normal
 queue response contains the accepted `message` with numeric queue `id`,
 `requestId`, `sessionId`, status, and eventual `messageId`/`runId`/phase.
 GET returns `{ messages, historyRevision, run, pendingSteerIds }`; `run` also
-covers internal goal responses whose queue entries are hidden. Retry uses the
+covers background continuations without queued user messages. Retry uses the
 numeric queue receipt `retryId`, not a chat message ID or run UUID.
 
 These endpoints are transport APIs used by clients, not model-facing tools for
-Clara to send another user message to herself. Clara tracks her work through
-the [goal tools](chat-goals.md) and [tool jobs](tool-jobs.md).
+Clara to send another user message to herself. Accepted work and its results remain available through [tool jobs](tool-jobs.md).
 
 Uploads finish before their message is submitted, and their resulting server-owned
 attachment IDs are saved with that message. Local slash commands such as `/model`

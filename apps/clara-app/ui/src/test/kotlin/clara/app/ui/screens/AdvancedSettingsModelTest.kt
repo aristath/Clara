@@ -15,7 +15,6 @@ class AdvancedSettingsModelTest {
 			{"userPreferences":{"contextSize":1,"workspace":"/w"},"device":{
 			 "llmBaseUrl":"x","defaultModel":"m",
 			 "autonomy":{"generic":{"enabled":false,"intervalMs":9000,"minIdleMs":8000},"user":{"enabled":true,"intervalMs":7000,"minIdleMs":6000}},
-			 "toolIntentGuard":{"enabled":true,"preTurnPhrases":["check","verify"],"postTurnPhrases":["I will save"]},
 			 "toolPermissions":{"profiles":{"chat":{"default":"allow","tools":{"shell":"deny"}},"autonomy":{"default":"deny","tools":{}}}},
 			 "memoryStore":{"mem0":{"userId":"ari","collectionName":"memories","vectorStoreProvider":"pgvector","vectorStoreConfig":{"host":"db"},"embeddingModel":"embed","embeddingApiKeyConfigured":true,"embeddingDims":1024,"llmApiKeyConfigured":true,"disableHistory":false,"infer":true,"duplicateThreshold":0.91}}
 			}}
@@ -24,12 +23,11 @@ class AdvancedSettingsModelTest {
 	)!!.device
 
 	@Test
-	fun `automation emits normalized phrases and exact moments`() {
-		val draft = device.toAutomationDraft().copy(preTurnPhrases = " check\nVERIFY\ncheck ")
+	fun `automation emits exact moments`() {
+		val draft = device.toAutomationDraft()
 
 		assertNull(draft.validationError())
 		val patch = draft.mutationPayload()["patch"] as JsonObject
-		assertEquals("[\"check\",\"VERIFY\"]", ((patch["toolIntentGuard"] as JsonObject)["preTurnPhrases"]).toString())
 		assertEquals("9000", (((patch["autonomy"] as JsonObject)["generic"] as JsonObject)["intervalMs"]).toString())
 		assertEquals("Generic interval must be at least 1000 ms", draft.copy(genericIntervalMs = "999").validationError())
 	}

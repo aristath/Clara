@@ -2,7 +2,7 @@
 
 Clara's scratchpad is a persistent, general-purpose notebook. It is available for
 casual conversation, reflection, ideas, preferences, lists, drafts, planning,
-creative work and tasks. No goal or long-running operation is required.
+creative work and tasks. No long-running operation is required.
 
 ## Conversation memory
 
@@ -13,7 +13,7 @@ unfinished threads. Task progress and asset/result IDs belong here when relevant
 
 `conversation_memory_write(content)` replaces the current note;
 `conversation_memory_read(offset?)` reads it. The tools apply to ordinary chats
-as well as goal-driven work. Saving notes does not complete other outstanding work;
+as well as ongoing tasks. Saving notes does not complete other outstanding work;
 saving may also be the whole action the user requested.
 
 These are model-facing JSON calls, for example:
@@ -74,16 +74,14 @@ JSON value rather than a string containing encoded JSON. JSON writes replace
 the file. A missing JSON file and a stored JSON null both return null; malformed
 or oversized JSON can fail parsing. Missing ordinary text reads report an error.
 
-Conversation-memory and scratchpad read/write/list tools are immediately exposed
-in persistent chats, subject to permissions. Scratchpad JSON tools remain
-discoverable. Existing long-term memory tools also remain available for useful
+Conversation-memory and scratchpad tools are discoverable through `tool_search`, subject to permissions. Existing long-term memory tools also remain available for useful
 cross-conversation facts; event tools handle schedules and reminders.
 
 ## Retention
 
 Conversation notes and scratchpad files persist until explicitly changed or
 removed. Context rollover does not delete them. They are not disposable merely because
-a conversation is casual or has no active goal.
+a conversation is casual.
 
 There is no scratchpad-delete tool. Use the Files UI or permitted filesystem
 tools for a deliberate deletion. Keep reusable facts in the [memory system](memory.md)

@@ -4,7 +4,6 @@ import {
 	type SystemContextFrame,
 	type SystemContextInput,
 } from "./system-context"
-import { goalContext } from "./goals"
 import { rollingContext } from "./rolling-context"
 import { messageReference } from "./message-projection"
 import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
@@ -153,14 +152,12 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			sessionId: input.sessionId,
 		}
 		const toolExposure = createRunToolExposure({
-			shortcodesEnabled: true,
 			toolContext,
 			mcpLease,
 			mcpServers: settings.mcpServers,
 			permissionScope: toolPermissionScope,
 			signal: input.signal,
 		})
-		await toolExposure.prepareCommonTools?.()
 		let initialOmissions = 0
 		const systemContext = (omittedMessages = 0) =>
 			prepareSystemContext({
@@ -173,7 +170,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				lease: mcpLease,
 				exposure: toolExposure,
 				signal: input.signal,
-				goal: input.sessionId ? goalContext(input.sessionId) : null,
 				omittedMessages: initialOmissions + omittedMessages,
 			})
 		let contextFrame = await systemContext()

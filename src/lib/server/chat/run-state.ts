@@ -6,7 +6,6 @@ import { currentUserId } from "../core/users"
 import { textContent } from "$lib/types/chat"
 import type { ChatRunPhase, MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
 import { type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
-import { getSessionGoal, goalIsOpen, sessionGoalStore } from "./goals"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
 const MESSAGE_FLUSH_DELAY_MS = 50
@@ -109,16 +108,6 @@ export function getSteerableChatRun(sessionId: string): ChatRun | null {
 
 export function abortChatRun(run: ChatRun): boolean {
 	if (run.status !== "running") return false
-	try {
-		const goal = getSessionGoal(run.sessionId)
-		if (goal && goalIsOpen(goal))
-			sessionGoalStore().update(run.sessionId, goal.id, {
-				status: "paused",
-				progress: "The user stopped the run. Resume explicitly to continue the goal.",
-			})
-	} catch (error) {
-		console.error("Could not pause the stopped goal:", error)
-	}
 	run.abort.abort()
 	void import("../tools/jobs/service")
 		.then(({ cancelRunToolJobs }) => cancelRunToolJobs(run.id))

@@ -13,15 +13,8 @@ and MCP status to administration clients.
 
 ## Discovery and permissions
 
-A run initially exposes `tool_search` plus permitted tools marked **Common** in
-Settings > Tools. Chat sessions also keep permitted conversation bookkeeping,
-working-memory, chat-file, scratchpad, and retained-output tools immediately
-available. These runtime defaults supplement the user's Common selections.
-The Chat checkbox controls permission; Common controls immediate
-exposure. Common does not override permissions or the session's advanced-tools
-toggle. Existing settings default to no common tools; the user selects them.
+A run initially exposes only `tool_search`. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema.
 
-System context lists only the advertised discovery entry points, currently `tool_search`, through `{{DISCOVERY_TOOL_NAMES}}`. It never dumps the operational catalog. Use enabled inline actions directly when they fit; their backend definitions remain internally available for validation and execution without needing model discovery. Executing an inline action does not reveal or retain its backend as a native tool. Explicit Common selections still apply independently.
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
 Exact tool identifiers take precedence over keyword matching. An explicitly named
 disabled tool returns an unavailable reason without exposing its schema. Natural-language
@@ -31,8 +24,7 @@ Search reports `matched`, `no_match`, or `unavailable`, and can return fewer too
 than the requested limit. Matching configured MCP sources get one connection
 attempt with a one-second wait budget before searching their live catalogues;
 failed or still-connecting sources are reported alongside local results. The pool
-continues connecting in the background. Common MCP sources use the same bounded
-initialization, and tool definitions refresh before each model request. No
+continues connecting in the background. Tool definitions refresh before each model request. No
 additional model or hosted Anthropic API is required.
 
 The result lists matching tool metadata, and those tools' full schemas become
@@ -41,8 +33,7 @@ instead of accumulating them. When a completed model step invokes a discovered
 candidate, the unused candidates are cleared; a step that invokes none does not
 consume them.
 Only model-invoked native tools remain exposed during the run, including after execution errors
-and context rollover. Common tools remain visible, and a later run starts with
-Common tools again. Planning reads do not consume candidates; both execution loops
+and context rollover. A later run starts with discovery alone. Planning reads do not consume candidates; both execution loops
 advance exposure at the completed model-turn boundary.
 System instructions explain that the visible tools are a subset and direct Clara
 to search before concluding a capability is unavailable.
@@ -76,7 +67,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Conversation memory: `conversation_memory_read`, `conversation_memory_write`
   maintain a separate file for conversational context, preferences, ideas, decisions
   and unfinished threads, with task progress when relevant. It reloads before each
-  model request, including context rollover and restarts. No goal is required.
+  model request, including context rollover and restarts.
   See [scratchpads](scratchpad.md).
 - Events/todos: dated/recurring records and dependency-aware todo CRUD.
   See [events and todos](events-todos.md).

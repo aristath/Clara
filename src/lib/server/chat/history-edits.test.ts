@@ -100,7 +100,7 @@ it("rejects stale and foreign retained IDs without changing saved history", () =
 		)
 		expect(chatStore().read(session.id)).toEqual(current)
 	}))
-it("invalidates pending sends and goals while retaining retry receipts and committing a recovery cutoff", () =>
+it("invalidates pending sends while preserving unrelated metadata, retry receipts and a recovery cutoff", () =>
 	runWithUserContext("history-queue", () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "First")
@@ -116,11 +116,14 @@ it("invalidates pending sends and goals while retaining retry receipts and commi
 			created_at: 1,
 		})
 		chatStore().update(session.id, (chat) => {
-			chat.metadata.meta.goal = { status: "active" }
+			chat.metadata.meta.custom_note = "preserved"
 		})
 		replaceChatMessages(session.id, [])
 		expect(queuedRecords().find((r) => r.id === row.id)).toMatchObject({ status: "done", request_id: "old-send" })
-		expect(chatStore().read(session.id)?.metadata.meta).toEqual({ history_queue_cutoff: row.id })
+		expect(chatStore().read(session.id)?.metadata.meta).toEqual({
+			custom_note: "preserved",
+			history_queue_cutoff: row.id,
+		})
 		// Simulate a crash before queue cleanup, leaving a durable invalidation in the transcript.
 		updateQueueRecord(row.id, { status: "queued" })
 		expect(chatStore().read(session.id)?.metadata.meta.history_queue_cutoff).toBe(row.id)

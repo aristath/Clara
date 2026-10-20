@@ -31,7 +31,6 @@ import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
-import { goalTools } from "./goals"
 import { playbookTools } from "./playbooks"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
@@ -64,7 +63,6 @@ const tools: BuiltinTool[] = [
 	...eventTools,
 	...todoTools,
 	...statusTools,
-	...goalTools,
 	...notificationTools,
 	...phoneNotificationTools,
 	...phoneDeviceTools,
@@ -135,9 +133,6 @@ const toolCategories: Record<string, string> = {
 	todo_show: "Todos",
 	todo_query: "Todos",
 	set_status: "Status",
-	goal_create: "Goals",
-	goal_update: "Goals",
-	goal_complete: "Goals",
 	notify_user: "Notifications",
 	phone_notification_search: "Phone",
 	phone_notification_digest: "Phone",

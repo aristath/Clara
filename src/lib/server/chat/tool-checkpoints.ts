@@ -183,7 +183,6 @@ export function reuseAcceptedToolJob(
 	userId: string,
 	name: string,
 	args: Record<string, unknown>,
-	goal?: { id: string; resolved_job_ids: string[] },
 ): ToolResult | undefined {
 	for (const id of ids) {
 		const job = db.getMetadata(id)
@@ -191,7 +190,6 @@ export function reuseAcceptedToolJob(
 		const owner = job.owner
 		if (owner.sessionId !== sessionId || owner.userId !== userId)
 			throw new Error("Accepted job does not belong to this conversation")
-		if ((owner.goalId && owner.goalId !== goal?.id) || goal?.resolved_job_ids.includes(id)) continue
 		const resultId = `job:${id}:result`
 		if (job.status === "unknown")
 			return {
