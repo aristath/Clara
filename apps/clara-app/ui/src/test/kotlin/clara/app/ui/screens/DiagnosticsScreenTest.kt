@@ -68,7 +68,7 @@ class DiagnosticsScreenTest {
 	}
 
 	@Test
-	fun `shows the capability parent or child in discovery activity`() {
+	fun `shows the focused query in discovery activity`() {
 		val activity =
 			parseActivity(
 				buildJsonObject {
@@ -82,9 +82,8 @@ class DiagnosticsScreenTest {
 									put(
 										"event",
 										buildJsonObject {
-											put("name", "capability_tool_reveal")
-											put("parent", "mcp:search")
-											put("tool", "mcp__search__web_search")
+											put("name", "tool_search")
+											put("query", "mcp__search__web_search")
 										},
 									)
 								},
@@ -94,7 +93,7 @@ class DiagnosticsScreenTest {
 				},
 			)
 
-		assertEquals("capability_tool_reveal · mcp__search__web_search", activity.single().detail)
+		assertEquals("tool_search · mcp__search__web_search", activity.single().detail)
 	}
 
 	@Test

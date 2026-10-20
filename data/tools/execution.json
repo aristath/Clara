@@ -36,15 +36,6 @@
 		"mode": "wait",
 		"waitOnly": true
 	},
-	"capability_groups": {
-		"mode": "wait"
-	},
-	"capability_tool_reveal": {
-		"mode": "wait"
-	},
-	"capability_tools": {
-		"mode": "wait"
-	},
 	"chat_list_files": {
 		"mode": "wait"
 	},

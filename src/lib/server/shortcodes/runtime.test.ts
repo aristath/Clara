@@ -84,6 +84,13 @@ describe("shortcode execution through real tools and persisted chat", () => {
 	it("persists original markup, accepts one durable job, delivers its receipt and never repeats it on replay", async () => {
 		const input = context(),
 			value = invocation()
+		expect(
+			input.toolExposure.availableDefinitions!().some(
+				(t) => t.type === "function" && t.function.name === "set_status",
+			),
+		).toBe(true)
+		const visible = input.toolExposure.visibleTools()
+		expect(visible.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(false)
 		const messages = await executeShortcode(value, input)
 		const store = getToolJobExecutor().store
 		const job = store.list().find((j) => j.owner.runId === input.run.id)!
@@ -95,6 +102,15 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			),
 		).toBe(true)
 		expect(readClaraStatus().text).toBe(value.content)
+		expect(input.toolExposure.visibleTools()).toEqual(visible)
+		// Generic execute is also used by harnesses without durable dispatch.
+		await input.toolExposure.execute("set_status", { text: "Immediate harness status" })
+		expect(input.toolExposure.visibleTools()).toEqual(visible)
+		// A model-authored native call, unlike a harness call, retains its schema.
+		input.toolExposure.completeStep!(["set_status"])
+		expect(
+			input.toolExposure.visibleTools().some((t) => t.type === "function" && t.function.name === "set_status"),
+		).toBe(true)
 		// Admission uses the same ordinary job identity after a retry.
 		await executeShortcode(value, input)
 		expect(store.list().filter((j) => j.owner.runId === input.run.id)).toHaveLength(1)

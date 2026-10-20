@@ -157,21 +157,20 @@ describe("session route", () => {
 				release: () => Promise.resolve(),
 			},
 		})
-		const groups = async () =>
+		const search = async (query: string) =>
 			(
-				JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
-					groups: { id: string }[]
+				JSON.parse(toolResultToText(await exposure.execute("tool_search", { query }))) as {
+					tools: { name: string }[]
 				}
-			).groups.map((group) => group.id)
-		expect(await groups()).not.toContain("core:shell")
-		expect(await groups()).not.toContain("core:files")
+			).tools.map((tool) => tool.name)
+		expect(await search("run_shell")).toEqual([])
+		expect(await search("write_file")).toEqual([])
 		await expect(exposure.execute("run_shell", { command: "must not execute" })).rejects.toThrow(
 			"requires advanced tools",
 		)
 		await PUT(makeEvent({ advanced_tools_enabled: true }))
-		expect(await groups()).toContain("core:shell")
-		expect(await groups()).toContain("core:files")
-		await exposure.execute("capability_tool_reveal", { parent: "core:files", tool: "write_file" })
+		expect(await search("run_shell")).toContain("run_shell")
+		expect(await search("write_file")).toContain("write_file")
 		expect(
 			exposure.visibleTools().some((tool) => tool.type === "function" && tool.function.name === "write_file"),
 		).toBe(true)
@@ -199,7 +198,7 @@ describe("session route", () => {
 			).toThrow("denied")
 			await PUT(makeEvent({ advanced_tools_enabled: false }))
 			expect(sessionAdvancedToolsEnabled("advanced-worker")).toBe(false)
-			expect(await groups()).not.toContain("core:files")
+			expect(await search("write_file")).toEqual([])
 			await expect(
 				exposure.execute("write_file", { path: "must-not-write", content: "blocked" }),
 			).rejects.toThrow("requires advanced tools")

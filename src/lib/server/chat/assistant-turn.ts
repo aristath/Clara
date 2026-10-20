@@ -57,7 +57,6 @@ export interface AssistantTurnInput {
 export interface AssistantTurnResult {
 	shortcodeMessages?: OpenAI.Chat.ChatCompletionMessageParam[]
 	shortcodeContinue?: boolean
-	shortcodeToolNames?: string[]
 	contextContent?: string
 	assistantContent: string
 	emittedContent: string
@@ -102,7 +101,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	}
 
 	const shortcodeTasks: Promise<ShortcodeExecution>[] = []
-	const shortcodeToolNames: string[] = []
 	const render = (text: string) => {
 		emittedContent += text
 		emitRunText(input.run, text)
@@ -111,7 +109,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	let priorSourceText = ""
 	const makeParser = (): ShortcodeParser =>
 		new ShortcodeParser(input.onShortcode ? (input.shortcodes ?? []) : [], render, (invocation) => {
-			shortcodeToolNames.push(invocation.recipe.playbook ? "run_playbook" : invocation.recipe.tool_call!)
 			const task = input.onShortcode!(
 				retryingShortcodes
 					? {
@@ -290,7 +287,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	return {
 		shortcodeMessages,
 		shortcodeContinue: shortcodeExecutions.some((execution) => execution.continue),
-		shortcodeToolNames,
 		contextContent: shortcodeMessages.length ? emittedContent : assistantContent,
 		assistantContent,
 		emittedContent,

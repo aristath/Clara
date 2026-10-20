@@ -75,7 +75,7 @@ beforeAll(async () => {
 												}
 												writeFileSync(
 													join(root, "CONTEXT.md"),
-													"Second template {{SOUL}}\n{{CHAT_MESSAGES}}\n",
+													"Second template {{SOUL}} Discovery: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}\n",
 												)
 												yield {
 													choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
@@ -335,7 +335,7 @@ it("opening an old chat activates only its backfill, newest first, while histori
 
 it("refreshes an override during a native tool continuation and keeps captured provenance independent of later edits", async () => {
 	const override = join(root, "CONTEXT.md")
-	writeFileSync(override, "First template {{SOUL}}\n{{CHAT_MESSAGES}}\n")
+	writeFileSync(override, "First template {{SOUL}} Discovery: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}\n")
 	const session = (await (
 		await context.request.post("/api/sessions", { data: { name: "Template continuation" } })
 	).json()) as { id: string }
@@ -352,8 +352,8 @@ it("refreshes an override during a native tool continuation and keeps captured p
 			.slice(before)
 			.filter((r) => (r as { stream?: boolean }).stream) as OpenAI.Chat.ChatCompletionCreateParamsStreaming[]
 		expect(actual).toHaveLength(2)
-		expect(actual[0].messages[0].content).toBe("First template Inspector SOUL")
-		expect(actual[1].messages[0].content).toBe("Second template Inspector SOUL")
+		expect(actual[0].messages[0].content).toBe('First template Inspector SOUL Discovery: ["tool_search"]')
+		expect(actual[1].messages[0].content).toBe('Second template Inspector SOUL Discovery: ["tool_search"]')
 		expect(
 			actual[1].messages.filter(
 				(m) => m.role === "assistant" && m.tool_calls?.some((c) => c.id === "template-read"),
@@ -368,12 +368,12 @@ it("refreshes an override during a native tool continuation and keeps captured p
 		expect(captured.snapshot.request).toEqual(actual[1])
 		expect(captured.snapshot.template).toMatchObject({ kind: "override", path: override })
 		const oldHash = captured.snapshot.template!.sha256
-		writeFileSync(override, "Third template {{SOUL}}\n{{CHAT_MESSAGES}}\n")
+		writeFileSync(override, "Third template {{SOUL}} Discovery: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}\n")
 		const preview = (await (
 			await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
 		).json()) as { snapshot: ChatContextSnapshot }
 		expect((preview.snapshot.request.messages[0] as { content: string }).content).toBe(
-			"Third template Inspector SOUL",
+			'Third template Inspector SOUL Discovery: ["tool_search"]',
 		)
 		expect(preview.snapshot.template?.sha256).not.toBe(oldHash)
 		const retained = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {

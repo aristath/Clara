@@ -182,7 +182,5 @@ function discoveryActivity(name: string, args: Record<string, unknown>): Record<
 	return {
 		name,
 		...(typeof args.query === "string" ? { query: args.query } : {}),
-		...(typeof args.parent === "string" ? { parent: args.parent } : {}),
-		...(typeof args.tool === "string" ? { tool: args.tool } : {}),
 	}
 }
