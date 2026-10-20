@@ -20,6 +20,37 @@ const decode = (text: string) =>
 			] ?? match
 		)
 	})
+/** Length of a complete reserved block, including nested blocks of the same name. */
+function runtimeBlockLength(text: string, name: string, closing = false): number | undefined {
+	const end = text.indexOf(">")
+	if (end < 0) return undefined
+	if (closing || /\/\s*>$/.test(text.slice(0, end + 1))) return end + 1
+	const tags = new RegExp(`<(/?)${name}(?=[\\s/>])[^>]*>`, "gi")
+	tags.lastIndex = end + 1
+	let depth = 1,
+		token: RegExpExecArray | null
+	while ((token = tags.exec(text))) {
+		if (token[1]) depth--
+		else if (!/\/\s*>$/.test(token[0])) depth++
+		if (!depth) return token.index + token[0].length
+	}
+	return undefined
+}
+
+/** Native XML recovery must not reinterpret runtime data, even in a literal example. */
+export function withoutRuntimeObservations(text: string): string {
+	let output = "",
+		match: RegExpExecArray | null
+	const opening = /<(\/?)(clara_[a-z0-9_-]*)(?=[\s/>]|$)/i
+	while ((match = opening.exec(text))) {
+		output += text.slice(0, match.index)
+		text = text.slice(match.index)
+		const length = runtimeBlockLength(text, match[2], !!match[1])
+		text = length === undefined ? "" : text.slice(length)
+	}
+	return output + text
+}
+
 /** Consumes only newly generated text. Never run this parser over stored messages. */
 export class ShortcodeParser {
 	private display = ""
@@ -186,27 +217,9 @@ export class ShortcodeParser {
 			if (name.startsWith("clara_")) {
 				// Buffer the entire reserved observation, including unfinished EOF echoes.
 				// Never expose its nested tags to action recovery or display its private payload.
-				const end = text.indexOf(">")
-				if (end < 0 && !final) return
-				const selfClosing = /\/\s*>$/.test(text.slice(0, end + 1))
-				let length = end + 1
-				if (!match[1] && !selfClosing) {
-					const tags = new RegExp(`<(/?)${name}(?=[\\s/>])[^>]*>`, "gi")
-					tags.lastIndex = Math.max(0, end + 1)
-					let depth = 1,
-						token: RegExpExecArray | null
-					while ((token = tags.exec(text))) {
-						if (token[1]) depth--
-						else if (!/\/\s*>$/.test(token[0])) depth++
-						if (!depth) {
-							length = token.index + token[0].length
-							break
-						}
-					}
-					if (depth && !final) return
-					if (depth) length = text.length
-				}
-				this.consume(Math.max(length, end < 0 ? text.length : 0))
+				const length = runtimeBlockLength(text, name, !!match[1])
+				if (length === undefined && !final) return
+				this.consume(length ?? text.length)
 				continue
 			}
 			const snapshot = this.recipes.get(name)

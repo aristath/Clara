@@ -230,3 +230,55 @@ it("removes recent and unprepared historical payloads without shortening visible
 	expect(recalled.text).toContain("PRIVATE_ARGUMENTS")
 	expect(recalled.text).toContain("PRIVATE_RESULT")
 })
+
+it("projects recorded audio speech once and keeps media bookkeeping outside assistant words", async () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	fixtureMessage(files, "chat", "assistant", {
+		parts: [
+			{ type: "text", text: "Here you are." },
+			{
+				type: "audio",
+				assetId: "audio",
+				filename: "voice.wav",
+				mimeType: "audio/wav",
+				transcript: "Unique spoken passage.",
+			},
+			{ type: "video", assetId: "video", filename: "clip.mp4", mimeType: "video/mp4" },
+		],
+	})
+	const message = files.messages("chat")[0]
+	writeCompactRecord(
+		files.directory,
+		"chat",
+		await compactMessage(
+			message,
+			{
+				slm: () =>
+					Promise.resolve({ output: "too long to be accepted as a shorter summary", finish_reason: "stop" }),
+			},
+			new AbortController().signal,
+		),
+	)
+	for (const source of [
+		message,
+		compactContextMessages([message], files.directory, "chat", 10)[0],
+		compactContextMessages([message], files.directory, "chat", 0)[0],
+	]) {
+		for (const wire of [
+			toPlanningWireMessages(source, { sessionId: "chat" }),
+			await toWireMessages(source, { sessionId: "chat" }),
+		]) {
+			const text = wire.map(messageParamText).join("\n")
+			expect(text.split("Unique spoken passage.")).toHaveLength(2)
+			expect(
+				wire
+					.filter((m) => m.role === "assistant")
+					.map(messageParamText)
+					.join("\n"),
+			).not.toMatch(/Audio:|Generated video:/)
+			expect(text).toContain("voice.wav")
+			expect(text).toContain("clip.mp4")
+		}
+	}
+})
