@@ -18,3 +18,5 @@ await cp(source, target, { recursive: true })
 // The context template is also shipped when build/ is packaged independently.
 await mkdir(resolve(root, "build", "data"), { recursive: true })
 await cp(resolve(root, "data", "CONTEXT.md"), resolve(root, "build", "data", "CONTEXT.md"))
+
+await cp(resolve(root, "data", "shortcodes"), resolve(root, "build", "data", "shortcodes"), { recursive: true })

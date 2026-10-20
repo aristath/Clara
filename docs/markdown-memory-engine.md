@@ -90,3 +90,11 @@ use the [storage guide](storage.md) for ownership and backups.
 Integration tests use real Go subprocesses, isolated directories, and a fake
 embedding endpoint. They verify unified capture, privacy, original text, durable
 retries, concurrent publication, editing, retrieval, and type filtering.
+
+## Body-only memories
+
+The engine supports records with a nonempty body and no title. Clara does not
+synthesize titles for these records; the UI uses body previews as needed. Existing
+titled records retain their titles. Named records without a body, such as person
+nodes, still require a title. Body-only records use the same publication, exact
+body storage, optimistic edits, lexical/semantic search and graph mechanisms.

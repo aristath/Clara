@@ -435,11 +435,7 @@ function StatusLine({ text, error = false }: { text: string; error?: boolean }) 
 function MemoryButton({ memory, active, onClick }: { memory: MemoryRecord; active: boolean; onClick: () => void }) {
 	const metadata = objectMetadata(memory.metadata)
 	const domain = stringValue(metadata.domain) || "memory"
-	const label =
-		stringValue(memory.title) ||
-		stringValue(metadata.symbol) ||
-		stringValue(metadata.kind) ||
-		shortMemoryId(memory.id)
+	const label = stringValue(memory.title) || memoryPreview(memory.content) || shortMemoryId(memory.id)
 	return (
 		<button className={active ? "memory-row-button active" : "memory-row-button"} type="button" onClick={onClick}>
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -531,7 +527,7 @@ function MemoryDetail({
 				content,
 				tags,
 				metadata,
-				title: title.trim() || memoryTitle(appliedSelected),
+				title: title.trim(),
 				categories,
 				replaceEvidence,
 				originalAccount,
@@ -606,7 +602,11 @@ function MemoryDetail({
 					</Stack>
 				)}
 
-				<TextInput label="Title" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />
+				<TextInput
+					label="Title (optional)"
+					value={title}
+					onChange={(event) => setTitle(event.currentTarget.value)}
+				/>
 				<TagsInput
 					label="Category labels"
 					description="Optional and editable; add any category that helps you find this memory."
@@ -759,15 +759,12 @@ function stringValue(value: unknown): string {
 	return typeof value === "string" ? value.trim() : ""
 }
 
+function memoryPreview(content: string): string {
+	return [...content.replace(/\s+/g, " ").trim()].slice(0, 80).join("")
+}
+
 function memoryTitle(memory: MemoryRecord): string {
-	const metadata = objectMetadata(memory.metadata)
-	return (
-		stringValue(memory.title) ||
-		stringValue(metadata.domain) ||
-		stringValue(metadata.symbol) ||
-		stringValue(metadata.kind) ||
-		"memory"
-	)
+	return stringValue(memory.title) || memoryPreview(memory.content) || "memory"
 }
 
 function memoryStoreLabel(stats: MemoryStats | undefined): string {

@@ -38,10 +38,10 @@ const memory: MemoryRecord = {
 	originalAccounts: [{ text: "I met her in 2008." }],
 	sources: [{ session_id: "conversation", message_id: 17, part: 0, recorded_at: "2026-01-01T00:00:00Z" }],
 }
-async function setup() {
+async function setup(record: MemoryRecord = memory) {
 	vi.spyOn(clara.memory, "stats").mockResolvedValue({ totalMemories: 1, recentMemories: 0, source: "markdown" })
-	vi.spyOn(clara.memory, "list").mockResolvedValue({ items: [memory], total: 1, source: "markdown" })
-	vi.spyOn(clara.memory, "get").mockResolvedValue(memory)
+	vi.spyOn(clara.memory, "list").mockResolvedValue({ items: [record], total: 1, source: "markdown" })
+	vi.spyOn(clara.memory, "get").mockResolvedValue(record)
 	client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
 	view = await renderUi(
 		<QueryClientProvider client={client}>
@@ -157,4 +157,21 @@ it("retains the draft and original write version after a conflict until the user
 	act(() => [...container.querySelectorAll("button")].find((button) => button.textContent === "Save")!.click())
 	await settle()
 	expect(update.mock.calls[1][1]).toMatchObject({ expectedHash: "latest-version", content: "A reviewed correction." })
+})
+
+it("uses the body as a preview and edits a title-free memory without inventing a title", async () => {
+	const record = { ...memory, title: undefined }
+	const update = vi
+		.spyOn(clara.memory, "update")
+		.mockResolvedValue({ ...record, content: "John met Mary in 2009." })
+	const { container } = await setup(record)
+	expect(container.querySelector(".memory-row-button")?.textContent).toContain(record.content)
+	expect((labelled(container, "Title (optional)") as HTMLInputElement).value).toBe("")
+	edit(labelled(container, "Standalone memory"), "John met Mary in 2009.")
+	act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click())
+	await settle()
+	expect(update).toHaveBeenCalledWith(
+		record.id,
+		expect.objectContaining({ title: "", content: "John met Mary in 2009." }),
+	)
 })

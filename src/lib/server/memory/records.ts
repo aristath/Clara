@@ -74,7 +74,7 @@ function publicationDigest(record: MarkdownRecord): string {
 	if (!Object.keys(fields.taxonomies ?? {}).length) delete normalized.taxonomies
 	if (fields.links?.length)
 		normalized.links = fields.links.map((link) => ({ ...link, relation: link.relation.trim() }))
-	for (const key of ["kind", "body"]) if (!normalized[key]) delete normalized[key]
+	for (const key of ["title", "kind", "body"]) if (!normalized[key]) delete normalized[key]
 	for (const key of ["links", "sources"])
 		if (!(normalized[key] as unknown[] | undefined)?.length) delete normalized[key]
 	return digest(normalized)
@@ -85,7 +85,11 @@ export async function createMemoryRecord(
 	engine: MarkdownMemoryEngine,
 	input: MarkdownRecord,
 	evidence: MemoryEvidence = {},
-	options: { signal?: AbortSignal; files?: FileChatStore } = {},
+	options: {
+		signal?: AbortSignal
+		files?: FileChatStore
+		origin?: { session_id: string; message_id: number; invocation_id: string }
+	} = {},
 ) {
 	if (
 		evidence.operation_id !== undefined &&
@@ -139,6 +143,9 @@ export async function createMemoryRecord(
 		record.body = memoryBody({ title: record.title, memory: record.body ?? "" }, [])
 	}
 
+	// Runtime attribution is a reference to Clara's own expression, never user testimony.
+	if (options.origin)
+		record.sources = [...(record.sources ?? []), { kind: "context", role: "assistant", ...options.origin }]
 	record.id = id
 	if (evidence.operation_id) {
 		record.extra = { ...record.extra, operation_sha256: inputDigest }

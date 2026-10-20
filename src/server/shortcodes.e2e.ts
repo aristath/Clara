@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -37,6 +37,7 @@ async function waitFor(check: () => Promise<boolean>) {
 beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-shortcodes-e2e-"))
 	mkdirSync(join(directory, "shortcodes"))
+	writeFileSync(join(directory, "shortcodes/remember.json"), readFileSync("data/shortcodes/remember.json"))
 	writeFileSync(join(directory, "shortcodes/pulse.json"), JSON.stringify(pulse))
 	writeFileSync(
 		join(directory, "shortcodes/aside.json"),
@@ -92,6 +93,8 @@ beforeAll(async () => {
 					llmApiKey: "e2e-key",
 					mcpServers: [],
 					toolIntentGuard: { enabled: false },
+					memoryStore: { backend: "markdown", mem0: { userId: "user-1", collectionName: "shortcode-records" } },
+					memoryContext: { enabled: false },
 				}),
 			})
 		).ok,
@@ -182,5 +185,85 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	await waitFor(async () =>
 		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode updated status"),
 	)
+	await page.close()
+})
+
+it("records visible and hidden memories during one generation and reloads their attributed receipts", async () => {
+	const session = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "remember-e2e" }) })
+	).json()) as { id: string }
+	const before = requests.length
+	const visible = "John prefers illustrated library books."
+	const hidden = "Mary recommended an astronomy book."
+	modelOutput = `I remember <remember>${visible}</remember>
+Thank you. <remember hidden="true">${hidden}</remember> That sounds lovely.`
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({
+			sessionId: session.id,
+			messages: [
+				{
+					role: "user",
+					content: { version: 1, parts: [{ type: "text", text: "Use both forms of remembering." }] },
+				},
+			],
+		}),
+	})
+	expect(response.ok).toBe(true)
+	const stream = await response.text()
+	expect(stream).not.toContain('"type":"error"')
+	expect(requests.length - before).toBe(1)
+	expect(requests[before].messages[0].content).toContain("Write small, compact memories, each containing one idea.")
+	const rows = (await (await api(`/api/sessions/${session.id}/messages`)).json()) as {
+		id: number
+		role: string
+		content: MessageContent
+	}[]
+	const assistant = rows.find((r) => r.role === "assistant")!
+	expect(contentText(assistant.content)).toBe(`I remember ${visible}
+Thank you.  That sounds lovely.`)
+	const parts = assistant.content.parts.filter((p) => p.type === "tool_call")
+	expect(parts).toHaveLength(2)
+	expect(parts[1]).toMatchObject({
+		name: "memory_record",
+		shortcode: { name: "remember", raw: expect.stringContaining('hidden="true"') as string },
+	})
+	const list = (await (await api("/api/memory/memories")).json()) as {
+		items: { id: string; content: string; title?: string; hash: string; sources: Record<string, unknown>[] }[]
+	}
+	expect(list.items).toHaveLength(2)
+	expect(list.items.map((m) => m.content).sort()).toEqual([visible, hidden].sort())
+	for (const memory of list.items) {
+		expect(memory.title).toBeUndefined()
+		expect(memory.sources).toEqual([
+			expect.objectContaining({
+				role: "assistant",
+				session_id: session.id,
+				message_id: assistant.id,
+				invocation_id: expect.any(String) as string,
+			}),
+		])
+	}
+	const page = await context.newPage()
+	await page.goto("/app/chat")
+	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
+	await page.reload()
+	await page.getByText("<remember> ✓", { exact: true }).first().waitFor()
+	expect(await page.locator("body").innerText()).toContain(visible)
+	expect(await page.locator("body").innerText()).not.toContain(hidden)
+	await page.reload()
+	await page.getByText("<remember> ✓", { exact: true }).first().waitFor()
+	expect(((await (await api("/api/memory/memories")).json()) as { items: unknown[] }).items).toHaveLength(2)
+	const memory = list.items[0]
+	const patch = await api(`/api/memory/memories/${memory.id}`, {
+		method: "PATCH",
+		body: JSON.stringify({ expectedHash: memory.hash, content: memory.content, title: "" }),
+	})
+	expect(patch.ok).toBe(true)
+	expect(((await patch.json()) as { title?: string }).title).toBeUndefined()
+	const read = await api(`/api/memory/memories/${memory.id}`)
+	expect(read.ok).toBe(true)
+	expect(((await read.json()) as { title?: string }).title).toBeUndefined()
 	await page.close()
 })

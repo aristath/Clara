@@ -341,3 +341,25 @@ describe("unified memory publication", () => {
 			)
 		}))
 })
+
+it("creates title-free memories with evidence and preserves literal bodies through edits", async () => {
+	const config = settings("title-free"),
+		engine = markdownMemoryEngine(config)
+	const text = "John prefers illustrated library books."
+	const saved = await createMemoryRecord(engine, { body: text }, { original_account: "I prefer illustrated library books." })
+	const first = await engine.run("get", { id: saved.id })
+	expect(first.record.title).toBeUndefined()
+	expect(memoryText(first.record)).toBe(text)
+	expect(originalAccounts(first.record.body!)).toHaveLength(1)
+	await patchMemoryRecord(engine, saved.id, first.hash, { body: "John prefers books." })
+	const next = await engine.run("get", { id: saved.id })
+	expect(next.record.title).toBeUndefined()
+	expect(memoryText(next.record)).toBe("John prefers books.")
+	expect(originalAccounts(next.record.body!)).toEqual(originalAccounts(first.record.body!))
+	const store = new MarkdownMemoryStore(config)
+	const raw = await store.store({ content: text })
+	expect((await store.get(raw.id))?.title).toBeUndefined()
+	await store.update(raw.id, { content: "John prefers maps.", title: "" })
+	expect((await store.get(raw.id))?.title).toBeUndefined()
+	await expect(engine.run("create", { kind: "person" })).rejects.toThrow("title or nonempty body")
+})

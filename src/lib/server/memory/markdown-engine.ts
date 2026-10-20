@@ -11,7 +11,7 @@ export type { MemoryValue } from "@clara/shared"
 export interface MarkdownRecord {
 	format?: number
 	id?: string
-	title: string
+	title?: string
 	kind?: string
 	created_at?: string
 	updated_at?: string
@@ -77,7 +77,7 @@ export interface EngineQuery extends EnginePage {
 }
 export interface EngineHit {
 	id: string
-	title: string
+	title?: string
 	kind?: string
 	path: string
 	hash: string
