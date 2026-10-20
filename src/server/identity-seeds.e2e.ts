@@ -8,7 +8,6 @@ import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
 let selection = "default"
-let settingSelection: string | undefined
 const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
@@ -120,7 +119,9 @@ beforeAll(async () => {
 			)
 			const label = (id: string) => `REF${catalogue.findIndex((image) => image.id === id) + 1}`
 			const output = isSetting
-				? (settingSelection ?? (settingChoices.has(scene) ? label(settingChoices.get(scene)!) : "NONE"))
+				? settingChoices.has(scene)
+					? label(settingChoices.get(scene)!)
+					: "NONE"
 				: !isClara
 					? (entitySelections.get(pool![0]) ?? [...pool![1]].reverse()).slice(0, count).map(label).join(", ")
 					: selection === "default"
@@ -366,10 +367,6 @@ afterAll(async () => {
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
-function latestSettingPrompt() {
-	return requests.findLast((request) => request.prompt.startsWith("Decide whether"))!.prompt
-}
-
 async function invoke(
 	prompt = "Clara writing in a notebook, seated, with a side braid",
 	userId = "user-1",
@@ -465,25 +462,6 @@ it.each([1, 3, 4])("selects an explicit count of %s identity images", async (cou
 	const completed = await invoke("Clara reading", "user-1", "low", { count })
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect((JSON.parse(completed.output!) as { id: string }[]).map((image) => image.id)).toEqual(selected)
-	selection = "default"
-})
-
-it.each(["video"])("forwards an explicit seed count through %s generation", async (medium) => {
-	for (const count of [1, 4]) {
-		const selected = [ids.best, ids.second, ids.third, ids.fourth].slice(0, count)
-		selection = JSON.stringify(selected)
-		const completed = await generateClara(
-			{ prompt: "Clara reading at a cafe", count },
-			"user-1",
-			"low",
-			`generate-clara-${medium}`,
-		)
-		expect(completed.result.ok, completed.result.text).toBe(true)
-		const plan = await savedReferencePlan(completed.child!.runId)
-		expect(plan.entities.map((entity) => entity.count)).toEqual([count])
-		expect(plan.reference_ids).toEqual(selected)
-		expect(completed.run.inputs.count).toBe(count)
-	}
 	selection = "default"
 })
 
@@ -697,200 +675,6 @@ async function generateClara(
 	})
 }
 
-function savedReferencePlan(runId: string) {
-	return import("$lib/server/core/app-store").then(({ getAppHandle }) => {
-		const event = getAppHandle()
-			.listPlaybookRunEvents(runId)
-			.find((event) => event.eventType === "node:complete")!
-		return JSON.parse((event.payload as { output: string }).output) as {
-			entities: { id: string; name: string; count: number; images: { id: string }[] }[]
-			reference_ids: string[]
-			prompt: string
-		}
-	})
-}
-
-it.each(["video"])(
-	"supports named humans, dogs and mixed groups for %s",
-	async (medium) => {
-		selection = "default"
-		const cases = [
-			{ requested: ["Clara"], names: ["Clara"], counts: [2] },
-			{ requested: ["John"], names: ["John"], counts: [2] },
-			{ requested: ["Mary", "John"], names: ["Mary", "John"], counts: [2, 2] },
-			{ requested: ["Dog 1", "Dog 3"], names: ["Dog 1", "Dog 3"], counts: [2, 2] },
-			{ requested: ["Dog 3", "Mary", "Clara"], names: ["Dog 3", "Mary", "Clara"], counts: [2, 2, 2] },
-			{
-				requested: [" Μαίρη ", "MAY", "user-1", "Τζον", "Pup", "DOG 1"],
-				names: ["Mary", "John", "Dog 1"],
-				counts: [2, 2, 2],
-			},
-		]
-		for (const fixture of cases) {
-			const scene = `  ${fixture.names.join(" and ")} in a quiet cafe.\nKeep this wording.  `
-			const agentBefore = requests.length
-			const completed = await generateClara(
-				{ prompt: scene, entities: fixture.requested },
-				"user-1",
-				"low",
-				`generate-clara-${medium}`,
-			)
-			expect(completed.result.ok, completed.result.text).toBe(true)
-			expect(completed.run.inputs.entities).toEqual(fixture.requested)
-			const plan = await savedReferencePlan(completed.child!.runId)
-			expect(plan.entities.map((entity) => entity.name)).toEqual(fixture.names)
-			expect(plan.entities.map((entity) => entity.count)).toEqual(fixture.counts)
-			const referenceIds = fixture.names.flatMap((name) =>
-				name === "Clara" ? [ids.third, ids.zero] : [...entityIds[name]].reverse().slice(0, 2),
-			)
-			expect(plan.reference_ids).toEqual(referenceIds)
-			const generated = medium === "image" ? generations.at(-1)! : videoGenerations.at(-1)!
-			expect(generated.prompt).toContain(scene)
-			const referenceBytes = referenceIds.map((id) =>
-				readFileSync(
-					assetPaths[id] ??
-						Object.keys(ids)
-							.map((key) => (ids[key] === id ? assetPaths[key] : undefined))
-							.find(Boolean)!,
-				),
-			)
-			if (medium === "image") {
-				expect(generations.at(-1)!.references).toEqual(referenceBytes)
-				const { runWithUserContext } = await import("$lib/server/core/users")
-				const { getAsset } = await import("$lib/server/chat/assets")
-				runWithUserContext("user-1", () => {
-					const filename = getAsset(completed.result.attachments![0].assetId)!.filename
-					expect(filename).toBe(
-						`${plan.entities.length === 1 ? plan.entities[0].id : "image"}-${completed.runId}.png`,
-					)
-				})
-			} else {
-				const video = videoGenerations.at(-1)!
-				expect(
-					(video.reference_images ?? (video.reference ? [video.reference] : [])).map((reference) =>
-						Buffer.from(reference.base64, "base64"),
-					),
-				).toEqual(referenceBytes)
-			}
-			let offset = 0
-			for (const entity of plan.entities) {
-				const labels = entity.images
-					.map((_, index) =>
-						medium === "image" ? `<image${offset + index + 1}>` : `<Picture ${offset + index + 1}>`,
-					)
-					.join(", ")
-				expect(generated.prompt).toContain(`: ${labels}. Preserve`)
-				expect(generated.prompt).toContain(`anatomy for ${entity.name}:`)
-				offset += entity.count
-			}
-			if (!fixture.names.includes("Clara")) {
-				expect(generated.prompt).not.toContain("Clara")
-				expect(generated.prompt).not.toContain("auburn")
-			}
-			if (fixture.names.every((name) => name.startsWith("Dog")))
-				expect(generated.prompt).not.toContain("Human anatomy")
-			expect(completed.result.attachments![0].alt).toBe(`Generated ${medium} of ${fixture.names.join(" and ")}`)
-			for (const request of requests.slice(agentBefore)) expect(request.thinking).toBe(false)
-			const selectionPrompts = requests.slice(agentBefore).map((request) => request.prompt)
-			for (const name of fixture.names.filter((name) => name.startsWith("Dog"))) {
-				const dogPrompt = selectionPrompts.find((prompt) => prompt.includes(`dog ${JSON.stringify(name)}`))!
-				expect(dogPrompt).toContain("coat color and markings, muzzle")
-				expect(dogPrompt).toContain("strongest match first")
-				expect(dogPrompt).toContain("closest available references")
-			}
-			expect(existsSync(join(root, `playbooks/artifacts/generate-clara-${medium}`, completed.runId))).toBe(false)
-			expect(existsSync(join(root, "playbooks/artifacts/generation-references", completed.child!.runId))).toBe(
-				false,
-			)
-		}
-	},
-	60_000,
-)
-
-it.each(["video"])("uses two references per subject plus the household setting for %s", async (medium) => {
-	selection = "default"
-	const scene = "Clara, Mary, John and their dogs drink coffee at the household table"
-	settingChoices.set(scene, ids["house-table"])
-	try {
-		const completed = await generateClara(
-			{ prompt: scene, entities: ["Clara", "Mary", "Dog 1", "Dog 2"] },
-			"user-1",
-			undefined,
-			`generate-clara-${medium}`,
-		)
-		expect(completed.result.ok, completed.result.text).toBe(true)
-		const plan = await savedReferencePlan(completed.child!.runId)
-		expect(plan.entities.map((entity) => entity.count)).toEqual([2, 2, 2, 2])
-		expect(plan.reference_ids).toHaveLength(9)
-		expect(plan.reference_ids.at(-1)).toBe(ids["house-table"])
-		expect(plan.prompt).toContain(`${medium === "image" ? "<image9>" : "<Picture 9>"}: Environment reference`)
-	} finally {
-		settingChoices.delete(scene)
-	}
-})
-
-it.each(["video"])(
-	"selects household references without Clara and honors explicit empty entities for %s",
-	async (medium) => {
-		for (const entities of [["Mary", "John"], ["Dog 3"], []]) {
-			const scene = `Household subjects ${entities.join(" and ")} resting by the table`
-			settingChoices.set(scene, ids["house-table"])
-			try {
-				const completed = await generateClara(
-					{ prompt: scene, entities },
-					"user-1",
-					undefined,
-					`generate-clara-${medium}`,
-				)
-				expect(completed.result.ok, completed.result.text).toBe(true)
-				const plan = await savedReferencePlan(completed.child!.runId)
-				expect(plan.reference_ids).toHaveLength(entities.length * 2 + 1)
-				expect(plan.reference_ids.at(-1)).toBe(ids["house-table"])
-				expect(plan.prompt).not.toContain("Clara")
-				expect(plan.prompt).not.toContain("auburn")
-				expect(latestSettingPrompt()).toContain("household")
-			} finally {
-				settingChoices.delete(scene)
-			}
-		}
-		const empty = await generateClara(
-			{ prompt: "A deserted beach", entities: [] },
-			"user-1",
-			undefined,
-			`generate-clara-${medium}`,
-		)
-		expect(empty.result.ok, empty.result.text).toBe(true)
-		expect((await savedReferencePlan(empty.child!.runId)).reference_ids).toEqual([])
-	},
-	30_000,
-)
-
-it.each(["video"])(
-	"rejects unknown entities, missing catalogs and impossible %s allocations without generation",
-	async (medium) => {
-		const before = generations.length + videoGenerations.length
-		for (const fixture of [
-			{ entities: ["Unknown"], message: "Unknown reference entity: Unknown" },
-			{ entities: ["Dog 10"], message: "Missing required references for Dog 10" },
-			{ entities: [""], message: "entities must be an array of nonempty entity names" },
-			{
-				entities: ["Clara", ...Array.from({ length: 8 }, (_, i) => `Dog ${i + 1}`)],
-				message: "Reference capacity exceeded",
-			},
-		]) {
-			const failed = await generateClara(
-				{ prompt: "Subjects at a beach", entities: fixture.entities },
-				"user-1",
-				undefined,
-				`generate-clara-${medium}`,
-			)
-			expect(failed.result.ok).toBe(false)
-			expect(failed.result.text).toContain(fixture.message)
-		}
-		expect(generations.length + videoGenerations.length).toBe(before)
-	},
-)
-
 it("preserves native arrays through public queue storage, nested calls and subprocess environments", async () => {
 	const folder = join(root, "playbooks/array-probe")
 	mkdirSync(folder, { recursive: true })
@@ -920,54 +704,6 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 			.listWorkItems()
 			.find((item) => item.id === completed.runId)!.inputs.entities,
 	).toEqual(entities)
-})
-
-it("maps a shared portrait to both subjects without duplicating backend inputs", async () => {
-	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
-	const { updateMedia } = await import("$lib/server/chat/media-library")
-	const shared: string[] = []
-	await runWithUserContext("user-1", async () => {
-		for (let index = 0; index < 2; index++) {
-			const image = await saveAssetBuffer(Buffer.concat([png, Buffer.from(`shared-${index}`)]), {
-				filename: `shared-${index}.png`,
-				mimeType: "image/png",
-			})
-			shared.push(image.id)
-			await updateMedia(image.id, {
-				people: ["Mary", "John"],
-				tags: ["identity-seed"],
-				description: "Mary and John with both faces visible.",
-			})
-		}
-	})
-	entitySelections.set("Mary", [shared[0], entityIds.Mary[0], shared[1]])
-	entitySelections.set("John", [shared[1], entityIds.John[0], shared[0]])
-	try {
-		for (const medium of ["video"]) {
-			const completed = await generateClara(
-				{ prompt: "Mary and John at the beach", entities: ["Mary", "John"], count: 3 },
-				"user-1",
-				undefined,
-				`generate-clara-${medium}`,
-			)
-			expect(completed.result.ok, completed.result.text).toBe(true)
-			const plan = await savedReferencePlan(completed.child!.runId)
-			expect(plan.reference_ids).toEqual([shared[0], entityIds.Mary[0], shared[1], entityIds.John[0]])
-			expect(plan.entities.map((entity) => entity.count)).toEqual([3, 3])
-			expect(plan.prompt).toContain(
-				medium === "image" ? ": <image1>, <image2>, <image3>." : ": <Picture 1>, <Picture 2>, <Picture 3>.",
-			)
-			expect(plan.prompt).toContain(
-				medium === "image" ? ": <image3>, <image4>, <image1>." : ": <Picture 3>, <Picture 4>, <Picture 1>.",
-			)
-		}
-	} finally {
-		entitySelections.clear()
-		await runWithUserContext("user-1", async () => {
-			for (const id of shared) await updateMedia(id, { tags: [] })
-		})
-	}
 })
 
 async function mediaShortcode(name: string, text: string) {
@@ -1311,87 +1047,74 @@ async function generateClaraVideo(inputs: Record<string, string | number | boole
 	return generateClara(inputs, "user-1", "low", "generate-clara-video")
 }
 
-it("generates a caller-owned video with shared style, Clara-specific identity and no image generation", async () => {
-	selection = JSON.stringify([ids.third, ids.zero])
+it("generates a Krea starting frame and WAN video using the same shared text identity", async () => {
 	const scene = "  Clara slowly writes in her notebook.\nA quiet, wistful evening.  "
-	const before = videoGenerations.length,
+	const videoBefore = videoGenerations.length,
 		imageBefore = generations.length,
 		agentBefore = requests.length
 	const completed = await generateClaraVideo({ prompt: scene })
-	expect(completed.result).toMatchObject({
-		ok: true,
-		data: { status: "succeeded", final: true },
-		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated video of Clara" }],
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(videoGenerations).toHaveLength(videoBefore + 1)
+	expect(generations).toHaveLength(imageBefore + 1)
+	expect(requests).toHaveLength(agentBefore)
+	const video = videoGenerations.at(-1)!,
+		image = generations.at(-1)!
+	expect(video).toMatchObject({
+		model: "wan-remix",
+		frames: 49,
+		fps: 16,
+		steps: 8,
+		include_audio: false,
+		start_frame: { mime: "image/png" },
 	})
-	expect(videoGenerations).toHaveLength(before + 1)
-	expect(generations).toHaveLength(imageBefore)
-	const generated = videoGenerations[before]
-	expect(generated).toMatchObject({
-		width: 1024,
-		height: 608,
-		duration_seconds: 4,
-		steps: 5,
-		include_audio: true,
-		guidance: 1,
-		reference_image_size: "match",
+	expect(video.prompt).toContain(scene)
+	expect(video.prompt).toContain("35-year-old")
+	expect(image.prompt).toContain("35-year-old")
+	expect(video.reference_images).toBeUndefined()
+	expect(video.negative_prompt).toBeUndefined()
+	expect(video.provenance).toMatchObject({
+		identities: [{ subject: "Clara", recipe_sha256: expect.any(String) as unknown }],
 	})
-	expect(generated.reference).toBeUndefined()
-	expect(generated.reference_images?.map((image) => Buffer.from(image.base64, "base64"))).toEqual(
-		[assetPaths.third, assetPaths.zero].map((path) => readFileSync(path)),
-	)
-	const { appRoot } = await import("$lib/server/core/app-root")
-	const style = JSON.parse(readFileSync(join(appRoot(), "data/image-styles/clara-anime.json"), "utf8")) as {
-		instructions: string
-	}
-	expect(generated.prompt.startsWith(`Action and setting: ${scene}\n\n`)).toBe(true)
-	expect(generated.prompt).toContain(style.instructions)
-	expect(style.instructions).not.toContain("auburn")
-	expect(generated.prompt).toContain(
-		'Identity reference for Clara, the person requested as "Clara": <Picture 1>, <Picture 2>',
-	)
-	expect(generated.prompt).toContain("long auburn hair")
-	expect(generated.prompt).toContain("Human anatomy for Clara")
-	expect(generated.prompt).toContain("coherent temporal motion")
-
-	expect(requests.length - agentBefore).toBe(2)
-	for (const request of requests.slice(agentBefore)) expect(request.thinking).toBe(false)
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getAsset, getAssetLocalPath } = await import("$lib/server/chat/assets")
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const assetId = completed.result.attachments![0].assetId
-		const asset = getAsset(assetId)!
+		const asset = getAsset(completed.result.attachments![0].assetId)!
 		expect(asset.mimeType).toBe("video/mp4")
-		expect(readFileSync(getAssetLocalPath(assetId))).toEqual(mp4)
-		expect(completed.result.data?.output).toMatchObject({
-			asset_id: assetId,
-			url: asset.url,
-			video_job_id: generated.id,
-			width: 1024,
-			height: 608,
-			duration_seconds: 4,
-			include_audio: true,
-			thumbnail_asset_id: expect.any(String) as unknown,
-		})
-		const job = getToolJobExecutor()
-			.store.list()
-			.find((job) => job.name === "generate_video" && job.owner.runId === completed.runId)!
-		expect(job.status).toBe("succeeded")
-		expect(job.mode).toBe("wait")
-		expect(job.owner).toMatchObject({ userId: "user-1", profile: "playbooks" })
-		expect(job.resources).toContain("host:gpu-b60")
-	})
-	const { getAppHandle } = await import("$lib/server/core/app-store")
-	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
-		playbookId: "generation-references",
-		reasoningEffort: "low",
-		runAsUserId: "user-1",
+		expect(readFileSync(getAssetLocalPath(asset.id))).toEqual(mp4)
 	})
 	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", completed.runId))).toBe(false)
-	await runWithUserContext("user-2", async () => {
-		const { callBuiltinTool } = await import("$lib/server/tools/registry")
-		const other = await callBuiltinTool("read_playbook_run", { run_id: completed.runId })
-		expect(other).toMatchObject({ ok: false })
+})
+
+it("uses explicit WAN endpoints without creating an image and supports an empty identity", async () => {
+	const before = generations.length
+	const completed = await generateClaraVideo({
+		prompt: "A boat drifts",
+		entities: [],
+		start_frame: ids.best,
+		end_frame: ids.second,
+		frames: 17,
+		fps: 12,
+		steps: 7,
+		switch_step: 3,
+		guidance_high: 2,
+		shift_low: 6,
+		sampler_low: "heun",
+		tiled_vae: false,
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(generations).toHaveLength(before)
+	expect(videoGenerations.at(-1)).toMatchObject({
+		prompt: "A boat drifts",
+		frames: 17,
+		fps: 12,
+		steps: 7,
+		switch_step: 3,
+		guidance_high: 2,
+		shift_low: 6,
+		sampler_low: "heun",
+		tiled_vae: false,
+		start_frame: { mime: "image/png" },
+		end_frame: { mime: "image/png" },
 	})
 })
 
@@ -1399,6 +1122,7 @@ it("forwards numeric duration and resolution, explicit silent audio, and existin
 	selection = "default"
 	const completed = await generateClaraVideo({
 		prompt: "Clara waves",
+		model: "minimax-h3",
 		duration_seconds: 6,
 		width: 768,
 		height: 768,
@@ -1435,7 +1159,7 @@ it("forwards numeric duration and resolution, explicit silent audio, and existin
 
 const invalidVideoInputs: Record<string, string | number | boolean | string[]>[] = [
 	{ duration_seconds: 0 },
-	{ duration_seconds: 1.1 },
+	{ frames: 48 },
 	{ width: 1000 },
 	{ height: "broken" },
 	{ include_audio: "no" },
@@ -1446,7 +1170,6 @@ it.each(invalidVideoInputs)("rejects invalid video inputs before selection and v
 		agentBefore = requests.length
 	const failed = await generateClaraVideo({ prompt: "Clara waves", ...inputs })
 	expect(failed.result.ok).toBe(false)
-	expect(failed.child).toBeUndefined()
 	expect(videoGenerations).toHaveLength(before)
 	expect(requests).toHaveLength(agentBefore)
 })
@@ -1456,8 +1179,7 @@ it("rejects missing prompts, invalid seeds, and denied video permissions without
 	const missing = await generateClaraVideo({ prompt: "" })
 	expect(missing.result.ok).toBe(false)
 	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", missing.runId))).toBe(false)
-	selection = JSON.stringify(["invented", ids.best])
-	expect((await generateClaraVideo({ prompt: "Clara waves" })).result.ok).toBe(false)
+	expect((await generateClaraVideo({ prompt: "Clara waves", seed: -2 })).result.ok).toBe(false)
 	selection = "default"
 	denyVideo = true
 	try {
@@ -1469,7 +1191,7 @@ it("rejects missing prompts, invalid seeds, and denied video permissions without
 	expect(videoGenerations).toHaveLength(before)
 })
 
-it("recovers video and seed results after cleanup even when parent checkpoints are missing", async () => {
+it("recovers video and generated starting-frame results after cleanup even when parent checkpoints are missing", async () => {
 	selection = "default"
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
@@ -1487,7 +1209,7 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "user-1",
-			inputs: { prompt: scene, entities: JSON.stringify(["Mary", "Clara", "Pup"]) },
+			inputs: { prompt: scene, entities: JSON.stringify(["Clara"]) },
 		})
 		const invoke = () =>
 			executePlaybook(
@@ -1495,7 +1217,7 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 				settings,
 				undefined,
 				undefined,
-				{ prompt: scene, entities: JSON.stringify(["Mary", "Clara", "Pup"]) },
+				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
 				"medium",
 				undefined,
 				{
@@ -1504,10 +1226,13 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 			)
 		const first = invoke()
 		let event = await first.next()
-		while (!event.done && event.value.type !== "node:complete") event = await first.next()
+		while (!event.done && event.value.type !== "node:complete") {
+			if (event.value.type === "node:error") throw new Error(event.value.error)
+			event = await first.next()
+		}
 		if (event.done || event.value.type !== "node:complete") throw new Error("Video playbook did not complete")
 		const output = event.value.output
-		expect(videoGenerations.at(-1)!.reference_images).toHaveLength(7)
+		expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
@@ -1515,18 +1240,8 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 		writeFileSync(checkpoint, JSON.stringify(cache))
 		const before = videoGenerations.length,
 			agentBefore = requests.length
-		const registryPath = join(root, "users/user-1/reference-entities.json")
-		const oldRegistry = readFileSync(registryPath, "utf8")
-		writeFileSync(
-			registryPath,
-			JSON.stringify({
-				version: 1,
-				entities: [{ id: "dog-1", name: "Changed dog", person: "Changed", aliases: ["Pup"], kind: "dog" }],
-			}),
-		)
 		let replayed: string | undefined
 		for await (const item of invoke()) if (item.type === "node:complete") replayed = item.output
-		writeFileSync(registryPath, oldRegistry)
 		expect(replayed).toBe(output)
 		expect(videoGenerations).toHaveLength(before)
 		expect(requests).toHaveLength(agentBefore)
@@ -1541,7 +1256,7 @@ it("retains an uncertain video receipt and does not resubmit on recovery", async
 	unknownVideo = true
 	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
 	try {
-		failed = await generateClaraVideo({ prompt: "Mary walks with Dog 3", entities: ["Mary", "Dog 3"] })
+		failed = await generateClaraVideo({ prompt: "Clara walks", entities: ["Clara"] })
 	} finally {
 		unknownVideo = false
 	}
@@ -1607,7 +1322,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			const { playbookRunId: runId } = await startManualPlaybookRun({
 				playbookId: "generate-clara-video",
 				triggeringUserId: "user-1",
-				body: { inputs: { prompt: scene, entities: ["Clara", "Dog 3"] } },
+				body: { inputs: { prompt: scene, entities: ["Clara"] } },
 			})
 			const executor = getToolJobExecutor()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
@@ -1617,7 +1332,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}
 			expect(job?.status).toBe("pending")
-			expect(videoGenerations.at(-1)!.reference_images).toHaveLength(5)
+			expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
 			expect(cancelManualPlaybookRun("generate-clara-video")).toBe(true)
 			const result = (await callBuiltinTool("read_playbook_run", {
 				run_id: runId,
@@ -1632,145 +1347,6 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 		settingChoices.delete(scene)
 	}
 })
-
-const homeScenes = [
-	{ scene: "  Clara drinking coffee at the table.\nA quiet morning.  ", image: "house-table" },
-	{ scene: "Clara washing dishes in her kitchen", image: "house-sink" },
-	{ scene: "Clara drinking coffee, not at a cafe, at her own table", image: "house-table" },
-	{ scene: "Clara relaxing in her garden chair", image: "house-garden" },
-	{ scene: "Clara arranging a telescope on her balcony at home", image: "house-garden" },
-]
-const homeGenerations = ["generate-clara-video"].flatMap((playbookId) =>
-	homeScenes.map((scene) => ({ playbookId, ...scene })),
-)
-it.each(homeGenerations)(
-	"$playbookId selects separate Clara and house references for $scene",
-	async ({ playbookId, scene, image }) => {
-		selection = "default"
-		settingChoices.set(scene, ids[image])
-		const imageBefore = generations.length,
-			videoBefore = videoGenerations.length,
-			agentBefore = requests.length
-		try {
-			const completed = await generateClara({ prompt: scene }, "user-1", "low", playbookId)
-			expect(completed.result).toMatchObject({
-				ok: true,
-				data: { status: "succeeded", final: true },
-				attachments: [{ assetId: expect.any(String) as unknown }],
-			})
-			const expectedBytes = [assetPaths.third, assetPaths.zero, assetPaths[image]].map((path) =>
-				readFileSync(path),
-			)
-			if (playbookId === "generate-clara-image") {
-				expect(generations).toHaveLength(imageBefore + 1)
-				expect(videoGenerations).toHaveLength(videoBefore)
-				const generated = generations.at(-1)!
-				expect(generated.references).toEqual(expectedBytes)
-				expect(generated.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
-				expect(generated.prompt).toContain(
-					'Identity reference for Clara, the person requested as "Clara": <image1>, <image2>',
-				)
-				expect(generated.prompt).toContain("<image3>: Environment reference for the household's home.")
-				expect(generated.prompt).not.toContain("<image3>: Identity reference")
-				expect(generated.prompt).not.toContain("<image5>")
-			} else {
-				expect(videoGenerations).toHaveLength(videoBefore + 1)
-				expect(generations).toHaveLength(imageBefore)
-				const generated = videoGenerations.at(-1)!
-				expect(generated.reference_images?.map((image) => Buffer.from(image.base64, "base64"))).toEqual(
-					expectedBytes,
-				)
-				expect(generated.prompt).toContain(`Action and setting: ${scene}`)
-				expect(generated.prompt).toContain(
-					'Identity reference for Clara, the person requested as "Clara": <Picture 1>, <Picture 2>',
-				)
-				expect(generated.prompt).toContain("<Picture 3>: Environment reference for the household's home.")
-				expect(generated.prompt).not.toContain("<Picture 5>")
-				expect(generated.prompt).toContain("mandatory opening frame")
-			}
-			expect(requests).toHaveLength(agentBefore + 2)
-			for (const request of requests.slice(agentBefore)) expect(request.thinking).toBe(false)
-			const characterCatalog = catalogues.at(-1)!,
-				houseCatalog = catalogues.at(-2)!
-			expect(characterCatalog.map((item) => item.id).sort()).toEqual(
-				[ids.best, ids.second, ids.third, ids.fourth, ids.zero].sort(),
-			)
-			expect(houseCatalog.map((item) => item.id).sort()).toEqual(
-				[ids["house-table"], ids["house-sink"], ids["house-garden"]].sort(),
-			)
-			const settingPrompt = latestSettingPrompt()
-			expect(settingPrompt).toContain(JSON.stringify(scene))
-			expect(settingPrompt).toContain(
-				JSON.stringify(
-					houseCatalog.map(({ description }, index) => ({ reference: `REF${index + 1}`, description })),
-				),
-			)
-			expect(settingPrompt).toContain("A weak match is never a reason to decide against home")
-			const { getAppHandle } = await import("$lib/server/core/app-store")
-			const children = getAppHandle()
-				.listPlaybookRunEvents(completed.child!.runId)
-				.filter((event) => event.eventType === "child_run")
-				.map((event) => event.payload as { runId: string })
-			expect(children).toHaveLength(2)
-			for (const [index, child] of children.entries()) {
-				const run = getAppHandle().getPlaybookRun(child.runId)!
-				expect(run).toMatchObject({
-					status: "succeeded",
-					runAsUserId: "user-1",
-					reasoningEffort: "low",
-					inputs: {
-						prompt: scene,
-						person: index ? "Clara" : "house",
-						purpose: index ? "character" : "home-setting",
-					},
-				})
-				expect(
-					directTools.find((call) => call.runId === child.runId && call.name === "media_list")!.args,
-				).toMatchObject({
-					tags: ["identity-seed"],
-					people: [index ? "Clara" : "house"],
-					fields: ["id", "description"],
-				})
-				expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", child.runId))).toBe(false)
-			}
-			expect(existsSync(join(root, `playbooks/artifacts/${playbookId}`, completed.runId))).toBe(false)
-		} finally {
-			settingChoices.delete(scene)
-		}
-	},
-)
-
-const outsideScenes = [
-	"Clara drinking coffee at a cafe table",
-	"Clara washing dishes in a hotel kitchen",
-	"Clara relaxing on a chair at the beach",
-	"Clara drinking coffee at a friend's dining table",
-	"Clara not at home, drinking coffee at a cafe",
-	"Clara holding a mug in a portrait with an abstract background",
-	"Clara reading; keep the setting ambiguous",
-]
-it.each(["generate-clara-video"].flatMap((playbookId) => outsideScenes.map((scene) => ({ playbookId, scene }))))(
-	"$playbookId respects external or deliberately ambiguous setting: $scene",
-	async ({ playbookId, scene }) => {
-		selection = "default"
-		const completed = await generateClara({ prompt: scene }, "user-1", "low", playbookId)
-		expect(completed.result.ok).toBe(true)
-		if (playbookId === "generate-clara-image") {
-			expect(generations.at(-1)!.references).toHaveLength(2)
-			expect(generations.at(-1)!.prompt).not.toContain("Home setting reference")
-			expect(generations.at(-1)!.prompt).not.toContain("<image4>")
-			expect(generations.at(-1)!.prompt.startsWith(scene)).toBe(true)
-		} else {
-			expect(videoGenerations.at(-1)!.reference_images).toHaveLength(2)
-			expect(videoGenerations.at(-1)!.prompt).not.toContain("<Picture 4>")
-			expect(videoGenerations.at(-1)!.prompt).toContain(`Action and setting: ${scene}`)
-		}
-		const settingPrompt = latestSettingPrompt()
-		expect(settingPrompt).toContain("An explicitly different setting takes precedence over the activity")
-		expect(settingPrompt).toContain("Do not infer home merely from a mug, chair, plant")
-		expect(settingPrompt).toContain("Handle negation and contrasts by the actual requested location")
-	},
-)
 
 it.each([
 	{ person: "other", stored: "Other", extra: true },
@@ -1800,31 +1376,6 @@ it.each([
 		}
 	},
 )
-
-it.each([
-	{ name: "missing decision", value: "[]" },
-	{ name: "nonboolean decision", value: '{"use_home":"true","image_ids":[]}' },
-	{ name: "empty home selection", value: '{"use_home":true,"image_ids":[]}' },
-	{
-		name: "two home IDs",
-		value: () => JSON.stringify({ use_home: true, image_ids: [ids["house-table"], ids["house-sink"]] }),
-	},
-	{ name: "non-home with an ID", value: () => JSON.stringify({ use_home: false, image_ids: [ids["house-table"]] }) },
-	{ name: "character ID as house", value: () => JSON.stringify({ use_home: true, image_ids: [ids.best] }) },
-	{ name: "private house ID", value: () => JSON.stringify({ use_home: true, image_ids: [ids.privateHouse] }) },
-	{ name: "untagged house ID", value: () => JSON.stringify({ use_home: true, image_ids: [ids["house-untagged"]] }) },
-])("rejects invalid environment selection: $name", async ({ value }) => {
-	selection = "default"
-	settingSelection = typeof value === "function" ? value() : value
-	const before = videoGenerations.length
-	try {
-		const failed = await generateClaraVideo({ prompt: "Clara drinking coffee at the table" })
-		expect(failed.result).toMatchObject({ ok: false, data: { status: "failed" } })
-		expect(videoGenerations).toHaveLength(before)
-	} finally {
-		settingSelection = undefined
-	}
-})
 
 it("generates images without any house or identity-image catalog", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")

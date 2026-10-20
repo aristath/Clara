@@ -146,16 +146,11 @@ its documented PATCH API for filenames; moving/renaming the physical asset file
 with shell commands breaks its stored location. Generating or publishing media
 does not automatically add identity-reference tags or entity-registry entries.
 
-The image and video playbooks select identity references from owned images carrying
-both `identity-seed` and each entity's configured person label. Omitted entities
-use `Clara`; other named humans and dogs use their own catalogs. Register entity
-names, aliases and kind as described in [reference planning](generation-playbooks.md#household-entities-and-reference-planning).
-Home environment references carry `identity-seed` and person `house`; domestic
-scenes select a suitable home view even without Clara. House references supplement
-subject identities within the backend budget. Describe rooms, furniture, objects
-and spatial arrangement compactly, and describe people or dogs by their recognizable
-appearance, viewpoint and pose.
-See [automatic home references](generation-playbooks.md#automatic-home-references).
+The image and video generation playbooks use shared editable text identity.
+They do not automatically select identity or home images. The explicit
+`identity-seeds` and `generation-references` playbooks can still select owned
+images carrying both `identity-seed` and a configured person label, including
+`house` for environment references. See [explicit reference selectors](generation-playbooks.md#explicit-reference-selectors).
 
 These tools default to `wait` and follow normal capability discovery and tool
 permissions. Presets use `breathing:<cache-filename>` IDs.

@@ -1,7 +1,15 @@
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
-import { appRoot } from "../core/app-root"
+import { expandPath } from "../core/workspace"
+import { readFolderPlaybookFile } from "../playbooks/folder-files"
+import {
+	readVideoRecipe,
+	VIDEO_MODELS,
+	WAN_NUMBERS,
+	WAN_STRINGS,
+	type VideoModelId,
+} from "../integrations/video-config"
 import {
 	getAsset,
 	getAssetLocalPath,
@@ -89,7 +97,7 @@ async function videoProvenance(job: VideoJob, origin?: MediaProvenance): Promise
 		try {
 			const parsed: unknown = JSON.parse(settings)
 			if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-				parameters = parsed as Record<string, unknown>
+				parameters = { ...parameters, ...(parsed as Record<string, unknown>) }
 		} catch {
 			/* Older backend outputs can have incomplete sidecar metadata. */
 		}
@@ -169,89 +177,139 @@ async function generate(
 	const job = await videoJobStatus(id, ctx?.signal)
 	if (!job) {
 		for (const key of Object.keys(args))
-			if (!(key in generationProperties)) throw new Error(`Unsupported Ref2VA option: ${key}`)
-		let prompt = requiredStringArg(args.prompt, "prompt").trim()
-		let profile: Record<string, unknown> | undefined
-		const images: Awaited<ReturnType<typeof reference>>[] = []
-		if (clara) {
-			const folder = join(appRoot(), "data", "video")
-			profile = JSON.parse(await readFile(join(folder, "clara-visual-profile.json"), "utf8")) as Record<
-				string,
-				unknown
-			>
-			if (
-				!Number.isInteger(profile.version) ||
-				Number(profile.version) < 1 ||
-				profile.reference !== "clara-reference.webp"
-			)
-				throw new Error("Invalid Clara visual profile")
-			for (const key of ["identity", "style", "anatomy", "motion"])
-				requiredStringArg(profile[key], `profile.${key}`)
-			const image = await reference(join(folder, "clara-reference.webp"))
-			if (createHash("sha256").update(image.bytes).digest("hex") !== profile.reference_sha256)
-				throw new Error("Clara's character reference does not match her saved visual profile")
-			images.push(image)
-			prompt = [
-				profile.identity,
-				`Action and setting: ${prompt}`,
-				profile.style,
-				profile.anatomy,
-				profile.motion,
-			].join("\n\n")
+			if (!(key in generationProperties)) throw new Error(`Unsupported video option: ${key}`)
+		const { recipe, recipeSha256 } = readVideoRecipe()
+		const model = optionalStringArg(args.model, "model") ?? recipe.default_model
+		if (!Object.hasOwn(VIDEO_MODELS, model)) throw new Error(`Unknown video model: ${model}`)
+		const defaults = recipe.models[model as VideoModelId]
+		if (!defaults) throw new Error(`Video recipe has no defaults for ${model}`)
+		const settings = { ...defaults, ...args }
+		const isWan = model === "wan-remix"
+		let identities = args.identities ?? []
+		if (clara && args.identities === undefined) {
+			const source = readFolderPlaybookFile("visual-identity", "recipe.json").content
+			const identity = (
+				JSON.parse(source) as { identities: { subject: string; description: string }[] }
+			).identities.find((value) => value.subject.toLowerCase() === "clara")
+			if (!identity) throw new Error("visual-identity has no Clara identity")
+			identities = [
+				{
+					subject: identity.subject,
+					description: identity.description,
+					recipe_sha256: createHash("sha256").update(source).digest("hex"),
+				},
+			]
 		}
+		if (!Array.isArray(identities)) throw new Error("identities must be an array from visual-identity")
+		const descriptions = identities.map((entry: unknown) => {
+			if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid text identity")
+			const identity = entry as Record<string, unknown>
+			requiredStringArg(identity.subject, "identity.subject")
+			if (
+				identity.recipe_sha256 !== undefined &&
+				(typeof identity.recipe_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(identity.recipe_sha256))
+			)
+				throw new Error("Invalid identity recipe hash")
+			return requiredStringArg(identity.description, "identity.description")
+		})
+		const prompt = [...descriptions, requiredStringArg(args.prompt, "prompt")].join("\n\n")
 		if (prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
-		const defaults = profile?.defaults as Record<string, unknown> | undefined
-		if (clara && (!defaults || typeof defaults !== "object" || Array.isArray(defaults)))
-			throw new Error("Clara visual profile has no valid defaults")
+		const seed = number(settings.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
 		const input: VideoRequest = {
 			id,
+			model: model as VideoModelId,
 			prompt,
-			width: number(args.width, "width", Number(defaults?.width ?? 1024), 32, 16384),
-			height: number(args.height, "height", Number(defaults?.height ?? 608), 32, 16384),
+			width: number(settings.width, "width", NaN, isWan ? 16 : 32, 16384),
+			height: number(settings.height, "height", NaN, isWan ? 16 : 32, 16384),
 			duration_seconds: number(
-				args.duration_seconds,
+				settings.duration_seconds,
 				"duration_seconds",
-				Number(defaults?.duration_seconds ?? 4),
-				1,
-				15,
+				isWan ? 49 / 16 : NaN,
+				isWan ? 0.001 : 1,
+				isWan ? 10000 : 15,
 				false,
 			),
-			steps: number(args.steps, "steps", Number(defaults?.steps ?? 5), 1, 10000),
-			guidance: number(args.guidance, "guidance", 1, 0, 100, false),
-			seed: number(args.seed, "seed", randomInt(2147483648), 0, Number.MAX_SAFE_INTEGER),
-			include_audio: optionalBooleanArg(args.include_audio, "include_audio") ?? true,
-			include_reference_video_audio:
-				optionalBooleanArg(args.include_reference_video_audio, "include_reference_video_audio") ?? true,
-			...(profile ? { profile } : {}),
+			steps: number(settings.steps, "steps", NaN, isWan ? 2 : 1, 10000),
+			guidance: number(settings.guidance, "guidance", 1, 0, 100, false),
+			seed: seed === -1 ? randomInt(2147483648) : seed,
+			include_audio: optionalBooleanArg(settings.include_audio, "include_audio") ?? !isWan,
+			provenance: { identities, video_recipe: recipe, video_recipe_sha256: recipeSha256, requested_seed: seed },
 		}
-		if (input.width % 32 || input.height % 32) throw new Error("Dimensions must be multiples of 32")
-		if (Math.abs(input.duration_seconds * 24 - Math.round(input.duration_seconds * 24)) > 1e-6)
-			throw new Error("Duration must represent a whole number of frames at 24 fps")
-		const size = optionalStringArg(args.reference_image_size, "reference_image_size") ?? "match"
-		if (size !== "match" && size !== "max") throw new Error("reference_image_size must be match or max")
-		input.reference_image_size = size
-		const negative = optionalStringArg(args.negative_prompt, "negative_prompt")
+		if (input.width % (isWan ? 16 : 32) || input.height % (isWan ? 16 : 32))
+			throw new Error(`Dimensions must be multiples of ${isWan ? 16 : 32}`)
+		const negative = optionalStringArg(settings.negative_prompt, "negative_prompt")
 		if (negative !== undefined) input.negative_prompt = negative
 		for (const name of ["sampler", "scheduler"] as const) {
-			const value = optionalStringArg(args[name], name)
+			const value = optionalStringArg(settings[name], name)
 			if (value !== undefined) input[name] = requiredStringArg(value, name)
 		}
-		const imagePaths = [...referencePaths(args.reference_images, "reference_images")]
+		if (isWan) {
+			for (const key of [
+				"reference_image",
+				"reference_images",
+				"reference_videos",
+				"reference_audios",
+				"include_reference_video_audio",
+				"reference_image_size",
+			])
+				if (args[key] !== undefined)
+					throw new Error(`${key} is MiniMax-only; WAN uses start_frame and end_frame`)
+			if (input.include_audio) throw new Error("WAN Remix has no audio output; use include_audio=false")
+			for (const [key, [min, max, integer]] of Object.entries(WAN_NUMBERS))
+				if (settings[key] !== undefined) input[key] = number(settings[key], key, NaN, min, max, integer)
+			for (const key of WAN_STRINGS)
+				if (settings[key] !== undefined) input[key] = requiredStringArg(settings[key], key)
+			input.tiled_vae = optionalBooleanArg(settings.tiled_vae, "tiled_vae") ?? true
+			const fps = Number(input.fps ?? 16)
+			// Explicit frames wins; explicit duration replaces recipe frame count.
+			const frames =
+				args.frames !== undefined
+					? Number(input.frames)
+					: args.duration_seconds !== undefined
+						? Math.max(1, Math.round((input.duration_seconds * fps - 1) / 4) * 4 + 1)
+						: Number(input.frames)
+			if (!Number.isInteger(frames) || frames < 1 || frames > 16381 || frames % 4 !== 1)
+				throw new Error("WAN frames must be 4k+1, from 1 to 16381")
+			input.frames = frames
+			input.fps = fps
+			input.duration_seconds = frames / fps
+			const split = Number(input.switch_step ?? Math.floor(input.steps / 2))
+			if (!(split > 0 && split < input.steps)) throw new Error("switch_step must be between 1 and steps-1")
+			input.switch_step = split
+			if (
+				Number(input.tile_overlap ?? 64) >= Number(input.tile_size ?? 256) ||
+				Number(input.temporal_overlap ?? 8) >= Number(input.temporal_size ?? 32)
+			)
+				throw new Error("VAE overlap must be smaller than tile size")
+		} else {
+			for (const key of [...Object.keys(WAN_NUMBERS), ...WAN_STRINGS, "tiled_vae", "start_frame", "end_frame"])
+				if (args[key] !== undefined) throw new Error(`${key} requires model=wan-remix`)
+			if (Math.abs(input.duration_seconds * 24 - Math.round(input.duration_seconds * 24)) > 1e-6)
+				throw new Error("Duration must represent a whole number of frames at 24 fps")
+			input.include_reference_video_audio =
+				optionalBooleanArg(settings.include_reference_video_audio, "include_reference_video_audio") ?? true
+			const size = optionalStringArg(settings.reference_image_size, "reference_image_size") ?? "match"
+			if (size !== "match" && size !== "max") throw new Error("reference_image_size must be match or max")
+			input.reference_image_size = size
+		}
+		const images: Awaited<ReturnType<typeof reference>>[] = []
+		const imagePaths = referencePaths(args.reference_images, "reference_images")
 		const legacy = optionalStringArg(args.reference_image, "reference_image")
 		if (legacy !== undefined) imagePaths.unshift(requiredStringArg(legacy, "reference_image"))
 		const videoPaths = referencePaths(args.reference_videos, "reference_videos")
 		const audioPaths = referencePaths(args.reference_audios, "reference_audios")
 		if (
-			images.length + imagePaths.length > 9 ||
+			imagePaths.length > 9 ||
 			videoPaths.length > 3 ||
 			audioPaths.length > 3 ||
-			images.length + imagePaths.length + videoPaths.length + audioPaths.length > 12
+			imagePaths.length + videoPaths.length + audioPaths.length > 12
 		)
 			throw new Error(
-				"MiniMax H3 supports at most 9 images, 3 videos, 3 audio clips and 12 reference files total (including Clara's reference)",
+				"MiniMax H3 supports at most 9 images, 3 videos, 3 audio clips and 12 reference files total",
 			)
 		const load = async (path: string, kind: "image" | "video" | "audio") => {
-			if (isAbsolute(path)) return reference(path, kind)
+			const expanded = expandPath(path)
+			if (isAbsolute(expanded)) return reference(expanded, kind)
 			const asset = getAsset(path)
 			if (!asset?.mimeType.startsWith(`${kind}/`)) throw new Error(`Reference must be an owned ${kind} asset`)
 			return reference(getAssetLocalPath(path), kind, asset.mimeType)
@@ -271,8 +329,15 @@ async function generate(
 			input.reference_audios = await Promise.all(
 				audioPaths.map(async (path) => encode(await load(path, "audio"))),
 			)
-		if (!clara && images.length === 1 && !prompt.includes("<Picture 1>"))
-			input.prompt = `Use <Picture 1> as the visual reference.\n\n${prompt}`
+		if (isWan) {
+			for (const key of ["start_frame", "end_frame"] as const) {
+				if (args[key] !== undefined) input[key] = encode(await load(requiredStringArg(args[key], key), "image"))
+			}
+			if (!input.start_frame)
+				throw new Error(
+					"WAN requires start_frame; use the generate-clara-video playbook to create one with Krea",
+				)
+		}
 		await submitVideo(input, ctx?.signal)
 	}
 	if (ctx?.parentJobId)
@@ -288,6 +353,31 @@ async function generate(
 }
 
 const generationProperties = {
+	model: { type: "string", enum: Object.keys(VIDEO_MODELS), description: "" },
+	start_frame: { type: "string", description: "" },
+	end_frame: { type: "string", description: "" },
+	identities: {
+		type: "array",
+		description: "",
+		items: {
+			type: "object",
+			required: ["subject", "description"],
+			additionalProperties: false,
+			properties: {
+				subject: { type: "string" },
+				description: { type: "string" },
+				recipe_sha256: { type: "string" },
+			},
+		},
+	},
+	...Object.fromEntries(
+		Object.entries(WAN_NUMBERS).map(([key, [minimum, maximum, integer]]) => [
+			key,
+			{ type: integer ? "integer" : "number", minimum, maximum, description: "" },
+		]),
+	),
+	...Object.fromEntries(WAN_STRINGS.map((key) => [key, { type: "string", description: "" }])),
+	tiled_vae: { type: "boolean", description: "" },
 	prompt: { type: "string", description: "" },
 	reference_image: { type: "string", description: "" },
 	reference_images: { type: "array", items: { type: "string" }, maxItems: 9, description: "" },
@@ -295,16 +385,16 @@ const generationProperties = {
 	reference_audios: { type: "array", items: { type: "string" }, maxItems: 3, description: "" },
 	include_reference_video_audio: { type: "boolean", description: "", default: true },
 	reference_image_size: { type: "string", enum: ["match", "max"], description: "" },
-	duration_seconds: { type: "number", description: "", minimum: 1, maximum: 15 },
-	width: { type: "integer", description: "", minimum: 32, maximum: 16384 },
-	height: { type: "integer", description: "", minimum: 32, maximum: 16384 },
+	duration_seconds: { type: "number", description: "", minimum: 0.001, maximum: 10000 },
+	width: { type: "integer", description: "", minimum: 16, maximum: 16384 },
+	height: { type: "integer", description: "", minimum: 16, maximum: 16384 },
 	steps: { type: "integer", description: "", minimum: 1, maximum: 10000 },
 	guidance: { type: "number", description: "", minimum: 0, maximum: 100 },
 	negative_prompt: { type: "string", description: "" },
 	sampler: { type: "string", description: "" },
 	scheduler: { type: "string", description: "" },
-	seed: { type: "integer", description: "", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
-	include_audio: { type: "boolean", description: "", default: true },
+	seed: { type: "integer", description: "", minimum: -1, maximum: Number.MAX_SAFE_INTEGER },
+	include_audio: { type: "boolean", description: "" },
 }
 
 export const videoTools: BuiltinTool[] = [
@@ -338,7 +428,7 @@ export const videoTools: BuiltinTool[] = [
 					required: ["prompt"],
 					properties: {
 						...generationProperties,
-						reference_images: { ...generationProperties.reference_images, maxItems: 8 },
+						reference_images: generationProperties.reference_images,
 					},
 				},
 			},

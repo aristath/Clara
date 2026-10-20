@@ -13,7 +13,7 @@ VAE = "wan_remix.safetensors"
 ROOT = Path.home() / "clara-media-cuda/wan"
 NUMBERS = {
     "fps": (1, 240, False),
-    "frames": (5, 10000, True),
+    "frames": (1, 16384, True),
     "switch_step": (1, 9999, True),
     "guidance_high": (0, 100, False),
     "guidance_low": (0, 100, False),
@@ -71,16 +71,25 @@ def validate(settings, common_allowed, common_validator):
         if type(duration) not in (float, int) or not math.isfinite(duration) or duration <= 0:
             raise ValueError("WAN requires frames or a positive duration_seconds")
         # Native temporal grid. Duration requests round to the nearest 4k+1 frame count.
-        frames = max(5, round((duration * fps - 1) / 4) * 4 + 1)
-    if frames % 4 != 1 or not 5 <= frames <= 10000:
-        raise ValueError("WAN frames must be 4k+1, from 5 to 9997")
+        frames = max(1, math.floor((duration * fps - 1) / 4 + 0.5) * 4 + 1)
+    if frames % 4 != 1 or not 1 <= frames <= 16384:
+        raise ValueError("WAN frames must be 4k+1, from 1 to 16381")
     if settings.get("tile_overlap", 64) >= settings.get("tile_size", 256):
         raise ValueError("tile_overlap must be smaller than tile_size")
     if settings.get("temporal_overlap", 8) >= settings.get("temporal_size", 32):
         raise ValueError("temporal_overlap must be smaller than temporal_size")
+    for key in ("width", "height"):
+        value = settings.get(key)
+        if type(value) is not int or not 16 <= value <= 16384 or value % 16:
+            raise ValueError(f"WAN {key} must be a multiple of 16 from 16 to 16384")
     # Reuse exact common transport, prompt and image-byte validation without H3's timing rules.
     surrogate = {key: value for key, value in settings.items() if key in common_allowed}
-    surrogate.update(duration_seconds=1, include_audio=False)
+    surrogate.update(
+        duration_seconds=1,
+        include_audio=False,
+        width=math.ceil(settings["width"] / 32) * 32,
+        height=math.ceil(settings["height"] / 32) * 32,
+    )
     refs = [settings["start_frame"]] if settings.get("start_frame") else []
     if not refs:
         raise ValueError(

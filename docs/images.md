@@ -31,7 +31,7 @@ Use `run_playbook` with `generate-clara-image` for images of Clara or other
 configured text identities. Its `entities` defaults to the recipe's subjects;
 `[]` disables identity insertion. It calls `visual-identity` for each subject,
 then the image tool. No identity or home images are selected automatically.
-The video playbook retains its original image-reference behavior.
+The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
 
 `visual-identity/recipe.json` contains the shared appearance descriptions. Clara
 can edit this through the existing playbook file tools; no separate profile file

@@ -1,3 +1,4 @@
+import { VIDEO_MODELS, type VideoModelId } from "./video-config"
 import { setTimeout as delay } from "node:timers/promises"
 
 export const VIDEO_MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
@@ -9,6 +10,13 @@ export interface VideoReference {
 }
 export interface VideoRequest {
 	id: string
+	model?: VideoModelId
+	start_frame?: VideoReference
+	end_frame?: VideoReference
+	fps?: number
+	frames?: number
+	provenance?: Record<string, unknown>
+	[key: string]: unknown
 	prompt: string
 	width: number
 	height: number
@@ -75,32 +83,25 @@ export async function submitVideo(input: VideoRequest, signal?: AbortSignal): Pr
 	const health = await request("/health", signal)
 	if (!health.ok) throw new Error(`Video backend unavailable: HTTP ${health.status}`)
 	const capabilities = (await health.json()) as {
+		models?: Record<string, { model?: string; encoder?: string; ready?: boolean }>
 		model?: string
 		encoder?: string
 		backend?: string
 		capabilities?: { api_version?: number }
 	}
+	const model = input.model ?? "minimax-h3"
+	const expected = VIDEO_MODELS[model]
+	const actual = capabilities.models?.[model] ?? (model === "minimax-h3" ? capabilities : undefined)
 	if (
-		capabilities.model !== VIDEO_MODEL ||
-		capabilities.encoder !== VIDEO_ENCODER ||
-		capabilities.backend !== "CUDA ComfyUI"
+		!expected ||
+		actual?.model !== expected.model ||
+		actual.encoder !== expected.encoder ||
+		capabilities.backend !== "CUDA ComfyUI" ||
+		("ready" in actual && actual.ready === false)
 	)
-		throw new Error("Video backend does not match the qualified MiniMax H3 CUDA ComfyUI runtime")
-	if (
-		(input.reference_images !== undefined ||
-			input.reference_videos !== undefined ||
-			input.reference_audios !== undefined ||
-			input.guidance !== undefined ||
-			input.reference_image_size !== undefined ||
-			input.sampler !== undefined ||
-			input.scheduler !== undefined ||
-			input.negative_prompt !== undefined ||
-			input.duration_seconds > 10) &&
-		capabilities.capabilities?.api_version !== 2
-	)
-		throw new Error(
-			"Video backend needs the updated media-capabilities service before accepting these options; no job submitted",
-		)
+		throw new Error(`Video backend does not match the qualified ${model} CUDA ComfyUI runtime`)
+	if (capabilities.capabilities?.api_version !== 3)
+		throw new Error("Video backend needs API version 3 before accepting these options; no job submitted")
 	if (Buffer.byteLength(JSON.stringify(input)) > MAX_VIDEO_REQUEST_BYTES)
 		throw new Error("Video request exceeds the backend's 512 MiB transport limit; use smaller reference files")
 	let response: Response
