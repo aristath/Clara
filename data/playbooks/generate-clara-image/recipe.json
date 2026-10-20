@@ -1,0 +1,36 @@
+{
+	"default_model": "krea",
+	"default_style": null,
+	"style_strength": 1,
+	"reid_strength": 1,
+	"models": {
+		"krea": {
+			"width": 1024,
+			"height": 1024,
+			"steps": 8,
+			"guidance": 1,
+			"seed": -1,
+			"sampler": "euler",
+			"scheduler": "simple"
+		},
+		"krea2": {
+			"width": 1024,
+			"height": 1024,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": -1,
+			"sampler": "euler",
+			"scheduler": "simple"
+		},
+		"qwen-image-2.1": {
+			"width": 1024,
+			"height": 1024,
+			"steps": 25,
+			"guidance": 1,
+			"seed": -1,
+			"sampler": "euler",
+			"scheduler": "simple"
+		}
+	},
+	"default_subjects": ["Clara"]
+}

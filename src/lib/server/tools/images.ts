@@ -1,7 +1,17 @@
 import { readFile, stat } from "node:fs/promises"
-import { getAsset, readImageDimensions, reuseOrSaveImage, saveAssetBuffer, sniffMime } from "../chat/assets"
-import { DEFAULT_IMAGE_GUIDANCE } from "../integrations/image-config"
-import { generateQwenImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
+import { isAbsolute } from "node:path"
+import { expandPath } from "../core/workspace"
+import {
+	getAsset,
+	getAssetLocalPath,
+	readImageDimensions,
+	reuseOrSaveImage,
+	saveAssetBuffer,
+	sniffMime,
+} from "../chat/assets"
+import { IMAGE_MODELS, type ImageModelId } from "../integrations/image-config"
+import { readImageRecipe } from "../integrations/image-recipes"
+import { generateImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
 import {
 	optionalFiniteNumberArg,
@@ -16,6 +26,25 @@ import {
 
 const MAX_IMAGE_REFERENCES = 10
 const generationProperties = {
+	model: { type: "string", enum: Object.keys(IMAGE_MODELS), description: "" },
+	style: { type: "string", description: "" },
+	style_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
+	reid_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
+	reference_image: { type: "string", description: "" },
+	identities: {
+		type: "array",
+		description: "",
+		items: {
+			type: "object",
+			required: ["subject", "description"],
+			additionalProperties: false,
+			properties: {
+				subject: { type: "string" },
+				description: { type: "string" },
+				recipe_sha256: { type: "string" },
+			},
+		},
+	},
 	reference_paths: {
 		type: "array",
 		items: { type: "string", minLength: 1 },
@@ -55,23 +84,66 @@ async function createImage(
 	edit: boolean,
 ): Promise<ToolResult> {
 	ctx?.signal?.throwIfAborted()
-	const prompt = requiredStringArg(edit ? args.instruction : args.prompt, edit ? "instruction" : "prompt")
+	const scene = requiredStringArg(edit ? args.instruction : args.prompt, edit ? "instruction" : "prompt")
+	const { recipe, styles, recipeSha256 } = readImageRecipe()
+	const modelId = optionalStringArg(args.model, "model") ?? recipe.default_model
+	if (!Object.hasOwn(IMAGE_MODELS, modelId)) throw new Error(`Unknown image model: ${modelId}`)
+	const model = IMAGE_MODELS[modelId as ImageModelId]
+	const modelDefaults = recipe.models[modelId as ImageModelId]
+	if (!modelDefaults) throw new Error(`Image recipe has no defaults for ${modelId}`)
+	const isKrea = modelId !== "qwen-image-2.1"
+	if (!isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
+	const styleId = optionalStringArg(args.style, "style") ?? recipe.default_style
+	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
+	if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
+	if (style && !isKrea) throw new Error("Style LoRAs are supported only by Krea; use style: none with Qwen")
+	const styleStrength = boundedNumber(
+		args.style_strength,
+		"style_strength",
+		style?.default_strength ?? recipe.style_strength,
+		0,
+		2,
+		false,
+	)
+	const reidStrength = boundedNumber(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false)
+	const rawIdentities = args.identities ?? []
+	if (!Array.isArray(rawIdentities)) throw new Error("identities must be an array from visual-identity")
+	const identities = rawIdentities.map((value: unknown) => {
+		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid text identity")
+		const entry = value as Record<string, unknown>
+		const subject = requiredStringArg(entry.subject, "identity.subject")
+		const description = requiredStringArg(entry.description, "identity.description")
+		const hash = optionalStringArg(entry.recipe_sha256, "identity.recipe_sha256")
+		if (hash !== undefined && !/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid identity recipe hash")
+		return { subject, description, ...(hash === undefined ? {} : { recipe_sha256: hash }) }
+	})
+	let prompt = [...identities.map((identity) => identity.description), scene].join("\n\n")
+	if (style && styleStrength > 0 && !prompt.trimEnd().endsWith(style.trigger)) prompt += `\n\n${style.trigger}`
+	const transparent = optionalBooleanArg(args.transparent_background, "transparent_background")
+	if (isKrea && transparent === true)
+		throw new Error("Krea does not support native transparent output; select qwen-image-2.1")
 	if (args.strength !== undefined)
 		throw new Error(
-			"Qwen reference editing has no img2img strength parameter. Describe how much to change in instruction.",
+			"Reference editing has no img2img strength parameter. Describe how much to change in instruction.",
 		)
 	const supplied = args.reference_paths === undefined ? [] : args.reference_paths
 	if (!Array.isArray(supplied) || supplied.some((path) => typeof path !== "string" || !path.trim()))
 		throw new Error("reference_paths must be an ordered list of image paths")
 	const paths = [...(supplied as string[])]
+	const referenceImage = optionalStringArg(args.reference_image, "reference_image")
+	if (referenceImage) {
+		const expanded = expandPath(referenceImage)
+		paths.unshift(isAbsolute(expanded) ? expanded : getAssetLocalPath(referenceImage))
+	}
 	const inputPath = optionalStringArg(args.input_path, "input_path")
 	if (inputPath !== undefined) paths.unshift(requiredStringArg(inputPath, "input_path"))
-	if (paths.length > MAX_IMAGE_REFERENCES)
-		throw new Error(`Qwen-Image-2.1 supports at most ${MAX_IMAGE_REFERENCES} references`)
+	if (paths.length > model.references)
+		throw new Error(`${modelId} supports at most ${model.references} reference images`)
 	if (edit && !paths.length) throw new Error("edit_image requires input_path or reference_paths")
 	const references: Buffer[] = []
-	let defaults = { width: 1024, height: 1024 }
-	for (const path of paths) {
+	let defaults = { width: modelDefaults.width, height: modelDefaults.height }
+	for (const suppliedPath of paths) {
+		const path = expandPath(suppliedPath)
 		const info = await stat(path)
 		if (!info.isFile() || info.size > 32 * 1024 * 1024)
 			throw new Error("Reference must be an image file at most 32 MiB")
@@ -91,17 +163,22 @@ async function createImage(
 	const width = boundedNumber(args.width, "width", defaults.width, 64, 4096)
 	const height = boundedNumber(args.height, "height", defaults.height, 64, 4096)
 	if (width % 32 || height % 32) throw new Error("Dimensions must be multiples of 32")
-	const steps = boundedNumber(args.steps, "steps", 25, 1, 2147483647)
-	const guidance = boundedNumber(args.guidance, "guidance", DEFAULT_IMAGE_GUIDANCE, 0, Number.MAX_VALUE, false)
-	const seed = boundedNumber(args.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
+	const steps = boundedNumber(args.steps, "steps", modelDefaults.steps, 1, 2147483647)
+	const guidance = boundedNumber(args.guidance, "guidance", modelDefaults.guidance, 0, Number.MAX_VALUE, false)
+	const seed = boundedNumber(args.seed, "seed", modelDefaults.seed, -1, Number.MAX_SAFE_INTEGER)
 	const negativePrompt = optionalStringArg(args.negative_prompt, "negative_prompt")
 	const filename = stringArgOr(args.filename, "filename", edit ? "edited.png" : "generated.png")
 	const alt = stringArgOr(args.alt, "alt", filename)
-	let result: Awaited<ReturnType<typeof generateQwenImage>>
+	let result: Awaited<ReturnType<typeof generateImage>>
 	try {
-		result = await generateQwenImage(
+		result = await generateImage(
 			{
 				prompt,
+				model: model.name,
+				...(style && styleStrength > 0
+					? { style: { id: style.id, filename: style.filename, strength: styleStrength } }
+					: {}),
+				...(isKrea && references.length ? { reidStrength } : {}),
 				negativePrompt,
 				width,
 				height,
@@ -109,9 +186,9 @@ async function createImage(
 				guidance,
 				seed,
 				references,
-				transparentBackground: optionalBooleanArg(args.transparent_background, "transparent_background"),
-				sampler: optionalStringArg(args.sampler, "sampler"),
-				scheduler: optionalStringArg(args.scheduler, "scheduler"),
+				transparentBackground: transparent,
+				sampler: optionalStringArg(args.sampler, "sampler") ?? modelDefaults.sampler,
+				scheduler: optionalStringArg(args.scheduler, "scheduler") ?? modelDefaults.scheduler,
 			},
 			{ signal: ctx?.signal },
 		)
@@ -138,11 +215,20 @@ async function createImage(
 					height,
 					steps,
 					guidance,
-					seed,
+					seed: result.seed ?? seed,
 					...(result.model ? { model: result.model } : {}),
 					...(result.backend ? { backend: result.backend } : {}),
-					sampler: args.sampler ?? "euler",
-					scheduler: args.scheduler ?? "simple",
+					model_id: modelId,
+					identities,
+					image_recipe: recipe,
+					image_recipe_sha256: recipeSha256,
+					style: style ? { ...style, strength: styleStrength } : null,
+					reid:
+						isKrea && references.length > 0
+							? { filename: "krea2_reid_rank32.safetensors", strength: reidStrength }
+							: null,
+					sampler: args.sampler ?? modelDefaults.sampler,
+					scheduler: args.scheduler ?? modelDefaults.scheduler,
 				},
 			},
 		})
@@ -254,7 +340,11 @@ export const imageTools: BuiltinTool[] = [
 						...generationProperties,
 					},
 					required: ["instruction"],
-					anyOf: [{ required: ["input_path"] }, { required: ["reference_paths"] }],
+					anyOf: [
+						{ required: ["input_path"] },
+						{ required: ["reference_paths"] },
+						{ required: ["reference_image"] },
+					],
 					additionalProperties: false,
 				},
 			},

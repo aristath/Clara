@@ -10,7 +10,7 @@ vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
-vi.mock("../integrations/imagegen", () => ({ generateQwenImage: vi.fn() }))
+vi.mock("../integrations/imagegen", () => ({ generateImage: vi.fn() }))
 import { mediaCatalog } from "./media-catalog"
 import { runWithUserContext } from "../core/users"
 import {

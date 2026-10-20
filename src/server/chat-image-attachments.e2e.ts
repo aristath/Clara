@@ -91,7 +91,7 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
 	vi.doMock("$lib/server/integrations/imagegen", () => ({
-		generateQwenImage: async () => {
+		generateImage: async () => {
 			if (background)
 				await new Promise<void>((resolve) => {
 					releaseGeneration = resolve

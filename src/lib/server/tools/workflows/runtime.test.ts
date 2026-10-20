@@ -93,7 +93,7 @@ vi.mock("../../integrations/mcp-pool", () => ({
 }))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
 vi.mock("../../integrations/imagegen", () => ({
-	generateQwenImage: () => Promise.resolve({ buffer: Buffer.from("fake-image"), jobId: "image-job" }),
+	generateImage: () => Promise.resolve({ buffer: Buffer.from("fake-image"), jobId: "image-job" }),
 }))
 vi.mock("../../chat/assets", async (original) => ({
 	...(await original<typeof import("../../chat/assets")>()),

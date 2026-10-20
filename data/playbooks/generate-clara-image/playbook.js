@@ -7,28 +7,17 @@ if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 	throw new Error("Image generation requires a durable playbook run ID")
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
-const request = JSON.parse(
-	await run("files.mjs", {
-		cwd: runDir,
-		env: { OPERATION: "prepare", SCENE: process.env.prompt, STYLE: process.env.style ?? "" },
-	}),
-)
-const referencePlan = JSON.parse(
-	await runPlaybook("generation-references", {
-		prompt: request.prompt,
-		style: request.style,
-		medium: "image",
-		...(request.count === undefined ? {} : { count: request.count }),
-		...(request.entities === undefined ? {} : { entities: request.entities }),
-	}),
-)
-const references = referencePlan.reference_ids.map((id) => ({ id }))
-const paths = []
-for (const image of references) {
-	const media = await toolResult("media_get", { id: image.id, fields: ["id", "path"] })
-	if (!media.ok || media.data?.id !== image.id || typeof media.data.path !== "string" || !media.data.path)
-		throw new Error(`Identity reference ${image.id} is not available`)
-	paths.push(media.data.path)
+const request = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
+const identities = []
+for (const subject of request.entities) {
+	const identity = JSON.parse(await runPlaybook("visual-identity", { subject }))
+	if (
+		typeof identity.subject !== "string" ||
+		typeof identity.description !== "string" ||
+		!identity.description.trim()
+	)
+		throw new Error(`No text identity returned for ${subject}`)
+	identities.push(identity)
 }
 const args = JSON.parse(
 	await run("files.mjs", {
@@ -36,9 +25,8 @@ const args = JSON.parse(
 		env: {
 			OPERATION: "compose",
 			REQUEST: JSON.stringify(request),
-			REFERENCE_PATHS: JSON.stringify(paths),
+			IDENTITIES: JSON.stringify(identities),
 			RUN_ID: playbook.runId,
-			REFERENCE_PLAN: JSON.stringify(referencePlan),
 		},
 	}),
 )
