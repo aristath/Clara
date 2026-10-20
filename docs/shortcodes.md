@@ -55,6 +55,8 @@ The filename is the element name. An optional `name` field must match it. Names
 and property names use lowercase letters, digits, underscores and hyphens,
 starting with a letter. Reasoning/protocol/code names are reserved.
 
+Optional `usage` supplies the complete model-facing how-to guide. Keep it brief, include copyable examples and valid choices; when present it replaces the generated property/schema listing. Configuration and argument handling are unchanged.
+
 `description` and `has_content` are required. `enabled` and `show_content` default
 to true. `continue_on_result` defaults to false. `props` and `tool_call_args` default to empty objects; `examples` defaults
 to an empty array. Every declared property requires a valid `default`.
@@ -107,8 +109,8 @@ to remain available.
 Every generation snapshots the definitions available through its permitted tool
 catalog. The generated shortcode instructions appear immediately after SOUL at
 the beginning of the system prompt, before USER and other runtime instructions.
-They include each available name, purpose, minimal syntax, types, defaults,
-allowed values, examples, visibility, management instructions, and receipt rules.
+A recipe with `usage` contributes that how-to guide verbatim. Other recipes use
+the generated syntax, argument choices, defaults and examples.
 Definitions changed during a generation cannot change an invocation's meaning.
 
 A content-bearing element looks like `<note>the text</note>`. Content-free

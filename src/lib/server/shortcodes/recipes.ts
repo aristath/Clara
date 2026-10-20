@@ -11,6 +11,7 @@ export interface ShortcodeProperty {
 export interface ShortcodeRecipe {
 	name: string
 	description: string
+	usage?: string
 	enabled: boolean
 	has_content: boolean
 	show_content: boolean
@@ -55,6 +56,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 	const allowed = new Set([
 		"name",
 		"description",
+		"usage",
 		"enabled",
 		"has_content",
 		"show_content",
@@ -69,6 +71,8 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 	if (value.name !== undefined && value.name !== name) throw new Error("Recipe name must match its filename")
 	if (typeof value.description !== "string" || !value.description.trim())
 		throw new Error("description must explain what the shortcode does")
+	if (value.usage !== undefined && (typeof value.usage !== "string" || !value.usage.trim()))
+		throw new Error("usage must be nonempty how-to text")
 	for (const key of ["enabled", "has_content", "show_content", "continue_on_result"])
 		if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error(`${key} must be boolean`)
 	if (typeof value.has_content !== "boolean") throw new Error("has_content must be true or false")
@@ -123,6 +127,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 	return {
 		name,
 		description: value.description,
+		...(typeof value.usage === "string" ? { usage: value.usage } : {}),
 		enabled: value.enabled !== false,
 		has_content: value.has_content,
 		show_content: value.show_content !== false,
