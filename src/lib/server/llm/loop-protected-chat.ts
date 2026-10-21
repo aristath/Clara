@@ -1,8 +1,8 @@
-import { isRecollection } from "../chat/related-memories"
 import type OpenAI from "openai"
 import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
 import { normalizeToolCallHistory } from "./tool-call-history"
+import { fallbackSystemMessages, rejectsSystemMessages } from "./system-message-fallback"
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 
@@ -48,8 +48,10 @@ export async function* streamLoopProtectedChatCompletion(
 	const action = options.action ?? DEFAULT_ACTION
 	const maxRetries = Math.max(0, Math.floor(options.maxRetries ?? DEFAULT_MAX_RETRIES))
 	const request = normalizeChatRequest(params)
+	let systemFallbackUsed = false
 
-	for (let attempt = 0; ; attempt++) {
+	for (let attempt = 0; ; ) {
+		let receivedOutput = false
 		const requestAbort = new AbortController()
 		const parentSignal = options.signal
 		const abortFromParent = () => requestAbort.abort(parentSignal?.reason)
@@ -89,6 +91,7 @@ export async function* streamLoopProtectedChatCompletion(
 				onRequest: options.onRequest,
 			})
 			for await (const chunk of stream) {
+				receivedOutput = true
 				feedChoices(choices, chunk, options.loopGuard)
 				if (intervalMs === 0) detect()
 				if (loop.error && action !== "log") throw loop.error
@@ -97,12 +100,23 @@ export async function* streamLoopProtectedChatCompletion(
 			if (loop.error && action !== "log") throw loop.error
 			return
 		} catch (err) {
-			if (!loop.error) throw err
+			if (!loop.error) {
+				const fallback =
+					!receivedOutput && !systemFallbackUsed && !parentSignal?.aborted && rejectsSystemMessages(err)
+						? fallbackSystemMessages(request.messages)
+						: null
+				if (!fallback) throw err
+				systemFallbackUsed = true
+				request.messages = fallback
+				continue
+			}
 			if (action === "log") throw err
 			const willRetry = attempt < maxRetries
 			await options.onLoopDetected?.({ error: loop.error, attempt, willRetry })
 			if (!willRetry) throw loop.error
 			injectCorrective(request, attempt)
+			if (systemFallbackUsed) request.messages = fallbackSystemMessages(request.messages) ?? request.messages
+			attempt++
 			continue
 		} finally {
 			if (timer) clearInterval(timer)
@@ -124,7 +138,7 @@ async function createChatCompletionStreamWithRateLimitRetry(
 			await options.onRequest?.(request)
 			// The OpenAI SDK retries 429s with a sub-second generic backoff. Token-per-minute
 			// buckets need a minute-window cooldown, so Clara owns these retries explicitly.
-			return await client.chat.completions.create(request, { signal: options.signal, maxRetries: 0 })
+			return await client.chat.completions.create({ ...request }, { signal: options.signal, maxRetries: 0 })
 		} catch (err) {
 			if (!isRateLimitError(err) || attempt >= maxRetries) throw err
 			const delayMs = rateLimitRetryDelayMs(err, attempt)
@@ -277,46 +291,9 @@ class ChoiceState {
 export function normalizeChatRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
-	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
-	for (const message of normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))) {
-		if (!isRecollection(message)) {
-			messages.push(message)
-			continue
-		}
-		// Keep recollections beside their triggers as separate runtime observations.
-		// User-role transport is compatible with templates allowing only leading system messages.
-		messages.push({
-			role: "user",
-			name: "clara_runtime",
-			content: typeof message.content === "string" ? message.content : "",
-		})
-	}
-	const systems = messages.filter(
-		(message): message is OpenAI.Chat.ChatCompletionSystemMessageParam => message.role === "system",
-	)
-	// Runtime events and restart checkpoints arrive between conversation turns.
-	// Combine runtime guidance into one leading system message. Recollections stay
-	// beside their triggers as runtime data, outside that guidance.
-	// Merge other system content
-	// at the shared wire boundary without changing the stored history or tool pairs.
-	if (systems.length && (systems.length > 1 || messages[0].role !== "system")) {
-		const content = systems.every((message) => typeof message.content === "string")
-			? systems.map((message) => message.content as string).join("\n\n")
-			: systems.flatMap((message, index) => [
-					...(index ? [{ type: "text" as const, text: "\n\n" }] : []),
-					...(typeof message.content === "string"
-						? [{ type: "text" as const, text: message.content }]
-						: message.content),
-				])
-		return {
-			...params,
-			messages: [{ ...systems[0], content }, ...messages.filter((message) => message.role !== "system")],
-			stream: true,
-		}
-	}
 	return {
 		...params,
-		messages,
+		messages: normalizeToolCallHistory(params.messages.map((message) => structuredClone(message))),
 		stream: true,
 	}
 }
@@ -352,16 +329,16 @@ function scanChoices(choices: Map<number, ChoiceState>) {
 
 function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, attempt: number) {
 	const messages = [...request.messages]
-	messages.push({ role: "user", content: correctiveText(attempt) })
+	messages.push({ role: "system", name: "clara_control", content: correctiveText(attempt) })
 	request.messages = messages
 }
 
 function correctiveText(attempt: number): string {
 	if (attempt === 0) {
-		return "[INTERRUPT - automated Clara notice] The previous attempt entered a thinking/output loop. Step back, identify the real next concrete action, and proceed without restating analysis you've already done."
+		return "Runtime recovery: The previous attempt entered a thinking/output loop. Step back and continue without restating analysis you've already done. No tool call is required."
 	}
 	if (attempt === 1) {
-		return "[INTERRUPT - automated Clara notice] Two attempts have looped. Skip all deliberation and produce the next tool call or concrete output directly."
+		return "Runtime recovery: Two attempts have looped. Keep the next response brief and avoid repeating the same reasoning."
 	}
-	return "[INTERRUPT - automated Clara notice] The loop repeated again. Use the shortest non-repetitive path forward: one concrete tool call or one concrete answer, no thinking, no commentary."
+	return "Runtime recovery: The loop repeated again. Stop repeating the same reasoning. A brief response or stopping is appropriate."
 }

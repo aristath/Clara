@@ -37,11 +37,11 @@ describe("recollections in the model context", () => {
 		expect(request.messages.map((m) => m.role)).toEqual([
 			"system",
 			"user",
-			"user",
+			"system",
 			"assistant",
+			"system",
 			"user",
-			"user",
-			"user",
+			"system",
 		])
 		for (const [index, id] of [
 			[2, "pasta"],
@@ -127,7 +127,7 @@ describe("recollections in the model context", () => {
 			{ tokenLimit: 2000, recollections: new Map([[1, [memory("tool-adjacent")]]]) },
 		)
 		const normalized = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
-		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "user", "user"])
+		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "system", "user"])
 		expect(normalized.messages[1]).toMatchObject({ tool_call_id: "call" })
 		expect(normalized.messages[2].content).toContain('"memory_id":"tool-adjacent"')
 		expect(result.messages[1].content).toBe("Result")

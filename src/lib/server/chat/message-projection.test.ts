@@ -19,7 +19,7 @@ describe("model-facing source observations", () => {
 				source = { id: 8470, role, content }
 			const wire = await toWireMessages(source, { sessionId: reference.sessionId })
 			expect(wire).toHaveLength(2)
-			expect(wire[0]).toMatchObject({ role: "user", name: "clara_runtime" })
+			expect(wire[0]).toMatchObject({ role: "system", name: "clara_runtime" })
 			expect(data(wire[0])).toEqual({
 				kind: "message_source",
 				session_id: reference.sessionId,
@@ -129,7 +129,7 @@ describe("model-facing source observations", () => {
 			toPlanningWireMessages(source, { sessionId: "x" }),
 			await toWireMessages(source, { sessionId: "x" }),
 		]) {
-			expect(wire.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user", "assistant"])
+			expect(wire.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user", "assistant"])
 			expect(wire[1]).toMatchObject({ content: "Checking.", tool_calls: [{ id: "call" }] })
 			expect(wire[2]).toEqual({ role: "tool", tool_call_id: "call", content: "Loaded" })
 			expect(messageParamText(wire[3])).toMatch(/^Tool image observation/)
@@ -175,4 +175,20 @@ describe("model-facing source observations", () => {
 		expect(selected.safetyTokens).toBe(estimateRequestSafetyTokens(selected.messages))
 		expect(data(selected.messages[0]).message_id).toBe(8470)
 	})
+})
+
+it("projects scheduler input as runtime data without changing the stored user-role row", async () => {
+	const source = { id: 123, role: "user" as const, content: "Your next autonomy moment" }
+	for (const wire of [
+		toPlanningWireMessages(source, { sessionId: "auto", runtimeInput: true }),
+		await toWireMessages(source, { sessionId: "auto", runtimeInput: true }),
+	]) {
+		expect(wire.map((m) => m.role)).toEqual(["system", "system"])
+		expect(wire[1]).toMatchObject({
+			name: "clara_runtime",
+			content: expect.stringContaining('"kind":"autonomy_cycle"') as unknown,
+		})
+		expect(messageReference(wire[1])).toEqual({ sessionId: "auto", messageId: 123, compacted: false })
+	}
+	expect(source).toEqual({ id: 123, role: "user", content: "Your next autonomy moment" })
 })

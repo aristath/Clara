@@ -10,6 +10,8 @@ import type OpenAI from "openai"
 
 let root: string, server: ServerType, embeddings: Server, browser: Browser, context: BrowserContext, page: Page
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
+let strictTemplate = false
+let roleRejections = 0
 const embeddingInputs: string[] = []
 const records = new Map<string, string>()
 beforeAll(async () => {
@@ -57,8 +59,10 @@ beforeAll(async () => {
 			chat: {
 				completions: {
 					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
-						if (params.messages.some((m, i) => m.role === "system" && i !== 0))
+						if (strictTemplate && params.messages.some((m, i) => m.role === "system" && i !== 0)) {
+							roleRejections++
 							throw new Error("400 System message must be at the beginning.")
+						}
 						requests.push(JSON.parse(JSON.stringify(params)) as OpenAI.Chat.ChatCompletionCreateParams)
 						const latest = params.messages
 							.filter((m) => m.role === "user" && !isRuntimeObservation(m))
@@ -200,7 +204,7 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 	const pastaAt = firstMessages.findIndex((m) => m.role === "user" && m.content.includes("pasta"))
 	expect(pastaAt).toBeGreaterThan(0)
 	expect(firstMessages[pastaAt].content).toBe("pasta")
-	expect(firstMessages[pastaAt + 1]).toMatchObject({ role: "user", name: "clara_runtime" })
+	expect(firstMessages[pastaAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
 	expect(firstMessages[pastaAt + 1].content).toContain("<clara_recollection>")
 	expect(firstMessages[pastaAt + 1].content).toContain(records.get("pasta"))
 	expect(firstMessages[0].content).not.toContain("Saved pasta memory")
@@ -211,13 +215,13 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 	const exact = requests.findLast((r) => r.stream && JSON.stringify(r.messages).includes("Saved garlic memory"))
 	expect(second.snapshot.request).toEqual(exact)
 	const wire = second.snapshot.request.messages as { role: string; name?: string; content: string }[]
-	expect(wire.filter((m) => m.role !== "system" && m.content?.includes("<clara_recollection>"))).toHaveLength(3)
+	expect(wire.filter((m) => m.role === "system" && m.name === "recalled_memory")).toHaveLength(3)
 	for (const word of ["pasta", "basil", "garlic"]) {
 		const block = wire.find((m) => m.content?.includes(`"memory_id":"${records.get(word)!}"`))
-		expect(block).toMatchObject({ role: "user", name: "clara_runtime" })
+		expect(block).toMatchObject({ role: "system", name: "recalled_memory" })
 		expect(block?.content).toContain("<clara_recollection>")
 	}
-	expect(wire.filter((m) => m.role === "system")).toHaveLength(1)
+	expect(wire.filter((m) => m.role === "system" && !isRuntimeObservation(m))).toHaveLength(1)
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const files = chatStore("ari"),
 		chat = files.read(session.id)!
@@ -268,10 +272,43 @@ it("makes Clara's finalized recollection available during a tool continuation wi
 	const noteAt = wire.findIndex((m) => m.role === "tool" && m.tool_call_id === "recall-note")
 	expect(noteAt).toBeGreaterThan(0)
 	expect(wire[noteAt].content).not.toContain("<clara_recollection>")
-	expect(wire[noteAt + 1]).toMatchObject({ role: "user", name: "clara_runtime" })
+	expect(wire[noteAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
 	expect(wire[noteAt + 1].content).toContain("<clara_recollection>")
 	expect(wire[noteAt + 1].content).toContain(records.get("basil"))
 	expect(embeddingInputs.filter((text) => text === "Basil is lovely.")).toHaveLength(2)
+})
+
+it("recovers from a strict template without moving memories or rewriting the chat", async () => {
+	strictTemplate = true
+	const rejectedBefore = roleRejections
+	try {
+		const session = (await (
+			await context.request.post("/api/sessions", { data: { name: "Strict model" } })
+		).json()) as { id: string }
+		await context.request.post(`/api/sessions/${session.id}/messages`, {
+			data: { role: "user", content: { version: 2, parts: [{ type: "text", text: "pasta" }] } },
+		})
+		const response = await context.request.post("/api/chat", { data: { sessionId: session.id, messages: [] } })
+		expect(response.ok()).toBe(true)
+		expect(await response.text()).not.toContain('"type":"error"')
+		expect(roleRejections).toBeGreaterThan(rejectedBefore)
+		const { snapshot } = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {
+			snapshot: ChatContextSnapshot
+		}
+		const wire = snapshot.request.messages as { role: string; name?: string; content: string }[]
+		expect(wire[0].role).toBe("system")
+		expect(wire.slice(1).every((m) => m.role !== "system")).toBe(true)
+		const trigger = wire.findIndex((m) => m.role === "user" && m.content === "pasta")
+		expect(wire[trigger + 1]).toMatchObject({ role: "user", name: "recalled_memory" })
+		expect(wire[trigger + 1].content).toContain("not spoken by the user")
+		const { chatStore } = await import("$lib/server/chat/file-store")
+		const original = chatStore("ari")
+			.messages(session.id)
+			.find((m) => m.role === "user")!
+		expect(original.content.parts).toEqual([{ type: "text", text: "pasta" }])
+	} finally {
+		strictTemplate = false
+	}
 })
 
 it("edits separate recall controls in Memory settings and preserves zero after saving and reopening", async () => {

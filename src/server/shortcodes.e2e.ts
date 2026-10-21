@@ -407,7 +407,12 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		expect(request).toHaveProperty("chat_template_kwargs.enable_thinking", true)
 		expect(request).toHaveProperty("chat_template_kwargs.preserve_thinking", true)
 		expect(request.messages[0].role).toBe("system")
-		expect(request.messages[0].content).toContain("No new user message has arrived.")
+		expect(request.messages[0].content).not.toContain("No new user message has arrived.")
+		expect(request.messages.at(-1)).toMatchObject({
+			role: "system",
+			name: "clara_control",
+			content: expect.stringContaining("No new user message has arrived.") as unknown,
+		})
 		expect(JSON.stringify(requests[requestCount - 1].messages)).not.toContain("No new user message has arrived.")
 		expect(request.messages.find((message) => message.role === "assistant")).toHaveProperty(
 			"reasoning",
@@ -468,7 +473,7 @@ it("rejects new thoughts for stale targets and user messages without changing th
 	expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(before)
 })
 
-it("uses ordinary generation for a new inline action's result follow-up", async () => {
+it("keeps own-thought guidance after a new inline action's result", async () => {
 	writeFileSync(
 		join(directory, "shortcodes/pulse.json"),
 		JSON.stringify({
@@ -495,7 +500,8 @@ it("uses ordinary generation for a new inline action's result follow-up", async 
 	expect(await response.text()).not.toContain('"type":"error"')
 	expect(requests.slice(before)).toHaveLength(2)
 	expect(requests[before]).toHaveProperty("continue_final_message", false)
-	expect(requests[before + 1]).not.toHaveProperty("continue_final_message")
-	expect(requests[before].messages[0].content).toContain("No new user message has arrived.")
-	expect(requests[before + 1].messages[0].content).not.toContain("No new user message has arrived.")
+	expect(requests[before + 1]).toHaveProperty("continue_final_message", false)
+	expect(requests[before].messages.at(-1)?.content).toContain("No new user message has arrived.")
+	expect(requests[before + 1].messages.at(-1)?.content).toContain("No new user message has arrived.")
+	expect(requests[before + 1].messages.filter((m) => "name" in m && m.name === "clara_control")).toHaveLength(1)
 })

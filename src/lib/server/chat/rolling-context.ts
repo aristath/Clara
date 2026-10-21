@@ -88,7 +88,10 @@ export function rollingContext(
 			cost: estimateRequestSafetyTokens(projected),
 			messageId: messageReference(originals[0])?.messageId,
 			protected: originals.some(
-				(m) => m.role === "system" || m.role === "developer" || m === latestUser || protectedSet.has(m),
+				(m) =>
+					((m.role === "system" || m.role === "developer") && !isRuntimeObservation(m)) ||
+					m === latestUser ||
+					protectedSet.has(m),
 			),
 		})
 	}

@@ -304,7 +304,7 @@ describe("chat context", () => {
 		})
 
 		expect(prepared.cleanMessages).toHaveLength(2)
-		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["user", "user"])
+		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["system", "user"])
 		expect(prepared.cleanMessages.at(-1)).toMatchObject({
 			role: "user",
 			content: "latest raw request",
@@ -550,7 +550,8 @@ it("enables reasoning for a new thought without changing the chat's off preferen
 	expect((await prepare()).effectiveReasoningEffort).toBe("off")
 	const thought = await prepare(81)
 	expect(thought.effectiveReasoningEffort).toBe("xhigh")
-	expect(thought.systemMessages[0].content).toContain("No new user message has arrived.")
+	expect(thought.systemMessages[0].content).not.toContain("No new user message has arrived.")
+	expect(thought.contextFrame.newThought).toContain("No new user message has arrived.")
 	expect((await thought.systemContext(0, false)).render()).not.toContain("No new user message has arrived.")
 	expect(JSON.stringify(thought.cleanMessages)).not.toContain("No new user message has arrived.")
 	await thought.mcpLease.release()

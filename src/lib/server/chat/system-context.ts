@@ -41,6 +41,8 @@ export interface SystemContextInput {
 export interface SystemContextFrame {
 	template: ContextTemplateSource
 	shortcodes: readonly RecipeSnapshot[]
+	/** Editable NEW_THOUGHT section, placed after history on every generation in this run. */
+	newThought?: string
 	/** Re-budgeting uses the same template and provider snapshot. */
 	render: (omittedMessages?: number) => string
 }
@@ -105,6 +107,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	return {
 		template: template.source,
 		shortcodes,
+		newThought: input.newThought ? template.render(values, "newThought") : undefined,
 		render: (omittedMessages = 0) =>
 			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
 	}
@@ -120,13 +123,18 @@ export function projectSystemContext(
 	// Each selected request owns its header; later generations cannot mutate a
 	// prior captured/request snapshot through a shared message object.
 	messages = messages.map((message, at) => (at === index ? { ...message } : message))
+	const control: OpenAI.Chat.ChatCompletionMessageParam | undefined = frame.newThought
+		? { role: "system", name: "clara_control", content: frame.newThought }
+		: undefined
+	if (control) messages.push(control)
 	const header = messages[index]
 	if (!header) throw new Error("Context template requires a leading system message")
 	let omitted = 0
 	for (let step = 0; step <= messages.length + 1; step++) {
 		header.content = frame.render(omitted)
 		const selected = rollingContext(messages, options)
-		if (selected.omittedMessages === omitted) return selected
+		if (selected.omittedMessages === omitted)
+			return { ...selected, sourceMessages: selected.sourceMessages.filter((message) => message !== control) }
 		omitted = selected.omittedMessages
 	}
 	throw new Error("Context template omission notice did not stabilize")

@@ -98,7 +98,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(job.name).toBe("set_status")
 		expect(
 			messages.messages.some(
-				(m) => m.role === "user" && typeof m.content === "string" && m.content.includes("pending"),
+				(m) => m.role === "system" && typeof m.content === "string" && m.content.includes("pending"),
 			),
 		).toBe(true)
 		expect(readClaraStatus().text).toBe(value.content)
@@ -222,8 +222,8 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			loadShortcodeSnapshot(input.toolExposure.availableDefinitions!(), store).recipes.map((s) => s.recipe.name),
 		).toContain("flow")
 		const result = await executeShortcode({ ...invocation("Exact source"), recipe }, input)
-		expect(result.messages.find((m) => m.role === "user" && m.name === "shortcode_receipt")).toMatchObject({
-			role: "user",
+		expect(result.messages.find((m) => m.role === "system" && m.name === "shortcode_receipt")).toMatchObject({
+			role: "system",
 			name: "shortcode_receipt",
 		})
 		expect(result.messages.some((message) => "tool_calls" in message)).toBe(false)
@@ -299,7 +299,7 @@ describe("presence recipe through the shared runtime", () => {
 				expect(
 					receipts.messages.some(
 						(r) =>
-							r.role === "user" &&
+							r.role === "system" &&
 							(typeof r.content === "string" ? r.content : "").includes("Presence saved"),
 					),
 				).toBe(true)
@@ -352,7 +352,7 @@ describe("presence recipe through the shared runtime", () => {
 		expect(
 			receipts.messages.some(
 				(r) =>
-					r.role === "user" &&
+					r.role === "system" &&
 					(typeof r.content === "string" ? r.content : "").includes("Storage unavailable"),
 			),
 		).toBe(true)
@@ -372,8 +372,8 @@ it("continues only recipes that explicitly depend on their completed result", as
 	})
 	const execution = await executeShortcode(value, input)
 	expect(execution.continue).toBe(true)
-	expect(execution.messages.find((m) => m.role === "user" && m.name === "shortcode_receipt")).toMatchObject({
-		role: "user",
+	expect(execution.messages.find((m) => m.role === "system" && m.name === "shortcode_receipt")).toMatchObject({
+		role: "system",
 		name: "shortcode_receipt",
 	})
 	expect(JSON.stringify(execution.messages)).toContain("inline_action_result")

@@ -17,7 +17,7 @@ const observation = (content: string) => JSON.parse(content.split("\n")[1]) as R
 describe("inline action attribution in model history", () => {
 	it("retains hidden expression and one receipt as data without inventing assistant words or native calls", () => {
 		const wire = toPlanningWireMessages({ role: "assistant", content: { parts: imageParts } })
-		expect(wire.map((m) => m.role)).toEqual(["assistant", "user", "user"])
+		expect(wire.map((m) => m.role)).toEqual(["assistant", "system", "system"])
 		expect(wire[0].content).toBe("Here is the kitchen.")
 		expect(observation(messageParamText(wire[1]))).toMatchObject({
 			kind: "inline_action",

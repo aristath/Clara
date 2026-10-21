@@ -98,7 +98,7 @@ inactive ones. Do not wrap the live template in a Markdown code fence: fences
 are ordinary model-facing prose, not template escapes.
 
 The single `{{CHAT_MESSAGES}}` must be outside sections and be the last
-non-whitespace content. Everything before it becomes one leading system message;
+non-whitespace content. Everything before it, except the positive `NEW_THOUGHT` section, becomes one leading system message;
 conversation messages follow as structured API messages. It does not print the
 chat or convert media and native tools to Markdown.
 
@@ -140,13 +140,15 @@ Boolean: true for chat, autonomy and worker conversations; false for tool/playbo
 
 ### `{{NEW_THOUGHT}}`
 
-Boolean: true only for the first generation started with the New thought button.
-False for ordinary requests, tool-result follow-ups and generations following a new
-user steer. The shipped template uses this guard for the brief runtime cue that
-the previous reply has been sent and no new user message has arrived. The cue lives
-in the system context, not the conversation archive or SOUL. Custom `CONTEXT.md`
-overrides must include a `{{#NEW_THOUGHT}}...{{/NEW_THOUGHT}}` section to render it;
-its wording is editable there. The flag does not select a topic or create a goal.
+Boolean: true throughout a run started with the New thought button, including
+native-tool and inline-action continuations. A real user steer ends that mode.
+The positive `{{#NEW_THOUGHT}}...{{/NEW_THOUGHT}}` section is rendered separately
+as a trailing system message immediately before each generation, after the
+selected history and results. It stays out of the leading header, chat archive
+and SOUL. Its wording remains editable here. The control participates in the
+context budget and is rebuilt once per request, never accumulated in history.
+An inverse `{{^NEW_THOUGHT}}` section remains ordinary conditional header prose.
+The flag does not select a topic or create a goal.
 
 ### `{{TOOLS_ENABLED}}`
 
@@ -270,7 +272,7 @@ Structural boundary only. Inserts no string; structured roles, tool calls/result
 The template assembles instructions; it does not change canonical messages,
 compaction or ranking. Automatic recollections stay attached to selected messages
 and are deduplicated there. At the API boundary they use marked runtime-data
-blocks in separate user-role transport observations for model compatibility. They are not authored turns or new user requests. Message source identities, compaction annotations and inline action receipts use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
+blocks in separate system-role runtime observations, beside their source messages. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and inline action receipts use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
 execution controls remain structured API fields. Native call/result pairing,
 media projections, rolling selection and token budgets retain their own logic.
 
@@ -284,3 +286,6 @@ controls where those authoritative documents appear, not their ownership.
 See [chat](chat.md), [compaction](chat-compaction.md), [memory](memory.md),
 [shortcodes](shortcodes.md), [presence](presence.md), [identity](identity.md),
 [agents](agents.md), [autonomy](autonomy.md) and [LLM strings](llm-strings.md).
+
+See [Runtime messages](runtime-messages.md) for role choices, fallback boundaries,
+vision exceptions, and context-window retention.

@@ -20,7 +20,8 @@ export function toolJobResumeMessages(
 	const id = createToolCheckpoint(store, ids, sessionId, currentUserId())
 	return [
 		{
-			role: "assistant",
+			role: "system",
+			name: "clara_runtime",
 			content: checkpointMessage(store, id, sessionId, budget),
 		},
 	]
@@ -54,7 +55,8 @@ export function takeToolJobFailures(
 		jobIds: events.map((e) => e.jobId),
 		messages: [
 			{
-				role: "assistant",
+				role: "system",
+				name: "clara_runtime",
 				content: checkpointMessage(store, id, run.sessionId, budget),
 			},
 		],

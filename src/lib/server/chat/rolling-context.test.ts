@@ -117,3 +117,23 @@ it("keeps reasoning-tag examples in code while excluding actual archived reasoni
 	expect(result.messages[0].content).toContain("const tag = '<think>'")
 	expect(result.messages[0].content).not.toContain("Actual reasoning")
 })
+
+it("evicts historical system observations with their source while retaining current instructions", () => {
+	const old: Message = { role: "assistant", content: "Old words ".repeat(100) }
+	const observation: Message = { role: "system", name: "clara_runtime", content: "Old observation ".repeat(500) }
+	const current: Message = { role: "user", content: "Current question" }
+	const selected = rollingContext(
+		[
+			{ role: "system", content: "SOUL" },
+			old,
+			observation,
+			current,
+			{ role: "system", name: "clara_control", content: "Resume own thoughts" },
+		],
+		{ tokenLimit: 300 },
+	)
+	expect(selected.messages).not.toContain(observation)
+	expect(selected.messages).toContain(current)
+	expect(selected.messages.at(-1)?.content).toBe("Resume own thoughts")
+	expect(selected.safetyTokens).toBeLessThan(300)
+})

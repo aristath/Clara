@@ -160,7 +160,7 @@ permits recovery of incomplete syntax. On an automatic model loop retry,
 shortcode execution is suspended for the retry text to avoid replaying actions
 already emitted during that generation.
 
-The UI labels receipts `<image> ✓`, `<image> pending`, or `<image> failed`. Model-facing receipts are separate user-role transport observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
+The UI labels receipts `<image> ✓`, `<image> pending`, or `<image> failed`. Model-facing receipts are separate system-role runtime observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
 Clara authored the inline action; the harness ran its backend. Backend arguments and
 results remain in collapsed diagnostics rather than appearing as an additional
 ordinary tool call. The same attribution is preserved in loaded and compacted

@@ -45,12 +45,14 @@ export function boundModelToolMessages(
 export function requestBudgetBreakdown(messages: Message[], tools: OpenAI.Chat.ChatCompletionTool[] = []) {
 	const cost = (items: Message[]) => estimateRequestSafetyTokens(items, [])
 	return {
-		instructions: cost(messages.filter((m) => m.role === "system" || m.role === "developer")),
+		instructions: cost(
+			messages.filter((m) => (m.role === "system" || m.role === "developer") && !isRuntimeObservation(m)),
+		),
 		tools: estimateRequestSafetyTokens([], tools),
 		requests: cost(messages.filter((m) => m.role === "user" && !isRuntimeObservation(m))),
 		observations: cost(
 			messages.filter(
-				(m) => m.role !== "system" && m.role !== "developer" && (m.role !== "user" || isRuntimeObservation(m)),
+				(m) => isRuntimeObservation(m) || (m.role !== "system" && m.role !== "developer" && m.role !== "user"),
 			),
 		),
 		total: estimateRequestSafetyTokens(messages, tools),

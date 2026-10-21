@@ -146,7 +146,7 @@ describe("toWireMessages", () => {
 
 		expect(msgs).toHaveLength(2)
 		expect(msgs[0]).toEqual({ role: "assistant", content: "I started checking." })
-		expect(msgs[1]).toMatchObject({ role: "user", name: "clara_runtime" })
+		expect(msgs[1]).toMatchObject({ role: "system", name: "clara_runtime" })
 		expect(msgs[1].content).toContain("run_shell")
 		expect("tool_calls" in msgs[0]).toBe(false)
 	})
@@ -176,10 +176,9 @@ describe("toWireMessages", () => {
 		expect(tool.content).not.toContain(oversized)
 	})
 
-	it("never emits empty assistant content for a tool-only/legacy turn", async () => {
+	it("omits an empty assistant row without inventing a tool-call claim", async () => {
 		const msgs = await toWireMessages(assistant([]))
-		expect(msgs).toHaveLength(1)
-		expect(msgs[0].content).toBeTruthy()
+		expect(msgs).toEqual([])
 	})
 
 	it("keeps a plain assistant text message 1:1", async () => {

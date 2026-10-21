@@ -91,16 +91,21 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 }
 
 /** A separate request-only observation identifies the source; neither speaker authored it. */
-export function sourceObservation(reference: MessageReference, role: "user" | "assistant"): Message {
+export function sourceObservation(
+	reference: MessageReference,
+	role: "user" | "assistant",
+	origin?: "scheduler",
+): Message {
 	return tagMessageReference(
 		{
-			role: "user",
+			role: "system",
 			name: "clara_runtime",
 			content: runtimeData({
 				kind: "message_source",
 				session_id: reference.sessionId,
 				message_id: reference.messageId,
 				role,
+				...(origin ? { origin } : {}),
 				...(reference.compacted ? { compacted: true } : {}),
 			}),
 		},

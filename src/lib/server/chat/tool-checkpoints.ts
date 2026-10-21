@@ -1,4 +1,4 @@
-import { shortcodeLabel, type ToolCallPart } from "@clara/shared"
+import { shortcodeLabel, runtimeJson, type ToolCallPart } from "@clara/shared"
 import {
 	checkpointRecordPath as checkpointPath,
 	consumedJobPath as jobPath,
@@ -216,7 +216,7 @@ export function reuseAcceptedToolJob(
 }
 
 export function checkpointMessage(db: ToolJobStore, id: string, sessionId: string, budget: number): string {
-	return `${PREFIX}${id}\n${JSON.stringify(checkpointPage(db, id, sessionId, 0, Math.max(256, budget - 128)))}`
+	return `${PREFIX}${id}\n${runtimeJson(checkpointPage(db, id, sessionId, 0, Math.max(256, budget - 128)))}`
 }
 
 /** One manifest budget covers simultaneous restart and background-continuation events. */

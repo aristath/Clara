@@ -116,7 +116,7 @@ describe("derived context view", () => {
 		expect(initial[0]).toEqual(files.messages("chat")[0])
 		for (const message of initial.slice(1)) {
 			const wire = await toWireMessages(message, { model: "default", sessionId: "chat" })
-			expect(wire.every((m) => m.role === "user" && m.name === "clara_runtime")).toBe(true)
+			expect(wire.every((m) => m.role === "system" && m.name === "clara_runtime")).toBe(true)
 			expect(wire.map(messageParamText).join("\n")).toContain('"kind":"tool_result"')
 			expect(JSON.stringify(wire)).not.toContain('"result":"result"')
 		}
