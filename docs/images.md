@@ -3,7 +3,7 @@
 Clara's image tools use router-managed CUDA on the RTX 3090. The editable
 `generate-clara-image/recipe.json` supplies the default model and per-model
 sampling settings. Explicit tool arguments override it. Initial models are
-Wild Krea-2 Turbo Q8 (`krea`, the default), Krea-2 Q8 (`krea2`) and the
+Quiho Moody Krea2 Mix v3 FP8 (`krea`, the default), with its abliterated FP8 encoder, Krea-2 Q8 (`krea2`) and the
 existing Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
 
 ## Tools and assets
@@ -62,6 +62,11 @@ The numeric `seed` controls randomness; it is distinct from a reference image.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
 
+The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
+is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
+to the existing `krea2.safetensors`, so that verified file is reused. Krea-2
+keeps its original encoder.
+
 ## Styles and references
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
@@ -72,7 +77,7 @@ of the identity-plus-scene prompt. `style: "none"` disables styling; strength ze
 disables both adapter and trigger. Qwen does not accept Krea styles.
 
 Krea accepts one explicit image and automatically activates ReID with vision and
-VAE reference conditioning. A style adapter can stack before ReID, with separate
+VAE reference conditioning. The selected style adapter loads after ReID, with separate
 strengths. No reference means no ReID and ordinary text-to-image generation.
 Qwen retains up to ten ordered references, addressed as `<image1>`, `<image2>`,
 etc. Do not apply Qwen's numbered-reference instructions to the Krea workflow.

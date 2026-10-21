@@ -37,7 +37,7 @@ afterEach(() => {
 describe("Qwen image job client", () => {
 	it("selects a Krea capability without falling back and forwards resolved adapters and effective seed", async () => {
 		const krea = {
-			model: { name: "wild_krea2_turbo_q8_0.gguf" },
+			model: { name: "krea2_moody_v3_fp8.safetensors" },
 			backend: "CUDA ComfyUI",
 			runtime: { pipeline: "krea2-cuda", device: "NVIDIA RTX 3090 CUDA" },
 		}
@@ -48,7 +48,12 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ ...completed, result: { ...completed.result, seed: 1234 } }))
 		vi.stubGlobal("fetch", fetch)
 		const style = { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 }
-		const result = await generateImage({ ...input, model: krea.model.name, style, reidStrength: 0.8 })
+		const result = await generateImage({
+			...input,
+			model: krea.model.name,
+			style,
+			reidStrength: 0.8,
+		})
 		expect(result).toMatchObject({ model: krea.model.name, seed: 1234 })
 		expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toMatchObject({
 			model: krea.model.name,
@@ -61,7 +66,9 @@ describe("Qwen image job client", () => {
 	it("does not silently replace an unavailable Krea model with the legacy Qwen backend", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(capabilities))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateImage({ ...input, model: "wild_krea2_turbo_q8_0.gguf" })).rejects.toThrow("model mismatch")
+		await expect(generateImage({ ...input, model: "krea2_moody_v3_fp8.safetensors" })).rejects.toThrow(
+			"model mismatch",
+		)
 		expect(fetch).toHaveBeenCalledOnce()
 	})
 	it("submits one reference job, polls the queue, and decodes the PNG", async () => {

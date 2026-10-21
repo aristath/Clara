@@ -31,10 +31,16 @@ class ImageTests(unittest.TestCase):
         }
         settings, refs = image.normalize(request)
         graph = image.workflow(settings, "job", ["source.png"])
-        self.assertEqual(settings["model"], "wild_krea2_turbo_q8_0.gguf")
+        self.assertEqual(settings["model"], "krea2_moody_v3_fp8.safetensors")
+        self.assertEqual(graph["1"]["class_type"], "UNETLoader")
+        self.assertEqual(
+            graph["2"]["inputs"]["clip_name"], "krea2_quiho_abliterated_fp8.safetensors"
+        )
         self.assertEqual(settings["prompt"], request["prompt"])
         self.assertEqual(len(refs), 1)
-        self.assertEqual(graph["20"]["inputs"]["model"], ["30", 0])
+        self.assertEqual(graph["20"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(graph["30"]["inputs"]["model"], ["20", 0])
+        self.assertEqual(graph["21"]["inputs"]["model"], ["30", 0])
         self.assertEqual(graph["20"]["inputs"]["strength_model"], 0.8)
         self.assertTrue(graph["21"]["inputs"]["kv_cache"])
         self.assertEqual(graph["4"]["inputs"]["prompt"], request["prompt"])
@@ -44,6 +50,7 @@ class ImageTests(unittest.TestCase):
         self.assertNotIn("20", graph)
         self.assertNotIn("11", graph)
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
+        self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
 
     def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
         for change in [

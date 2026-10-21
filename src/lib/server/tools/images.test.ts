@@ -288,7 +288,7 @@ it("resolves editable defaults, composes verbatim identities and appends a selec
 	await tool("generate_image").execute({ prompt: "Scene unchanged", identities, style: "retroanime" })
 	expect(generateImage).toHaveBeenCalledWith(
 		expect.objectContaining({
-			model: "wild_krea2_turbo_q8_0.gguf",
+			model: "krea2_moody_v3_fp8.safetensors",
 			steps: 8,
 			guidance: 1,
 			prompt: identities[0].description + "\n\nScene unchanged\n\nPurple retro anime style",
@@ -313,7 +313,7 @@ it("enables ReID for an explicitly supplied Krea reference, independently of a s
 	})
 	expect(generateImage).toHaveBeenCalledWith(
 		expect.objectContaining({
-			model: "wild_krea2_turbo_q8_0.gguf",
+			model: "krea2_moody_v3_fp8.safetensors",
 			reidStrength: 0.7,
 			references: [expect.any(Buffer)],
 		}),
