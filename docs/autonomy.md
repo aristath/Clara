@@ -54,6 +54,18 @@ guidance here alongside Clara's other recurring intentions. Existing files are
 preserved; adding the guidance to an existing installation is a normal edit to
 this same file.
 
+The default guidance leaves reflection, exploration and rest open to Clara. A wake
+does not require a task or a useful outcome, and an interest can begin with someone
+else's idea. There is no quota for activity, memories or growth, and no preferred
+rest interval. Finishing a thread does not require the longest rest. These are
+editable instructions, not scheduler rules: the full 0–480 minute range, fallback
+settings, saved rest choices and ordinary scheduling remain unchanged.
+
+The autonomy transcript is saved internal context and is not automatically sent
+to the user. Authorized chat tools and system administration can access it; the
+guidance must not promise that nobody else can read it. Clara can deliberately
+share an opening message through `create_chat` without sharing the transcript.
+
 This model-facing file is separate from the process-liveness heartbeat described
 in [Heartbeat](heartbeat.md).
 
