@@ -1,5 +1,6 @@
 import { Agent } from "undici"
 import { loadSettings } from "../core/settings"
+import { withModelTemplates } from "../chat/model-templates"
 
 export const SLM_MODEL = "slm"
 
@@ -47,14 +48,18 @@ export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promis
 	const request: RequestInit & { dispatcher: Agent } = {
 		method: "POST",
 		headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
-		body: JSON.stringify({
-			model: options.model ?? SLM_MODEL,
-			messages,
-			stream: false,
-			...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
-			...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-			...(options.thinking !== undefined ? { chat_template_kwargs: { enable_thinking: options.thinking } } : {}),
-		}),
+		body: JSON.stringify(
+			withModelTemplates({
+				model: options.model ?? SLM_MODEL,
+				messages,
+				stream: false,
+				...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
+				...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+				...(options.thinking !== undefined
+					? { chat_template_kwargs: { enable_thinking: options.thinking } }
+					: {}),
+			}),
+		),
 		signal,
 		dispatcher: slmDispatcher,
 	}

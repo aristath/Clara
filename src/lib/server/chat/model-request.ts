@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
+import { withModelTemplates } from "./model-templates"
 
 export interface ModelRequestInput {
 	model: string
@@ -14,7 +15,7 @@ export interface ModelRequestInput {
 
 /** Shared by actual chat requests and the current-context preview. */
 export function buildModelRequest(input: ModelRequestInput): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
-	return {
+	return withModelTemplates({
 		model: input.model,
 		messages: input.messages,
 		...(input.newThought ? { continue_final_message: false, add_generation_prompt: true } : {}),
@@ -34,7 +35,7 @@ export function buildModelRequest(input: ModelRequestInput): OpenAI.Chat.ChatCom
 				: {}),
 		...(input.newThought ? { chat_template_kwargs: { enable_thinking: true, preserve_thinking: true } } : {}),
 		max_tokens: completionTokenBudget(input),
-	}
+	})
 }
 
 function normalizeMaxTokens(value: number | undefined): number {

@@ -664,6 +664,21 @@ export interface UserPreferences {
 
 export interface Settings extends DeviceSettings, UserPreferences {}
 
+export interface ModelTemplateDocument {
+	model: string
+	template: string
+	enabled: boolean
+	revision: string
+	path: string
+	original: string | null
+	supported: boolean
+}
+
+export interface ModelTemplateInventory {
+	models: { id: string; name: string; supported: boolean }[]
+	document: ModelTemplateDocument | null
+}
+
 export type StepOutputType = "text" | "json"
 export type StepType = "prompt" | "magi" | "shell" | "tool" | "orchestrator"
 export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
