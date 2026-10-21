@@ -37,6 +37,15 @@ allow additional message roles or positions, but does not establish how well the
 model understands them. Preserve the model's token delimiters, multimodal handling,
 reasoning and tool formatting unless intentionally testing a change.
 
+The deployed Qwen template copies put Clara's context, beginning with SOUL and her
+inline actions, before a concise native-tool appendix. The appendix describes only
+the available native schemas and their call syntax. The preference for matching
+inline actions lives in `CONTEXT.md`, alongside their generated definitions; keep
+that behavioural guidance there rather than duplicating it in model templates.
+Native discovery and calls remain available for operations the elements do not
+cover. Changing this presentation does not change the model's training or guarantee
+which mechanism it will choose.
+
 The authenticated `/api/settings/model-templates` endpoint lists models and reads
 copies with GET (`?model=ID`). POST saves `{model, template, enabled, revision}` or
 previews `{action:"preview", model, template, request:{messages:[...]}}`. Preview
