@@ -20,6 +20,8 @@ import { boundedResultText } from "../tools/result-context"
 import { toolImageMessages } from "./messages"
 
 export interface ExecuteToolCallsInput {
+	/** Only the inline interpreter may bypass model-facing correction tools. */
+	inlineAction?: boolean
 	run: ChatRun
 	requestIndex: number
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
@@ -49,7 +51,10 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
-			expandedArgs = expandToolArguments(name, parseToolCallArguments(rawArguments), input.workspace)
+			const correction = input.inlineAction ? undefined : input.toolExposure.inlineActionCorrection?.(name)
+			expandedArgs = correction
+				? {}
+				: expandToolArguments(name, parseToolCallArguments(rawArguments), input.workspace)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,
@@ -62,7 +67,8 @@ export async function executeToolCalls(
 			}
 			startedEmitted = true
 			const output =
-				input.toolExposure.dispatch && input.run.id
+				correction ??
+				(input.toolExposure.dispatch && input.run.id
 					? await input.toolExposure.dispatch(name, expandedArgs, toolCall.id!, {
 							runId: input.run.id,
 							sessionId: input.run.sessionId || undefined,
@@ -72,7 +78,7 @@ export async function executeToolCalls(
 							continuation: input.continuation,
 							...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
 						})
-					: await input.toolExposure.execute(name, expandedArgs)
+					: await input.toolExposure.execute(name, expandedArgs))
 			result = toolResultToText(output)
 			if (typeof output !== "string") {
 				resultId = output.resultId

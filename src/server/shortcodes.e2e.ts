@@ -15,6 +15,7 @@ let directory: string,
 	cookie = ""
 let modelOutput = "<pulse/><aside>Visible shortcode content.</aside> Finished."
 let continuationOutput: string | undefined
+let nativeCall: { name: string; arguments: string } | undefined
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
 const pulse = {
 	description: "Set a test status",
@@ -68,6 +69,8 @@ beforeAll(async () => {
 		streamLoopProtectedChatCompletion: (_client: unknown, request: OpenAI.Chat.ChatCompletionCreateParams) => {
 			requests.push(request)
 			const text = modelOutput
+			const call = nativeCall
+			nativeCall = undefined
 			if (continuationOutput !== undefined) {
 				modelOutput = continuationOutput
 				continuationOutput = undefined
@@ -75,6 +78,22 @@ beforeAll(async () => {
 			return {
 				async *[Symbol.asyncIterator]() {
 					await Promise.resolve()
+					if (call) {
+						yield {
+							choices: [
+								{
+									index: 0,
+									delta: {
+										tool_calls: [
+											{ index: 0, id: "mistaken-inline-call", type: "function", function: call },
+										],
+									},
+									finish_reason: "tool_calls",
+								},
+							],
+						}
+						return
+					}
 					for (const content of text) yield { choices: [{ index: 0, delta: { content } }] }
 				},
 			}
@@ -145,7 +164,13 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	const stream = await response.text()
 	expect(stream).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(1)
-	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
+	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
+		"tool_search",
+		"aside",
+		"presence",
+		"pulse",
+		"remember",
+	])
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
 	expect(system).toContain('default="Shortcode initial status"')
@@ -347,7 +372,13 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	for (const request of actual) {
 		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
 		expect(request.messages[0].content).not.toContain('"set_status"')
-		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
+		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
+			"tool_search",
+			"aside",
+			"presence",
+			"pulse",
+			"remember",
+		])
 		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tool_search")).toBe(true)
 	}
 	expect(actual[1].messages.some((m) => "name" in m && m.name === "shortcode_receipt")).toBe(true)
@@ -358,6 +389,43 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	expect(preview.snapshot.request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(
 		false,
 	)
+})
+
+it("corrects a mistaken native call, then executes only the recovered inline element", async () => {
+	writeFileSync(join(directory, "shortcodes/pulse.json"), JSON.stringify(pulse))
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+	const jobCount = () => runWithUserContext("ari", () => getToolJobExecutor().store.list().length)
+	const jobsBefore = jobCount()
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Native inline correction" }) })
+	).json()) as { id: string }
+	const before = requests.length
+	nativeCall = { name: "pulse", arguments: '{"_execution":{"mode":"async"}}' }
+	modelOutput = ""
+	continuationOutput = '<pulse text="Recovered inline action"/>Done.'
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({ sessionId, messages: [{ role: "user", content: "Set the status." }] }),
+	})
+	expect(await response.text()).not.toContain('"type":"error"')
+	const actual = requests.slice(before)
+	expect(actual).toHaveLength(2)
+	const correction = actual[1].messages.find((m) => m.role === "tool" && m.tool_call_id === "mistaken-inline-call")
+	expect(correction?.content).toContain("Nothing was executed. Use the <pulse> inline element")
+	expect(correction?.content).toContain('default="Shortcode initial status"')
+	await waitFor(async () =>
+		JSON.stringify(await (await api("/api/status")).json()).includes("Recovered inline action"),
+	)
+	expect(jobCount()).toBe(jobsBefore + 1)
+	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+		role: string
+		content: MessageContent
+	}[]
+	const parts = rows.filter((row) => row.role === "assistant").flatMap((row) => row.content.parts)
+	expect(parts).toContainEqual(expect.objectContaining({ type: "tool_result", name: "pulse", isError: true }))
+	expect(parts.some((part) => part.type === "tool_call" && part.shortcode?.name === "pulse")).toBe(true)
 })
 
 it("starts a new thought from the visible button without a user turn, preserves receipts, and accepts an immediate stop", async () => {

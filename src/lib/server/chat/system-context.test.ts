@@ -9,6 +9,7 @@ import { fixtureSession } from "./file-test-support"
 import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext, projectSystemContext } from "./system-context"
 import type { Settings } from "@clara/shared"
+import { ShortcodeStore } from "../shortcodes/store"
 
 vi.mock("../presence/weather", () => ({ currentRoomWeather: () => Promise.resolve(undefined) }))
 const override = join(CLARA_DIR, "CONTEXT.md")
@@ -21,6 +22,77 @@ const settings: Settings = {
 	mcpServers: [],
 }
 afterEach(() => rmSync(override, { force: true }))
+
+it("refreshes correction tools with enabled, permitted recipes on each generation", async () => {
+	const store = new ShortcodeStore()
+	const definition = {
+		description: "Set a status",
+		has_content: true,
+		tool_call: "set_status",
+		tool_call_args: { text: "$content" },
+		props: { mood: { type: "string", default: "calm" } },
+	}
+	const exposure = createRunToolExposure({
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+		mcpServers: [],
+	})
+	const input = { settings, workspace: "/tmp", exposure }
+	try {
+		store.save("notice", definition)
+		const first = await prepareSystemContext(input)
+		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual([
+			"tool_search",
+			"notice",
+		])
+		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="calm"')
+		const search = await exposure.execute("tool_search", { query: "notice" })
+		const discovered =
+			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
+		expect(discovered?.tools[0].name).toBe("notice")
+		store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
+		await prepareSystemContext(input)
+		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="happy"')
+		expect(first.shortcodes[0].recipe.props.mood.default).toBe("calm")
+		store.save("notice", { ...definition, enabled: false })
+		await prepareSystemContext(input)
+		expect(exposure.inlineActionCorrection!("notice")).toBeUndefined()
+		expect(exposure.visibleTools()).toHaveLength(1)
+		store.save("notice", definition)
+		await prepareSystemContext(input)
+		await prepareSystemContext({ ...input, kind: "tool" })
+		expect(exposure.visibleTools()).toHaveLength(1)
+		await prepareSystemContext({ ...input, toolsEnabled: false })
+		expect(exposure.visibleTools()).toHaveLength(1)
+		const denied = createRunToolExposure({
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: { profiles: { chat: { default: "allow", tools: { set_status: "deny" } } } },
+				},
+			},
+		})
+		await prepareSystemContext({ ...input, exposure: denied })
+		expect(denied.visibleTools()).toHaveLength(1)
+		store.save("notice", { ...definition, tool_call: "not_a_real_backend" })
+		const invalid = await prepareSystemContext(input)
+		expect(invalid.shortcodes).toHaveLength(0)
+		expect(exposure.visibleTools()).toHaveLength(1)
+	} finally {
+		rmSync(join(store.directory, "notice.json"), { force: true })
+	}
+})
 
 it("retains prior selection omissions when rendering the next request's additional omissions", async () => {
 	mkdirSync(CLARA_DIR, { recursive: true })

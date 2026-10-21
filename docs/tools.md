@@ -13,7 +13,7 @@ and MCP status to administration clients.
 
 ## Discovery and permissions
 
-A run initially exposes only `tool_search`. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema.
+A chat run initially exposes `tool_search` and a correction-only function for each enabled, valid inline element. Calling an element's name as a native tool returns generated element syntax without performing an action. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
 
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
 Exact tool identifiers take precedence over keyword matching. An explicitly named
@@ -33,7 +33,7 @@ instead of accumulating them. When a completed model step invokes a discovered
 candidate, the unused candidates are cleared; a step that invokes none does not
 consume them.
 Only model-invoked native tools remain exposed during the run, including after execution errors
-and context rollover. A later run starts with discovery alone. Planning reads do not consume candidates; both execution loops
+and context rollover. A later run starts with discovery and its current inline correction functions. Planning reads do not consume candidates; both execution loops
 advance exposure at the completed model-turn boundary.
 System instructions explain that the visible tools are a subset and direct Clara
 to search before concluding a capability is unavailable.

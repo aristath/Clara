@@ -12,9 +12,9 @@ edits and new files are read on the next model generation without a rebuild or
 restart. Invalid files appear as diagnostics in Clara's instructions; other
 recipes continue working. Removing a file removes the shortcode next generation.
 
-Use the ordinary `shortcode_recipes` tool to list, read, validate, save, enable,
-disable, delete, inspect history, and restore definitions. It is available from
-the beginning of chat runs, subject to normal tool permissions. The tool returns
+Discover the ordinary `shortcode_recipes` tool with `tool_search` to list, read,
+validate, save, enable, disable, delete, inspect history, and restore definitions.
+It is subject to normal tool permissions. The tool returns
 the complete definition and its revision. Read before editing and pass that
 `expected_revision` to avoid overwriting a concurrent change. Use `"missing"` to
 create only. Omitting the check allows an intentional unconditional write.
@@ -25,6 +25,27 @@ chosen `revision`. Direct file edits are authoritative but do not automatically
 create history. Recipe files written by the tool are private, atomically replaced
 and flushed to disk. They are not stored in browser storage or Core resources.
 Back up this directory with Clara's other data.
+
+## If an element is called as a native tool
+
+Each enabled, valid element also has a model-facing native function with exactly
+the same name, available from the start of a chat generation. This is a correction
+only: calling `image(...)` returns an error explaining how to write `<image>`, with
+the active recipe's content form, property types, defaults, allowed values and
+attribute examples. Custom usage text is included too. Nothing is executed, no job
+is submitted, and the reply is not a completion receipt. Mistaken or malformed
+arguments still receive the correction.
+
+These functions follow the same validated recipe snapshot as the inline parser.
+Adding, editing, disabling or removing a definition updates them on the next
+generation. Disabled, invalid or unavailable definitions get no correction tool.
+`tool_search` is reserved so a recipe cannot replace native discovery.
+
+If an element and a real tool share a name, such as `edit_image`, a model-authored
+native call gets the correction. An actual inline element still invokes its real
+backend through the ordinary permission checks and dispatcher. Correction schemas
+never replace that internal registry. Tool/playbook prompts have no correction
+functions because they cannot execute response elements.
 
 ## Recipe format
 
@@ -53,7 +74,8 @@ For example, `@/shortcodes/note.json`:
 
 The filename is the element name. An optional `name` field must match it. Names
 and property names use lowercase letters, digits, underscores and hyphens,
-starting with a letter. Reasoning/protocol/code names are reserved.
+starting with a letter. Element names are limited to 64 characters for their
+native correction functions. Reasoning/protocol/code names and `tool_search` are reserved.
 
 Optional `usage` supplies the complete model-facing how-to guide. Keep it brief, include copyable examples and valid choices; when present it replaces the generated property/schema listing. Configuration and argument handling are unchanged.
 

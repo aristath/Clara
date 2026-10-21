@@ -31,6 +31,8 @@ import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
 import { explicitToolNames, searchToolCatalog } from "./tool-search"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
+import type { RecipeSnapshot } from "../shortcodes/recipes"
+import { inlineActionTools, inlineActionToolCorrection } from "../shortcodes/tool-corrections"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 
@@ -49,6 +51,8 @@ interface ResolvedToolBinding {
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
+	setInlineActions?: (recipes: readonly RecipeSnapshot[]) => void
+	inlineActionCorrection?: (name: string) => ToolResult | undefined
 	discoveryToolNames?: () => string[]
 	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
 	/** Record model-authored native calls only; harness executions do not retain schemas. */
@@ -79,6 +83,7 @@ export function createRunToolExposure(input: {
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const discoveredTools = new Set<string>()
 	const usedTools = new Set<string>()
+	let inlineActions = new Map<string, RecipeSnapshot>()
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -128,12 +133,20 @@ export function createRunToolExposure(input: {
 	syncMcpBindings()
 
 	const exposure: ToolExposure = {
+		setInlineActions: (recipes) => {
+			inlineActions = new Map(recipes.map((snapshot) => [snapshot.recipe.name, snapshot]))
+		},
+		inlineActionCorrection: (name) => {
+			const snapshot = inlineActions.get(name)
+			return snapshot ? inlineActionToolCorrection(snapshot.recipe) : undefined
+		},
 		availableDefinitions: () => {
 			syncMcpBindings()
 			return [...bindings.values()].map((binding) => executionDefinition(binding.definition))
 		},
 		completeStep: (calledTools) => {
 			const definitions = calledTools.flatMap((name) => {
+				if (inlineActions.has(name)) return []
 				const binding = bindings.get(name)
 				return binding ? [binding.definition] : []
 			})
@@ -146,8 +159,13 @@ export function createRunToolExposure(input: {
 			syncMcpBindings()
 			return [
 				...discoveryDefinitions,
+				...inlineActionTools([...inlineActions.values()]),
 				...[...bindings.values()]
-					.filter((binding) => discoveredTools.has(binding.name) || usedTools.has(binding.name))
+					.filter(
+						(binding) =>
+							!inlineActions.has(binding.name) &&
+							(discoveredTools.has(binding.name) || usedTools.has(binding.name)),
+					)
 					.map((binding) => executionDefinition(binding.definition)),
 			]
 		},
@@ -295,20 +313,43 @@ export function createRunToolExposure(input: {
 				)
 				syncMcpBindings()
 				const requested = new Set([...identifiers, query.trim().toLowerCase()])
+				const inlineCatalog: ToolCatalogItem[] = inlineActionTools([...inlineActions.values()]).flatMap(
+					(tool) =>
+						tool.type === "function"
+							? [
+									{
+										name: tool.function.name,
+										description: tool.function.description ?? "",
+										category: "Inline actions",
+										source: "builtin" as const,
+									},
+								]
+							: [],
+				)
 				const namedTools = [
-					...getBuiltinToolCatalog({ ...input.toolContext, modelFacing: true }),
-					...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
+					...[
+						...getBuiltinToolCatalog({ ...input.toolContext, modelFacing: true }),
+						...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
+					].filter((tool) => !inlineActions.has(tool.name)),
+					...inlineCatalog,
 				].filter((tool) => requested.has(tool.name.toLowerCase()))
 				const candidates = searchToolCatalog(
-					namedTools.length ? namedTools : [...bindings.values()].map((binding) => binding.catalog),
+					namedTools.length
+						? namedTools
+						: [
+								...[...bindings.values()]
+									.filter((binding) => !inlineActions.has(binding.name))
+									.map((binding) => binding.catalog),
+								...inlineCatalog,
+							],
 					query,
 					limit,
 				)
-				const matches = candidates.filter((tool) => bindings.has(tool.name))
+				const matches = candidates.filter((tool) => bindings.has(tool.name) || inlineActions.has(tool.name))
 				discoveredTools.clear()
 				for (const tool of matches) discoveredTools.add(tool.name)
 				const unavailableTools = candidates.flatMap((tool) => {
-					if (bindings.has(tool.name)) return []
+					if (bindings.has(tool.name) || inlineActions.has(tool.name)) return []
 					try {
 						assertToolAllowed(input.permissionScope, tool.name)
 						return []
@@ -340,7 +381,9 @@ export function createRunToolExposure(input: {
 					tools: matches.map((tool) => ({
 						...tool,
 						description: tool.description.slice(0, 500),
-						parent: bindings.get(tool.name)!.parentId,
+						parent: inlineActions.has(tool.name)
+							? `inline:${tool.name}`
+							: bindings.get(tool.name)!.parentId,
 					})),
 					unavailable_sources: unavailableSources,
 				})
