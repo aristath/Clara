@@ -4,7 +4,7 @@
 
 .automation-rule-list {
 	margin-top: 0.7rem;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 }
 
 .automation-rule-row {
@@ -13,7 +13,7 @@
 	align-items: center;
 	gap: 0.55rem;
 	padding: 0.7rem 0;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .automation-rule-main {

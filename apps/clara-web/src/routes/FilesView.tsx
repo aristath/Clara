@@ -461,7 +461,7 @@ function FileTable({
 						>
 							<Table.Td>
 								<Group gap="xs" wrap="nowrap">
-									<Badge size="xs" variant="light" color={entry.type === "dir" ? "teal" : "gray"}>
+									<Badge size="xs" variant="light" color="gray">
 										{entry.type === "dir" ? "/" : "."}
 									</Badge>
 									<Text size="sm" lineClamp={1}>
@@ -525,7 +525,7 @@ function FilePreview({
 	if (selected.type === "dir") {
 		return (
 			<Stack p="md">
-				<Badge color="teal" variant="light" w="fit-content">
+				<Badge color="gray" variant="light" w="fit-content">
 					folder
 				</Badge>
 				<MetaGrid

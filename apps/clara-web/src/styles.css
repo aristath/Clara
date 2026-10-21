@@ -1,23 +1,25 @@
 :root {
 	color-scheme: dark;
-	--clara-app-bg: #101312;
-	--clara-grid-x: rgba(232, 225, 210, 0.035);
-	--clara-grid-y: rgba(232, 225, 210, 0.025);
+	--clara-app-bg: #101010;
+	--clara-grid-x: rgba(232, 232, 232, 0.035);
+	--clara-grid-y: rgba(232, 232, 232, 0.025);
 	background: var(--clara-app-bg);
 }
 
 :root[data-mantine-color-scheme="dark"] {
 	color-scheme: dark;
-	--clara-app-bg: #101312;
-	--clara-grid-x: rgba(232, 225, 210, 0.035);
-	--clara-grid-y: rgba(232, 225, 210, 0.025);
+	--mantine-color-red-light-color: var(--mantine-color-red-6);
+	--mantine-color-red-outline: var(--mantine-color-red-6);
+	--clara-app-bg: #101010;
+	--clara-grid-x: rgba(232, 232, 232, 0.035);
+	--clara-grid-y: rgba(232, 232, 232, 0.025);
 }
 
 :root[data-mantine-color-scheme="light"] {
 	color-scheme: light;
-	--clara-app-bg: #eef3f0;
-	--clara-grid-x: rgba(25, 82, 70, 0.07);
-	--clara-grid-y: rgba(25, 82, 70, 0.045);
+	--clara-app-bg: #f5f5f5;
+	--clara-grid-x: rgba(40, 40, 40, 0.07);
+	--clara-grid-y: rgba(40, 40, 40, 0.045);
 }
 
 html,
@@ -109,15 +111,15 @@ pre code {
 
 .panel,
 .metric-card {
-	background: light-dark(rgba(255, 252, 244, 0.82), rgba(20, 25, 24, 0.82));
-	border-color: light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	background: light-dark(rgba(255, 255, 255, 0.82), rgba(24, 24, 24, 0.82));
+	border-color: light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 	box-shadow: 0 14px 45px rgba(0, 0, 0, 0.12);
 }
 
 .settings-section-divider {
 	height: 1px;
 	margin: 1.25rem 0;
-	background: light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	background: light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 }
 
 /* Mantine sizes badges at 9–13px (hardcoded px); floor them at the readable minimum. */
@@ -144,7 +146,7 @@ pre code {
 	display: block;
 	text-align: left;
 	padding: 0.7rem 0.8rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.025));
 	color: inherit;
@@ -156,14 +158,14 @@ pre code {
 }
 
 .list-row:hover {
-	border-color: light-dark(rgba(12, 105, 86, 0.34), rgba(76, 179, 156, 0.34));
+	border-color: light-dark(rgba(70, 70, 70, 0.34), rgba(185, 185, 185, 0.34));
 	background: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.045));
 	transform: translateY(-1px);
 }
 
 .list-row.active {
-	border-color: light-dark(rgba(12, 105, 86, 0.58), rgba(76, 179, 156, 0.5));
-	background: light-dark(rgba(221, 247, 240, 0.8), rgba(24, 69, 60, 0.32));
+	border-color: light-dark(rgba(70, 70, 70, 0.58), rgba(185, 185, 185, 0.5));
+	background: light-dark(rgba(230, 230, 230, 0.8), rgba(80, 80, 80, 0.32));
 }
 
 .list-row[aria-disabled="true"] {
@@ -182,16 +184,16 @@ pre code {
 .message-row {
 	padding: 0.8rem;
 	border-radius: 7px;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	background: light-dark(rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.035));
 }
 
 .message-row.user {
-	border-left: 3px solid var(--mantine-color-orange-5);
+	border-left: 3px solid var(--mantine-primary-color-light-color);
 }
 
 .message-row.assistant {
-	border-left: 3px solid var(--mantine-color-teal-5);
+	border-left: 3px solid var(--mantine-primary-color-light-color);
 }
 
 .run-events-scroll {
@@ -201,7 +203,7 @@ pre code {
 
 .run-event-row {
 	padding: 0.7rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.03));
 }
@@ -249,7 +251,7 @@ pre code {
 
 .chat-toolbar {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .chat-controls,
@@ -273,15 +275,15 @@ pre code {
 
 .chat-composer {
 	padding: 0.9rem;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
-	background: light-dark(rgba(255, 252, 244, 0.72), rgba(16, 20, 19, 0.72));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
+	background: light-dark(rgba(255, 255, 255, 0.72), rgba(19, 19, 19, 0.72));
 }
 
 .chat-message {
 	max-width: min(58rem, 88%);
 	padding: 0.85rem 0.95rem;
 	border-radius: 7px;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	background: light-dark(rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.04));
 }
 
@@ -345,7 +347,7 @@ pre code {
 
 .markdown-content code {
 	padding: 0.1em 0.34em;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 	border-radius: 4px;
 	background: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.05));
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -356,7 +358,7 @@ pre code {
 	margin: 0.65em 0;
 	padding: 0.8em 0.95em;
 	overflow-x: auto;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.16));
 }
@@ -371,13 +373,14 @@ pre code {
 .markdown-content blockquote {
 	margin: 0.55em 0;
 	padding: 0.25em 0.8em;
-	border-left: 3px solid light-dark(rgba(18, 24, 22, 0.22), rgba(229, 222, 205, 0.18));
+	border-left: 3px solid light-dark(rgba(22, 22, 22, 0.22), rgba(225, 225, 225, 0.18));
 	color: var(--mantine-color-dimmed);
 }
 
 .markdown-content a {
-	color: var(--mantine-color-teal-5);
-	text-decoration: none;
+	color: var(--mantine-primary-color-light-color);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
 }
 
 .markdown-content a:hover {
@@ -400,7 +403,7 @@ pre code {
 }
 
 .markdown-content .tool-details {
-	border-left: 2px solid light-dark(rgba(18, 24, 22, 0.2), rgba(229, 222, 205, 0.16));
+	border-left: 2px solid light-dark(rgba(22, 22, 22, 0.2), rgba(225, 225, 225, 0.16));
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.04));
 }
 
@@ -445,7 +448,7 @@ pre code {
 	aspect-ratio: 4 / 3;
 	object-fit: cover;
 	border-radius: 7px;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.14), rgba(229, 222, 205, 0.12));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
 }
 
 .reaction-row {
@@ -461,16 +464,16 @@ pre code {
 
 .slash-panel {
 	margin: 0.75rem 0.9rem 0;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.12), rgba(229, 222, 205, 0.1));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
 	border-radius: 7px;
-	background: light-dark(rgba(255, 252, 244, 0.96), rgba(18, 23, 22, 0.96));
+	background: light-dark(rgba(255, 255, 255, 0.96), rgba(22, 22, 22, 0.96));
 	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
 	overflow: hidden;
 }
 
 .slash-panel-head {
 	padding: 0.45rem 0.55rem 0.45rem 0.75rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .slash-row {
@@ -481,7 +484,7 @@ pre code {
 	width: 100%;
 	padding: 0.58rem 0.75rem;
 	border: 0;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.08), rgba(229, 222, 205, 0.07));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.08), rgba(225, 225, 225, 0.07));
 	background: transparent;
 	color: inherit;
 	text-align: left;
@@ -490,7 +493,7 @@ pre code {
 
 .slash-row:hover,
 .slash-row.selected {
-	background: light-dark(rgba(221, 247, 240, 0.74), rgba(24, 69, 60, 0.25));
+	background: light-dark(rgba(230, 230, 230, 0.74), rgba(80, 80, 80, 0.25));
 }
 
 .slash-row:last-child {
@@ -512,13 +515,13 @@ pre code {
 	gap: 0.55rem;
 	align-items: center;
 	padding: 0.7rem 0.9rem 0;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.08), rgba(229, 222, 205, 0.06));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.08), rgba(225, 225, 225, 0.06));
 }
 
 .pending-attachment {
 	position: relative;
 	border-radius: 7px;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.14), rgba(229, 222, 205, 0.12));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
 	overflow: hidden;
 	background: light-dark(rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.04));
 }
@@ -574,7 +577,7 @@ pre code {
 .empty-state {
 	padding: 1rem;
 	border-radius: 7px;
-	border: 1px dashed light-dark(rgba(18, 24, 22, 0.2), rgba(229, 222, 205, 0.16));
+	border: 1px dashed light-dark(rgba(22, 22, 22, 0.2), rgba(225, 225, 225, 0.16));
 	background: light-dark(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.025));
 }
 
@@ -610,7 +613,7 @@ pre code {
 .playbook-toolbar,
 .playbook-actions {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .playbook-actions {
@@ -632,7 +635,7 @@ pre code {
 
 .playbook-metadata-panel {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	max-height: 19rem;
 	overflow: auto;
 }
@@ -669,7 +672,7 @@ pre code {
 .folder-file-list {
 	min-width: 0;
 	overflow: auto;
-	border-right: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-right: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	padding-right: 0.5rem;
 }
 
@@ -682,7 +685,7 @@ pre code {
 }
 
 .folder-file-row.active {
-	background: light-dark(rgba(18, 24, 22, 0.06), rgba(229, 222, 205, 0.08));
+	background: light-dark(rgba(22, 22, 22, 0.06), rgba(225, 225, 225, 0.08));
 }
 
 .folder-file-name {
@@ -733,7 +736,7 @@ pre code {
 
 .playbook-run-log,
 .playbook-live-output {
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.025));
 }
@@ -789,7 +792,7 @@ pre code {
 
 .path-crumbs {
 	padding-bottom: 0.7rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .folder-scroll {
@@ -805,7 +808,7 @@ pre code {
 }
 
 .files-table .selected-row td {
-	background: light-dark(rgba(221, 247, 240, 0.7), rgba(24, 69, 60, 0.28));
+	background: light-dark(rgba(230, 230, 230, 0.7), rgba(80, 80, 80, 0.28));
 }
 
 .file-preview-panel {
@@ -816,7 +819,7 @@ pre code {
 
 .file-preview-toolbar {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .file-preview-body {
@@ -831,7 +834,7 @@ pre code {
 
 .file-editor-bar {
 	padding: 0.65rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .file-editor-textarea {
@@ -846,7 +849,7 @@ pre code {
 .preview-image {
 	max-height: min(54vh, 34rem);
 	background: light-dark(rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0.28));
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 }
 
@@ -923,11 +926,11 @@ pre code {
 .memory-list-head,
 .memory-pager {
 	padding: 0.65rem 0.8rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .memory-pager {
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-bottom: 0;
 }
 
@@ -940,7 +943,7 @@ pre code {
 	display: grid;
 	gap: 0.45rem;
 	padding: 0.75rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.03));
 	color: inherit;
@@ -950,8 +953,8 @@ pre code {
 
 .memory-row-button:hover,
 .memory-row-button.active {
-	border-color: light-dark(rgba(12, 105, 86, 0.48), rgba(76, 179, 156, 0.42));
-	background: light-dark(rgba(221, 247, 240, 0.72), rgba(24, 69, 60, 0.28));
+	border-color: light-dark(rgba(70, 70, 70, 0.48), rgba(185, 185, 185, 0.42));
+	background: light-dark(rgba(230, 230, 230, 0.72), rgba(80, 80, 80, 0.28));
 }
 
 .memory-detail-panel,
@@ -962,7 +965,7 @@ pre code {
 .memory-fact {
 	min-width: 0;
 	padding: 0.65rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.025));
 }
@@ -1016,7 +1019,7 @@ pre code {
 
 .tool-administration-group,
 .tool-administration-settings {
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	overflow: hidden;
 	background: light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.025));
@@ -1044,7 +1047,7 @@ pre code {
 }
 
 .tool-administration-group-toggle:hover {
-	background: light-dark(rgba(18, 24, 22, 0.035), rgba(255, 255, 255, 0.035));
+	background: light-dark(rgba(22, 22, 22, 0.035), rgba(255, 255, 255, 0.035));
 }
 
 .tool-administration-group-toggle:focus-visible {
@@ -1082,7 +1085,7 @@ pre code {
 .tool-administration-group-body,
 .tool-administration-settings-body {
 	padding: 0.7rem;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.08), rgba(229, 222, 205, 0.07));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.08), rgba(225, 225, 225, 0.07));
 }
 
 .tool-administration-settings summary {
@@ -1138,7 +1141,7 @@ pre code {
 .skills-toolbar,
 .skills-actions {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .skills-actions {
@@ -1236,7 +1239,7 @@ pre code {
 .diagnostics-fact {
 	min-width: 0;
 	padding: 0.65rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 	border-radius: 7px;
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.025));
 }
@@ -1251,7 +1254,7 @@ pre code {
 
 .diagnostics-card-head {
 	padding: 0.8rem 0.9rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .diagnostics-table td,
@@ -1283,14 +1286,14 @@ pre code {
 	width: 100%;
 	aspect-ratio: 4 / 3;
 	background: light-dark(rgba(255, 255, 255, 0.48), rgba(0, 0, 0, 0.26));
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .artifact-file-icon {
 	display: grid;
 	place-items: center;
 	border-radius: 7px;
-	color: var(--mantine-color-teal-5);
+	color: var(--mantine-primary-color-light-color);
 }
 
 .artifact-file-icon {
@@ -1299,7 +1302,7 @@ pre code {
 }
 
 .artifact-preview:focus-visible {
-	outline: 2px solid var(--mantine-color-teal-5);
+	outline: 2px solid var(--mantine-primary-color-light-color);
 	outline-offset: 3px;
 	border-radius: 7px;
 }
@@ -1322,7 +1325,7 @@ pre code {
 	justify-items: center;
 	gap: 24px;
 	padding: 40px 12px;
-	color: var(--mantine-color-teal-5);
+	color: var(--mantine-primary-color-light-color);
 }
 
 .media-audio-preview audio,
@@ -1341,7 +1344,7 @@ pre code {
 	overflow: auto;
 	padding: 16px;
 	border-radius: 8px;
-	background: light-dark(rgba(18, 24, 22, 0.04), rgba(0, 0, 0, 0.26));
+	background: light-dark(rgba(22, 22, 22, 0.04), rgba(0, 0, 0, 0.26));
 }
 
 .pre-wrap {

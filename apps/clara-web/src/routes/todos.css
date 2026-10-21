@@ -29,15 +29,15 @@
 	align-items: center;
 	gap: 0.25rem;
 	padding-left: calc(var(--todo-depth, 0) * var(--todo-indent));
-	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
-	background: light-dark(#fffdf7, #121615);
+	border-bottom: 1px solid light-dark(rgba(36, 36, 36, 0.1), rgba(233, 233, 233, 0.1));
+	background: light-dark(#ffffff, #161616);
 	--todo-indent: 2rem;
 }
 
 .todo-row.dragging {
 	position: relative;
 	z-index: 2;
-	box-shadow: 0 8px 24px light-dark(rgba(30, 38, 36, 0.13), rgba(0, 0, 0, 0.34));
+	box-shadow: 0 8px 24px light-dark(rgba(36, 36, 36, 0.13), rgba(0, 0, 0, 0.34));
 }
 
 .todo-row.blocked {
@@ -65,7 +65,7 @@
 
 .todo-title:focus-visible {
 	border-radius: 4px;
-	outline: 2px solid light-dark(#267c70, #7fdbc8);
+	outline: 2px solid light-dark(#1a1a1a, #e6e6e6);
 	outline-offset: -2px;
 }
 
@@ -121,8 +121,8 @@
 }
 
 .todo-dependencies {
-	border-top: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
-	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
+	border-top: 1px solid light-dark(rgba(36, 36, 36, 0.1), rgba(233, 233, 233, 0.1));
+	border-bottom: 1px solid light-dark(rgba(36, 36, 36, 0.1), rgba(233, 233, 233, 0.1));
 }
 
 .todo-dependencies summary {
@@ -144,7 +144,7 @@
 	min-height: 2.75rem;
 	align-items: center;
 	gap: 0.55rem;
-	border-top: 1px solid light-dark(rgba(30, 38, 36, 0.07), rgba(239, 233, 216, 0.07));
+	border-top: 1px solid light-dark(rgba(36, 36, 36, 0.07), rgba(233, 233, 233, 0.07));
 }
 
 .todo-dependency-option.disabled {

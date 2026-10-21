@@ -7,8 +7,8 @@ import "@xterm/xterm/css/xterm.css"
 
 const theme = (dark: boolean) =>
 	dark
-		? { background: "#111514", foreground: "#e8e1d2", cursor: "#7fe0c3", selectionBackground: "#254d43" }
-		: { background: "#f7f4eb", foreground: "#141817", cursor: "#0b6e4f", selectionBackground: "#cce5dc" }
+		? { background: "#141414", foreground: "#e8e8e8", cursor: "#e6e6e6", selectionBackground: "#383838" }
+		: { background: "#fafafa", foreground: "#181818", cursor: "#1a1a1a", selectionBackground: "#dddddd" }
 
 export default function TerminalPane({
 	dark,

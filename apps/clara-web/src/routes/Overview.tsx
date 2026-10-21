@@ -45,7 +45,7 @@ export function Overview() {
 					value={data.activeUserId}
 					detail={`${data.users.length} profile${data.users.length === 1 ? "" : "s"}`}
 					icon={<Users size={18} />}
-					color="orange"
+					color="gray"
 				/>
 			</SimpleGrid>
 		</Stack>
