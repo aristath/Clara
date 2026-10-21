@@ -552,3 +552,50 @@ it("enables reasoning for a new thought without changing the chat's off preferen
 	expect((await prepare()).effectiveReasoningEffort).toBe("off")
 	mocks.sessionMeta = null
 })
+
+it("restores only the selected response's reasoning, including when a compact view exists", async () => {
+	mocks.directory = mkdtempSync(join(tmpdir(), "clara-thought-context-"))
+	const previousCompaction = settings.chatCompaction
+	settings.chatCompaction = { ...resolveChatCompaction(), recentMessages: 0 }
+	mocks.storedMessages = [
+		{ id: 1, role: "user", content: "An earlier exchange", kind: "raw" },
+		{ id: 2, role: "assistant", content: "<think>Old thinking</think>Old answer", kind: "raw" },
+		{ id: 3, role: "user", content: "Latest exchange", kind: "raw" },
+		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer", kind: "raw" },
+	]
+	try {
+		writeCompactRecord(mocks.directory, "chat", {
+			version: COMPACT_VERSION,
+			source: compactSource(mocks.storedMessages[3]),
+			messageId: 4,
+			segments: [{ type: "text", text: "Compacted answer" }],
+			methods: ["slm"],
+			recipe: compactionFingerprint(resolveChatCompaction(settings.chatCompaction)),
+			createdAt: 1,
+		})
+		const prepare = (newThoughtMessageId?: number) =>
+			prepareChatExecutionContext({
+				messages: [],
+				sessionId: "chat",
+				newThoughtMessageId,
+				signal: new AbortController().signal,
+			})
+		const thought = await prepare(4)
+		expect(thought.cleanMessages.at(-1)).toMatchObject({
+			role: "assistant",
+			content: "Completed answer",
+			reasoning: "An open question",
+		})
+		expect(JSON.stringify(thought.cleanMessages)).not.toContain("Old thinking")
+		const ordinary = await prepare()
+		expect(ordinary.cleanMessages.at(-1)?.content).toBe("Compacted answer")
+		expect(ordinary.cleanMessages.some((message) => "reasoning" in message)).toBe(false)
+		expect(mocks.storedMessages[3].content).toContain("<think>An open question</think>")
+		await thought.mcpLease.release()
+		await ordinary.mcpLease.release()
+	} finally {
+		settings.chatCompaction = previousCompaction
+		mocks.storedMessages = undefined
+		rmSync(mocks.directory, { recursive: true, force: true })
+	}
+})

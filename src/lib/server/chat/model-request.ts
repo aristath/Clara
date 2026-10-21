@@ -32,7 +32,7 @@ export function buildModelRequest(input: ModelRequestInput): OpenAI.Chat.ChatCom
 							input.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
 					}
 				: {}),
-		...(input.newThought ? { chat_template_kwargs: { enable_thinking: true } } : {}),
+		...(input.newThought ? { chat_template_kwargs: { enable_thinking: true, preserve_thinking: true } } : {}),
 		max_tokens: completionTokenBudget(input),
 	}
 }

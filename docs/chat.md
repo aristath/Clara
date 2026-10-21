@@ -228,11 +228,18 @@ The **New thought** brain button sits next to Send in normal chats, on desktop a
 narrow screens. It is available after a completed Clara response in an unlocked,
 unarchived chat. It starts a fresh assistant generation with reasoning enabled,
 using the existing conversation. No user message, continuation instruction, or
-reflection assignment is added. The previous response is kept uncompressed.
+reflection assignment is added. The selected response is kept uncompressed,
+including its saved reasoning. That reasoning is sent in the assistant's native
+`reasoning` API field, separate from its visible words, and counts toward the
+context budget. Reasoning-only responses are supported. Other historical responses
+and ordinary chat requests continue to omit archived reasoning.
 
 Requests use `continue_final_message: false`, `add_generation_prompt: true`, and
-`chat_template_kwargs: {"enable_thinking": true}`. A selected active reasoning
-level is preserved; when the chat is set to off, the run uses an enabled configured
+`chat_template_kwargs: {"enable_thinking": true, "preserve_thinking": true}`. The
+installed vLLM maps `reasoning` to the Qwen template's `reasoning_content`, which
+renders inside its thinking section. This preserves recorded reasoning text, not
+hidden model state between requests. A selected active reasoning level is
+preserved; when the chat is set to off, the run uses an enabled configured
 level when available, without changing the chat preference. New output streams into a separate
 Clara message. The model may revisit the last exchange, produce another thought,
 repeat itself, or stop; this is an experiment, not a promise of productive reflection.

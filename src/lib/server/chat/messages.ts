@@ -22,6 +22,7 @@ import {
 	tagMessageReference,
 	inheritMessageReference,
 	sourceObservation,
+	withNativeReasoning,
 } from "./message-projection"
 import { COMPACTED_CONTEXT, CONTEXT_SEGMENTS, type CompactSegment } from "./compact-view"
 
@@ -44,6 +45,8 @@ interface ToOpenAIMessageOptions {
 	model?: string | null
 	/** Current stored conversation, supplied by the server, not inferred from content. */
 	sessionId?: string
+	/** Only the response selected for the New thought experiment. */
+	preserveReasoning?: boolean
 	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
@@ -240,6 +243,7 @@ function referencedWireMessages(
 	const projected = wire.flatMap((message) => {
 		if (source[CONTEXT_SEGMENTS] && (typeof source.content === "string" || !messageParamText(message).trim()))
 			return []
+		if (options.preserveReasoning) message = withNativeReasoning(message)
 		// Tool results and vision observations are projections, not independent transcript rows.
 		const projected = message.role === source.role ? withMessageReference(message, reference) : message
 		return projected ? [reference ? tagMessageReference(projected, reference) : projected] : []

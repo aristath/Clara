@@ -75,6 +75,36 @@ describe("model-facing source observations", () => {
 		}
 		expect(source).toEqual(original)
 	})
+	it("restores selected reasoning natively without promoting quoted markup or changing stored text", async () => {
+		const source = {
+			id: 8470,
+			role: "assistant" as const,
+			content: "<think>I wonder about spring. <pulse/></think>Answer with `<think>literal</think>`.",
+		}
+		for (const wire of [
+			toPlanningWireMessages(source, { sessionId: "x", preserveReasoning: true }),
+			await toWireMessages(source, { sessionId: "x", preserveReasoning: true }),
+		]) {
+			expect(wire[1]).toMatchObject({
+				role: "assistant",
+				content: "Answer with `<think>literal</think>`.",
+				reasoning: "I wonder about spring. <pulse/>",
+			})
+			expect(rollingContext(wire, { tokenLimit: 2000 }).messages).toEqual(wire)
+		}
+		expect((await toWireMessages(source, { sessionId: "x" }))[1]).not.toHaveProperty("reasoning")
+		expect(source.content).toContain("<think>I wonder about spring.")
+	})
+	it("retains selected reasoning-only responses and charges their full cost", async () => {
+		const wire = await toWireMessages(
+			{ id: 8470, role: "assistant", content: "<think>" + "Unfinished question. ".repeat(100) },
+			{ sessionId: "x", preserveReasoning: true },
+		)
+		expect(wire).toHaveLength(2)
+		expect(wire[1]).toMatchObject({ role: "assistant", content: "" })
+		expect(wire[1]).toHaveProperty("reasoning")
+		expect(() => rollingContext(wire, { tokenLimit: 1000, protectedMessages: wire })).toThrow(/budget/)
+	})
 	it("preserves native tool pairs without inserting metadata between call and result", async () => {
 		const source = {
 			id: 8470,

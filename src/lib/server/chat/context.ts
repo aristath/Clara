@@ -111,10 +111,14 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		effectiveReasoningEffort = defaultEffort !== "off" ? defaultEffort : levels.find((level) => level !== "off")
 	}
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
-	const planning = messages.map((message) => ({
-		message,
-		wire: toPlanningWireMessages(message, { model: settings.defaultModel, sessionId: input.sessionId }),
-	}))
+	const planning = messages.map((message) => {
+		const options = {
+			model: settings.defaultModel,
+			sessionId: input.sessionId,
+			preserveReasoning: input.newThoughtMessageId !== undefined && message.id === input.newThoughtMessageId,
+		}
+		return { message, options, wire: toPlanningWireMessages(message, options) }
+	})
 	const planningMessages = planning.flatMap((entry) => entry.wire)
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
@@ -219,9 +223,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			await Promise.all(
 				planning
 					.filter((entry) => entry.wire.some((message) => retained.has(message)))
-					.map((entry) =>
-						toWireMessages(entry.message, { model: settings.defaultModel, sessionId: input.sessionId }),
-					),
+					.map((entry) => toWireMessages(entry.message, entry.options)),
 			)
 		).flat()
 
