@@ -1,5 +1,6 @@
 import type { ChatAttachmentPart, VoiceListenerStatus } from "@clara/shared"
-import { CircleStop, SendHorizontal, Mic, MicOff } from "lucide-react"
+import { Tooltip } from "@mantine/core"
+import { Brain, CircleStop, SendHorizontal, Mic, MicOff } from "lucide-react"
 import { type FormEvent, type KeyboardEvent } from "react"
 import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
@@ -20,6 +21,8 @@ export interface ComposerProps {
 	canSend: boolean
 	isRunning: boolean
 	onStop: () => void
+	onNewThought?: () => void
+	newThoughtDisabled?: boolean
 	uploading: boolean
 	onUpload: (files: File[]) => void
 	pendingAttachments: ChatAttachmentPart[]
@@ -40,6 +43,8 @@ export function Composer({
 	canSend,
 	isRunning,
 	onStop,
+	onNewThought,
+	newThoughtDisabled = true,
 	uploading,
 	onUpload,
 	pendingAttachments,
@@ -108,6 +113,18 @@ export function Composer({
 				</div>
 				{/* While a run is active, Send stays available (it queues a steer) and
 				    Stop sits next to it for a full cancellation. */}
+				{onNewThought && (
+					<Tooltip label="New thought">
+						<IconButton
+							aria-label="New thought"
+							variant="light"
+							onClick={onNewThought}
+							disabled={newThoughtDisabled || isRunning}
+						>
+							<Brain size={18} />
+						</IconButton>
+					</Tooltip>
+				)}
 				<IconButton aria-label="Send" variant="filled" type="submit" disabled={!canSend}>
 					<SendHorizontal size={18} />
 				</IconButton>

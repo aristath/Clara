@@ -46,7 +46,7 @@ export interface ChatContextInput {
 	skillId?: string
 	temperature?: number
 	maxTokens?: number
-	continueMessageId?: number
+	newThoughtMessageId?: number
 	signal: AbortSignal
 	/** Context inspection must never initiate retrieval. */
 	retrieveMemories?: boolean
@@ -89,9 +89,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 					compactionFingerprint(compaction),
 				)
 			: sourceMessages
-	// Continuation must extend the original response, never its compacted replacement.
+	// Keep the completed response available when starting another thought.
 	const messages = compactedMessages.map((message) =>
-		message.id === input.continueMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
+		message.id === input.newThoughtMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
 	)
 	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
 	const worker = parseWorkerSessionMetadata(session?.meta)
@@ -102,10 +102,14 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const selectedEffort = parseSessionMetadata(session?.meta).reasoning_effort
-	const effectiveReasoningEffort =
+	let effectiveReasoningEffort =
 		worker && selectedEffort !== "off"
 			? resolveWorkerReasoningEffort(settings, selectedEffort)
 			: resolveChatReasoningEffort(settings, selectedEffort)
+	if (input.newThoughtMessageId !== undefined && (!effectiveReasoningEffort || effectiveReasoningEffort === "off")) {
+		const { defaultEffort, levels } = reasoningOptions(settings)
+		effectiveReasoningEffort = defaultEffort !== "off" ? defaultEffort : levels.find((level) => level !== "off")
+	}
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const planning = messages.map((message) => ({
 		message,
@@ -185,8 +189,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		const selectionOptions = {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
 			tools: toolExposure.visibleTools(),
-			protectedMessages: input.continueMessageId
-				? planningMessages.filter((message) => messageReference(message)?.messageId === input.continueMessageId)
+			protectedMessages: input.newThoughtMessageId
+				? planningMessages.filter(
+						(message) => messageReference(message)?.messageId === input.newThoughtMessageId,
+					)
 				: [],
 		}
 		const combined = [...systemMessages, ...planningMessages]

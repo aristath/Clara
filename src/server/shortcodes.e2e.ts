@@ -360,16 +360,16 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	)
 })
 
-it("continues from the chat button without a user turn, preserves receipts, and accepts an immediate stop", async () => {
+it("starts a new thought from the visible button without a user turn, preserves receipts, and accepts an immediate stop", async () => {
 	writeFileSync(join(directory, "shortcodes/pulse.json"), JSON.stringify(pulse))
 	const { id: sessionId } = (await (
-		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation experiment" }) })
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "New thought experiment" }) })
 	).json()) as { id: string }
 	await api(`/api/sessions/${sessionId}/messages`, {
 		method: "POST",
 		body: JSON.stringify({ role: "user", content: "An earlier conversation" }),
 	})
-	modelOutput = "<pulse/>An unfinished reflection about the garden"
+	modelOutput = "<pulse/>The garden has changed with the seasons."
 	expect(
 		await (await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId, messages: [] }) })).text(),
 	).not.toContain('"type":"error"')
@@ -384,7 +384,7 @@ it("continues from the chat button without a user turn, preserves receipts, and 
 		content: MessageContent
 	}[]
 	const requestCount = requests.length
-	modelOutput = " led me to wonder about the seasons."
+	modelOutput = "I wonder what the garden will look like next spring."
 	const page = await context.newPage()
 	try {
 		await page.goto("/app/chat")
@@ -394,19 +394,22 @@ it("continues from the chat button without a user turn, preserves receipts, and 
 		const save = page.waitForResponse(
 			(response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat",
 		)
-		await page.getByRole("button", { name: "Continue last response", exact: true }).click()
+		await page.getByRole("button", { name: "New thought", exact: true }).click()
 		expect((await save).ok()).toBe(true)
-		await page.getByText("led me to wonder about the seasons.", { exact: true }).waitFor()
+		await page.getByText("I wonder what the garden will look like next spring.", { exact: true }).waitFor()
 		const request = requests[requestCount] as OpenAI.Chat.ChatCompletionCreateParams & {
 			continue_final_message?: boolean
 			add_generation_prompt?: boolean
 		}
-		expect(request.continue_final_message).toBe(true)
-		expect(request.add_generation_prompt).toBe(false)
-		expect(request.messages.at(-1)).toMatchObject({
-			role: "assistant",
-			content: "An unfinished reflection about the garden",
-		})
+		expect(request.continue_final_message).toBe(false)
+		expect(request.add_generation_prompt).toBe(true)
+		expect(request).toHaveProperty("chat_template_kwargs.enable_thinking", true)
+		expect(
+			request.messages
+				.filter((message) => message.role === "assistant")
+				.map((message) => (typeof message.content === "string" ? message.content : ""))
+				.join(""),
+		).toBe("The garden has changed with the seasons.")
 		expect(request.messages.filter((message) => message.role === "user" && !("name" in message))).toHaveLength(1)
 		expect(requests.length).toBe(requestCount + 1)
 		const after = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as typeof before
@@ -416,24 +419,23 @@ it("continues from the chat button without a user turn, preserves receipts, and 
 			after.flatMap((message) => message.content.parts).filter((part) => part.type === "tool_call"),
 		).toHaveLength(1)
 		await page.reload()
-		await page.getByText("led me to wonder about the seasons.", { exact: true }).waitFor()
+		await page.getByText("I wonder what the garden will look like next spring.", { exact: true }).waitFor()
 		modelOutput = ""
-		await page.getByRole("button", { name: "Continue last response", exact: true }).click()
-		await page.getByText("No continuation.", { exact: true }).waitFor()
+		await page.getByRole("button", { name: "New thought", exact: true }).click()
+		await page.getByText("No new thought.", { exact: true }).waitFor()
 		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(after)
 		await page.setViewportSize({ width: 360, height: 844 })
 		modelOutput = "A further thought."
-		await page.getByRole("button", { name: "Chat options", exact: true }).click()
-		await page.getByRole("menuitem", { name: "Continue last response", exact: true }).click()
+		await page.getByRole("button", { name: "New thought", exact: true }).click()
 		await page.getByText("A further thought.", { exact: true }).waitFor()
 	} finally {
 		await page.close()
 	}
 })
 
-it("rejects continuation for stale targets and user messages without changing the transcript", async () => {
+it("rejects new thoughts for stale targets and user messages without changing the transcript", async () => {
 	const { id: sessionId } = (await (
-		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation validation" }) })
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "New thought validation" }) })
 	).json()) as { id: string }
 	await api(`/api/sessions/${sessionId}/messages`, {
 		method: "POST",
@@ -447,7 +449,7 @@ it("rejects continuation for stale targets and user messages without changing th
 	for (const message of before) {
 		const response = await api("/api/chat", {
 			method: "POST",
-			body: JSON.stringify({ sessionId, messages: [], continueMessageId: message.id }),
+			body: JSON.stringify({ sessionId, messages: [], newThoughtMessageId: message.id }),
 		})
 		expect(response.status).toBe(409)
 	}
@@ -464,7 +466,7 @@ it("uses ordinary generation for a new inline action's result follow-up", async 
 		}),
 	)
 	const { id: sessionId } = (await (
-		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation action follow-up" }) })
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "New thought action follow-up" }) })
 	).json()) as { id: string }
 	await api(`/api/sessions/${sessionId}/messages`, {
 		method: "POST",
@@ -476,10 +478,10 @@ it("uses ordinary generation for a new inline action's result follow-up", async 
 	continuationOutput = "The new action completed."
 	const response = await api("/api/chat", {
 		method: "POST",
-		body: JSON.stringify({ sessionId, messages: [], continueMessageId: original.id }),
+		body: JSON.stringify({ sessionId, messages: [], newThoughtMessageId: original.id }),
 	})
 	expect(await response.text()).not.toContain('"type":"error"')
 	expect(requests.slice(before)).toHaveLength(2)
-	expect(requests[before]).toHaveProperty("continue_final_message", true)
+	expect(requests[before]).toHaveProperty("continue_final_message", false)
 	expect(requests[before + 1]).not.toHaveProperty("continue_final_message")
 })

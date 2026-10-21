@@ -1,44 +1,32 @@
 import { expect, it } from "vitest"
 import { buildModelRequest } from "./model-request"
-import { tagMessageReference } from "./message-projection"
-import { recollectionMessage } from "./related-memories"
-import { runtimeData } from "@clara/shared"
 import type OpenAI from "openai"
 
-it("opens the original assistant prefix after runtime observations without adding instructions", () => {
-	const prefix = tagMessageReference(
-		{ role: "assistant", content: "I was wondering whether" },
-		{ sessionId: "chat", messageId: 2 },
-	)
-	const observation: OpenAI.Chat.ChatCompletionMessageParam = {
-		role: "user",
-		name: "clara_runtime",
-		content: runtimeData({ kind: "inline_action_result", status: "completed" }),
-	}
-	const memory = recollectionMessage(2, { id: "m", score: 1, content: "A recollection" })
+it("starts a fresh assistant generation with thinking enabled and the conversation unchanged", () => {
+	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		{ role: "system", content: "Existing guidance" },
+		{ role: "user", content: "An earlier question" },
+		{ role: "assistant", content: "A completed answer." },
+	]
+	const request = buildModelRequest({ model: "model", tools: [], newThought: true, reasoningEffort: "off", messages })
+	expect(request.messages).toBe(messages)
+	expect(request).toMatchObject({
+		continue_final_message: false,
+		add_generation_prompt: true,
+		chat_template_kwargs: { enable_thinking: true },
+	})
+	expect(request).not.toHaveProperty("reasoning_effort", "off")
+})
+
+it("preserves the selected active reasoning effort for a new thought", () => {
 	const request = buildModelRequest({
 		model: "model",
 		tools: [],
-		continueMessageId: 2,
-		messages: [{ role: "system", content: "Existing guidance" }, prefix, observation, memory],
+		newThought: true,
+		reasoningEffort: "medium",
+		messages: [],
 	})
-	expect(request).toMatchObject({ continue_final_message: true, add_generation_prompt: false, echo: false })
-	expect(request.messages).toEqual([{ role: "system", content: "Existing guidance" }, observation, memory, prefix])
-})
-
-it("does not silently continue a different response or move a later user message", () => {
-	const prefix = tagMessageReference({ role: "assistant", content: "Original" }, { sessionId: "chat", messageId: 2 })
-	expect(() => buildModelRequest({ model: "model", tools: [], continueMessageId: 3, messages: [prefix] })).toThrow(
-		/no longer available/,
-	)
-	expect(() =>
-		buildModelRequest({
-			model: "model",
-			tools: [],
-			continueMessageId: 2,
-			messages: [prefix, { role: "user", content: "New question" }],
-		}),
-	).toThrow(/another conversation message/)
+	expect(request).toMatchObject({ reasoning_effort: "medium", chat_template_kwargs: { enable_thinking: true } })
 })
 
 it("leaves ordinary generation unchanged", () => {
@@ -47,22 +35,4 @@ it("leaves ordinary generation unchanged", () => {
 	expect(request.messages).toBe(messages)
 	expect(request).not.toHaveProperty("continue_final_message")
 	expect(request).not.toHaveProperty("add_generation_prompt")
-})
-
-it("reassembles text split by an asynchronous receipt into one literal prefix", () => {
-	const reference = { sessionId: "chat", messageId: 2 }
-	const first = tagMessageReference({ role: "assistant", content: "An unfini" }, reference)
-	const last = tagMessageReference({ role: "assistant", content: "shed thought" }, reference)
-	const observation: OpenAI.Chat.ChatCompletionMessageParam = {
-		role: "user",
-		name: "clara_runtime",
-		content: runtimeData({ kind: "inline_action_result" }),
-	}
-	const request = buildModelRequest({
-		model: "model",
-		tools: [],
-		continueMessageId: 2,
-		messages: [first, observation, last],
-	})
-	expect(request.messages).toEqual([observation, { role: "assistant", content: "An unfinished thought" }])
 })
