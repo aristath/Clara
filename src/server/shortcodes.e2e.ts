@@ -359,3 +359,127 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 		false,
 	)
 })
+
+it("continues from the chat button without a user turn, preserves receipts, and accepts an immediate stop", async () => {
+	writeFileSync(join(directory, "shortcodes/pulse.json"), JSON.stringify(pulse))
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation experiment" }) })
+	).json()) as { id: string }
+	await api(`/api/sessions/${sessionId}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ role: "user", content: "An earlier conversation" }),
+	})
+	modelOutput = "<pulse/>An unfinished reflection about the garden"
+	expect(
+		await (await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId, messages: [] }) })).text(),
+	).not.toContain('"type":"error"')
+	await waitFor(async () =>
+		JSON.stringify(await (await api(`/api/sessions/${sessionId}/messages`)).json()).includes(
+			'"status":"completed"',
+		),
+	)
+	const before = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+		id: number
+		role: string
+		content: MessageContent
+	}[]
+	const requestCount = requests.length
+	modelOutput = " led me to wonder about the seasons."
+	const page = await context.newPage()
+	try {
+		await page.goto("/app/chat")
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
+		await page.reload()
+		await page.locator(".chat-message.assistant").waitFor()
+		const save = page.waitForResponse(
+			(response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat",
+		)
+		await page.getByRole("button", { name: "Continue last response", exact: true }).click()
+		expect((await save).ok()).toBe(true)
+		await page.getByText("led me to wonder about the seasons.", { exact: true }).waitFor()
+		const request = requests[requestCount] as OpenAI.Chat.ChatCompletionCreateParams & {
+			continue_final_message?: boolean
+			add_generation_prompt?: boolean
+		}
+		expect(request.continue_final_message).toBe(true)
+		expect(request.add_generation_prompt).toBe(false)
+		expect(request.messages.at(-1)).toMatchObject({
+			role: "assistant",
+			content: "An unfinished reflection about the garden",
+		})
+		expect(request.messages.filter((message) => message.role === "user" && !("name" in message))).toHaveLength(1)
+		expect(requests.length).toBe(requestCount + 1)
+		const after = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as typeof before
+		expect(after.slice(0, before.length)).toEqual(before)
+		expect(after.filter((message) => message.role === "user")).toHaveLength(1)
+		expect(
+			after.flatMap((message) => message.content.parts).filter((part) => part.type === "tool_call"),
+		).toHaveLength(1)
+		await page.reload()
+		await page.getByText("led me to wonder about the seasons.", { exact: true }).waitFor()
+		modelOutput = ""
+		await page.getByRole("button", { name: "Continue last response", exact: true }).click()
+		await page.getByText("No continuation.", { exact: true }).waitFor()
+		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(after)
+		await page.setViewportSize({ width: 360, height: 844 })
+		modelOutput = "A further thought."
+		await page.getByRole("button", { name: "Chat options", exact: true }).click()
+		await page.getByRole("menuitem", { name: "Continue last response", exact: true }).click()
+		await page.getByText("A further thought.", { exact: true }).waitFor()
+	} finally {
+		await page.close()
+	}
+})
+
+it("rejects continuation for stale targets and user messages without changing the transcript", async () => {
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation validation" }) })
+	).json()) as { id: string }
+	await api(`/api/sessions/${sessionId}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ role: "assistant", content: "An earlier response" }),
+	})
+	await api(`/api/sessions/${sessionId}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ role: "user", content: "A newer question" }),
+	})
+	const before = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as { id: number }[]
+	for (const message of before) {
+		const response = await api("/api/chat", {
+			method: "POST",
+			body: JSON.stringify({ sessionId, messages: [], continueMessageId: message.id }),
+		})
+		expect(response.status).toBe(409)
+	}
+	expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(before)
+})
+
+it("uses ordinary generation for a new inline action's result follow-up", async () => {
+	writeFileSync(
+		join(directory, "shortcodes/pulse.json"),
+		JSON.stringify({
+			...pulse,
+			continue_on_result: true,
+			tool_call_args: { ...pulse.tool_call_args, _execution: { mode: "wait" } },
+		}),
+	)
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Continuation action follow-up" }) })
+	).json()) as { id: string }
+	await api(`/api/sessions/${sessionId}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ role: "assistant", content: "I was considering the garden." }),
+	})
+	const [original] = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as { id: number }[]
+	const before = requests.length
+	modelOutput = "<pulse/>"
+	continuationOutput = "The new action completed."
+	const response = await api("/api/chat", {
+		method: "POST",
+		body: JSON.stringify({ sessionId, messages: [], continueMessageId: original.id }),
+	})
+	expect(await response.text()).not.toContain('"type":"error"')
+	expect(requests.slice(before)).toHaveLength(2)
+	expect(requests[before]).toHaveProperty("continue_final_message", true)
+	expect(requests[before + 1]).not.toHaveProperty("continue_final_message")
+})

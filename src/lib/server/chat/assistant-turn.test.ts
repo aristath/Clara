@@ -1,3 +1,4 @@
+import { tagMessageReference } from "./message-projection"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
@@ -62,6 +63,28 @@ describe("streamAssistantTurn", () => {
 		vi.clearAllMocks()
 	})
 
+	it("does not issue a corrective retry for an explicit continuation", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [
+				tagMessageReference(
+					{ role: "assistant", content: "A prior thought" },
+					{ sessionId: "chat", messageId: 2 },
+				),
+			],
+			tools: [],
+			requestIndex: 1,
+			continueMessageId: 2,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+		})
+		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][2]).toMatchObject({ maxRetries: 0 })
+		expect(result.emittedContent).toBe("")
+	})
 	it("never streams or returns an echoed source header, but retains raw diagnostic tokens", async () => {
 		const header = '[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\n'
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
