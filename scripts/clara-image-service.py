@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from clara_gpu_router import ROUTER, run_media
-from clara_krea import KREA_MODELS, krea_workflow
+from clara_krea import ANATOMY_LORAS, KREA_MODELS, krea_workflow
 
 MODEL = "qwen-image-2.1-UC-int8_convrot.safetensors"
 ENCODER = "qwen3vl_8b_heretic-Q8_0.gguf"
@@ -63,6 +63,11 @@ def normalize(data):
     )
     if model not in (MODEL, *KREA_MODELS):
         raise ValueError("Unsupported image model")
+    explicit = data.get("explicit", False)
+    if type(explicit) is not bool:
+        raise ValueError("explicit must be a boolean")
+    if explicit and model not in KREA_MODELS:
+        raise ValueError("Explicit anatomy adapters require a Krea model")
     guidance = params.get("guidance", {}).get("txt_cfg", 1)
     sampler = params.get("sample_method", "euler")
     scheduler = params.get("scheduler", "simple")
@@ -70,6 +75,7 @@ def normalize(data):
         raise ValueError("Unsupported image sampler or scheduler")
     result = {
         "model": model,
+        "explicit": explicit,
         "prompt": data["prompt"],
         "negative_prompt": data.get("negative_prompt", ""),
         "width": data.get("width", 1024),
@@ -112,6 +118,8 @@ def normalize(data):
             or not 0 <= style["strength"] <= 2
         ):
             raise ValueError("Invalid Krea style adapter")
+        if style["filename"] in {filename for filename, _ in ANATOMY_LORAS}:
+            raise ValueError("Anatomy adapters are controlled only by explicit, not style")
         result["style"] = style if style["strength"] > 0 else None
     reid = data.get("reid_strength", 1)
     if type(reid) not in (float, int) or not math.isfinite(reid) or not 0 <= reid <= 2:
@@ -370,6 +378,7 @@ class ImageService:
                             "transparency": False,
                             "styles": True,
                             "reid": True,
+                            "explicit_anatomy": True,
                         },
                     }
                 )
@@ -381,6 +390,10 @@ class ImageService:
         runtime = self.krea_root if is_krea and getattr(self, "krea_runtime", None) else self.root
         if is_krea and not getattr(self, "krea_runtime", None):
             raise ValueError("Krea CUDA runtime is not provisioned; no job submitted")
+        if settings["explicit"] and any(
+            not (runtime / "models/loras" / filename).is_file() for filename, _ in ANATOMY_LORAS
+        ):
+            raise ValueError("Explicit anatomy adapters are not installed; no job submitted")
         if (
             settings.get("style")
             and not (runtime / "models/loras" / settings["style"]["filename"]).is_file()

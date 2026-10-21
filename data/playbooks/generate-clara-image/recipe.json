@@ -1,6 +1,7 @@
 {
 	"default_model": "krea",
 	"default_style": null,
+	"explicit": false,
 	"style_strength": 1,
 	"reid_strength": 1,
 	"models": {

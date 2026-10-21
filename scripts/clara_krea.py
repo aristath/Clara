@@ -1,12 +1,16 @@
 """Krea workflow construction; GPU ownership remains with inference-router."""
 
 KREA_MODELS = {
-    "wild_krea2_turbo_q8_0.gguf": "krea",
+    "krea2_moody_v3_fp8.safetensors": "krea",
     "lusty_krea2_q8_0.gguf": "krea-lusty",
 }
-KREA_ENCODER = "krea2_qwen3vl_4b_fp8.safetensors"
+KREA_ENCODER = "krea2_quiho_abliterated_fp8.safetensors"
 KREA_VAE = "krea2.safetensors"
 REID = "krea2_reid_rank32.safetensors"
+ANATOMY_LORAS = (
+    ("krea2_romix_anatomy_both.safetensors", 1.0),
+    ("krea2_romix_anatomy.safetensors", 0.3),
+)
 
 
 def krea_workflow(settings, job_id, references):
@@ -15,20 +19,24 @@ def krea_workflow(settings, job_id, references):
     def node(key, kind, **inputs):
         graph[str(key)] = {"class_type": kind, "inputs": inputs}
 
-    node(1, "UnetLoaderGGUF", unet_name=settings["model"])
-    node(2, "CLIPLoader", clip_name=KREA_ENCODER, type="krea2", device="default")
+    if settings["model"].endswith(".gguf"):
+        node(1, "UnetLoaderGGUF", unet_name=settings["model"])
+    else:
+        node(1, "UNETLoader", unet_name=settings["model"], weight_dtype="default")
+    encoder = (
+        "krea2_qwen3vl_4b_fp8.safetensors"
+        if settings["model"] == "lusty_krea2_q8_0.gguf"
+        else KREA_ENCODER
+    )
+    node(2, "CLIPLoader", clip_name=encoder, type="krea2", device="default")
     node(3, "VAELoader", vae_name=KREA_VAE)
     model = ["1", 0]
-    if settings.get("style"):
-        style = settings["style"]
-        node(
-            30,
-            "LoraLoaderModelOnly",
-            model=model,
-            lora_name=style["filename"],
-            strength_model=style["strength"],
-        )
-        model = ["30", 0]
+    if settings.get("explicit") is True:
+        for key, (filename, strength) in enumerate(ANATOMY_LORAS, 40):
+            node(
+                key, "LoraLoaderModelOnly", model=model, lora_name=filename, strength_model=strength
+            )
+            model = [str(key), 0]
     if references:
         node(
             20,
@@ -37,8 +45,7 @@ def krea_workflow(settings, job_id, references):
             lora_name=REID,
             strength_model=settings["reid_strength"],
         )
-        node(21, "Krea2OstrisEditModelPatch", model=["20", 0], kv_cache=True)
-        model = ["21", 0]
+        model = ["20", 0]
         node(11, "LoadImage", image=references[0])
         node(
             12,
@@ -60,6 +67,19 @@ def krea_workflow(settings, job_id, references):
     else:
         node(4, "CLIPTextEncode", clip=["2", 0], text=settings["prompt"])
         node(5, "CLIPTextEncode", clip=["2", 0], text=settings["negative_prompt"])
+    if settings.get("style"):
+        style = settings["style"]
+        node(
+            30,
+            "LoraLoaderModelOnly",
+            model=model,
+            lora_name=style["filename"],
+            strength_model=style["strength"],
+        )
+        model = ["30", 0]
+    if references:
+        node(21, "Krea2OstrisEditModelPatch", model=model, kv_cache=True)
+        model = ["21", 0]
     node(
         6,
         "EmptySD3LatentImage" if references else "EmptyLatentImage",

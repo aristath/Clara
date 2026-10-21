@@ -5,6 +5,7 @@ import { QWEN_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
 export interface ImageGenerationInput {
 	prompt: string
 	model: string
+	explicit?: boolean
 	style?: { id: string; filename: string; strength: number }
 	reidStrength?: number
 	negativePrompt?: string
@@ -128,6 +129,7 @@ export async function generateImage(
 				: `${input.transparentBackground ? "This is an RGBA image with transparency. The image has alpha channel and the background is transparent." : "This is an RGB image with an opaque background."}\n\n${input.prompt}`
 		const body = JSON.stringify({
 			model: expectedModel,
+			explicit: input.explicit ?? false,
 			...(input.style ? { style: input.style } : {}),
 			...(input.reidStrength === undefined ? {} : { reid_strength: input.reidStrength }),
 			prompt,

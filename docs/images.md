@@ -3,7 +3,7 @@
 Clara's image tools use router-managed CUDA on the RTX 3090. The editable
 `generate-clara-image/recipe.json` supplies the default model and per-model
 sampling settings. Explicit tool arguments override it. Initial models are
-Wild Krea-2 Turbo Q8 (`krea`, the default), Lusty Krea-2 Q8 (`krea-lusty`) and the
+Quiho Moody Krea2 Mix v3 FP8 (`krea`, the default), with its abliterated FP8 encoder, Lusty Krea-2 Q8 (`krea-lusty`) and the
 existing Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
 
 ## Tools and assets
@@ -44,7 +44,7 @@ Descriptions are prepended verbatim to the scene/instructions.
 
 ## Generation options
 
-Both tools accept `model`, `style`, `style_strength`, `reid_strength`, `identities`,
+Both tools accept `explicit` (boolean, default false), `model`, `style`, `style_strength`, `reid_strength`, `identities`,
 `reference_image`, `reference_paths`, `width`, `height`, `steps`, `guidance`, `seed`,
 `negative_prompt`, `sampler`, `scheduler`, `transparent_background`, `filename`
 and `alt`. Unknown model/style combinations fail before backend submission.
@@ -62,6 +62,27 @@ The numeric `seed` controls randomness; it is distinct from a reference image.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
 
+## Explicit anatomy adapters
+
+Clara chooses `explicit: true` when she wants both anatomy adapters. Omit it or
+pass `false` to leave both unloaded; the prompt never enables them automatically.
+The editable recipe starts with `explicit: false`. Both generation and editing
+accept the flag. Qwen rejects `explicit: true`, since these adapters are for Krea.
+The two adapters are `krea2_romix_anatomy_both.safetensors` at 1.0 and
+`krea2_romix_anatomy.safetensors` at 0.3. Their filenames and strengths are fixed
+in the Krea workflow; there is no arbitrary LoRA request parameter.
+
+Use `<image explicit="true" style="retroanime">...</image>` or pass
+`inputs: { prompt: "...", explicit: true }` to `generate-clara-image`. Style
+selection and strengths work as before. Explicit controls anatomy loading only;
+it does not filter, rewrite or classify prompts. Asset provenance records the
+resolved boolean, and the backend workflow records the actual adapter chain.
+
+The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
+is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
+to the existing `krea2.safetensors`, so that verified file is reused. Lusty
+keeps its original encoder.
+
 ## Styles and references
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
@@ -72,8 +93,8 @@ of the identity-plus-scene prompt. `style: "none"` disables styling; strength ze
 disables both adapter and trigger. Qwen does not accept Krea styles.
 
 Krea accepts one explicit image and automatically activates ReID with vision and
-VAE reference conditioning. A style adapter can stack before ReID, with separate
-strengths. No reference means no ReID and ordinary text-to-image generation.
+VAE reference conditioning. Anatomy adapters load first when explicit is enabled, then ReID, then the
+selected style adapter, with separate strengths. No reference means no ReID and ordinary text-to-image generation.
 Qwen retains up to ten ordered references, addressed as `<image1>`, `<image2>`,
 etc. Do not apply Qwen's numbered-reference instructions to the Krea workflow.
 

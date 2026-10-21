@@ -26,6 +26,7 @@ import {
 
 const MAX_IMAGE_REFERENCES = 10
 const generationProperties = {
+	explicit: { type: "boolean", description: "" },
 	model: { type: "string", enum: Object.keys(IMAGE_MODELS), description: "" },
 	style: { type: "string", description: "" },
 	style_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
@@ -92,6 +93,8 @@ async function createImage(
 	const modelDefaults = recipe.models[modelId as ImageModelId]
 	if (!modelDefaults) throw new Error(`Image recipe has no defaults for ${modelId}`)
 	const isKrea = modelId !== "qwen-image-2.1"
+	const explicit = optionalBooleanArg(args.explicit, "explicit") ?? recipe.explicit ?? false
+	if (explicit && !isKrea) throw new Error("Explicit anatomy adapters require a Krea model")
 	if (!isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
 	const styleId = optionalStringArg(args.style, "style") ?? recipe.default_style
 	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
@@ -175,6 +178,7 @@ async function createImage(
 			{
 				prompt,
 				model: model.name,
+				explicit,
 				...(style && styleStrength > 0
 					? { style: { id: style.id, filename: style.filename, strength: styleStrength } }
 					: {}),
@@ -219,6 +223,7 @@ async function createImage(
 					...(result.model ? { model: result.model } : {}),
 					...(result.backend ? { backend: result.backend } : {}),
 					model_id: modelId,
+					explicit,
 					identities,
 					image_recipe: recipe,
 					image_recipe_sha256: recipeSha256,

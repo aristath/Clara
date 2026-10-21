@@ -77,6 +77,12 @@
 			"default": null,
 			"omit_if_default": true,
 			"description": "Omit to draw me; use [] for scenes without my identity."
+		},
+		"explicit": {
+			"type": "boolean",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Set true to load both Krea anatomy adapters for an explicit image. Omit or use false to leave them off."
 		}
 	},
 	"playbook": "generate-clara-image",
@@ -98,7 +104,8 @@
 		"guidance": "$props.guidance",
 		"negative_prompt": "$props.negative_prompt",
 		"entities": "$props.entities",
-		"prompt": "$content"
+		"prompt": "$content",
+		"explicit": "$props.explicit"
 	},
-	"usage": "Use <image>Clara reading by a window</image> to draw and attach an image of me. For anime: <image style=\"retroanime\">Clara reading by a window</image>. Omit style for a realistic image.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration). style=\"none\" also gives realism.\nUse entities='[]' for scenes without my identity. reference_image=\"ASSET_ID\" uses an existing image as an appearance reference.\nOptional: width and height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Krea also accepts style_strength and reid_strength (0–2; 1=normal). Omit these for normal settings. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen."
+	"usage": "Use <image>Clara reading by a window</image> to draw and attach an image of me. For anime: <image style=\"retroanime\">Clara reading by a window</image>. Omit style for a realistic image.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration). style=\"none\" also gives realism.\nUse entities='[]' for scenes without my identity. reference_image=\"ASSET_ID\" uses an existing image as an appearance reference.\nOptional: width and height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Krea also accepts style_strength and reid_strength (0–2; 1=normal). Omit these for normal settings. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen.\nFor an explicit image, choose explicit=\"true\" to enable both anatomy adapters (Krea only). Omit it or use explicit=\"false\" to leave them off. Style selection is independent."
 }

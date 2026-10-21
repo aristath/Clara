@@ -734,7 +734,7 @@ it("maps the image shortcode to shared text identity and recipe defaults without
 	})
 	const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
 	expect(completed.result.ok, completed.result.text).toBe(true)
-	expect(generations.at(-1)).toMatchObject({ model: "wild_krea2_turbo_q8_0.gguf", steps: 8, references: [] })
+	expect(generations.at(-1)).toMatchObject({ model: "krea2_moody_v3_fp8.safetensors", steps: 8, references: [] })
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
 	const override = await mediaShortcode(
 		"image",
@@ -761,7 +761,7 @@ it("maps editing shortcodes to explicit references with automatic ReID and optio
 	expect(result?.ok, result?.text).toBe(true)
 	expect(result?.attachments).toHaveLength(1)
 	expect(generations.at(-1)).toMatchObject({
-		model: "wild_krea2_turbo_q8_0.gguf",
+		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
 		seed: 0,
 		style: { id: "retroanime", strength: 0.7 },
@@ -775,6 +775,25 @@ it("maps editing shortcodes to explicit references with automatic ReID and optio
 	)
 	expect(generations).toHaveLength(before)
 })
+
+it.each([undefined, false, true])(
+	"carries explicit=%s from the shortcode through the playbook into the image request",
+	async (explicit) => {
+		const attribute = explicit === undefined ? "" : ` explicit="${explicit}"`
+		const target = await mediaShortcode(
+			"image",
+			`<image entities='[]' style="retroanime"${attribute}>An explicit anatomical description.</image>`,
+		)
+		const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
+		expect(completed.result.ok, completed.result.text).toBe(true)
+		expect(generations.at(-1)).toMatchObject({
+			model: "krea2_moody_v3_fp8.safetensors",
+			explicit: explicit === true,
+			style: { id: "retroanime", strength: 1 },
+			references: [],
+		})
+	},
+)
 
 it("generates Clara from the shared text identity without querying seed or home images", async () => {
 	const scene = "  Clara writes in a notebook.\nKeep this scene verbatim.  "
@@ -792,7 +811,7 @@ it("generates Clara from the shared text identity without querying seed or home 
 		}
 	).identities[0].description
 	expect(generations[before]).toMatchObject({
-		model: "wild_krea2_turbo_q8_0.gguf",
+		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: appearance + "\n\n" + scene,
 		references: [],
 		steps: 8,
@@ -835,7 +854,7 @@ it("forwards model and style overrides, explicit references and sampling options
 	})
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(generations.at(-1)).toMatchObject({
-		model: "wild_krea2_turbo_q8_0.gguf",
+		model: "krea2_moody_v3_fp8.safetensors",
 		width: 768,
 		height: 1024,
 		steps: 9,

@@ -63,3 +63,21 @@ it("executes the documented anime shortcode with the same inherited defaults", (
 		},
 	})
 })
+
+it.each([true, false])("passes explicit=%s as a boolean without changing the selected style", (explicit) => {
+	const r = recipe("image"),
+		calls: ShortcodeInvocation[] = []
+	const parser = new ShortcodeParser(
+		[{ recipe: r, revision: "test" }],
+		() => undefined,
+		(call) => calls.push(call),
+	)
+	parser.push(`<image explicit="${explicit}" style="retroanime">A garden</image>`)
+	parser.finish()
+	expect(calls).toHaveLength(1)
+	expect(calls[0].error).toBeUndefined()
+	expect(targetInvocation(r, calls[0].props, calls[0].content).args).toMatchObject({
+		playbook_id: "generate-clara-image",
+		inputs: { prompt: "A garden", explicit, style: "retroanime" },
+	})
+})

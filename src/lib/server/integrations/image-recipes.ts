@@ -23,6 +23,7 @@ export function readImageRecipe() {
 	const recipe = JSON.parse(source) as {
 		default_model: ImageModelId
 		default_style: string | null
+		explicit?: boolean
 		default_subjects: string[]
 		style_strength: number
 		reid_strength: number
@@ -30,6 +31,8 @@ export function readImageRecipe() {
 	}
 	if (!Object.hasOwn(IMAGE_MODELS, recipe.default_model) || !recipe.models?.[recipe.default_model])
 		throw new Error("Image recipe requires a supported default_model and its generation defaults")
+	if (recipe.explicit !== undefined && typeof recipe.explicit !== "boolean")
+		throw new Error("Image recipe explicit must be a boolean")
 	for (const strength of [recipe.style_strength, recipe.reid_strength])
 		if (typeof strength !== "number" || !Number.isFinite(strength) || strength < 0 || strength > 2)
 			throw new Error("Image recipe requires style_strength and reid_strength from 0 to 2")

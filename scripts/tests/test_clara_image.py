@@ -31,10 +31,16 @@ class ImageTests(unittest.TestCase):
         }
         settings, refs = image.normalize(request)
         graph = image.workflow(settings, "job", ["source.png"])
-        self.assertEqual(settings["model"], "wild_krea2_turbo_q8_0.gguf")
+        self.assertEqual(settings["model"], "krea2_moody_v3_fp8.safetensors")
+        self.assertEqual(graph["1"]["class_type"], "UNETLoader")
+        self.assertEqual(
+            graph["2"]["inputs"]["clip_name"], "krea2_quiho_abliterated_fp8.safetensors"
+        )
         self.assertEqual(settings["prompt"], request["prompt"])
         self.assertEqual(len(refs), 1)
-        self.assertEqual(graph["20"]["inputs"]["model"], ["30", 0])
+        self.assertEqual(graph["20"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(graph["30"]["inputs"]["model"], ["20", 0])
+        self.assertEqual(graph["21"]["inputs"]["model"], ["30", 0])
         self.assertEqual(graph["20"]["inputs"]["strength_model"], 0.8)
         self.assertTrue(graph["21"]["inputs"]["kv_cache"])
         self.assertEqual(graph["4"]["inputs"]["prompt"], request["prompt"])
@@ -44,6 +50,74 @@ class ImageTests(unittest.TestCase):
         self.assertNotIn("20", graph)
         self.assertNotIn("11", graph)
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
+        self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
+
+    def test_explicit_opt_in_loads_exactly_both_anatomy_adapters_before_identity_and_style(self):
+        for model in ("krea", "krea-lusty"):
+            for flag in (None, False, True):
+                for reference in (False, True):
+                    for styled in (False, True):
+                        with self.subTest(
+                            model=model, explicit=flag, reference=reference, style=styled
+                        ):
+                            request = {
+                                "model": model,
+                                "prompt": "An explicit anatomical description is not an opt-in.",
+                            }
+                            if flag is not None:
+                                request["explicit"] = flag
+                            if styled:
+                                request["style"] = {
+                                    "filename": "krea2_retroanime.safetensors",
+                                    "strength": 0.7,
+                                }
+                            settings, _ = image.normalize(request)
+                            graph = image.workflow(
+                                settings, "job", ["source.png"] if reference else []
+                            )
+                            self.assertIs(settings["explicit"], flag is True)
+                            last = ["1", 0]
+                            for key, (filename, strength) in enumerate(image.ANATOMY_LORAS, 40):
+                                if flag is True:
+                                    self.assertEqual(
+                                        graph[str(key)]["inputs"],
+                                        {
+                                            "model": last,
+                                            "lora_name": filename,
+                                            "strength_model": strength,
+                                        },
+                                    )
+                                    last = [str(key), 0]
+                                else:
+                                    self.assertNotIn(str(key), graph)
+                            if reference:
+                                self.assertEqual(graph["20"]["inputs"]["model"], last)
+                                last = ["20", 0]
+                            if styled:
+                                self.assertEqual(graph["30"]["inputs"]["model"], last)
+                                last = ["30", 0]
+                            if reference:
+                                self.assertEqual(graph["21"]["inputs"]["model"], last)
+                                last = ["21", 0]
+                            self.assertEqual(graph["16"]["inputs"]["model"], last)
+                            self.assertEqual(graph["18"]["inputs"]["model"], last)
+
+    def test_explicit_requires_a_boolean_and_a_compatible_model(self):
+        for flag in ("true", "false", 1, 0, None, [], {}):
+            with self.subTest(explicit=flag), self.assertRaisesRegex(ValueError, "boolean"):
+                image.normalize({"model": "krea", "prompt": "A garden.", "explicit": flag})
+        with self.assertRaisesRegex(ValueError, "Krea"):
+            image.normalize({"model": "qwen-image-2.1", "prompt": "A garden.", "explicit": True})
+        for filename, _ in image.ANATOMY_LORAS:
+            with self.assertRaisesRegex(ValueError, "only by explicit"):
+                image.normalize(
+                    {
+                        "model": "krea",
+                        "prompt": "A garden.",
+                        "explicit": False,
+                        "style": {"filename": filename, "strength": 1},
+                    }
+                )
 
     def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
         for change in [

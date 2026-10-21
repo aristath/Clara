@@ -71,6 +71,12 @@
 			"default": null,
 			"omit_if_default": true,
 			"description": "Describe what to leave out of the image."
+		},
+		"explicit": {
+			"type": "boolean",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Set true to load both Krea anatomy adapters for an explicit image. Omit or use false to leave them off."
 		}
 	},
 	"tool_call": "edit_image",
@@ -90,7 +96,8 @@
 		"steps": "$props.steps",
 		"guidance": "$props.guidance",
 		"negative_prompt": "$props.negative_prompt",
-		"instruction": "$content"
+		"instruction": "$content",
+		"explicit": "$props.explicit"
 	},
-	"usage": "Use <edit_image reference_image=\"ASSET_ID\">Keep the person; change the blouse to blue.</edit_image> to edit and attach an existing image. Use an image asset ID or local path. Describe what to change and what to keep.\nFor anime: <edit_image reference_image=\"ASSET_ID\" style=\"retroanime\">Keep the person and pose.</edit_image>.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit style to keep the reference’s look. For Krea, style_strength=0.7 softens the style; reid_strength=1 keeps normal likeness (both 0–2).\nOptional: width, height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen."
+	"usage": "Use <edit_image reference_image=\"ASSET_ID\">Keep the person; change the blouse to blue.</edit_image> to edit and attach an existing image. Use an image asset ID or local path. Describe what to change and what to keep.\nFor anime: <edit_image reference_image=\"ASSET_ID\" style=\"retroanime\">Keep the person and pose.</edit_image>.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit style to keep the reference’s look. For Krea, style_strength=0.7 softens the style; reid_strength=1 keeps normal likeness (both 0–2).\nOptional: width, height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen.\nFor an explicit image, choose explicit=\"true\" to enable both anatomy adapters (Krea only). Omit it or use explicit=\"false\" to leave them off. Style selection is independent."
 }

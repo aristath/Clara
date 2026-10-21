@@ -31,11 +31,11 @@ switch (process.env.OPERATION) {
 				args[key] = value
 			}
 		if (process.env.reference_paths !== undefined) args.reference_paths = JSON.parse(process.env.reference_paths)
-		if (process.env.transparent_background !== undefined) {
-			if (!["true", "false"].includes(process.env.transparent_background))
-				throw new Error("transparent_background must be true or false")
-			args.transparent_background = process.env.transparent_background === "true"
-		}
+		for (const key of ["transparent_background", "explicit"])
+			if (process.env[key] !== undefined) {
+				if (!["true", "false"].includes(process.env[key])) throw new Error(`${key} must be true or false`)
+				args[key] = process.env[key] === "true"
+			}
 		const request = { entities: [...new Set(entities)], args }
 		writeFileSync("request.json", JSON.stringify(request))
 		process.stdout.write(JSON.stringify(request))

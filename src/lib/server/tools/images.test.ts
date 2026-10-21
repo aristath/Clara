@@ -110,6 +110,7 @@ describe("image tools", () => {
 			{
 				prompt: "a teapot",
 				model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+				explicit: false,
 				negativePrompt: undefined,
 				width: 1024,
 				height: 1024,
@@ -288,7 +289,7 @@ it("resolves editable defaults, composes verbatim identities and appends a selec
 	await tool("generate_image").execute({ prompt: "Scene unchanged", identities, style: "retroanime" })
 	expect(generateImage).toHaveBeenCalledWith(
 		expect.objectContaining({
-			model: "wild_krea2_turbo_q8_0.gguf",
+			model: "krea2_moody_v3_fp8.safetensors",
 			steps: 8,
 			guidance: 1,
 			prompt: identities[0].description + "\n\nScene unchanged\n\nPurple retro anime style",
@@ -313,7 +314,7 @@ it("enables ReID for an explicitly supplied Krea reference, independently of a s
 	})
 	expect(generateImage).toHaveBeenCalledWith(
 		expect.objectContaining({
-			model: "wild_krea2_turbo_q8_0.gguf",
+			model: "krea2_moody_v3_fp8.safetensors",
 			reidStrength: 0.7,
 			references: [expect.any(Buffer)],
 		}),
@@ -346,4 +347,30 @@ it("uses an editable per-style strength unless the call overrides it", async () 
 	vi.mocked(readImageRecipe).mockReturnValueOnce(edited)
 	await tool("generate_image").execute({ model: "krea", prompt: "Scene", style: "retroanime", style_strength: 0.7 })
 	expect(vi.mocked(generateImage).mock.calls.at(-1)![0].style?.strength).toBe(0.7)
+})
+
+it.each([undefined, false, true])(
+	"passes explicit=%s independently of prompt and style and records its resolved value",
+	async (explicit) => {
+		await tool("generate_image").execute({
+			model: "krea",
+			prompt: "An explicit anatomical description",
+			style: "retroanime",
+			...(explicit === undefined ? {} : { explicit }),
+		})
+		expect(vi.mocked(generateImage).mock.calls.at(-1)![0]).toMatchObject({
+			explicit: explicit === true,
+			style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 1 },
+		})
+		expect(vi.mocked(saveAssetBuffer).mock.calls.at(-1)![1].provenance?.parameters).toMatchObject({
+			explicit: explicit === true,
+		})
+	},
+)
+
+it("rejects explicit anatomy adapters for Qwen before submitting a job", async () => {
+	await expect(
+		tool("generate_image").execute({ model: "qwen-image-2.1", prompt: "A garden", explicit: true }),
+	).rejects.toThrow("Krea")
+	expect(generateImage).not.toHaveBeenCalled()
 })
