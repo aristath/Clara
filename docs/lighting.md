@@ -28,7 +28,7 @@ accepts 1 value for both fans, 2 for top/bottom, or 24 for individual LEDs.
 
 `led_animations` lists built-in and saved programs. With `name`, it returns
 the complete editable definition. Built-ins are `breathe` (amber breathing),
-`aurora` (teal/violet drift), `rainbow`, `comet`, `heartbeat`, and `sunrise`
+`aurora` (teal/violet drift), `rainbow`, `heartbeat`, and `sunrise`
 (a single warm transition). All except sunrise loop by default.
 
 ```json
