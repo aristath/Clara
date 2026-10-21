@@ -46,8 +46,8 @@ export interface ChatRequestBody {
 	skillId?: string
 	temperature?: number
 	maxTokens?: number
-	/** Explicit UI experiment: extend this final assistant message without a user turn. */
-	continueMessageId?: number
+	/** Start a fresh reasoning-enabled assistant turn after this completed response. */
+	newThoughtMessageId?: number
 	sessionId?: string
 	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
 	resumeJobIds?: string[]
@@ -68,7 +68,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			skillId: body.skillId,
 			temperature,
 			maxTokens,
-			continueMessageId: body.continueMessageId,
+			newThoughtMessageId: body.newThoughtMessageId,
 			signal,
 			retrieveMemories: true,
 		})
@@ -85,7 +85,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			workspace,
 			systemMessages: baseSystemMessages,
 		} = context
-		const userMessageText = body.continueMessageId ? "" : latestUserMessageText(messages)
+		const userMessageText = body.newThoughtMessageId ? "" : latestUserMessageText(messages)
 		if (userMessageText) {
 			emitChatActivity(run, "chat.user.message", {
 				text: userMessageText,
@@ -171,7 +171,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let tokenSeq = 0
 		let activeContextWindow = effectiveContextWindow
 
-		let continueMessageId = body.continueMessageId
+		let newThought = body.newThoughtMessageId !== undefined
 		let iterations = 0
 		let pendingFailureIds: number[] = []
 		while (true) {
@@ -215,7 +215,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages.push(...failures.messages)
 			pendingFailureIds.push(...failures.ids)
 			if (steered.length > 0) {
-				continueMessageId = undefined
+				newThought = false
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
@@ -298,9 +298,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				protectedMessages: [
 					...activeUserMessages,
 					...pendingTransientMessages,
-					...currentMessages.filter(
-						(message) => continueMessageId && messageReference(message)?.messageId === continueMessageId,
-					),
+					...currentMessages.filter((message) => {
+						const anchor = newThought ? body.newThoughtMessageId : undefined
+						return anchor !== undefined && messageReference(message)?.messageId === anchor
+					}),
 				],
 				recollections,
 			})
@@ -338,7 +339,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					run,
 					client,
 					requestIndex,
-					continueMessageId,
+					newThought,
 					model: settings.defaultModel,
 					messages: projected.messages,
 					memoryOmissions: projected.memoryOmissions,
@@ -361,7 +362,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
-			continueMessageId = undefined
+			newThought = false
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])

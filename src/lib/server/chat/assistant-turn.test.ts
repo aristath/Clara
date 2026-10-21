@@ -1,4 +1,3 @@
-import { tagMessageReference } from "./message-projection"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
@@ -63,22 +62,17 @@ describe("streamAssistantTurn", () => {
 		vi.clearAllMocks()
 	})
 
-	it("does not issue a corrective retry for an explicit continuation", async () => {
+	it("does not issue a corrective retry for an unprompted new thought", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
 			client: {} as OpenAI,
 			model: "model",
-			messages: [
-				tagMessageReference(
-					{ role: "assistant", content: "A prior thought" },
-					{ sessionId: "chat", messageId: 2 },
-				),
-			],
+			messages: [{ role: "assistant", content: "A completed thought." }],
 			tools: [],
 			requestIndex: 1,
-			continueMessageId: 2,
+			newThought: true,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
 		})

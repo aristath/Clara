@@ -1,6 +1,5 @@
-import { Select, Tooltip } from "@mantine/core"
+import { Select } from "@mantine/core"
 import {
-	StepForward,
 	Archive,
 	ArchiveRestore,
 	ScanText,
@@ -38,8 +37,6 @@ export interface ChatActionsProps {
 	onClear: () => void
 	onOpenSettings: () => void
 	onInspectContext: () => void
-	continueDisabled: boolean
-	onContinue: () => void
 	onArchiveToggle: () => void
 	onDelete: () => void
 	private: boolean
@@ -70,8 +67,6 @@ export function ChatActions({
 	onClear,
 	onOpenSettings,
 	onInspectContext,
-	continueDisabled,
-	onContinue,
 	onArchiveToggle,
 	onDelete,
 	private: isPrivate,
@@ -105,18 +100,6 @@ export function ChatActions({
 			>
 				<ScanText size={18} />
 			</IconButton>
-			<span className="chat-continue-action">
-				<Tooltip label="Continue last response">
-					<IconButton
-						aria-label="Continue last response"
-						variant="subtle"
-						disabled={continueDisabled}
-						onClick={onContinue}
-					>
-						<StepForward size={18} />
-					</IconButton>
-				</Tooltip>
-			</span>
 			{reasoningLevels.length > 0 && (
 				<Select
 					aria-label="Reasoning level"
@@ -160,13 +143,6 @@ export function ChatActions({
 					</IconButton>
 				}
 				items={[
-					{
-						key: "continue",
-						label: "Continue last response",
-						icon: <StepForward size={15} />,
-						onClick: onContinue,
-						disabled: continueDisabled,
-					},
 					{ key: "settings", label: "Chat settings", icon: <Settings2 size={15} />, onClick: onOpenSettings },
 					...privacyItems,
 					{

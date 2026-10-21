@@ -262,7 +262,7 @@ export function ChatScreen() {
 	const editingIndex = selectedEditIndex >= 0 ? selectedEditIndex : null
 	const historyEditBusy = activeId !== null && historyEditSessionId === activeId
 	const lastResponse = messages.at(-1)
-	const continueDisabled =
+	const newThoughtDisabled =
 		!activeSession ||
 		archivedMode ||
 		Boolean(activeSession.locked) ||
@@ -270,10 +270,7 @@ export function ChatScreen() {
 		historyEditBusy ||
 		session.isMutating ||
 		lastResponse?.role !== "assistant" ||
-		lastResponse.id === undefined ||
-		!displayText(normalizeContent(lastResponse.content))
-			.replace(/<think>[\s\S]*?(<\/think>|$)/g, "")
-			.trim()
+		lastResponse.id === undefined
 
 	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
 	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
@@ -549,24 +546,6 @@ export function ChatScreen() {
 				onClear={() => void clearCurrentChat()}
 				onOpenSettings={() => setSettingsOpen(true)}
 				onInspectContext={() => setContextSessionId(activeId)}
-				continueDisabled={Boolean(continueDisabled)}
-				onContinue={() => {
-					if (continueDisabled || !activeId || lastResponse?.id === undefined) return
-					const sessionId = activeId,
-						messageId = lastResponse.id
-					void reconnectActiveRun(sessionId, (signal) =>
-						clara.chat.start(
-							{
-								sessionId,
-								messages: [],
-								continueMessageId: messageId,
-								temperature,
-								agentId: activeSession?.agent_id,
-							},
-							signal,
-						),
-					)
-				}}
 				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
 				onDelete={() => setShowDelete(true)}
 			/>,
@@ -577,7 +556,6 @@ export function ChatScreen() {
 		setHeaderActions,
 		reasoning,
 		reasoningEffort,
-		continueDisabled,
 		settingsQuery.isLoading,
 		activeSession,
 		activeId,
@@ -1189,6 +1167,24 @@ export function ChatScreen() {
 		}
 	}
 
+	function startNewThought() {
+		if (newThoughtDisabled || !activeId || lastResponse?.id === undefined) return
+		const sessionId = activeId,
+			messageId = lastResponse.id
+		void reconnectActiveRun(sessionId, (signal) =>
+			clara.chat.start(
+				{
+					sessionId,
+					messages: [],
+					temperature,
+					agentId: activeSession?.agent_id,
+					newThoughtMessageId: messageId,
+				},
+				signal,
+			),
+		)
+	}
+
 	async function stopMessage() {
 		if (!activeId || !activeRunning) return
 		const controller = abortControllersRef.current.get(activeId)
@@ -1229,11 +1225,11 @@ export function ChatScreen() {
 				activeIdRef.current === sessionId &&
 				(result?.type === "empty" || (result?.type === "message" && !messageHasContent(result.content)))
 			)
-				setCommandStatus({ kind: "info", text: "No continuation." })
+				setCommandStatus({ kind: "info", text: "No new thought." })
 		} catch (error) {
 			if (!isAbortError(error)) {
 				if (start)
-					notifications.show({ color: "red", title: "Continuation failed", message: errorMessage(error) })
+					notifications.show({ color: "red", title: "Generation failed", message: errorMessage(error) })
 				else console.error("Chat reconnect failed:", error)
 			}
 		} finally {
@@ -1697,6 +1693,8 @@ export function ChatScreen() {
 					draft={draft}
 					onDraftChange={setDraft}
 					onKeyDown={handleKeyDown}
+					onNewThought={startNewThought}
+					newThoughtDisabled={Boolean(newThoughtDisabled)}
 					onSubmit={() => void sendMessage()}
 					placeholder={placeholder()}
 					canSend={

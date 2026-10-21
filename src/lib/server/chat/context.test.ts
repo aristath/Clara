@@ -537,3 +537,18 @@ it("places shortcode guidance immediately after SOUL at the beginning of the mod
 	expect(prompt).toContain("All properties have defaults")
 	await prepared.mcpLease.release()
 })
+
+it("enables reasoning for a new thought without changing the chat's off preference", async () => {
+	mocks.sessionMeta = JSON.stringify({ reasoning_effort: "off" })
+	const prepare = (newThoughtMessageId?: number) =>
+		prepareChatExecutionContext({
+			sessionId: "chat",
+			messages: [],
+			newThoughtMessageId,
+			signal: new AbortController().signal,
+		})
+	expect((await prepare()).effectiveReasoningEffort).toBe("off")
+	expect((await prepare(81)).effectiveReasoningEffort).toBe("xhigh")
+	expect((await prepare()).effectiveReasoningEffort).toBe("off")
+	mocks.sessionMeta = null
+})
