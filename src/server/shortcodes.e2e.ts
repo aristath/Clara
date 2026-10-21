@@ -369,7 +369,8 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		method: "POST",
 		body: JSON.stringify({ role: "user", content: "An earlier conversation" }),
 	})
-	modelOutput = "<pulse/>The garden has changed with the seasons."
+	const previousThinking = "The changing garden leaves me curious about spring. <pulse/>"
+	modelOutput = `<think>${previousThinking}</think><pulse/>The garden has changed with the seasons.`
 	expect(
 		await (await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId, messages: [] }) })).text(),
 	).not.toContain('"type":"error"')
@@ -384,7 +385,7 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		content: MessageContent
 	}[]
 	const requestCount = requests.length
-	modelOutput = "I wonder what the garden will look like next spring."
+	modelOutput = "<think>A new seasonal question</think>I wonder what the garden will look like next spring."
 	const page = await context.newPage()
 	try {
 		await page.goto("/app/chat")
@@ -404,6 +405,11 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		expect(request.continue_final_message).toBe(false)
 		expect(request.add_generation_prompt).toBe(true)
 		expect(request).toHaveProperty("chat_template_kwargs.enable_thinking", true)
+		expect(request).toHaveProperty("chat_template_kwargs.preserve_thinking", true)
+		expect(request.messages.find((message) => message.role === "assistant")).toHaveProperty(
+			"reasoning",
+			previousThinking,
+		)
 		expect(
 			request.messages
 				.filter((message) => message.role === "assistant")
@@ -423,6 +429,9 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		modelOutput = ""
 		await page.getByRole("button", { name: "New thought", exact: true }).click()
 		await page.getByText("No new thought.", { exact: true }).waitFor()
+		expect(
+			requests.at(-1)?.messages.find((message) => message.role === "assistant" && "reasoning" in message),
+		).toHaveProperty("reasoning", "A new seasonal question")
 		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(after)
 		await page.setViewportSize({ width: 360, height: 844 })
 		modelOutput = "A further thought."

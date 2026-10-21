@@ -13,7 +13,7 @@ it("starts a fresh assistant generation with thinking enabled and the conversati
 	expect(request).toMatchObject({
 		continue_final_message: false,
 		add_generation_prompt: true,
-		chat_template_kwargs: { enable_thinking: true },
+		chat_template_kwargs: { enable_thinking: true, preserve_thinking: true },
 	})
 	expect(request).not.toHaveProperty("reasoning_effort", "off")
 })

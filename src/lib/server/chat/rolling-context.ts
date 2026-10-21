@@ -1,5 +1,5 @@
 import { isRuntimeObservation } from "@clara/shared"
-import { withoutArchivedReasoning, messageReference } from "./message-projection"
+import { withoutArchivedReasoning, messageReference, messageReasoning } from "./message-projection"
 export { withoutArchivedReasoning } from "./message-projection"
 import type OpenAI from "openai"
 import { estimateRequestSafetyTokens } from "./context-budget"
@@ -77,6 +77,7 @@ export function rollingContext(
 					!(
 						m.role === "assistant" &&
 						!m.tool_calls?.length &&
+						!messageReasoning(m) &&
 						typeof m.content === "string" &&
 						!m.content.trim()
 					),

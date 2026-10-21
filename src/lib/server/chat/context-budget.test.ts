@@ -32,6 +32,14 @@ describe("estimateTokens", () => {
 		]
 		expect(estimateRequestTokens(messages, tools)).toBeGreaterThan(estimateTokens(messages))
 	})
+	it("counts native reasoning with the same estimators as ordinary text", () => {
+		const reasoning = "An open question about tomorrow. ".repeat(100)
+		const native = [{ role: "assistant" as const, content: "", reasoning }]
+		const text = [{ role: "assistant" as const, content: reasoning }]
+		expect(estimateTokens(native)).toBe(estimateTokens(text))
+		expect(estimateRequestTokens(native)).toBe(estimateRequestTokens(text))
+		expect(estimateRequestSafetyTokens(native)).toBe(estimateRequestSafetyTokens(text))
+	})
 
 	it("budgets non-ASCII text and multimodal inputs conservatively", () => {
 		const ascii = estimateTokens([{ role: "user", content: "a".repeat(100) }])

@@ -28,6 +28,35 @@ export interface MessageReference {
 	compacted?: boolean
 }
 
+/** Native, request-only reasoning, kept separate from the participant's visible words. */
+export function messageReasoning(message: Message): string {
+	return message.role === "assistant" && "reasoning" in message && typeof message.reasoning === "string"
+		? message.reasoning
+		: ""
+}
+
+/** Restore the selected response's saved thinking in the model template's native field. */
+export function withNativeReasoning(message: Message): Message {
+	if (message.role !== "assistant" || typeof message.content !== "string") return message
+	const segments = reasoningSegments(message.content, true)
+	const reasoning = segments
+		.filter((segment) => segment.type === "REASONING")
+		.map((segment) => segment.body)
+		.join("\n")
+		.trim()
+	if (!reasoning) return message
+	const restored = {
+		...message,
+		content: segments
+			.filter((segment) => segment.type === "MESSAGE")
+			.map((segment) => segment.body)
+			.join(""),
+		// vLLM maps this API field to reasoning_content for the model template.
+		reasoning,
+	}
+	return inheritMessageReference(message, restored)
+}
+
 /** Remove archived reasoning from the model projection; the transcript is unchanged. */
 export function withoutArchivedReasoning(message: Message): Message {
 	if (message.role !== "assistant" || typeof message.content !== "string") return message
@@ -52,6 +81,7 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 	if (
 		visible.role === "assistant" &&
 		!visible.tool_calls?.length &&
+		!messageReasoning(visible) &&
 		(visible.content === null || (typeof visible.content === "string" && !visible.content.trim()))
 	)
 		return null

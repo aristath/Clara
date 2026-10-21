@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
+import { messageReasoning } from "./message-projection"
 
 const MESSAGE_PROTOCOL_TOKENS = 8
 
@@ -31,6 +32,7 @@ export function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[
 	let tokens = 0
 	for (const message of messages) {
 		tokens += MESSAGE_PROTOCOL_TOKENS
+		tokens += estimateTextTokens(messageReasoning(message))
 		if (typeof message.content === "string") {
 			tokens += estimateTextTokens(message.content)
 		} else if (Array.isArray(message.content)) {
@@ -181,6 +183,7 @@ function estimateTokensWith(
 	let tokens = 0
 	for (const message of messages) {
 		tokens += messageProtocolTokens
+		tokens += estimator(messageReasoning(message))
 		if (typeof message.content === "string") {
 			tokens += estimator(message.content)
 		} else if (Array.isArray(message.content)) {
