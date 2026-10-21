@@ -144,4 +144,8 @@ File-based conversation memory is available in every conversation, whether casua
 Conversation note: {{WORKING_MEMORY}}
 {{/WORKING_MEMORY}}
 
+{{#NEW_THOUGHT}}
+No new user message has arrived. Your previous reply has already been sent. This is time for your own thoughts; no reply to Aris is required.
+{{/NEW_THOUGHT}}
+
 {{CHAT_MESSAGES}}

@@ -138,6 +138,16 @@ The complete registry is checked against these headings by the template tests.
 
 Boolean: true for chat, autonomy and worker conversations; false for tool/playbook prompts. Use as a section guard. A direct insertion prints `true` or `false`.
 
+### `{{NEW_THOUGHT}}`
+
+Boolean: true only for the first generation started with the New thought button.
+False for ordinary requests, tool-result follow-ups and generations following a new
+user steer. The shipped template uses this guard for the brief runtime cue that
+the previous reply has been sent and no new user message has arrived. The cue lives
+in the system context, not the conversation archive or SOUL. Custom `CONTEXT.md`
+overrides must include a `{{#NEW_THOUGHT}}...{{/NEW_THOUGHT}}` section to render it;
+its wording is editable there. The flag does not select a topic or create a goal.
+
 ### `{{TOOLS_ENABLED}}`
 
 Boolean: true for chats and tool-enabled tool/playbook calls; false for data-only tool/playbook prompts. A guard controls discovery/speech instructions. Actual schemas and execution permissions remain enforced outside Markdown.

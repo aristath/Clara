@@ -107,7 +107,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let contextFrame = context.contextFrame
 		let omittedContextEntries = 0
 		const refreshWorkingContext = async () => {
-			contextFrame = await context.systemContext(omittedContextEntries)
+			contextFrame = await context.systemContext(omittedContextEntries, newThought)
 			systemHeader.content = contextFrame.render()
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]

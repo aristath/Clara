@@ -20,6 +20,7 @@ import type OpenAI from "openai"
 
 export interface SystemContextInput {
 	kind?: "chat" | "tool"
+	newThought?: boolean
 	settings: Settings
 	workspace: string
 	sessionId?: string
@@ -51,6 +52,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	const tools = input.toolsEnabled !== false
 	const values: ContextValues = {
 		IS_CHAT: chat,
+		NEW_THOUGHT: chat && input.newThought === true,
 		TOOLS_ENABLED: tools,
 		WORKSPACE: input.workspace,
 		DATE_TIME: formatLocalDateTimeWithWeekday(),
