@@ -7,6 +7,7 @@ import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compac
 import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
+import { lightingController } from "$lib/server/lighting/controller"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startPipeEdge, stopPipeEdge } from "$lib/server/edge"
@@ -94,6 +95,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		shutdownVoiceListener,
 		shutdownAudioPlayback,
 		shutdownBreathing,
+		() => lightingController.shutdown(),
 		stopPipeEdge,
 		shutdownHimalaya,
 	].map(attempt)

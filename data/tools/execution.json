@@ -240,6 +240,24 @@
 		"mode": "async",
 		"resource": "mail"
 	},
+	"led_animation_play": {
+		"mode": "wait"
+	},
+	"led_animation_save": {
+		"mode": "wait"
+	},
+	"led_animations": {
+		"mode": "wait"
+	},
+	"led_set": {
+		"mode": "wait"
+	},
+	"led_status": {
+		"mode": "wait"
+	},
+	"led_stop": {
+		"mode": "wait"
+	},
 	"list_directory": {
 		"mode": "wait",
 		"resource": "files"

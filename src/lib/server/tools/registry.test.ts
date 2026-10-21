@@ -7,6 +7,21 @@ afterEach(() => {
 	vi.useRealTimers()
 })
 
+it("discovers native LED controls without Advanced Tools or a loaded skill", () => {
+	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
+	for (const name of [
+		"led_status",
+		"led_set",
+		"led_animations",
+		"led_animation_save",
+		"led_animation_play",
+		"led_stop",
+	]) {
+		expect(definitions.some((tool) => tool.type === "function" && tool.function.name === name)).toBe(true)
+		expect(getBuiltinToolCatalog().find((tool) => tool.name === name)?.category).toBe("Lighting")
+	}
+})
+
 it("exposes documentation tools with descriptions even when Advanced Tools is off", () => {
 	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
 	const names = definitions.map((tool) => (tool.type === "function" ? tool.function.name : ""))
