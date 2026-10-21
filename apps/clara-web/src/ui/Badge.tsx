@@ -18,7 +18,7 @@ export interface BadgeProps {
 
 const TONE_COLOR: Record<BadgeTone, string> = {
 	neutral: "gray",
-	active: "teal",
+	active: "gray",
 	running: "orange",
 	warning: "yellow",
 	danger: "red",

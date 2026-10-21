@@ -6,7 +6,7 @@ export function MetricCard({
 	value,
 	detail,
 	icon,
-	color = "teal",
+	color = "gray",
 }: {
 	label: string
 	value: ReactNode

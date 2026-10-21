@@ -231,17 +231,7 @@ export function Skills() {
 													</Text>
 												</div>
 												<Stack gap={4} align="flex-end">
-													<Badge
-														size="xs"
-														variant="light"
-														color={
-															skill.disabled
-																? "gray"
-																: skill.source === "overlay"
-																	? "orange"
-																	: "teal"
-														}
-													>
+													<Badge size="xs" variant="light" color="gray">
 														{skill.disabled ? "disabled" : skill.source}
 													</Badge>
 													{skill.hasCore && skill.hasOverlay ? (
@@ -286,7 +276,7 @@ export function Skills() {
 											disabled
 										</Badge>
 									) : null}
-									<Badge color={selected.source === "overlay" ? "orange" : "teal"} variant="light">
+									<Badge color="gray" variant="light">
 										{selected.source}
 									</Badge>
 								</Group>

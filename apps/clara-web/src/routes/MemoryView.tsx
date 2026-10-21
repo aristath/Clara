@@ -439,7 +439,7 @@ function MemoryButton({ memory, active, onClick }: { memory: MemoryRecord; activ
 	return (
 		<button className={active ? "memory-row-button active" : "memory-row-button"} type="button" onClick={onClick}>
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
-				<Badge variant="light" color="teal">
+				<Badge variant="light" color="gray">
 					{domain}
 				</Badge>
 				<Text size="xs" c="dimmed">

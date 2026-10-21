@@ -1,21 +1,21 @@
 :root {
 	color-scheme: dark;
-	--paper: #141413;
-	--ink: #ebe5d6;
-	--muted: #bfae8d;
-	--line: #3c3328;
-	--accent: #4cb39c;
+	--paper: #141414;
+	--ink: #e6e6e6;
+	--muted: #aaaaaa;
+	--line: #383838;
+	--accent: #e6e6e6;
 	font-family: "IBM Plex Mono", ui-monospace, monospace;
 	color: var(--ink);
 	background: var(--paper);
 }
 :root[data-theme="light"] {
 	color-scheme: light;
-	--paper: #f7f4eb;
-	--ink: #24211d;
-	--muted: #604f37;
-	--line: #d7cbb2;
-	--accent: #0c6956;
+	--paper: #fafafa;
+	--ink: #222222;
+	--muted: #666666;
+	--line: #d4d4d4;
+	--accent: #1a1a1a;
 }
 * {
 	box-sizing: border-box;

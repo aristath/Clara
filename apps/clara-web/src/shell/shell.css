@@ -27,8 +27,8 @@
 	justify-content: space-between;
 	gap: 0.5rem;
 	padding: 0 0.5rem;
-	border-bottom: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
-	background: light-dark(rgba(247, 244, 235, 0.82), rgba(17, 21, 20, 0.86));
+	border-bottom: 1px solid light-dark(rgba(23, 23, 23, 0.12), rgba(232, 232, 232, 0.08));
+	background: light-dark(rgba(250, 250, 250, 0.82), rgba(20, 20, 20, 0.86));
 	backdrop-filter: blur(14px);
 	overflow: visible;
 }
@@ -98,12 +98,12 @@
 .terminal-divider {
 	cursor: row-resize;
 	touch-action: none;
-	background: light-dark(#d8ded9, #2c3933);
+	background: light-dark(#dddddd, #383838);
 }
 
 .terminal-divider:hover,
 .terminal-divider:focus-visible {
-	background: light-dark(#0b6e4f, #7fe0c3);
+	background: light-dark(#1a1a1a, #e6e6e6);
 }
 
 .terminal-pane {
@@ -111,7 +111,7 @@
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	background: light-dark(#f7f4eb, #111514);
+	background: light-dark(#fafafa, #141414);
 }
 
 .terminal-pane-header {
@@ -121,7 +121,7 @@
 	flex: none;
 	padding: 0.3rem 0.75rem;
 	font-size: 0.8rem;
-	border-bottom: 1px solid light-dark(#d8ded9, #2c3933);
+	border-bottom: 1px solid light-dark(#dddddd, #383838);
 }
 
 .terminal-pane[hidden],
@@ -145,7 +145,7 @@
 }
 
 .terminal-tab.active {
-	background: light-dark(#dceae3, #254d43);
+	background: light-dark(#e6e6e6, #383838);
 }
 
 .terminal-tab > button[role="tab"] {
@@ -200,7 +200,7 @@
 	justify-content: space-between;
 	gap: 0.5rem;
 	padding: 0.25rem 0.25rem 0.5rem;
-	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .nav-drawer-nav,
@@ -216,7 +216,7 @@
 	min-height: 0;
 	flex: 1;
 	padding-top: 0.25rem;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
 }
 
 .recents {
@@ -258,7 +258,7 @@
 }
 
 .session-row.active {
-	background: light-dark(rgba(221, 247, 240, 0.8), rgba(24, 69, 60, 0.32));
+	background: light-dark(rgba(230, 230, 230, 0.8), rgba(80, 80, 80, 0.32));
 }
 
 .session-row-main {
@@ -314,8 +314,8 @@
 }
 
 .nav-row.active {
-	border-color: light-dark(rgba(12, 105, 86, 0.5), rgba(76, 179, 156, 0.45));
-	background: light-dark(rgba(221, 247, 240, 0.8), rgba(24, 69, 60, 0.32));
+	border-color: light-dark(rgba(70, 70, 70, 0.5), rgba(185, 185, 185, 0.45));
+	background: light-dark(rgba(230, 230, 230, 0.8), rgba(80, 80, 80, 0.32));
 }
 
 .app-topbar-titles {
@@ -338,8 +338,8 @@
 	height: var(--systembar-h);
 	box-sizing: border-box;
 	padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px));
-	border-top: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
-	background: light-dark(rgba(247, 244, 235, 0.94), rgba(17, 21, 20, 0.94));
+	border-top: 1px solid light-dark(rgba(23, 23, 23, 0.12), rgba(232, 232, 232, 0.08));
+	background: light-dark(rgba(250, 250, 250, 0.94), rgba(20, 20, 20, 0.94));
 	backdrop-filter: blur(14px);
 }
 
