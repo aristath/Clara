@@ -92,6 +92,30 @@ export function interpolate(from: Frame, to: Frame, fraction: number, curve: Eas
 	})
 }
 
+/** Absolute elapsed time keeps the requested cadence independent of timer/write delays. */
+export function animationFrame(animation: Animation, initial: Frame, elapsedMs: number) {
+	const cycleMs = animation.steps.reduce((sum, step) => sum + step.fade_ms + step.hold_ms, 0)
+	const last = animation.steps[animation.steps.length - 1].colors
+	if (cycleMs === 0 || (animation.repeat > 0 && elapsedMs >= cycleMs * animation.repeat))
+		return { colors: last, cycle: animation.repeat || 1, done: true }
+	const cycle = Math.floor(elapsedMs / cycleMs)
+	let remaining = elapsedMs - cycle * cycleMs
+	let previous = cycle === 0 ? initial : last
+	for (const step of animation.steps) {
+		if (remaining < step.fade_ms)
+			return {
+				colors: interpolate(previous, step.colors, remaining / step.fade_ms, step.easing),
+				cycle: cycle + 1,
+				done: false,
+			}
+		remaining -= step.fade_ms
+		if (remaining < step.hold_ms) return { colors: step.colors, cycle: cycle + 1, done: false }
+		remaining -= step.hold_ms
+		previous = step.colors
+	}
+	return { colors: last, cycle: cycle + 1, done: false }
+}
+
 function preset(name: string, description: string, steps: unknown[], repeat = 0): Animation {
 	return parseAnimation({ name, description, steps, repeat })
 }

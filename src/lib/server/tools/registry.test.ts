@@ -10,6 +10,7 @@ afterEach(() => {
 it("discovers native LED controls without Advanced Tools or a loaded skill", () => {
 	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
 	for (const name of [
+		"control_lighting",
 		"led_status",
 		"led_set",
 		"led_animations",

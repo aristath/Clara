@@ -212,6 +212,7 @@ const toolCategories: Record<string, string> = {
 	stop_breathing: "Voice",
 	breathing_presets: "Voice",
 	led_status: "Lighting",
+	control_lighting: "Lighting",
 	led_set: "Lighting",
 	led_animations: "Lighting",
 	led_animation_save: "Lighting",
