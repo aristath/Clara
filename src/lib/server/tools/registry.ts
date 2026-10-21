@@ -35,6 +35,7 @@ import { playbookTools } from "./playbooks"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
 import { loopTools } from "./loops"
+import { lightingTools } from "./lighting"
 import { type BuiltinTool, type ToolContext, type ToolResult } from "./types"
 import { DEFAULT_REASONING_LEVELS, LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
@@ -50,6 +51,7 @@ const tools: BuiltinTool[] = [
 	...shortcodeTools,
 	...presenceTools,
 	...loopTools,
+	...lightingTools,
 	...toolJobTools,
 	...filesystemTools,
 	...documentationTools,
@@ -209,6 +211,12 @@ const toolCategories: Record<string, string> = {
 	start_breathing: "Voice",
 	stop_breathing: "Voice",
 	breathing_presets: "Voice",
+	led_status: "Lighting",
+	led_set: "Lighting",
+	led_animations: "Lighting",
+	led_animation_save: "Lighting",
+	led_animation_play: "Lighting",
+	led_stop: "Lighting",
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",

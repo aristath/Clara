@@ -1,0 +1,92 @@
+# Case lighting
+
+Clara controls her case LEDs with native tools discovered through `tool_search`.
+She may choose the lighting for self-expression, mood or feedback. No skill,
+shell command, periodic model call or foreground chat is needed for playback.
+
+The live mapping was physically confirmed on 2026-10-21: two ARCTIC P14 PWM PST
+A-RGB fans, 24 independently addressable LEDs on the ASUS ROG STRIX B650E-I
+GAMING WIFI's `Addressable RGB Header 1`. Positions 0–11 are the top fan;
+12–23 are the bottom fan. RGB hex `000000` turns an LED off.
+
+## Direct control
+
+```json
+{"tool":"led_set","color":"b48ead","transition_ms":2000}
+{"tool":"led_set","color":"0088ff","target":"bottom","transition_ms":1000}
+{"tool":"led_set","colors":["ff8800","0088ff"]}
+{"tool":"led_status"}
+```
+
+Supply exactly one of `color` or `colors`. `target` defaults to `all`; with
+`color`, `top` or `bottom` preserves the other fan's current frame. `colors`
+accepts 1 value for both fans, 2 for top/bottom, or 24 for individual LEDs.
+`transition_ms` defaults to 0. Easing supports `smooth` (default), `linear`,
+`ease-in`, and `ease-out`. A new write replaces current playback.
+
+## Reusable animations
+
+`led_animations` lists built-in and saved programs. With `name`, it returns
+the complete editable definition. Built-ins are `breathe` (amber breathing),
+`aurora` (teal/violet drift), `rainbow`, `comet`, `heartbeat`, and `sunrise`
+(a single warm transition). All except sunrise loop by default.
+
+```json
+{"tool":"led_animation_play","name":"aurora"}
+{"tool":"led_animation_play","name":"heartbeat","repeat":3}
+{"tool":"led_stop"}
+{"tool":"led_stop","off":true}
+```
+
+`led_stop` holds the last frame; `off=true` also sets the LEDs to black.
+
+Clara can write arbitrary programs with `led_animation_save`:
+
+```json
+{
+  "name": "my-colors",
+  "description": "A slow exchange of warm and cool colors between my fans",
+  "repeat": 0,
+  "steps": [
+    { "colors": ["b48ead", "88c0d0"], "fade_ms": 2500, "hold_ms": 500 },
+    { "colors": ["88c0d0", "b48ead"], "fade_ms": 2500, "hold_ms": 500 }
+  ]
+}
+```
+
+Each step fades from the previous frame to its `colors`, then holds the target.
+The first fade starts from the current hardware frame. Color arrays use the
+same 1/2/24 mapping as direct writes. `fade_ms` and `hold_ms` default to 0.
+`repeat=1` plays once, positive integers repeat that many times, and `0` loops
+until stopped or replaced. Loops fade from the last frame back into the first.
+Provide `steps` instead of `name` to `led_animation_play` for an unsaved program.
+Saving changes the library, never the active playback. Saved definitions live
+under `~/.clara/lighting/animations/` and survive service restarts; updating the
+same name replaces its saved definition, including a local override of a built-in.
+
+## Runtime ownership and verification
+
+One server-owned controller serializes playback changes across chat, autonomy
+and playbooks. Playback continues after the initiating tool call returns.
+Finite animations hold their final frame. Service shutdown stops rendering;
+saved definitions remain and the LEDs hold their most recently displayed frame.
+Effects render at no more than 20 changed frames per second. Tiny authored
+durations are limited by that cadence.
+
+The backend connects to the existing boot-enabled OpenRGB SDK on
+`127.0.0.1:6742`, using protocol 3. It locates the motherboard/header by identity,
+configures 24 LEDs when necessary, and targets only that header. Fan speed and
+GPU lighting are separate. No startup connection or color change is made until
+a tool requests it.
+
+A start receipt verifies the first SDK frame. `led_status` reports connectivity,
+current colors, playback state and subsequent errors. Finite playback also
+checks the final SDK frame. This is commanded-state verification; it does not
+optically inspect the fans. SDK failures stop playback and appear in
+`last_error`; a later explicit command can reconnect.
+
+Implementation: [tools](../src/lib/server/tools/lighting.ts),
+[controller](../src/lib/server/lighting/controller.ts),
+[animations](../src/lib/server/lighting/animations.ts),
+[library](../src/lib/server/lighting/library.ts), and
+[OpenRGB transport](../src/lib/server/lighting/openrgb.ts).

@@ -88,6 +88,7 @@ current feature guide and inspect the actual operation's result.
 
 - [API reference](api.md) and [generated HTTP routes](api-routes.md).
 - [Tools](tools.md) and [generated tool catalog](tool-catalog.md).
+- [Case lighting](lighting.md) — native LED control and reusable animations, transitions and loops.
 - [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
