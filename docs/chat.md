@@ -227,8 +227,12 @@ The streaming parser drops unquoted echoed runtime blocks, including incomplete 
 The **New thought** brain button sits next to Send in normal chats, on desktop and
 narrow screens. It is available after a completed Clara response in an unlocked,
 unarchived chat. It starts a fresh assistant generation with reasoning enabled,
-using the existing conversation. No user message, continuation instruction, or
-reflection assignment is added. The selected response is kept uncompressed,
+using the existing conversation. No user message or reflection assignment is
+added. The `NEW_THOUGHT` section in `CONTEXT.md` supplies a brief system-context cue:
+"No new user message has arrived. Your previous reply has already been sent. This
+is time for your own thoughts; no reply to John is required." It applies only to
+the first generation; ordinary turns, tool-result follow-ups and user steers omit
+it. The cue is not saved as a chat message. The selected response is kept uncompressed,
 including its saved reasoning. That reasoning is sent in the assistant's native
 `reasoning` API field, separate from its visible words, and counts toward the
 context budget. Reasoning-only responses are supported. Other historical responses

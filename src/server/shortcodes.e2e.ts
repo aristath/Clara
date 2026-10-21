@@ -406,6 +406,9 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		expect(request.add_generation_prompt).toBe(true)
 		expect(request).toHaveProperty("chat_template_kwargs.enable_thinking", true)
 		expect(request).toHaveProperty("chat_template_kwargs.preserve_thinking", true)
+		expect(request.messages[0].role).toBe("system")
+		expect(request.messages[0].content).toContain("No new user message has arrived.")
+		expect(JSON.stringify(requests[requestCount - 1].messages)).not.toContain("No new user message has arrived.")
 		expect(request.messages.find((message) => message.role === "assistant")).toHaveProperty(
 			"reasoning",
 			previousThinking,
@@ -493,4 +496,6 @@ it("uses ordinary generation for a new inline action's result follow-up", async 
 	expect(requests.slice(before)).toHaveLength(2)
 	expect(requests[before]).toHaveProperty("continue_final_message", false)
 	expect(requests[before + 1]).not.toHaveProperty("continue_final_message")
+	expect(requests[before].messages[0].content).toContain("No new user message has arrived.")
+	expect(requests[before + 1].messages[0].content).not.toContain("No new user message has arrived.")
 })

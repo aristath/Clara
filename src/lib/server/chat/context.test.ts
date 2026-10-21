@@ -548,7 +548,12 @@ it("enables reasoning for a new thought without changing the chat's off preferen
 			signal: new AbortController().signal,
 		})
 	expect((await prepare()).effectiveReasoningEffort).toBe("off")
-	expect((await prepare(81)).effectiveReasoningEffort).toBe("xhigh")
+	const thought = await prepare(81)
+	expect(thought.effectiveReasoningEffort).toBe("xhigh")
+	expect(thought.systemMessages[0].content).toContain("No new user message has arrived.")
+	expect((await thought.systemContext(0, false)).render()).not.toContain("No new user message has arrived.")
+	expect(JSON.stringify(thought.cleanMessages)).not.toContain("No new user message has arrived.")
+	await thought.mcpLease.release()
 	expect((await prepare()).effectiveReasoningEffort).toBe("off")
 	mocks.sessionMeta = null
 })

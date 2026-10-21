@@ -54,7 +54,7 @@ export interface ChatContextInput {
 
 export interface ChatExecutionContext {
 	recollections?: ReadonlyMap<number, Recollection[]>
-	systemContext: (omittedMessages?: number) => Promise<SystemContextFrame>
+	systemContext: (omittedMessages?: number, newThought?: boolean) => Promise<SystemContextFrame>
 	contextFrame: SystemContextFrame
 	continuation?: JobOwner["continuation"]
 	settings: Settings
@@ -172,8 +172,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			signal: input.signal,
 		})
 		let initialOmissions = 0
-		const systemContext = (omittedMessages = 0) =>
+		const systemContext = (omittedMessages = 0, newThought = false) =>
 			prepareSystemContext({
+				newThought,
 				settings,
 				workspace,
 				sessionId: input.sessionId,
@@ -185,7 +186,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				signal: input.signal,
 				omittedMessages: initialOmissions + omittedMessages,
 			})
-		let contextFrame = await systemContext()
+		let contextFrame = await systemContext(0, input.newThoughtMessageId !== undefined)
 		const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 			{ role: "system", content: contextFrame.render() },
 		]
