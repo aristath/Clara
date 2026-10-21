@@ -14,6 +14,7 @@ import { createQueueRecord, queuedRecords, updateQueueRecord } from "./queue-sto
 import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
+import { relatedMemories } from "./related-memories"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 const runs: ChatRun[] = []
 afterEach(() => {
@@ -57,6 +58,31 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 		)
 	})
 })
+it("drops recalled memories attached to the selected message and its discarded tail", () =>
+	runWithUserContext("history-revert-recall", () => {
+		const session = createChatSession("History")
+		for (const [role, text] of [
+			["user", "Keep"],
+			["assistant", "Earlier answer"],
+			["user", "Revert this"],
+			["assistant", "Discarded answer"],
+		] as const)
+			appendChatMessage(session.id, role, text)
+		const before = chatStore().messages(session.id)
+		chatStore().update(session.id, (chat) => {
+			for (const [id, association] of Object.entries(relatedMemories(chat))) {
+				association.status = "complete"
+				association.items = [{ id: `memory-${id}`, score: 0.9 }]
+			}
+		})
+		replaceChatMessages(session.id, before.slice(0, 2), before.at(-1)!.id)
+		const saved = chatStore().read(session.id)!
+		expect(saved.messages).toEqual(before.slice(0, 2))
+		expect(Object.keys(relatedMemories(saved))).toEqual(before.slice(0, 2).map((message) => String(message.id)))
+		expect(Object.values(relatedMemories(saved)).map((association) => association.items)).toEqual(
+			before.slice(0, 2).map((message) => [{ id: `memory-${message.id}`, score: 0.9 }]),
+		)
+	}))
 it("retains the matching prefix for older clients without message IDs", () =>
 	runWithUserContext("history-legacy", () => {
 		const session = createChatSession("History")

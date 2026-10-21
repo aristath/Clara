@@ -181,7 +181,9 @@ IDs in a replacement identify retained canonical rows, including any background
 results delivered since the client read them. Older clients without IDs retain an
 exact matching prefix. New or changed rows receive new IDs.
 
-Revert retains the selected message and removes only the messages after it.
+Revert deletes the selected message and every message after it, retaining only
+the earlier history. Reverting the first message leaves an empty conversation.
+Recollections and derived context belonging to deleted messages are removed too.
 Edit and resend replaces the selected message and the messages after it.
 The replacement response returns canonical messages and reactions, so clients
 apply the committed change and leave editing without requiring a second read.
