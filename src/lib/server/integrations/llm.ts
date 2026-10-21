@@ -1,6 +1,7 @@
 import OpenAI from "openai"
 import { Agent, fetch as undiciFetch } from "undici"
 import { errorMessage, modelCapabilitiesFor, type ModelCapabilities } from "@clara/shared"
+import { withModelTemplates } from "../chat/model-templates"
 
 export interface LLMHealth {
 	ok: boolean
@@ -38,7 +39,13 @@ export function createLLMClient(baseUrl?: string, apiKey?: string) {
 		baseURL: baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		apiKey: apiKey ?? process.env.LLM_API_KEY ?? "local",
 		timeout: llmTimeoutMs(),
-		fetch: undiciFetch as unknown as typeof globalThis.fetch,
+		fetch: (async (url: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
+			const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url
+			if (typeof init?.body === "string" && address.includes("/chat/completions")) {
+				init = { ...init, body: JSON.stringify(withModelTemplates(JSON.parse(init.body) as object)) }
+			}
+			return undiciFetch(url as Parameters<typeof undiciFetch>[0], init as Parameters<typeof undiciFetch>[1])
+		}) as unknown as typeof globalThis.fetch,
 		fetchOptions: { dispatcher: llmDispatcher },
 	})
 }

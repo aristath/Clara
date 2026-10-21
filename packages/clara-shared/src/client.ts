@@ -40,6 +40,8 @@ import type {
 	ReactionType,
 	SessionRow,
 	Settings,
+	ModelTemplateInventory,
+	ModelTemplateDocument,
 	SkillInput,
 	SkillRecord,
 	PlaybookDefinitionEntry,
@@ -183,6 +185,17 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		settings: {
+			modelTemplates: (model?: string) =>
+				request<ModelTemplateInventory>(
+					`/api/settings/model-templates${model ? `?model=${encodeURIComponent(model)}` : ""}`,
+				),
+			saveModelTemplate: (body: { model: string; template: string; enabled: boolean; revision: string }) =>
+				request<ModelTemplateDocument>("/api/settings/model-templates", jsonInit("POST", body)),
+			previewModelTemplate: (body: { model: string; template: string; request: object }) =>
+				request<{ prompt: string; count: number }>(
+					"/api/settings/model-templates",
+					jsonInit("POST", { ...body, action: "preview" }),
+				),
 			get: () => request<Settings>("/api/settings"),
 			compactionModels: () =>
 				request<{ models: { id: string; name: string }[] }>("/api/settings/compaction/models"),

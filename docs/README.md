@@ -48,6 +48,7 @@ current feature guide and inspect the actual operation's result.
 ## Conversations and instructions
 
 - [Context template](context.md) — editable instructions, overrides, placeholders and inspection.
+- [Model chat templates](model-templates.md) — per-model Jinja overrides, validation and rendered-prompt preview.
 - [Chat](chat.md) — transport, persistence, replay, steering, privacy, and rolling context.
 - [Markdown chats](markdown-chats.md) — authoritative conversation files and recovery.
 - [Chat compaction](chat-compaction.md) — per-message compact context, original retrieval, and local model provisioning.

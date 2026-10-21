@@ -59,6 +59,7 @@ import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
 import { queryKeys } from "../query-keys"
 import { MemorySettings, memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
 import { CompactionSettings } from "./CompactionSettings"
+import { ModelTemplateSettings } from "./ModelTemplateSettings"
 import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
 
 const MILLISECONDS_PER_MINUTE = 60_000
@@ -115,6 +116,8 @@ export function SettingsView() {
 	const [draft, setDraft] = useState<SettingsDraft | null>(null)
 	const [snapshot, setSnapshot] = useState("")
 	const [notice, setNotice] = useState("")
+	const [modelTemplateDirty, setModelTemplateDirty] = useState(false)
+	const [modelTemplatesOpened, setModelTemplatesOpened] = useState(false)
 	const dirtyRef = useRef(false)
 	const draftRef = useRef(draft)
 	const identityBaseline = useRef<Identity | null>(null)
@@ -123,9 +126,9 @@ export function SettingsView() {
 	useLayoutEffect(() => {
 		draftRef.current = draft
 		dirtyRef.current = dirty
-		setSettingsDirty(dirty)
+		setSettingsDirty(dirty || modelTemplateDirty)
 		return () => setSettingsDirty(false)
-	}, [dirty, draft])
+	}, [dirty, draft, modelTemplateDirty])
 
 	useEffect(() => {
 		if (!settingsQuery.data || !identityQuery.data || heartbeatQuery.isLoading) return
@@ -138,14 +141,14 @@ export function SettingsView() {
 	}, [settingsQuery.data, identityQuery.data, heartbeatQuery.data, heartbeatQuery.isLoading])
 
 	useEffect(() => {
-		if (!dirty) return
+		if (!dirty && !modelTemplateDirty) return
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			event.preventDefault()
 			event.returnValue = ""
 		}
 		window.addEventListener("beforeunload", beforeUnload)
 		return () => window.removeEventListener("beforeunload", beforeUnload)
-	}, [dirty])
+	}, [dirty, modelTemplateDirty])
 
 	const modelOptions = useMemo(() => {
 		const models = healthQuery.data?.llm?.models ?? []
@@ -326,9 +329,16 @@ export function SettingsView() {
 
 			{notice ? <StatusLine text={notice} error={isErrorNotice(notice)} /> : null}
 
-			<Tabs defaultValue="runtime" className="settings-tabs">
+			<Tabs
+				defaultValue="runtime"
+				onChange={(value) => {
+					if (value === "model-templates") setModelTemplatesOpened(true)
+				}}
+				className="settings-tabs"
+			>
 				<Tabs.List>
 					<Tabs.Tab value="runtime">Runtime</Tabs.Tab>
+					<Tabs.Tab value="model-templates">Model templates</Tabs.Tab>
 					<Tabs.Tab value="identity">Identity</Tabs.Tab>
 					<Tabs.Tab value="automation">Automation</Tabs.Tab>
 					<Tabs.Tab value="memory">Memory</Tabs.Tab>
@@ -708,6 +718,10 @@ export function SettingsView() {
 							</Stack>
 						</Card>
 					</SimpleGrid>
+				</Tabs.Panel>
+
+				<Tabs.Panel value="model-templates" pt="md">
+					{modelTemplatesOpened && <ModelTemplateSettings onDirty={setModelTemplateDirty} />}
 				</Tabs.Panel>
 
 				<Tabs.Panel value="compaction" pt="md" keepMounted={false}>
