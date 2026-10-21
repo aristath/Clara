@@ -43,6 +43,49 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
+	it.each(["{broken JSON", '{"_execution":{"mode":"async"},"unrecognized":"value"}'])(
+		"returns inline syntax without parsing or dispatching mistaken arguments %s",
+		async (args) => {
+			const toolExposure = exposure()
+			toolExposure.dispatch = vi.fn()
+			toolExposure.inlineActionCorrection = vi.fn(() => ({
+				ok: false,
+				text: "Nothing was executed. Use <image>your scene</image>.",
+			}))
+			const call = toolCall("image")
+			call.function!.arguments = args
+			const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
+			const messages = await executeToolCalls({
+				run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
+				requestIndex: 0,
+				toolCalls: [call],
+				workspace: "/tmp",
+				toolExposure,
+				onParts,
+			})
+			expect(messages[0].content).toContain("Error: Nothing was executed. Use <image>")
+			expect(toolExposure.dispatch).not.toHaveBeenCalled()
+			expect(toolExposure.execute).not.toHaveBeenCalled()
+			expect(onParts.mock.calls.flatMap(([parts]) => parts)).toContainEqual(
+				expect.objectContaining({ type: "tool_result", isError: true }),
+			)
+		},
+	)
+	it("lets the inline interpreter reach a real backend with the same name", async () => {
+		const toolExposure = exposure({ result: "real backend result" })
+		toolExposure.inlineActionCorrection = vi.fn(() => ({ ok: false, text: "Native correction" }))
+		const messages = await executeToolCalls({
+			inlineAction: true,
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("edit_image")],
+			workspace: "/tmp",
+			toolExposure,
+		})
+		expect(toolExposure.inlineActionCorrection).not.toHaveBeenCalled()
+		expect(toolExposure.execute).toHaveBeenCalledWith("edit_image", {})
+		expect(messages[0].content).toBe("real backend result")
+	})
 	it("preserves verbatim memory input through the chat dispatch boundary", async () => {
 		const toolExposure = exposure()
 		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."

@@ -73,6 +73,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		const autonomy = parseAutonomySessionMetadata(session?.meta)
 		const snapshot = loadShortcodeSnapshot(input.exposure?.availableDefinitions?.() ?? [])
 		shortcodes = snapshot.recipes
+		input.exposure?.setInlineActions?.(tools ? shortcodes : [])
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
 			USER: autonomy?.system.autonomyKind !== "generic" && identity.user.trim() ? identity.user : "",
@@ -104,6 +105,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 			console.warn("event context lookup skipped:", error instanceof Error ? error.message : String(error))
 		}
 	}
+	if (!chat) input.exposure?.setInlineActions?.([])
 	return {
 		template: template.source,
 		shortcodes,

@@ -100,6 +100,7 @@ export async function executeShortcode(
 	let observation: ToolResultPart | undefined
 	const results = await executeToolCalls({
 		...input,
+		inlineAction: true,
 		toolCalls: [
 			{ index: 0, id, type: "function", function: { name: target.name, arguments: JSON.stringify(target.args) } },
 		],

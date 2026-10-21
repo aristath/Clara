@@ -28,11 +28,23 @@ export interface RecipeSnapshot {
 	revision: string
 }
 export const RECIPE_NAME = /^[a-z][a-z0-9_-]*$/
-const RESERVED = new Set(["think", "analysis", "tool_call", "tool_response", "script", "style", "pre", "code"])
+const RESERVED = new Set([
+	"think",
+	"analysis",
+	"tool_call",
+	"tool_response",
+	"tool_search",
+	"script",
+	"style",
+	"pre",
+	"code",
+])
 export function recipeName(name: string): string {
+	if (name.length > 64)
+		throw new Error("Inline element names must be at most 64 characters to support native correction tools.")
 	if (!RECIPE_NAME.test(name) || RESERVED.has(name) || name.startsWith("clara_"))
 		throw new Error(
-			"Use a lowercase shortcode name starting with a letter; reasoning, code and protocol names are reserved.",
+			"Use a lowercase shortcode name starting with a letter; reasoning, code, discovery and protocol names are reserved.",
 		)
 	return name
 }

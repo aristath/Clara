@@ -28,6 +28,7 @@ import { loadShortcodeSnapshot } from "./snapshot"
 import { ShortcodeStore } from "./store"
 import { callBuiltinTool } from "../tools/registry"
 import { toWireMessages } from "../chat/messages"
+import { executeToolCalls } from "../chat/tool-execution"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
@@ -81,6 +82,56 @@ afterEach(async () => {
 	await stopToolJobs()
 })
 describe("shortcode execution through real tools and persisted chat", () => {
+	it("corrects a native collision without a job while the matching element executes its real backend", async () => {
+		const input = context()
+		const recipe = validateRecipe("set_status", definition)
+		const snapshot = { recipe, revision: "collision" }
+		input.toolExposure.setInlineActions!([snapshot])
+		const native = await executeToolCalls({
+			...input,
+			toolCalls: [
+				{
+					index: 0,
+					id: "native-status",
+					type: "function",
+					function: {
+						name: "set_status",
+						arguments: '{"text":"do not execute","_execution":{"mode":"async"}}',
+					},
+				},
+			],
+		})
+		expect(native[0].content).toContain("Nothing was executed")
+		expect(
+			getToolJobExecutor()
+				.store.list()
+				.filter((j) => j.owner.runId === input.run.id),
+		).toHaveLength(0)
+		input.toolExposure.completeStep!(["set_status"])
+		const visible = input.toolExposure
+			.visibleTools()
+			.filter((t) => t.type === "function" && t.function.name === "set_status")
+		expect(visible).toHaveLength(1)
+		expect(visible[0]).toMatchObject({ function: { parameters: { properties: {} } } })
+		let call: ShortcodeInvocation | undefined
+		const parser = new ShortcodeParser(
+			[snapshot],
+			() => undefined,
+			(c) => {
+				call = c
+			},
+		)
+		parser.push("<set_status>Real inline status</set_status>")
+		parser.finish()
+		await executeShortcode(call!, input)
+		const jobs = getToolJobExecutor()
+			.store.list()
+			.filter((j) => j.owner.runId === input.run.id)
+		expect(jobs).toHaveLength(1)
+		await getToolJobExecutor().wait(jobs[0].id)
+		expect(readClaraStatus().text).toBe("Real inline status")
+		finishRun(input.run, "done")
+	})
 	it("persists original markup, accepts one durable job, delivers its receipt and never repeats it on replay", async () => {
 		const input = context(),
 			value = invocation()
