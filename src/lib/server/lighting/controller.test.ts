@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { LightingController } from "./controller"
 import { expandColors } from "./animations"
+import { controlledAnimation } from "./parameterized"
 import type { Frame, LightingDevice } from "./openrgb"
 
 const controllers: LightingController[] = []
@@ -127,4 +128,14 @@ it("cancels an initial connection during shutdown and cannot revive playback lat
 	await rejected
 	expect(controller.playback().playing).toBe(false)
 	expect(devices[0].write).not.toHaveBeenCalled()
+})
+
+it("keeps the other fan fixed throughout a parameterized animation and reports its BPM", async () => {
+	const { controller, writes } = setup()
+	const { animation, controls } = controlledAnimation({ type: "heartbeat", colors: ["000000", "aaaaaa"], rate: 90 })
+	await controller.play(animation, undefined, { target: "top", controls })
+	await vi.waitFor(() => expect(writes.length).toBeGreaterThan(3))
+	expect(controller.playback().animation).toMatchObject({ type: "heartbeat", rate: 90, colors: ["000000", "aaaaaa"] })
+	await controller.stop()
+	for (const frame of writes) expect(frame.slice(12)).toEqual(Array<string>(12).fill("000080"))
 })

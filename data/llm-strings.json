@@ -1045,6 +1045,18 @@
 		"lighting.step.colors": "One RGB hex color fills both fans; two specify top/bottom; 24 address individual LEDs.",
 		"lighting.step.fade_ms": "Fade from the preceding frame over this many milliseconds; default 0.",
 		"lighting.step.hold_ms": "Hold the target frame for this many milliseconds; default 0.",
-		"lighting.step.easing": "Interpolation curve; default smooth."
+		"lighting.step.easing": "Interpolation curve; default smooth.",
+		"tools.control_lighting.description": "Control Clara's case LEDs for expression, mood or feedback in one call. Example: {\"animation\":{\"type\":\"heartbeat\",\"colors\":[\"#000000\",\"#aaaaaa\"],\"rate\":90}}. For heartbeat, rate is complete heartbeats per minute (BPM), each with a paired lub-dub pulse; it is not Hz or a count of individual flashes. Animation colors form an effect palette; heartbeat/breathe use [background,pulse]. For a solid color use color; colors addresses 1/2/24 spatial LED colors. Omit arguments to read current colors, active animation parameters and errors. New commands replace playback, which runs independently. Clara is authorized to choose her lighting. Fan speed and GPU lighting are separate.",
+		"tools.control_lighting.parameters.animation.description": "Animation type and optional palette, rate and repeat. Colors and rate are direct controls; no frame editing is needed.",
+		"lighting.control.type": "Effect: heartbeat, breathe, aurora, rainbow, or sunrise.",
+		"lighting.control.colors": "Animation palette of RGB hex colors, with or without #. Heartbeat/breathe: [background,pulse], e.g. [\"#000000\",\"#aaaaaa\"]. A single color means a pulse over black. Other effects use the supplied ordered palette. Omit to retain that effect's original palette.",
+		"lighting.control.rate": "Positive rate per minute. Heartbeat: BPM, counting each complete paired lub-dub as ONE heartbeat; rate=90 means 90 complete heartbeats per minute. Breathe: breaths per minute. Other effects: complete animation cycles per minute. Omit to retain the effect's original cadence.",
+		"lighting.control.repeat": "Optional complete cycle count. 0 loops until stopped/replaced. Defaults to looping, except sunrise which plays once.",
+		"tools.control_lighting.parameters.color.description": "One solid RGB hex color, e.g. #aaaaaa. Supply exactly one of animation, color, colors, or action.",
+		"tools.control_lighting.parameters.colors.description": "Spatial RGB colors for direct control: 1 fills both fans, 2 specify top/bottom, 24 address every LED. These are spatial colors, distinct from animation.colors (the effect palette).",
+		"tools.control_lighting.parameters.target.description": "all (default), top, or bottom. Applies to a solid color or animation; preserves the other fan's current colors.",
+		"tools.control_lighting.parameters.transition_ms.description": "Optional milliseconds for a direct color transition; default 0. For an animation use animation.rate.",
+		"tools.control_lighting.parameters.easing.description": "Direct color transition curve: smooth (default), linear, ease-in, or ease-out.",
+		"tools.control_lighting.parameters.action.description": "status reads state; stop holds the last colors; off stops playback and turns the LEDs off. With no arguments, defaults to status."
 	}
 }

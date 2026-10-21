@@ -1,6 +1,6 @@
 # Case lighting
 
-Clara controls her case LEDs with native tools discovered through `tool_search`.
+Clara controls her case LEDs with `control_lighting`, discovered through `tool_search`.
 She may choose the lighting for self-expression, mood or feedback. No skill,
 shell command, periodic model call or foreground chat is needed for playback.
 
@@ -8,6 +8,52 @@ The live mapping was physically confirmed on 2026-10-21: two ARCTIC P14 PWM PST
 A-RGB fans, 24 independently addressable LEDs on the ASUS ROG STRIX B650E-I
 GAMING WIFI's `Addressable RGB Header 1`. Positions 0–11 are the top fan;
 12–23 are the bottom fan. RGB hex `000000` turns an LED off.
+
+## Animation controls
+
+Choose an effect, its palette, and its rate directly:
+
+```json
+{ "animation": { "type": "heartbeat", "colors": ["#000000", "#aaaaaa"], "rate": 90 } }
+```
+
+For **heartbeat, rate is complete heartbeats per minute (BPM)**. Each heartbeat
+contains the paired “lub-dub” pulse. `rate: 90` therefore means 90 paired beats
+per minute, each lasting about 667 ms. `colors` is `[background, pulse]`, so this
+example breathes grey pulses from black on both fans. A single color uses black
+as its background. The second pulse is softer than the first.
+
+For `breathe`, rate means complete breaths per minute. For `aurora`, `rainbow`
+and `sunrise`, it means complete effect cycles per minute. Omit `rate` or
+`colors` to use the effect's original cadence or palette. Aurora drifts through
+its ordered palette between the fans; rainbow distributes and moves the palette
+across all LEDs; sunrise transitions through its palette once. `repeat: 0` loops
+until stopped/replaced; a positive integer limits the number of complete cycles.
+Sunrise defaults to one cycle, and the other effects loop by default.
+
+Additional `control_lighting` calls:
+
+```json
+{"animation":{"type":"breathe","colors":["#000000","#ffffff"],"rate":12}}
+{"animation":{"type":"aurora","colors":["#208090","#7040a0"],"rate":5}}
+{"target":"top","animation":{"type":"heartbeat","colors":["#000000","#ff4060"],"rate":75}}
+{"color":"#aaaaaa","transition_ms":1000}
+{"colors":["#ff8800","#0088ff"]}
+{"action":"stop"}
+{"action":"off"}
+{}
+```
+
+`target` defaults to `all`; selecting `top` or `bottom` preserves the other fan's
+current colors throughout playback. Direct `colors` use the spatial 1/2/24 LED
+mapping below; `animation.colors` is the effect palette. Empty arguments or
+`action: "status"` return current colors, playback parameters and errors. Supply
+exactly one of `animation`, `color`, `colors`, or `action`. Direct color changes
+accept `transition_ms` and `easing`; animation timing uses `animation.rate`.
+
+Playback samples an absolute monotonic timeline, so timer and write delays do
+not accumulate into a slower heartbeat. Rendering has a roughly 20 fps cadence;
+finite transitions also send their exact final frame.
 
 ## Direct control
 
@@ -70,7 +116,7 @@ One server-owned controller serializes playback changes across chat, autonomy
 and playbooks. Playback continues after the initiating tool call returns.
 Finite animations hold their final frame. Service shutdown stops rendering;
 saved definitions remain and the LEDs hold their most recently displayed frame.
-Effects render at no more than 20 changed frames per second. Tiny authored
+Effects render at roughly 20 changed frames per second. Tiny authored
 durations are limited by that cadence.
 
 The backend connects to the existing boot-enabled OpenRGB SDK on

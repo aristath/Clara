@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
 import { OpenRgb, LED_COUNT, type LightingDevice, type Frame } from "./openrgb"
-import { duration, easing, expandColors, hexColor, interpolate, parseAnimation, type Animation } from "./animations"
+import { animationFrame, duration, easing, expandColors, hexColor, parseAnimation, type Animation } from "./animations"
+import type { LightingControls } from "./parameterized"
 
 interface Playback {
 	name: string
@@ -10,6 +11,7 @@ interface Playback {
 	cycle: number
 	repeat: number
 	startedAt: number
+	controls?: LightingControls
 }
 
 /** One process owns the physical LEDs, shared by chat, autonomy and playbooks. */
@@ -35,6 +37,7 @@ export class LightingController {
 						started_at: this.active.startedAt,
 						cycle: this.active.cycle,
 						repeat: this.active.repeat,
+						...this.active.controls,
 					}
 				: null,
 			last_error: this.lastError,
@@ -82,14 +85,18 @@ export class LightingController {
 		return this.start(animation, signal, target)
 	}
 
-	play(value: unknown, signal?: AbortSignal) {
-		return this.start(parseAnimation(value), signal)
+	play(value: unknown, signal?: AbortSignal, options?: { target?: unknown; controls?: LightingControls }) {
+		const target = options?.target ?? "all"
+		if (target !== "all" && target !== "top" && target !== "bottom")
+			throw new Error("target must be all, top or bottom")
+		return this.start(parseAnimation(value), signal, target, options?.controls)
 	}
 
 	private start(
 		animation: Animation,
 		signal?: AbortSignal,
 		target = "all",
+		controls?: LightingControls,
 	): Promise<ReturnType<LightingController["playback"]>> {
 		return this.serial(async () => {
 			if (this.closing) throw new Error("LED controller is shutting down")
@@ -109,6 +116,7 @@ export class LightingController {
 				cycle: 0,
 				repeat: animation.repeat,
 				startedAt: Date.now(),
+				controls,
 			}
 			this.active = run
 			this.lastError = null
@@ -145,19 +153,15 @@ export class LightingController {
 			if (frame.length !== LED_COUNT) throw new Error("Expected 24 configured case LEDs")
 			if (target !== "all") {
 				const start = target === "top" ? 0 : 12
-				const wanted = animation.steps[0].colors
-				animation.steps[0].colors = frame.map((color, index) =>
-					index >= start && index < start + 12 ? wanted[index] : color,
-				)
+				for (const step of animation.steps)
+					step.colors = frame.map((color, index) =>
+						index >= start && index < start + 12 ? step.colors[index] : color,
+					)
 			}
-			let lastWrite = -Infinity
 			const emit = async (colors: Frame) => {
 				signal.throwIfAborted()
 				if (accepted && frame.every((color, index) => color === colors[index])) return
-				const wait = lastWrite + 50 - Date.now()
-				if (wait > 0) await sleep(wait, undefined, { signal })
 				await device!.write(colors)
-				lastWrite = Date.now()
 				frame = colors
 				if (!accepted) {
 					await this.verify(device!, colors)
@@ -166,27 +170,20 @@ export class LightingController {
 					ready()
 				}
 			}
-			while (animation.repeat === 0 || run.cycle < animation.repeat) {
-				run.cycle++
-				const cycleStart = Date.now()
-				for (const step of animation.steps) {
-					const from = frame
-					if (step.fade_ms > 0) {
-						const started = Date.now()
-						await emit(from)
-						while (Date.now() - started < step.fade_ms) {
-							await sleep(Math.min(50, step.fade_ms - (Date.now() - started)), undefined, { signal })
-							await emit(
-								interpolate(from, step.colors, (Date.now() - started) / step.fade_ms, step.easing),
-							)
-						}
-					}
-					await emit(step.colors)
-					if (step.hold_ms > 0) await sleep(step.hold_ms, undefined, { signal })
-				}
-				// Tiny authored durations cannot spin the event loop or saturate the SDK.
-				if (animation.repeat === 0 || run.cycle < animation.repeat)
-					await sleep(Math.max(0, 50 - (Date.now() - cycleStart)), undefined, { signal })
+			const initial = frame
+			const started = performance.now()
+			const cycleMs = animation.steps.reduce((sum, step) => sum + step.fade_ms + step.hold_ms, 0)
+			while (true) {
+				const sampled = animationFrame(animation, initial, performance.now() - started)
+				run.cycle = sampled.cycle
+				await emit(sampled.colors)
+				if (sampled.done) break
+				const elapsed = performance.now() - started
+				const next = Math.min(
+					Math.floor(elapsed / 50 + 1) * 50,
+					animation.repeat > 0 ? cycleMs * animation.repeat : Infinity,
+				)
+				await sleep(Math.max(0, next - elapsed), undefined, { signal })
 			}
 			await this.verify(device, frame)
 		} catch (error) {
