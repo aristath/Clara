@@ -421,7 +421,7 @@ async function editableHistory() {
 	return sessionId
 }
 
-it("reverts through the selected message and completes locally even when subsequent history reads fail", async () => {
+it("deletes the selected message and everything after it, and completes locally even when subsequent history reads fail", async () => {
 	const sessionId = await editableHistory(),
 		before = runs.length
 	await page.evaluate((sessionId) => {
@@ -450,9 +450,10 @@ it("reverts through the selected message and completes locally even when subsequ
 	await page.getByRole("button", { name: "Revert", exact: true }).click()
 	const response = await saved
 	expect(response.status()).toBe(200)
-	expect(((await response.json()) as ChatHistoryReplacement).messages.length).toBe(3)
+	expect(((await response.json()) as ChatHistoryReplacement).messages.length).toBe(2)
 	await expect.poll(() => page.getByLabel("Edit message", { exact: true }).count()).toBe(0)
-	await page.getByText("Selected revert point", { exact: true }).waitFor()
+	await page.getByText("Previous answer", { exact: true }).waitFor()
+	expect(await page.getByText("Selected revert point", { exact: true }).count()).toBe(0)
 	expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
 	expect(await page.getByText("History edit failed", { exact: true }).count()).toBe(0)
 	expect(runs.length).toBe(before)
@@ -460,9 +461,10 @@ it("reverts through the selected message and completes locally even when subsequ
 		((await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]).map(
 			(r: { content: unknown }) => displayText(normalizeContent(r.content)),
 		),
-	).toEqual(["Previous question", "Previous answer", "Selected revert point"])
+	).toEqual(["Previous question", "Previous answer"])
 	await page.reload()
-	await page.getByText("Selected revert point", { exact: true }).waitFor()
+	await page.getByText("Previous answer", { exact: true }).waitFor()
+	expect(await page.getByText("Selected revert point", { exact: true }).count()).toBe(0)
 	expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
 })
 
@@ -488,7 +490,8 @@ it("blocks repeated history actions while a save is pending", async () => {
 		expect(await page.getByLabel("Edit message", { exact: true }).isDisabled()).toBe(true)
 		release()
 		await expect.poll(() => page.getByLabel("Edit message", { exact: true }).count()).toBe(0)
-		await page.getByText("Selected revert point", { exact: true }).waitFor()
+		await page.getByText("Previous answer", { exact: true }).waitFor()
+		expect(await page.getByText("Selected revert point", { exact: true }).count()).toBe(0)
 		expect(puts).toBe(1)
 	} finally {
 		release()
@@ -496,7 +499,7 @@ it("blocks repeated history actions while a save is pending", async () => {
 	}
 })
 
-it("edit and resend replaces the selected message while revert retains it", async () => {
+it("edit and resend replaces the selected message and its subsequent history", async () => {
 	const sessionId = await editableHistory(),
 		before = runs.length
 	await page.getByLabel("Edit message", { exact: true }).fill("Revised selected question")
@@ -808,13 +811,13 @@ it("does not resurrect reverted history when a pre-recovery snapshot arrives lat
 		release()
 		await page.unrouteAll({ behavior: "wait" })
 		await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
-		await page.getByText("Selected revert point", { exact: true }).waitFor()
+		await page.getByText("Previous answer", { exact: true }).waitFor()
+		expect(await page.getByText("Selected revert point", { exact: true }).count()).toBe(0)
 		expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
 		const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 		expect(history.map((row) => displayText(normalizeContent(row.content)))).toEqual([
 			"Previous question",
 			"Previous answer",
-			"Selected revert point",
 		])
 	} finally {
 		release()

@@ -699,9 +699,9 @@ class ChatModel(
 		val current = messages()
 		val index = current.indexOfFirst { it.id == messageId }
 		if (index < 0 || messageId.toLongOrNull() == null) return false
-		val retained = current.take(index + 1).filter { it.id.toLongOrNull() != null }
-		val removedIds = current.drop(index + 1).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
-		val removedPendingIdemKeys = current.drop(index + 1).mapNotNull(ChatMsg::idemKey).toSet()
+		val retained = current.take(index).filter { it.id.toLongOrNull() != null }
+		val removedIds = current.drop(index).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
+		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
 		val payload = replacementPayload(sid, retained, removedIds)
 		val idemKey = "session-replace-${UUID.randomUUID()}"
 		val queued =

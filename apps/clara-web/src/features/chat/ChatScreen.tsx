@@ -995,11 +995,11 @@ export function ChatScreen() {
 		setEditContent("")
 	}
 
-	async function replaceHistoryPrefix(sessionId: string, messageId: number, mode: "revert" | "resend") {
+	async function replaceHistoryPrefix(sessionId: string, messageId: number) {
 		const history = messagesBySessionRef.current[sessionId] ?? []
 		const index = history.findIndex((message) => message.id === messageId)
 		if (index < 0) throw new Error("The selected message no longer exists in this conversation")
-		const retained = history.slice(0, index + (mode === "revert" ? 1 : 0))
+		const retained = history.slice(0, index)
 		await Promise.all([
 			queryClient.cancelQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
 			queryClient.cancelQueries({ queryKey: ["chat-message-queue", sessionId] }),
@@ -1041,7 +1041,7 @@ export function ChatScreen() {
 		historyEditRef.current = true
 		setHistoryEditSessionId(sessionId)
 		try {
-			await replaceHistoryPrefix(sessionId, messageId, "revert")
+			await replaceHistoryPrefix(sessionId, messageId)
 		} catch (error) {
 			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
 		} finally {
@@ -1064,7 +1064,7 @@ export function ChatScreen() {
 		historyEditRef.current = true
 		setHistoryEditSessionId(sessionId)
 		try {
-			await replaceHistoryPrefix(sessionId, original.id, "resend")
+			await replaceHistoryPrefix(sessionId, original.id)
 			// Use the ordinary outbox so a failed resend retains the edited content and a retry receipt.
 			const content = setTextPart(originalContent, text)
 			const item: QueuedMessage = {
