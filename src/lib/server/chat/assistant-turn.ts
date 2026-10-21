@@ -5,7 +5,7 @@ import { SourceOutputGuard } from "./source-output"
 import type OpenAI from "openai"
 import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRunContextUsage, emitRunText, type ChatRun } from "./run-state"
+import { emitChatActivity, emitRunContextUsage, emitRunText, emitRunNotice, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
@@ -31,9 +31,6 @@ interface ChatUsageSnapshot {
 	completionTokens?: number
 	totalTokens: number
 }
-
-const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
-const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
 	template?: import("@clara/shared").ContextTemplateSource
@@ -157,7 +154,10 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			if (tail) emitAssistantChunk(tail)
 			emitAssistantChunk(sourceGuard.finish())
 			sourceGuard = new SourceOutputGuard()
-			emitAssistantChunk(willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
+			emitRunNotice(
+				input.run,
+				willRetry ? "Loop detected; retrying response." : "Loop detected; response stopped.",
+			)
 			sourceGuard = new SourceOutputGuard()
 			thinkWrapper = new ThinkTagWrapper()
 		},

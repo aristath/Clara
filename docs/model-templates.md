@@ -41,3 +41,20 @@ The authenticated `/api/settings/model-templates` endpoint lists models and read
 copies with GET (`?model=ID`). POST saves `{model, template, enabled, revision}` or
 previews `{action:"preview", model, template, request:{messages:[...]}}`. Preview
 returns the rendered `prompt` and token `count`.
+
+Clara preserves later system messages in place. If a backend explicitly rejects
+their role or position before sending any output, the shared chat transport retries
+once with only later system messages converted to labelled runtime user messages.
+The initial system message, message order, native tool pairs, and canonical chat
+files are preserved. Unrelated errors still surface. This detection is per request,
+because an alias may route to a different model on the next request. It cannot
+detect templates that silently discard messages; inspect rendered prompts too.
+See [Runtime messages](runtime-messages.md).
+
+The deployed CPU SLM uses llama.cpp, which reads its template at process startup
+rather than accepting vLLM's request-template override. Its editable copy lives in
+`~/.clara/backend-templates/qwen3.6-35b-a3b-mtp-q2kxl-cpu-256k.jinja`; its
+inference-router model has `--chat-template-file` pointing to that copy. Changes
+require an idle backend reload. The GGUF's embedded template is unchanged. This
+backend remains disabled in the per-request template editor. Its copy preserves
+later system messages that the embedded template silently discards.

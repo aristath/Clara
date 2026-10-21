@@ -43,12 +43,12 @@ export async function executeShortcode(
 		return {
 			messages: [
 				{
-					role: "user",
+					role: "system",
 					name: "clara_runtime",
 					content: runtimeData(JSON.parse(inlineActionData(call, [call]))),
 				},
 				{
-					role: "user",
+					role: "system",
 					name: "shortcode_receipt",
 					content: shortcodeReceiptText({ ...result, shortcode: receipt }, [call], details),
 				},

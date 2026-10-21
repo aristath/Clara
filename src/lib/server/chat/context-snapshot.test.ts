@@ -116,6 +116,7 @@ it("captures the identical normalized body sent to the provider, including rate-
 		/* Drain the provider response. */
 	}
 	expect(captured).toEqual(sent)
-	expect(sent[0].messages[0].content).toBe("SOUL\nShortcodes\nPresences\n\nRuntime checkpoint")
+	expect(sent[0].messages[0].content).toBe("SOUL\nShortcodes\nPresences")
+	expect(sent[0].messages.at(-1)).toMatchObject({ role: "system", content: "Runtime checkpoint" })
 	expect(readContextSnapshot(files.directory, "chat")?.request).toEqual(sent[1])
 })

@@ -65,8 +65,9 @@ vi.mock("./context", () => ({
 		const systemMessages = context.systemMessages.length
 			? context.systemMessages
 			: [{ role: "system" as const, content: "Base context" }]
-		const systemContext = () =>
+		const systemContext = (_omitted = 0, newThought = false) =>
 			prepareSystemContext({
+				newThought,
 				settings: Object.assign(
 					{
 						llmBaseUrl: "",
@@ -440,7 +441,7 @@ describe("chat execution", () => {
 				expect(JSON.stringify(input.messages.filter((m) => m.role !== "system"))).not.toContain("clara_source")
 				expect(input.messages).toContainEqual(
 					expect.objectContaining({
-						role: "assistant",
+						role: "system",
 						content: expect.stringContaining("Email already sent") as unknown,
 					}),
 				)
@@ -709,6 +710,36 @@ describe("chat execution", () => {
 		])
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
 		expect(toolExposure.completeStep.mock.calls).toEqual([[["tool_search"]], [[]]])
+	})
+
+	it("retains the trailing own-thought system cue across a native tool continuation", async () => {
+		const { executeChatRun } = await import("./execution")
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "",
+			assistantContent: "",
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [{ id: "inspect", function: { name: "tool_search", arguments: "{}" } }],
+		})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "inspect", content: "Synthetic discovery result" },
+		])
+		await executeChatRun(fakeRun(), { messages: [], newThoughtMessageId: 123 })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		for (const [input] of mocks.streamAssistantTurn.mock.calls as [AssistantTurnInput][]) {
+			expect(input.newThought).toBe(true)
+			expect(input.messages.at(-1)).toMatchObject({
+				role: "system",
+				name: "clara_control",
+				content: expect.stringContaining("No new user message has arrived.") as unknown,
+			})
+			expect(input.messages[0].content).not.toContain("No new user message has arrived.")
+		}
+		expect(
+			(mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput).messages.some(
+				(m: { role: string }) => m.role === "tool",
+			),
+		).toBe(true)
 	})
 
 	it("refreshes common MCP tools that connected after the initial context snapshot", async () => {

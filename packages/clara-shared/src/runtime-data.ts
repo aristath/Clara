@@ -6,5 +6,11 @@ export function runtimeData(value: unknown): string {
 	return `<clara_runtime>\n${runtimeJson(value)}\n</clara_runtime>`
 }
 export function isRuntimeObservation(message: { role: string; name?: string }): boolean {
-	return message.role === "user" && (message.name === "clara_runtime" || message.name === "shortcode_receipt")
+	// A downgraded execution control must never be mistaken for a human turn.
+	// System-role controls remain instructions, protected by the context selector.
+	if (message.role === "user" && message.name === "clara_control") return true
+	return (
+		(message.role === "system" || message.role === "user") &&
+		(message.name === "clara_runtime" || message.name === "shortcode_receipt" || message.name === "recalled_memory")
+	)
 }

@@ -111,7 +111,7 @@ it("migrates old annotations with verified backups, preserves source bytes and s
 		const wire = toPlanningWireMessages(selected, { sessionId: "chat" })
 		expect(wire.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Good discussion." }])
 		const runtime = wire
-			.filter((m) => m.role === "user")
+			.filter((m) => m.role === "system")
 			.map((m) => (typeof m.content === "string" ? m.content : ""))
 			.join("\n")
 		expect(runtime).not.toContain("<presence>")

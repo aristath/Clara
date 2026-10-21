@@ -93,7 +93,7 @@ export function isRecollection(message: OpenAI.Chat.ChatCompletionMessageParam):
 }
 export function recollectionMessage(messageId: number, memory: Recollection): RecollectionMessage {
 	return {
-		role: "user",
+		role: "system",
 		name: "recalled_memory",
 		content: `<clara_recollection>\n${runtimeJson({ kind: "recollection", after_message: messageId, memory_id: memory.id, relevance: memory.score, memory: memory.content })}\n</clara_recollection>`,
 		[RECOLLECTION]: { messageId, memoryId: memory.id },

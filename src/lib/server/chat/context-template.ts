@@ -43,7 +43,7 @@ export type ContextValues = Partial<Record<ContextPlaceholder, string | boolean 
 
 export interface ContextTemplate {
 	source: ContextTemplateSource
-	render: (values: ContextValues) => string
+	render: (values: ContextValues, part?: "header" | "newThought") => string
 }
 
 export class ContextTemplateError extends Error {
@@ -85,21 +85,29 @@ export function compileContextTemplate(text: string, source: ContextTemplateSour
 	if (remainder.includes("{{") || remainder.includes("}}")) fail("Unclosed placeholder delimiters", 0)
 	return {
 		source,
-		render(values) {
+		render(values, part = "header") {
 			const enabled = [true]
+			const thoughtSections: boolean[] = []
+			let thoughtDepth = 0
+			const include = () => enabled.at(-1) && (part === "newThought" ? thoughtDepth > 0 : thoughtDepth === 0)
 			let cursor = 0,
 				output = ""
 			for (const token of tokens) {
-				if (enabled.at(-1)) output += text.slice(cursor, token.index)
+				if (include()) output += text.slice(cursor, token.index)
 				cursor = token.index + token[0].length
 				const raw = token[1],
 					marker = /^[!#^/]/.test(raw) ? raw[0] : "",
 					name = marker ? raw.slice(1) : raw
 				const value = values[name as ContextPlaceholder] ?? ""
-				if (marker === "#" || marker === "^")
+				if (marker === "#" || marker === "^") {
+					const thought = name === "NEW_THOUGHT" && marker === "#"
+					thoughtSections.push(thought)
+					if (thought) thoughtDepth++
 					enabled.push(!!enabled.at(-1) && (marker === "^" ? !value : !!value))
-				else if (marker === "/") enabled.pop()
-				else if (enabled.at(-1) && (marker === "!" || name !== "CHAT_MESSAGES"))
+				} else if (marker === "/") {
+					if (thoughtSections.pop()) thoughtDepth--
+					enabled.pop()
+				} else if (include() && (marker === "!" || name !== "CHAT_MESSAGES"))
 					output += marker === "!" ? `{{${name}}}` : String(value)
 			}
 			return output.trim()

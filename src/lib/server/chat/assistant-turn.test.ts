@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	emitRunContextUsage: vi.fn(),
 	emitRunText: vi.fn(),
+	emitRunNotice: vi.fn(),
 	streamLoopProtectedChatCompletion: vi.fn(),
 }))
 
@@ -18,6 +19,7 @@ vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
 	emitRunContextUsage: mocks.emitRunContextUsage,
 	emitRunText: mocks.emitRunText,
+	emitRunNotice: mocks.emitRunNotice,
 }))
 
 vi.mock("../llm/loop-protected-chat", () => ({
@@ -366,7 +368,8 @@ describe("streamAssistantTurn", () => {
 			tokenSeq: 0,
 		})
 
-		expect(result.emittedContent).toBe("<think>looping</think>\n\n[loop detected; retrying response]\n\nrecovered")
+		expect(result.emittedContent).toBe("<think>looping</think>recovered")
+		expect(mocks.emitRunNotice).toHaveBeenCalledWith(expect.anything(), "Loop detected; retrying response.")
 	})
 
 	it("passes each persistent assistant chunk to the durable run stream", async () => {

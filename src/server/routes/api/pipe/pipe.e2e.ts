@@ -28,7 +28,7 @@ let pipePort: number
 let boxPubkey: string
 
 interface CapturedChatRequest {
-	messages: { role?: string; content?: unknown }[]
+	messages: { role?: string; name?: string; content?: unknown }[]
 	temperature?: number
 }
 
@@ -919,13 +919,16 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(sawText).toBe(true)
 		expect(terminalStatus).toBe("done")
 		const firstDialogue = llmRequests[0]?.messages.filter(
-			(message) => message.role === "user" || message.role === "assistant",
+			(message) =>
+				message.role === "user" ||
+				message.role === "assistant" ||
+				(message.role === "system" && message.name === "clara_runtime"),
 		)
 		expect(firstDialogue?.map((message) => message.content)).toEqual([
 			expect.stringContaining(`"message_id":${String(userMessageId)}`),
 			"hi via pipe",
 		])
-		expect(firstDialogue?.[0]).toMatchObject({ role: "user", name: "clara_runtime" })
+		expect(firstDialogue?.[0]).toMatchObject({ role: "system", name: "clara_runtime" })
 		expect(firstDialogue?.at(-1)?.role).toBe("user")
 
 		// Re-subscribe AFTER completion: the most-recent-run fallback must
@@ -1000,7 +1003,12 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(secondRequest?.temperature).toBe(0.42)
 		expect(secondRequest?.messages.some((message) => String(message.content).includes("MAGI system"))).toBe(true)
 		const dialogue = secondRequest?.messages
-			.filter((message) => message.role === "user" || message.role === "assistant")
+			.filter(
+				(message) =>
+					message.role === "user" ||
+					message.role === "assistant" ||
+					(message.role === "system" && message.name === "clara_runtime"),
+			)
 			.map((message) => message.content)
 		expect(dialogue?.slice(0, 6)).toEqual([
 			expect.stringContaining(`"message_id":${String(userMessageId)}`),

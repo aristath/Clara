@@ -33,7 +33,7 @@ import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { chatStore } from "./file-store"
 import type { FileChatMessage } from "./markdown"
-import { parseWorkerSessionMetadata } from "./internal-sessions"
+import { parseWorkerSessionMetadata, parseAutonomySessionMetadata } from "./internal-sessions"
 import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { compactContextMessages, compactionFingerprint } from "./compact-view"
@@ -53,6 +53,7 @@ export interface ChatContextInput {
 }
 
 export interface ChatExecutionContext {
+	autonomyInput?: OpenAI.Chat.ChatCompletionMessageParam[]
 	recollections?: ReadonlyMap<number, Recollection[]>
 	systemContext: (omittedMessages?: number, newThought?: boolean) => Promise<SystemContextFrame>
 	contextFrame: SystemContextFrame
@@ -95,6 +96,8 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	)
 	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
 	const worker = parseWorkerSessionMetadata(session?.meta)
+	const autonomy = parseAutonomySessionMetadata(session?.meta)
+	const autonomyInputId = autonomy ? messages.findLast((message) => message.role === "user")?.id : undefined
 	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
 	const agentId = input.agentId ?? worker?.system.agent
 	const agent = agentId ? await resolveAgent(agentId) : null
@@ -116,6 +119,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			model: settings.defaultModel,
 			sessionId: input.sessionId,
 			preserveReasoning: input.newThoughtMessageId !== undefined && message.id === input.newThoughtMessageId,
+			runtimeInput: !!autonomy,
 		}
 		return { message, options, wire: toPlanningWireMessages(message, options) }
 	})
@@ -198,7 +202,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				? planningMessages.filter(
 						(message) => messageReference(message)?.messageId === input.newThoughtMessageId,
 					)
-				: [],
+				: planningMessages.filter(
+						(message) =>
+							autonomyInputId !== undefined && messageReference(message)?.messageId === autonomyInputId,
+					),
 		}
 		const combined = [...systemMessages, ...planningMessages]
 		const preliminary = rollingContext(combined, selectionOptions)
@@ -229,6 +236,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		).flat()
 
 		return {
+			autonomyInput: autonomy
+				? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)
+				: undefined,
 			recollections,
 			systemContext,
 			contextFrame,

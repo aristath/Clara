@@ -33,7 +33,7 @@ export function normalizeToolCallHistory(
 				const args = call.type === "function" ? call.function.arguments : call.custom.input
 				textualCalls.set(call.id, name)
 				observations.push({
-					role: "user",
+					role: "system",
 					name: "clara_runtime",
 					content: runtimeData({
 						kind: "tool_call",
@@ -55,7 +55,7 @@ export function normalizeToolCallHistory(
 					: message.content.map((part) => part.text).join("")
 			return [
 				{
-					role: "user",
+					role: "system",
 					name: "clara_runtime",
 					content: runtimeData({ kind: "tool_result", name, call_id: message.tool_call_id, result }),
 				},

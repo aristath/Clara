@@ -119,7 +119,7 @@ describe("context template contract", () => {
 			recollections: new Map([[2, [{ id: "pasta", score: 0.9, content: "Full pasta memory" }]]]),
 		})
 		const request = normalizeChatRequest({ model: "test", stream: true, messages: projected.messages })
-		expect(request.messages.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user", "user"])
+		expect(request.messages.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user", "system"])
 		expect(request.messages[2]).toMatchObject({ tool_call_id: "call", content: "Result" })
 		expect(JSON.stringify(request.messages[4])).toContain("Full pasta memory")
 		expect(structuredClone(messages.slice(1))).toEqual(original)
@@ -147,4 +147,32 @@ describe("context template contract", () => {
 		expect(result.messages.map((m) => m.role)).toEqual(["system", "user"])
 		expect(result.safetyTokens).toBeLessThan(350)
 	})
+})
+
+it("renders editable new-thought guidance after history without retaining duplicate controls", () => {
+	const template = compile("Base {{#NEW_THOUGHT}}Private moment {{SESSION_ID}}{{/NEW_THOUGHT}}{{CHAT_MESSAGES}}")
+	const values = { NEW_THOUGHT: true, SESSION_ID: "chat" }
+	expect(template.render(values)).toBe("Base")
+	expect(template.render(values, "newThought")).toBe("Private moment chat")
+	const frame: SystemContextFrame = {
+		template: source,
+		shortcodes: [],
+		render: () => template.render(values),
+		newThought: template.render(values, "newThought"),
+	}
+	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		{ role: "system", content: "" },
+		{ role: "user", content: "Hello" },
+		{ role: "assistant", content: "Hello there" },
+	]
+	const first = projectSystemContext(frame, input, { tokenLimit: 5000 })
+	expect(first.messages.at(-1)).toMatchObject({
+		role: "system",
+		name: "clara_control",
+		content: "Private moment chat",
+	})
+	expect(first.sourceMessages).toHaveLength(3)
+	const second = projectSystemContext(frame, first.sourceMessages, { tokenLimit: 5000 })
+	expect(second.messages).toEqual(first.messages)
+	expect(input[0].content).toBe("")
 })

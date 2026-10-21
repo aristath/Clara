@@ -47,6 +47,8 @@ interface ToOpenAIMessageOptions {
 	sessionId?: string
 	/** Only the response selected for the New thought experiment. */
 	preserveReasoning?: boolean
+	/** Scheduler inputs in autonomy sessions are runtime observations, never human speech. */
+	runtimeInput?: boolean
 	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
@@ -199,11 +201,6 @@ function externalContextNote(contexts: ExternalContextPart[]): string {
 	return llmString("chat.external_context_note", { contexts: serialized })
 }
 
-// Never emit an empty assistant message: strict providers (e.g. Mistral) reject
-// content:null with no tool_calls. Legacy tool-only turns whose text traces
-// stripped to nothing fall back to this note.
-const EMPTY_ASSISTANT_FALLBACK = "(performed a tool call)"
-
 function stringifyToolArgs(args: unknown): string {
 	if (typeof args === "string") return args || "{}"
 	try {
@@ -255,7 +252,7 @@ function referencedWireMessages(
 				segment.type === "text"
 					? { role: source.role, content: segment.text }
 					: {
-							role: "user",
+							role: "system",
 							name: "clara_runtime",
 							content: `<clara_runtime>\n${segment.text}\n</clara_runtime>`,
 						},
@@ -263,7 +260,25 @@ function referencedWireMessages(
 		// The caller's content contains only surviving native media, never duplicated prose.
 		projected.unshift(...history.map((m) => (reference ? tagMessageReference(m, reference) : m)))
 	}
-	return reference && projected.length ? [sourceObservation(reference, source.role), ...projected] : projected
+	const observations = projected.map((message) =>
+		source.role === "user" && options.runtimeInput && message.role === "user"
+			? inheritMessageReference(message, {
+					role: "system",
+					name: "clara_runtime",
+					content: runtimeData({ kind: "autonomy_cycle", prompt: messageParamText(message) }),
+				})
+			: message,
+	)
+	return reference && observations.length
+		? [
+				sourceObservation(
+					reference,
+					source.role,
+					source.role === "user" && options.runtimeInput ? "scheduler" : undefined,
+				),
+				...observations,
+			]
+		: observations
 }
 
 const TOOL_IMAGE_PREFIX = "clara-tool-image:"
@@ -386,7 +401,7 @@ function assistantWireMessages(
 		if (part.type === "audio") {
 			pushPlainAssistant()
 			messages.push({
-				role: "user",
+				role: "system",
 				name: "clara_runtime",
 				content: runtimeData({
 					kind: "attachment",
@@ -406,7 +421,7 @@ function assistantWireMessages(
 		if (part.type === "video") {
 			pushPlainAssistant()
 			messages.push({
-				role: "user",
+				role: "system",
 				name: "clara_runtime",
 				content: runtimeData({
 					kind: "attachment",
@@ -422,14 +437,14 @@ function assistantWireMessages(
 			if (shortcodeReceipt(part, content.parts)) {
 				pushPlainAssistant()
 				messages.push({
-					role: "user",
+					role: "system",
 					name: "shortcode_receipt",
 					content: shortcodeReceiptText(part, content.parts, limitToolResultText(part.result)),
 				})
 			} else {
 				pushPlainAssistant()
 				messages.push({
-					role: "user",
+					role: "system",
 					name: "clara_runtime",
 					content: runtimeData({
 						kind: "tool_result",
@@ -446,7 +461,7 @@ function assistantWireMessages(
 		if (part.shortcode) {
 			pushPlainAssistant()
 			messages.push({
-				role: "user",
+				role: "system",
 				name: "clara_runtime",
 				content: runtimeData(JSON.parse(inlineActionData(part, content.parts))),
 			})
@@ -461,7 +476,7 @@ function assistantWireMessages(
 			pushPlainAssistant()
 			for (const call of observed)
 				messages.push({
-					role: "user",
+					role: "system",
 					name: "clara_runtime",
 					content: runtimeData({
 						kind: "tool_call",
@@ -492,9 +507,5 @@ function assistantWireMessages(
 	}
 
 	pushPlainAssistant()
-	return messages.length > 0
-		? messages
-		: message[CONTEXT_SEGMENTS]
-			? []
-			: [{ role: "assistant", content: EMPTY_ASSISTANT_FALLBACK }]
+	return messages
 }

@@ -151,21 +151,23 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					])
 		}
 		persistCheckpoints(recoveryMessages)
-		const activeUserMessages = cleanMessages
-			.filter(
-				(message) =>
-					message.role === "user" &&
-					!isRuntimeObservation(message) &&
-					!(
-						Array.isArray(message.content) &&
-						message.content.some(
-							(part) =>
-								part.type === "text" &&
-								part.text.startsWith("Tool image observation (not a new user instruction):"),
-						)
-					),
-			)
-			.slice(-1)
+		const activeInputMessages =
+			context.autonomyInput ??
+			cleanMessages
+				.filter(
+					(message) =>
+						message.role === "user" &&
+						!isRuntimeObservation(message) &&
+						!(
+							Array.isArray(message.content) &&
+							message.content.some(
+								(part) =>
+									part.type === "text" &&
+									part.text.startsWith("Tool image observation (not a new user instruction):"),
+							)
+						),
+				)
+				.slice(-1)
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let terminalError: string | null = null
 		let tokenSeq = 0
@@ -227,7 +229,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					)
 				).flat()
 				currentMessages.push(...steeredWireMessages)
-				activeUserMessages.push(
+				activeInputMessages.push(
 					...steeredWireMessages.filter(
 						(message) => message.role === "user" && !isRuntimeObservation(message),
 					),
@@ -277,7 +279,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				resultContextBudget(activeContextWindow),
 			)
 			assertRequestBudget(
-				[...systemMessages, ...activeUserMessages, ...pendingTransientMessages],
+				[...systemMessages, ...activeInputMessages, ...pendingTransientMessages],
 				tools,
 				activeContextWindow,
 				reserved,
@@ -296,7 +298,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				tools,
 				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
 				protectedMessages: [
-					...activeUserMessages,
+					...activeInputMessages,
 					...pendingTransientMessages,
 					...currentMessages.filter((message) => {
 						const anchor = newThought ? body.newThoughtMessageId : undefined
@@ -362,7 +364,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
-			newThought = false
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])
