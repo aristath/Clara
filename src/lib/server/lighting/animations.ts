@@ -116,18 +116,6 @@ export const BUILTIN_ANIMATIONS: Animation[] = [
 			easing: "linear",
 		})),
 	),
-	preset(
-		"comet",
-		"A cool blue comet with a fading tail travels through the top then bottom fan.",
-		Array.from({ length: 24 }, (_, head) => ({
-			colors: Array.from(
-				{ length: 24 },
-				(_, i) => ["80d0ff", "305070", "101c28", "030608"][(head - i + 24) % 24] ?? "000000",
-			),
-			fade_ms: 80,
-			easing: "linear",
-		})),
-	),
 	preset("heartbeat", "Two rose-colored pulses followed by a quiet pause.", [
 		{ colors: ["c02050"], fade_ms: 150 },
 		{ colors: ["100207"], fade_ms: 200 },

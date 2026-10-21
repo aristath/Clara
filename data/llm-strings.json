@@ -1029,7 +1029,7 @@
 		"tools.led_set.parameters.target.description": "Fan to change when using color: all (default), top, or bottom. A single-fan update preserves the other fan's current colors.",
 		"tools.led_set.parameters.transition_ms.description": "Optional fade duration in milliseconds; default 0 changes immediately. Fades run independently after this call returns.",
 		"tools.led_set.parameters.easing.description": "Fade interpolation: smooth (default), linear, ease-in, or ease-out.",
-		"tools.led_animations.description": "List reusable built-in and saved LED animations, or read a named animation's complete editable steps. Built-ins: breathe, aurora, rainbow, comet, heartbeat, sunrise. Each step fades to a frame then holds it. Read-only.",
+		"tools.led_animations.description": "List reusable built-in and saved LED animations, or read a named animation's complete editable steps. Built-ins: breathe, aurora, rainbow, heartbeat, sunrise. Each step fades to a frame then holds it. Read-only.",
 		"tools.led_animations.parameters.name.description": "Optional exact animation name. Omit for the library summary; supply a name for the full definition to inspect or adapt.",
 		"tools.led_animation_save.description": "Write or update a reusable LED animation without changing playback. Saved definitions persist across restarts and are shared because the LEDs belong to Clara's physical case. Compose arbitrary per-LED frames, transitions and holds. Saving an existing name replaces its saved definition; a saved name can override a built-in.",
 		"tools.led_animation_save.parameters.name.description": "Reusable name: 1–64 lowercase letters, digits and hyphens; begin with a letter or digit.",
