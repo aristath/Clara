@@ -46,6 +46,8 @@ export interface ChatRequestBody {
 	skillId?: string
 	temperature?: number
 	maxTokens?: number
+	/** Explicit UI experiment: extend this final assistant message without a user turn. */
+	continueMessageId?: number
 	sessionId?: string
 	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
 	resumeJobIds?: string[]
@@ -66,6 +68,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			skillId: body.skillId,
 			temperature,
 			maxTokens,
+			continueMessageId: body.continueMessageId,
 			signal,
 			retrieveMemories: true,
 		})
@@ -82,7 +85,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			workspace,
 			systemMessages: baseSystemMessages,
 		} = context
-		const userMessageText = latestUserMessageText(messages)
+		const userMessageText = body.continueMessageId ? "" : latestUserMessageText(messages)
 		if (userMessageText) {
 			emitChatActivity(run, "chat.user.message", {
 				text: userMessageText,
@@ -168,6 +171,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let tokenSeq = 0
 		let activeContextWindow = effectiveContextWindow
 
+		let continueMessageId = body.continueMessageId
 		let iterations = 0
 		let pendingFailureIds: number[] = []
 		while (true) {
@@ -211,6 +215,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages.push(...failures.messages)
 			pendingFailureIds.push(...failures.ids)
 			if (steered.length > 0) {
+				continueMessageId = undefined
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
@@ -290,7 +295,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			const projected = projectSystemContext(contextFrame, currentMessages, {
 				tools,
 				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
-				protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
+				protectedMessages: [
+					...activeUserMessages,
+					...pendingTransientMessages,
+					...currentMessages.filter(
+						(message) => continueMessageId && messageReference(message)?.messageId === continueMessageId,
+					),
+				],
 				recollections,
 			})
 			currentMessages = projected.sourceMessages
@@ -327,6 +338,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					run,
 					client,
 					requestIndex,
+					continueMessageId,
 					model: settings.defaultModel,
 					messages: projected.messages,
 					memoryOmissions: projected.memoryOmissions,
@@ -349,6 +361,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
+			continueMessageId = undefined
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])

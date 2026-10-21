@@ -46,6 +46,7 @@ export interface ChatContextInput {
 	skillId?: string
 	temperature?: number
 	maxTokens?: number
+	continueMessageId?: number
 	signal: AbortSignal
 	/** Context inspection must never initiate retrieval. */
 	retrieveMemories?: boolean
@@ -78,7 +79,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
 	const compaction = resolveChatCompaction(settings.chatCompaction)
-	const messages =
+	const compactedMessages =
 		input.sessionId && process.env.CLARA_CHAT_COMPACTION !== "off"
 			? compactContextMessages(
 					sourceMessages,
@@ -88,6 +89,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 					compactionFingerprint(compaction),
 				)
 			: sourceMessages
+	// Continuation must extend the original response, never its compacted replacement.
+	const messages = compactedMessages.map((message) =>
+		message.id === input.continueMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
+	)
 	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
 	const worker = parseWorkerSessionMetadata(session?.meta)
 	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
@@ -180,6 +185,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		const selectionOptions = {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
 			tools: toolExposure.visibleTools(),
+			protectedMessages: input.continueMessageId
+				? planningMessages.filter((message) => messageReference(message)?.messageId === input.continueMessageId)
+				: [],
 		}
 		const combined = [...systemMessages, ...planningMessages]
 		const preliminary = rollingContext(combined, selectionOptions)

@@ -50,6 +50,7 @@ export interface AssistantTurnInput {
 	maxTokens?: number
 	contextWindow?: number
 	requestIndex: number
+	continueMessageId?: number
 	signal: AbortSignal
 	tokenSeq: number
 }
@@ -132,6 +133,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 
 	const response = streamLoopProtectedChatCompletion(input.client, buildModelRequest(input), {
 		signal: input.signal,
+		// An experiment must not turn a detected loop into another prompted attempt.
+		...(input.continueMessageId ? { maxRetries: 0 } : {}),
 		onRequest: input.run.sessionId
 			? (request) =>
 					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {

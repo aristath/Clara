@@ -1,8 +1,12 @@
 import type OpenAI from "openai"
+import { isRuntimeObservation } from "@clara/shared"
+import { messageReference } from "./message-projection"
+import { isRecollection } from "./related-memories"
 import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
 
 export interface ModelRequestInput {
 	model: string
+	continueMessageId?: number
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	temperature?: number
@@ -15,7 +19,10 @@ export interface ModelRequestInput {
 export function buildModelRequest(input: ModelRequestInput): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
 	return {
 		model: input.model,
-		messages: input.messages,
+		messages: input.continueMessageId
+			? continuationMessages(input.messages, input.continueMessageId)
+			: input.messages,
+		...(input.continueMessageId ? { continue_final_message: true, add_generation_prompt: false, echo: false } : {}),
 		tools: input.tools.length > 0 ? input.tools : undefined,
 		parallel_tool_calls: false,
 		stream: true as const,
@@ -48,4 +55,28 @@ export function completionTokenBudget(
 	const promptTokens = estimateRequestSafetyTokens(input.messages, input.tools)
 	const safetyMargin = contextSafetyMargin(contextWindow)
 	return Math.max(1, Math.min(desired, Math.floor(contextWindow) - promptTokens - safetyMargin))
+}
+
+/** Keep runtime observations available while leaving the actual assistant text open at the end. */
+export function continuationMessages(messages: OpenAI.Chat.ChatCompletionMessageParam[], messageId: number) {
+	const textMessages = messages.filter(
+		(message) =>
+			message.role === "assistant" &&
+			messageReference(message)?.messageId === messageId &&
+			typeof message.content === "string" &&
+			message.content.length > 0 &&
+			!message.tool_calls?.length,
+	)
+	const last = textMessages.at(-1)
+	if (!last) throw new Error("The response to continue is no longer available in context")
+	const trailing = messages.slice(messages.indexOf(last) + 1)
+	if (trailing.some((message) => !isRuntimeObservation(message) && !isRecollection(message)))
+		throw new Error("Cannot continue a response after another conversation message")
+	// Async receipts can split one response into several text projections mid-sentence.
+	// Reassemble its text without replaying any of its historical actions.
+	const selected = new Set(textMessages)
+	return [
+		...messages.filter((message) => !selected.has(message)),
+		{ ...last, content: textMessages.map((message) => message.content as string).join("") },
+	]
 }

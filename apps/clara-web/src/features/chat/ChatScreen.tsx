@@ -261,6 +261,19 @@ export function ChatScreen() {
 		editingMessageId === null ? -1 : messages.findIndex((message) => message.id === editingMessageId)
 	const editingIndex = selectedEditIndex >= 0 ? selectedEditIndex : null
 	const historyEditBusy = activeId !== null && historyEditSessionId === activeId
+	const lastResponse = messages.at(-1)
+	const continueDisabled =
+		!activeSession ||
+		archivedMode ||
+		Boolean(activeSession.locked) ||
+		activeRunning ||
+		historyEditBusy ||
+		session.isMutating ||
+		lastResponse?.role !== "assistant" ||
+		lastResponse.id === undefined ||
+		!displayText(normalizeContent(lastResponse.content))
+			.replace(/<think>[\s\S]*?(<\/think>|$)/g, "")
+			.trim()
 
 	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
 	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
@@ -536,6 +549,24 @@ export function ChatScreen() {
 				onClear={() => void clearCurrentChat()}
 				onOpenSettings={() => setSettingsOpen(true)}
 				onInspectContext={() => setContextSessionId(activeId)}
+				continueDisabled={Boolean(continueDisabled)}
+				onContinue={() => {
+					if (continueDisabled || !activeId || lastResponse?.id === undefined) return
+					const sessionId = activeId,
+						messageId = lastResponse.id
+					void reconnectActiveRun(sessionId, (signal) =>
+						clara.chat.start(
+							{
+								sessionId,
+								messages: [],
+								continueMessageId: messageId,
+								temperature,
+								agentId: activeSession?.agent_id,
+							},
+							signal,
+						),
+					)
+				}}
 				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
 				onDelete={() => setShowDelete(true)}
 			/>,
@@ -546,6 +577,7 @@ export function ChatScreen() {
 		setHeaderActions,
 		reasoning,
 		reasoningEffort,
+		continueDisabled,
 		settingsQuery.isLoading,
 		activeSession,
 		activeId,
@@ -1166,7 +1198,10 @@ export function ChatScreen() {
 		controller?.abort()
 	}
 
-	async function reconnectActiveRun(sessionId: string) {
+	async function reconnectActiveRun(
+		sessionId: string,
+		start?: (signal: AbortSignal) => Promise<ChatRunStream | null>,
+	) {
 		if (runningSessionsRef.current.has(sessionId) || reconnectSessionsRef.current.has(sessionId)) return
 		const controller = new AbortController()
 		let connected = false
@@ -1174,23 +1209,39 @@ export function ChatScreen() {
 		runGenerationsRef.current.set(sessionId, generation)
 		reconnectSessionsRef.current.add(sessionId)
 		abortControllersRef.current.set(sessionId, controller)
+		if (start) {
+			setSessionRunning(sessionId, true)
+			if (activeIdRef.current === sessionId) setCommandStatus(null)
+		}
 		try {
-			const run = await clara.chat.reconnect(sessionId, controller.signal)
+			const run = start
+				? await start(controller.signal)
+				: await clara.chat.reconnect(sessionId, controller.signal)
 			if (!run || controller.signal.aborted) return
 			connected = true
 			const target = prepareReconnectAssistant(sessionId, run)
 			setSessionRunning(sessionId, true)
 			setSessionRunId(sessionId, run.runId)
 			setSessionStreamError(sessionId, "")
-			await consumeChatRun(sessionId, run, controller, target)
+			const result = await consumeChatRun(sessionId, run, controller, target)
+			if (
+				start &&
+				activeIdRef.current === sessionId &&
+				(result?.type === "empty" || (result?.type === "message" && !messageHasContent(result.content)))
+			)
+				setCommandStatus({ kind: "info", text: "No continuation." })
 		} catch (error) {
-			if (!isAbortError(error)) console.error("Chat reconnect failed:", error)
+			if (!isAbortError(error)) {
+				if (start)
+					notifications.show({ color: "red", title: "Continuation failed", message: errorMessage(error) })
+				else console.error("Chat reconnect failed:", error)
+			}
 		} finally {
 			const ownedLiveIds = connected ? liveMessageIdsRef.current.get(sessionId) : undefined
 			if (runGenerationsRef.current.get(sessionId) === generation) {
 				if (abortControllersRef.current.get(sessionId) === controller)
 					abortControllersRef.current.delete(sessionId)
-				if (connected) {
+				if (connected || start) {
 					setSessionRunning(sessionId, false)
 					setSessionRunId(sessionId, null)
 				}
@@ -1353,6 +1404,7 @@ export function ChatScreen() {
 				)
 			}
 		}
+		return result
 	}
 
 	async function reconnectChatStream(

@@ -221,3 +221,21 @@ Raw chat file tools retain literal file semantics for archive inspection.
 Runtime observations are input-only data. Inline action history and receipts use separate `<clara_runtime>` JSON blocks; recollections use `<clara_recollection>` blocks beside their triggers. Markup in payloads is JSON-escaped. Source bodies remain participant text, with visible inline action content appearing once. Native tools retain native call/result pairing.
 
 The streaming parser drops unquoted echoed runtime blocks, including incomplete blocks at normal generation end, without executing nested elements. Legacy bracketed harness markers are inert too. Quoted examples and fenced code stay literal. The legacy leading-source guard remains for older providers/history. Raw provider tokens remain available in diagnostics; they are never fed back as authored continuation text. Genuine fresh inline actions retain defaulted properties and forgiving syntax recovery.
+
+## Continuing a response
+
+The web chat header has a **Continue last response** button; the same action is
+in **Chat options** on narrow screens. It is available when
+an unlocked, unarchived chat ends with a completed Clara response containing text.
+It sends no new user message or continuation instruction. The model request uses
+`continue_final_message: true` and `add_generation_prompt: false`, with Clara's
+last response left open as the assistant prefix. That response is kept uncompressed.
+Request-only observations remain available before the prefix.
+
+New output streams into a separate Clara message, preserving the original response.
+Only newly generated inline elements execute. An immediate stop reports
+**No continuation.** without leaving an empty message. Stop and reconnect work as
+in ordinary chat. A detected output loop stops the continuation without a corrective
+retry. Tool/result follow-ups use normal generation rather than reopening the old
+prefix. The context inspector's **Last sent request** shows the actual flags and
+input. Backend support and model behavior determine whether a continuation is useful.

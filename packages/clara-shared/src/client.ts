@@ -88,6 +88,7 @@ export interface QueuedChatMessage {
 }
 
 export interface ChatRunRequest {
+	continueMessageId?: number
 	messages: LocalChatMessage[]
 	sessionId: string
 	temperature?: number
@@ -503,6 +504,9 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 						sessionId: input.sessionId,
 						temperature: input.temperature,
 						maxTokens: input.maxTokens,
+						...(input.continueMessageId !== undefined
+							? { continueMessageId: input.continueMessageId }
+							: {}),
 						...(input.agentId ? { agentId: input.agentId } : {}),
 						...(input.skillId ? { skillId: input.skillId } : {}),
 					}),
