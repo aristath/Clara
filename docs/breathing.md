@@ -1,5 +1,9 @@
 # Clara's breathing
 
+For labeled sample-based breathing and other vocal sounds, use the
+[vocal sound library](sound-library.md). Enabled sound presets can also be
+selected as the default idle breathing sound; they require no model.
+
 Breathing is a continuous host audio stream assembled from reusable WAV presets.
 The LAION model runs only when a requested preset is missing. It runs on CPU in a
 separate process with a 4-bit NF4 transformer, then exits before playback begins.

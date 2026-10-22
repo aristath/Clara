@@ -134,6 +134,11 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 	}
 }
 
+/** Sample performances share the foreground reservation, gain and breathing/microphone gate. */
+export async function playAudioFile(path: string, signal?: AbortSignal): Promise<void> {
+	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)
+}
+
 /** Apply a saved gain to a speech clip already in progress. */
 export async function applySpeechVolume(): Promise<void> {
 	const playback = active

@@ -60,6 +60,7 @@ import type {
 	WorkspaceFileList,
 	VoiceListenerStatus,
 } from "./types.ts"
+import type { SoundCatalog, SoundPreview } from "./sounds.ts"
 import {
 	STRUCTURED_CHAT_STREAM_HEADER,
 	STRUCTURED_CHAT_STREAM_VALUE,
@@ -206,6 +207,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
+			sounds: () => request<SoundCatalog>("/api/audio/sounds"),
+			saveSounds: (catalog: SoundCatalog) => request<SoundCatalog>("/api/audio/sounds", jsonInit("PUT", catalog)),
+			previewSounds: (sequence: string, catalog?: SoundCatalog, signal?: AbortSignal) =>
+				request<SoundPreview>("/api/audio/sounds/preview", {
+					...jsonInit("POST", { sequence, catalog }),
+					signal,
+				}),
+			playSounds: (sequence: string, catalog?: SoundCatalog) =>
+				request<{ ok: true }>("/api/audio/sounds/playback", jsonInit("POST", { sequence, catalog })),
+			stopSounds: () => request<{ ok: true }>("/api/audio/sounds/playback", { method: "DELETE" }),
 			breathing: () =>
 				request<{
 					presets: { filename: string; displayName?: string; description: string; durationSeconds: number }[]

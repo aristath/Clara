@@ -9,6 +9,11 @@ The user's `workspace` preference does not redirect databases or Clara Files.
 
 - `shortcodes/`: Clara-owned JSON recipes for inline actions and reversible tool-managed history. Core reads them each generation; [Inline shortcodes](shortcodes.md).
 
+Bundled vocal recordings live in the checkout's `data/female-sounds/`. User-owned
+labels and sequence presets live in `users/<user-id>/sound-library.json`; decoded
+idle loops are cached in `users/<user-id>/sound-cache/`. See the
+[vocal sound library](sound-library.md).
+
 - `playbook-runtime/`: device-wide work requests, runs, step checkpoints, outputs and execution events. [Playbook storage and migration](playbook-runtime-storage.md). `app.sqlite` is retained untouched as a backup; normal runtime never opens it.
 - `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing, with current recovery copies. [Authentication storage and migration](authentication-storage.md).
 - `shared/status.json`: shared status text and timestamp, with last-good `.bak` recovery. [Status storage and migration](status.md).

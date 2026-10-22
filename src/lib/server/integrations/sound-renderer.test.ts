@@ -1,0 +1,106 @@
+import { execFileSync } from "node:child_process"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, expect, it, vi } from "vitest"
+import type { SoundCatalog } from "@clara/shared"
+
+const playback = vi.hoisted(() => ({ play: vi.fn() }))
+vi.mock("./audio-output", () => ({ playAudioFile: playback.play }))
+import { loadSoundCatalog } from "./sound-library"
+import { playSoundSequence, renderSoundSequence, stopSoundPlayback } from "./sound-renderer"
+import { runWithUserContext } from "../core/users"
+
+let directory: string | undefined
+afterAll(async () => {
+	if (directory) await rm(directory, { recursive: true, force: true })
+})
+
+async function catalog(): Promise<SoundCatalog> {
+	const catalog = await loadSoundCatalog()
+	const first = catalog.recordings.find((item) => item.file === "v1-laugh-short-01.opus")!
+	const second = catalog.recordings.find((item) => item.file === "v1-throat-cleaning-01.opus")!
+	return {
+		revision: "test",
+		recordings: [
+			{ ...first, name: "laugh", enabled: true },
+			{ ...second, name: "clean-throat", enabled: true },
+		],
+		presets: [],
+	}
+}
+
+it("renders real Opus recordings in order with sample-exact silent pauses and a decodable WAV", async () => {
+	const source = await catalog()
+	const result = await renderSoundSequence("laugh pause-1s clean-throat pause-500ms laugh", { catalog: source })
+	expect(result.steps.map((step) => step.name)).toEqual([
+		"laugh",
+		"pause-1000ms",
+		"clean-throat",
+		"pause-500ms",
+		"laugh",
+	])
+	expect(result.steps[1].endSeconds - result.steps[1].startSeconds).toBeCloseTo(1, 8)
+	expect(result.steps[3].endSeconds - result.steps[3].startSeconds).toBeCloseTo(0.5, 8)
+	for (const step of result.steps.filter((item) => item.type === "pause")) {
+		const start = 44 + Math.round(step.startSeconds * 48000) * 2
+		const end = 44 + Math.round(step.endSeconds * 48000) * 2
+		expect(result.audio.subarray(start, end).every((sample) => sample === 0)).toBe(true)
+	}
+	expect(result.audio.length).toBe(44 + Math.round(result.durationSeconds * 48000) * 2)
+	directory = await mkdtemp(join(tmpdir(), "clara-sfx-render-test-"))
+	const file = join(directory, "rendered.wav")
+	await writeFile(file, result.audio)
+	const decoded = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-f", "s16le", "pipe:1"])
+	expect(decoded).toEqual(result.audio.subarray(44))
+})
+
+it("does not play invalid sequences and cleans temporary audio after success or cancellation", async () => {
+	await expect(playSoundSequence("missing-sound")).rejects.toThrow("missing-sound")
+	expect(playback.play).not.toHaveBeenCalled()
+	const source = await catalog()
+	let renderedPath = ""
+	playback.play.mockImplementation(async (path: string) => {
+		renderedPath = path
+		expect((await readFile(path)).subarray(0, 4).toString()).toBe("RIFF")
+	})
+	await playSoundSequence("laugh", undefined, { catalog: source })
+	await expect(readFile(renderedPath)).rejects.toMatchObject({ code: "ENOENT" })
+	playback.play.mockRejectedValueOnce(new Error("Playback stopped"))
+	await expect(playSoundSequence("laugh", undefined, { catalog: source })).rejects.toThrow("stopped")
+	const controller = new AbortController()
+	controller.abort()
+	await expect(renderSoundSequence("laugh", { catalog: source, signal: controller.signal })).rejects.toThrow()
+})
+
+it("bounds a rendered performance before allocating a huge pause", async () => {
+	await expect(renderSoundSequence("laugh pause-999999999s", { catalog: await catalog() })).rejects.toThrow(
+		"three minutes",
+	)
+})
+
+it("cancels an owned performance, preserves another user's playback, and releases admission afterward", async () => {
+	const source = await catalog()
+	let ready!: () => void
+	const started = new Promise<void>((resolve) => {
+		ready = resolve
+	})
+	let signal: AbortSignal | undefined
+	playback.play.mockImplementation((_path: string, playbackSignal: AbortSignal) => {
+		signal = playbackSignal
+		ready()
+		return new Promise<void>((_resolve, reject) =>
+			playbackSignal.addEventListener("abort", () => reject(new Error("Cancelled")), { once: true }),
+		)
+	})
+	const playing = runWithUserContext("user-1", () => playSoundSequence("laugh", undefined, { catalog: source }))
+	const assertion = expect(playing).rejects.toThrow("Cancelled")
+	await started
+	await runWithUserContext("other", () => stopSoundPlayback())
+	expect(signal?.aborted).toBe(false)
+	await expect(playSoundSequence("laugh", undefined, { catalog: source })).rejects.toMatchObject({ status: 409 })
+	await runWithUserContext("user-1", () => stopSoundPlayback())
+	await assertion
+	playback.play.mockResolvedValue(undefined)
+	await expect(playSoundSequence("laugh", undefined, { catalog: source })).resolves.toHaveProperty("durationSeconds")
+})

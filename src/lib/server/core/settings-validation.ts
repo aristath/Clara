@@ -297,8 +297,12 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	}
 	if (input.defaultBreathingPreset !== undefined) {
 		const filename = asString(input.defaultBreathingPreset, "defaultBreathingPreset")
-		if (filename !== "" && !/^[a-z0-9-]{1,100}\.wav$/.test(filename))
-			throw new Error("defaultBreathingPreset must be a saved breathing preset filename")
+		if (
+			filename !== "" &&
+			!/^[a-z0-9-]{1,100}\.wav$/.test(filename) &&
+			!/^sfx:[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(filename)
+		)
+			throw new Error("defaultBreathingPreset must be a saved breathing or sound preset")
 		result.defaultBreathingPreset = filename
 	}
 	return result

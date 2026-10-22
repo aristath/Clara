@@ -63,6 +63,7 @@ import { queryKeys } from "../query-keys"
 import { MemorySettings, memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
 import { CompactionSettings } from "./CompactionSettings"
 import { ModelTemplateSettings } from "./ModelTemplateSettings"
+import { SoundLibrarySettings } from "./SoundLibrarySettings"
 import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
 
 const MILLISECONDS_PER_MINUTE = 60_000
@@ -121,6 +122,16 @@ export function SettingsView() {
 	const [notice, setNotice] = useState("")
 	const [modelTemplateDirty, setModelTemplateDirty] = useState(false)
 	const [modelTemplatesOpened, setModelTemplatesOpened] = useState(false)
+	const [soundLibraryDirty, setSoundLibraryDirty] = useState(false)
+	const [soundsOpened, setSoundsOpened] = useState(false)
+	const [soundsActive, setSoundsActive] = useState(false)
+	const soundTabRef = useRef<HTMLButtonElement>(null)
+	const soundCatalogQuery = useQuery({
+		queryKey: ["sound-library"],
+		queryFn: () => clara.audio.sounds(),
+		retry: false,
+		enabled: soundsOpened || !!settingsQuery.data?.defaultBreathingPreset?.startsWith("sfx:"),
+	})
 	const dirtyRef = useRef(false)
 	const draftRef = useRef(draft)
 	const identityBaseline = useRef<Identity | null>(null)
@@ -129,9 +140,9 @@ export function SettingsView() {
 	useLayoutEffect(() => {
 		draftRef.current = draft
 		dirtyRef.current = dirty
-		setSettingsDirty(dirty || modelTemplateDirty)
+		setSettingsDirty(dirty || modelTemplateDirty || soundLibraryDirty)
 		return () => setSettingsDirty(false)
-	}, [dirty, draft, modelTemplateDirty])
+	}, [dirty, draft, modelTemplateDirty, soundLibraryDirty])
 
 	useEffect(() => {
 		if (!settingsQuery.data || !identityQuery.data || heartbeatQuery.isLoading) return
@@ -144,14 +155,14 @@ export function SettingsView() {
 	}, [settingsQuery.data, identityQuery.data, heartbeatQuery.data, heartbeatQuery.isLoading])
 
 	useEffect(() => {
-		if (!dirty && !modelTemplateDirty) return
+		if (!dirty && !modelTemplateDirty && !soundLibraryDirty) return
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			event.preventDefault()
 			event.returnValue = ""
 		}
 		window.addEventListener("beforeunload", beforeUnload)
 		return () => window.removeEventListener("beforeunload", beforeUnload)
-	}, [dirty, modelTemplateDirty])
+	}, [dirty, modelTemplateDirty, soundLibraryDirty])
 
 	const modelOptions = useMemo(() => {
 		const models = healthQuery.data?.llm?.models ?? []
@@ -335,12 +346,17 @@ export function SettingsView() {
 			<Tabs
 				defaultValue="runtime"
 				onChange={(value) => {
+					setSoundsActive(value === "sounds")
 					if (value === "model-templates") setModelTemplatesOpened(true)
+					if (value === "sounds") setSoundsOpened(true)
 				}}
 				className="settings-tabs"
 			>
 				<Tabs.List>
 					<Tabs.Tab value="runtime">Runtime</Tabs.Tab>
+					<Tabs.Tab value="sounds" ref={soundTabRef}>
+						Sound library
+					</Tabs.Tab>
 					<Tabs.Tab value="model-templates">Model templates</Tabs.Tab>
 					<Tabs.Tab value="identity">Identity</Tabs.Tab>
 					<Tabs.Tab value="automation">Automation</Tabs.Tab>
@@ -350,11 +366,23 @@ export function SettingsView() {
 					<Tabs.Tab value="raw">Raw</Tabs.Tab>
 				</Tabs.List>
 
+				<Tabs.Panel value="sounds" pt="md">
+					{soundsOpened && <SoundLibrarySettings onDirty={setSoundLibraryDirty} active={soundsActive} />}
+				</Tabs.Panel>
 				<Tabs.Panel value="runtime" pt="md">
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>Clara's voice</Title>
+								<Button
+									variant="subtle"
+									size="compact-sm"
+									onClick={() => {
+										soundTabRef.current?.click()
+									}}
+								>
+									Manage sound library
+								</Button>
 								<Text size="sm" c="dimmed">
 									These outputs are connected to Clara's computer. Chat players use the device where
 									you open the chat.
@@ -554,6 +582,12 @@ export function SettingsView() {
 									}
 									data={[
 										{ value: "off", label: "Off" },
+										...(soundCatalogQuery.data?.presets ?? [])
+											.filter((preset) => preset.enabled)
+											.map((preset) => ({
+												value: `sfx:${preset.name}`,
+												label: `${preset.name} (sound preset)`,
+											})),
 										...(breathingQuery.data?.presets ?? [])
 											.filter((preset) => preset.durationSeconds >= 15)
 											.map((preset) => ({
@@ -561,6 +595,10 @@ export function SettingsView() {
 												label: preset.displayName ?? preset.description,
 											})),
 										...(draft.defaultBreathingPreset &&
+										!soundCatalogQuery.data?.presets.some(
+											(preset) =>
+												preset.enabled && `sfx:${preset.name}` === draft.defaultBreathingPreset,
+										) &&
 										!(breathingQuery.data?.presets ?? []).some(
 											(preset) =>
 												preset.filename === draft.defaultBreathingPreset &&

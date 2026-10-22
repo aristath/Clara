@@ -10,7 +10,8 @@ import {
 	shutdownBreathingOutput,
 	applyBreathingVolume,
 } from "./breathing-output"
-import { getBreathingPreset, getSavedBreathingPreset } from "./breathing-presets"
+import { getBreathingPreset } from "./breathing-presets"
+import { getDefaultBreathingPreset } from "./sound-breathing"
 
 interface PlaybackRequest {
 	userId: string
@@ -139,7 +140,7 @@ export function configureDefaultBreathing(resetStopped = false): Promise<void> {
 					(!settings.audioOutputDevice || selected.device === settings.audioOutputDevice)
 				)
 					return
-				const saved = await getSavedBreathingPreset(filename)
+				const saved = await getDefaultBreathingPreset(filename)
 				if (
 					shuttingDown ||
 					defaultPending ||
@@ -187,6 +188,14 @@ export async function shutdownBreathing(): Promise<void> {
 	await Promise.all(requests.map((request) => request.done))
 	await configuring
 	await shutdownBreathingOutput()
+}
+
+/** Rebuild an active sample-based default after its labels or sequence change. */
+export async function refreshDefaultSoundBreathing(): Promise<void> {
+	const selected = breathingSelection()
+	if (!selected?.isDefault || !selected.preset.filename.startsWith("sfx:")) return
+	await stopBreathing()
+	await configureDefaultBreathing()
 }
 
 export async function endBreathing(temporary = false): Promise<void> {

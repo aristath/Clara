@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU-only PCM loop player. No ML dependencies, audio synthesis or microphone capture."""
+"""CPU-only loop player. Opus is decoded once into memory; no inference or microphone capture."""
 
 import argparse
 import ctypes
@@ -23,6 +23,34 @@ def die_with_parent():
 
 
 def load_pcm(path):
+    if str(path).endswith(".opus"):
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-xerror",
+                "-i",
+                str(path),
+                "-map",
+                "0:a:0",
+                "-ac",
+                "1",
+                "-ar",
+                "48000",
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+            timeout=30,
+            preexec_fn=die_with_parent,
+        )
+        if len(result.stdout) % 2 or not 24000 <= len(result.stdout) // 2 <= 5760000:
+            raise ValueError("Invalid breathing preset length")
+        return result.stdout
     with wave.open(path, "rb") as audio:
         if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, 48000):
             raise ValueError("Breathing playback requires mono 48 kHz PCM16")
