@@ -17,7 +17,7 @@ beforeEach(() => {
 	chatStore("user-1").appendMessage("source", "user", normalizeContent("Private surrounding discussion must stay here."))
 	messageId = chatStore("user-1").appendMessage("source", "assistant", {
 		version: 1,
-		parts: [{ type: "tool_call", id: "sc_one", name: "inner_thought_start", args: { content } }],
+		parts: [{ type: "tool_call", id: "sc_one", name: "inner_thought_start", args: JSON.stringify({ content }) }],
 	})!.id
 })
 function start() {
@@ -25,6 +25,24 @@ function start() {
 		startThought(content, { sessionId: "source", messageId, invocationId: "run:sc_one" }),
 	)
 }
+it("also accepts an already decoded source action", () => {
+	chatStore("user-1").updateMessage("source", messageId, (message) => {
+		const call = message.content.parts[0]
+		if (call.type === "tool_call") call.args = { content }
+	})
+	expect(thoughtState(start())?.status).toBe("active")
+})
+it.each(["{broken", "null", "[]", '"text"', '{"content":"changed thought"}'])(
+	"rejects invalid or changed stored arguments: %s",
+	(args) => {
+		chatStore("user-1").updateMessage("source", messageId, (message) => {
+			const call = message.content.parts[0]
+			if (call.type === "tool_call") call.args = args
+		})
+		expect(start).toThrow("originating action")
+		expect(chatStore("clara").sessions()).toHaveLength(0)
+	},
+)
 it("creates one private, source-bound session per accepted action without copying the conversation", () => {
 	const id = start()
 	expect(start()).toBe(id)

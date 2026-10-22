@@ -6,6 +6,7 @@ import { isInternalSessionMetadata, isInnerThoughtMetadata } from "../chat/inter
 import { tagMessageReference } from "../chat/message-projection"
 import type { ToolContext } from "../tools/types"
 import { currentUserId } from "../core/users"
+import { parseToolCallArguments } from "../llm/tool-call-history"
 
 export interface ThoughtSource {
 	userId: string
@@ -49,9 +50,18 @@ export function sourcePrompt(source: ThoughtSource, files = chatStore(source.use
 	if (row?.archived_at !== null) return null
 	const message = files.messages(source.sessionId, { includeStreaming: true }).find((m) => m.id === source.messageId)
 	const call = message?.content.parts.find((p) => p.type === "tool_call" && p.id === source.callId)
-	if (call?.type !== "tool_call" || !call.args || typeof call.args !== "object") return null
+	if (call?.type !== "tool_call") return null
+	let args = call.args
+	if (typeof args === "string") {
+		try {
+			args = parseToolCallArguments(args)
+		} catch {
+			return null
+		}
+	}
+	if (!args || typeof args !== "object" || Array.isArray(args)) return null
 	const field = call.name === "inner_thought_start" ? "content" : call.name === "call_subconcious" ? "prompt" : null
-	const content = field ? (call.args as Record<string, unknown>)[field] : undefined
+	const content = field ? (args as Record<string, unknown>)[field] : undefined
 	return typeof content === "string" && hash(content) === source.promptHash ? content : null
 }
 export function startThought(content: string, ctx: ToolContext): string {

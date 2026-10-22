@@ -1,10 +1,12 @@
 import presenceRecipe from "../../../../data/shortcodes/presence.json"
+import innerThoughtRecipe from "../../../../data/shortcodes/inner-thought.json"
+import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
 import { presenceStore, PresenceStore } from "../presence/store"
 import { roomContext } from "../presence/context"
 import { runWithUserContext } from "../core/users"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { chatStore } from "../chat/file-store"
+import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange } from "../chat/file-test-support"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { executeShortcode } from "./runtime"
@@ -82,6 +84,44 @@ afterEach(async () => {
 	await stopToolJobs()
 })
 describe("shortcode execution through real tools and persisted chat", () => {
+	it("starts a source-bound inner thought from streamed markup and returns it after the source file is reopened", async () => {
+		await runWithUserContext("user-1", async () => {
+			const input = context()
+			let value: ShortcodeInvocation | undefined
+			const parser = new ShortcodeParser(
+				[{ recipe: validateRecipe("inner-thought", innerThoughtRecipe), revision: "installed" }],
+				() => undefined,
+				(invocation) => (value = invocation),
+			)
+			parser.push("<inner-thought>Why does this idea feel unfinished?</inner-thought>")
+			parser.finish()
+			try {
+				const receipt = await executeShortcode(value!, input)
+				expect(JSON.stringify(receipt.messages)).toContain("Private thought saved.")
+				const source = chatStore().messages(input.run.sessionId, { includeStreaming: true })[0]
+				const call = source.content.parts.find((part) => part.type === "tool_call")!
+				expect(call.type === "tool_call" && typeof call.args).toBe("string")
+				const privateChat = chatStore("clara")
+					.sessions()
+					.find((session) => {
+						return thoughtState(session.id)?.source.sessionId === input.run.sessionId
+					})!
+				expect(thoughtState(privateChat.id)?.source.messageId).toBe(source.id)
+				finishRun(input.run, "done")
+				returnThought(privateChat.id, "A selected reflection.")
+				const reopened = new FileChatStore(chatStore().directory, "user-1", false)
+				expect(innerObservations(input.run.sessionId, reopened)[0]).toMatchObject({
+					role: "system",
+					name: "clara_inner_reflection",
+					content: expect.stringContaining("A selected reflection.") as unknown,
+				})
+				await executeShortcode(value!, input)
+				expect(thoughtState(privateChat.id)?.status).toBe("returned")
+			} finally {
+				if (input.run.status === "running") finishRun(input.run, "done")
+			}
+		})
+	})
 	it("corrects a native collision without a job while the matching element executes its real backend", async () => {
 		const input = context()
 		const recipe = validateRecipe("set_status", definition)
