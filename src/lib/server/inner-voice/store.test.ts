@@ -81,3 +81,17 @@ it("keeps terminated private work and sends nothing", () => {
 	expect(innerObservations("source", chatStore("user-1"))).toEqual([])
 	expect(() => returnThought(id, "No")).toThrow("no longer active")
 })
+
+it("can read its bound source while the foreground response is still being written", async () => {
+	const id = start()
+	chatStore("user-1").updateMessage("source", messageId, (message) => {
+		message.state = "streaming"
+		message.content.parts.push({ type: "text", text: "SOURCE_STILL_IN_PROGRESS" })
+	})
+	const { innerVoiceTools } = await import("../tools/inner-voice")
+	const source = innerVoiceTools.find((tool) => tool.name === "inner_thought_source")!
+	const result = await runWithUserContext("clara", () =>
+		source.execute({}, { profile: "inner_thought", sessionId: id }),
+	)
+	expect(result).toMatchObject({ ok: true, text: expect.stringContaining("SOURCE_STILL_IN_PROGRESS") as unknown })
+})

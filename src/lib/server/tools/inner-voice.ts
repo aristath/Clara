@@ -109,8 +109,9 @@ export const innerVoiceTools: BuiltinTool[] = [
 			if (sourcePrompt(state.source) === null) throw new Error("Source context is no longer available.")
 			const { chatStore } = await import("../chat/file-store")
 			const { searchableMessageText } = await import("../chat/search")
-			const rows = chatStore(state.source.userId).messages(state.source.sessionId)
+			const rows = chatStore(state.source.userId).messages(state.source.sessionId, { includeStreaming: true })
 			const index = rows.findIndex((m) => m.id === state.source.messageId)
+			if (index < 0) throw new Error("Source context is no longer available.")
 			return {
 				ok: true,
 				text: rows
