@@ -23,9 +23,13 @@ const http = createClaraClient({
 	},
 })
 
+export function apiUrl(path: string): string {
+	return `${apiBaseUrl}${path}`
+}
+
 function withApiBase(input: RequestInfo | URL): RequestInfo | URL {
 	if (!apiBaseUrl || typeof input !== "string" || !input.startsWith("/")) return input
-	return `${apiBaseUrl}${input}`
+	return apiUrl(input)
 }
 
 export const clara = {

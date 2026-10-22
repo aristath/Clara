@@ -16,7 +16,9 @@ inside the `clara` toolbox independently of either client. See [operations](oper
 The production web interface is mounted at `/app/`. Development port 5174 proxies
 API traffic to 3000; preview uses 4174. The
 [application routes](../apps/clara-web/src/App.tsx) cover chat, overview, files,
-media library, profile, settings, memory, calendar, todos, skills, connect, and diagnostics.
+media library, profile, settings, memory, calendar, todos, skills, connect, desktop, and diagnostics.
+[Desktop access](desktop.md) opens the existing GNOME desktop through an authenticated
+Guacamole browser connection, reached under More.
 The [media library](media-library.md) manages saved images, audio, video, breathing
 presets, and other published files; the old artifacts route redirects there.
 The [Playbooks interface](playbooks.md) edits Markdown and folder definitions;
