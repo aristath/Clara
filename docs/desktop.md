@@ -14,8 +14,12 @@ redirection are disabled.
 
 ## Session requirements
 
-This shares the active GNOME Wayland desktop, rather than creating another desktop
-or logging into a new session. The desktop must be logged in and unlocked.
+This uses the active GNOME Wayland session, rather than logging into another
+session. When a monitor is attached, setup selects primary-screen mirroring.
+With no monitors attached, it selects GNOME’s virtual-screen mode in the same
+login session, so RDP works on a headless box. Change `screen-share-mode` back to
+`mirror-primary` in GNOME settings if a physical monitor is later attached and
+you want to share it instead. The desktop must be logged in and unlocked.
 GNOME closes desktop-sharing connections when its screen locks. After an
 automatic login, the Login keyring may also need unlocking in Passwords and Keys
 so GNOME can read its saved RDP credentials. Clara does not store the Linux login

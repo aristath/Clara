@@ -9,6 +9,8 @@ import pathlib
 import secrets
 import subprocess
 
+from gi.repository import Gio
+
 IMAGE = (
     "docker.io/guacamole/guacd@sha256:"
     "f39258e35244b6bf79bc6ac4e60eee176aea6f6a5adb13e8c3090e48df8ae515"
@@ -104,6 +106,22 @@ for command in [
     ["disable-view-only"],
 ]:
     subprocess.run(["grdctl", "rdp", *command], check=True)
+# A headless physical session has no primary monitor to mirror. Extend creates
+# a virtual monitor in the same existing login, not a second desktop session.
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+state = bus.call_sync(
+    "org.gnome.Mutter.DisplayConfig",
+    "/org/gnome/Mutter/DisplayConfig",
+    "org.gnome.Mutter.DisplayConfig",
+    "GetCurrentState",
+    None,
+    None,
+    Gio.DBusCallFlags.NONE,
+    5000,
+    None,
+).unpack()
+mode = "mirror-primary" if state[1] else "extend"
+subprocess.run(["gsettings", "set", schema, "screen-share-mode", mode], check=True)
 subprocess.run(["podman", "pull", IMAGE], check=True)
 unit = home / ".config/systemd/user/clara-desktop-gateway.service"
 unit.parent.mkdir(parents=True, exist_ok=True)
@@ -151,6 +169,7 @@ print(
             "account": args.user,
             "rdp_port": args.rdp_port,
             "gateway": "127.0.0.1:4822",
+            "screen_share_mode": mode,
             "prior_gnome_settings": str(backup),
         }
     )
