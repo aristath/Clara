@@ -72,7 +72,14 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 	await page.getByRole("button", { name: "New preset", exact: true }).click()
 	await page.getByLabel("Preset name", { exact: true }).fill("laughing-pause")
 	await page.getByLabel("Preset description", { exact: true }).fill("Two gentle laughs with a pause")
-	await page.getByLabel("Sound sequence", { exact: true }).fill("chuckle pause-1s chuckle pause-500ms")
+	const search = page.getByRole("textbox", { name: "Search sounds and presets", exact: true })
+	await search.fill("v1-laugh-short-01")
+	await page.getByRole("option", { name: /chuckle/ }).click()
+	await page.getByRole("button", { name: "Insert 1s pause", exact: true }).click()
+	await search.fill("gentle")
+	await search.press("Enter")
+	await search.fill("pause-500ms")
+	await search.press("Enter")
 	const previewResponse = page.waitForResponse(
 		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
 	)
@@ -100,9 +107,12 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 	await page.reload()
 	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
 	await page.getByRole("tab", { name: "Presets", exact: true }).click()
-	expect(await page.getByLabel("Sound sequence", { exact: true }).inputValue()).toBe(
-		"chuckle pause-1s chuckle pause-500ms",
-	)
+	expect(
+		await page
+			.getByRole("list", { name: "Sequence steps", exact: true })
+			.getByRole("listitem")
+			.evaluateAll((items) => items.map((item) => item.getAttribute("data-token"))),
+	).toEqual(["chuckle", "pause-1s", "chuckle", "pause-500ms"])
 	await page.getByRole("button", { name: "Test on Clara's speakers", exact: true }).click()
 	await page.getByText("Playback on Clara's speakers finished.", { exact: true }).waitFor()
 	const { soundTools } = await import("$lib/server/tools/sounds")
@@ -164,4 +174,58 @@ it("authenticates audio routes, scopes labels, supports seeking, and rejects inv
 	} finally {
 		await other.close()
 	}
+})
+
+it("finds nose recordings by substring, adds repeated tags, removes individual steps and supports keyboard selection", async () => {
+	await page.goto(`${baseURL}/app/settings`)
+	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
+	await page.getByRole("tab", { name: "Presets", exact: true }).click()
+	await page.getByRole("button", { name: "New preset", exact: true }).click()
+	const search = page.getByRole("textbox", { name: "Search sounds and presets", exact: true })
+	const steps = page.getByRole("list", { name: "Sequence steps", exact: true }).getByRole("listitem")
+	await search.fill("NOSE")
+	const options = page.getByRole("listbox", { name: "Matching sounds and presets", exact: true }).getByRole("option")
+	await options.first().waitFor()
+	expect(await options.count()).toBeGreaterThan(1)
+	expect((await options.allTextContents()).every((text) => text.toLowerCase().includes("nose"))).toBe(true)
+	const name = await options.first().locator("p").first().innerText()
+	await options.first().click()
+	expect(await search.inputValue()).toBe("")
+	await page.getByRole("button", { name: "Insert 1s pause", exact: true }).click()
+	await search.fill(name)
+	await search.press("ArrowDown")
+	await search.press("Enter")
+	expect(await steps.evaluateAll((items) => items.map((item) => item.getAttribute("data-token")))).toEqual([
+		name,
+		"pause-1s",
+		name,
+	])
+	await page.getByRole("button", { name: "Remove pause-1s at step 2", exact: true }).click()
+	expect(await steps.count()).toBe(2)
+	await search.fill("no-such-sound-xyz")
+	await page.getByText("No matching sounds or presets.", { exact: true }).waitFor()
+	await search.press("Enter")
+	expect(await steps.count()).toBe(2)
+	await search.press("Backspace")
+	expect(await steps.count()).toBe(2)
+	await search.fill("")
+	await search.press("Backspace")
+	expect(await steps.count()).toBe(1)
+	await search.fill("laughing-pause")
+	await page.getByRole("option", { name: /laughing-pause/ }).click()
+	expect(await steps.last().getAttribute("data-token")).toBe("laughing-pause")
+	await search.fill("new-preset")
+	await page.getByText("No matching sounds or presets.", { exact: true }).waitFor()
+	await search.press("Escape")
+	await page.setViewportSize({ width: 390, height: 844 })
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+	const tagBounds = await steps.first().boundingBox()
+	expect(tagBounds?.width).toBeGreaterThan(100)
+	expect(tagBounds?.height).toBeLessThan(60)
+	await page.screenshot({ path: "/tmp/clara-sound-tags-mobile.png", fullPage: true })
+	await page.setViewportSize({ width: 1380, height: 1000 })
+	await search.fill("nose")
+	await options.first().waitFor()
+	await page.screenshot({ path: "/tmp/clara-sound-tags-desktop.png", fullPage: true })
+	expect(pageErrors).toEqual([])
 })

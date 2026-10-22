@@ -90,3 +90,16 @@
 		max-height: 18rem;
 	}
 }
+
+.sound-sequence-tag {
+	flex: 0 1 auto;
+	width: max-content;
+	max-width: 100%;
+	height: auto;
+	min-height: 1.5rem;
+	line-height: 1.4;
+}
+.sound-sequence-tag .mantine-Pill-label {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}

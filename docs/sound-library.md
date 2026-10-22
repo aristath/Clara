@@ -31,7 +31,15 @@ Names are references: update dependent presets when changing a callable name.
 
 ## Compose presets
 
-Under **Presets**, create a name, description and sequence such as:
+Under **Presets**, create a name and description, then build the sequence with
+searchable tags. Start typing any part of a callable name, filename, folder or
+description (for example, `nose`) and select a matching recording or preset.
+Each selection adds a step; the same sound can appear more than once. Remove a
+tag with its remove button, or press Backspace in the empty search field to
+remove the last step. Use **Insert 1s pause**, or type `pause-500ms` / `pause-2s`
+and select it for a custom pause. Arrow keys and Enter also select suggestions.
+
+The resulting sequence uses the same syntax as inline SFX, for example:
 
 ```text
 laugh pause-1s clean-throat-hard pause-500ms laugh-hard pause-100ms chuckle
