@@ -6,8 +6,10 @@ import type { Settings } from "$lib/types/settings"
 import { createEventStore } from "../events/store"
 import { queueUserNotification } from "../notifications/system-channel"
 import { ensureHeartbeatFile } from "./heartbeat"
+import { createMemoryStore } from "../memory/factory"
 
 vi.mock("./heartbeat", () => ({ ensureHeartbeatFile: vi.fn(() => Promise.resolve()) }))
+vi.mock("../memory/factory", () => ({ createMemoryStore: vi.fn() }))
 
 function fakeSettings(overrides: Partial<Settings> = {}): Settings {
 	return {
@@ -70,6 +72,32 @@ describe("autonomy scheduler", () => {
 		).resolves.toEqual({ ran: true, response: "continued" })
 		expect(consoleWarn).toHaveBeenCalledWith("HEARTBEAT.md setup skipped: permission denied")
 		consoleWarn.mockRestore()
+	})
+
+	it("wakes generic autonomy without sampling memories or replaying sent notifications", async () => {
+		const sessionsHandle = testChatFiles()
+		queueUserNotification(
+			{ message: "An old notification that should not become a wake-up agenda", now: 1000 },
+			createNotificationStore(":memory:", { chats: sessionsHandle }),
+		)
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("continued"))
+
+		await expect(
+			runAutonomyTick({
+				settings: fakeSettings(),
+				sessionsHandle,
+				now: 1500,
+				isAgentBusy: () => false,
+				runTurn,
+			}),
+		).resolves.toEqual({ ran: true, response: "continued" })
+
+		const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""
+		expect(prompt).toContain("# My autonomy cadence")
+		expect(prompt).not.toContain("From your memory:")
+		expect(prompt).not.toContain("Recently sent notifications")
+		expect(prompt).not.toContain("An old notification")
+		expect(createMemoryStore).not.toHaveBeenCalled()
 	})
 
 	it("skips user autonomy when no user-relevant event needs attention", async () => {

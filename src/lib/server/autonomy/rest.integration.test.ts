@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import restRecipe from "../../../../data/shortcodes/rest.json"
 import { ensureAutonomySession } from "./sessions"
 import { autonomySchedules } from "./schedule"
@@ -17,6 +17,7 @@ import { shortcodeInstructions } from "../shortcodes/instructions"
 
 afterEach(async () => {
 	await stopToolJobs()
+	vi.useRealTimers()
 })
 describe("rest through the existing recipe and real tool pipeline", () => {
 	it.each(["generic", "user"] as const)(
@@ -108,5 +109,42 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 		expect(recipe.props.minutes.default).toBe(5)
 		expect(recipe.tool_call).toBe("autonomy_rest")
 		expect(recipe.continue_on_result).toBe(false)
+	})
+	it("saves rest in the new active conversation and rejects the archived one", async () => {
+		await runWithUserContext("clara", async () => {
+			vi.useFakeTimers()
+			const completed = Date.now()
+			const old = ensureAutonomySession("generic", "clara", completed)
+			vi.setSystemTime(completed + 6 * 60 * 60 * 1000)
+			const fresh = ensureAutonomySession("generic", "clara", Date.now(), chatStore(), completed)
+			expect(fresh).not.toBe(old)
+			const scope = { kind: "generic" as const, userId: "clara" }
+			const run = createPersistentChatRun(fresh)
+			autonomySchedules.begin(scope, run.id, run.createdAt)
+			try {
+				await expect(
+					callBuiltinTool(
+						"autonomy_rest",
+						{ minutes: 20 },
+						{
+							sessionId: fresh,
+							invocationId: "fresh-rest",
+						},
+					),
+				).resolves.toMatchObject({ ok: true, data: { minutes: 20 } })
+				await expect(
+					callBuiltinTool(
+						"autonomy_rest",
+						{ minutes: 480 },
+						{
+							sessionId: old,
+							invocationId: "archived-rest",
+						},
+					),
+				).rejects.toThrow("Foreground chats")
+			} finally {
+				finishRun(run, "done")
+			}
+		})
 	})
 })

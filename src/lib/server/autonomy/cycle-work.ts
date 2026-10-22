@@ -4,13 +4,13 @@ import { queuedRecords } from "../chat/queue-store"
 import { allChatRunRecords } from "../observability/chat-run-history"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { terminalJobStatuses } from "../tools/jobs/store"
-import { autonomySessionId } from "./sessions"
+import { currentAutonomySessionId } from "./sessions"
 import type { AutonomyScope, AutonomySchedule } from "./schedule"
 
 /** Normal chat/job recovery owns unfinished work; scheduling only observes it. */
 export function cycleCompletedAt(scope: AutonomyScope, cycle: NonNullable<AutonomySchedule["cycle"]>): number | null {
 	return runWithUserContext(scope.userId, () => {
-		const sessionId = autonomySessionId(scope.kind, scope.userId)
+		const sessionId = currentAutonomySessionId(scope.kind, scope.userId)
 		if (getChatRun(null, sessionId)?.status === "running") return null
 		if (queuedRecords().some((row) => row.session_id === sessionId && ["queued", "running"].includes(row.status)))
 			return null

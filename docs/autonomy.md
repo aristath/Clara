@@ -12,7 +12,7 @@ There are two autonomy lanes:
 - `user`: user-relevant moments for pending reminders and commitments.
 
 Each lane uses durable conversation history rather than an isolated prompt per
-tick. There is exactly one global `generic` autonomy session in Clara's reserved
+tick. There is one active global `generic` autonomy session in Clara's reserved
 global store and one `user` autonomy session in each user's store. A scheduled
 tick appends a normal user message to that session and starts the same
 persistent chat path used by the web and phone clients. Clara therefore receives
@@ -24,6 +24,21 @@ notifications, and chat-run history. That visibility boundary does not create a
 second execution system. Internal autonomy turns remain eligible for chat search
 and embeddings within their owning user store; generic autonomy is in the
 reserved Clara store, rather than an ordinary user's transcript store.
+
+When generic autonomy wakes after **more than five hours of actual rest**, its
+previous conversation is archived and a new, empty conversation begins. Rest is
+measured from completion of the whole previous cycle, including tool work and
+result continuations, to the next cycle's start. A shorter rest, including exactly
+five hours, keeps the same conversation. A delayed wake can therefore qualify
+even when the originally chosen rest was shorter. No known completion time means
+no automatic rotation. User-reminder autonomy does not rotate on this rule.
+
+Archives keep their original conversation IDs, messages and memory associations
+and remain hidden from ordinary chat lists. Clara can deliberately revisit them
+with `search_previous_chats` and `read_chat_messages` in her own account. A new
+conversation receives none of the previous transcript, conversation notes, tool
+checkpoints or a mandatory handover summary. Saved memories, SOUL, presence and
+`HEARTBEAT.md` are independent and are not cleared by rotation.
 
 ## HEARTBEAT.md
 
@@ -43,8 +58,10 @@ behavioral system prompt; its editable recurring guidance lives here.
 System context is rebuilt on every turn. Generic autonomy receives `SOUL` and
 `HEARTBEAT.md`, but no user's `USER` identity. User autonomy receives `SOUL`,
 the relevant user's `USER`, and its code-owned reminder/notification constraint,
-but not `HEARTBEAT.md`. Current time, event context, memory seeds, and recent
-notifications remain turn input rather than permanent system policy.
+but not `HEARTBEAT.md`. Generic wake input contains the current time and autonomy
+cadence, without random memory samples or previously sent notifications. User
+autonomy additionally receives relevant events and recent notifications as turn
+input rather than permanent system policy.
 
 The Automation settings tab provides a Markdown editor for this file. Saving
 settings preserves the file's exact formatting, and changes apply to the next
@@ -82,9 +99,10 @@ Autonomy owns this lifecycle:
 If no default model is configured, autonomy stays inert. That is not logged as a
 failure because there is no model-backed loop to run yet.
 
-Generic autonomy does not treat memories as a deterministic notification queue.
-Saved memories use the unified Markdown memory system and can supply context
-for an autonomous turn; saving one does not schedule a notification.
+Generic autonomy does not sample memories or replay sent notifications at wake-up.
+Clara can retrieve saved memories through the unified Markdown memory tools;
+normal contextual recall remains available. Saving a memory does not schedule
+a notification.
 
 User autonomy does not call the model when there is no user-relevant context.
 At the moment that context comes from the nearest past and upcoming events within
@@ -111,8 +129,9 @@ occurrences and recurring schedules, todo tools for tasks, and automation tools
 when a scheduled action or notification is needed. A memory write alone does
 not set a reminder.
 
-Memory context is optional for generic autonomy. User autonomy skips the model
-unless it has user-relevant event context.
+Generic autonomy retains memory access without selecting a memory as an agenda
+for each wake. User autonomy skips the model unless it has user-relevant event
+context.
 
 ## Settings
 

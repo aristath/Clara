@@ -1,6 +1,14 @@
-import { testChatFiles, fixtureVisibleSessions, fixtureSession, fixtureSessionChange } from "../chat/file-test-support"
+import {
+	testChatFiles,
+	fixtureVisibleSessions,
+	fixtureSession,
+	fixtureSessionChange,
+	fixtureMessage,
+} from "../chat/file-test-support"
 import { describe, expect, it } from "vitest"
-import { autonomySessionId, ensureAutonomySession } from "./sessions"
+import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession, LONG_AUTONOMY_REST_MS } from "./sessions"
+import { searchPreviousChats } from "../chat/search"
+import type { Settings } from "$lib/types/settings"
 
 describe("autonomy sessions", () => {
 	it("creates one hidden generic session and reuses it", () => {
@@ -25,6 +33,50 @@ describe("autonomy sessions", () => {
 		expect(sessionId).toBe(autonomySessionId("user", "dafni"))
 		expect(handle.session(sessionId)).toMatchObject({ name: "User autonomy" })
 		expect(fixtureVisibleSessions(handle)).toEqual([])
+	})
+
+	it.each([0, 20 * 60_000, LONG_AUTONOMY_REST_MS])("preserves the active thread after %i ms of rest", (rest) => {
+		const handle = testChatFiles()
+		const id = ensureAutonomySession("generic", "clara", 100, handle)
+		fixtureMessage(handle, id, "assistant", "An unfinished thought", 150)
+		expect(ensureAutonomySession("generic", "clara", 200 + rest, handle, 200)).toBe(id)
+		expect(handle.messages(id)).toHaveLength(1)
+		expect(handle.session(id)?.archived_at).toBeNull()
+	})
+
+	it("archives after more than five hours of actual rest and starts empty, without a handover", async () => {
+		const handle = testChatFiles()
+		const old = ensureAutonomySession("generic", "clara", 100, handle)
+		fixtureMessage(handle, old, "assistant", "An exploration of paperfolding", 150)
+		handle.update(old, (chat) => {
+			chat.metadata.meta.advanced_tools_enabled = true
+		})
+		const before = handle.messages(old)
+		const wake = 200 + LONG_AUTONOMY_REST_MS + 1
+		const fresh = ensureAutonomySession("generic", "clara", wake, handle, 200)
+
+		expect(fresh).not.toBe(old)
+		expect(handle.session(old)?.archived_at).toBe(wake)
+		expect(handle.messages(old)).toEqual(before)
+		expect(handle.messages(fresh)).toEqual([])
+		expect(JSON.parse(handle.session(fresh)!.meta)).toEqual({
+			system: { kind: "autonomy", autonomyKind: "generic", ownerUserId: "clara" },
+		})
+		expect(currentAutonomySessionId("generic", "clara", handle)).toBe(fresh)
+		// A failed inference/startup retry must not archive the fresh empty conversation again.
+		expect(ensureAutonomySession("generic", "clara", wake + 1, handle, 200)).toBe(fresh)
+		expect(fixtureVisibleSessions(handle)).toEqual([])
+		expect(await searchPreviousChats({} as Settings, "paperfolding", { files: handle })).toMatchObject([
+			{ sessionId: old },
+		])
+	})
+
+	it("does not confuse an unknown previous rest or user-reminder inactivity with a long generic rest", () => {
+		const handle = testChatFiles()
+		const generic = ensureAutonomySession("generic", "clara", 100, handle)
+		const user = ensureAutonomySession("user", "ari", 100, handle)
+		expect(ensureAutonomySession("generic", "clara", LONG_AUTONOMY_REST_MS + 300, handle, null)).toBe(generic)
+		expect(ensureAutonomySession("user", "ari", LONG_AUTONOMY_REST_MS + 300, handle, 200)).toBe(user)
 	})
 
 	it("refuses to adopt a user-created session that occupies a reserved id", () => {

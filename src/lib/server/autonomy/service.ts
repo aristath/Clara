@@ -15,9 +15,7 @@ import {
 	type AutonomyKind,
 } from "@clara/shared"
 import { llmString } from "../llm/strings"
-import { createMemoryStore } from "../memory/factory"
 import { formatEventContext } from "../events/context"
-import type { MemoryRecord } from "../memory/store"
 import type { EventHandle } from "../events/store"
 import { emitActivity } from "../observability/activity"
 import type { Settings } from "$lib/types/settings"
@@ -110,7 +108,7 @@ async function runAutonomyTickForSession(
 		return { ran: false, response: null }
 	}
 
-	const context = await loadAutonomyContext({
+	const context = loadAutonomyContext({
 		eventHandle: options.eventHandle,
 		userId,
 		settings,
@@ -183,26 +181,21 @@ interface AutonomyContext {
 	hasUserRelevantContext: boolean
 }
 
-async function loadAutonomyContext(input: {
+function loadAutonomyContext(input: {
 	eventHandle?: EventHandle
 	userId: string
 	settings: Settings
 	now: number
 	options: AutonomyTickOptions
 	kind: AutonomyKind
-}): Promise<AutonomyContext> {
-	const sessionsHandle = input.options.sessionsHandle ?? chatStore(input.userId)
+}): AutonomyContext {
 	if (input.kind === "generic") {
-		const seedText = await pickAutonomySeed(input.settings).catch(() => "")
-		const notifications = loadAutonomyNotifications(sessionsHandle)
-		const sections = [seedText ? `From your memory:\n\n${seedText}` : "", notifications].filter(
-			(section): section is string => Boolean(section?.trim()),
-		)
 		return {
-			text: sections.join("\n\n"),
+			text: "",
 			hasUserRelevantContext: false,
 		}
 	}
+	const sessionsHandle = input.options.sessionsHandle ?? chatStore(input.userId)
 	const events = loadAutonomyEvents(input)
 	const notifications = loadAutonomyNotifications(sessionsHandle)
 	const sections = [events, notifications].filter((section): section is string => Boolean(section?.trim()))
@@ -223,79 +216,6 @@ function loadAutonomyNotifications(handle?: FileChatStore): string | null {
 			(notification) => `- ${formatLocalDateTime(notification.createdAt)}: ${notification.text}`,
 		),
 	].join("\n")
-}
-
-const SEED_SAMPLE_SIZE = 200
-const SEED_SALIENCE_FLOOR = 0.05
-const SEED_NEIGHBOR_PROBABILITY = 0.3
-const SEED_SECOND_NEIGHBOR_PROBABILITY = 0.1
-
-async function pickAutonomySeed(settings: Settings): Promise<string> {
-	const store = createMemoryStore(settings)
-	if (!store.pickRandomSeeds) return ""
-	const records = await store.pickRandomSeeds(SEED_SAMPLE_SIZE, { userId: undefined })
-	if (records.length === 0) return ""
-	const primary = weightedPickRecords(records)
-	if (!primary) return ""
-	const seeds: string[] = []
-	const used = new Set<string>([primary.id])
-	const primaryContent = primary.content.trim()
-	if (primaryContent) seeds.push(primaryContent)
-	if (Math.random() < SEED_NEIGHBOR_PROBABILITY) {
-		const neighbor = pickRecordNeighbor(records, primary, used)
-		if (neighbor) {
-			used.add(neighbor.id)
-			const text = neighbor.content.trim()
-			if (text) seeds.push(text)
-			if (Math.random() < SEED_SECOND_NEIGHBOR_PROBABILITY / SEED_NEIGHBOR_PROBABILITY) {
-				const second = pickRecordNeighbor(records, primary, used)
-				if (second) {
-					used.add(second.id)
-					const more = second.content.trim()
-					if (more) seeds.push(more)
-				}
-			}
-		}
-	}
-	return seeds.join("\n\n")
-}
-
-function weightedPickRecords(records: MemoryRecord[]): MemoryRecord | null {
-	if (records.length === 0) return null
-	const weights = records.map(recordWeightOf)
-	const total = weights.reduce((sum, w) => sum + w, 0)
-	if (total <= 0) return null
-	let r = Math.random() * total
-	for (let i = 0; i < records.length; i++) {
-		r -= weights[i]
-		if (r <= 0) return records[i]
-	}
-	return records[records.length - 1]
-}
-
-function pickRecordNeighbor(records: MemoryRecord[], primary: MemoryRecord, exclude: Set<string>): MemoryRecord | null {
-	const primaryTags = recordTagsOf(primary)
-	if (primaryTags.length === 0) return null
-	const primaryTagSet = new Set(primaryTags)
-	const candidates = records.filter((record) => {
-		if (exclude.has(record.id)) return false
-		const tags = recordTagsOf(record)
-		return tags.some((tag) => primaryTagSet.has(tag))
-	})
-	return weightedPickRecords(candidates)
-}
-
-function recordWeightOf(record: MemoryRecord): number {
-	const raw = record.salience
-	const value = typeof raw === "number" ? raw : NaN
-	const salience = Number.isFinite(value) && value >= 0 ? value : 0.1
-	return salience + SEED_SALIENCE_FLOOR
-}
-
-function recordTagsOf(record: MemoryRecord): string[] {
-	const raw = record.tags
-	if (!Array.isArray(raw)) return []
-	return raw.filter((tag): tag is string => typeof tag === "string")
 }
 
 function loadAutonomyEvents(input: {
@@ -344,8 +264,10 @@ function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs:
 }
 
 async function runScheduledChatTurn(input: AutonomyTurnInput): Promise<string> {
-	const sessionId = ensureAutonomySession(input.kind, input.userId, input.now)
 	const scope = { kind: input.kind, userId: input.userId }
+	const previous = autonomySchedules.read(scope)
+	if (previous?.cycle) throw new Error("An autonomy cycle is already in progress")
+	const sessionId = ensureAutonomySession(input.kind, input.userId, input.now, chatStore(), previous?.completedAt)
 	const runId = randomUUID()
 	autonomySchedules.begin(scope, runId, Date.now())
 	const userMessage = appendChatMessage(sessionId, "user", input.prompt)
