@@ -97,10 +97,27 @@ vi.mock("node:fs/promises", () => ({
 }))
 
 afterEach(() => {
+	fixtures.exec.mockClear()
 	fixtures.hostSnapshot.mockReset().mockReturnValue(null)
 	fixtures.blockedPaths.clear()
 	vi.restoreAllMocks()
 	vi.useRealTimers()
+})
+
+it("reports admitted subconscious inference without exposing private session data", async () => {
+	vi.resetModules()
+	const { acquireSubconcious } = await import("../integrations/subconcious-admission")
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	let now = Date.now() + 10000
+	vi.spyOn(Date, "now").mockImplementation(() => now)
+	const release = await acquireSubconcious(true)
+	try {
+		expect((await read()).subconsciousActive).toBe(true)
+	} finally {
+		release()
+	}
+	now += 2000
+	expect((await read()).subconsciousActive).toBe(false)
 })
 
 it("normalizes NVIDIA device identities, converts MiB to bytes, and preserves missing counters", () => {

@@ -1,7 +1,9 @@
 import { expect, it } from "vitest"
-import { acquireSubconcious } from "./subconcious-admission"
+import { acquireSubconcious, subconciousActive } from "./subconcious-admission"
 it("serializes inference, prioritizes foreground compaction at boundaries, and releases once", async () => {
+	expect(subconciousActive()).toBe(false)
 	const first = await acquireSubconcious(true)
+	expect(subconciousActive()).toBe(true)
 	const order: string[] = []
 	const background = acquireSubconcious(true).then((release) => {
 		order.push("inner")
@@ -17,6 +19,7 @@ it("serializes inference, prioritizes foreground compaction at boundaries, and r
 	first()
 	await Promise.all([background, foreground])
 	expect(order).toEqual(["compaction", "inner"])
+	expect(subconciousActive()).toBe(false)
 })
 it("removes cancelled waiters without aborting active inference or blocking the next request", async () => {
 	const release = await acquireSubconcious(true)
@@ -25,8 +28,10 @@ it("removes cancelled waiters without aborting active inference or blocking the 
 	const rejected = expect(waiting).rejects.toThrow("cancelled")
 	abort.abort(new Error("cancelled"))
 	await rejected
+	expect(subconciousActive()).toBe(true)
 	release()
 	const next = await acquireSubconcious(false)
 	next()
+	expect(subconciousActive()).toBe(false)
 	expect(() => acquireSubconcious(true, abort.signal)).toThrow("cancelled")
 })

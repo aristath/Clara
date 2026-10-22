@@ -154,6 +154,13 @@ export function SystemBar() {
 	}, [])
 	let discreteIndex = 0
 	let integratedIndex = 0
+	const subconsciousState = !online ? "unknown" : metrics?.subconsciousActive ? "active" : "idle"
+	const subconsciousLabel =
+		subconsciousState === "unknown"
+			? "Subconscious status unavailable"
+			: subconsciousState === "active"
+				? "Subconscious working"
+				: "Subconscious idle"
 	return (
 		<footer className="app-systembar" aria-label="Host resource usage">
 			<div className="systembar-meters">
@@ -189,14 +196,25 @@ export function SystemBar() {
 						</div>
 					)
 				})}
-				<div className="systembar-group">
-					<ResourceReading
-						sampledAt={metrics?.sampledAt}
-						label="CPU load"
-						caption="CPU"
-						value={online ? (metrics?.cpuLoadPercent ?? null) : null}
-						detail="Host CPU usage across all cores"
-					/>
+				<div className="systembar-group systembar-cpu">
+					<div className="systembar-cpu-load">
+						<span
+							className="subconscious-indicator"
+							data-state={subconsciousState}
+							role="status"
+							aria-label={subconsciousLabel}
+							title={`${subconsciousLabel}. Includes private thinking and context processing.`}
+						>
+							<span aria-hidden="true">🧠</span>
+						</span>
+						<ResourceReading
+							sampledAt={metrics?.sampledAt}
+							label="CPU load"
+							caption="CPU"
+							value={online ? (metrics?.cpuLoadPercent ?? null) : null}
+							detail="Host CPU usage across all cores"
+						/>
+					</div>
 					<ResourceReading
 						label="CPU temperature"
 						caption="Temp"

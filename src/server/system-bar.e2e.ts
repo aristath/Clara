@@ -14,6 +14,7 @@ let baseURL: string
 let offline = false
 const snapshot: SystemMetrics = {
 	sampledAt: Date.now(),
+	subconsciousActive: false,
 	cpuLoadPercent: 25,
 	cpuTemperatureCelsius: 97,
 	ramTemperatureCelsius: 55,
@@ -78,12 +79,16 @@ it("authenticates telemetry and keeps coloured text readings clear of the compos
 		() => document.querySelector('[aria-label="CPU load"]')?.getAttribute("aria-valuenow") === "25",
 	)
 	await page.locator(".composer-row").waitFor()
+	await page.getByRole("status", { name: "Subconscious idle", exact: true }).waitFor()
+	snapshot.subconsciousActive = true
+	await page.getByRole("status", { name: "Subconscious working", exact: true }).waitFor()
 	for (const width of [1280, 760, 360, 320]) {
 		await page.setViewportSize({ width, height: 800 })
 		const layout = await page.evaluate(() => {
 			const bar = document.querySelector(".app-systembar")!.getBoundingClientRect()
 			const composer = document.querySelector(".composer-row")!.getBoundingClientRect()
 			const meters = [...document.querySelectorAll(".resource-reading")]
+			const brain = document.querySelector(".subconscious-indicator")!.getBoundingClientRect()
 			return {
 				count: meters.length,
 				valuesVisible: meters.every(
@@ -99,6 +104,8 @@ it("authenticates telemetry and keeps coloured text readings clear of the compos
 					)
 				}),
 				textOnly: !document.querySelector(".resource-meter-leds"),
+				brainVisible:
+					brain.left >= 0 && brain.right <= innerWidth && brain.top >= bar.top && brain.bottom <= bar.bottom,
 			}
 		})
 		expect(layout).toEqual({
@@ -109,10 +116,15 @@ it("authenticates telemetry and keeps coloured text readings clear of the compos
 			pinned: true,
 			inside: true,
 			textOnly: true,
+			brainVisible: true,
 		})
 		if (width === 1280 || width === 360)
 			await page.screenshot({ path: `/tmp/clara-systembar-${width}.png`, fullPage: true })
 	}
+	await page.emulateMedia({ reducedMotion: "reduce" })
+	expect(
+		await page.locator(".subconscious-indicator").evaluate((element) => getComputedStyle(element).animationName),
+	).toBe("none")
 	// Real styles must distinguish all four bands in both themes.
 	for (const theme of ["light", "dark"]) {
 		await page.evaluate(
