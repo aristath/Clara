@@ -15,11 +15,14 @@ or region editor; an existing recorded sequence is one playable sound.
 Give each recording a lowercase, hyphenated **Callable name**, a description and
 a performer. Names begin with a letter and can contain letters, digits and
 hyphens; `pause-` is reserved for pauses. **Available to Clara** controls whether
-Clara can discover or request the name. New recordings are unavailable until
-enabled. V1/V2 performer labels come from the filenames and remain editable.
+Clara can discover or request the name directly. Presets can use recordings and
+other presets regardless of this checkbox, so their components can stay private.
+New recordings are unavailable for direct calls until enabled. V1/V2 performer
+labels come from the filenames and remain editable.
 
 Multiple recordings can share a callable name to form alternative takes.
-Playback randomly selects among matching enabled recordings, avoiding immediate
+Direct playback randomly selects among matching enabled recordings; inside a
+preset, all matching recordings are eligible. Playback avoids immediate
 repeats within one performance when alternatives exist. Use distinct names or
 only group the same performer to preserve voice consistency. Recording preview
 plays the exact selected file.
@@ -51,8 +54,8 @@ oneOf(laughter-1,laughter-2,laughter-3)
 Clara can then call `<sfx>laughter</sfx>`. Choices can appear anywhere in a
 sequence, and can reference other presets. Each occurrence makes a separate
 draw; consecutive plays may choose the same alternative. Every alternative is
-validated before playback, including branches that are not selected. Enabled
-presets require all alternatives to be available. Use commas without spaces
+validated before playback, including branches that are not selected. Available
+presets can contain private alternatives. Use commas without spaces
 inside `oneOf(...)`; pauses remain separate sequence steps.
 
 The resulting sequence uses the same syntax as inline SFX, for example:
@@ -65,8 +68,8 @@ Use exact callable names, separated by whitespace. Pauses accept whole
 milliseconds or decimal seconds, such as `pause-500ms`, `pause-1s` or
 `pause-1.5s`. Each recording finishes before the following pause begins.
 Presets can reference other presets; circular references, missing names and
-recording/preset name collisions are rejected before playback. Enabled presets
-must have enabled dependencies. A complete performance must fit the existing
+recording/preset name collisions are rejected before playback. Only names called
+directly by Clara must be available. A complete performance must fit the existing
 three-minute foreground playback window.
 
 **Play preset** sits beside the sequence builder and plays the complete composite,

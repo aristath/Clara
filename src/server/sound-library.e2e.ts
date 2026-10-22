@@ -269,6 +269,7 @@ it("builds, edits, previews and persists a oneOf preset as a single choice tag",
 	expect(preview.steps).toHaveLength(1)
 	expect(["chuckle", "v1-laugh-short-02", "v1-laugh-short-03"]).toContain(preview.steps[0].name)
 	await page.getByRole("button", { name: "Stop preview", exact: true }).click()
+	await page.getByLabel("Available to Clara", { exact: true }).last().check()
 	await page.getByRole("button", { name: "Save sound library", exact: true }).click()
 	await expect
 		.poll(async () => {
@@ -276,6 +277,9 @@ it("builds, edits, previews and persists a oneOf preset as a single choice tag",
 			return saved.presets.find((preset) => preset.name === "random-laughter")?.sequence
 		})
 		.toBe(token)
+	const savedChoice = (await (await context.request.get("/api/audio/sounds")).json()) as SoundCatalog
+	expect(savedChoice.presets.find((item) => item.name === "random-laughter")?.enabled).toBe(true)
+	expect(savedChoice.recordings.find((item) => item.name === "v1-laugh-short-02")?.enabled).toBe(false)
 	await page.reload()
 	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
 	await page.getByRole("tab", { name: "Presets", exact: true }).click()
@@ -357,6 +361,7 @@ it("offers looping presets as default breathing and redraws browser cycles", asy
 	await page.getByRole("button", { name: "Edit preset random-laughter", exact: true }).click()
 	await page.getByRole("combobox", { name: "Playback mode", exact: true }).click()
 	await page.getByRole("option", { name: "Loop until replaced", exact: true }).click()
+	await page.getByLabel("Available to Clara", { exact: true }).last().uncheck()
 	await page.getByRole("button", { name: "Save sound library", exact: true }).click()
 	await expect
 		.poll(

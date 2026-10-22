@@ -79,7 +79,6 @@ it("rejects invalid edits and dependencies without publishing partial changes", 
 		{ recordings: [{ ...original.recordings[0], id: "../secret.opus" }] },
 		{ presets: [{ name: "chuckle", description: "", sequence: "chuckle", enabled: true }] },
 		{ presets: [{ name: "missing-sound", description: "", sequence: "missing", enabled: true }] },
-		{ recordings: [{ ...original.recordings[0], enabled: false }] },
 		{ presets: [{ name: "cycle", description: "", sequence: "cycle", enabled: true }] },
 		{ presets: [{ name: "choice", description: "", sequence: "oneOf(chuckle,missing)", enabled: true }] },
 		{ presets: [{ name: "choice", description: "", sequence: "oneOf(chuckle,choice)", enabled: true }] },
@@ -87,6 +86,22 @@ it("rejects invalid edits and dependencies without publishing partial changes", 
 		await expect(library.saveSoundCatalog({ ...original, ...patch })).rejects.toThrow()
 		expect(await library.loadSoundCatalog()).toEqual(original)
 	}
+})
+
+it("saves and updates an available preset with private dependencies without exposing them", async () => {
+	await users.runWithUserContext("private-components", async () => {
+		const draft = await library.loadSoundCatalog()
+		draft.presets.push(
+			{ name: "private-laugh", description: "", sequence: "v1-laugh", enabled: false },
+			{ name: "laughter", description: "", sequence: "oneOf(v1-laugh,private-laugh)", enabled: true },
+		)
+		const saved = await library.saveSoundCatalog(draft)
+		expect(saved.recordings[0].enabled).toBe(false)
+		saved.presets[1].sequence += " pause-1s"
+		const updated = await library.saveSoundCatalog(saved)
+		expect((await library.loadSoundCatalog()).presets[1].sequence).toBe(updated.presets[1].sequence)
+		expect(await library.availableSounds()).toMatchObject({ sounds: [], presets: [{ name: "laughter" }] })
+	})
 })
 
 it("exposes only enabled vocabulary and rejects path traversal and symlinks", async () => {

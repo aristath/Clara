@@ -90,21 +90,23 @@ export function resolveSoundSequence(
 ): ResolvedSoundStep[] {
 	const sounds = new Map<string, SoundRecording[]>()
 	for (const recording of catalog.recordings) {
-		if (options.includeDisabled !== true && !recording.enabled) continue
 		const variants = sounds.get(recording.name) ?? []
 		variants.push(recording)
 		sounds.set(recording.name, variants)
 	}
-	const presets = new Map(
-		catalog.presets
-			.filter((preset) => options.includeDisabled === true || preset.enabled)
-			.map((preset) => [preset.name, preset]),
-	)
+	const presets = new Map(catalog.presets.map((preset) => [preset.name, preset]))
 	const parsedPresets = new Map<string, SoundStep[]>()
 	const validated = new Set<string>()
 	const validateName = (name: string, parents: string[]): void => {
 		const preset = presets.get(name)
 		if (preset && sounds.has(name)) throw new Error(`Name is used by both a recording and a preset: ${name}`)
+		// Availability controls direct calls; a published preset owns its private dependencies.
+		if (
+			options.includeDisabled !== true &&
+			parents.length === 0 &&
+			!(preset?.enabled || sounds.get(name)?.some((recording) => recording.enabled))
+		)
+			throw new Error(`Unknown or unavailable sound: ${name}`)
 		if (preset) {
 			if (parents.includes(name)) throw new Error(`Circular preset: ${[...parents, name].join(" → ")}`)
 			if (validated.has(name)) return
@@ -128,8 +130,8 @@ export function resolveSoundSequence(
 		if (!Number.isInteger(index) || index < 0 || index >= count) throw new Error("Invalid sound selection")
 		return index
 	}
-	const previous = new Map<string, number>()
-	const expand = (steps: SoundStep[]): ResolvedSoundStep[] =>
+	const previous = new Map<string, string>()
+	const expand = (steps: SoundStep[], nested = false): ResolvedSoundStep[] =>
 		steps.flatMap((step): ResolvedSoundStep[] => {
 			if (step.type === "pause") return [step]
 			const name =
@@ -137,11 +139,13 @@ export function resolveSoundSequence(
 					? step.names[select(step.names.length, `oneOf(${step.names.join(",")})`)]
 					: step.name
 			const presetSteps = parsedPresets.get(name)
-			if (presetSteps) return expand(presetSteps)
-			const variants = sounds.get(name)!
+			if (presetSteps) return expand(presetSteps, true)
+			const variants = sounds
+				.get(name)!
+				.filter((recording) => nested || options.includeDisabled === true || recording.enabled)
 			let index = select(variants.length, name)
-			if (variants.length > 1 && previous.get(name) === index) index = (index + 1) % variants.length
-			previous.set(name, index)
+			if (variants.length > 1 && previous.get(name) === variants[index].id) index = (index + 1) % variants.length
+			previous.set(name, variants[index].id)
 			return [{ type: "sound", name, recording: variants[index] }]
 		})
 	return expand(steps)

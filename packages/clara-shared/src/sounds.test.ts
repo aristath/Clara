@@ -118,6 +118,43 @@ describe("sound sequences", () => {
 		expect(() => resolveSoundSequence("chuckle", catalog)).toThrow("unavailable")
 		expect(resolveSoundSequence("chuckle", catalog, { includeDisabled: true })).toHaveLength(1)
 	})
+	it("allows private recordings and nested presets inside an available preset, while rejecting direct calls", () => {
+		const privateCatalog: SoundCatalog = {
+			...catalog,
+			presets: [
+				{ name: "private-laugh", description: "", enabled: false, sequence: "chuckle" },
+				{
+					name: "laughter",
+					description: "",
+					enabled: true,
+					sequence: "oneOf(chuckle,private-laugh) pause-1s",
+				},
+			],
+		}
+		for (const branch of [0, 1]) {
+			expect(
+				resolveSoundSequence("laughter", privateCatalog, {
+					choose: (_count, name) => (name.startsWith("oneOf(") ? branch : 0),
+				}),
+			).toEqual([
+				{ type: "sound", name: "chuckle", recording: catalog.recordings[3] },
+				{ type: "pause", milliseconds: 1000 },
+			])
+		}
+		for (const name of ["chuckle", "private-laugh", "oneOf(laugh,private-laugh)"])
+			expect(() => resolveSoundSequence(`laughter ${name}`, privateCatalog)).toThrow("unavailable")
+		privateCatalog.presets[0].sequence = "missing"
+		expect(() => resolveSoundSequence("laughter", privateCatalog)).toThrow("missing")
+		privateCatalog.presets[0].sequence = "laughter"
+		expect(() => resolveSoundSequence("laughter", privateCatalog)).toThrow("Circular")
+	})
+	it("keeps private alternative takes out of direct recording calls", () => {
+		const mixed = { ...catalog, recordings: [recording("private", "laugh", false), ...catalog.recordings] }
+		expect(resolveSoundSequence("laugh", mixed)[0]).toMatchObject({ recording: { id: "a" } })
+		expect(resolveSoundSequence("greeting", mixed)[0]).toMatchObject({ recording: { id: "private" } })
+		const result = resolveSoundSequence("greeting laugh", mixed, { choose: (count) => (count === 3 ? 1 : 0) })
+		expect(result.filter((step) => step.type === "sound").map((step) => step.recording.id)).toEqual(["a", "c", "b"])
+	})
 	it("rejects circular presets and conflicting names", () => {
 		expect(() =>
 			resolveSoundSequence("loop", {

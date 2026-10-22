@@ -520,6 +520,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 								/>
 								<Checkbox
 									label="Available to Clara"
+									description="Allow Clara to call this name directly. Presets can use it either way."
 									checked={selected.enabled}
 									onChange={(event) => patchRecording({ enabled: event.currentTarget.checked })}
 								/>
@@ -627,6 +628,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 									</Button>
 									<Checkbox
 										label="Available to Clara"
+										description="Allow Clara to call this name directly. Other presets can use it either way."
 										checked={preset.enabled}
 										onChange={(event) => patchPreset({ enabled: event.currentTarget.checked })}
 									/>
