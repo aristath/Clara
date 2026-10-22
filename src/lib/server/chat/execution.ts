@@ -9,7 +9,13 @@ import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
 import { withMessageReference, sourceObservation, tagMessageReference } from "./message-projection"
 import { beginAgentWork } from "../core/agent-busy"
-import { errorMessage, isAbortError } from "@clara/shared"
+import {
+	classifyToolIntent,
+	normalizeToolIntentGuard,
+	toolIntentNotice,
+	errorMessage,
+	isAbortError,
+} from "@clara/shared"
 import {
 	drainSteeringQueue,
 	emitChatActivity,
@@ -23,6 +29,7 @@ import {
 import { contextSafetyMargin, isContextSizeError, resolvePlanningContextWindow } from "./context-budget"
 import { prepareChatExecutionContext, type ChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
+import { visibleAssistantContent } from "./assistant-content"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -39,6 +46,7 @@ import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 const MAX_TOOL_ITERATIONS = 100
+const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
@@ -171,6 +179,24 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let terminalError: string | null = null
 		let tokenSeq = 0
+		let toolIntentCorrections = 0
+		let executedToolCalls = false
+		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
+		if (toolIntentGuard.enabled && userMessageText) {
+			const preTurnIntent = classifyToolIntent(userMessageText, toolIntentGuard.preTurnPhrases)
+			if (preTurnIntent.matched) {
+				const notice = {
+					role: "user",
+					content: toolIntentNotice(toolIntentGuard.preTurnNotice, preTurnIntent.matches),
+				} as const
+				currentMessages.push(notice)
+				pendingTransientMessages.push(notice)
+				emitChatActivity(run, "tool_intent_guard.pre_turn", {
+					matches: preTurnIntent.matches,
+				})
+			}
+		}
+
 		let activeContextWindow = effectiveContextWindow
 
 		let newThought = body.newThoughtMessageId !== undefined
@@ -367,6 +393,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])
+			if (turn.shortcodeMessages?.length) executedToolCalls = true
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
 				(message.role === "tool" ||
@@ -415,10 +442,42 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						})
 					continue
 				}
+				if (toolIntentGuard.enabled && !executedToolCalls) {
+					const postTurnIntent = classifyToolIntent(
+						visibleAssistantContent(turn.assistantContent),
+						toolIntentGuard.postTurnPhrases,
+					)
+					if (postTurnIntent.matched) {
+						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
+							terminalError = `tool-intent guard could not resolve missing tool call after ${MAX_TOOL_INTENT_CORRECTIONS} correction attempts`
+							emitRunError(run, terminalError)
+							break
+						}
+						toolIntentCorrections++
+						if (!turn.shortcodeMessages?.length)
+							appendAssistantTurn({
+								role: "assistant",
+								content: (turn.contextContent ?? turn.assistantContent) || null,
+							})
+						const notice = {
+							role: "user",
+							content: toolIntentNotice(toolIntentGuard.postTurnNotice, postTurnIntent.matches),
+						} as const
+						currentMessages.push(notice)
+						pendingTransientMessages.push(notice)
+						emitChatActivity(run, "tool_intent_guard.post_turn", {
+							requestIndex,
+							matches: postTurnIntent.matches,
+							correction: toolIntentCorrections,
+						})
+						continue
+					}
+				}
 				run.acceptingSteers = false
 				break
 			}
 
+			executedToolCalls = true
 			appendAssistantTurn({
 				role: "assistant",
 				content: (turn.contextContent ?? turn.assistantContent) || null,

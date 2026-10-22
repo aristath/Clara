@@ -11,7 +11,7 @@ validation in [settings-validation.ts](../src/lib/server/core/settings-validatio
 Device settings in `~/.clara/shared/settings.json` include:
 
 - LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
-- MCP connections/metadata and tool permissions;
+- MCP connections/metadata, tool permissions, and the tool-intent guard;
 - Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
@@ -42,6 +42,22 @@ can contain credentials: do not put their full response into chat or logs.
 
 Per-chat listening settings are session metadata. Speech is available in every chat. Browser listening pause is
 stored locally per chat and included in foreground focus leases, not device settings.
+
+## Tool-intent guard
+
+Settings → Tools → Tool intent guard controls the enabled flag, user-request
+trigger phrases, assistant action-claim phrases, and both notice texts.
+`toolIntentGuard.preTurnNotice` and `postTurnNotice` support `{{matches}}` for the
+matched phrases; missing or blank notices use the defaults. The defaults recognize
+inline elements as actions and discourage duplicate native calls.
+
+The original phrase-based mechanism is retained: matching user requests receive
+a pre-turn notice. If a matching assistant action claim ends a run before any
+native tool or inline action has executed, the runtime injects the post-turn
+notice and continues, with at most two correction attempts. Reasoning-only
+matches are ignored. Any earlier tool call or executed inline element satisfies
+the run-level check, including pending or failed actions; the guard checks action
+execution, not whether the result succeeded. Conversation goals remain removed.
 
 ## Initial chat setup
 

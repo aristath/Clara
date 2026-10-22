@@ -47,6 +47,21 @@ vi.mock("./users.ts", () => ({
 }))
 
 describe("settings ownership", () => {
+	it("persists custom guard wording and retains it when older clients omit the guard", async () => {
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		const current = loadDeviceSettings()
+		const guard = {
+			...current.toolIntentGuard!,
+			preTurnNotice: "Use inline elements or tools for {{matches}}",
+			postTurnNotice: "Perform the action.",
+		}
+		saveDeviceSettings({ ...current, toolIntentGuard: guard })
+		expect(loadDeviceSettings().toolIntentGuard).toEqual(guard)
+		const { toolIntentGuard: _guard, ...older } = current
+		saveDeviceSettings(older)
+		expect(loadDeviceSettings().toolIntentGuard).toEqual(guard)
+		expect(persistedDeviceSettings().toolIntentGuard).toEqual(guard)
+	})
 	it("persists the presence context count and preserves it when an older client omits the field", async () => {
 		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()

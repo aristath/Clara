@@ -39,6 +39,13 @@ const fieldTypes = {
 	// activityHeartbeatMs deliberately accepts legacy values through its existing normalizer.
 	mcpServers: "array",
 	toolPermissions: { profiles: { chat: permissionProfileFields, playbooks: permissionProfileFields } },
+	toolIntentGuard: {
+		enabled: "boolean",
+		preTurnPhrases: "strings",
+		postTurnPhrases: "strings",
+		preTurnNotice: "string",
+		postTurnNotice: "string",
+	},
 	autonomy: { generic: autonomyFields, user: autonomyFields },
 	postRunHook: { playbookId: "string" },
 	soulUpdate: { enabled: "boolean" },

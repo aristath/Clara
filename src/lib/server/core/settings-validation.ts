@@ -6,6 +6,7 @@ import {
 	MCP_SERVER_TITLE_MAX_LENGTH,
 	normalizeActivityHeartbeatMs,
 	normalizeAutonomySettings,
+	normalizeToolIntentGuard,
 	normalizeToolPermissions,
 } from "@clara/shared"
 import { defaultWorkspace } from "./workspace"
@@ -191,6 +192,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	}
 	if (input.toolPermissions !== undefined) {
 		result.toolPermissions = normalizeToolPermissions(input.toolPermissions)
+	}
+	if (input.toolIntentGuard !== undefined) {
+		result.toolIntentGuard = normalizeToolIntentGuard(input.toolIntentGuard)
 	}
 	if (input.autonomy !== undefined) {
 		result.autonomy = normalizeAutonomySettings(input.autonomy)
