@@ -1,4 +1,4 @@
-import { formatLocalDateTimeWithWeekday, resolveChatCompaction } from "@clara/shared"
+import { formatLocalDateTimeWithWeekday, resolveChatCompaction, isToolAllowed } from "@clara/shared"
 import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
 import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
@@ -16,6 +16,7 @@ import { loadInnerInstructions } from "../inner-voice/instructions"
 import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import type { ToolExposure } from "./tool-exposure"
 import { loadContextTemplate, type ContextValues } from "./context-template"
+import { todoContext } from "../todos/context"
 import { rollingContext } from "./rolling-context"
 import type OpenAI from "openai"
 
@@ -50,8 +51,12 @@ export interface SystemContextFrame {
 
 /** Shared by chats, continuations, previews and tool/Playbook model requests. */
 export async function prepareSystemContext(input: SystemContextInput): Promise<SystemContextFrame> {
-	const template = loadContextTemplate()
 	const chat = input.kind !== "tool"
+	const session = chat && input.sessionId ? chatStore().session(input.sessionId) : null
+	const autonomy = parseAutonomySessionMetadata(session?.meta)
+	const innerThought = isInnerThoughtMetadata(session?.meta)
+	const mode = innerThought ? "subconscious" : autonomy?.system.autonomyKind === "generic" ? "autonomy" : "chat"
+	const template = loadContextTemplate(undefined, undefined, mode)
 	const tools = input.toolsEnabled !== false
 	const values: ContextValues = {
 		IS_CHAT: chat,
@@ -75,8 +80,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	let shortcodes: readonly RecipeSnapshot[] = []
 	if (chat) {
 		const identity = loadIdentity()
-		const session = input.sessionId ? chatStore().session(input.sessionId) : null
-		const autonomy = parseAutonomySessionMetadata(session?.meta)
 		const snapshot = loadShortcodeSnapshot(
 			input.exposure?.availableDefinitions?.() ?? [],
 			undefined,
@@ -87,9 +90,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
 			USER:
-				!isInnerThoughtMetadata(session?.meta) &&
-				autonomy?.system.autonomyKind !== "generic" &&
-				identity.user.trim()
+				!innerThought && autonomy?.system.autonomyKind !== "generic" && identity.user.trim()
 					? identity.user
 					: "",
 			SHORTCODES: snapshot.instructions,
@@ -105,12 +106,14 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				? JSON.stringify(chatVoiceSettings({ ...session, id: input.sessionId } as VoiceSession))
 				: "",
 			MEMORY_ENABLED: input.settings.memoryContext?.enabled !== false,
+			TODOS:
+				!input.exposure?.permissionScope ||
+				isToolAllowed(input.settings, input.exposure.permissionScope.profile, "todo_query")
+					? todoContext()
+					: "",
 			ROOM: await roomContext(input.lease, input.settings.presenceContextMessages),
 		})
-		if (isInnerThoughtMetadata(session?.meta))
-			values.ADDITIONAL_INSTRUCTIONS = [values.ADDITIONAL_INSTRUCTIONS, loadInnerInstructions()]
-				.filter(Boolean)
-				.join("\n\n")
+		if (innerThought) values.INNER_THOUGHT = loadInnerInstructions()
 		if (autonomy?.system.autonomyKind === "generic") {
 			try {
 				values.HEARTBEAT = await loadHeartbeatInstructions()

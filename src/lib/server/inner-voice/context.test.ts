@@ -116,3 +116,39 @@ it("evicts old returned thoughts with their source group rather than pinning the
 	expect(request.messages.some((m) => "name" in m && m.name === "clara_inner_reflection")).toBe(false)
 	expect(request.messages.at(-1)?.content).toBe("Current user turn")
 })
+
+it("reloads only the current conversation's notes on initial context, tool continuation and fresh assembly", async () => {
+	const { writeWorkingMemory } = await import("../chat/working-memory")
+	for (const user of ["user-1", "clara"]) {
+		await runWithUserContext(user, async () => {
+			fixtureSession(chatStore(), "notes-context")
+			await writeWorkingMemory("other-conversation", "UNRELATED_NOTE")
+			await writeWorkingMemory("notes-context", `${user}: first note`)
+			const context = await prepareChatExecutionContext({
+				sessionId: "notes-context",
+				messages: [],
+				signal: new AbortController().signal,
+			})
+			try {
+				expect(context.contextFrame.render()).toContain(`${user}: first note`)
+				expect(context.contextFrame.render()).not.toContain("UNRELATED_NOTE")
+				await writeWorkingMemory("notes-context", `${user}: updated note`)
+				const refreshed = await context.systemContext()
+				expect(refreshed.render()).toContain(`${user}: updated note`)
+				expect(context.contextFrame.render()).toContain(`${user}: first note`)
+			} finally {
+				await context.mcpLease.release()
+			}
+			const restarted = await prepareChatExecutionContext({
+				sessionId: "notes-context",
+				messages: [],
+				signal: new AbortController().signal,
+			})
+			try {
+				expect(restarted.contextFrame.render()).toContain(`${user}: updated note`)
+			} finally {
+				await restarted.mcpLease.release()
+			}
+		})
+	}
+})

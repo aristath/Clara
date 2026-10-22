@@ -8,6 +8,8 @@ import { rollingContext } from "./rolling-context"
 import { messageReference } from "./message-projection"
 import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
 import { responseReserve } from "./request-budget"
+import { resultContextBudget } from "../tools/result-context"
+import { createWorkingMemoryLoader } from "./working-memory"
 import { parseSessionMetadata } from "./privacy"
 import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
@@ -194,8 +196,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			permissionScope: toolPermissionScope,
 			signal: input.signal,
 		})
+		const loadWorkingMemory = createWorkingMemoryLoader(input.sessionId, toolPermissionScope)
+		const window = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		let initialOmissions = 0
-		const systemContext = (omittedMessages = 0, newThought = false) =>
+		const systemContext = async (omittedMessages = 0, newThought = false) =>
 			prepareSystemContext({
 				newThought,
 				settings,
@@ -204,6 +208,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				agent,
 				forcedSkill,
 				additionalSystemPrompt: worker?.system.systemPrompt,
+				workingMemory: await loadWorkingMemory(resultContextBudget(window)),
 				lease: mcpLease,
 				exposure: toolExposure,
 				signal: input.signal,
@@ -213,7 +218,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 			{ role: "system", content: contextFrame.render() },
 		]
-		const window = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const selectionOptions = {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
 			tools: toolExposure.visibleTools(),

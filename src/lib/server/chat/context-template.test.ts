@@ -176,3 +176,25 @@ it("renders editable new-thought guidance after history without retaining duplic
 	expect(second.messages).toEqual(first.messages)
 	expect(input[0].content).toBe("")
 })
+
+it("selects independent whole templates and overrides for each mode, without inheriting the foreground override", () => {
+	const root = mkdtempSync(join(tmpdir(), "context-modes-"))
+	directories.push(root)
+	const files = {
+		chat: "CONTEXT.md",
+		subconscious: "CONTEXT_SUBCONSCIOUS.md",
+		autonomy: "CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
+	} as const
+	writeFileSync(join(root, "CONTEXT.md"), "Foreground override {{CHAT_MESSAGES}}")
+	for (const mode of ["subconscious", "autonomy"] as const) {
+		const shipped = loadContextTemplate(root, appRoot(), mode)
+		expect(shipped.source.kind).toBe("default")
+		expect(shipped.source.path.endsWith(files[mode])).toBe(true)
+		expect(shipped.render({ IS_CHAT: true })).not.toContain("Foreground override")
+		writeFileSync(join(root, files[mode]), `Own ${mode}: {{SOUL}} {{WORKING_MEMORY}} {{TODOS}}\n{{CHAT_MESSAGES}}`)
+		expect(loadContextTemplate(root, appRoot(), mode).render({ SOUL: "Clara" })).toContain(`Own ${mode}: Clara`)
+		expect(loadContextTemplate(root, appRoot()).render({})).toBe("Foreground override")
+		writeFileSync(join(root, files[mode]), "{{UNKNOWN}} {{CHAT_MESSAGES}}")
+		expect(() => loadContextTemplate(root, appRoot(), mode)).toThrow("Unknown placeholder")
+	}
+})
