@@ -569,3 +569,19 @@ describe("pumpRun durable playbook run persistence", () => {
 		)
 	})
 })
+
+it("recovers a nested inner permission scope from durable run metadata instead of granting playbook privileges", async () => {
+	appMock.getPlaybookRun.mockReturnValue({ id: "private-child" })
+	appMock.listPlaybookRunEvents.mockReturnValue([
+		{ eventType: "permission_scope", payload: { profile: "inner_thought", sessionId: "inner_private" } },
+	])
+	executePlaybookMock.mockImplementation(function* () {
+		yield { type: "done" }
+	})
+	await pumpRun("private-child", playbook, settings, { abort: new AbortController() }, logger(), vi.fn(), {
+		durablePlaybookRunId: "private-child",
+	})
+	expect(executePlaybookMock.mock.calls[0][7]).toMatchObject({
+		toolPermissionScope: { profile: "inner_thought", sessionId: "inner_private" },
+	})
+})

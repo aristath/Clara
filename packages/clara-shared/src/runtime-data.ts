@@ -11,6 +11,9 @@ export function isRuntimeObservation(message: { role: string; name?: string }): 
 	if (message.role === "user" && message.name === "clara_control") return true
 	return (
 		(message.role === "system" || message.role === "user") &&
-		(message.name === "clara_runtime" || message.name === "shortcode_receipt" || message.name === "recalled_memory")
+		(message.name === "clara_runtime" ||
+			message.name === "shortcode_receipt" ||
+			message.name === "recalled_memory" ||
+			message.name === "clara_inner_reflection")
 	)
 }

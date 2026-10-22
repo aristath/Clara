@@ -10,7 +10,7 @@ interface FieldTypes {
 }
 
 const autonomyFields: FieldTypes = { enabled: "boolean", intervalMs: "number", minIdleMs: "number" }
-const permissionProfileFields: FieldTypes = { default: "string", tools: "stringRecord" }
+const permissionProfileFields: FieldTypes = { default: "string", tools: "stringRecord", shortcodes: "stringRecord" }
 
 // Check supplied fields, without requiring defaults or changing legacy/unknown values.
 const fieldTypes = {
@@ -32,13 +32,21 @@ const fieldTypes = {
 	llmBaseUrl: "string",
 	llmApiKey: "string",
 	defaultModel: "string",
+	innerVoiceModel: "string",
 	reasoningLevels: "strings",
 	defaultReasoningEffort: "string",
 	urlSummarizerBaseUrl: "string",
 	browserSearchBaseUrl: "string",
 	// activityHeartbeatMs deliberately accepts legacy values through its existing normalizer.
 	mcpServers: "array",
-	toolPermissions: { profiles: { chat: permissionProfileFields, playbooks: permissionProfileFields } },
+	toolPermissions: {
+		profiles: {
+			chat: permissionProfileFields,
+			playbooks: permissionProfileFields,
+			inner_thought: permissionProfileFields,
+			inner_autonomy: permissionProfileFields,
+		},
+	},
 	toolIntentGuard: {
 		enabled: "boolean",
 		preTurnPhrases: "strings",

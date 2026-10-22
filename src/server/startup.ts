@@ -1,3 +1,4 @@
+import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
 import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$lib/server/phone-notifications/recovery"
 import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
@@ -10,6 +11,7 @@ import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 import { lightingController } from "$lib/server/lighting/controller"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
+import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
 import { startPipeEdge, stopPipeEdge } from "$lib/server/edge"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
@@ -33,6 +35,7 @@ let started = false
 
 export function startBackgroundServices(): void {
 	if (started) return
+	installInnerRecipes()
 	started = true
 	startToolJobs()
 	startChatMessageQueue()
@@ -55,6 +58,7 @@ export function startBackgroundServices(): void {
 		startActivityHeartbeat()
 	}
 	startAutonomy()
+	startInnerVoice()
 	startAutomationScheduler()
 	startAutomationEventDispatcher()
 	startSoulUpdate()
@@ -88,6 +92,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopSoulUpdate,
 		stopActivityHeartbeat,
 		stopAutonomy,
+		stopInnerVoice,
 	].map(attempt)
 	const workers = [
 		stopChatRuns,

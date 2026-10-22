@@ -5,7 +5,7 @@ import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { DEFAULT_USER_ID, sanitizeUserId } from "./users"
 
-export type AgentWorkKind = "chat" | "playbook" | "autonomy"
+export type AgentWorkKind = "chat" | "playbook" | "autonomy" | "inner"
 
 export interface AgentWork {
 	kind: AgentWorkKind
@@ -114,7 +114,7 @@ export function readAgentBusyState(options: AgentBusyOptions = {}): AgentBusySta
 	const remainingMs = busyUntil === null ? 0 : Math.max(0, busyUntil - now)
 	const active = listAgentWork()
 	return {
-		busy: active.length > 0 || remainingMs > 0,
+		busy: active.some((work) => work.kind !== "inner") || remainingMs > 0,
 		active,
 		recentChat: {
 			latestMessageAt: latest,

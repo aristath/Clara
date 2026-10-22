@@ -26,6 +26,8 @@ export interface AgentToolContextOptions {
 
 export function createAgentToolContext(options: AgentToolContextOptions): ToolContext {
 	const context: ToolContext = {
+		profile: options.toolPermissionScope.profile,
+		sessionId: options.toolPermissionScope.sessionId,
 		reasoningLevels: reasoningOptions(options.reasoningSettings ?? {}).levels,
 		playbookId: options.playbookId,
 		agentRunner,

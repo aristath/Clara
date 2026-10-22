@@ -150,6 +150,12 @@ context budget and is rebuilt once per request, never accumulated in history.
 An inverse `{{^NEW_THOUGHT}}` section remains ordinary conditional header prose.
 The flag does not select a topic or create a goal.
 
+### `{{SPEECH_AVAILABLE}}`
+
+True when speech generation is permitted in this request's tool profile. Wrap
+speech-specific guidance in this section so private inner sessions are not told to
+use a capability they cannot access.
+
 ### `{{TOOLS_ENABLED}}`
 
 Boolean: true for chats and tool-enabled tool/playbook calls; false for data-only tool/playbook prompts. A guard controls discovery/speech instructions. Actual schemas and execution permissions remain enforced outside Markdown.

@@ -1103,5 +1103,25 @@
 	"create_speech_clone_prompt": {
 		"mode": "async",
 		"resource": "gpu"
+	},
+	"inner_thought_start": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"inner_thought_return": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"inner_thought_terminate": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"inner_thought_source": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"inner_thought_sessions": {
+		"mode": "wait",
+		"waitOnly": true
 	}
 }

@@ -48,7 +48,16 @@ export function parseWorkerSessionMetadata(meta: string | null | undefined): Wor
 	}
 }
 export function isInternalSessionMetadata(meta: string | null | undefined): boolean {
-	return isAutonomySessionMetadata(meta) || parseWorkerSessionMetadata(meta) !== null
+	return isAutonomySessionMetadata(meta) || parseWorkerSessionMetadata(meta) !== null || isInnerThoughtMetadata(meta)
+}
+
+export function isInnerThoughtMetadata(meta: string | null | undefined): boolean {
+	try {
+		const value = JSON.parse(meta ?? "{}") as { system?: { kind?: unknown; ownerUserId?: unknown } }
+		return value.system?.kind === "inner_thought" && value.system.ownerUserId === "clara"
+	} catch {
+		return false
+	}
 }
 
 export interface AutonomySessionMetadata {

@@ -26,6 +26,7 @@ import {
 	reasoningOptions,
 	isSlashCommandName,
 	parseSlashCommand,
+	isInnerProfile,
 } from "@clara/shared"
 import { recallPendingMemories, loadRecollections } from "../memory/context"
 import type { Recollection } from "./related-memories"
@@ -33,7 +34,9 @@ import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { chatStore } from "./file-store"
 import type { FileChatMessage } from "./markdown"
-import { parseWorkerSessionMetadata, parseAutonomySessionMetadata } from "./internal-sessions"
+import { parseWorkerSessionMetadata, parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
+import { innerObservations } from "../inner-voice/store"
+import { slmConnection } from "../integrations/slm"
 import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { compactContextMessages, compactionFingerprint } from "./compact-view"
@@ -75,6 +78,20 @@ export interface ChatExecutionContext {
 
 export async function prepareChatExecutionContext(input: ChatContextInput): Promise<ChatExecutionContext> {
 	const settings = expandSettings(await loadSettings())
+	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
+	const worker = parseWorkerSessionMetadata(session?.meta)
+	const autonomy = parseAutonomySessionMetadata(session?.meta)
+	const innerThought = isInnerThoughtMetadata(session?.meta)
+	const profile =
+		worker?.system.profile ??
+		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
+	if (isInnerProfile(profile)) {
+		const connection = await slmConnection()
+		settings.defaultModel = settings.innerVoiceModel ?? "slm"
+		settings.llmBaseUrl = connection.baseUrl
+		settings.llmApiKey = connection.apiKey
+		settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
+	}
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
 	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
@@ -94,10 +111,8 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const messages = compactedMessages.map((message) =>
 		message.id === input.newThoughtMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
 	)
-	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
-	const worker = parseWorkerSessionMetadata(session?.meta)
-	const autonomy = parseAutonomySessionMetadata(session?.meta)
-	const autonomyInputId = autonomy ? messages.findLast((message) => message.role === "user")?.id : undefined
+	const autonomyInputId =
+		autonomy || innerThought ? messages.findLast((message) => message.role === "user")?.id : undefined
 	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
 	const agentId = input.agentId ?? worker?.system.agent
 	const agent = agentId ? await resolveAgent(agentId) : null
@@ -119,11 +134,15 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			model: settings.defaultModel,
 			sessionId: input.sessionId,
 			preserveReasoning: input.newThoughtMessageId !== undefined && message.id === input.newThoughtMessageId,
-			runtimeInput: !!autonomy,
+			runtimeInput: innerThought ? ("inner_thought" as const) : !!autonomy,
 		}
 		return { message, options, wire: toPlanningWireMessages(message, options) }
 	})
-	const planningMessages = planning.flatMap((entry) => entry.wire)
+	const observations = input.sessionId ? innerObservations(input.sessionId) : []
+	const planningMessages = planning.flatMap((entry) => [
+		...entry.wire,
+		...observations.filter((m) => messageReference(m)?.messageId === entry.message.id),
+	])
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const modelContextWindow = await fetchModelContextWindow(
@@ -135,7 +154,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const skills = await listSkills()
 	const workspace = worker?.system.workspace ?? (settings.workspace || defaultWorkspace())
 	const toolContext: ToolContext = {
-		profile: worker?.system.profile ?? "chat",
+		profile,
 		reasoningLevels: reasoningOptions(settings).levels,
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
@@ -149,7 +168,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 					parentSessionId: input.sessionId,
 					parentJobId: worker?.system.jobId,
 					parentIteration: worker?.system.iteration,
-					profile: worker?.system.profile ?? "chat",
+					profile,
 					workspace,
 				},
 				signal: opts?.signal ?? input.signal,
@@ -164,7 +183,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	})
 	try {
 		const toolPermissionScope: ToolPermissionScope = {
-			profile: worker?.system.profile ?? "chat",
+			profile,
 			settings,
 			sessionId: input.sessionId,
 		}
@@ -231,14 +250,20 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			await Promise.all(
 				planning
 					.filter((entry) => entry.wire.some((message) => retained.has(message)))
-					.map((entry) => toWireMessages(entry.message, entry.options)),
+					.map(async (entry) => [
+						...(await toWireMessages(entry.message, entry.options)),
+						...observations.filter(
+							(m) => retained.has(m) && messageReference(m)?.messageId === entry.message.id,
+						),
+					]),
 			)
 		).flat()
 
 		return {
-			autonomyInput: autonomy
-				? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)
-				: undefined,
+			autonomyInput:
+				autonomy || innerThought
+					? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)
+					: undefined,
 			recollections,
 			systemContext,
 			contextFrame,

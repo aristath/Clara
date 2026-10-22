@@ -1,4 +1,4 @@
-import { isInternalSessionMetadata } from "./internal-sessions.ts"
+import { isInternalSessionMetadata, isInnerThoughtMetadata } from "./internal-sessions.ts"
 import { createHash } from "node:crypto"
 import { normalizeContent, stripToolTraceBlocks, reasoningSegments, runtimeJson } from "@clara/shared"
 import type { FileChatMessage, MarkdownChat } from "./markdown"
@@ -60,7 +60,12 @@ export function relatedMemories(chat: MarkdownChat): Record<string, MemoryAssoci
 export function registerMemoryRecall(chat: MarkdownChat, message: FileChatMessage): void {
 	if (message.state !== "final" || message.kind === "summary") return
 	// Internal user-role rows are scheduler/worker inputs, not words spoken by a person.
-	if (message.role === "user" && isInternalSessionMetadata(JSON.stringify(chat.metadata.meta))) return
+	if (
+		message.role === "user" &&
+		isInternalSessionMetadata(JSON.stringify(chat.metadata.meta)) &&
+		!isInnerThoughtMetadata(JSON.stringify(chat.metadata.meta))
+	)
+		return
 	const entries = relatedMemories(chat)
 	const source = recallSource(message)
 	if (entries[message.id]?.source === source) return

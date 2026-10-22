@@ -43,6 +43,30 @@ describe("ToolAdministration", () => {
 		click(view.container.querySelector('input[aria-label="Chat event_query"]'))
 		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.tools.event_query).toBe("deny")
 	})
+	it("edits the inner element blacklist independently and preserves it when changing tool permissions", async () => {
+		const permissions = defaultToolPermissions()
+		permissions.profiles.inner_autonomy!.shortcodes!.image = "deny"
+		const onPermissionsChange = vi.fn<(permissions: ToolPermissionsSettings) => void>()
+		view = await renderUi(
+			toolAdministration({
+				servers: [],
+				permissions,
+				onPermissionsChange,
+				tools: [{ name: "read_file", description: "Read", category: "Files", source: "builtin" }],
+				shortcodes: [{ name: "image", description: "Make an image" }],
+			}),
+		)
+		const element = view.container.querySelector<HTMLInputElement>(
+			'input[aria-label="Self-directed time element image"]',
+		)!
+		expect(element.checked).toBe(false)
+		click(element)
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.inner_autonomy?.shortcodes?.image).toBe("allow")
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.inner_autonomy?.tools.run_shell).toBe("deny")
+		click(buttonContaining(view.container, "Files"))
+		click(view.container.querySelector('input[aria-label="Self-directed time read_file"]'))
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.inner_autonomy?.shortcodes?.image).toBe("deny")
+	})
 	it("keeps the add form hidden until the add button opens its modal", async () => {
 		view = await renderUi(toolAdministration({ servers: [] }))
 
@@ -136,6 +160,7 @@ function toolAdministration({
 	servers,
 	onServersChange = vi.fn(),
 	tools = [],
+	shortcodes = [],
 	onPermissionsChange = vi.fn(),
 	permissions = defaultToolPermissions(),
 	onGuardPreTurnNoticeChange = vi.fn(),
@@ -143,6 +168,7 @@ function toolAdministration({
 }: {
 	servers: MCPServerConfig[]
 	onServersChange?: (servers: MCPServerConfig[]) => void
+	shortcodes?: { name: string; description: string }[]
 	tools?: ToolCatalogItem[]
 	onPermissionsChange?: (permissions: ToolPermissionsSettings) => void
 	permissions?: ToolPermissionsSettings
@@ -156,6 +182,7 @@ function toolAdministration({
 			permissions={permissions}
 			onPermissionsChange={onPermissionsChange}
 			tools={tools}
+			shortcodes={shortcodes}
 			error=""
 			loading={false}
 			guardEnabled={true}

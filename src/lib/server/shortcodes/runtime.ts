@@ -12,6 +12,7 @@ import { emitRunParts } from "../chat/run-state"
 import { executeToolCalls, type ExecuteToolCallsInput } from "../chat/tool-execution"
 import { targetInvocation } from "./recipes"
 import type { ShortcodeInvocation } from "./parser"
+import { isShortcodeAllowed } from "@clara/shared"
 
 export interface ShortcodeExecution {
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -85,12 +86,14 @@ export async function executeShortcode(
 					),
 			),
 		)
-	if (invocation.error) {
+	const scope = input.toolExposure.permissionScope
+	const forbidden = scope && !isShortcodeAllowed(scope.settings, scope.profile, invocation.recipe.name)
+	if (invocation.error || forbidden) {
 		const result: ToolResultPart = {
 			type: "tool_result",
 			id,
 			name: target.name,
-			result: invocation.error,
+			result: invocation.error ?? "This inline element is unavailable in this session.",
 			isError: true,
 			shortcode: { name: shortcode.name, callId: id, status: "failed" },
 		}

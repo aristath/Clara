@@ -1,3 +1,6 @@
+import { assertToolAllowed } from "../tools/permissions"
+import { isInnerProfile } from "@clara/shared"
+import { slmConnection } from "../integrations/slm"
 import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -151,6 +154,7 @@ interface ExecutionRuntime {
 }
 
 export interface ExecutionOptions {
+	toolPermissionScope?: ToolPermissionScope
 	playbookStack?: string[]
 	agentWorkOwned?: boolean
 	ignoreAgentIdle?: boolean
@@ -257,7 +261,9 @@ async function* executeSteps(
 			const id = agentWorkId(step, loopPath)
 			const release = await stepControl.suspend(
 				ignoreAgentIdle
-					? Promise.resolve(beginAgentWork("playbook", id))
+					? Promise.resolve(
+							beginAgentWork(isInnerProfile(toolPermissionScope.profile) ? "inner" : "playbook", id),
+						)
 					: beginAgentWorkWhenIdle("playbook", id, { signal: stepSignal }),
 			)
 			agentWorkDepth++
@@ -386,6 +392,7 @@ async function* executeSteps(
 				if (br.value) lastOutput = br.value
 				if (branchErrored) stepErrored = true
 			} else if (step.type === "shell") {
+				assertToolAllowed(toolPermissionScope, "run_shell")
 				const shellStep = prepareShellStep(
 					step,
 					outputs,
@@ -408,6 +415,12 @@ async function* executeSteps(
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "orchestrator") {
+				const { assertInnerPlaybookAllowed } = await import("../inner-voice/playbook-policy")
+				const definition = getPlaybook(playbookId)
+				if (isInnerProfile(toolPermissionScope.profile)) {
+					if (!definition) throw new Error("Inner playbook definition is missing")
+					assertInnerPlaybookAllowed(definition, toolPermissionScope)
+				}
 				const { runOrchestrator, pruneOrchestratorCheckpoints } = await import("./orchestrator-runner")
 				const orchestratorConfig = step.config
 				// Orchestrator scripts and their step files live in the playbook definition
@@ -736,6 +749,17 @@ export async function* executeExecutionTarget(
 	options: ExecutionOptions = {},
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
+	const toolPermissionScope: ToolPermissionScope = options.toolPermissionScope
+		? { ...options.toolPermissionScope, settings: resolved }
+		: { profile: "playbooks", settings: resolved }
+	if (isInnerProfile(toolPermissionScope.profile)) {
+		const connection = await slmConnection()
+		Object.assign(resolved, {
+			llmBaseUrl: connection.baseUrl,
+			llmApiKey: connection.apiKey,
+			defaultModel: resolved.innerVoiceModel ?? "slm",
+		})
+	}
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
 	const model = resolved.defaultModel
 	const effectiveReasoningEffort =
@@ -750,7 +774,6 @@ export async function* executeExecutionTarget(
 		const playbookCwd = playbookCwdResolver(playbookId)
 		await ensurePlaybookWorkspace(playbookCwd)
 		const skills = await listSkills()
-		const toolPermissionScope: ToolPermissionScope = { profile: "playbooks", settings: resolved }
 		const durableState = target.statePath
 			? await DurableRunState.open(
 					expandPath(target.statePath, { workspace, playbookId, playbookCwd, playbookCwdResolver }),
@@ -779,7 +802,7 @@ export async function* executeExecutionTarget(
 				toolPermissionScope,
 				resume,
 				agentWorkOwned: options.agentWorkOwned === true,
-				ignoreAgentIdle: options.ignoreAgentIdle === true,
+				ignoreAgentIdle: options.ignoreAgentIdle === true || isInnerProfile(toolPermissionScope.profile),
 				skills,
 				durableState,
 			},

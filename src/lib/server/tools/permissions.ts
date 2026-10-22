@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import type { Settings, ToolPermissionProfileId } from "$lib/types/settings"
-import { TOOL_PERMISSION_PROFILES, isToolAllowed } from "@clara/shared"
+import { TOOL_PERMISSION_PROFILES, isToolAllowed, isInnerProfile } from "@clara/shared"
 import { ADVANCED_TOOL_NAMES, sessionAdvancedToolsEnabled } from "../chat/advanced-tools"
 
 export interface ToolPermissionScope {
@@ -10,7 +10,12 @@ export interface ToolPermissionScope {
 }
 
 export function advancedToolsEnabled(scope: ToolPermissionScope | undefined): boolean {
-	return !scope || scope.profile === "playbooks" || sessionAdvancedToolsEnabled(scope.sessionId)
+	return (
+		!scope ||
+		scope.profile === "playbooks" ||
+		isInnerProfile(scope.profile) ||
+		sessionAdvancedToolsEnabled(scope.sessionId)
+	)
 }
 
 export function filterToolsForProfile(

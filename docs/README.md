@@ -83,7 +83,8 @@ current feature guide and inspect the actual operation's result.
 - [Markdown memory engine](markdown-memory-engine.md) — independent Go engine, indexes, maintenance, and taxonomy-aware retrieval.
 - [User-history memories](user-history.md) — unified capture, standalone memories and original testimony.
 - [Notifications](notifications.md) — durable delivery and phone awareness.
-- [Autonomy](autonomy.md) — durable generic/user idle conversations.
+- [Autonomy](autonomy.md) — durable self-directed and user-reminder conversations.
+- [Inner voice](inner-voice.md) — private thought sessions, source-bound contributions and separate permissions.
 - [Heartbeat](heartbeat.md) — process liveness.
 
 ## APIs and capabilities

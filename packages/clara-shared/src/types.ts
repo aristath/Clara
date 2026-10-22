@@ -516,7 +516,7 @@ export interface MCPServerConfig {
 	headers?: Record<string, string>
 }
 
-export type ToolPermissionProfileId = "chat" | "playbooks"
+export type ToolPermissionProfileId = "chat" | "playbooks" | "inner_thought" | "inner_autonomy"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileOption {
@@ -528,6 +528,7 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
+	shortcodes?: Record<string, ToolPermissionValue>
 }
 
 export interface ToolPermissionsSettings {
@@ -552,6 +553,7 @@ export interface ToolCatalogItem {
 }
 
 export interface ToolCatalogResponse {
+	shortcodes?: { name: string; description: string }[]
 	profiles: ToolPermissionProfileOption[]
 	tools: ToolCatalogItem[]
 	mcp?: {
@@ -565,6 +567,8 @@ export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 
 export interface DeviceSettings {
+	/** Router alias/model used for private inner thinking. */
+	innerVoiceModel?: string
 	/** Number of latest saved presence entries to include in model context; 0 excludes entries. */
 	presenceContextMessages?: number
 	chatCompaction?: import("./chat-compaction.ts").ChatCompactionSettings

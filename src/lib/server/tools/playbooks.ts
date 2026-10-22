@@ -1,3 +1,6 @@
+import { assertInnerPlaybookAllowed, innerPlaybookAllowed } from "../inner-voice/playbook-policy"
+import { loadSettings } from "../core/settings"
+import type { ToolPermissionScope } from "./permissions"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { setTimeout as delay } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
@@ -98,8 +101,11 @@ export const playbookTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: () => {
-			const playbooks = listPlaybooks()
+		execute: async (_args, ctx) => {
+			const scope: ToolPermissionScope | undefined = ctx?.profile
+				? { profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }
+				: undefined
+			const playbooks = listPlaybooks().filter((p) => innerPlaybookAllowed(p, scope))
 			const lines = playbooks.map((playbook) => {
 				const description = playbook.description?.trim()
 				return `- ${playbook.id}: ${playbook.name}${description ? ` - ${description}` : ""}`
@@ -153,6 +159,12 @@ export const playbookTools: BuiltinTool[] = [
 			const playbook = getPlaybookByName(requestedPlaybook)
 			if (!playbook) throw new Error(`Playbook "${requestedPlaybook}" not found`)
 
+			assertInnerPlaybookAllowed(
+				playbook,
+				ctx?.profile
+					? { profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }
+					: undefined,
+			)
 			const inputs = normalizePlaybookInputs(args.inputs)
 			const { playbookRunId } = await startManualPlaybookRun({
 				playbookId: playbook.id,

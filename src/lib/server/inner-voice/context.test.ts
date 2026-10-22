@@ -1,0 +1,118 @@
+import { expect, it, vi } from "vitest"
+vi.mock("../core/settings", () => ({
+	loadSettings: () =>
+		Promise.resolve({
+			defaultModel: "outer",
+			innerVoiceModel: "chosen-inner",
+			llmBaseUrl: "http://unused.invalid/v1",
+			llmApiKey: "test",
+			workspace: "/tmp",
+			contextSize: 32768,
+			mcpServers: [],
+			memoryContext: { enabled: false },
+		}),
+}))
+vi.mock("../integrations/llm", () => ({
+	createLLMClient: () => ({}),
+	fetchModelContextWindow: () => Promise.resolve(32768),
+}))
+vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("") }))
+vi.mock("../core/identity", () => ({ loadIdentity: () => ({ soul: "PROTECTED_SOUL", user: "USER_CONTEXT" }) }))
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
+import { startThought, returnThought, innerObservations } from "./store"
+import { prepareChatExecutionContext } from "../chat/context"
+import { runWithUserContext } from "../core/users"
+import { rollingContext } from "../chat/rolling-context"
+import { tagMessageReference } from "../chat/message-projection"
+import { normalizeContent, isRuntimeObservation } from "@clara/shared"
+
+it("places a returned thought beside its delivery anchor without changing source messages or foreground model selection", async () => {
+	const files = chatStore("ari")
+	fixtureSession(files, "context-source")
+	const id = files.appendMessage("context-source", "assistant", {
+		version: 1,
+		parts: [
+			{ type: "text", text: "Outer conversation." },
+			{ type: "tool_call", id: "sc_context", name: "inner_thought_start", args: { content: "Selected thought" } },
+		],
+	})!.id
+	const thought = runWithUserContext("ari", () =>
+		startThought("Selected thought", {
+			sessionId: "context-source",
+			messageId: id,
+			invocationId: "run:sc_context",
+		}),
+	)
+	returnThought(thought, "CONTRIBUTION_MARKER")
+	files.appendMessage("context-source", "user", normalizeContent("LATEST_USER_MARKER"))
+	const before = files.messages("context-source")
+	const context = await runWithUserContext("ari", () =>
+		prepareChatExecutionContext({
+			sessionId: "context-source",
+			messages: [],
+			signal: new AbortController().signal,
+		}),
+	)
+	try {
+		const history = context.cleanMessages
+		const position = history.findIndex((m) => "name" in m && m.name === "clara_inner_reflection")
+		expect(position).toBeGreaterThan(0)
+		expect(history[position].content).toContain("CONTRIBUTION_MARKER")
+		expect(
+			history
+				.slice(position + 1)
+				.some((m) => typeof m.content === "string" && m.content.includes("LATEST_USER_MARKER")),
+		).toBe(true)
+		expect(history.filter((m) => m.role === "user")).toHaveLength(1)
+		expect(context.settings.defaultModel).toBe("outer")
+		expect(files.messages("context-source")).toEqual(before)
+	} finally {
+		await context.mcpLease.release()
+	}
+	const privateContext = await runWithUserContext("clara", () =>
+		prepareChatExecutionContext({ sessionId: thought, messages: [], signal: new AbortController().signal }),
+	)
+	try {
+		expect(privateContext.settings.defaultModel).toBe("chosen-inner")
+		expect(JSON.stringify(privateContext.cleanMessages)).toContain("inner_thought")
+		expect(JSON.stringify(privateContext.cleanMessages)).not.toContain("autonomy_cycle")
+	} finally {
+		await privateContext.mcpLease.release()
+	}
+})
+it("evicts old returned thoughts with their source group rather than pinning them as system instructions", () => {
+	const files = chatStore("ari")
+	fixtureSession(files, "budget-source")
+	const id = files.appendMessage("budget-source", "assistant", {
+		version: 1,
+		parts: [
+			{ type: "tool_call", id: "sc_budget", name: "inner_thought_start", args: { content: "Selected thought" } },
+		],
+	})!.id
+	const thought = runWithUserContext("ari", () =>
+		startThought("Selected thought", {
+			sessionId: "budget-source",
+			messageId: id,
+			invocationId: "budget:sc_budget",
+		}),
+	)
+	returnThought(thought, "Old reflection ".repeat(200))
+	const observations = innerObservations("budget-source", files)
+	expect(isRuntimeObservation(observations[0])).toBe(true)
+	expect(isRuntimeObservation({ role: "user", name: "clara_inner_reflection" })).toBe(true)
+	const request = rollingContext(
+		[
+			{ role: "system", content: "Instructions" },
+			tagMessageReference(
+				{ role: "assistant", content: "Previous" },
+				{ sessionId: "budget-source", messageId: id },
+			),
+			...observations,
+			{ role: "user", content: "Current user turn" },
+		],
+		{ tokenLimit: 200 },
+	)
+	expect(request.messages.some((m) => "name" in m && m.name === "clara_inner_reflection")).toBe(false)
+	expect(request.messages.at(-1)?.content).toBe("Current user turn")
+})

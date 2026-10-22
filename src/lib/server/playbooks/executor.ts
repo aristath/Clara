@@ -1,3 +1,4 @@
+import { assertInnerPlaybookAllowed } from "../inner-voice/playbook-policy"
 import {
 	executeExecutionTarget,
 	type ExecutionEvent,
@@ -145,6 +146,7 @@ export async function* executePlaybook(
 	resume?: PlaybookExecutionResumeState,
 	options?: ExecutionOptions,
 ): AsyncGenerator<ExecutionEvent> {
+	assertInnerPlaybookAllowed(playbook, options?.toolPermissionScope)
 	yield* executeExecutionTarget(
 		playbookToExecutionTarget(playbook),
 		settings,

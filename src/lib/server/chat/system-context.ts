@@ -11,7 +11,8 @@ import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { chatStore } from "./file-store"
-import { parseAutonomySessionMetadata } from "./internal-sessions"
+import { parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
+import { loadInnerInstructions } from "../inner-voice/instructions"
 import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import type { ToolExposure } from "./tool-exposure"
 import { loadContextTemplate, type ContextValues } from "./context-template"
@@ -56,6 +57,11 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		IS_CHAT: chat,
 		NEW_THOUGHT: chat && input.newThought === true,
 		TOOLS_ENABLED: tools,
+		SPEECH_AVAILABLE:
+			tools &&
+			!!input.exposure
+				?.availableDefinitions?.()
+				.some((d) => d.type === "function" && d.function.name === "generate_speech"),
 		WORKSPACE: input.workspace,
 		DATE_TIME: formatLocalDateTimeWithWeekday(),
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
@@ -71,12 +77,21 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		const identity = loadIdentity()
 		const session = input.sessionId ? chatStore().session(input.sessionId) : null
 		const autonomy = parseAutonomySessionMetadata(session?.meta)
-		const snapshot = loadShortcodeSnapshot(input.exposure?.availableDefinitions?.() ?? [])
+		const snapshot = loadShortcodeSnapshot(
+			input.exposure?.availableDefinitions?.() ?? [],
+			undefined,
+			input.exposure?.permissionScope,
+		)
 		shortcodes = snapshot.recipes
 		input.exposure?.setInlineActions?.(tools ? shortcodes : [])
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
-			USER: autonomy?.system.autonomyKind !== "generic" && identity.user.trim() ? identity.user : "",
+			USER:
+				!isInnerThoughtMetadata(session?.meta) &&
+				autonomy?.system.autonomyKind !== "generic" &&
+				identity.user.trim()
+					? identity.user
+					: "",
 			SHORTCODES: snapshot.instructions,
 			SHORTCODE_ERRORS: snapshot.errors.join("\n"),
 			SHORTCODE_MANAGEMENT_AVAILABLE: snapshot.managementAvailable,
@@ -92,6 +107,10 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 			MEMORY_ENABLED: input.settings.memoryContext?.enabled !== false,
 			ROOM: await roomContext(input.lease, input.settings.presenceContextMessages),
 		})
+		if (isInnerThoughtMetadata(session?.meta))
+			values.ADDITIONAL_INSTRUCTIONS = [values.ADDITIONAL_INSTRUCTIONS, loadInnerInstructions()]
+				.filter(Boolean)
+				.join("\n\n")
 		if (autonomy?.system.autonomyKind === "generic") {
 			try {
 				values.HEARTBEAT = await loadHeartbeatInstructions()

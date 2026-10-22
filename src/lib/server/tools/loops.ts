@@ -103,6 +103,7 @@ function loopTool(name: "foreach" | "repeat"): BuiltinTool {
 				mode: "wait",
 				owner: {
 					userId: currentUserId(),
+					profile: ctx?.profile,
 					sessionId: ctx?.sessionId,
 					parentJobId: ctx?.parentJobId,
 					parentIteration: ctx?.parentIteration,

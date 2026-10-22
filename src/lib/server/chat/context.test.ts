@@ -46,6 +46,7 @@ vi.mock("../core/users", () => ({
 vi.mock("./file-store", () => ({
 	chatStore: () => ({
 		directory: mocks.directory,
+		read: () => null,
 		session: (id: string) =>
 			mocks.sessionMeta ? { id, name: "chat", meta: mocks.sessionMeta, archived_at: null } : null,
 		messages: () =>
@@ -324,9 +325,12 @@ describe("chat context", () => {
 				agent: null,
 				workspace: settings.workspace,
 				sessionId: "voice-chat",
+				exposure: {
+					availableDefinitions: () => [{ type: "function", function: { name: "generate_speech" } }],
+				} as import("./tool-exposure").ToolExposure,
 			})
 			expect(prompt).not.toContain("tts_enabled")
-			expect(prompt).toContain("Speech generation is available in every chat")
+			expect(prompt).toContain("Speech generation is available here")
 			expect(prompt).toContain('"listening_mode":"always-on"')
 			expect(prompt).toContain(mocks.identity.soul)
 			expect(prompt).not.toContain("must call generate_speech")
@@ -605,3 +609,34 @@ it("restores only the selected response's reasoning, including when a compact vi
 		rmSync(mocks.directory, { recursive: true, force: true })
 	}
 })
+
+it.each(["thought", "self-directed", "delegated"])(
+	"routes %s inner thinking to the SLM and applies its own permission profile",
+	async (kind) => {
+		mocks.identity = { soul: "INNER_SOUL_MARKER", user: "PRIVATE_USER_MARKER" }
+		mocks.sessionMeta = JSON.stringify(
+			kind === "thought"
+				? { system: { kind: "inner_thought", ownerUserId: "clara" } }
+				: kind === "self-directed"
+					? { system: { kind: "autonomy", autonomyKind: "generic", ownerUserId: "clara" } }
+					: { system: { kind: "worker", ownerUserId: "ari", jobId: "job", profile: "inner_thought" } },
+		)
+		const prepared = await prepareChatExecutionContext({
+			sessionId: "inner",
+			messages: [],
+			signal: new AbortController().signal,
+		})
+		expect(prepared.settings.defaultModel).toBe("slm")
+		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
+		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
+		expect(prepared.settings.toolIntentGuard?.enabled).toBe(false)
+		if (kind !== "delegated") {
+			expect(prepared.systemMessages[0].content).toContain("INNER_SOUL_MARKER")
+			expect(prepared.systemMessages[0].content).not.toContain("PRIVATE_USER_MARKER")
+		}
+		if (kind === "thought") {
+			expect(prepared.systemMessages[0].content).toContain("<bring-forward>")
+			expect(prepared.systemMessages[0].content).toContain("<terminate-session/>")
+		}
+	},
+)

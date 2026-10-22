@@ -31,6 +31,7 @@ import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
 import { explicitToolNames, searchToolCatalog } from "./tool-search"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
+import { isInnerProfile, isShortcodeAllowed } from "@clara/shared"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { inlineActionTools, inlineActionToolCorrection } from "../shortcodes/tool-corrections"
 
@@ -55,6 +56,7 @@ export interface ToolExposure {
 	inlineActionCorrection?: (name: string) => ToolResult | undefined
 	discoveryToolNames?: () => string[]
 	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
+	permissionScope?: ToolPermissionScope
 	/** Record model-authored native calls only; harness executions do not retain schemas. */
 	completeStep?: (calledTools: readonly string[]) => void
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
@@ -133,8 +135,21 @@ export function createRunToolExposure(input: {
 	syncMcpBindings()
 
 	const exposure: ToolExposure = {
+		permissionScope: input.permissionScope,
 		setInlineActions: (recipes) => {
-			inlineActions = new Map(recipes.map((snapshot) => [snapshot.recipe.name, snapshot]))
+			inlineActions = new Map(
+				recipes
+					.filter(
+						(s) =>
+							!input.permissionScope ||
+							isShortcodeAllowed(
+								input.permissionScope.settings,
+								input.permissionScope.profile,
+								s.recipe.name,
+							),
+					)
+					.map((snapshot) => [snapshot.recipe.name, snapshot]),
+			)
 		},
 		inlineActionCorrection: (name) => {
 			const snapshot = inlineActions.get(name)
@@ -332,7 +347,13 @@ export function createRunToolExposure(input: {
 						...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
 					].filter((tool) => !inlineActions.has(tool.name)),
 					...inlineCatalog,
-				].filter((tool) => requested.has(tool.name.toLowerCase()))
+				].filter(
+					(tool) =>
+						requested.has(tool.name.toLowerCase()) &&
+						(!isInnerProfile(input.permissionScope?.profile) ||
+							bindings.has(tool.name) ||
+							inlineActions.has(tool.name)),
+				)
 				const candidates = searchToolCatalog(
 					namedTools.length
 						? namedTools
