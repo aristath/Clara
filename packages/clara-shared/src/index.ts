@@ -29,3 +29,5 @@ export * from "./playbook-inputs.ts"
 export * from "./todo-search.ts"
 export * from "./shortcodes.ts"
 export * from "./runtime-data.ts"
+
+export * from "./tool-intent-guard.ts"

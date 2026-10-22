@@ -2,6 +2,7 @@
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+	defaultToolIntentGuard,
 	defaultToolPermissions,
 	type MCPServerConfig,
 	type ToolCatalogItem,
@@ -27,7 +28,7 @@ describe("ToolAdministration", () => {
 		document.querySelectorAll(".mantine-Modal-root").forEach((node) => node.remove())
 	})
 
-	it("keeps tool permissions editable without obsolete preload or intent-guard controls", async () => {
+	it("keeps tool permissions editable without obsolete preload controls", async () => {
 		const onPermissionsChange = vi.fn<(permissions: ToolPermissionsSettings) => void>()
 		view = await renderUi(
 			toolAdministration({
@@ -38,7 +39,7 @@ describe("ToolAdministration", () => {
 		)
 		click(buttonContaining(view.container, "Events"))
 		expect(view.container.querySelector('input[aria-label="Common event_query"]')).toBeNull()
-		expect(view.container.textContent).not.toContain("Tool intent guard")
+		expect(view.container.textContent).toContain("Tool intent guard")
 		click(view.container.querySelector('input[aria-label="Chat event_query"]'))
 		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.tools.event_query).toBe("deny")
 	})
@@ -137,12 +138,16 @@ function toolAdministration({
 	tools = [],
 	onPermissionsChange = vi.fn(),
 	permissions = defaultToolPermissions(),
+	onGuardPreTurnNoticeChange = vi.fn(),
+	onGuardPostTurnNoticeChange = vi.fn(),
 }: {
 	servers: MCPServerConfig[]
 	onServersChange?: (servers: MCPServerConfig[]) => void
 	tools?: ToolCatalogItem[]
 	onPermissionsChange?: (permissions: ToolPermissionsSettings) => void
 	permissions?: ToolPermissionsSettings
+	onGuardPreTurnNoticeChange?: (notice: string) => void
+	onGuardPostTurnNoticeChange?: (notice: string) => void
 }) {
 	return (
 		<ToolAdministration
@@ -153,6 +158,16 @@ function toolAdministration({
 			tools={tools}
 			error=""
 			loading={false}
+			guardEnabled={true}
+			guardPreTurnPhrases="read"
+			guardPostTurnPhrases="I'll read"
+			guardPreTurnNotice={defaultToolIntentGuard().preTurnNotice}
+			guardPostTurnNotice={defaultToolIntentGuard().postTurnNotice}
+			onGuardEnabledChange={vi.fn()}
+			onGuardPreTurnPhrasesChange={vi.fn()}
+			onGuardPostTurnPhrasesChange={vi.fn()}
+			onGuardPreTurnNoticeChange={onGuardPreTurnNoticeChange}
+			onGuardPostTurnNoticeChange={onGuardPostTurnNoticeChange}
 		/>
 	)
 }
