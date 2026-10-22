@@ -61,6 +61,7 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 			"shortcode_recipes",
 			"propose_identity_edit",
 			"generate_speech",
+			"play_sfx",
 			"start_breathing",
 			"stop_breathing",
 		])

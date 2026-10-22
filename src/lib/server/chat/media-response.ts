@@ -4,7 +4,12 @@ import type { Asset } from "@clara/shared"
 import { error } from "../http-kit"
 
 /** Stream files and honor single byte ranges so audio/video seeking stays bounded. */
-export async function mediaResponse(asset: Asset, path: string, request: Request, download = false): Promise<Response> {
+export async function mediaResponse(
+	asset: Pick<Asset, "mimeType" | "filename">,
+	path: string,
+	request: Request,
+	download = false,
+): Promise<Response> {
 	let file
 	try {
 		file = await open(path, "r")

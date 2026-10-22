@@ -1,4 +1,6 @@
 import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
+import { installSoundRecipe } from "$lib/server/shortcodes/sounds"
+import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$lib/server/phone-notifications/recovery"
 import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
@@ -36,6 +38,7 @@ let started = false
 export function startBackgroundServices(): void {
 	if (started) return
 	installInnerRecipes()
+	installSoundRecipe()
 	started = true
 	startToolJobs()
 	startChatMessageQueue()
@@ -99,6 +102,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopToolJobs,
 		shutdownVoiceListener,
 		shutdownAudioPlayback,
+		shutdownSoundPlayback,
 		shutdownBreathing,
 		() => lightingController.shutdown(),
 		stopPipeEdge,

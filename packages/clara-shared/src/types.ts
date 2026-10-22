@@ -672,7 +672,7 @@ export interface PipeDevice {
 
 export interface UserPreferences {
 	workspace: string
-	/** Owned breathing preset filename; empty disables idle breathing. */
+	/** Owned breathing WAV filename or sfx:NAME; empty disables idle breathing. */
 	defaultBreathingPreset?: string
 }
 

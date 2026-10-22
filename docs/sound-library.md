@@ -1,0 +1,116 @@
+# Vocal sound library
+
+Settings → Sound library manages whole vocal recordings and reusable sequence
+presets. The bundled recordings are in `data/female-sounds/`, preserving their
+folder structure. They come from NOX SOUND's
+[Voices – Essentials](https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound),
+released under CC0, and have been converted to mono 48 kHz Ogg Opus.
+
+## Label recordings
+
+Browse or filter by folder, performer, filename, callable name or description.
+The audio player previews the complete original recording. There is no trimming
+or region editor; an existing recorded sequence is one playable sound.
+
+Give each recording a lowercase, hyphenated **Callable name**, a description and
+a performer. Names begin with a letter and can contain letters, digits and
+hyphens; `pause-` is reserved for pauses. **Available to Clara** controls whether
+Clara can discover or request the name. New recordings are unavailable until
+enabled. V1/V2 performer labels come from the filenames and remain editable.
+
+Multiple recordings can share a callable name to form alternative takes.
+Playback randomly selects among matching enabled recordings, avoiding immediate
+repeats within one performance when alternatives exist. Use distinct names or
+only group the same performer to preserve voice consistency. Recording preview
+plays the exact selected file.
+
+**Save sound library** saves labels and presets separately from the other
+Settings form. An outdated revision is rejected so concurrent edits cannot
+silently overwrite each other. **Reload library** retrieves the current revision.
+Names are references: update dependent presets when changing a callable name.
+
+## Compose presets
+
+Under **Presets**, create a name, description and sequence such as:
+
+```text
+laugh pause-1s clean-throat-hard pause-500ms laugh-hard pause-100ms chuckle
+```
+
+Use exact callable names, separated by whitespace. Pauses accept whole
+milliseconds or decimal seconds, such as `pause-500ms`, `pause-1s` or
+`pause-1.5s`. Each recording finishes before the following pause begins.
+Presets can reference other presets; circular references, missing names and
+recording/preset name collisions are rejected before playback. Enabled presets
+must have enabled dependencies. A complete performance must fit the existing
+three-minute foreground playback window.
+
+**Play preview** includes unsaved edits and highlights each playing step.
+**Repeat preview** repeats that rendered performance, including its selected
+takes, in the browser. **Stop preview** stops playback or cancels preparation.
+The individual step buttons seek within the preview. The editor offers searchable
+name insertion and a pause insertion button. A blank or invalid preset must be
+completed before saving the catalog.
+
+After saving, **Test on Clara's speakers** performs the sequence on the selected
+host output; **Stop host playback** uses an owner-scoped
+stop action, including preparation still in progress. Host sound effects share the speech volume, foreground reservation,
+microphone gate and breathing pause/resume behavior. Browser preview uses the
+browser's output and volume controls.
+
+An enabled saved sound preset also appears in Runtime → Clara's voice →
+**Default breathing sound**. Saving that selection uses the preset as an idle
+loop; it runs no neural inference. A default loop cycle must fit the existing
+breathing player's 0.5–120-second range. Speech and foreground SFX pause the loop.
+Updating the sound library refreshes an active sample-based default. Existing
+generated breathing presets and their controls remain available.
+
+## Clara's inline action
+
+Discover `sound_catalog` for the current user's enabled names and descriptions.
+Clara can then write:
+
+```xml
+<sfx>laugh pause-1s clean-throat-hard pause-500ms chuckle</sfx>
+```
+
+Or call a saved preset by name:
+
+```xml
+<sfx>relaxed-breathing</sfx>
+```
+
+The shared inline-action system maps this hidden body to `play_sfx`. Playback
+validates the complete sequence, snapshots the chosen recordings and renders
+sample-accurate silence before starting host playback. `play_sfx` defaults to
+async execution. An accepted job is pending; a completed receipt means the
+performance finished. Inspect the existing job instead of requesting it again.
+Concurrent foreground audio is rejected by the existing playback reservation.
+The supplied `sfx` definition installs on startup only once; later edits and
+deliberate deletion of `~/.clara/shortcodes/sfx.json` are preserved. Ordinary
+inline-action permissions and quoted/history protections apply. See
+[inline actions](shortcodes.md).
+
+## Storage and API
+
+Recordings are shared, read-only application assets. Each user's labels and
+presets live in `~/.clara/users/<user>/sound-library.json`, outside the checkout.
+Rendered idle loops are cached as Ogg Opus under that user's `sound-cache/` and
+decoded once into memory by the loop player; foreground
+temporary WAVs are removed after success, failure or cancellation. Library
+editing and playback need no model. Rendering requires `ffmpeg`, and host
+playback requires the same PulseAudio-compatible tools as speech.
+
+Authenticated routes:
+
+- `GET /api/audio/sounds`: inventory and the user's catalog revision.
+- `PUT /api/audio/sounds`: atomically save a complete catalog with its revision.
+- `GET /api/audio/sounds/recording?id=...`: preview an inventory recording, with byte-range seeking.
+- `POST /api/audio/sounds/preview`: render a browser preview with its playback timeline; optional catalog edits are validated without saving.
+- `POST /api/audio/sounds/playback`: perform an admin preview on the host.
+- `DELETE /api/audio/sounds/playback`: stop the current user's sound performance, including preparation.
+
+Preview responses contain a WAV as base64 plus step timing; compressed source
+files remain intact. Filesystem paths are resolved only from library inventory
+IDs. Labels, presets, rendered previews and host controls use the authenticated
+user's context.

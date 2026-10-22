@@ -44,11 +44,20 @@ Start with the [documentation index](docs/README.md).
 - [Configuration](docs/configuration.md) and [operations](docs/operations.md): settings, services, backup, recovery.
 - [Chat](docs/chat.md), [tools](docs/tools.md), and [API](docs/api.md): execution and client contracts.
 - [Media library](docs/media-library.md): generated files, previews, rename, and deletion.
+- [Vocal sound library](docs/sound-library.md): label recordings, preview presets, and perform inline sound sequences.
 - [Android](apps/clara-app/README.md): native companion setup and capability guides.
 
 Installations still converting SQLite job storage must follow the
 [tool-job cutover guide](docs/tool-job-storage.md) before starting file-backed runtime code.
 Already converted installations do not repeat migration on normal releases.
+
+## Sound credits
+
+The vocal recordings in [`data/female-sounds`](data/female-sounds) come from
+**Voices – Essentials** by NOX SOUND, part of the
+[Essentials Series](https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound).
+The recordings are released under CC0. Clara's copies have been converted to
+Ogg Opus and their filenames simplified; the recorded performances are intact.
 
 ## Check changes
 

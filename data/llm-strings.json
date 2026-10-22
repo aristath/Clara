@@ -1061,6 +1061,9 @@
 		"tools.inner_thought_terminate.description": "Prefer <terminate-session/> to archive this private thought without returning an answer. No reason or conclusion is required.",
 		"tools.inner_thought_source.description": "Read the originating message and up to two preceding messages from this thought's bound source conversation. No account or chat selection is accepted.",
 		"tools.select_identity_references.description": "Select suitable identity reference images from a supplied candidate catalogue and scene. This is the deterministic media pipeline's text-only ranking helper, separate from Clara's private thinking. It does not load SOUL, create a conversation, execute actions or write files. Returns selection text for the caller to validate.",
-		"tools.select_identity_references.parameters.prompt.description": "Scene, reference candidates and the required selection format from the identity-image pipeline."
+		"tools.select_identity_references.parameters.prompt.description": "Scene, reference candidates and the required selection format from the identity-image pipeline.",
+		"tools.sound_catalog.description": "List the current user's enabled recorded vocal sounds and sequence presets, with exact callable names and descriptions. Use these names in <sfx>name pause-1s another-name</sfx>. Does not play audio or run inference.",
+		"tools.play_sfx.description": "Perform a complete sequence of enabled recorded vocal sounds, saved presets and pauses on Clara's selected host output. Prefer the <sfx> inline action in replies. Validates the whole sequence before playback. Speech and SFX share foreground playback and pause idle breathing. A completed result means playback finished; an accepted job is still pending.",
+		"tools.play_sfx.parameters.sequence.description": "Space-separated sound or preset names and pause tokens, for example laugh pause-1s clean-throat-hard pause-500ms chuckle. Use sound_catalog to discover exact names. Pauses start after the previous recording ends; durations support seconds or milliseconds, including pause-1.5s. A performance lasts at most three minutes."
 	}
 }

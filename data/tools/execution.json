@@ -1127,5 +1127,12 @@
 	"inner_thought_sessions": {
 		"mode": "wait",
 		"waitOnly": true
+	},
+	"play_sfx": {
+		"mode": "async",
+		"resource": "audio-playback"
+	},
+	"sound_catalog": {
+		"mode": "wait"
 	}
 }

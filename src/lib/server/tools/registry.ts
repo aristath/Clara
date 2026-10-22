@@ -23,6 +23,7 @@ import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { breathingTools } from "./breathing"
+import { soundTools } from "./sounds"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
 import { notificationTools } from "./notifications"
@@ -86,6 +87,7 @@ const tools: BuiltinTool[] = [
 	...mediaTools,
 	...speechTools,
 	...breathingTools,
+	...soundTools,
 	...himalayaTools,
 	...recognitionTools,
 ]
@@ -222,6 +224,8 @@ const toolCategories: Record<string, string> = {
 	start_breathing: "Voice",
 	stop_breathing: "Voice",
 	breathing_presets: "Voice",
+	sound_catalog: "Voice",
+	play_sfx: "Voice",
 	led_status: "Lighting",
 	control_lighting: "Lighting",
 	led_set: "Lighting",

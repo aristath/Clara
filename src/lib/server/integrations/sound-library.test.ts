@@ -1,0 +1,81 @@
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+
+const fixture = vi.hoisted(() => ({ root: "" }))
+vi.mock("../core/app-root", () => ({ appRoot: () => fixture.root }))
+let library: typeof import("./sound-library")
+let users: typeof import("../core/users")
+
+beforeAll(async () => {
+	fixture.root = mkdtempSync(join(tmpdir(), "clara-sound-library-"))
+	const folder = join(fixture.root, "data/female-sounds/laugh")
+	mkdirSync(folder, { recursive: true })
+	copyFileSync(resolve("data/female-sounds/expressions/v1-laugh-short-01.opus"), join(folder, "v1-laugh.opus"))
+	library = await import("./sound-library")
+	users = await import("../core/users")
+})
+afterAll(() => rmSync(fixture.root, { recursive: true, force: true }))
+
+it("inventories intact recordings as unavailable and persists user-owned labels with optimistic revisions", async () => {
+	const initial = await library.loadSoundCatalog()
+	expect(initial).toMatchObject({
+		revision: "missing",
+		recordings: [{ id: "laugh/v1-laugh.opus", name: "v1-laugh", enabled: false, performer: "v1" }],
+		presets: [],
+	})
+	initial.recordings[0] = { ...initial.recordings[0], name: "chuckle", enabled: true, description: "A brief laugh" }
+	initial.presets.push({
+		name: "two-laughs",
+		description: "Two small laughs",
+		sequence: "chuckle pause-500ms chuckle",
+		enabled: true,
+	})
+	const saved = await library.saveSoundCatalog(initial)
+	expect(saved.revision).not.toBe("missing")
+	expect(await library.loadSoundCatalog()).toEqual(saved)
+	await expect(library.saveSoundCatalog(initial)).rejects.toMatchObject({ status: 409 })
+	const other = await users.runWithUserContext("other", () => library.loadSoundCatalog())
+	expect(other.revision).toBe("missing")
+	expect(other.recordings[0].enabled).toBe(false)
+	expect(other.presets).toEqual([])
+})
+
+it("previews unsaved labels without changing durable state", async () => {
+	const original = await library.loadSoundCatalog()
+	const draft = structuredClone(original)
+	draft.recordings[0].description = "Unsaved preview"
+	const preview = await library.previewSoundCatalog(draft)
+	expect(preview.recordings[0].description).toBe("Unsaved preview")
+	expect(await library.loadSoundCatalog()).toEqual(original)
+})
+
+it("rejects invalid edits and dependencies without publishing partial changes", async () => {
+	const original = await library.loadSoundCatalog()
+	for (const patch of [
+		{ recordings: [] },
+		{ recordings: [{ ...original.recordings[0], id: "../secret.opus" }] },
+		{ presets: [{ name: "chuckle", description: "", sequence: "chuckle", enabled: true }] },
+		{ presets: [{ name: "missing-sound", description: "", sequence: "missing", enabled: true }] },
+		{ recordings: [{ ...original.recordings[0], enabled: false }] },
+		{ presets: [{ name: "cycle", description: "", sequence: "cycle", enabled: true }] },
+	]) {
+		await expect(library.saveSoundCatalog({ ...original, ...patch })).rejects.toThrow()
+		expect(await library.loadSoundCatalog()).toEqual(original)
+	}
+})
+
+it("exposes only enabled vocabulary and rejects path traversal and symlinks", async () => {
+	expect(await library.availableSounds()).toMatchObject({
+		sounds: [{ name: "chuckle", takes: 1 }],
+		presets: [{ name: "two-laughs" }],
+	})
+	expect(await library.soundRecordingPath("laugh/v1-laugh.opus")).toContain("female-sounds/laugh/v1-laugh.opus")
+	await expect(library.soundRecordingPath("../secret.opus")).rejects.toMatchObject({ status: 404 })
+	symlinkSync(
+		join(fixture.root, "data/female-sounds/laugh/v1-laugh.opus"),
+		join(fixture.root, "data/female-sounds/alias.opus"),
+	)
+	await expect(library.soundRecordingPath("alias.opus")).rejects.toMatchObject({ status: 404 })
+})

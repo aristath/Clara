@@ -1,6 +1,7 @@
 """DSP and playback checks without downloading a model or accessing real speakers."""
 
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 import wave
@@ -97,6 +98,34 @@ class BreathingTests(unittest.TestCase):
             self.assertEqual(player.load_pcm(str(path)), pcm)
             self.assertEqual(player.scaled_pcm(pcm[:200], 0), bytes(200))
             self.assertEqual(np.frombuffer(player.scaled_pcm(pcm[:200], 0.25), "<i2")[0], 250)
+
+    def test_player_decodes_opus_once_without_changing_duration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.wav"
+            encoded = Path(directory) / "loop.opus"
+            pcm = (np.sin(np.arange(48000) * 0.08) * 1000).astype("<i2").tobytes()
+            with wave.open(str(source), "wb") as output:
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(48000)
+                output.writeframes(pcm)
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(source),
+                    "-c:a",
+                    "libopus",
+                    str(encoded),
+                ],
+                check=True,
+            )
+            decoded = player.load_pcm(str(encoded))
+            self.assertEqual(len(decoded), len(pcm))
+            self.assertGreater(np.max(np.abs(np.frombuffer(decoded, "<i2"))), 0)
 
 
 if __name__ == "__main__":
