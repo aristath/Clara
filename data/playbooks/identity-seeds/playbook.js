@@ -49,12 +49,7 @@ if (purpose === "home-setting" && prepared.candidates.length === 0) {
 	// A caller without house assets can still generate Clara. Never borrow another user's setting.
 	writeFileSync(join(runDir, selectionFile), JSON.stringify({ use_home: false, image_ids: [] }))
 } else {
-	const response = await toolResult("call_subconcious", {
-		prompt: prepared.prompt,
-		temperature: 0,
-		thinking: false,
-		max_tokens: 512,
-	})
+	const response = await toolResult("select_identity_references", { prompt: prepared.prompt })
 	if (!response.ok || typeof response.data?.output !== "string")
 		throw new Error(response.text || "Reference selection failed")
 	// Keep the raw answer for inspection; formatting is handled by this playbook.

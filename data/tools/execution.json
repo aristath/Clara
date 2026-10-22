@@ -30,7 +30,8 @@
 		"mode": "wait"
 	},
 	"call_subconcious": {
-		"mode": "wait"
+		"mode": "wait",
+		"waitOnly": true
 	},
 	"create_chat": {
 		"mode": "wait",
@@ -1035,6 +1036,9 @@
 		"resource": "scratchpad"
 	},
 	"search_previous_chats": {
+		"mode": "wait"
+	},
+	"select_identity_references": {
 		"mode": "wait"
 	},
 	"set_status": {

@@ -17,7 +17,8 @@ await cp(source, target, { recursive: true })
 
 // The context template is also shipped when build/ is packaged independently.
 await mkdir(resolve(root, "build", "data"), { recursive: true })
-await cp(resolve(root, "data", "CONTEXT.md"), resolve(root, "build", "data", "CONTEXT.md"))
+for (const name of ["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY.md"])
+	await cp(resolve(root, "data", name), resolve(root, "build", "data", name))
 await cp(resolve(root, "data", "INNER_THOUGHT.md"), resolve(root, "build", "data", "INNER_THOUGHT.md"))
 
 await cp(resolve(root, "data", "shortcodes"), resolve(root, "build", "data", "shortcodes"), { recursive: true })

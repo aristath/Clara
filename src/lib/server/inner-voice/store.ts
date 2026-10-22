@@ -49,16 +49,10 @@ export function sourcePrompt(source: ThoughtSource, files = chatStore(source.use
 	if (row?.archived_at !== null) return null
 	const message = files.messages(source.sessionId, { includeStreaming: true }).find((m) => m.id === source.messageId)
 	const call = message?.content.parts.find((p) => p.type === "tool_call" && p.id === source.callId)
-	if (
-		call?.type !== "tool_call" ||
-		call.name !== "inner_thought_start" ||
-		!call.args ||
-		typeof call.args !== "object" ||
-		!("content" in call.args) ||
-		typeof call.args.content !== "string"
-	)
-		return null
-	return hash(call.args.content) === source.promptHash ? call.args.content : null
+	if (call?.type !== "tool_call" || !call.args || typeof call.args !== "object") return null
+	const field = call.name === "inner_thought_start" ? "content" : call.name === "call_subconcious" ? "prompt" : null
+	const content = field ? (call.args as Record<string, unknown>)[field] : undefined
+	return typeof content === "string" && hash(content) === source.promptHash ? content : null
 }
 export function startThought(content: string, ctx: ToolContext): string {
 	const sourceFiles = chatStore()

@@ -1,12 +1,12 @@
 # Clara context template
 
-`data/CONTEXT.md` in the installed Clara application owns the wording and ordering
-of the leading model context. An optional `@/CONTEXT.md` (`~/.clara/CONTEXT.md`,
-relative to the Core service account's home) replaces that **entire** file.
-There is no merging and no per-profile override. This is a shared instruction
-file; editing it does not grant tools, change permissions or expose another
-profile's data. SOUL, USER, agents, skills, heartbeat instructions and shortcode
-recipes remain in their existing authoritative stores.
+Three Markdown files own the leading context for their respective modes:
+
+- `data/CONTEXT.md`: foreground conversations, user-reminder autonomy, and the existing tool/playbook renderer.
+- `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, including those started by `call_subconcious`.
+- `data/CONTEXT_SUBCONSCIOUS_AUTONOMY.md`: Clara's self-directed private time.
+
+The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, heartbeat instructions and inline recipes remain in their authoritative stores.
 
 Call `read_doc({"path":"context.md"})` for this guide. To inspect the current
 override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shipped
@@ -37,7 +37,7 @@ Clara can create the same override through the shell tool. Discover it with
 Core supplies both paths to the shell. This command preserves an existing override.
 Check the receipt, then read `read_file({"path":"@/CONTEXT.md"})` before editing it.
 
-Edit `~/.clara/CONTEXT.md` with a text editor or Files. Keep the final
+Edit the appropriate `~/.clara/CONTEXT*.md` with a text editor or Files. Keep the final
 `{{CHAT_MESSAGES}}` marker. No Core restart is needed: the next model generation,
 including a tool continuation, reads the active file again. A request already in
 flight keeps the snapshot it started with. For example, change the date sentence
@@ -57,10 +57,7 @@ To restore the default, preserve your draft and move the override aside:
 mv ~/.clara/CONTEXT.md ~/.clara/CONTEXT.md.saved
 ```
 
-Only the exact filename `CONTEXT.md` overrides the default. The shipped template
-is also copied to `build/data/CONTEXT.md` for packaged builds; a standalone
-application root must contain that `data/` file. The deployed source checkout
-normally reads its own `data/CONTEXT.md`.
+Use the exact filename for the mode you are editing. Each absent override selects its own shipped default; malformed or unreadable overrides stop assembly instead of falling back. All three shipped templates are included in `build/data/` for packaged builds. The chat context inspector records the selected file path and hash, including private streams within their existing account boundaries.
 
 ## Syntax and errors
 
@@ -216,6 +213,14 @@ Boolean: true only for a user-specific autonomy conversation. False/empty elsewh
 
 Current heartbeat instruction Markdown for generic autonomy, without a heading. Empty in other contexts, if absent, or if its provider fails; the failure is logged. Existing heartbeat instructions and automation settings retain their authority.
 
+### `{{INNER_THOUGHT}}`
+
+Thought-session guidance from `@/INNER_THOUGHT.md` or the shipped default. Available only in a bound private thought conversation. The subconscious template places it explicitly; it is not silently appended to additional instructions. The existing guidance file and its voice are preserved.
+
+### `{{TODOS}}`
+
+The latest ten incomplete, unarchived shared TODOs, ordered by creation time and ID descending. Each line is a JSON object with ID, title, description and an optional due date. Reloaded each generation; completed/archived items disappear. Empty when there are no open items or the session is denied TODO query access. Unreadable storage produces an availability notice. This is reminder context, not a new instruction, mandatory agenda or an exhaustive task list. Stored TODOs are unchanged; discover their tools for older items and details.
+
 ### `{{VOICE_PREFERENCES}}`
 
 JSON object with this chat's effective listening preferences, or empty without a stored session and for tool/playbook prompts. It does not impose speech generation or restore retired TTS toggles.
@@ -262,11 +267,10 @@ Resolved working directory for that active playbook; empty without one. File acc
 
 ### `{{WORKING_MEMORY}}`
 
-JSON object for the existing session working note in tool/playbook calls. It
+JSON object for the current conversation working note in chats, private thinking, and tool/playbook calls. It
 contains `content`, plus `truncated:true` and `continuation_offset` when bounded
-by the existing result budget. An accessible session without a note gives
-`{"content":""}`; no accessible session gives an empty value. It is empty in
-chat context. Its interpretation instructions live in the template's optional
+by the existing result budget. The note reloads before each generation, including tool continuations, and follows the current account and conversation; parent notes are never copied into child private sessions. An accessible session without a note gives
+`{"content":""}`; no accessible session gives an empty value. It is empty in requests without an accessible conversation. Its interpretation instructions live in the template's optional
 section. This is separate from automatic long-term recollections.
 
 ### `{{CHAT_MESSAGES}}`

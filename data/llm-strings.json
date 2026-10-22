@@ -884,13 +884,8 @@
 		"tools.himalaya_message_tags_search.parameters.tags.description": "Custom tag names that must all be present.",
 		"tools.himalaya_message_tags_search.parameters.page.description": "Result page, starting at 1; defaults to 1.",
 		"tools.himalaya_message_tags_search.parameters.page_size.description": "Maximum IDs per page, from 1 to 100; defaults to 25.",
-		"tools.call_subconcious.description": "Call the language model currently assigned to the inference-router subconcious alias for any text task. Supply your own prompt and optional system instructions. Returns model text unchanged: prose, CSV, JSON, or any other requested format. No injected role or output schema. Each call receives only the supplied input. Partial answers are returned with finish_reason. Model choice, context size, and default generation settings are configured in the inference-router.",
-		"tools.call_subconcious.parameters.prompt.description": "Required text to send to the model. Describe the task and any desired response format in your own words.",
-		"tools.call_subconcious.parameters.system_prompt.description": "Optional system instruction, passed verbatim. No system instruction is injected when omitted.",
-		"tools.call_subconcious.parameters.max_tokens.description": "Optional positive integer limiting generated tokens within the model context. Omit to use the native server default. Partial output is returned when this limit is reached.",
-		"tools.call_subconcious.parameters.temperature.description": "Optional nonnegative sampling temperature. Omit to use the native server default.",
-		"tool_results.subconcious.completed": "Subconscious inference completed.",
-		"tools.call_subconcious.parameters.thinking.description": "Optional model-specific thinking control, forwarded as chat_template_kwargs.enable_thinking when supplied. Omit to use the selected router model defaults. Separated reasoning, when available, is returned in data.reasoning.",
+		"tools.call_subconcious.description": "Start my own private thinking session about a selected thought from this conversation, using the configured subconscious model and its full Clara context. Equivalent to <inner-thought>thought</inner-thought>. Receives SOUL, permitted tools and inline actions, memories, presence and its own context-managed history. It can continue until it returns a selected contribution or terminates. The receipt means started, not finished. Do not repeat an accepted call to check completion. A returned thought becomes available to this exact conversation on its next generation; this does not send a user-facing message. Supply a self-contained thought, not the entire conversation. Only available from a foreground conversation.",
+		"tools.call_subconcious.parameters.prompt.description": "The self-contained thought I want to explore privately, including the context needed to understand it.",
 		"tools.todo_query.parameters.limit.description": "Maximum results per page, 1 to 500; default 100.",
 		"tools.todo_query.parameters.cursor.description": "Opaque next_cursor from the previous result. Keep the same query, done, and archived filters.",
 		"tools.search_previous_chats.parameters.include_archived.description": "Include archived reasoning and tool traces. Defaults to false: search visible conversation content only.",
@@ -1064,6 +1059,8 @@
 		"tools.inner_thought_start.description": "Put a self-contained thought aside for private reflection. Prefer <inner-thought>thought</inner-thought> in response text. The runtime records the source automatically.",
 		"tools.inner_thought_return.description": "Prefer <bring-forward>selected reflection</bring-forward> to return to the exact originating chat and archive this private session.",
 		"tools.inner_thought_terminate.description": "Prefer <terminate-session/> to archive this private thought without returning an answer. No reason or conclusion is required.",
-		"tools.inner_thought_source.description": "Read the originating message and up to two preceding messages from this thought's bound source conversation. No account or chat selection is accepted."
+		"tools.inner_thought_source.description": "Read the originating message and up to two preceding messages from this thought's bound source conversation. No account or chat selection is accepted.",
+		"tools.select_identity_references.description": "Select suitable identity reference images from a supplied candidate catalogue and scene. This is the deterministic media pipeline's text-only ranking helper, separate from Clara's private thinking. It does not load SOUL, create a conversation, execute actions or write files. Returns selection text for the caller to validate.",
+		"tools.select_identity_references.parameters.prompt.description": "Scene, reference candidates and the required selection format from the identity-image pipeline."
 	}
 }

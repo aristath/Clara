@@ -25,6 +25,8 @@ export const CONTEXT_PLACEHOLDERS = [
 	"SKILL",
 	"USER_AUTONOMY",
 	"HEARTBEAT",
+	"INNER_THOUGHT",
+	"TODOS",
 	"VOICE_PREFERENCES",
 	"DATE_TIME",
 	"MEMORY_ENABLED",
@@ -116,9 +118,21 @@ export function compileContextTemplate(text: string, source: ContextTemplateSour
 	}
 }
 
-/** Read exactly once per assembly. Only an absent override selects the default. */
-export function loadContextTemplate(dataRoot = CLARA_DIR, applicationRoot = appRoot()): ContextTemplate {
-	const override = join(dataRoot, "CONTEXT.md")
+export const CONTEXT_TEMPLATE_FILES = {
+	chat: "CONTEXT.md",
+	subconscious: "CONTEXT_SUBCONSCIOUS.md",
+	autonomy: "CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
+} as const
+export type ContextMode = keyof typeof CONTEXT_TEMPLATE_FILES
+
+/** Read exactly once per assembly. Only an absent mode-specific override selects its shipped default. */
+export function loadContextTemplate(
+	dataRoot = CLARA_DIR,
+	applicationRoot = appRoot(),
+	mode: ContextMode = "chat",
+): ContextTemplate {
+	const filename = CONTEXT_TEMPLATE_FILES[mode]
+	const override = join(dataRoot, filename)
 	let text: string,
 		path = override,
 		kind: "default" | "override" = "override"
@@ -127,7 +141,7 @@ export function loadContextTemplate(dataRoot = CLARA_DIR, applicationRoot = appR
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT")
 			throw new ContextTemplateError(`Cannot read context template ${override}`, { cause: error })
-		path = join(applicationRoot, "data", "CONTEXT.md")
+		path = join(applicationRoot, "data", filename)
 		kind = "default"
 		try {
 			text = readFileSync(path, "utf8")

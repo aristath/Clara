@@ -125,8 +125,10 @@ active/paused thoughts; `inner_thought_sessions({"session_id":"ID"})` resumes a
 paused one if its source still exists. Normal conversation length is bounded by
 ordinary context management, not a new fixed lifetime or character budget.
 
+Each private session selects `CONTEXT_SUBCONSCIOUS.md`; self-directed time selects `CONTEXT_SUBCONSCIOUS_AUTONOMY.md`. Both have independent shared-root overrides and retain SOUL, available inline elements/discovery, date, presence/weather, events, memory taxonomy and applicable agent/skill guidance. They load their own conversation notes and the latest shared TODO reminders. Foreground history and private notes are not copied across sessions. See [context templates](context.md).
+
 Thought-specific guidance lives in `data/INNER_THOUGHT.md`, overridable by
-`~/.clara/INNER_THOUGHT.md`. It is injected into current system context, not copied
+`~/.clara/INNER_THOUGHT.md`. Its explicit `{{INNER_THOUGHT}}` placeholder places it in the private template, not copied
 into every message. It explains the elements, automatic continuation, memory scope,
 source retrieval and freedom to end without an answer. This feature does not edit
 SOUL or rewrite Clara's existing HEARTBEAT.md.
@@ -136,3 +138,5 @@ files. An installation marker preserves later edits or deliberate deletions. All
 recipes retain the existing validation, defaults, receipts and revision workflow.
 
 Context capacity ceilings, per-message compaction and recall limits/thresholds/timeouts use shared device settings, just as foreground chats do. The selected model’s advertised capacity still bounds its context. Private conversations and memory access retain their existing ownership.
+
+`call_subconcious({"prompt":"thought"})` is another foreground entry point to a full source-bound private thought session. It returns a started receipt, while her chosen contribution is delivered later through the same mechanism as `<inner-thought>`. It is not available from playbooks or other inner sessions.

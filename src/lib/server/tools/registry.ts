@@ -104,6 +104,7 @@ const toolCategories: Record<string, string> = {
 	presence_read: "Presence",
 	foreach: "Loops",
 	call_subconcious: "Models",
+	select_identity_references: "Media",
 	repeat: "Loops",
 	loop_results: "Loops",
 	tool_job_status: "Tool jobs",

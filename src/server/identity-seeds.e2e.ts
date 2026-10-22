@@ -430,7 +430,7 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(catalogues.at(-1)!.find((image) => image.id === ids.zero)?.description).toContain("Clear close-up portrait")
 	expect(directTools.filter((call) => call.runId === completed.runId).map((call) => call.name)).toEqual([
 		"media_list",
-		"call_subconcious",
+		"select_identity_references",
 		"media_get",
 		"media_get",
 	])
