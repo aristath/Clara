@@ -62,8 +62,7 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 			"propose_identity_edit",
 			"generate_speech",
 			"play_sfx",
-			"start_breathing",
-			"stop_breathing",
+			"stop_sfx",
 		])
 			tools[name] = "deny"
 		if (profile === "inner_thought")

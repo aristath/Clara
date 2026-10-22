@@ -197,9 +197,9 @@ CPU service's port and requires restoring the old server implementation too.
 
 ## Tools
 
-Continuous breathing has a separate preset cache and CPU-only generator; see
-[Clara's breathing](breathing.md) for `start_breathing`, `stop_breathing`, and
-`breathing_presets`. Cached breathing does not load a model or consume VRAM.
+Continuous breathing uses the sample-based sound library; see
+[Clara's breathing](breathing.md) for sample-based looping presets, default
+breathing and `play_sfx` / `stop_sfx`. Breathing uses no generation model.
 
 - `speech_voices({})`: read the speech usage guide, examples and currently available controls. This does not generate audio.
 - `generate_speech({"text":"I'm here."})`: generate speech with the default Vivian voice speaking English and attach the audio to chat. Add `instructions` to shape delivery; use mode `clone` with a reference recording to preserve a particular voice.

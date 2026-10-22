@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import { breathingStatus, startBreathing, stopBreathing, applyBreathingVolume } from "./breathing-output"
 import { notifySpeechPlayback } from "./audio-playback-events"
-import type { BreathingPreset } from "./breathing-presets"
+import type { BreathingPreset } from "./breathing-output"
 
 const mocks = vi.hoisted(() => ({
 	spawn: vi.fn<() => ReturnType<typeof player>>(),

@@ -436,13 +436,8 @@ describe("media library", () => {
 		const rename = await context.request.patch(presetUrl, { data: { filename: "Quiet breathing.wav" } })
 		expect(rename.ok()).toBe(true)
 		expect(((await rename.json()) as Asset).id).toBe(presetId)
-		const listed = (await (await context.request.get("/api/audio/breathing")).json()) as {
-			presets: { filename: string; displayName?: string }[]
-		}
-		expect(listed.presets[0]).toMatchObject({
-			filename: "calm-slow-breathing.wav",
-			displayName: "Quiet breathing.wav",
-		})
+		const listed = (await (await context.request.get(`${presetUrl}?meta=1`)).json()) as Asset
+		expect(listed).toMatchObject({ id: presetId, filename: "Quiet breathing.wav" })
 		const { runWithUserContext } = await import("$lib/server/core/users")
 		const { loadSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 		await runWithUserContext("user-1", async () =>
@@ -451,13 +446,8 @@ describe("media library", () => {
 		expect((await context.request.delete(presetUrl)).status()).toBe(200)
 		expect((await context.request.get(presetUrl)).status()).toBe(404)
 		expect((await runWithUserContext("user-1", loadSettings)).defaultBreathingPreset).toBe("")
-		expect(
-			(
-				(await context.request.get("/api/audio/breathing").then((response) => response.json())) as {
-					presets: unknown[]
-				}
-			).presets,
-		).toHaveLength(0)
+		const media = (await (await context.request.get("/api/media?kind=audio")).json()) as { items: Asset[] }
+		expect(media.items.some((item) => item.id === presetId)).toBe(false)
 	})
 
 	it("denies cross-user reads and mutations, and serves correct download names", async () => {

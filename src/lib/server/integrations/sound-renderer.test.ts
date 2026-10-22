@@ -7,6 +7,11 @@ import type { SoundCatalog } from "@clara/shared"
 
 const playback = vi.hoisted(() => ({ play: vi.fn() }))
 vi.mock("./audio-output", () => ({ playAudioFile: playback.play }))
+vi.mock("./breathing", () => ({
+	startSoundLoop: vi.fn().mockResolvedValue(undefined),
+	restoreDefaultBreathing: vi.fn().mockResolvedValue(undefined),
+}))
+import { startSoundLoop } from "./breathing"
 import { loadSoundCatalog } from "./sound-library"
 import { playSoundSequence, renderSoundSequence, stopSoundPlayback } from "./sound-renderer"
 import { runWithUserContext } from "../core/users"
@@ -116,4 +121,48 @@ it("cancels an owned performance, preserves another user's playback, and release
 	await assertion
 	playback.play.mockResolvedValue(undefined)
 	await expect(playSoundSequence("laugh", undefined, { catalog: source })).resolves.toHaveProperty("durationSeconds")
+})
+
+it("starts a named looping preset once and returns without reserving foreground playback", async () => {
+	const source = await catalog()
+	source.presets.push({
+		name: "relaxed",
+		description: "",
+		sequence: "oneOf(laugh,clean-throat) pause-1s",
+		loop: true,
+		enabled: true,
+	})
+	const count = playback.play.mock.calls.length
+	expect(await playSoundSequence("relaxed", undefined, { catalog: source })).toEqual({
+		looping: true,
+		name: "relaxed",
+	})
+	expect(startSoundLoop).toHaveBeenCalledWith("relaxed", source, expect.any(AbortSignal), undefined)
+	expect(playback.play.mock.calls).toHaveLength(count)
+	const cycle = await renderSoundSequence("relaxed", { catalog: source })
+	expect(cycle.steps).toHaveLength(2)
+})
+
+it("cancels a loop while its worker is starting and releases admission", async () => {
+	const source = await catalog()
+	source.presets.push({ name: "relaxed", description: "", sequence: "laugh pause-1s", loop: true, enabled: true })
+	let ready!: () => void
+	const started = new Promise<void>((resolve) => {
+		ready = resolve
+	})
+	vi.mocked(startSoundLoop).mockImplementationOnce((_name, _catalog, signal) => {
+		ready()
+		return new Promise<void>((_resolve, reject) =>
+			signal!.addEventListener("abort", () => reject(new Error("Loop startup cancelled")), { once: true }),
+		)
+	})
+	const playing = playSoundSequence("relaxed", undefined, { catalog: source })
+	const cancelled = expect(playing).rejects.toThrow("Loop startup cancelled")
+	await started
+	await stopSoundPlayback()
+	await cancelled
+	expect(await playSoundSequence("relaxed", undefined, { catalog: source })).toEqual({
+		looping: true,
+		name: "relaxed",
+	})
 })

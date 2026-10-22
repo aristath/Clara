@@ -22,7 +22,6 @@ import { videoTools } from "./videos"
 import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
-import { breathingTools } from "./breathing"
 import { soundTools } from "./sounds"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
@@ -86,7 +85,6 @@ const tools: BuiltinTool[] = [
 	...comicStripTools,
 	...mediaTools,
 	...speechTools,
-	...breathingTools,
 	...soundTools,
 	...himalayaTools,
 	...recognitionTools,
@@ -221,11 +219,9 @@ const toolCategories: Record<string, string> = {
 	speech_voices: "Voice",
 	create_speech_clone_prompt: "Voice",
 	generate_speech: "Voice",
-	start_breathing: "Voice",
-	stop_breathing: "Voice",
-	breathing_presets: "Voice",
 	sound_catalog: "Voice",
 	play_sfx: "Voice",
+	stop_sfx: "Voice",
 	led_status: "Lighting",
 	control_lighting: "Lighting",
 	led_set: "Lighting",

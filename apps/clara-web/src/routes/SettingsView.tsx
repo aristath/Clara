@@ -130,7 +130,7 @@ export function SettingsView() {
 		queryKey: ["sound-library"],
 		queryFn: () => clara.audio.sounds(),
 		retry: false,
-		enabled: soundsOpened || !!settingsQuery.data?.defaultBreathingPreset?.startsWith("sfx:"),
+		enabled: true,
 	})
 	const dirtyRef = useRef(false)
 	const draftRef = useRef(draft)
@@ -575,7 +575,7 @@ export function SettingsView() {
 								</Text>
 								<Select
 									label="Default breathing sound"
-									description="Loops when idle. A breathing sound chosen by Clara takes precedence."
+									description="Choose a looping sound preset. Speech or another sound replaces temporary loops; this default then resumes."
 									value={draft.defaultBreathingPreset || "off"}
 									onChange={(value) =>
 										patch({ defaultBreathingPreset: value === "off" ? "" : (value ?? "") })
@@ -583,31 +583,20 @@ export function SettingsView() {
 									data={[
 										{ value: "off", label: "Off" },
 										...(soundCatalogQuery.data?.presets ?? [])
-											.filter((preset) => preset.enabled)
+											.filter((preset) => preset.loop)
 											.map((preset) => ({
 												value: `sfx:${preset.name}`,
-												label: `${preset.name} (sound preset)`,
-											})),
-										...(breathingQuery.data?.presets ?? [])
-											.filter((preset) => preset.durationSeconds >= 15)
-											.map((preset) => ({
-												value: preset.filename,
-												label: preset.displayName ?? preset.description,
+												label: `${preset.name} (looping preset)`,
 											})),
 										...(draft.defaultBreathingPreset &&
 										!soundCatalogQuery.data?.presets.some(
 											(preset) =>
-												preset.enabled && `sfx:${preset.name}` === draft.defaultBreathingPreset,
-										) &&
-										!(breathingQuery.data?.presets ?? []).some(
-											(preset) =>
-												preset.filename === draft.defaultBreathingPreset &&
-												preset.durationSeconds >= 15,
+												preset.loop && `sfx:${preset.name}` === draft.defaultBreathingPreset,
 										)
 											? [
 													{
 														value: draft.defaultBreathingPreset,
-														label: `${draft.defaultBreathingPreset} (unavailable)`,
+														label: `${draft.defaultBreathingPreset} (saved selection)`,
 													},
 												]
 											: []),
@@ -623,11 +612,12 @@ export function SettingsView() {
 										{breathingQuery.data.status.defaultError}
 									</Text>
 								)}
-								{breathingQuery.data && breathingQuery.data.presets.length === 0 && (
-									<Text size="xs" c="dimmed">
-										Ask Clara to create a breathing preset to add a sound here.
-									</Text>
-								)}
+								{soundCatalogQuery.data &&
+									!soundCatalogQuery.data.presets.some((preset) => preset.loop) && (
+										<Text size="xs" c="dimmed">
+											Create a looping preset in Sound library to choose it here.
+										</Text>
+									)}
 								<Group>
 									<Button
 										variant="light"

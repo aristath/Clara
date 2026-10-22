@@ -219,7 +219,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			stopSounds: () => request<{ ok: true }>("/api/audio/sounds/playback", { method: "DELETE" }),
 			breathing: () =>
 				request<{
-					presets: { filename: string; displayName?: string; description: string; durationSeconds: number }[]
 					status: {
 						playing: boolean
 						pausedForSpeech?: boolean

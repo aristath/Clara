@@ -109,7 +109,7 @@ function label(value: Record<string, unknown>): SoundLabel {
 	}
 }
 
-async function updateSoundCatalog(input: unknown, persist: boolean): Promise<SoundCatalog> {
+async function updateSoundCatalog(input: unknown, persist: boolean, previewSequence?: string): Promise<SoundCatalog> {
 	if (!isRecord(input) || !Array.isArray(input.recordings) || !Array.isArray(input.presets))
 		error(400, "Invalid sound catalog")
 	const files = await recordings()
@@ -127,6 +127,7 @@ async function updateSoundCatalog(input: unknown, persist: boolean): Promise<Sou
 	const names = new Set(Object.values(labels).map((item) => item.name))
 	const presets = input.presets.map((item): SoundPreset => {
 		if (!isRecord(item)) error(400, "Invalid preset")
+		if (item.loop !== undefined && typeof item.loop !== "boolean") error(400, "Preset loop must be true or false")
 		const info = label({ ...item, performer: "" })
 		if (names.has(info.name)) error(400, `Name already used: ${info.name}`)
 		names.add(info.name)
@@ -134,15 +135,20 @@ async function updateSoundCatalog(input: unknown, persist: boolean): Promise<Sou
 			name: info.name,
 			description: info.description,
 			enabled: info.enabled,
+			loop: item.loop === true,
 			sequence: text(item.sequence, "Sequence"),
 		}
 	})
 	const value: StoredCatalog = { version: 1, labels, presets }
 	const catalog = withLabels(files, value, stored.revision)
 	try {
-		for (const preset of presets) {
-			resolveSoundSequence(preset.sequence, catalog, { includeDisabled: true })
-			if (preset.enabled) resolveSoundSequence(preset.sequence, catalog)
+		if (previewSequence !== undefined) {
+			resolveSoundSequence(previewSequence, catalog, { includeDisabled: true })
+		} else {
+			for (const preset of presets) {
+				resolveSoundSequence(preset.sequence, catalog, { includeDisabled: true })
+				if (preset.enabled) resolveSoundSequence(preset.sequence, catalog)
+			}
 		}
 	} catch (err) {
 		error(400, (err as Error).message)
@@ -155,8 +161,8 @@ async function updateSoundCatalog(input: unknown, persist: boolean): Promise<Sou
 export function saveSoundCatalog(input: unknown): Promise<SoundCatalog> {
 	return updateSoundCatalog(input, true)
 }
-export function previewSoundCatalog(input: unknown): Promise<SoundCatalog> {
-	return updateSoundCatalog(input, false)
+export function previewSoundCatalog(input: unknown, sequence: string): Promise<SoundCatalog> {
+	return updateSoundCatalog(input, false, sequence)
 }
 
 /** File IDs are inventory keys, never arbitrary host paths. Symlink escapes are rejected. */

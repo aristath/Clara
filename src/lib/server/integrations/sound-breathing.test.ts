@@ -1,27 +1,39 @@
-import { execFileSync } from "node:child_process"
-import { readdir } from "node:fs/promises"
+import { readFile, readdir } from "node:fs/promises"
 import { dirname } from "node:path"
 import { expect, it } from "vitest"
 import { loadSoundCatalog, saveSoundCatalog } from "./sound-library"
 import { getDefaultBreathingPreset } from "./sound-breathing"
 
-it("builds a compressed idle loop from an enabled preset without retaining temporary WAVs", async () => {
+it("prepares a sample-only loop with every oneOf alternative and no rendered WAV or inference", async () => {
 	const catalog = await loadSoundCatalog()
-	const take = catalog.recordings.find((item) => item.file === "v1-laugh-short-01.opus")!
-	take.name = "chuckle"
-	take.enabled = true
+	const names = ["v1-laugh-short-01.opus", "v1-laugh-short-02.opus"]
+	for (const [index, filename] of names.entries()) {
+		const take = catalog.recordings.find((item) => item.file === filename)!
+		take.name = `take-${index}`
+	}
 	catalog.presets.push({
-		name: "two-sounds",
-		description: "Two whole recordings with a pause",
-		sequence: "chuckle pause-1s chuckle",
-		enabled: true,
+		name: "relaxed",
+		description: "",
+		sequence: "oneOf(take-0,take-1) pause-1s",
+		loop: true,
+		enabled: false,
 	})
 	await saveSoundCatalog(catalog)
-	const result = await getDefaultBreathingPreset("sfx:two-sounds")
-	expect(result.path).toMatch(/\.opus$/)
-	expect(result.preset).toMatchObject({ filename: "sfx:two-sounds", modelRevision: "sample-library", adapter: "sfx" })
-	const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", result.path, "-f", "s16le", "pipe:1"])
-	expect(decoded.length / 2 / 48000).toBe(result.preset.durationSeconds)
-	expect((await readdir(dirname(result.path))).every((name) => name.endsWith(".opus"))).toBe(true)
+	const result = await getDefaultBreathingPreset("sfx:relaxed")
+	const manifest = JSON.parse(await readFile(result.path, "utf8")) as {
+		presets: Record<string, unknown>
+		recordings: Record<string, string[]>
+	}
+	expect(result.sequence).toBe(true)
+	expect(manifest.presets.relaxed).toEqual([
+		{ type: "oneOf", names: ["take-0", "take-1"] },
+		{ type: "pause", milliseconds: 1000 },
+	])
+	expect(Object.keys(manifest.recordings)).toEqual(["take-0", "take-1"])
+	expect((await readdir(dirname(result.path))).every((name) => name.endsWith(".loop.json"))).toBe(true)
 	await expect(getDefaultBreathingPreset("sfx:unknown")).rejects.toThrow("unavailable")
+	catalog.revision = (await loadSoundCatalog()).revision
+	catalog.presets[0].loop = false
+	await saveSoundCatalog(catalog)
+	await expect(getDefaultBreathingPreset("sfx:relaxed")).rejects.toThrow("Looping")
 })

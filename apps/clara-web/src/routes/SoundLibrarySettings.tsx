@@ -51,11 +51,13 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	const [saving, setSaving] = useState(false)
 	const [rendering, setRendering] = useState(false)
 	const [hostPlaying, setHostPlaying] = useState(false)
-	const [repeat, setRepeat] = useState(false)
+	const [hostLoopPlaying, setHostLoopPlaying] = useState(false)
+	const [repeatChoice, setRepeatChoice] = useState<{ key: string; value: boolean } | null>(null)
 	const [preview, setPreview] = useState<{ url: string; steps: SoundTimelineStep[]; duration: number } | null>(null)
 	const [position, setPosition] = useState(0)
 	const audio = useRef<HTMLAudioElement>(null)
 	const renderRequest = useRef<AbortController | null>(null)
+	const playbackWanted = useRef(false)
 	const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(loaded)
 	if (inventory.data && !loaded) {
 		setLoaded(inventory.data)
@@ -77,6 +79,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	}, [preview])
 	useEffect(() => {
 		if (!active) {
+			playbackWanted.current = false
 			audio.current?.pause()
 			renderRequest.current?.abort()
 		}
@@ -94,6 +97,9 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	)
 	const selected = draft?.recordings.find((item) => item.id === selection) ?? null
 	const preset = draft?.presets[presetIndex] ?? null
+	const repeatKey = `${tab}:${presetIndex}:${preset?.loop === true}`
+	const repeat = repeatChoice?.key === repeatKey ? repeatChoice.value : tab === "presets" && preset?.loop === true
+	const setRepeat = (value: boolean) => setRepeatChoice({ key: repeatKey, value })
 	const sequence = tab === "library" ? (selected?.name ?? "") : (preset?.sequence ?? "")
 	const sequenceError = (() => {
 		if (!sequence || !draft) return ""
@@ -174,17 +180,19 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 			},
 		}
 	}
-	async function playPreview() {
-		if (!draft || !sequence) return
+	async function playPreview(input?: { sequence: string; catalog: SoundCatalog }) {
+		if (!draft) return
+		const requested = input ?? previewInput()
+		if (!requested.sequence.trim()) return
 		renderRequest.current?.abort()
 		const controller = new AbortController()
 		renderRequest.current = controller
 		audio.current?.pause()
 		setRendering(true)
+		playbackWanted.current = true
 		tell("")
 		try {
-			const input = previewInput()
-			const result = await clara.audio.previewSounds(input.sequence, input.catalog, controller.signal)
+			const result = await clara.audio.previewSounds(requested.sequence, requested.catalog, controller.signal)
 			if (controller.signal.aborted) return
 			const bytes = Uint8Array.from(atob(result.audioBase64), (character) => character.charCodeAt(0))
 			setPreview({
@@ -201,13 +209,21 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	}
 	async function playHost() {
 		if (!draft) return
-		audio.current?.pause()
+		stopPreview()
 		setHostPlaying(true)
 		tell("")
 		try {
 			const input = previewInput()
-			await clara.audio.playSounds(input.sequence, input.catalog)
-			tell("Playback on Clara's speakers finished.")
+			await clara.audio.playSounds(
+				tab === "presets" && preset?.loop ? preset.name : input.sequence,
+				input.catalog,
+			)
+			setHostLoopPlaying(preset?.loop === true)
+			tell(
+				preset?.loop
+					? "Loop started on Clara’s speakers. It will continue until replaced or stopped."
+					: "Playback on Clara's speakers finished.",
+			)
 		} catch (err) {
 			tell((err as Error).message, true)
 		} finally {
@@ -215,6 +231,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 		}
 	}
 	function stopPreview() {
+		playbackWanted.current = false
 		audio.current?.pause()
 		if (audio.current) audio.current.currentTime = 0
 		renderRequest.current?.abort()
@@ -230,7 +247,10 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 		stopPreview()
 		setPreview(null)
 		setPresetIndex(draft.presets.length)
-		setDraft({ ...draft, presets: [...draft.presets, { name, description: "", sequence: "", enabled: false }] })
+		setDraft({
+			...draft,
+			presets: [...draft.presets, { name, description: "", sequence: "", enabled: false, loop: false }],
+		})
 	}
 	if (inventory.isError) return <ErrorPane error={inventory.error} />
 	if (!draft) return <LoadingPane />
@@ -239,6 +259,139 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 		(selected && tab === "library"
 			? `/api/audio/sounds/recording?id=${encodeURIComponent(selected.id)}`
 			: undefined)
+	const previewPanel = (
+		<Stack
+			gap="sm"
+			className="sound-preview"
+			role="region"
+			aria-label={tab === "presets" ? "Preset preview" : "Recording preview"}
+		>
+			<Group justify="space-between">
+				<Title order={3}>{tab === "presets" ? "Preview preset" : "Listen"}</Title>
+				<Checkbox
+					label="Repeat preview"
+					checked={repeat}
+					onChange={(event) => setRepeat(event.currentTarget.checked)}
+				/>
+			</Group>
+			{!sequence.trim() && (
+				<Text size="sm" c="dimmed">
+					Add sounds or presets to hear this composition.
+				</Text>
+			)}
+			{sequenceError && (
+				<Text role="alert" c="red" size="sm">
+					{sequenceError}
+				</Text>
+			)}
+			{tab === "presets" && (
+				<Group gap="xs" aria-label="Sequence steps">
+					{tokens.map((step, index) => (
+						<Badge key={index} variant="outline" color="gray" tt="none">
+							{step.type === "sound"
+								? step.name
+								: step.type === "oneOf"
+									? `One of: ${step.names.join(" / ")}`
+									: `${step.milliseconds / 1000}s pause`}
+						</Badge>
+					))}
+				</Group>
+			)}
+			<Group>
+				<Button
+					onClick={() => void playPreview()}
+					loading={rendering}
+					disabled={!sequence.trim() || !!sequenceError}
+				>
+					{tab === "presets" ? "Play preset" : "Play preview"}
+				</Button>
+				<Button variant="subtle" onClick={stopPreview}>
+					Stop preview
+				</Button>
+				<Button
+					variant="default"
+					loading={hostPlaying}
+					onClick={() => void playHost()}
+					disabled={!sequence.trim() || !!sequenceError}
+				>
+					Test on Clara's speakers
+				</Button>
+				{(hostPlaying || hostLoopPlaying) && (
+					<Button
+						variant="subtle"
+						onClick={() =>
+							void clara.audio
+								.stopSounds()
+								.then(() => {
+									setHostPlaying(false)
+									setHostLoopPlaying(false)
+								})
+								.catch((err: Error) => tell(err.message, true))
+						}
+					>
+						Stop host playback
+					</Button>
+				)}
+			</Group>
+			{dirty && (
+				<Text size="xs" c="dimmed">
+					Playback includes your unsaved edits. Your changes are saved only with Save sound library.
+				</Text>
+			)}
+			{source && (
+				<audio
+					aria-label="Sound preview"
+					key={source}
+					ref={audio}
+					src={source}
+					controls
+					loop={tab === "library" && repeat}
+					onEnded={() => {
+						if (tab === "presets" && repeat && playbackWanted.current) void playPreview()
+					}}
+					preload="metadata"
+					onLoadedMetadata={() => {
+						if (preview && playbackWanted.current)
+							void audio.current
+								?.play()
+								.catch(() => tell("Preview is ready. Press Play in the audio player."))
+					}}
+					onPlay={() => {
+						playbackWanted.current = true
+					}}
+					onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
+					onError={() => tell("This recording could not be played.", true)}
+				/>
+			)}
+			{preview && (
+				<>
+					<Text size="xs" c="dimmed">
+						{position.toFixed(2)} / {preview.duration.toFixed(2)} seconds
+					</Text>
+					<Group gap="xs" aria-label="Playback steps">
+						{preview.steps.map((step, index) => (
+							<button
+								type="button"
+								key={index}
+								className="sound-step"
+								aria-current={
+									position >= step.startSeconds && position < step.endSeconds ? "step" : undefined
+								}
+								onClick={() => {
+									if (audio.current) audio.current.currentTime = step.startSeconds
+								}}
+								title={step.recordingId}
+							>
+								{tab === "library" && step.recordingId === selected?.id ? selected?.name : step.name}
+							</button>
+						))}
+					</Group>
+				</>
+			)}
+			{tab === "presets" && <Code block>{`<sfx>${sequence}</sfx>`}</Code>}
+		</Stack>
+	)
+
 	return (
 		<Stack gap="md" className="sound-library">
 			<Group justify="space-between" align="flex-start">
@@ -374,6 +527,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 									The complete recording plays as supplied. Labels and presets have their own Save
 									sound library button.
 								</Text>
+								{tab === "library" && previewPanel}
 							</Stack>
 						)}
 					</div>
@@ -389,21 +543,37 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 							</Group>
 							<div className="sound-list" aria-label="Sound presets">
 								{draft.presets.map((item, index) => (
-									<button
-										type="button"
-										key={index}
-										className="sound-list-item"
-										aria-pressed={presetIndex === index}
-										onClick={() => {
-											stopPreview()
-											setPreview(null)
-											setPresetIndex(index)
-										}}
-									>
-										<strong>{item.name}</strong>
-										<span>{item.description || "Add a description"}</span>
-										<span className="sound-file">{item.sequence || "Empty sequence"}</span>
-									</button>
+									<div className="sound-preset-row" key={index}>
+										<button
+											type="button"
+											className="sound-list-item"
+											aria-pressed={presetIndex === index}
+											aria-label={`Edit preset ${item.name}`}
+											onClick={() => {
+												stopPreview()
+												setPreview(null)
+												setPresetIndex(index)
+											}}
+										>
+											<strong>{item.name}</strong>
+											<span>{item.description || "Add a description"}</span>
+											<span className="sound-file">{item.sequence || "Empty sequence"}</span>
+										</button>
+										<Button
+											variant="subtle"
+											aria-label={`Play preset ${item.name}`}
+											loading={rendering && presetIndex === index}
+											disabled={!item.sequence.trim()}
+											onClick={() => {
+												stopPreview()
+												setPreview(null)
+												setPresetIndex(index)
+												void playPreview({ sequence: item.sequence, catalog: draft })
+											}}
+										>
+											Play
+										</Button>
+									</div>
 								))}
 								{!draft.presets.length && (
 									<Text p="md" c="dimmed" size="sm">
@@ -427,6 +597,18 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 									autosize
 									minRows={2}
 								/>
+								<Select
+									label="Playback mode"
+									value={preset.loop ? "loop" : "once"}
+									data={[
+										{ value: "once", label: "One-shot" },
+										{ value: "loop", label: "Loop until replaced" },
+									]}
+									onChange={(value) => {
+										stopPreview()
+										patchPreset({ loop: value === "loop" })
+									}}
+								/>
 								<SoundSequenceInput
 									key={presetIndex}
 									value={preset.sequence}
@@ -449,6 +631,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 										onChange={(event) => patchPreset({ enabled: event.currentTarget.checked })}
 									/>
 								</Group>
+								{tab === "presets" && previewPanel}
 								<Code block>{`<sfx>${preset.name}</sfx>`}</Code>
 								<Button
 									color="red"
@@ -472,116 +655,6 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 					</div>
 				</Tabs.Panel>
 			</Tabs>
-			{sequence && (
-				<Stack gap="sm" className="sound-preview">
-					<Group justify="space-between">
-						<Title order={3}>Listen</Title>
-						<Checkbox
-							label="Repeat preview"
-							checked={repeat}
-							onChange={(event) => setRepeat(event.currentTarget.checked)}
-						/>
-					</Group>
-					{sequenceError && (
-						<Text role="alert" c="red" size="sm">
-							{sequenceError}
-						</Text>
-					)}
-					{tab === "presets" && (
-						<Group gap="xs" aria-label="Sequence steps">
-							{tokens.map((step, index) => (
-								<Badge key={index} variant="outline" color="gray" tt="none">
-									{step.type === "sound"
-										? step.name
-										: step.type === "oneOf"
-											? `One of: ${step.names.join(" / ")}`
-											: `${step.milliseconds / 1000}s pause`}
-								</Badge>
-							))}
-						</Group>
-					)}
-					<Group>
-						<Button onClick={() => void playPreview()} loading={rendering} disabled={!!sequenceError}>
-							Play preview
-						</Button>
-						<Button variant="subtle" onClick={stopPreview}>
-							Stop preview
-						</Button>
-						<Button
-							variant="default"
-							loading={hostPlaying}
-							onClick={() => void playHost()}
-							disabled={!!sequenceError || dirty}
-						>
-							Test on Clara's speakers
-						</Button>
-						{hostPlaying && (
-							<Button
-								variant="subtle"
-								onClick={() =>
-									void clara.audio.stopSounds().catch((err: Error) => tell(err.message, true))
-								}
-							>
-								Stop host playback
-							</Button>
-						)}
-					</Group>
-					{dirty && (
-						<Text size="xs" c="dimmed">
-							Browser preview includes unsaved edits. Save the library before testing on Clara’s speakers.
-						</Text>
-					)}
-					{source && (
-						<audio
-							aria-label="Sound preview"
-							key={source}
-							ref={audio}
-							src={source}
-							controls
-							loop={repeat}
-							preload="metadata"
-							onLoadedMetadata={() => {
-								if (preview)
-									void audio.current
-										?.play()
-										.catch(() => tell("Preview is ready. Press Play in the audio player."))
-							}}
-							onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
-							onError={() => tell("This recording could not be played.", true)}
-						/>
-					)}
-					{preview && (
-						<>
-							<Text size="xs" c="dimmed">
-								{position.toFixed(2)} / {preview.duration.toFixed(2)} seconds
-							</Text>
-							<Group gap="xs" aria-label="Playback steps">
-								{preview.steps.map((step, index) => (
-									<button
-										type="button"
-										key={index}
-										className="sound-step"
-										aria-current={
-											position >= step.startSeconds && position < step.endSeconds
-												? "step"
-												: undefined
-										}
-										onClick={() => {
-											if (audio.current) audio.current.currentTime = step.startSeconds
-										}}
-										title={step.recordingId}
-									>
-										{tab === "library" && step.recordingId === selected?.id
-											? selected?.name
-											: step.name}
-									</button>
-								))}
-							</Group>
-						</>
-					)}
-					{tab === "presets" && <Code block>{`<sfx>${sequence}</sfx>`}</Code>}
-				</Stack>
-			)}
 		</Stack>
 	)
 }

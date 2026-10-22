@@ -26,9 +26,6 @@
 		"mode": "wait",
 		"waitOnly": true
 	},
-	"breathing_presets": {
-		"mode": "wait"
-	},
 	"call_subconcious": {
 		"mode": "wait",
 		"waitOnly": true
@@ -1055,12 +1052,6 @@
 	"speech_inputs": {
 		"mode": "wait"
 	},
-	"start_breathing": {
-		"mode": "async"
-	},
-	"stop_breathing": {
-		"mode": "async"
-	},
 	"todo_add": {
 		"mode": "async",
 		"resource": "todos"
@@ -1133,6 +1124,9 @@
 		"resource": "audio-playback"
 	},
 	"sound_catalog": {
+		"mode": "wait"
+	},
+	"stop_sfx": {
 		"mode": "wait"
 	}
 }

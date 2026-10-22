@@ -1,84 +1,127 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { currentBreathingStatus, endBreathing, setBreathing } from "./breathing"
-
-const mocks = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn(), stop: vi.fn(), check: vi.fn(), user: "user-1" }))
+import { beforeEach, expect, it, vi } from "vitest"
+import type { SoundCatalog } from "@clara/shared"
+const mocks = vi.hoisted(() => ({
+	user: "user-1",
+	foreground: false,
+	selection: null as { preset: { filename: string }; isDefault: boolean; device: string } | null,
+	settings: { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25 },
+	start: vi.fn(),
+	stop: vi.fn(),
+	prepare: vi.fn(),
+	saved: vi.fn(),
+	listener: undefined as ((playing: boolean) => Promise<void>) | undefined,
+}))
 vi.mock("../core/users", () => ({
 	currentUserId: () => mocks.user,
-	runWithUserContext: (_user: string, fn: () => unknown) => fn(),
+	runWithUserContext: async (user: string, work: () => unknown) => {
+		const previous = mocks.user
+		mocks.user = user
+		try {
+			return await work()
+		} finally {
+			mocks.user = previous
+		}
+	},
 }))
-vi.mock("../core/settings", () => ({ loadSettings: vi.fn() }))
-vi.mock("./breathing-presets", () => ({ getBreathingPreset: mocks.get }))
+vi.mock("../core/settings", () => ({ loadSettings: () => mocks.settings }))
+vi.mock("./audio-output", () => ({ isAudioPlaybackActive: () => mocks.foreground }))
+vi.mock("./audio-playback-events", () => ({
+	onSpeechPlaybackChange: (listener: typeof mocks.listener) => {
+		mocks.listener = listener
+	},
+}))
+vi.mock("./sound-breathing", () => ({ prepareSoundLoop: mocks.prepare, getDefaultBreathingPreset: mocks.saved }))
 vi.mock("./breathing-output", () => ({
-	applyBreathingVolume: vi.fn(),
-	breathingSelection: () => null,
+	assertBreathingOutputAvailable: vi.fn(),
 	canConfigureBreathing: () => true,
+	breathingStatus: () => ({ playing: !!mocks.selection }),
+	breathingSelection: () => mocks.selection,
+	applyBreathingVolume: vi.fn(),
 	shutdownBreathingOutput: vi.fn(),
-	assertBreathingOutputAvailable: mocks.check,
-	breathingStatus: () => ({ playing: false }),
 	startBreathing: mocks.start,
 	stopBreathing: mocks.stop,
 }))
-const result = { preset: { filename: "slow-breathing.wav" }, path: "/owned/slow-breathing.wav", cached: false }
-beforeEach(() => {
-	mocks.user = "user-1"
-	mocks.get.mockResolvedValue(result)
-	mocks.start.mockResolvedValue(undefined)
-	mocks.stop.mockResolvedValue(undefined)
-})
-afterEach(async () => {
-	await endBreathing()
+let breathing: typeof import("./breathing")
+beforeEach(async () => {
+	vi.resetModules()
 	vi.clearAllMocks()
-})
-
-it("retains a completed preset when playback fails so the same description can be retried", async () => {
-	mocks.start.mockRejectedValueOnce(new Error("speaker unavailable"))
-	expect(await setBreathing("slow breathing", 3, 0.25)).toMatchObject({
-		...result,
-		playing: false,
-		playbackError: "speaker unavailable",
-	})
-	mocks.get.mockResolvedValueOnce({ ...result, cached: true })
-	expect(await setBreathing("slow breathing", 3, 0.25)).toMatchObject({ cached: true, playing: true })
-})
-
-it("stop cancels the current user's pending generation and prevents delayed playback", async () => {
-	mocks.get.mockImplementationOnce(
-		(_description, _cycles, signal: AbortSignal) =>
-			new Promise((_resolve, reject) => {
-				signal.addEventListener("abort", () => reject(new Error("worker cancelled")), { once: true })
-			}),
-	)
-	const generation = setBreathing("slow breathing", 3, 0.25)
-	const rejected = expect(generation).rejects.toThrow(/cancelled/)
-	expect(currentBreathingStatus()).toMatchObject({ generating: true })
-	await endBreathing()
-	await rejected
-	expect(mocks.start).not.toHaveBeenCalled()
-	expect(mocks.stop).toHaveBeenCalledOnce()
-	expect(currentBreathingStatus()).toMatchObject({ generating: false })
-})
-
-it("another user cannot cancel a generation and concurrent starts are rejected", async () => {
-	let finish!: (value: typeof result) => void
-	mocks.get.mockImplementationOnce(
-		() =>
-			new Promise((resolve) => {
-				finish = resolve
-			}),
-	)
-	const generation = setBreathing("slow breathing", 3, 0.25)
-	mocks.user = "other"
-	expect(currentBreathingStatus()).toMatchObject({ generating: false })
-	await endBreathing()
-	await expect(setBreathing("heavy breathing", 3, 0.25)).rejects.toThrow(/pending/)
 	mocks.user = "user-1"
-	finish(result)
-	await generation
+	mocks.foreground = false
+	mocks.selection = null
+	mocks.settings = { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25 }
+	mocks.saved.mockResolvedValue({ preset: { filename: "sfx:default" }, path: "/default.loop.json", sequence: true })
+	mocks.prepare.mockImplementation((name: string) => ({
+		preset: { filename: `sfx:${name}` },
+		path: `/${name}.loop.json`,
+		sequence: true,
+	}))
+	mocks.start.mockImplementation(
+		(preset: { filename: string }, _path: string, _gain: number, _signal: unknown, isDefault: boolean) => {
+			mocks.selection = { preset, isDefault, device: "jabra" }
+		},
+	)
+	mocks.stop.mockImplementation(() => {
+		mocks.selection = null
+	})
+	breathing = await import("./breathing")
+})
+const catalog = { recordings: [], presets: [] } as unknown as SoundCatalog
+it("starts a saved default without inference and avoids repeated startups", async () => {
+	await breathing.configureDefaultBreathing()
+	await breathing.configureDefaultBreathing()
 	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.start).toHaveBeenCalledWith(
+		{ filename: "sfx:default" },
+		"/default.loop.json",
+		1,
+		undefined,
+		true,
+		true,
+	)
+})
+it("keeps a temporary loop until foreground playback, then restores the saved default", async () => {
+	await breathing.startSoundLoop("nervous", catalog)
+	await breathing.configureDefaultBreathing()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	mocks.foreground = true
+	await mocks.listener!(true)
+	expect(mocks.stop).toHaveBeenCalledOnce()
+	expect(mocks.selection).toBeNull()
+	mocks.foreground = false
+	await mocks.listener!(false)
+	expect(mocks.selection?.preset.filename).toBe("sfx:default")
+	expect(mocks.selection?.isDefault).toBe(true)
+})
+it("replaces a loop once, stops explicitly back to default, and does not impose a timer", async () => {
+	await breathing.startSoundLoop("first", catalog)
+	await breathing.startSoundLoop("second", catalog)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "second" })
+	await breathing.restoreDefaultBreathing()
+	expect(mocks.selection?.preset.filename).toBe("sfx:default")
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: null })
+})
+it("refuses a loop while foreground audio is active and honors cancellation", async () => {
+	mocks.foreground = true
+	await expect(breathing.startSoundLoop("nervous", catalog)).rejects.toThrow("foreground")
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.foreground = false
+	const controller = new AbortController()
+	controller.abort()
+	await expect(breathing.startSoundLoop("nervous", catalog, controller.signal)).rejects.toThrow()
+})
+it("waits for startup during shutdown and reports an unavailable default", async () => {
+	mocks.saved.mockRejectedValueOnce(new Error("missing loop"))
+	await expect(breathing.configureDefaultBreathing()).rejects.toThrow("missing")
+	expect(breathing.currentBreathingStatus()).toMatchObject({ defaultError: "missing loop" })
+	await breathing.shutdownBreathing()
+	await expect(breathing.startSoundLoop("nervous", catalog)).rejects.toThrow("shutting down")
 })
 
-it("validates volume and cancellation before generating", async () => {
-	await expect(setBreathing("slow breathing", 3, 2)).rejects.toThrow(/volume/)
-	await expect(setBreathing("slow breathing", 3, 0.25, AbortSignal.abort())).rejects.toThrow()
-	expect(mocks.get).not.toHaveBeenCalled()
+it("defers a newly selected default until foreground playback finishes", async () => {
+	mocks.foreground = true
+	await breathing.configureDefaultBreathing()
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.foreground = false
+	await mocks.listener!(false)
+	expect(mocks.selection?.preset.filename).toBe("sfx:default")
 })
