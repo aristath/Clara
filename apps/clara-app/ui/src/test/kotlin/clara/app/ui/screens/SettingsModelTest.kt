@@ -13,8 +13,9 @@ class SettingsModelTest {
 		"""
 		{
 		  "defaultModel":"clara",
-			  "userPreferences":{"contextSize":32768,"workspace":"/srv/clara","contextCompaction":{"enabled":true,"model":"summary-model","reservePercent":30,"keepRecentTokens":12000,"summaryMaxTokens":4000},"memoryContext":{"enabled":false,"user":{"limit":8,"minScore":0.42},"assistant":{"limit":0,"minScore":0.9},"timeoutMs":2200}},
+			  "userPreferences":{"workspace":"/srv/clara"},
 		  "device":{
+		    "contextSize":32768,"memoryContext":{"enabled":false,"user":{"limit":8,"minScore":0.42},"assistant":{"limit":0,"minScore":0.9},"timeoutMs":2200},
 		    "llmBaseUrl":"http://router/v1","llmApiKeyConfigured":true,"defaultModel":"clara",
 		    "urlSummarizerBaseUrl":"http://summary","browserSearchBaseUrl":"http://search","activityHeartbeatMs":1200,
 		    "soulUpdate":{"enabled":false},"pipe":{"enabled":true,"port":4200},
@@ -31,9 +32,9 @@ class SettingsModelTest {
 	fun `parser preserves every mobile settings section without secret values`() {
 		val settings = parseClaraSettings(snapshot)!!
 
-		assertEquals(32768, settings.user.contextSize)
-		assertFalse(settings.user.memoryContext.enabled)
-		assertEquals(0.42, settings.user.memoryContext.userMinScore)
+		assertEquals(32768, settings.device.contextSize)
+		assertFalse(settings.device.memoryContext.enabled)
+		assertEquals(0.42, settings.device.memoryContext.userMinScore)
 		assertTrue(settings.device.llmApiKeyConfigured)
 		assertFalse(settings.device.soulUpdateEnabled)
 		assertEquals(4200, settings.device.pipePort)
@@ -47,15 +48,15 @@ class SettingsModelTest {
 	@Test
 	fun `missing optional settings use the same defaults as Core`() {
 		val minimal = Json.parseToJsonElement(
-			"""{"userPreferences":{"contextSize":0,"workspace":"/tmp"},"device":{"llmBaseUrl":"x","defaultModel":"m"}}""",
+			"""{"userPreferences":{"workspace":"/tmp"},"device":{"llmBaseUrl":"x","defaultModel":"m"}}""",
 		) as JsonObject
 
 		val settings = parseClaraSettings(minimal)!!
 
-		assertTrue(settings.user.memoryContext.enabled)
-		assertEquals(3, settings.user.memoryContext.userLimit)
-		assertEquals(1, settings.user.memoryContext.assistantLimit)
-		assertEquals(0.8, settings.user.memoryContext.assistantMinScore)
+		assertTrue(settings.device.memoryContext.enabled)
+		assertEquals(3, settings.device.memoryContext.userLimit)
+		assertEquals(1, settings.device.memoryContext.assistantLimit)
+		assertEquals(0.8, settings.device.memoryContext.assistantMinScore)
 		assertEquals(1500, settings.device.activityHeartbeatMs)
 		assertTrue(settings.device.soulUpdateEnabled)
 		assertTrue(settings.device.pipeEnabled)
@@ -64,14 +65,18 @@ class SettingsModelTest {
 	}
 
 	@Test
-	fun `user draft validates and emits a scoped exact patch`() {
-		val draft = parseClaraSettings(snapshot)!!.user.toDraft()
+	fun `context draft separates global policy from account preferences`() {
+		val draft = parseClaraSettings(snapshot)!!.toContextDraft()
 
 		assertNull(draft.validationError())
 		val payload = draft.mutationPayload()
-		assertEquals("user", payload["scope"]?.toString()?.trim('"'))
+		assertEquals("device", payload["scope"]?.toString()?.trim('"'))
 		assertEquals(32768, ((payload["patch"] as JsonObject)["contextSize"]?.toString()?.toInt()))
 		assertFalse((payload["patch"] as JsonObject).containsKey("contextCompaction"))
+		assertFalse((payload["patch"] as JsonObject).containsKey("workspace"))
+		val preferences = draft.preferenceMutationPayload()
+		assertEquals("user", preferences["scope"]?.toString()?.trim('"'))
+		assertEquals(setOf("workspace"), (preferences["patch"] as JsonObject).keys)
 		val memory = (payload["patch"] as JsonObject)["memoryContext"] as JsonObject
 		assertEquals("0", (memory["assistant"] as JsonObject)["limit"].toString())
 		assertFalse(memory.containsKey("maxChars"))

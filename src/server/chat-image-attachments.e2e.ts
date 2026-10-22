@@ -198,6 +198,7 @@ beforeAll(async () => {
 			await api("/api/settings/device", {
 				method: "POST",
 				body: JSON.stringify({
+					contextSize: 262144,
 					defaultModel: "e2e-model",
 					llmBaseUrl: "http://localhost:9",
 					llmApiKey: "e2e-key",
@@ -210,7 +211,7 @@ beforeAll(async () => {
 		(
 			await api("/api/settings/user-preferences", {
 				method: "POST",
-				body: JSON.stringify({ contextSize: 262_144, workspace: claraDir }),
+				body: JSON.stringify({ workspace: claraDir }),
 			})
 		).ok,
 	).toBe(true)

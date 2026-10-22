@@ -139,3 +139,19 @@ rollback. After edits, preserve the JSON files and reconcile changes or fix
 forward; the old code reads a now-stale SQLite snapshot. Never restore an old
 whole database over newer unrelated work or alter the retained source row as
 part of this migration.
+
+## Shared context and recall policy
+
+`contextSize` and `memoryContext` now belong in `shared/settings.json`, alongside model selection and compaction. The web and Android editors save them with device settings. Profiles retain their workspace and owned breathing preset. A shared ceiling still respects the capacity advertised by each selected model; memory and chat ownership are unchanged.
+
+Before starting this revision on an existing installation, stop Core and manual settings writers, then run with Node 24 from the checkout:
+
+```sh
+node scripts/migrate-context-settings.mjs --root /var/home/aristath/.clara --source-user user-1
+node scripts/migrate-context-settings.mjs --root /var/home/aristath/.clara --source-user user-1 --apply
+node scripts/migrate-context-settings.mjs --root /var/home/aristath/.clara --source-user user-1
+```
+
+The first command is a dry run. The last must report `already-migrated`. Conflicting profile values require an explicit `--source-user`: supplied fields from that profile take precedence, followed by existing shared fields, then values on which the remaining profiles agree. Conflicts without a selected value stop conversion before writes. This installation uses User 1's existing tuning, including its 10-second recall timeout, as the shared policy. If all values agree, `--source-user` is optional.
+
+Conversion copies the original settings files to private `shared/context-settings-migration-backups/`, writes the policy to both canonical shared settings and its recovery backup, and removes only `contextSize` and `memoryContext` from profile settings. Chats, identity documents and memories are not read or rewritten. Rerunning after conversion preserves later shared edits; the runtime has no profile fallback or boot-time migration. Do not roll back to the old code without restoring the profile settings from the private backup.

@@ -134,3 +134,5 @@ SOUL or rewrite Clara's existing HEARTBEAT.md.
 On first startup, the three new JSON recipes are added without overwriting existing
 files. An installation marker preserves later edits or deliberate deletions. All
 recipes retain the existing validation, defaults, receipts and revision workflow.
+
+Context capacity ceilings, per-message compaction and recall limits/thresholds/timeouts use shared device settings, just as foreground chats do. The selected model’s advertised capacity still bounds its context. Private conversations and memory access retain their existing ownership.

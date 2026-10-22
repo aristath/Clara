@@ -50,6 +50,8 @@ describe("deviceSettingsFromSettings", () => {
 			llmBaseUrl: "",
 			llmApiKey: "",
 			defaultModel: "new-model",
+			contextSize: 8192,
+			memoryContext: settings.memoryContext,
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
 			mcpServers: [],

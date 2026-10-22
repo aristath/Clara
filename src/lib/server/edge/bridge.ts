@@ -1174,9 +1174,7 @@ async function settingsUpdate(userId: string, payload: Record<string, unknown>):
 	}
 	if (scope === "user") {
 		const base = {
-			contextSize: current.contextSize,
 			workspace: current.workspace,
-			memoryContext: current.memoryContext,
 		}
 		return routeWrite(saveUserPreferences, userId, { body: deepMerge(base, patch) })
 	}

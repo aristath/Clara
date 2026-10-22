@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 import { CLARA_DIR } from "./paths"
 import { join } from "node:path"
 import { deviceSettingsPath } from "./device-settings"
-import { loadDeviceSettings, saveDeviceSettings, saveUserPreferences } from "./settings"
-import { userSettingsPath } from "./users"
+import { loadDeviceSettings, saveDeviceSettings, saveUserPreferences, loadSettings } from "./settings"
+import { userSettingsPath, runWithUserContext } from "./users"
 import { subscribeSyncAvailable, type SyncAvailableSignal } from "../sync/change-signal"
 
 vi.mock("../audio/voice-listener", () => ({ configureVoiceListener: vi.fn() }))
@@ -116,6 +116,29 @@ describe("device settings routes and phone synchronization", () => {
 		expect(loadDeviceSettings().defaultModel).toBe("retried")
 	})
 
+	it("shares recall and context policy across accounts while preserving workspace ownership", async () => {
+		const memoryContext = {
+			enabled: true,
+			user: { limit: 3, minScore: 0.5 },
+			assistant: { limit: 1, minScore: 0.8 },
+			timeoutMs: 10000,
+		}
+		saveDeviceSettings({ ...loadDeviceSettings(), contextSize: 250000, memoryContext })
+		for (const user of ["user-1", "clara"]) {
+			await runWithUserContext(user, async () => {
+				await saveUserPreferences({ workspace: `/workspace/${user}` })
+				expect(await loadSettings()).toMatchObject({
+					contextSize: 250000,
+					memoryContext,
+					workspace: `/workspace/${user}`,
+				})
+				const persisted = JSON.parse(readFileSync(userSettingsPath(), "utf8")) as Record<string, unknown>
+				expect(persisted).not.toHaveProperty("contextSize")
+				expect(persisted).not.toHaveProperty("memoryContext")
+			})
+		}
+	})
+
 	it("shares file edits with phones, keeps secrets redacted, preserves user preferences and SQLite, and rejects failed saves", async () => {
 		const { dispatchPipeWrite } = await import("../edge/bridge")
 		const { computeUserSync } = await import("../sync/changelog")
@@ -130,7 +153,8 @@ describe("device settings routes and phone synchronization", () => {
 			llmBaseUrl: "http://127.0.0.1:1/v1",
 			mcpServers: [],
 		})
-		await saveUserPreferences({ contextSize: 1234, workspace: "/tmp/user-workspace" })
+		saveDeviceSettings({ ...loadDeviceSettings(), contextSize: 1234 })
+		await saveUserPreferences({ workspace: "/tmp/user-workspace" })
 		const preferences = readFileSync(userSettingsPath())
 		const baseline = await computeUserSync({})
 		const version = (baseline.entities.settings as { version: string }).version
@@ -153,7 +177,8 @@ describe("device settings routes and phone synchronization", () => {
 			expect(delta.snapshot[0]).toMatchObject({
 				defaultModel: "phone-model",
 				soulUpdate: { enabled: false },
-				userPreferences: { contextSize: 1234, workspace: "/tmp/user-workspace" },
+				contextSize: 1234,
+				userPreferences: { workspace: "/tmp/user-workspace" },
 			})
 			expect(JSON.stringify(delta)).not.toContain("private-key")
 			expect(JSON.stringify(delta)).not.toContain("llmApiKey")

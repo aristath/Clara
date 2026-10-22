@@ -167,6 +167,10 @@ export function MemorySettings({
 					<Stack gap="sm">
 						<Title order={2}>Automatic recall</Title>
 						<Text size="sm" c="dimmed">
+							These settings apply to all chats and private thinking. Memory access stays scoped to each
+							conversation.
+						</Text>
+						<Text size="sm" c="dimmed">
 							Add relevant memories to chat context automatically. Clara can still search memory and
 							always receives taxonomy names when this is off.
 						</Text>
