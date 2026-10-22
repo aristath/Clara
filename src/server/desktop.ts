@@ -55,9 +55,10 @@ export function openDesktopSocket(ws: WebSocket, userId: string, url: URL): void
 				security: "nla",
 				"ignore-cert": "true",
 				"enable-audio-input": "false",
+				"disable-audio": "true",
 				"enable-drive": "false",
 				"resize-method": "display-update",
-				"server-layout": "failsafe",
+				"server-layout": "en-us-qwerty",
 				"enable-wallpaper": "true",
 				"enable-font-smoothing": "true",
 				"disable-copy": "false",
@@ -65,7 +66,7 @@ export function openDesktopSocket(ws: WebSocket, userId: string, url: URL): void
 			}
 			if (args[0]?.startsWith("VERSION_")) parameters[args[0]] = args[0]
 			tcp.write(instruction("size", String(size("width", 1280)), String(size("height", 800)), "96"))
-			tcp.write(instruction("audio", "audio/L16", "audio/L8"))
+			tcp.write(instruction("audio"))
 			tcp.write(instruction("video"))
 			tcp.write(instruction("image", "image/png", "image/jpeg", "image/webp"))
 			tcp.write(instruction("connect", ...args.map((name) => parameters[name] ?? "")))

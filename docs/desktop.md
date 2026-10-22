@@ -8,9 +8,11 @@ Leaving this page also disconnects. Connections never start automatically.
 
 **Clipboard** lets you copy text received from the desktop, or send text to its
 clipboard and then paste it in a desktop application. Browser/system clipboard
-contents are not read automatically. Audio playback is negotiated with RDP;
-its availability depends on GNOME and the browser. Microphone and drive
-redirection are disabled.
+contents are not read automatically. Desktop audio is currently disabled: the installed GNOME server rejects the
+audio protocol version offered by Guacamole 1.6. Microphone and drive
+redirection are also disabled. The standard keyboard mapping preserves key
+releases and shortcuts; use Clipboard for text that your current desktop
+keyboard layout cannot produce.
 
 ## Session requirements
 
