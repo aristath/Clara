@@ -1,3 +1,5 @@
+vi.mock("$lib/server/inner-voice/instructions", () => ({ installInnerRecipes: vi.fn() }))
+vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), stopInnerVoice: vi.fn() }))
 vi.mock("$lib/server/phone-contacts/recovery", () => ({
 	startPhoneContactRecovery: vi.fn(),
 	stopPhoneContactRecovery: vi.fn(),

@@ -1,6 +1,6 @@
 # Autonomy
 
-Autonomy is Clara's model-backed idle loop. It is separate from the heartbeat.
+The generic autonomy lane is Clara's self-directed inner stream. It is separate from the heartbeat and can run while foreground conversations are active. See [Inner voice](inner-voice.md) for private thought-specific sessions and permissions.
 
 Heartbeat says the app is alive. Autonomy gives Clara an idle moment with
 context and tools, then lets her decide whether to act or do nothing.
@@ -90,13 +90,13 @@ in [Heartbeat](heartbeat.md).
 
 Autonomy owns this lifecycle:
 
-- check the central `isAgentBusy` gate before using the model
-- wake Clara when the device is idle according to each lane's settings
+- check the central `isAgentBusy` gate for the user-reminder lane
+- wake the self-directed inner stream independently of foreground activity
 - provide lane-appropriate context to the model
 - append the scheduled prompt to the lane's durable chat session
 - start an ordinary persistent chat turn and wait for it to finish
 
-If no default model is configured, autonomy stays inert. That is not logged as a
+If no model route is configured, autonomy stays inert. The generic lane uses `innerVoiceModel` (default `slm`), while the user-reminder lane uses the foreground model. That is not logged as a
 failure because there is no model-backed loop to run yet.
 
 Generic autonomy does not sample memories or replay sent notifications at wake-up.

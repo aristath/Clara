@@ -31,6 +31,7 @@ are not instructions or permissions.
   `kind="autonomy_cycle"`. Their provenance identifies the scheduler. Historical
   user-role storage rows are not rewritten or presented as human speech. The
   current cycle stays protected while older cycles can leave the context.
+- **Private inner thoughts:** selected foreground passages project as runtime system observations with `kind="inner_thought"` and inner-voice provenance. Returned selections use `clara_inner_reflection`, remain bound to their source chat and leave the rolling window with their anchor. They are neither human speech nor automatic memory records. See [Inner voice](inner-voice.md).
 - **Current execution controls:** new-thought/resume guidance and loop recovery
   notices use system messages at the point where they apply. The NEW_THOUGHT
   section in CONTEXT.md supplies the trailing resume cue on every generation in

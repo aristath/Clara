@@ -136,3 +136,10 @@ describe("agent-busy", () => {
 		finishChat()
 	})
 })
+
+it("lets foreground work and compaction proceed while inner thinking is active", () => {
+	const finish = beginAgentWork("inner", "inner-test")
+	expect(listAgentWork()).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "inner" })]))
+	expect(readAgentBusyState({ latestChatMessageAt: null }).busy).toBe(false)
+	finish()
+})

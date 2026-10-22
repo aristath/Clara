@@ -1,3 +1,5 @@
+import type { ToolPermissionScope } from "../tools/permissions"
+import { assertInnerPlaybookAllowed } from "../inner-voice/playbook-policy"
 import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { createHash } from "node:crypto"
@@ -14,6 +16,7 @@ import { startLiveRunStream } from "./live-run-streams"
 import type { ExecutionEvent } from "./execution-types"
 
 export async function runNestedPlaybook(request: {
+	toolPermissionScope?: ToolPermissionScope
 	parentRunId: string
 	callId: string
 	playbookId: string
@@ -30,6 +33,7 @@ export async function runNestedPlaybook(request: {
 	const playbook = getPlaybook(request.playbookId)
 	const lint = lintPlaybook(request.playbookId)
 	if (!playbook || !lint?.ok) throw new Error(lint?.errors.join("; ") ?? `Playbook "${request.playbookId}" not found`)
+	assertInnerPlaybookAllowed(playbook, request.toolPermissionScope)
 	const inputs = normalizePlaybookInputs(request.inputs) ?? {}
 	const hash = playbookContentHash(playbook)
 	const bytes = createHash("sha256").update(`${request.parentRunId}:${request.callId}`).digest().subarray(0, 16)
@@ -62,6 +66,11 @@ export async function runNestedPlaybook(request: {
 					title: playbook.name,
 					inputs,
 				})
+				if (request.toolPermissionScope)
+					app.appendPlaybookRunEvent(id, "permission_scope", {
+						profile: request.toolPermissionScope.profile,
+						sessionId: request.toolPermissionScope.sessionId,
+					})
 				app.appendPlaybookRunEvent(request.parentRunId, "child_run", {
 					runId: id,
 					playbookId: playbook.id,
@@ -99,6 +108,7 @@ export async function runNestedPlaybook(request: {
 			},
 			{
 				durablePlaybookRunId: id,
+				toolPermissionScope: request.toolPermissionScope,
 				initialOutputs: inputs,
 				reasoningEffort: request.reasoningEffort,
 				agentWorkOwned: true,

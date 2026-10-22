@@ -273,3 +273,21 @@ it("queues only an explicitly opened chat, newest first, and reuses valid record
 		slm.mockRestore()
 	}
 })
+
+it("admits foreground compaction while the private inner stream is active", async () => {
+	const { beginAgentWork } = await import("../core/agent-busy")
+	const files = testChatFiles()
+	fixtureSession(files, "foreground-during-inner")
+	fixtureMessage(files, "foreground-during-inner", "user", "A conversation worth compacting. ".repeat(20))
+	const slm = vi.fn(() => Promise.resolve(stopped()))
+	const compactor = new ChatCompactor({ slm })
+	const release = beginAgentWork("inner", "ongoing-private-thought")
+	try {
+		compactor.schedule(files, "foreground-during-inner")
+		await compactor.tick()
+		expect(slm).toHaveBeenCalledOnce()
+	} finally {
+		release()
+		await compactor.stop()
+	}
+})

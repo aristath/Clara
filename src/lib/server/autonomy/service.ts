@@ -71,9 +71,11 @@ const scheduler = new AutonomyScheduler({
 		return scopes
 	},
 	busy: (scope) =>
-		defaultIsAgentBusy({
-			recentChatBusyMs: scope.minIdleMs,
-		}),
+		scope.kind === "generic"
+			? false
+			: defaultIsAgentBusy({
+					recentChatBusyMs: scope.minIdleMs,
+				}),
 	run: (scope) => runAutonomyTick({ kind: scope.kind, userId: scope.userId, signal: scheduledController.signal }),
 	completed: cycleCompletedAt,
 })
@@ -99,12 +101,15 @@ async function runAutonomyTickForSession(
 	}
 
 	const isBusy =
-		options.isAgentBusy ?? (() => defaultIsAgentBusy({ now, recentChatBusyMs: momentSettings.minIdleMs }))
+		options.isAgentBusy ??
+		(kind === "generic"
+			? () => false
+			: () => defaultIsAgentBusy({ now, recentChatBusyMs: momentSettings.minIdleMs }))
 	if (isBusy()) {
 		return { ran: false, response: null }
 	}
 
-	if (!options.runTurn && !settings.defaultModel) {
+	if (!options.runTurn && !(kind === "generic" ? settings.innerVoiceModel || "slm" : settings.defaultModel)) {
 		return { ran: false, response: null }
 	}
 

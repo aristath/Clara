@@ -22,7 +22,7 @@ export class ChatCompactor {
 	private running?: Promise<void>
 	constructor(
 		private readonly models: CompactionModels,
-		private readonly busy = () => listAgentWork().length > 0,
+		private readonly busy = () => listAgentWork().some((work) => work.kind !== "inner"),
 		private readonly settings = () => resolveChatCompaction(loadDeviceSettings().chatCompaction),
 	) {}
 

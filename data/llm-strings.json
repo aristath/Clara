@@ -1057,6 +1057,11 @@
 		"tools.control_lighting.parameters.target.description": "all (default), top, or bottom. Applies to a solid color or animation; preserves the other fan's current colors.",
 		"tools.control_lighting.parameters.transition_ms.description": "Optional milliseconds for a direct color transition; default 0. For an animation use animation.rate.",
 		"tools.control_lighting.parameters.easing.description": "Direct color transition curve: smooth (default), linear, ease-in, or ease-out.",
-		"tools.control_lighting.parameters.action.description": "status reads state; stop holds the last colors; off stops playback and turns the LEDs off. With no arguments, defaults to status."
+		"tools.control_lighting.parameters.action.description": "status reads state; stop holds the last colors; off stops playback and turns the LEDs off. With no arguments, defaults to status.",
+		"tools.inner_thought_sessions.description": "During self-directed time, list my active or technically paused private thought sessions. Supply session_id to resume a paused session. Archived thoughts stay archived.",
+		"tools.inner_thought_start.description": "Put a self-contained thought aside for private reflection. Prefer <inner-thought>thought</inner-thought> in response text. The runtime records the source automatically.",
+		"tools.inner_thought_return.description": "Prefer <bring-forward>selected reflection</bring-forward> to return to the exact originating chat and archive this private session.",
+		"tools.inner_thought_terminate.description": "Prefer <terminate-session/> to archive this private thought without returning an answer. No reason or conclusion is required.",
+		"tools.inner_thought_source.description": "Read the originating message and up to two preceding messages from this thought's bound source conversation. No account or chat selection is accepted."
 	}
 }

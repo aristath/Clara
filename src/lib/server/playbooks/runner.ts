@@ -1,3 +1,6 @@
+import { isInnerProfile } from "@clara/shared"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import type { ToolPermissionScope } from "../tools/permissions"
 import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { serializePlaybookInputs, type PlaybookInputs } from "@clara/shared"
@@ -19,6 +22,7 @@ import {
 import { errorMessage, resolveReasoningEffort } from "@clara/shared"
 
 export interface PumpRunOptions {
+	toolPermissionScope?: ToolPermissionScope
 	playbookStack?: string[]
 	reasoningEffort?: string | null
 	initialOutputs?: PlaybookInputs
@@ -135,6 +139,22 @@ export async function pumpRun(
 	const activityRunId = durablePlaybookRunId
 	const app = getAppHandle()
 	const playbookRun: PlaybookRun | null = app.getPlaybookRun(durablePlaybookRunId)
+	const owner = playbookRun?.triggeringUserId
+		? getToolJobStore(playbookRun.triggeringUserId).getMetadata(durablePlaybookRunId)?.owner
+		: undefined
+	const savedScope = app
+		.listPlaybookRunEvents(durablePlaybookRunId, 1)
+		.find((e) => e.eventType === "permission_scope")?.payload as
+		| { profile?: import("$lib/types/settings").ToolPermissionProfileId; sessionId?: string }
+		| undefined
+	const toolPermissionScope =
+		options.toolPermissionScope ??
+		(savedScope && isInnerProfile(savedScope.profile)
+			? { profile: savedScope.profile, sessionId: savedScope.sessionId, settings }
+			: undefined) ??
+		(owner && isInnerProfile(owner.profile)
+			? { profile: owner.profile, sessionId: owner.sessionId, settings }
+			: undefined)
 	const reasoningEffort =
 		requestedReasoningEffort === undefined
 			? (playbookRun?.reasoningEffort ?? resolveReasoningEffort(settings, undefined) ?? null)
@@ -225,6 +245,13 @@ export async function pumpRun(
 		}),
 	)
 	try {
+		if (toolPermissionScope && isInnerProfile(toolPermissionScope.profile) && !savedScope)
+			await persistPlaybookChange(() =>
+				app.appendPlaybookRunEvent(durablePlaybookRunId, "permission_scope", {
+					profile: toolPermissionScope.profile,
+					sessionId: toolPermissionScope.sessionId,
+				}),
+			)
 		assertInterruptedStepsCanResume(app, playbookRunId, stepMetadata)
 		const resume = collectResumeOutputs(app, playbookRunId)
 		await persistPlaybookChange(() =>
@@ -243,7 +270,13 @@ export async function pumpRun(
 			serializePlaybookInputs(initialOutputs),
 			reasoningEffort,
 			resume,
-			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId, playbookStack: options.playbookStack },
+			{
+				toolPermissionScope,
+				agentWorkOwned,
+				ignoreAgentIdle,
+				runId: durablePlaybookRunId,
+				playbookStack: options.playbookStack,
+			},
 		)) {
 			if (event.type !== "node:token")
 				await persistPlaybookChange(() =>

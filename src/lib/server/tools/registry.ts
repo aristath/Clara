@@ -1,5 +1,9 @@
+import { isInnerProfile } from "@clara/shared"
+import { assertToolAllowed } from "./permissions"
+import { loadSettings } from "../core/settings"
 import type OpenAI from "openai"
 import { autonomyTools } from "./autonomy"
+import { innerVoiceTools } from "./inner-voice"
 import { presenceTools } from "./presence"
 import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
@@ -48,6 +52,7 @@ export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types
 
 const tools: BuiltinTool[] = [
 	...autonomyTools,
+	...innerVoiceTools,
 	...shortcodeTools,
 	...presenceTools,
 	...loopTools,
@@ -89,6 +94,11 @@ const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
 	autonomy_rest: "Autonomy",
+	inner_thought_start: "Inner voice",
+	inner_thought_sessions: "Inner voice",
+	inner_thought_return: "Inner voice",
+	inner_thought_terminate: "Inner voice",
+	inner_thought_source: "Inner voice",
 	shortcode_recipes: "Shortcodes",
 	presence_write: "Presence",
 	presence_read: "Presence",
@@ -277,6 +287,8 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
 ): Promise<string | ToolResult | null> {
+	if (ctx?.profile && isInnerProfile(ctx.profile))
+		assertToolAllowed({ profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }, name)
 	const tool = toolByName.get(name)
 	if (tool) {
 		if (name !== "call_slm" && toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)

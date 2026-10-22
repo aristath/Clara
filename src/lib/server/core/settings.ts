@@ -31,6 +31,7 @@ import {
 
 function deviceDefaults(): DeviceSettings {
 	return {
+		innerVoiceModel: "slm",
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1 },
 		audioInputDevice: "",
 		audioOutputDevice: "",
@@ -158,6 +159,9 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(typeof raw.innerVoiceModel === "string" && raw.innerVoiceModel.trim()
+			? { innerVoiceModel: raw.innerVoiceModel.trim() }
+			: {}),
 		...(typeof raw.presenceContextMessages === "number" &&
 		Number.isSafeInteger(raw.presenceContextMessages) &&
 		raw.presenceContextMessages >= 0

@@ -1,6 +1,9 @@
+import { currentUserId } from "../core/users"
+import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { Agent } from "undici"
 import { loadSettings } from "../core/settings"
 import { withModelTemplates } from "../chat/model-templates"
+import { acquireSlm } from "./slm-admission"
 
 export const SLM_MODEL = "slm"
 
@@ -38,6 +41,14 @@ export async function releaseGpuForMedia(signal?: AbortSignal): Promise<void> {
 
 /** Call the router alias through the ordinary OpenAI chat-completions contract. */
 export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
+	const release = await acquireSlm(currentUserId() === GLOBAL_PLAYBOOK_USER_ID, signal)
+	try {
+		return await callSlmRequest(options, signal)
+	} finally {
+		release()
+	}
+}
+async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
 	signal?.throwIfAborted()
 	const { baseUrl, apiKey } = await slmConnection()
 	const messages = [

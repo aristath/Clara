@@ -94,7 +94,7 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 export function sourceObservation(
 	reference: MessageReference,
 	role: "user" | "assistant",
-	origin?: "scheduler",
+	origin?: "scheduler" | "inner_voice",
 ): Message {
 	return tagMessageReference(
 		{

@@ -1,3 +1,5 @@
+import { isInnerProfile } from "@clara/shared"
+import { acquireSlm } from "../integrations/slm-admission"
 import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
 import { defaultWorkspace, ensurePlaybookWorkspace, resolvePlaybookCwd, valueUsesPlaybookCwd } from "../core/workspace"
@@ -147,25 +149,32 @@ export async function* streamWithTools(
 			tools,
 		}).messages
 		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
-		yield* streamLoopProtectedChatCompletion(
-			client,
-			{
-				model,
-				messages: projected,
-				max_tokens: reserved,
-				tools: tools && tools.length > 0 ? tools : undefined,
-				parallel_tool_calls: false,
-				temperature: opts?.temperature,
-				...(opts?.reasoningEffort
-					? {
-							reasoning_effort:
-								opts.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
-						}
-					: {}),
-				stream: true as const,
-			},
-			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
-		)
+		const release = isInnerProfile(opts?.toolPermissionScope?.profile)
+			? await acquireSlm(true, opts?.signal)
+			: undefined
+		try {
+			yield* streamLoopProtectedChatCompletion(
+				client,
+				{
+					model,
+					messages: projected,
+					max_tokens: reserved,
+					tools: tools && tools.length > 0 ? tools : undefined,
+					parallel_tool_calls: false,
+					temperature: opts?.temperature,
+					...(opts?.reasoningEffort
+						? {
+								reasoning_effort:
+									opts.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
+							}
+						: {}),
+					stream: true as const,
+				},
+				{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
+			)
+		} finally {
+			release?.()
+		}
 	}
 
 	const runId = toolJobRunId()

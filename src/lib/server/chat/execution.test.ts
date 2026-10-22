@@ -87,6 +87,7 @@ vi.mock("./context", () => ({
 			})
 		return {
 			...context,
+			toolPermissionScope: context.toolPermissionScope ?? { profile: "chat", settings: context.settings },
 			systemMessages,
 			systemContext,
 			contextFrame: {

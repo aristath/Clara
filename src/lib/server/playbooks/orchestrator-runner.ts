@@ -408,6 +408,7 @@ export async function* runOrchestrator(
 				const { runNestedPlaybook } = await import("./nested-playbook")
 				return runNestedPlaybook({
 					parentRunId: runId,
+					toolPermissionScope,
 					callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
 					playbookId: id,
 					inputs,
@@ -443,7 +444,13 @@ export async function* runOrchestrator(
 								args,
 								callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
 								mode: "wait",
-								owner: { userId: currentUserId(), runId, profile: "playbooks", workspace },
+								owner: {
+									userId: currentUserId(),
+									runId,
+									profile: toolPermissionScope.profile,
+									sessionId: toolPermissionScope.sessionId,
+									workspace,
+								},
 								resources: executionResources(name, args, currentUserId()),
 								dependencies: [],
 								signal,

@@ -1,0 +1,136 @@
+# Clara's inner voice
+
+Clara has foreground conversations and private thinking. These can run concurrently,
+with separate contexts. This is one Clara using two model routes; it does not copy an
+entire foreground conversation into another model or require a checklist of work.
+
+## Putting a thought aside
+
+In a normal conversation, Clara can write:
+
+```xml
+<inner-thought>I keep returning to the idea of making something imperfect on purpose. I want to explore why that appeals to me.</inner-thought>
+```
+
+Only that selected, self-contained passage starts a new private conversation under
+Clara's account. The element body stays out of the visible reply. Clara can continue
+the foreground conversation. `inner-thought ✓` means the private thought was saved;
+it does not mean reflection has finished.
+
+The runtime records the source account, chat, message and accepted action. Clara
+never has to supply or guess those identifiers. Retrying the same accepted action
+reuses its private session. Separate actions create separate sessions.
+
+The private session begins when the inner model becomes available. Self-directed
+rest does not postpone it. It receives SOUL, the permitted capabilities, selected
+thought and relevant recalled memories, but no user's USER document and no full
+source transcript. `inner_thought_source()` can retrieve the originating response
+and at most two preceding messages from that bound conversation if needed. It
+cannot select another account or conversation. Ordinary chat search remains scoped
+to the current account.
+
+## Thinking and returning
+
+At normal generation end, the controller starts another fresh assistant generation
+using the same private history. It does not invent another user message, reopen an
+old answer as an alternative, or append a new agenda each cycle. Normal tool jobs,
+receipts, continuations, recall and compaction use the ordinary chat implementation.
+
+Clara can end this session in either of two ways:
+
+```xml
+<bring-forward>The attraction seems to be permission to discover something, rather than needing to know the result before I begin.</bring-forward>
+```
+
+This durably makes only the selected passage available to the exact source chat at
+its next model generation, then archives the private session. It does not post a
+visible reply, notify the user, or start foreground inference. The passage arrives
+as Clara's own runtime inner reflection, not user speech or a new instruction.
+
+```xml
+<terminate-session/>
+```
+
+This archives without returning anything. No explanation, insight or conclusion is
+required. Neither action deletes the private transcript. Saved memories remain
+separate: Clara can use `<remember>` or permitted memory tools when she chooses.
+Memory storage follows the existing configured collection/account; a memory saved
+from a private session is not automatically private to that session.
+
+Thought-specific sessions have no `<rest>` element. They continue until returned or
+terminated. If the source is deleted, archived, or reverted/edited so its originating
+action is gone, the private session archives without delivering elsewhere. Reverting
+past a delivered contribution's anchor also removes it from subsequent context.
+
+Contributions live in source chat metadata, outside participant messages. They are
+projected into model requests beside their delivery anchor and do not become input
+to per-message compaction. The private conversation itself is the work record;
+there is no second growing transport transcript. Archived private conversations
+remain searchable/readable through Clara's existing chat tools in her own account.
+
+## Self-directed time
+
+The existing generic autonomy lane is the independent self-directed inner stream.
+It uses the same inner model and may run while foreground conversation is active.
+Its existing HEARTBEAT.md, choice of 0–480 minutes of rest, fallback interval and
+rotation after more than five actual hours of rest remain in place. No earlier
+private work, SOUL, guidance, presence or memories are reset by this feature.
+
+The user-reminder autonomy lane retains its foreground idle gate and model route.
+Independent private thoughts do not require either autonomy lane to be enabled.
+
+## Permissions and settings
+
+Settings → Automation → **Inner voice model** selects the router alias/model;
+the default is `slm`. The SLM connection uses SLM_BASE_URL/SLM_API_KEY if configured,
+otherwise the ordinary inference-router connection. The foreground model selection
+is independent. One inner inference request runs at a time. Foreground SLM work,
+including message compaction, takes priority over queued inner requests at the next
+request boundary; active inference is not cancelled for scheduling.
+
+Settings → Tools has two separate permission columns:
+
+- **Inner thoughts** for the private thought-specific sessions.
+- **Self-directed time** for the generic autonomy stream.
+
+Tool overrides and inline-element overrides are editable separately. Blocked names
+are omitted from model capability listings, search results, native schemas and
+inline correction tools. Guessing a denied name still fails at execution. An
+allowed element also needs its backend tool and any media dependencies allowed.
+
+Defaults permit reading/listing files, memory operations and research. General file
+writes, shell execution, recipe editing and identity editing are blocked in both
+inner profiles. Speech/breathing are blocked in both. Image/video generation,
+creating a chat and notifications are blocked for thought-specific sessions;
+self-directed time retains image creation and its existing outward-sharing options.
+Only thought sessions can return/terminate. Only normal chat can start a thought.
+
+Delegated workers and loops inherit the originating inner profile. Playbooks also
+inherit it, including nested and durable tool calls after restart. General script
+playbooks cannot provide shell access. The shipped image/video/visual-identity
+backends are trusted server implementations of their corresponding media tools:
+their executable files must match the installed server version and their required
+tools must be permitted. Editable media recipes remain data. Modified executable
+backends are unavailable to inner sessions until reviewed and shipped in Core.
+Declarative playbook tool and shell steps remain subject to the inner tool policy.
+
+## Recovery and guidance
+
+Private conversations and lifecycle state are durable. Restarting Core resumes
+active thoughts from their existing history after pending accepted work is handled.
+Three consecutive execution failures, or repeated identical/empty generations,
+technically pause a session without archiving/deleting it. This is a fault guard,
+not a usefulness quota. During self-directed time, `inner_thought_sessions()` lists
+active/paused thoughts; `inner_thought_sessions({"session_id":"ID"})` resumes a
+paused one if its source still exists. Normal conversation length is bounded by
+ordinary context management, not a new fixed lifetime or character budget.
+
+Thought-specific guidance lives in `data/INNER_THOUGHT.md`, overridable by
+`~/.clara/INNER_THOUGHT.md`. It is injected into current system context, not copied
+into every message. It explains the elements, automatic continuation, memory scope,
+source retrieval and freedom to end without an answer. This feature does not edit
+SOUL or rewrite Clara's existing HEARTBEAT.md.
+
+On first startup, the three new JSON recipes are added without overwriting existing
+files. An installation marker preserves later edits or deliberate deletions. All
+recipes retain the existing validation, defaults, receipts and revision workflow.

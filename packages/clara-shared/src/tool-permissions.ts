@@ -17,14 +17,72 @@ export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
 		label: "Playbooks",
 		description: "Playbook prompt, MAGI, condition, and deterministic tool steps.",
 	},
+	{
+		id: "inner_thought",
+		label: "Inner thoughts",
+		description: "Private thought sessions originating in a conversation.",
+	},
+	{ id: "inner_autonomy", label: "Self-directed time", description: "Clara's independent private thinking." },
 ]
 
 export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile) => profile.id)
 
-export function defaultToolPermissionProfile(_profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
+export function isInnerProfile(
+	profile: ToolPermissionProfileId | undefined,
+): profile is "inner_thought" | "inner_autonomy" {
+	return profile === "inner_thought" || profile === "inner_autonomy"
+}
+
+export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
+	const tools: Record<string, ToolPermissionValue> = {}
+	for (const name of [
+		"inner_thought_start",
+		"inner_thought_return",
+		"inner_thought_terminate",
+		"inner_thought_source",
+	])
+		tools[name] =
+			name === "inner_thought_start"
+				? profile === "chat"
+					? "allow"
+					: "deny"
+				: profile === "inner_thought"
+					? "allow"
+					: "deny"
+	tools.inner_thought_sessions = profile === "inner_autonomy" ? "allow" : "deny"
+	if (isInnerProfile(profile)) {
+		for (const name of [
+			"write_file",
+			"run_shell",
+			"chat_write_file",
+			"scratchpad_write",
+			"scratchpad_json_write",
+			"shortcode_recipes",
+			"propose_identity_edit",
+			"generate_speech",
+			"start_breathing",
+			"stop_breathing",
+		])
+			tools[name] = "deny"
+		if (profile === "inner_thought")
+			for (const name of [
+				"autonomy_rest",
+				"create_chat",
+				"notify_user",
+				"generate_image",
+				"edit_image",
+				"generate_comic_strip",
+				"generate_video",
+				"generate_clara_animation",
+			])
+				tools[name] = "deny"
+	}
 	return {
 		default: "allow",
-		tools: {},
+		tools,
+		...(isInnerProfile(profile)
+			? { shortcodes: { speak: "deny", ...(profile === "inner_thought" ? { image: "deny", rest: "deny" } : {}) } }
+			: {}),
 	}
 }
 
@@ -48,10 +106,21 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 		profiles[profile] = {
 			default: permissionValue(rawProfile.default, fallback.default),
 			tools: normalizeToolMap(rawProfile.tools, fallback.tools),
+			...(rawProfile.shortcodes || fallback.shortcodes
+				? { shortcodes: normalizeToolMap(rawProfile.shortcodes, fallback.shortcodes ?? {}) }
+				: {}),
 		}
 	}
 
 	return { profiles }
+}
+
+export function isShortcodeAllowed(
+	settings: { toolPermissions?: ToolPermissionsSettings },
+	profile: ToolPermissionProfileId,
+	name: string,
+): boolean {
+	return normalizeToolPermissions(settings.toolPermissions).profiles[profile]?.shortcodes?.[name] !== "deny"
 }
 
 export function toolPermissionFor(

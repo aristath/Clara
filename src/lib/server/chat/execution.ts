@@ -3,6 +3,8 @@ import { projectSystemContext } from "./system-context"
 import { recallPendingMemories, loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
 import { executeShortcode } from "../shortcodes/runtime"
+import { innerObservations, thoughtState } from "../inner-voice/store"
+import { isInnerThoughtMetadata, parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatStore } from "./file-store"
 import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
@@ -15,6 +17,7 @@ import {
 	toolIntentNotice,
 	errorMessage,
 	isAbortError,
+	isInnerProfile,
 } from "@clara/shared"
 import {
 	drainSteeringQueue,
@@ -63,7 +66,12 @@ export interface ChatRequestBody {
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
-	const finishAgentWork = beginAgentWork("chat", run.id)
+	const metadata = run.sessionId ? chatStore(run.userId).session(run.sessionId)?.meta : undefined
+	const inner =
+		isInnerThoughtMetadata(metadata) ||
+		parseAutonomySessionMetadata(metadata)?.system.autonomyKind === "generic" ||
+		isInnerProfile(parseWorkerSessionMetadata(metadata)?.system.profile)
+	const finishAgentWork = beginAgentWork(inner ? "inner" : "chat", run.id)
 	const { messages, agentId, temperature, maxTokens } = body
 	const signal = run.abort.signal
 	let mcpLease: ChatExecutionContext["mcpLease"] | undefined
@@ -117,6 +125,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const refreshWorkingContext = async () => {
 			contextFrame = await context.systemContext(omittedContextEntries, newThought)
 			systemHeader.content = contextFrame.render()
+			if (run.sessionId)
+				for (const observation of innerObservations(run.sessionId))
+					if (!currentMessages.some((m) => m.content === observation.content))
+						currentMessages.push(observation)
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		const appendAssistantTurn = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
@@ -203,6 +215,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let iterations = 0
 		let pendingFailureIds: number[] = []
 		while (true) {
+			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
 			if (signal.aborted) {
 				emitChatActivity(run, "chat.cancelled")
 				finishRun(run, "cancelled")
@@ -352,6 +365,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			try {
 				run.phase = "responding"
 				turn = await streamAssistantTurn({
+					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
 					shortcodes: contextFrame.shortcodes,
 					template: contextFrame.template,
 					onShortcode: (invocation) =>

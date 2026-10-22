@@ -190,8 +190,9 @@ describe("autonomy scheduler", () => {
 		for (let index = 2; index <= 6; index += 1) expect(prompt).toContain(`Notice ${index}`)
 	})
 
-	it("skips the default turn when no model is configured", async () => {
+	it("skips the user-reminder turn when no foreground model is configured", async () => {
 		const result = await runAutonomyTick({
+			kind: "user",
 			settings: fakeSettings({ defaultModel: "" }),
 			now: 1500,
 			isAgentBusy: () => false,

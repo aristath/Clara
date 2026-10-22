@@ -786,6 +786,13 @@ export function SettingsView() {
 
 				<Tabs.Panel value="automation" pt="md">
 					<AutomationRulesPanel />
+					<TextInput
+						label="Inner voice model"
+						description="Router model or alias for private thoughts and self-directed time. Runs independently of foreground conversations; compaction has priority between requests."
+						value={draft.innerVoiceModel}
+						onChange={(event) => patch({ innerVoiceModel: event.currentTarget.value })}
+						mb="md"
+					/>
 					<div className="settings-section-divider" />
 					<Card className="panel settings-card" mb="md">
 						<Stack gap={4} className="settings-markdown-editor">
@@ -880,6 +887,7 @@ export function SettingsView() {
 							permissions={draft.toolPermissions}
 							onPermissionsChange={(toolPermissions) => patch({ toolPermissions })}
 							tools={toolsQuery.data?.tools ?? []}
+							shortcodes={toolsQuery.data?.shortcodes ?? []}
 							error={
 								toolsQuery.data?.mcp?.error ??
 								(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
@@ -963,22 +971,31 @@ function AutonomyCard({
 						onChange({ [keys.intervalMs]: autonomyMillisecondsFromMinutes(value, intervalMs) })
 					}
 				/>
-				<NumberInput
-					label="Minimum idle time (minutes)"
-					value={autonomyMinutesFromMilliseconds(minIdleMs)}
-					min={0}
-					step={1}
-					decimalScale={3}
-					onChange={(value) =>
-						onChange({ [keys.minIdleMs]: autonomyMillisecondsFromMinutes(value, minIdleMs) })
-					}
-				/>
+				{prefix === "user" && (
+					<NumberInput
+						label="Minimum idle time (minutes)"
+						value={autonomyMinutesFromMilliseconds(minIdleMs)}
+						min={0}
+						step={1}
+						decimalScale={3}
+						onChange={(value) =>
+							onChange({ [keys.minIdleMs]: autonomyMillisecondsFromMinutes(value, minIdleMs) })
+						}
+					/>
+				)}
+				{prefix === "generic" && (
+					<Text size="xs" c="dimmed">
+						Private self-directed thinking can continue while foreground conversations are active. Its own
+						rest choice sets the next wake; the interval is the fallback.
+					</Text>
+				)}
 			</Stack>
 		</Card>
 	)
 }
 
 export function ToolAdministration({
+	shortcodes = [],
 	servers,
 	onServersChange,
 	permissions,
@@ -1001,6 +1018,7 @@ export function ToolAdministration({
 	onServersChange: (servers: MCPServerConfig[]) => void
 	permissions: ToolPermissionsSettings
 	onPermissionsChange: (permissions: ToolPermissionsSettings) => void
+	shortcodes?: { name: string; description: string }[]
 	tools: ToolCatalogItem[]
 	error: string
 	loading: boolean
@@ -1063,6 +1081,7 @@ export function ToolAdministration({
 		const nextProfile: ToolPermissionProfileSettings = {
 			default: current.default,
 			tools: { ...current.tools },
+			shortcodes: { ...current.shortcodes },
 		}
 		update(nextProfile)
 		onPermissionsChange({
@@ -1270,6 +1289,46 @@ export function ToolAdministration({
 						))}
 					</SimpleGrid>
 				</div>
+			</details>
+
+			<details className="tool-administration-settings">
+				<summary>
+					<Text span size="sm" fw={800}>
+						Inline elements
+					</Text>
+					<Text size="xs" c="dimmed">
+						Blocked elements are hidden and cannot execute. Their backend tools must also be permitted.
+					</Text>
+				</summary>
+				<Stack className="tool-administration-settings-body">
+					{shortcodes.map((element) => (
+						<div key={element.name}>
+							<Text fw={600}>{`<${element.name}>`}</Text>
+							<Text size="xs" c="dimmed">
+								{element.description}
+							</Text>
+							<Group>
+								{TOOL_PERMISSION_PROFILES.map((profile) => (
+									<Checkbox
+										key={profile.id}
+										label={profile.label}
+										aria-label={`${profile.label} element ${element.name}`}
+										checked={profileSettings(profile.id).shortcodes?.[element.name] !== "deny"}
+										onChange={(event) => {
+											const allowed = event.currentTarget.checked
+											updateProfile(profile.id, (next) => {
+												next.shortcodes = {
+													...next.shortcodes,
+													[element.name]: allowed ? "allow" : "deny",
+												}
+											})
+										}}
+									/>
+								))}
+							</Group>
+						</div>
+					))}
+				</Stack>
 			</details>
 
 			<details className="tool-administration-settings">
@@ -1615,6 +1674,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		llmBaseUrl: settings.llmBaseUrl ?? "",
 		llmApiKey: settings.llmApiKey ?? "",
 		defaultModel: settings.defaultModel ?? "",
+		innerVoiceModel: settings.innerVoiceModel ?? "slm",
 		chatCompaction: resolveChatCompaction(settings.chatCompaction),
 		presenceContextMessages: settings.presenceContextMessages ?? DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 		reasoningLevels: reasoningOptions(settings).levels.join(", "),
@@ -1679,6 +1739,7 @@ function payloadFromDraft(
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
+		innerVoiceModel: draft.innerVoiceModel.trim() || "slm",
 		chatCompaction: draft.chatCompaction,
 		presenceContextMessages: draft.presenceContextMessages,
 		reasoningLevels: parseReasoningLevels(draft.reasoningLevels),

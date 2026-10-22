@@ -15,6 +15,7 @@ export { completionTokenBudget } from "./model-request"
 import { saveContextSnapshot } from "./context-snapshot"
 import { chatsDirectory } from "./file-store"
 import type { ChatModelRequest } from "@clara/shared"
+import { acquireSlm } from "../integrations/slm-admission"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -33,6 +34,7 @@ interface ChatUsageSnapshot {
 }
 
 export interface AssistantTurnInput {
+	innerVoice?: boolean
 	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	shortcodes?: readonly RecipeSnapshot[]
@@ -128,7 +130,9 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	}
 	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
 
-	const response = streamLoopProtectedChatCompletion(input.client, buildModelRequest(input), {
+	const request = buildModelRequest(input)
+	const releaseSlm = input.innerVoice ? await acquireSlm(true, input.signal) : undefined
+	const response = streamLoopProtectedChatCompletion(input.client, request, {
 		signal: input.signal,
 		// An experiment must not turn a detected loop into another prompted attempt.
 		...(input.newThought ? { maxRetries: 0 } : {}),
@@ -217,6 +221,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			throw err
 		}
 		streamError = err
+	} finally {
+		releaseSlm?.()
 	}
 
 	const remaining = sourceGuard.finish()
