@@ -1,5 +1,6 @@
 import {
 	ActionIcon,
+	Accordion,
 	Badge,
 	Button,
 	Card,
@@ -347,9 +348,7 @@ export function MediaLibrary() {
 										</Text>
 									</div>
 									<Group justify="space-between" gap={4} wrap="nowrap">
-										<Badge size="xs" variant="light">
-											{asset.source === "tool" ? "tool output" : (asset.source ?? "file")}
-										</Badge>
+										<MediaOrigin asset={asset} />
 										<Group gap={2} wrap="nowrap">
 											<Tooltip label={copiedId === asset.id ? "Copied" : "Copy Markdown"}>
 												<ActionIcon
@@ -372,27 +371,31 @@ export function MediaLibrary() {
 													<Download size={14} />
 												</ActionIcon>
 											</Tooltip>
-											<Tooltip label="Edit details">
-												<ActionIcon
-													aria-label={`Edit details for ${asset.filename}`}
-													size="sm"
-													variant="subtle"
-													onClick={() => edit(asset)}
-												>
-													<Pencil size={14} />
-												</ActionIcon>
-											</Tooltip>
-											<Tooltip label="Delete">
-												<ActionIcon
-													aria-label={`Delete ${asset.filename}`}
-													size="sm"
-													variant="subtle"
-													color="red"
-													onClick={() => remove(asset)}
-												>
-													<Trash2 size={14} />
-												</ActionIcon>
-											</Tooltip>
+											{!asset.readOnly && (
+												<>
+													<Tooltip label="Edit details">
+														<ActionIcon
+															aria-label={`Edit details for ${asset.filename}`}
+															size="sm"
+															variant="subtle"
+															onClick={() => edit(asset)}
+														>
+															<Pencil size={14} />
+														</ActionIcon>
+													</Tooltip>
+													<Tooltip label="Delete">
+														<ActionIcon
+															aria-label={`Delete ${asset.filename}`}
+															size="sm"
+															variant="subtle"
+															color="red"
+															onClick={() => remove(asset)}
+														>
+															<Trash2 size={14} />
+														</ActionIcon>
+													</Tooltip>
+												</>
+											)}
 										</Group>
 									</Group>
 								</Stack>
@@ -416,6 +419,7 @@ export function MediaLibrary() {
 			>
 				{preview && (
 					<Stack gap="md">
+						{preview.origin && <MediaOrigin asset={preview} />}
 						<MediaPreview asset={preview} />
 						<Text size="xs" c="dimmed">
 							{preview.mimeType} · {formatFileSize(preview.sizeBytes)}
@@ -450,6 +454,7 @@ export function MediaLibrary() {
 								))}
 							</Group>
 						)}
+						<MediaPrompts key={preview.id} asset={preview} />
 						<Group justify="space-between">
 							<Button
 								component="a"
@@ -459,23 +464,25 @@ export function MediaLibrary() {
 							>
 								Download
 							</Button>
-							<Group gap="xs">
-								<Button
-									variant="subtle"
-									leftSection={<Pencil size={15} />}
-									onClick={() => edit(preview)}
-								>
-									Edit details
-								</Button>
-								<Button
-									variant="subtle"
-									color="red"
-									leftSection={<Trash2 size={15} />}
-									onClick={() => remove(preview)}
-								>
-									Delete
-								</Button>
-							</Group>
+							{!preview.readOnly && (
+								<Group gap="xs">
+									<Button
+										variant="subtle"
+										leftSection={<Pencil size={15} />}
+										onClick={() => edit(preview)}
+									>
+										Edit details
+									</Button>
+									<Button
+										variant="subtle"
+										color="red"
+										leftSection={<Trash2 size={15} />}
+										onClick={() => remove(preview)}
+									>
+										Delete
+									</Button>
+								</Group>
+							)}
 						</Group>
 					</Stack>
 				)}
@@ -637,6 +644,53 @@ export function MediaLibrary() {
 					</Group>
 				</Stack>
 			</Modal>
+		</Stack>
+	)
+}
+
+function MediaOrigin({ asset }: { asset: Asset }) {
+	return (
+		<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
+			{asset.origin === "clara-subconscious"
+				? "Clara · subconscious"
+				: asset.source === "tool"
+					? "tool output"
+					: (asset.source ?? "file")}
+		</Badge>
+	)
+}
+
+function MediaPrompts({ asset }: { asset: Asset }) {
+	const details = useQuery({
+		queryKey: [...queryKeys.assets, "details", asset.id],
+		queryFn: () => clara.media.details(asset.id),
+	})
+	if (details.isLoading) return <LoadingPane label="Loading generation prompt" />
+	if (details.isError) return <ErrorPane error={details.error} onRetry={() => void details.refetch()} />
+	const requested = details.data?.requestedPrompt
+	const submitted = details.data?.generationPrompt
+	if (!requested && !submitted) return null
+	const textStyle = { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const }
+	return (
+		<Stack gap="xs">
+			<Text size="sm" fw={600}>
+				Clara’s prompt
+			</Text>
+			<Text size="sm" style={textStyle}>
+				{requested ?? submitted}
+			</Text>
+			{requested && submitted && requested !== submitted && (
+				<Accordion variant="contained">
+					<Accordion.Item value="submitted-prompt">
+						<Accordion.Control>Prompt sent to generator</Accordion.Control>
+						<Accordion.Panel>
+							<Text size="sm" style={textStyle}>
+								{submitted}
+							</Text>
+						</Accordion.Panel>
+					</Accordion.Item>
+				</Accordion>
+			)}
 		</Stack>
 	)
 }

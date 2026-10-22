@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
-import type { Asset, MediaLibraryPage } from "@clara/shared"
+import type { Asset, MediaLibraryPage, MediaLibraryDetails } from "@clara/shared"
 
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 let photo: Asset, audio: Asset, video: Asset, documentAsset: Asset
@@ -538,6 +538,89 @@ describe("media library", () => {
 			expect(await page.getByLabel("Preview batch-failed.txt", { exact: true }).count()).toBe(0)
 		} finally {
 			await page.unroute("**/api/assets")
+		}
+	})
+
+	it("shows Clara's shared expressions and both prompts while keeping private inputs and context hidden", async () => {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { saveAssetBuffer, deleteAsset } = await import("$lib/server/chat/assets")
+		const bytes = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+			"base64",
+		)
+		const shared = await runWithUserContext("clara", () =>
+			saveAssetBuffer(bytes, {
+				filename: "Clara-expression.png",
+				mimeType: "image/png",
+				source: "tool",
+				provenance: {
+					tool: "generate_image",
+					prompt: "Clara's identity. A quiet garden. Watercolour.",
+					session_id: "PRIVATE_REFLECTION",
+					job_id: "PRIVATE_JOB",
+					parameters: { prompt: "A quiet garden.", private_thought: "PRIVATE_THOUGHT" },
+				},
+			}),
+		)
+		const privateInput = await runWithUserContext("clara", () =>
+			saveAssetBuffer(bytes, {
+				filename: "private-reference.png",
+				mimeType: "image/png",
+				source: "upload",
+			}),
+		)
+		const other = await browser.newContext({ baseURL })
+		try {
+			const list = (await (
+				await context.request.get("/api/media?search=Clara-expression")
+			).json()) as MediaLibraryPage
+			expect(list.items).toMatchObject([{ id: shared.id, origin: "clara-subconscious", readOnly: true }])
+			const meta = (await (
+				await context.request.get(`/api/media/${shared.id}?meta=1`)
+			).json()) as MediaLibraryDetails
+			expect(meta).toMatchObject({
+				requestedPrompt: "A quiet garden.",
+				generationPrompt: "Clara's identity. A quiet garden. Watercolour.",
+			})
+			expect(JSON.stringify(meta)).not.toMatch(/PRIVATE_|session_id|job_id|private_thought/)
+			expect((await context.request.get(shared.url)).status()).toBe(200)
+			expect((await context.request.get(privateInput.url)).status()).toBe(404)
+			expect(
+				(await context.request.patch(`/api/media/${shared.id}`, { data: { filename: "stolen.png" } })).status(),
+			).toBe(404)
+			expect((await context.request.delete(`/api/media/${shared.id}`)).status()).toBe(404)
+			expect((await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })).ok()).toBe(
+				true,
+			)
+			expect((await other.request.get(shared.url)).status()).toBe(404)
+			expect((await other.request.get(`/api/media/${shared.id}?meta=1`)).status()).toBe(404)
+
+			await search(shared.filename)
+			await page.getByText("Clara · subconscious", { exact: true }).waitFor()
+			expect(await page.getByLabel(`Edit details for ${shared.filename}`, { exact: true }).count()).toBe(0)
+			await page.getByLabel(`Preview ${shared.filename}`, { exact: true }).click()
+			const dialog = page.getByRole("dialog")
+			await dialog.getByText("Clara’s prompt", { exact: true }).waitFor()
+			await dialog.getByText("A quiet garden.", { exact: true }).waitFor()
+			expect(await dialog.getByRole("button", { name: "Edit details", exact: true }).count()).toBe(0)
+			expect(await dialog.getByRole("button", { name: "Delete", exact: true }).count()).toBe(0)
+			await dialog.getByRole("button", { name: "Prompt sent to generator" }).click()
+			await dialog.getByText("Clara's identity. A quiet garden. Watercolour.", { exact: true }).waitFor()
+			await page.waitForFunction(
+				() => document.querySelector<HTMLImageElement>('[role="dialog"] img')?.naturalWidth === 1,
+			)
+			await page.screenshot({ path: "/tmp/clara-shared-media-prompts.png", fullPage: true })
+			await page.setViewportSize({ width: 360, height: 800 })
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+			await page.screenshot({ path: "/tmp/clara-shared-media-prompts-mobile.png", fullPage: true })
+			await page.getByRole("button", { name: "Close preview" }).click()
+		} finally {
+			await other.close()
+			await page.setViewportSize({ width: 1280, height: 900 })
+			await runWithUserContext("clara", async () => {
+				await deleteAsset(shared.id)
+				await deleteAsset(privateInput.id)
+			})
 		}
 	})
 })

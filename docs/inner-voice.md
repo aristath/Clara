@@ -57,6 +57,12 @@ separate: Clara can use `<remember>` or permitted memory tools when she chooses.
 Memory storage follows the existing configured collection/account; a memory saved
 from a private session is not automatically private to that session.
 
+Generated creative media and their generation prompts are also visible in the
+primary profile's [media library](media-library.md), labelled **Clara · subconscious**.
+The original assets remain Clara-owned. Her private thinking transcript, uploaded
+references and unrelated internal files are not included. Both private-context
+templates explain this distinction to her.
+
 Thought-specific sessions have no `<rest>` element. They continue until returned or
 terminated. If the source is deleted, archived, or reverted/edited so its originating
 action is gone, the private session archives without delivering elsewhere. Reverting

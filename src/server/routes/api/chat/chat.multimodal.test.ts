@@ -1,25 +1,27 @@
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("$lib/server/chat/media-catalog", () => ({
-	mediaCatalog: () => ({
-		get: vi.fn(() => ({
-			id: "asset-1",
-			storageKey: "asset-1.png",
-			filename: "flower.png",
-			mimeType: "image/png",
-			sizeBytes: 1,
-			sha256: "x",
-			width: 1,
-			height: 1,
-			source: "upload",
-			createdAt: 1,
-			description: "",
-			people: [],
-			tags: [],
-			provenance: null,
-		})),
-	}),
-}))
+vi.mock("$lib/server/chat/media-catalog", () => {
+	const record = {
+		id: "asset-1",
+		storageKey: "asset-1.png",
+		filename: "flower.png",
+		mimeType: "image/png",
+		sizeBytes: 1,
+		sha256: "x",
+		width: 1,
+		height: 1,
+		source: "upload",
+		createdAt: 1,
+		description: "",
+		people: [],
+		tags: [],
+		provenance: null,
+	}
+	return {
+		mediaCatalog: () => ({ get: vi.fn(() => record) }),
+		visibleMediaRecord: () => ({ record, owner: "ari", shared: false }),
+	}
+})
 
 vi.mock("node:fs/promises", async () => {
 	const real = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises")
