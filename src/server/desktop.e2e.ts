@@ -23,7 +23,17 @@ beforeAll(async () => {
 			received.push(parts)
 			if (parts[0] === "select")
 				socket.write(
-					instruction("args", "VERSION_1_5_0", "hostname", "port", "username", "password", "security"),
+					instruction(
+						"args",
+						"VERSION_1_5_0",
+						"hostname",
+						"port",
+						"username",
+						"password",
+						"security",
+						"server-layout",
+						"disable-audio",
+					),
 				)
 			if (parts[0] === "connect")
 				socket.write(
@@ -161,6 +171,8 @@ it("opens from More, draws an actual Guacamole frame, sends input and disconnect
 		"private-user",
 		password,
 		"nla",
+		"en-us-qwerty",
+		"true",
 	])
 	expect(traffic.join("")).not.toContain(password)
 	await page.getByRole("button", { name: "Disconnect", exact: true }).click()
