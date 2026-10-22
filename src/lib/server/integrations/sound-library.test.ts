@@ -60,6 +60,8 @@ it("rejects invalid edits and dependencies without publishing partial changes", 
 		{ presets: [{ name: "missing-sound", description: "", sequence: "missing", enabled: true }] },
 		{ recordings: [{ ...original.recordings[0], enabled: false }] },
 		{ presets: [{ name: "cycle", description: "", sequence: "cycle", enabled: true }] },
+		{ presets: [{ name: "choice", description: "", sequence: "oneOf(chuckle,missing)", enabled: true }] },
+		{ presets: [{ name: "choice", description: "", sequence: "oneOf(chuckle,choice)", enabled: true }] },
 	]) {
 		await expect(library.saveSoundCatalog({ ...original, ...patch })).rejects.toThrow()
 		expect(await library.loadSoundCatalog()).toEqual(original)

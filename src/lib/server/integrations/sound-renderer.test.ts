@@ -73,6 +73,19 @@ it("does not play invalid sequences and cleans temporary audio after success or 
 	await expect(renderSoundSequence("laugh", { catalog: source, signal: controller.signal })).rejects.toThrow()
 })
 
+it("renders exactly one random alternative followed by the remaining sequence", async () => {
+	const result = await renderSoundSequence("oneOf(laugh,clean-throat) pause-100ms laugh", {
+		catalog: await catalog(),
+	})
+	expect(result.steps).toHaveLength(3)
+	expect(["laugh", "clean-throat"]).toContain(result.steps[0].name)
+	expect(result.steps[0].type).toBe("sound")
+	expect(result.steps[1].name).toBe("pause-100ms")
+	expect(result.steps[1].endSeconds - result.steps[1].startSeconds).toBeCloseTo(0.1, 8)
+	expect(result.steps[2].name).toBe("laugh")
+	await expect(renderSoundSequence("oneOf(laugh,missing)", { catalog: await catalog() })).rejects.toThrow("missing")
+})
+
 it("bounds a rendered performance before allocating a huge pause", async () => {
 	await expect(renderSoundSequence("laugh pause-999999999s", { catalog: await catalog() })).rejects.toThrow(
 		"three minutes",

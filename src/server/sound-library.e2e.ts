@@ -229,3 +229,59 @@ it("finds nose recordings by substring, adds repeated tags, removes individual s
 	await page.screenshot({ path: "/tmp/clara-sound-tags-desktop.png", fullPage: true })
 	expect(pageErrors).toEqual([])
 })
+
+it("builds, edits, previews and persists a oneOf preset as a single choice tag", async () => {
+	await page.getByRole("button", { name: "New preset", exact: true }).click()
+	await page.getByLabel("Preset name", { exact: true }).fill("random-laughter")
+	await page.getByRole("button", { name: "Add random choice", exact: true }).click()
+	const dialog = page.getByRole("dialog", { name: "Choose one of these sounds", exact: true })
+	const search = dialog.getByLabel("Sounds or presets", { exact: true })
+	const add = dialog.getByRole("button", { name: "Add oneOf", exact: true })
+	expect(await add.isDisabled()).toBe(true)
+	await search.fill("v1-laugh-short-01")
+	await page.getByRole("option", { name: /chuckle/ }).click()
+	expect(await add.isDisabled()).toBe(true)
+	await search.fill("v1-laugh-short-02")
+	await page.getByRole("option", { name: /v1-laugh-short-02/ }).click()
+	await add.click()
+	const steps = page.getByRole("list", { name: "Sequence steps", exact: true }).getByRole("listitem")
+	expect(await steps.count()).toBe(1)
+	expect(await steps.first().getAttribute("data-token")).toBe("oneOf(chuckle,v1-laugh-short-02)")
+	await page.getByRole("button", { name: "Edit oneOf at step 1", exact: true }).click()
+	await search.fill("v1-laugh-short-03")
+	await page.getByRole("option", { name: /v1-laugh-short-03/ }).click()
+	await dialog.getByRole("button", { name: "Update oneOf", exact: true }).click()
+	expect(await steps.count()).toBe(1)
+	const token = "oneOf(chuckle,v1-laugh-short-02,v1-laugh-short-03)"
+	expect(await steps.first().getAttribute("data-token")).toBe(token)
+	const previewResponse = page.waitForResponse(
+		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Play preview", exact: true }).click()
+	const response = await previewResponse
+	expect(response.ok(), await response.text()).toBe(true)
+	const preview = (await response.json()) as SoundPreview
+	expect(preview.steps).toHaveLength(1)
+	expect(["chuckle", "v1-laugh-short-02", "v1-laugh-short-03"]).toContain(preview.steps[0].name)
+	await page.getByRole("button", { name: "Stop preview", exact: true }).click()
+	await page.getByRole("button", { name: "Save sound library", exact: true }).click()
+	await expect
+		.poll(async () => {
+			const saved = (await (await context.request.get("/api/audio/sounds")).json()) as SoundCatalog
+			return saved.presets.find((preset) => preset.name === "random-laughter")?.sequence
+		})
+		.toBe(token)
+	await page.reload()
+	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
+	await page.getByRole("tab", { name: "Presets", exact: true }).click()
+	await page.getByRole("button", { name: /random-laughter/ }).click()
+	expect(await steps.first().getAttribute("data-token")).toBe(token)
+	await page.setViewportSize({ width: 390, height: 844 })
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+	await page.screenshot({ path: "/tmp/clara-oneof-mobile.png", fullPage: true })
+	await page.setViewportSize({ width: 1380, height: 1000 })
+	await page.getByRole("button", { name: "Edit oneOf at step 1", exact: true }).click()
+	await expect.poll(() => dialog.evaluate((node) => getComputedStyle(node).opacity)).toBe("1")
+	await page.screenshot({ path: "/tmp/clara-oneof-desktop.png", fullPage: true })
+	expect(pageErrors).toEqual([])
+})

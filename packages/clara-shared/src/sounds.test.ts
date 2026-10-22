@@ -41,6 +41,12 @@ describe("sound sequences", () => {
 		"laugh pause-0.1ms",
 		"laugh ../file",
 		"laugh pause-999999999999999999s",
+		"oneOf(laugh)",
+		"oneOf(laugh,laugh)",
+		"oneOf(laugh,)",
+		"oneOf(laugh,pause-1s)",
+		"oneOf(laugh,../secret)",
+		"oneOf(laugh,clean-throat-hard",
 	])("rejects malformed sequences: %s", (input) => {
 		expect(() => parseSoundSequence(input)).toThrow()
 	})
@@ -53,6 +59,59 @@ describe("sound sequences", () => {
 			"b",
 			"a",
 		])
+	})
+	it("parses choices as a single ordered step and selects exactly one branch on each resolution", () => {
+		const sequence = "oneOf(laugh,greeting) pause-500ms clean-throat-hard"
+		expect(parseSoundSequence(sequence)[0]).toEqual({ type: "oneOf", names: ["laugh", "greeting"] })
+		for (const branch of [0, 1]) {
+			const result = resolveSoundSequence(sequence, catalog, {
+				choose: (_count, name) => (name.startsWith("oneOf(") ? branch : 0),
+			})
+			expect(result.map((step) => (step.type === "sound" ? step.name : step.milliseconds))).toEqual(
+				branch === 0
+					? ["laugh", 500, "clean-throat-hard"]
+					: ["laugh", 100, "clean-throat-hard", 500, "clean-throat-hard"],
+			)
+		}
+	})
+	it("draws separately for each choice step, including a choice inside a chosen preset", () => {
+		let draws = 0
+		const result = resolveSoundSequence(
+			"oneOf(laugh,greeting) oneOf(laugh,greeting)",
+			{
+				...catalog,
+				presets: [
+					{ name: "greeting", description: "", enabled: true, sequence: "oneOf(laugh,clean-throat-hard)" },
+				],
+			},
+			{ choose: (_count, name) => (name.startsWith("oneOf(") ? (draws++ === 0 ? 0 : 1) : 0) },
+		)
+		expect(result.map((step) => (step.type === "sound" ? step.name : "pause"))).toEqual([
+			"laugh",
+			"clean-throat-hard",
+		])
+		expect(draws).toBe(3)
+	})
+	it("validates every alternative, including unchosen disabled, missing and circular branches", () => {
+		for (const name of ["chuckle", "missing"]) {
+			expect(() => resolveSoundSequence(`oneOf(laugh,${name})`, catalog, { choose: () => 0 })).toThrow(
+				/unavailable/,
+			)
+		}
+		expect(resolveSoundSequence("oneOf(laugh,chuckle)", catalog, { includeDisabled: true })).toHaveLength(1)
+		expect(() =>
+			resolveSoundSequence(
+				"loop",
+				{
+					...catalog,
+					presets: [{ name: "loop", description: "", enabled: true, sequence: "oneOf(laugh,loop)" }],
+				},
+				{ choose: () => 0 },
+			),
+		).toThrow("Circular")
+		expect(() => resolveSoundSequence("oneOf(laugh,greeting)", catalog, { choose: () => 2 })).toThrow(
+			"Invalid sound selection",
+		)
 	})
 	it("rejects unknown and unavailable names before returning any plan", () => {
 		expect(() => resolveSoundSequence("laugh missing", catalog)).toThrow("missing")
