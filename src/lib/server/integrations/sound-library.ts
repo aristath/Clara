@@ -146,8 +146,7 @@ async function updateSoundCatalog(input: unknown, persist: boolean, previewSeque
 			resolveSoundSequence(previewSequence, catalog, { includeDisabled: true })
 		} else {
 			for (const preset of presets) {
-				resolveSoundSequence(preset.sequence, catalog, { includeDisabled: true })
-				if (preset.enabled) resolveSoundSequence(preset.sequence, catalog)
+				resolveSoundSequence(preset.name, catalog, { includeDisabled: true })
 			}
 		}
 	} catch (err) {

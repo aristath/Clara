@@ -24,7 +24,7 @@ export async function prepareSoundLoop(
 	const recordings: Record<string, string[]> = Object.create(null) as Record<string, string[]>
 	const visit = async (name: string): Promise<void> => {
 		if (presets[name] || recordings[name]) return
-		const preset = catalog.presets.find((item) => item.name === name && (includeDisabled || item.enabled))
+		const preset = catalog.presets.find((item) => item.name === name)
 		if (preset) {
 			const steps = parseSoundSequence(preset.sequence)
 			presets[name] = steps
@@ -34,9 +34,7 @@ export async function prepareSoundLoop(
 			}
 		} else {
 			recordings[name] = await Promise.all(
-				catalog.recordings
-					.filter((item) => item.name === name && (includeDisabled || item.enabled))
-					.map((item) => soundRecordingPath(item.id)),
+				catalog.recordings.filter((item) => item.name === name).map((item) => soundRecordingPath(item.id)),
 			)
 		}
 	}

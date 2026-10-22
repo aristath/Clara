@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises"
 import { dirname } from "node:path"
 import { expect, it } from "vitest"
 import { loadSoundCatalog, saveSoundCatalog } from "./sound-library"
-import { getDefaultBreathingPreset } from "./sound-breathing"
+import { getDefaultBreathingPreset, prepareSoundLoop } from "./sound-breathing"
 
 it("prepares a sample-only loop with every oneOf alternative and no rendered WAV or inference", async () => {
 	const catalog = await loadSoundCatalog()
@@ -36,4 +36,30 @@ it("prepares a sample-only loop with every oneOf alternative and no rendered WAV
 	catalog.presets[0].loop = false
 	await saveSoundCatalog(catalog)
 	await expect(getDefaultBreathingPreset("sfx:relaxed")).rejects.toThrow("Looping")
+})
+
+it("prepares all private dependencies of an available loop while keeping private roots unavailable", async () => {
+	const catalog = await loadSoundCatalog()
+	const take = catalog.recordings.find((item) => item.file === "v1-laugh-short-01.opus")!
+	take.name = "private-take"
+	take.enabled = false
+	catalog.presets.push(
+		{ name: "private-part", description: "", sequence: "private-take", enabled: false },
+		{
+			name: "public-loop",
+			description: "",
+			sequence: "oneOf(private-take,private-part) pause-1s",
+			enabled: true,
+			loop: true,
+		},
+	)
+	const result = await prepareSoundLoop("public-loop", catalog)
+	const manifest = JSON.parse(await readFile(result.path, "utf8")) as {
+		presets: Record<string, unknown>
+		recordings: Record<string, string[]>
+	}
+	expect(manifest.presets["private-part"]).toEqual([{ type: "sound", name: "private-take" }])
+	expect(manifest.recordings["private-take"]).toHaveLength(1)
+	catalog.presets.at(-1)!.enabled = false
+	await expect(prepareSoundLoop("public-loop", catalog)).rejects.toThrow("unavailable")
 })
