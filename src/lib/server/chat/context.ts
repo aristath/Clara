@@ -36,7 +36,7 @@ import { chatStore } from "./file-store"
 import type { FileChatMessage } from "./markdown"
 import { parseWorkerSessionMetadata, parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
 import { innerObservations } from "../inner-voice/store"
-import { slmConnection } from "../integrations/slm"
+import { subconciousConnection } from "../integrations/subconcious"
 import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { compactContextMessages, compactionFingerprint } from "./compact-view"
@@ -86,8 +86,8 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		worker?.system.profile ??
 		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
 	if (isInnerProfile(profile)) {
-		const connection = await slmConnection()
-		settings.defaultModel = settings.innerVoiceModel ?? "slm"
+		const connection = await subconciousConnection()
+		settings.defaultModel = settings.innerVoiceModel ?? "subconcious"
 		settings.llmBaseUrl = connection.baseUrl
 		settings.llmApiKey = connection.apiKey
 		settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }

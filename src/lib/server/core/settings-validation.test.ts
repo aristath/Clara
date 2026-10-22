@@ -44,11 +44,11 @@ describe("chat compaction settings", () => {
 		).toEqual({ recentMessages: 0, model: "gemma-cpu", prompt: "Summarize.\nKeep it short." })
 	})
 	it.each([
-		{ recentMessages: -1, model: "slm", prompt: "Summarize" },
-		{ recentMessages: 1.5, model: "slm", prompt: "Summarize" },
-		{ recentMessages: "10", model: "slm", prompt: "Summarize" },
+		{ recentMessages: -1, model: "subconcious", prompt: "Summarize" },
+		{ recentMessages: 1.5, model: "subconcious", prompt: "Summarize" },
+		{ recentMessages: "10", model: "subconcious", prompt: "Summarize" },
 		{ recentMessages: 10, model: " ", prompt: "Summarize" },
-		{ recentMessages: 10, model: "slm", prompt: " " },
+		{ recentMessages: 10, model: "subconcious", prompt: " " },
 		null,
 	])("rejects invalid configuration %j", (chatCompaction) => {
 		expect(() => validateDeviceSettings({ ...base, chatCompaction })).toThrow()

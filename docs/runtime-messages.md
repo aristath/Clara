@@ -69,5 +69,5 @@ the fallback request when it was used.
 An error fallback cannot detect silently discarded input. Both deployed model
 copies are therefore checked for rendered-message preservation as well as real
 generation. Model changes still require template qualification. See
-[Model chat templates](model-templates.md) for per-model copies and the CPU SLM's
+[Model chat templates](model-templates.md) for per-model copies and the CPU subconscious model's
 startup template.

@@ -15,7 +15,7 @@ export { completionTokenBudget } from "./model-request"
 import { saveContextSnapshot } from "./context-snapshot"
 import { chatsDirectory } from "./file-store"
 import type { ChatModelRequest } from "@clara/shared"
-import { acquireSlm } from "../integrations/slm-admission"
+import { acquireSubconcious } from "../integrations/subconcious-admission"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -131,7 +131,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
 
 	const request = buildModelRequest(input)
-	const releaseSlm = input.innerVoice ? await acquireSlm(true, input.signal) : undefined
+	const releaseSubconcious = input.innerVoice ? await acquireSubconcious(true, input.signal) : undefined
 	const response = streamLoopProtectedChatCompletion(input.client, request, {
 		signal: input.signal,
 		// An experiment must not turn a detected loop into another prompted attempt.
@@ -222,7 +222,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		}
 		streamError = err
 	} finally {
-		releaseSlm?.()
+		releaseSubconcious?.()
 	}
 
 	const remaining = sourceGuard.finish()

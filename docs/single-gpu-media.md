@@ -14,7 +14,7 @@ it release the queued requests and return the media result. This also applies
 to speech. CPU ASR stays resident and available.
 
 The router alias editor has an optional **Fallback during media generation**
-selector. Clara's `default` alias uses `fast` as its fallback; `fast` and `slm`
+selector. Clara's `default` alias uses `fast` as its fallback; `fast` and `subconcious`
 both resolve to the CPU model. New `default` requests use that model while media
 is draining, generating or restoring Qwen, then return to Qwen once GPU admission
 reopens. Each request stays on its chosen model through the end of its response.

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import type { SlmOptions } from "$lib/server/integrations/slm"
+import type { SubconciousOptions } from "$lib/server/integrations/subconcious"
 import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
@@ -11,7 +11,7 @@ let selection = "default"
 const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
-const requests: SlmOptions[] = []
+const requests: SubconciousOptions[] = []
 const workspaces: string[] = []
 const catalogues: { id: string; description: string }[][] = []
 const ids: Record<string, string> = {}
@@ -87,9 +87,11 @@ beforeAll(async () => {
 			},
 		}),
 	}))
-	vi.doMock("$lib/server/integrations/slm", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/slm")>("$lib/server/integrations/slm")),
-		callSlm: (request: SlmOptions) => {
+	vi.doMock("$lib/server/integrations/subconcious", async () => ({
+		...(await vi.importActual<typeof import("$lib/server/integrations/subconcious")>(
+			"$lib/server/integrations/subconcious",
+		)),
+		callSubconcious: (request: SubconciousOptions) => {
 			requests.push(structuredClone(request))
 			const content = request.prompt
 			const artifacts = join(root, "playbooks/artifacts/identity-seeds")
@@ -128,7 +130,7 @@ beforeAll(async () => {
 						: selection
 			workspaces.push(workspace)
 			catalogues.push(catalogue.map(({ id, description }) => ({ id, description })))
-			return Promise.resolve({ model: "slm-fixture", output, finish_reason: "stop", elapsed_ms: 1 })
+			return Promise.resolve({ model: "subconcious-fixture", output, finish_reason: "stop", elapsed_ms: 1 })
 		},
 	}))
 	vi.doMock("$lib/server/observability/run-logs", () => ({
@@ -359,7 +361,7 @@ afterAll(async () => {
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
 	vi.doUnmock("$lib/server/integrations/llm")
-	vi.doUnmock("$lib/server/integrations/slm")
+	vi.doUnmock("$lib/server/integrations/subconcious")
 	vi.doUnmock("$lib/server/observability/run-logs")
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/integrations/videogen")
@@ -409,7 +411,7 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(completed.result.text).toContain(completed.output!.trim())
 	expect(completed.run).toMatchObject({ triggeringUserId: "ari", runAsUserId: "ari" })
 	expect(requests[before]).toMatchObject({ thinking: false, temperature: 0 })
-	expect(requests.length - before).toBe(1) // One SLM call; code writes the selection file.
+	expect(requests.length - before).toBe(1) // One subconscious model call; code writes the selection file.
 	const promptInput = requests[before].prompt
 	expect(promptInput).toContain(JSON.stringify("Clara writing in a notebook, seated, with a side braid"))
 	expect(promptInput).toContain(
@@ -428,7 +430,7 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(catalogues.at(-1)!.find((image) => image.id === ids.zero)?.description).toContain("Clear close-up portrait")
 	expect(directTools.filter((call) => call.runId === completed.runId).map((call) => call.name)).toEqual([
 		"media_list",
-		"call_slm",
+		"call_subconcious",
 		"media_get",
 		"media_get",
 	])
@@ -465,7 +467,7 @@ it.each([1, 3, 4])("selects an explicit count of %s identity images", async (cou
 })
 
 it.each(["low", "medium", "xhigh"])(
-	"stores run reasoning level %s without applying main-model reasoning to the SLM",
+	"stores run reasoning level %s without applying main-model reasoning to the subconscious model",
 	async (effort) => {
 		selection = "default"
 		const before = requests.length

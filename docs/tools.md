@@ -82,7 +82,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).
-- Models: `call_slm` for general text tasks through the inference-router `slm` alias. See [small language model](slm.md).
+- Models: `call_subconcious` for general text tasks through the inference-router `subconcious` alias. See [subconscious model](subconcious.md).
 - Email: the focused Himalaya command set and reply/tag helpers.
   See [Himalaya](himalaya.md).
 - Phone: approved notification/contact/context/health reads and durable reviewed

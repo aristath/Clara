@@ -193,8 +193,8 @@ it. `prompt(file, { reasoningEffort: "low" })` can override it for one prompt.
 An empty `reasoningLevels` setting omits `reasoning_effort` from model requests
 and hides the playbook UI selector. Reasoning level does not change deterministic
 scripts, media filtering, image styles, or image-generation settings. A direct
-`call_slm` uses its own `thinking` option and does not inherit this setting; see
-[SLM](slm.md#calling-from-a-playbook).
+`call_subconcious` uses its own `thinking` option and does not inherit this setting; see
+[subconscious model](subconcious.md#text-model-tool).
 
 ## Ownership and permissions
 
@@ -345,8 +345,8 @@ the calling chat's transcript, previous prompt responses, or the chat's SOUL
 instructions. Supply all task-specific instructions and evidence they need in
 the prompt file, `context`, or `systemPrompt`.
 
-For text tasks without a main-model turn, call `call_slm` through
-`toolResult()`. The [small language model guide](slm.md#calling-from-a-playbook)
+For text tasks without a main-model turn, call `call_subconcious` through
+`toolResult()`. The [subconscious model guide](subconcious.md#text-model-tool)
 shows caller-defined prompts and free-form responses.
 
 ```javascript

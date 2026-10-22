@@ -3,12 +3,12 @@
 Clara keeps a configurable number of recent transcript messages in their existing
 full visible wording and recent attachments (ten messages by default). Earlier messages
 use shortened text when a prepared compact view is available. Completed historical
-reasoning and ordinary tool payloads are replaced with separate runtime observations throughout history, including the recent window, without waiting for the SLM.
+reasoning and ordinary tool payloads are replaced with separate runtime observations throughout history, including the recent window, without waiting for the subconscious model.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
 model-context entries reconstructed from `meta.related_memories` references after
-compact-view selection. They are never included in the SLM's message input or the
+compact-view selection. They are never included in the subconscious model's message input or the
 message source hash. A compacted message can retain its complete associated
 memories; rolling-window eviction removes the message and its recollections together.
 
@@ -57,7 +57,7 @@ deterministically before inference. Separate text spans between structural
 observations are compressed independently so the model cannot move activity observations
 or collapse the order of an exchange.
 
-Each visible text span is sent once to the selected SLM, with the saved prompt
+Each visible text span is sent once to the selected subconscious model, with the saved prompt
 followed by a blank line and the original text. The default prompt is:
 
 > Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread.
@@ -108,11 +108,11 @@ Open **Settings → Compaction** and save:
   summaries for every finalized message. Historical tool and reasoning payloads
   use markers at every window size. This changes context selection immediately
   and reuses existing summaries.
-- **SLM model**: select a model or alias registered with the inference router.
-  Unloaded models are included and load on demand. The default is the `slm` alias,
+- **Subconscious model**: select a model or alias registered with the inference router.
+  Unloaded models are included and load on demand. The default is the `subconcious` alias,
   currently configured for Gemma 4 26B A4B IQ2_M on CPU with a 32K context window.
   Router profiles own placement and runtime settings. This choice applies to
-  compaction; it does not retarget the router's alias or other SLM callers.
+  compaction; it does not retarget the router's alias or other subconscious model callers.
 - **Compaction prompt**: the instruction sent before each visible text span.
   It needs no template placeholders or structured output instructions.
 
@@ -124,8 +124,8 @@ current settings; other conversations prepare new summaries when opened in the w
 another message is sent there. Results produced during a model/prompt change are discarded. Old
 pipeline records are also invalidated by a version bump.
 
-The SLM uses `SLM_BASE_URL` (falling back to the configured LLM base URL), with
-`SLM_API_KEY` or the configured API key. Model discovery uses the same connection's
+The subconscious model uses `SUBCONCIOUS_BASE_URL` (falling back to the configured LLM base URL), with
+`SUBCONCIOUS_API_KEY` or the configured API key. Model discovery uses the same connection's
 router `/api/models` and `/api/aliases` endpoints. No local Python worker or
 separate compression model is needed. Compaction requests disable thinking and
 use temperature zero and a 256-token output limit, matching qualification.
@@ -143,7 +143,7 @@ qualification uses only synthetic messages:
 
 ```sh
 CLARA_COMPACTION_LIVE=1 \
-SLM_BASE_URL=http://127.0.0.1:8080/v1 \
+SUBCONCIOUS_BASE_URL=http://127.0.0.1:8080/v1 \
 npx vitest run src/lib/server/chat/compaction.live.test.ts
 ```
 

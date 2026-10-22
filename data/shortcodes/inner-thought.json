@@ -1,5 +1,5 @@
 {
-	"description": "Put a self-contained thought aside for my private inner voice. A separate private session starts when the SLM is available; only this selected text goes with it. The runtime binds it to this chat. I can keep talking here. A later contribution returns here as my own inner reflection, never a user message.",
+	"description": "Put a self-contained thought aside for my private inner voice. A separate private session starts when the subconscious model is available; only this selected text goes with it. The runtime binds it to this chat. I can keep talking here. A later contribution returns here as my own inner reflection, never a user message.",
 	"has_content": true,
 	"show_content": false,
 	"continue_on_result": false,

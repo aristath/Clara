@@ -240,8 +240,8 @@ it("opening an old chat activates only its backfill, newest first, while histori
 	const { startChatCompaction, stopChatCompaction } = await import("$lib/server/chat/compaction-service")
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const { readCompactRecord } = await import("$lib/server/chat/compact-view")
-	const slm = vi
-		.spyOn(compaction, "compactionSlm")
+	const subconcious = vi
+		.spyOn(compaction, "compactionSubconcious")
 		.mockResolvedValue({ output: "Short summary.", finish_reason: "stop" })
 	const old = (await (
 		await context.request.post("/api/sessions", { data: { name: "Old chat to reopen" } })
@@ -313,7 +313,7 @@ it("opening an old chat activates only its backfill, newest first, while histori
 		)
 		await page.goto("/app/chat")
 		expect(await (await queued).json()).toEqual({ queued: true })
-		await expect.poll(() => slm.mock.calls.length, { timeout: 10000 }).toBe(2)
+		await expect.poll(() => subconcious.mock.calls.length, { timeout: 10000 }).toBe(2)
 		const rows = chatStore("ari").messages(old.id)
 		const prepared = rows.map((m) => readCompactRecord(chatStore("ari").directory, old.id, m))
 		expect(prepared.every(Boolean)).toBe(true)
@@ -327,7 +327,7 @@ it("opening an old chat activates only its backfill, newest first, while histori
 		expect(requests).toHaveLength(before)
 	} finally {
 		await stopChatCompaction()
-		slm.mockRestore()
+		subconcious.mockRestore()
 		await context.request.delete(`/api/sessions/${old.id}`)
 		await context.request.delete(`/api/sessions/${dormant.id}`)
 	}

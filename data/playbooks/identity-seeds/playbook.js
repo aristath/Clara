@@ -49,7 +49,7 @@ if (purpose === "home-setting" && prepared.candidates.length === 0) {
 	// A caller without house assets can still generate Clara. Never borrow another user's setting.
 	writeFileSync(join(runDir, selectionFile), JSON.stringify({ use_home: false, image_ids: [] }))
 } else {
-	const response = await toolResult("call_slm", {
+	const response = await toolResult("call_subconcious", {
 		prompt: prepared.prompt,
 		temperature: 0,
 		thinking: false,

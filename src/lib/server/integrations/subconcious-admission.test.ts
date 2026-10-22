@@ -1,13 +1,13 @@
 import { expect, it } from "vitest"
-import { acquireSlm } from "./slm-admission"
+import { acquireSubconcious } from "./subconcious-admission"
 it("serializes inference, prioritizes foreground compaction at boundaries, and releases once", async () => {
-	const first = await acquireSlm(true)
+	const first = await acquireSubconcious(true)
 	const order: string[] = []
-	const background = acquireSlm(true).then((release) => {
+	const background = acquireSubconcious(true).then((release) => {
 		order.push("inner")
 		release()
 	})
-	const foreground = acquireSlm(false).then((release) => {
+	const foreground = acquireSubconcious(false).then((release) => {
 		order.push("compaction")
 		release()
 	})
@@ -19,14 +19,14 @@ it("serializes inference, prioritizes foreground compaction at boundaries, and r
 	expect(order).toEqual(["compaction", "inner"])
 })
 it("removes cancelled waiters without aborting active inference or blocking the next request", async () => {
-	const release = await acquireSlm(true)
+	const release = await acquireSubconcious(true)
 	const abort = new AbortController()
-	const waiting = acquireSlm(true, abort.signal)
+	const waiting = acquireSubconcious(true, abort.signal)
 	const rejected = expect(waiting).rejects.toThrow("cancelled")
 	abort.abort(new Error("cancelled"))
 	await rejected
 	release()
-	const next = await acquireSlm(false)
+	const next = await acquireSubconcious(false)
 	next()
-	expect(() => acquireSlm(true, abort.signal)).toThrow("cancelled")
+	expect(() => acquireSubconcious(true, abort.signal)).toThrow("cancelled")
 })

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { executionResources, resolveExecutionMode } from "./execution-policy"
-import { releaseGpuForMedia } from "../integrations/slm"
+import { releaseGpuForMedia } from "../integrations/subconcious"
 
 vi.mock("../core/settings", async (original) => ({
 	...(await original<typeof import("../core/settings")>()),
@@ -23,21 +23,21 @@ function answer(output: string | null = "These paragraphs describe the same even
 
 it("exposes a model-independent alias tool without assuming its GPU", () => {
 	const definition = getBuiltinToolDefinitions().find(
-		(tool) => tool.type === "function" && tool.function.name === "call_slm",
+		(tool) => tool.type === "function" && tool.function.name === "call_subconcious",
 	)
-	expect(definition?.type === "function" && definition.function.description).toContain("slm alias")
-	expect(getBuiltinToolCatalog().find((tool) => tool.name === "call_slm")?.category).toBe("Models")
-	expect(resolveExecutionMode("call_slm", {}, {})).toBe("wait")
-	expect(executionResources("call_slm", {}, "one")).toEqual([])
+	expect(definition?.type === "function" && definition.function.description).toContain("subconcious alias")
+	expect(getBuiltinToolCatalog().find((tool) => tool.name === "call_subconcious")?.category).toBe("Models")
+	expect(resolveExecutionMode("call_subconcious", {}, {})).toBe("wait")
+	expect(executionResources("call_subconcious", {}, "one")).toEqual([])
 })
 
 it("uses OpenAI chat completions and the alias with normalized caller controls", async () => {
 	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer()))
 	vi.stubGlobal("fetch", fetch)
-	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:18080/v1/")
-	vi.stubEnv("SLM_API_KEY", "slm-test-key")
+	vi.stubEnv("SUBCONCIOUS_BASE_URL", "http://127.0.0.1:18080/v1/")
+	vi.stubEnv("SUBCONCIOUS_API_KEY", "subconcious-test-key")
 	expect(
-		await callBuiltinTool("call_slm", {
+		await callBuiltinTool("call_subconcious", {
 			prompt: "Write a poem",
 			system_prompt: "Answer in Greek",
 			max_tokens: "8192",
@@ -47,9 +47,9 @@ it("uses OpenAI chat completions and the alias with normalized caller controls",
 	).toMatchObject({ ok: true, data: { model: "qwen3.5-2b-mtp" } })
 	const [url, request] = fetch.mock.calls[0]
 	expect(url).toBe("http://127.0.0.1:18080/v1/chat/completions")
-	expect(request?.headers).toMatchObject({ authorization: "Bearer slm-test-key" })
+	expect(request?.headers).toMatchObject({ authorization: "Bearer subconcious-test-key" })
 	expect(JSON.parse(request!.body as string)).toEqual({
-		model: "slm",
+		model: "subconcious",
 		messages: [
 			{ role: "system", content: "Answer in Greek" },
 			{ role: "user", content: "Write a poem" },
@@ -68,14 +68,14 @@ it("accepts alias retargeting to a different model family without changing the c
 		.mockResolvedValueOnce(Response.json(answer("Second", "gemma-new")))
 	vi.stubGlobal("fetch", fetch)
 	for (const model of ["qwen-2b", "gemma-new"]) {
-		expect(await callBuiltinTool("call_slm", { prompt: "Compare these paragraphs" })).toMatchObject({
+		expect(await callBuiltinTool("call_subconcious", { prompt: "Compare these paragraphs" })).toMatchObject({
 			data: { model },
 		})
 	}
 	for (const [url, request] of fetch.mock.calls) {
 		expect(url).toBe("http://router.test/v1/chat/completions")
 		expect(JSON.parse(request!.body as string)).toEqual({
-			model: "slm",
+			model: "subconcious",
 			messages: [{ role: "user", content: "Compare these paragraphs" }],
 			stream: false,
 		})
@@ -86,7 +86,7 @@ it.each(["ordinary prose", "name,score\nAlex,7\n", '{"unfinished":', "[]", "", "
 	"returns model text verbatim",
 	async (output) => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(answer(output))))
-		expect(await callBuiltinTool("call_slm", { prompt: "Use my chosen format" })).toMatchObject({
+		expect(await callBuiltinTool("call_subconcious", { prompt: "Use my chosen format" })).toMatchObject({
 			data: { output },
 		})
 	},
@@ -102,7 +102,7 @@ it("returns empty content, reasoning and partial output without requiring usage 
 			}),
 		),
 	)
-	expect(await callBuiltinTool("call_slm", { prompt: "Think", thinking: true })).toMatchObject({
+	expect(await callBuiltinTool("call_subconcious", { prompt: "Think", thinking: true })).toMatchObject({
 		ok: true,
 		data: { output: "", finish_reason: "length", reasoning: "Working it out" },
 	})
@@ -118,14 +118,14 @@ it.each([
 ])("rejects invalid parameter types before inference", async (args) => {
 	const fetch = vi.fn()
 	vi.stubGlobal("fetch", fetch)
-	await expect(callBuiltinTool("call_slm", args)).rejects.toThrow()
+	await expect(callBuiltinTool("call_subconcious", args)).rejects.toThrow()
 	expect(fetch).not.toHaveBeenCalled()
 })
 
 it.each([409, 422, 502])("reports HTTP %s without retrying", async (status) => {
 	const fetch = vi.fn().mockResolvedValue(Response.json({ error: "failed" }, { status }))
 	vi.stubGlobal("fetch", fetch)
-	await expect(callBuiltinTool("call_slm", { prompt: "Hello" })).rejects.toThrow(String(status))
+	await expect(callBuiltinTool("call_subconcious", { prompt: "Hello" })).rejects.toThrow(String(status))
 	expect(fetch).toHaveBeenCalledOnce()
 })
 
@@ -133,8 +133,8 @@ it.each([{}, { choices: [] }, { choices: [{ message: { content: [] } }] }])(
 	"reports malformed OpenAI transport responses",
 	async (value) => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(value)))
-		await expect(callBuiltinTool("call_slm", { prompt: "Hello" })).rejects.toThrow(
-			/Invalid SLM chat-completions response/,
+		await expect(callBuiltinTool("call_subconcious", { prompt: "Hello" })).rejects.toThrow(
+			/Invalid subconscious model chat-completions response/,
 		)
 	},
 )
@@ -151,12 +151,12 @@ it("does not start cancelled calls and forwards cancellation during inference", 
 	vi.stubGlobal("fetch", fetch)
 	const cancelled = new AbortController()
 	cancelled.abort(new Error("cancelled"))
-	await expect(callBuiltinTool("call_slm", { prompt: "Hello" }, { signal: cancelled.signal })).rejects.toThrow(
-		"cancelled",
-	)
+	await expect(
+		callBuiltinTool("call_subconcious", { prompt: "Hello" }, { signal: cancelled.signal }),
+	).rejects.toThrow("cancelled")
 	expect(fetch).not.toHaveBeenCalled()
 	const controller = new AbortController()
-	const pending = callBuiltinTool("call_slm", { prompt: "Hello" }, { signal: controller.signal })
+	const pending = callBuiltinTool("call_subconcious", { prompt: "Hello" }, { signal: controller.signal })
 	// Settings are resolved before the transport starts.
 	await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
 	controller.abort()
@@ -169,13 +169,13 @@ it("preserves large prompts and answers with caller-controlled cancellation", as
 	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer(output)))
 	vi.stubGlobal("fetch", fetch)
 	const controller = new AbortController()
-	expect(await callBuiltinTool("call_slm", { prompt }, { signal: controller.signal })).toMatchObject({
+	expect(await callBuiltinTool("call_subconcious", { prompt }, { signal: controller.signal })).toMatchObject({
 		data: { output },
 	})
 	const request = fetch.mock.calls[0][1]!
 	expect(JSON.parse(request.body as string)).toMatchObject({
 		messages: [{ role: "user", content: prompt }],
-		model: "slm",
+		model: "subconcious",
 	})
 	expect(request.signal).toBe(controller.signal)
 })

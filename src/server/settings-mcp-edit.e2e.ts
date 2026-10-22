@@ -136,7 +136,7 @@ describe("conversation compaction settings", () => {
 			route.fulfill({
 				json: {
 					models: [
-						{ id: "slm", name: "slm → Gemma CPU" },
+						{ id: "subconcious", name: "subconcious → Gemma CPU" },
 						{ id: "gemma4-26b-a4b-iq2m-cpu-32k", name: "Gemma 4 26B CPU (32K)" },
 					],
 				},
@@ -146,7 +146,7 @@ describe("conversation compaction settings", () => {
 		await page.getByRole("tab", { name: "Compaction", exact: true }).click()
 		const window = page.getByRole("textbox", { name: "Recent messages to keep uncompacted", exact: true })
 		await window.fill("5")
-		await page.getByRole("combobox", { name: "SLM model", exact: true }).click()
+		await page.getByRole("combobox", { name: "Subconscious model", exact: true }).click()
 		await page.getByRole("option", { name: "Gemma 4 26B CPU (32K)", exact: true }).click()
 		const prompt =
 			"Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread."
@@ -168,7 +168,7 @@ describe("conversation compaction settings", () => {
 		await window.waitFor({ state: "visible" })
 		expect(await window.inputValue()).toBe("5")
 		await expect
-			.poll(() => page.getByRole("combobox", { name: "SLM model", exact: true }).inputValue())
+			.poll(() => page.getByRole("combobox", { name: "Subconscious model", exact: true }).inputValue())
 			.toBe("Gemma 4 26B CPU (32K)")
 		expect(await page.getByRole("textbox", { name: "Compaction prompt", exact: true }).inputValue()).toBe(prompt)
 		await page.screenshot({ path: "/tmp/clara-compaction-settings.png", fullPage: true })

@@ -35,7 +35,7 @@ export function CompactionSettings({
 					onChange={(n) => onChange({ ...value, recentMessages: typeof n === "number" ? n : 0 })}
 				/>
 				<Select
-					label="SLM model"
+					label="Subconscious model"
 					description="Models and aliases registered with the inference router, including unloaded models."
 					searchable
 					allowDeselect={false}

@@ -12,7 +12,7 @@ import { chatTools } from "./chat"
 import { chatFileTools } from "./chat-files"
 import { contentTools } from "./content"
 import { cookingTools } from "./cooking"
-import { slmTools } from "./slm"
+import { subconciousTools } from "./subconcious"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { documentationTools } from "./docs"
@@ -46,7 +46,7 @@ import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { normalizeToolArguments } from "./argument-normalization"
 import { toolExecutionPolicy } from "./execution-policy"
-import { releaseGpuForMedia } from "../integrations/slm"
+import { releaseGpuForMedia } from "../integrations/subconcious"
 
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
@@ -65,7 +65,7 @@ const tools: BuiltinTool[] = [
 	...shellTools,
 	...contentTools,
 	...cookingTools,
-	...slmTools,
+	...subconciousTools,
 	...automationTools,
 	...eventTools,
 	...todoTools,
@@ -103,7 +103,7 @@ const toolCategories: Record<string, string> = {
 	presence_write: "Presence",
 	presence_read: "Presence",
 	foreach: "Loops",
-	call_slm: "Models",
+	call_subconcious: "Models",
 	repeat: "Loops",
 	loop_results: "Loops",
 	tool_job_status: "Tool jobs",
@@ -291,7 +291,7 @@ export async function callBuiltinTool(
 		assertToolAllowed({ profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }, name)
 	const tool = toolByName.get(name)
 	if (tool) {
-		if (name !== "call_slm" && toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)
+		if (toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
 		return await tool.execute(normalizeToolArguments(args, schema), ctx)
 	}

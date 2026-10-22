@@ -3,14 +3,14 @@ import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { Agent } from "undici"
 import { loadSettings } from "../core/settings"
 import { withModelTemplates } from "../chat/model-templates"
-import { acquireSlm } from "./slm-admission"
+import { acquireSubconcious } from "./subconcious-admission"
 
-export const SLM_MODEL = "slm"
+export const SUBCONCIOUS_MODEL = "subconcious"
 
 // A full-context prefill can outlast fetch's default header timeout.
-const slmDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
+const subconciousDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 
-export interface SlmOptions {
+export interface SubconciousOptions {
 	prompt: string
 	model?: string
 	system_prompt?: string
@@ -19,7 +19,7 @@ export interface SlmOptions {
 	thinking?: boolean
 }
 
-export interface SlmResponse {
+export interface SubconciousResponse {
 	model: string
 	output: string
 	finish_reason: string | null
@@ -40,17 +40,17 @@ export async function releaseGpuForMedia(signal?: AbortSignal): Promise<void> {
 }
 
 /** Call the router alias through the ordinary OpenAI chat-completions contract. */
-export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
-	const release = await acquireSlm(currentUserId() === GLOBAL_PLAYBOOK_USER_ID, signal)
+export async function callSubconcious(options: SubconciousOptions, signal?: AbortSignal): Promise<SubconciousResponse> {
+	const release = await acquireSubconcious(currentUserId() === GLOBAL_PLAYBOOK_USER_ID, signal)
 	try {
-		return await callSlmRequest(options, signal)
+		return await callSubconciousRequest(options, signal)
 	} finally {
 		release()
 	}
 }
-async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
+async function callSubconciousRequest(options: SubconciousOptions, signal?: AbortSignal): Promise<SubconciousResponse> {
 	signal?.throwIfAborted()
-	const { baseUrl, apiKey } = await slmConnection()
+	const { baseUrl, apiKey } = await subconciousConnection()
 	const messages = [
 		...(options.system_prompt !== undefined ? [{ role: "system", content: options.system_prompt }] : []),
 		{ role: "user", content: options.prompt },
@@ -61,7 +61,7 @@ async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promis
 		headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
 		body: JSON.stringify(
 			withModelTemplates({
-				model: options.model ?? SLM_MODEL,
+				model: options.model ?? SUBCONCIOUS_MODEL,
 				messages,
 				stream: false,
 				...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
@@ -72,11 +72,11 @@ async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promis
 			}),
 		),
 		signal,
-		dispatcher: slmDispatcher,
+		dispatcher: subconciousDispatcher,
 	}
 	const response = await fetch(`${baseUrl}/chat/completions`, request)
 	const body = await response.text()
-	if (!response.ok) throw new Error(`SLM router HTTP ${response.status}: ${body.slice(0, 500)}`)
+	if (!response.ok) throw new Error(`subconscious model router HTTP ${response.status}: ${body.slice(0, 500)}`)
 	const data = JSON.parse(body) as {
 		model?: string
 		choices?: {
@@ -87,10 +87,10 @@ async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promis
 	}
 	const choice = data.choices?.[0]
 	if (!choice?.message || (choice.message.content != null && typeof choice.message.content !== "string"))
-		throw new Error("Invalid SLM chat-completions response")
+		throw new Error("Invalid subconscious model chat-completions response")
 	const reasoning = choice.message.reasoning_content ?? choice.message.reasoning
 	return {
-		model: data.model ?? options.model ?? SLM_MODEL,
+		model: data.model ?? options.model ?? SUBCONCIOUS_MODEL,
 		output: choice.message.content ?? "",
 		finish_reason: choice.finish_reason ?? null,
 		...(typeof reasoning === "string" ? { reasoning } : {}),
@@ -99,10 +99,13 @@ async function callSlmRequest(options: SlmOptions, signal?: AbortSignal): Promis
 	}
 }
 
-export async function slmConnection(): Promise<{ baseUrl: string; apiKey: string }> {
+export async function subconciousConnection(): Promise<{ baseUrl: string; apiKey: string }> {
 	const settings = await loadSettings()
 	return {
-		baseUrl: (process.env.SLM_BASE_URL ?? settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(/\/$/, ""),
-		apiKey: process.env.SLM_API_KEY ?? settings.llmApiKey,
+		baseUrl: (process.env.SUBCONCIOUS_BASE_URL ?? settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(
+			/\/$/,
+			"",
+		),
+		apiKey: process.env.SUBCONCIOUS_API_KEY ?? settings.llmApiKey,
 	}
 }

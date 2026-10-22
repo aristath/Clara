@@ -1,10 +1,10 @@
 import { writeFileSync } from "node:fs"
 import { expect, it } from "vitest"
-import { compactMessage, compactionSlm } from "./compaction"
+import { compactMessage, compactionSubconcious } from "./compaction"
 
 /** Explicit opt-in qualification against real local models; all messages are synthetic. */
 it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
-	"qualifies the real SLM pipeline on representative messages",
+	"qualifies the real subconscious model pipeline on representative messages",
 	async () => {
 		const samples = [
 			{ name: "short", text: "Yes, do that." },
@@ -34,7 +34,7 @@ it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
 			for (const [index, sample] of samples.entries()) {
 				const record = await compactMessage(
 					{ id: index + 1, role: "user", content: sample.text },
-					{ slm: compactionSlm },
+					{ subconcious: compactionSubconcious },
 					AbortSignal.timeout(120_000),
 				)
 				expect(record.retryAt, `models must actually run for ${sample.name}`).toBeUndefined()
@@ -73,7 +73,7 @@ it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
 						],
 					},
 				},
-				{ slm: compactionSlm },
+				{ subconcious: compactionSubconcious },
 				AbortSignal.timeout(120_000),
 			)
 			expect(toolRecord.retryAt).toBeUndefined()
