@@ -121,6 +121,9 @@
 .composer-area {
 	display: flex;
 	flex: none;
+	width: 100%;
+	max-width: 70rem;
+	margin: 0 auto;
 	flex-direction: column;
 	gap: 0.35rem;
 }
