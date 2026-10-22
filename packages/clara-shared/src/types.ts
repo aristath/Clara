@@ -120,6 +120,14 @@ export interface Asset {
 	description?: string
 	people?: string[]
 	tags?: string[]
+	/** Clara-owned creative output included in the primary profile's library. */
+	origin?: "clara-subconscious"
+	readOnly?: boolean
+}
+
+export interface MediaLibraryDetails extends Asset {
+	requestedPrompt: string | null
+	generationPrompt: string | null
 }
 
 /** Editable library metadata, independent of generation provenance. */

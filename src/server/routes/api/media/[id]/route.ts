@@ -1,5 +1,11 @@
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
-import { deleteMedia, getMedia, updateMedia, validMediaUpdate } from "$lib/server/chat/media-library"
+import {
+	deleteMedia,
+	getMedia,
+	getMediaLibraryDetails,
+	updateMedia,
+	validMediaUpdate,
+} from "$lib/server/chat/media-library"
 import type { MediaUpdate } from "@clara/shared"
 import { mediaResponse } from "$lib/server/chat/media-response"
 import { open } from "node:fs/promises"
@@ -29,7 +35,7 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 		}
 	}
 	return url.searchParams.get("meta") === "1"
-		? json(media.asset)
+		? json(await getMediaLibraryDetails(params.id))
 		: mediaResponse(media.asset, media.path, request, url.searchParams.get("download") === "1")
 }
 

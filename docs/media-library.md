@@ -6,6 +6,23 @@ to the library. Search filenames, descriptions, person names, or arbitrary tags,
 without the old recent-assets limit. Each file has preview, download, copy-link,
 edit-details, and delete actions.
 
+The primary profile also sees Clara's generated creative outputs, labelled
+**Clara · subconscious**. Images, edited images, animation/video, generated audio,
+and comic strips remain owned by Clara's private profile; the library reads them
+without copying or moving them. Shared items support preview, download, and links.
+Only their owner can edit or delete them. Other profiles do not gain this access.
+Uploaded references, inspected/attached images, documents, voice-clone inputs,
+private conversations, and arbitrary internal files are not shared through this view.
+Existing generated assets with generator provenance appear automatically too.
+
+Open a file's preview to read **Clara's prompt**, when one was saved. This is the
+original creative prompt. When identity, style, or other generation processing
+expanded it, **Prompt sent to generator** reveals the submitted version separately.
+Legacy files without saved prompt metadata have no prompt section. The modal's
+`GET /api/media/:id?meta=1` response contains `requestedPrompt` and
+`generationPrompt`, each nullable. Shared media responses do not expose private
+session IDs, job IDs, or unrelated generation context.
+
 **Upload files** accepts multiple images, audio, videos, documents, and other files
 in one selection. The library shows progress, refreshes after the batch, and reports
 any failed filenames while keeping successful uploads. The picker can be used again
@@ -78,11 +95,14 @@ Workspace files remain available through Clara Files.
   By default each item contains only `id` and `filename`; ranked results also
   include `matched_keywords` and `match_count`. `next_offset` is `null`
   on the last page. The web library retains its full display metadata.
-- `media_get(id, fields?, include_generation?)` gets one owned item. Defaults to
+- `media_get(id, fields?, include_generation?)` gets one visible item. Defaults to
   `id`, `filename`, `description`, `people`, `tags`, absolute local `path`,
   playback/download `url`, and known dimensions. `include_generation=true` adds
   `datetime`, `tool`, `prompt`, `job_id`, `session_id`, and `generation_parameters`
-  to that default result. A missing or unowned ID returns `ok: false`.
+  to that default result. A missing or inaccessible ID returns `ok: false`.
+  The primary profile can read Clara's shared creative outputs too; their private
+  session/job references and unrelated parameters remain unavailable. Editing
+  still requires ownership.
 - Both tools accept `fields`: a nonempty array of exactly the fields to return,
   such as `["id", "description"]` or `["id", "filename", "people", "tags"]`.
   Use `["all"]` alone for everything. Available fields are `id`, `filename`,

@@ -6,6 +6,7 @@ import type {
 	AutomationRun,
 	Asset,
 	MediaLibraryOptions,
+	MediaLibraryDetails,
 	MediaLibraryPage,
 	MediaUpdate,
 	AuthStatus,
@@ -685,6 +686,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		media: {
+			details: (id: string) => request<MediaLibraryDetails>(`/api/media/${encodeURIComponent(id)}?meta=1`),
 			preview: (id: string) =>
 				request<{ text: string; truncated: boolean }>(`/api/media/${encodeURIComponent(id)}?preview=1`),
 			list: (options: MediaLibraryOptions = {}) => {

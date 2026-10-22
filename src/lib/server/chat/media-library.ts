@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { mediaCatalog } from "./media-catalog"
+import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
+import { requestedMediaPrompt } from "./media-records"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -15,6 +16,7 @@ import { breathingSelection } from "../integrations/breathing-output"
 import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
 import {
 	assetFromRecord,
+	assetFromVisibleRecord,
 	deleteAsset,
 	getAsset,
 	getAssetPath,
@@ -79,7 +81,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 			(options.source !== "uploaded" || ["upload", "camera"].includes(asset.source ?? ""))
 		)
 	}
-	const ordinary = mediaCatalog().list().map(assetFromRecord).filter(matches).map(ranked)
+	const ordinary = visibleMediaRecords().map(assetFromVisibleRecord).filter(matches).map(ranked)
 	const presets =
 		(options.kind && options.kind !== "audio" && options.kind !== "all") || options.source === "uploaded"
 			? []
@@ -102,7 +104,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
 	const filter = filenameSearch(existingTag.trim())
 	const tags = new Set<string>()
-	for (const record of mediaCatalog().list()) {
+	for (const { record } of visibleMediaRecords()) {
 		if (record.tags.some((tag) => filenameSearch(tag) === filter))
 			for (const tag of record.tags) tags.add(filenameSearch(tag))
 	}
@@ -143,6 +145,18 @@ export async function getMediaDetails(id: string) {
 		session_id: provenance?.session_id ?? null,
 		generation_parameters: provenance?.parameters ?? null,
 	}
+}
+
+/** The modal exposes the expression's prompts, without private session or job metadata. */
+export async function getMediaLibraryDetails(id: string) {
+	const media = await getMedia(id)
+	if (!media) return null
+	const provenance = id.startsWith(PRESET_PREFIX)
+		? (await getBreathingMediaFile(id.slice(PRESET_PREFIX.length)))?.provenance
+		: getAssetProvenance(id)
+	const generationPrompt = typeof provenance?.prompt === "string" ? provenance.prompt : null
+	const requestedPrompt = requestedMediaPrompt(provenance)
+	return { ...media.asset, requestedPrompt, generationPrompt }
 }
 
 /** Shared label validation for metadata and exact-match filters. */

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os"
 import { basename, dirname, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
-import { mediaCatalog } from "./media-catalog"
-import { MediaPublishedError, safeMediaName, type MediaRecord } from "./media-records.ts"
+import { mediaCatalog, visibleMediaRecord, visibleMediaRecords, type VisibleMediaRecord } from "./media-catalog"
+import { MediaPublishedError, requestedMediaPrompt, safeMediaName, type MediaRecord } from "./media-records.ts"
 import type { MediaProvenance } from "./media-records.ts"
 export type { MediaProvenance } from "./media-records.ts"
 import { userDataDir } from "../core/users"
@@ -29,7 +29,18 @@ export class AssetNotFoundError extends Error {
 }
 
 export function getAssetProvenance(id: string): MediaProvenance | null {
-	return mediaCatalog().get(id)?.provenance ?? null
+	const visible = visibleMediaRecord(id)
+	const provenance = visible?.record.provenance
+	if (!provenance) return null
+	if (!visible.shared) return provenance
+	// Sharing an expression and its prompts does not share the private session or job context.
+	return {
+		tool: provenance.tool,
+		prompt: typeof provenance.prompt === "string" ? provenance.prompt : null,
+		parameters: {
+			prompt: requestedMediaPrompt(provenance),
+		},
+	}
 }
 
 export async function saveUploadedAsset(file: File, source: ImagePart["source"] = "upload"): Promise<Asset> {
@@ -46,8 +57,8 @@ export async function savePipeUploadedAsset(
 	buffer: Buffer,
 	opts: { uploadId: string; filename: string; mimeType: string },
 ): Promise<Asset> {
-	const existing = getAsset(opts.uploadId)
-	if (existing) return existing
+	const existing = mediaCatalog().get(opts.uploadId)
+	if (existing) return assetFromRecord(existing)
 	const mimeType = sniffMime(buffer)
 	if (!mimeType) throw new UnsupportedImageFormatError("The uploaded file is not a supported image")
 	const normalized = await normalizeImageForModel(buffer, opts.filename, mimeType)
@@ -109,8 +120,8 @@ export async function saveAssetBuffer(
 }
 
 export function getAsset(id: string): Asset | null {
-	const row = mediaCatalog().get(id)
-	return row ? assetFromRecord(row) : null
+	const visible = visibleMediaRecord(id)
+	return visible ? assetFromVisibleRecord(visible) : null
 }
 
 const pendingImageImports = new Map<string, Promise<Asset>>()
@@ -169,16 +180,15 @@ export async function reuseOrSaveImage(
 
 /** Immutable transfer identity used to bind a remote download to its stored bytes. */
 export function getAssetWithSha256(id: string): (Asset & { sha256: string }) | null {
-	const row = mediaCatalog().get(id)
-	return row ? { ...assetFromRecord(row), sha256: row.sha256 } : null
+	const visible = visibleMediaRecord(id)
+	return visible ? { ...assetFromVisibleRecord(visible), sha256: visible.record.sha256 } : null
 }
 
 export function listAssets(limit = 100): Asset[] {
-	return mediaCatalog()
-		.list()
-		.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+	return visibleMediaRecords()
+		.sort((a, b) => b.record.createdAt - a.record.createdAt || a.record.id.localeCompare(b.record.id))
 		.slice(0, limit)
-		.map(assetFromRecord)
+		.map(assetFromVisibleRecord)
 }
 
 /** Publish a file of any type without buffering large videos in memory. */
@@ -263,14 +273,16 @@ export function renameAsset(id: string, filename: string): Asset | null {
 export function deleteAsset(id: string): Promise<boolean> {
 	return Promise.resolve().then(() => {
 		const deleted = mediaCatalog().delete(id)
-		if (deleted) dataUrlCache.delete(`${userDataDir()}:${id}`)
+		if (deleted)
+			for (const key of dataUrlCache.keys())
+				if (key.startsWith(`${userDataDir()}:${id}:`)) dataUrlCache.delete(key)
 		return deleted
 	})
 }
 
 export function getAssetPath(id: string): string | null {
-	const row = mediaCatalog().get(id)
-	return row ? join(assetDir(), row.storageKey) : null
+	const visible = visibleMediaRecord(id)
+	return visible ? join(userDataDir(visible.owner), "assets", visible.record.storageKey) : null
 }
 
 export function getAssetLocalPath(id: string): string {
@@ -287,10 +299,11 @@ const DATA_URL_CACHE_LIMIT = 64
 const dataUrlCache = new Map<string, string>()
 
 export async function getAssetDataUrl(id: string): Promise<string> {
-	const cacheKey = `${userDataDir()}:${id}`
-	// Check ownership/existence even when bytes were previously cached.
-	const row = mediaCatalog().get(id)
-	if (!row) throw new AssetNotFoundError(`Asset '${id}' not found`)
+	// Check visibility/existence even when bytes were previously cached.
+	const visible = visibleMediaRecord(id)
+	if (!visible) throw new AssetNotFoundError(`Asset '${id}' not found`)
+	const row = visible.record
+	const cacheKey = `${userDataDir()}:${id}:${visible.owner}:${row.sha256}`
 	const cached = dataUrlCache.get(cacheKey)
 	if (cached !== undefined) {
 		// Move to end of insertion order so it's evicted last under FIFO.
@@ -298,7 +311,7 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 		dataUrlCache.set(cacheKey, cached)
 		return cached
 	}
-	const buffer = await readFile(join(assetDir(), row.storageKey))
+	const buffer = await readFile(join(userDataDir(visible.owner), "assets", row.storageKey))
 	const mimeType = firstNonEmpty(sniffMime(buffer)) ?? row.mimeType
 	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
 	const dataUrl = `data:${normalized.mimeType};base64,${normalized.buffer.toString("base64")}`
@@ -324,6 +337,13 @@ export function assetFromRecord(row: MediaRecord): Asset {
 		description: row.description ?? "",
 		people: row.people,
 		tags: row.tags,
+	}
+}
+
+export function assetFromVisibleRecord(visible: VisibleMediaRecord): Asset {
+	return {
+		...assetFromRecord(visible.record),
+		...(visible.shared ? { origin: "clara-subconscious" as const, readOnly: true } : {}),
 	}
 }
 
