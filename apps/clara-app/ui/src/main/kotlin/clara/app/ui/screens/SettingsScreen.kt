@@ -99,9 +99,9 @@ fun SettingsScreen(
 	var notice by remember { mutableStateOf<String?>(null) }
 	var section by rememberSaveable { mutableStateOf(initialSection ?: SettingsSection.RUNTIME) }
 	var runtime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
-	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
+	var user by remember { mutableStateOf<ContextSettingsDraft?>(null) }
 	var savedRuntime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
-	var savedUser by remember { mutableStateOf<UserSettingsDraft?>(null) }
+	var savedUser by remember { mutableStateOf<ContextSettingsDraft?>(null) }
 	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var savedAutomation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
@@ -124,12 +124,12 @@ fun SettingsScreen(
 
 	fun settingsDraftPersistence(
 		currentRuntime: RuntimeSettingsDraft? = runtime,
-		currentUser: UserSettingsDraft? = user,
+		currentUser: ContextSettingsDraft? = user,
 		currentAutomation: AutomationDraft? = automation,
 		currentMemoryStore: MemoryStoreDraft? = memoryStore,
 		currentToolPermissions: ToolPermissionsDraft? = toolPermissions,
 		baselineRuntime: RuntimeSettingsDraft? = savedRuntime,
-		baselineUser: UserSettingsDraft? = savedUser,
+		baselineUser: ContextSettingsDraft? = savedUser,
 		baselineAutomation: AutomationDraft? = savedAutomation,
 		baselineMemoryStore: MemoryStoreDraft? = savedMemoryStore,
 		baselineToolPermissions: ToolPermissionsDraft? = savedToolPermissions,
@@ -163,12 +163,12 @@ fun SettingsScreen(
 
 	suspend fun persistSettingsDrafts(
 		currentRuntime: RuntimeSettingsDraft? = runtime,
-		currentUser: UserSettingsDraft? = user,
+		currentUser: ContextSettingsDraft? = user,
 		currentAutomation: AutomationDraft? = automation,
 		currentMemoryStore: MemoryStoreDraft? = memoryStore,
 		currentToolPermissions: ToolPermissionsDraft? = toolPermissions,
 		baselineRuntime: RuntimeSettingsDraft? = savedRuntime,
-		baselineUser: UserSettingsDraft? = savedUser,
+		baselineUser: ContextSettingsDraft? = savedUser,
 		baselineAutomation: AutomationDraft? = savedAutomation,
 		baselineMemoryStore: MemoryStoreDraft? = savedMemoryStore,
 		baselineToolPermissions: ToolPermissionsDraft? = savedToolPermissions,
@@ -235,7 +235,7 @@ fun SettingsScreen(
 			error = result.exceptionOrNull()?.message ?: "Clara returned settings in an unexpected format"
 		} else {
 			savedRuntime = parsed.device.toRuntimeDraft()
-			savedUser = parsed.user.toDraft()
+			savedUser = parsed.toContextDraft()
 			runtime =
 				(restoredBasic?.runtime ?: savedRuntime)?.copy(
 					llmApiKey = repository.loadSensitiveDraft(RUNTIME_SECRET_DRAFT_KEY).orEmpty(),
@@ -256,7 +256,7 @@ fun SettingsScreen(
 
 	fun requestSettingsDraftPersistence(
 		currentRuntime: RuntimeSettingsDraft? = runtime,
-		currentUser: UserSettingsDraft? = user,
+		currentUser: ContextSettingsDraft? = user,
 		currentAutomation: AutomationDraft? = automation,
 		currentMemoryStore: MemoryStoreDraft? = memoryStore,
 		currentToolPermissions: ToolPermissionsDraft? = toolPermissions,
@@ -361,7 +361,9 @@ fun SettingsScreen(
 								} else {
 									val current = user!!
 									val persistence = settingsDraftPersistence(currentUser = current, baselineUser = current)
-									val queued = queueSettingsUpdate(current.mutationPayload(), persistence)
+									val preferencesQueued = repository.mutate("settings.update", current.preferenceMutationPayload())
+									val queued = if (preferencesQueued.isSuccess) queueSettingsUpdate(current.mutationPayload(), persistence)
+									else Result.failure(preferencesQueued.exceptionOrNull()!!)
 									if (queued.isSuccess) {
 										notice = "Context settings queued for Clara"
 										error = null
@@ -801,15 +803,15 @@ private fun RuntimeSettingsCard(
 
 @Composable
 private fun ContextSettingsCard(
-	draft: UserSettingsDraft,
-	onChange: (UserSettingsDraft) -> Unit,
+	draft: ContextSettingsDraft,
+	onChange: (ContextSettingsDraft) -> Unit,
 	onSave: () -> Unit,
 ) {
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Text("Working context", style = MaterialTheme.typography.titleMedium)
 			Text(
-				"Core keeps recent messages in a rolling context window and reserves room for the reply. Older messages remain in conversation files. Configure capacity and long-term memory here. A non-zero context limit is trusted as model capacity when router metadata is temporarily unavailable.",
+				"Core keeps recent messages in a rolling context window and reserves room for the reply. Older messages remain in conversation files. Capacity and recall settings are shared across chats and private thinking; workspace belongs to this account. A non-zero context limit is trusted as model capacity when router metadata is temporarily unavailable.",
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)

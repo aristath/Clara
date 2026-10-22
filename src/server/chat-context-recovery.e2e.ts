@@ -109,6 +109,7 @@ beforeAll(async () => {
 			await api("/api/settings/device", {
 				method: "POST",
 				body: JSON.stringify({
+					contextSize: 262144,
 					defaultModel: "e2e-model",
 					llmBaseUrl: "http://localhost:9",
 					llmApiKey: "e2e",
@@ -122,7 +123,6 @@ beforeAll(async () => {
 			await api("/api/settings/user-preferences", {
 				method: "POST",
 				body: JSON.stringify({
-					contextSize: 250_000,
 					workspace: directory,
 					contextCompaction: { enabled: true },
 				}),

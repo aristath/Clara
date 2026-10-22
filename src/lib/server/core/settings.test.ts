@@ -180,6 +180,8 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 2200,
+			contextSize: 8192,
+			memoryContext: { enabled: true, user: { limit: 7 } },
 			mcpServers: [{ name: "search", command: "node" }],
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
@@ -189,9 +191,9 @@ describe("settings ownership", () => {
 		await writeFile(
 			mockState.userSettingsPath,
 			JSON.stringify({
-				contextSize: 8192,
+				contextSize: 32768,
 				workspace: "~/workspace",
-				memoryContext: { enabled: true, limit: 7 },
+				memoryContext: { enabled: false, user: { limit: 99 } },
 			}),
 			"utf8",
 		)
@@ -211,10 +213,10 @@ describe("settings ownership", () => {
 			},
 			contextSize: 8192,
 			workspace: "~/workspace",
-			memoryContext: { enabled: true, limit: 7 },
+			memoryContext: { enabled: true, user: { limit: 7 } },
 		})
 		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
-		expect(persistedDeviceSettings()).not.toHaveProperty("memoryContext")
+		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 7)
 	})
 
 	it("does not import device settings from user preferences", async () => {
@@ -241,7 +243,7 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://127.0.0.1:8890",
 			activityHeartbeatMs: 1500,
 			mcpServers: [],
-			contextSize: 8192,
+			contextSize: 0,
 			workspace: "~/workspace",
 		})
 		expect(existsSync(join(mockState.sharedDir, "settings.json"))).toBe(false)
@@ -250,6 +252,8 @@ describe("settings ownership", () => {
 	it("saves device settings and user preferences to their separate sources of truth", async () => {
 		const { saveDeviceSettings, saveUserPreferences } = await import("./settings")
 		const deviceSettings: DeviceSettings = {
+			contextSize: 4096,
+			memoryContext: { enabled: false, user: { limit: 3 } },
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
@@ -264,9 +268,7 @@ describe("settings ownership", () => {
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		}
 		const userPreferences: UserPreferences = {
-			contextSize: 4096,
 			workspace: "~/workspace",
-			memoryContext: { enabled: false, limit: 3 },
 		}
 
 		saveDeviceSettings(deviceSettings)
@@ -286,15 +288,13 @@ describe("settings ownership", () => {
 			},
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})
-		expect(persistedDeviceSettings()).not.toHaveProperty("contextSize")
+		expect(persistedDeviceSettings()).toHaveProperty("contextSize", 4096)
+		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 3)
 		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
 
 		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8")) as unknown
 		expect(savedUserPreferences).toEqual({
-			contextSize: 4096,
-
 			workspace: "~/workspace",
-			memoryContext: { enabled: false, limit: 3 },
 		})
 	})
 
@@ -322,20 +322,20 @@ describe("settings ownership", () => {
 		const { saveDeviceSettings, saveUserPreferences, loadSettings } = await import("./settings")
 		const device = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 		saveDeviceSettings({ ...device, speechVolume: 0, breathingVolume: 0.4 })
-		await saveUserPreferences({ contextSize: 0, workspace: "~/workspace", defaultBreathingPreset: "slow.wav" })
+		await saveUserPreferences({ workspace: "~/workspace", defaultBreathingPreset: "slow.wav" })
 		expect(await loadSettings()).toMatchObject({
 			speechVolume: 0,
 			breathingVolume: 0.4,
 			defaultBreathingPreset: "slow.wav",
 		})
 		saveDeviceSettings(device)
-		await saveUserPreferences({ contextSize: 100, workspace: "~/workspace" })
+		await saveUserPreferences({ workspace: "~/workspace" })
 		expect(await loadSettings()).toMatchObject({
 			speechVolume: 0,
 			breathingVolume: 0.4,
 			defaultBreathingPreset: "slow.wav",
 		})
-		await saveUserPreferences({ contextSize: 100, workspace: "~/workspace", defaultBreathingPreset: "" })
+		await saveUserPreferences({ workspace: "~/workspace", defaultBreathingPreset: "" })
 		expect((await loadSettings()).defaultBreathingPreset).toBe("")
 	})
 

@@ -151,8 +151,10 @@ describe("mobile settings projection", () => {
 		expect(encoded).not.toContain("embed-secret")
 		expect(snapshot).toMatchObject({
 			defaultModel: "clara",
-			userPreferences: { contextSize: 32768, workspace: "/workspace" },
+			contextSize: 32768,
+			userPreferences: { workspace: "/workspace" },
 			device: {
+				contextSize: 32768,
 				llmBaseUrl: "http://router/v1",
 				llmApiKeyConfigured: true,
 				defaultModel: "clara",

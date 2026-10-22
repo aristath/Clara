@@ -31,6 +31,7 @@ import {
 
 function deviceDefaults(): DeviceSettings {
 	return {
+		contextSize: 0,
 		innerVoiceModel: "subconcious",
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1 },
 		audioInputDevice: "",
@@ -59,7 +60,6 @@ function deviceDefaults(): DeviceSettings {
 
 function userPreferenceDefaults(): UserPreferences {
 	return {
-		contextSize: 0,
 		workspace: defaultWorkspace(),
 	}
 }
@@ -101,6 +101,9 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 				defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
 				speechVolume: settings.speechVolume ?? existing.speechVolume,
 				breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
+				innerVoiceModel: settings.innerVoiceModel ?? existing.innerVoiceModel,
+				contextSize: settings.contextSize ?? existing.contextSize,
+				memoryContext: settings.memoryContext ?? existing.memoryContext,
 				chatCompaction: settings.chatCompaction ?? existing.chatCompaction,
 				presenceContextMessages: settings.presenceContextMessages ?? existing.presenceContextMessages,
 				toolIntentGuard: settings.toolIntentGuard ?? existing.toolIntentGuard,
@@ -123,10 +126,6 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 			userPreferencesFrom({
 				...preferences,
 				defaultBreathingPreset: preferences.defaultBreathingPreset ?? existing.defaultBreathingPreset,
-				memoryContext:
-					preferences.memoryContext === undefined
-						? existing.memoryContext
-						: { ...existing.memoryContext, ...preferences.memoryContext },
 			}),
 			null,
 			2,
@@ -159,6 +158,10 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(typeof raw.contextSize === "number" && Number.isSafeInteger(raw.contextSize) && raw.contextSize >= 0
+			? { contextSize: raw.contextSize }
+			: {}),
+		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext } : {}),
 		...(typeof raw.innerVoiceModel === "string" && raw.innerVoiceModel.trim()
 			? { innerVoiceModel: raw.innerVoiceModel.trim() }
 			: {}),
@@ -242,12 +245,10 @@ function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>)
 	const workspace =
 		typeof raw.workspace === "string" ? raw.workspace.trim() || defaultWorkspace() : defaultWorkspace()
 	return {
-		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
 		workspace,
 		...(typeof raw.defaultBreathingPreset === "string"
 			? { defaultBreathingPreset: raw.defaultBreathingPreset }
 			: {}),
-		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext } : {}),
 	}
 }
 

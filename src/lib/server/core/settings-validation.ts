@@ -105,6 +105,41 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers,
 	}
+	if (input.innerVoiceModel !== undefined) {
+		const model = asString(input.innerVoiceModel, "innerVoiceModel").trim()
+		if (!model) throw new Error("innerVoiceModel must not be empty")
+		result.innerVoiceModel = model
+	}
+	if (input.contextSize !== undefined) {
+		if (typeof input.contextSize !== "number" || !Number.isSafeInteger(input.contextSize) || input.contextSize < 0)
+			throw new Error("contextSize must be a nonnegative integer")
+		result.contextSize = input.contextSize
+	}
+	if (input.memoryContext !== undefined && !isRecord(input.memoryContext))
+		throw new Error("memoryContext must be an object")
+
+	if (isRecord(input.memoryContext)) {
+		const memoryContext: DeviceSettings["memoryContext"] = {}
+		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
+		if (typeof input.memoryContext.limit === "number")
+			memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
+		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
+		if (typeof input.memoryContext.maxChars === "number")
+			memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
+		if (typeof input.memoryContext.timeoutMs === "number")
+			memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
+		for (const side of ["user", "assistant"] as const) {
+			const value = input.memoryContext[side]
+			if (!isRecord(value)) continue
+			const policy: { limit?: number; minScore?: number } = {}
+			if (typeof value.limit === "number" && Number.isFinite(value.limit))
+				policy.limit = Math.max(0, Math.min(100, Math.floor(value.limit)))
+			if (typeof value.minScore === "number" && Number.isFinite(value.minScore))
+				policy.minScore = Math.max(-1, Math.min(1, value.minScore))
+			memoryContext[side] = policy
+		}
+		result.memoryContext = memoryContext
+	}
 	if (input.presenceContextMessages !== undefined) {
 		const count = input.presenceContextMessages
 		if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
@@ -252,10 +287,12 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 
 export function validateUserPreferences(input: unknown): UserPreferences {
 	if (!isRecord(input)) throw new Error("User preferences payload must be an object")
-	if (typeof input.contextSize !== "number") throw new Error("contextSize must be a number")
+	if ("contextSize" in input || "memoryContext" in input)
+		throw new Error(
+			"contextSize and memoryContext are shared device settings; save them through /api/settings/device",
+		)
 	const rawWorkspace = asString(input.workspace, "workspace").trim()
 	const result: UserPreferences = {
-		contextSize: Math.max(0, Math.floor(input.contextSize)),
 		workspace: rawWorkspace || defaultWorkspace(),
 	}
 	if (input.defaultBreathingPreset !== undefined) {
@@ -263,28 +300,6 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 		if (filename !== "" && !/^[a-z0-9-]{1,100}\.wav$/.test(filename))
 			throw new Error("defaultBreathingPreset must be a saved breathing preset filename")
 		result.defaultBreathingPreset = filename
-	}
-	if (isRecord(input.memoryContext)) {
-		const memoryContext: UserPreferences["memoryContext"] = {}
-		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
-		if (typeof input.memoryContext.limit === "number")
-			memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
-		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
-		if (typeof input.memoryContext.maxChars === "number")
-			memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
-		if (typeof input.memoryContext.timeoutMs === "number")
-			memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
-		for (const side of ["user", "assistant"] as const) {
-			const value = input.memoryContext[side]
-			if (!isRecord(value)) continue
-			const policy: { limit?: number; minScore?: number } = {}
-			if (typeof value.limit === "number" && Number.isFinite(value.limit))
-				policy.limit = Math.max(0, Math.min(100, Math.floor(value.limit)))
-			if (typeof value.minScore === "number" && Number.isFinite(value.minScore))
-				policy.minScore = Math.max(-1, Math.min(1, value.minScore))
-			memoryContext[side] = policy
-		}
-		result.memoryContext = memoryContext
 	}
 	return result
 }

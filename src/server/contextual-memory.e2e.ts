@@ -125,6 +125,7 @@ beforeAll(async () => {
 	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	saveDeviceSettings({
+		contextSize: 262144,
 		defaultModel: "recall-test",
 		llmBaseUrl: "http://127.0.0.1:1/v1",
 		llmApiKey: "local",
@@ -140,7 +141,7 @@ beforeAll(async () => {
 			},
 		},
 	})
-	await runWithUserContext("ari", () => saveUserPreferences({ contextSize: 262144, workspace: root }))
+	await runWithUserContext("ari", () => saveUserPreferences({ workspace: root }))
 	const { loadSettings } = await import("$lib/server/core/settings")
 	const { markdownMemoryEngine } = await import("$lib/server/memory/markdown-config")
 	const engine = markdownMemoryEngine(await runWithUserContext("ari", () => loadSettings()))
@@ -319,7 +320,7 @@ it("edits separate recall controls in Memory settings and preserves zero after s
 	await page.getByLabel("Memories per user message", { exact: true }).fill("0")
 	await page.getByLabel("Clara response relevance threshold", { exact: true }).fill("0.9")
 	const saved = page.waitForResponse(
-		(r) => new URL(r.url()).pathname === "/api/settings/user-preferences" && r.request().method() === "POST",
+		(r) => new URL(r.url()).pathname === "/api/settings/device" && r.request().method() === "POST",
 	)
 	await page.getByRole("button", { name: "Save", exact: true }).click()
 	expect((await saved).ok()).toBe(true)

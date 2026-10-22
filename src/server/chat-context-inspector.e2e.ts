@@ -119,6 +119,7 @@ beforeAll(async () => {
 	})
 	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
+		contextSize: 262144,
 		defaultModel: "inspector",
 		llmBaseUrl: "http://127.0.0.1:1/v1",
 		llmApiKey: "local",
@@ -126,7 +127,7 @@ beforeAll(async () => {
 		presenceContextMessages: 1,
 		memoryStore: { backend: "markdown" },
 	})
-	await runWithUserContext("ari", () => saveUserPreferences({ contextSize: 262144, workspace: root }))
+	await runWithUserContext("ari", () => saveUserPreferences({ workspace: root }))
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {

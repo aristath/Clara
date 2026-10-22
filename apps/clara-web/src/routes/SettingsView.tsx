@@ -692,10 +692,10 @@ export function SettingsView() {
 						</Card>
 						<Card className="panel settings-card">
 							<Stack gap="sm">
-								<Title order={2}>User Preferences</Title>
+								<Title order={2}>Context and preferences</Title>
 								<NumberInput
 									label="Trusted context limit override (tokens)"
-									description="0 uses router metadata. A non-zero value is trusted as model capacity when metadata is temporarily unavailable."
+									description="Shared across chats and private thinking. 0 uses router metadata; a non-zero value sets a ceiling, bounded by each model’s capacity."
 									value={draft.contextSize}
 									min={0}
 									step={1024}
@@ -1739,6 +1739,14 @@ function payloadFromDraft(
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
+		contextSize: Math.max(0, Math.floor(draft.contextSize)),
+
+		memoryContext: {
+			enabled: draft.memoryContextEnabled,
+			user: { limit: draft.memoryContextUserLimit, minScore: draft.memoryContextUserMinScore },
+			assistant: { limit: draft.memoryContextAssistantLimit, minScore: draft.memoryContextAssistantMinScore },
+			timeoutMs: Math.max(100, Math.floor(draft.memoryContextTimeoutMs)),
+		},
 		innerVoiceModel: draft.innerVoiceModel.trim() || "subconcious",
 		chatCompaction: draft.chatCompaction,
 		presenceContextMessages: draft.presenceContextMessages,
@@ -1780,15 +1788,7 @@ function payloadFromDraft(
 
 	const preferences: UserPreferences = {
 		defaultBreathingPreset: draft.defaultBreathingPreset,
-		contextSize: Math.max(0, Math.floor(draft.contextSize)),
 		workspace: draft.workspace,
-
-		memoryContext: {
-			enabled: draft.memoryContextEnabled,
-			user: { limit: draft.memoryContextUserLimit, minScore: draft.memoryContextUserMinScore },
-			assistant: { limit: draft.memoryContextAssistantLimit, minScore: draft.memoryContextAssistantMinScore },
-			timeoutMs: Math.max(100, Math.floor(draft.memoryContextTimeoutMs)),
-		},
 	}
 	return {
 		device,

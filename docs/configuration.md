@@ -10,7 +10,8 @@ validation in [settings-validation.ts](../src/lib/server/core/settings-validatio
 
 Device settings in `~/.clara/shared/settings.json` include:
 
-- LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
+- LLM base URL/API key, selected `defaultModel`, `innerVoiceModel`, `reasoningLevels`, and `defaultReasoningEffort`;
+- `contextSize` (default 0), `chatCompaction`, presence context count, and automatic recall policy in `memoryContext`;
 - MCP connections/metadata, tool permissions, and the tool-intent guard;
 - Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
 - URL summarizer and browser-search service addresses;
@@ -24,21 +25,22 @@ original records remain untouched as a backup.
 
 User preferences in `~/.clara/users/<user-id>/settings.json` include:
 
-- `workspace` (defaults to the user's data directory);
-- `contextSize` (default 0), rolling model context, and memory-context policy; and
+- `workspace` (defaults to the user's data directory); and
 - `defaultBreathingPreset` (empty means Off).
 
 `GET /api/settings` returns effective settings. Save each half through
 `POST /api/settings/device` or `POST /api/settings/user-preferences`. Android
 receives a redacted safe projection and saves it through the governed Pipe
 settings operations. Passwords/API keys are not part of that mobile projection.
-These POST routes save their respective settings objects, not general merge
+Context and recall fields submitted to the user-preferences route are rejected with a scope error. These POST routes save their respective settings objects, not general merge
 patches. Read the effective settings first, preserve the full relevant half, and
 change only the intended fields. Most omitted fields normalize to defaults;
 a few compatibility fields are explicitly retained. Never submit a tiny partial
 object assuming every omitted value will stay intact. Success is `{ "ok": true }`;
 read back through `GET /api/settings` to inspect effective values. Device settings
 can contain credentials: do not put their full response into chat or logs.
+
+Existing installations need the one-time [context settings migration](device-settings.md#shared-context-and-recall-policy) before starting this revision. The runtime does not read context/recall overrides from profile files.
 
 Per-chat listening settings are session metadata. Speech is available in every chat. Browser listening pause is
 stored locally per chat and included in foreground focus leases, not device settings.
@@ -133,10 +135,10 @@ Defaults and precedence are in [configuration normalization](../src/lib/server/m
 and [embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
 changing scope, collection, dimensions, or model.
 
-Automatic contextual recall is configured per profile in `memoryContext`:
+Automatic contextual recall is configured globally in shared `memoryContext`:
 `enabled` (master switch), `user: { limit: 3, minScore: 0.5 }`,
 `assistant: { limit: 1, minScore: 0.8 }`, and `timeoutMs: 1800` by default.
-Zero count disables that side. Counts limit candidates before threshold filtering
+The same policy applies to foreground chats, self-directed thinking and private inner-thought sessions. Memory access and conversation ownership remain scoped as before. Zero count disables that side. Counts limit candidates before threshold filtering
 and deduplication; there is no character budget. Legacy leading-recall
 `limit`/`minScore`/`maxChars` are retained for compatibility but ignored by this
 policy. Edit these controls in **Settings > Memory**; see [memory](memory.md).

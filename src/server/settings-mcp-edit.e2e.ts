@@ -228,7 +228,7 @@ describe("audio mix settings", () => {
 
 	it("rejects a missing default before changing preferences and supports Off", async () => {
 		const invalid = await context.request.post(`${baseURL}/api/settings/user-preferences`, {
-			data: { contextSize: 0, workspace: "", defaultBreathingPreset: "missing.wav" },
+			data: { workspace: "", defaultBreathingPreset: "missing.wav" },
 		})
 		expect(invalid.status()).toBe(400)
 		const retained = await context.request.get(`${baseURL}/api/settings`)

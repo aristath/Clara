@@ -557,11 +557,9 @@ export function redactedSettings(settings: Settings): Record<string, unknown> {
 		id: "settings",
 		defaultModel: typeof settings.defaultModel === "string" ? settings.defaultModel : null,
 		soulUpdate: isRecord(settings.soulUpdate) ? settings.soulUpdate : null,
-		userPreferences: {
-			contextSize: typeof settings.contextSize === "number" ? settings.contextSize : null,
-			workspace: typeof settings.workspace === "string" ? settings.workspace : null,
-			memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
-		},
+		contextSize: settings.contextSize ?? 0,
+		memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
+		userPreferences: { workspace: typeof settings.workspace === "string" ? settings.workspace : null },
 	}
 }
 

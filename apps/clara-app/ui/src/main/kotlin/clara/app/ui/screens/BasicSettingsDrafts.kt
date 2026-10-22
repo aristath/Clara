@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 
 internal data class BasicSettingsDrafts(
 	val runtime: RuntimeSettingsDraft? = null,
-	val user: UserSettingsDraft? = null,
+	val user: ContextSettingsDraft? = null,
 	val automation: AutomationDraft? = null,
 	val toolPermissions: ToolPermissionsDraft? = null,
 )
@@ -103,8 +103,8 @@ private fun JsonObject.toRuntimeDraft(): RuntimeSettingsDraft? {
 	)
 }
 
-private fun JsonObject.toUserDraft(): UserSettingsDraft? {
-	return UserSettingsDraft(
+private fun JsonObject.toUserDraft(): ContextSettingsDraft? {
+	return ContextSettingsDraft(
 		contextSize = string("contextSize") ?: return null,
 		workspace = string("workspace") ?: return null,
 		memoryContextEnabled = bool("memoryContextEnabled") ?: return null,

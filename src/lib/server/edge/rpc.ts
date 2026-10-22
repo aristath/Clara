@@ -277,6 +277,8 @@ export function mobileSettingsSnapshot(settings: Settings): Record<string, unkno
 	return {
 		...redactedSettings(settings),
 		device: redactSecrets({
+			contextSize: settings.contextSize ?? 0,
+			memoryContext: settings.memoryContext,
 			audioInputDevice: settings.audioInputDevice ?? "",
 			audioOutputDevice: settings.audioOutputDevice ?? "",
 			audioAutoPlay: settings.audioAutoPlay !== false,

@@ -14,6 +14,16 @@ const permissionProfileFields: FieldTypes = { default: "string", tools: "stringR
 
 // Check supplied fields, without requiring defaults or changing legacy/unknown values.
 const fieldTypes = {
+	contextSize: "number",
+	memoryContext: {
+		enabled: "boolean",
+		limit: "number",
+		minScore: "number",
+		maxChars: "number",
+		user: { limit: "number", minScore: "number" },
+		assistant: { limit: "number", minScore: "number" },
+		timeoutMs: "number",
+	},
 	presenceContextMessages: "number",
 	chatCompaction: { recentMessages: "number", model: "string", prompt: "string" },
 	wakeWord: {

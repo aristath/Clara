@@ -567,6 +567,18 @@ export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 
 export interface DeviceSettings {
+	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
+	contextSize?: number
+	memoryContext?: {
+		enabled?: boolean
+		/** Legacy leading-recall options; retained for older clients, no longer used. */
+		limit?: number
+		minScore?: number
+		maxChars?: number
+		user?: { limit?: number; minScore?: number }
+		assistant?: { limit?: number; minScore?: number }
+		timeoutMs?: number
+	}
 	/** Router alias/model used for private inner thinking. */
 	innerVoiceModel?: string
 	/** Number of latest saved presence entries to include in model context; 0 excludes entries. */
@@ -659,20 +671,9 @@ export interface PipeDevice {
 }
 
 export interface UserPreferences {
-	contextSize: number
 	workspace: string
 	/** Owned breathing preset filename; empty disables idle breathing. */
 	defaultBreathingPreset?: string
-	memoryContext?: {
-		enabled?: boolean
-		/** Legacy leading-recall options; retained for older clients, no longer used. */
-		limit?: number
-		minScore?: number
-		maxChars?: number
-		user?: { limit?: number; minScore?: number }
-		assistant?: { limit?: number; minScore?: number }
-		timeoutMs?: number
-	}
 }
 
 export interface Settings extends DeviceSettings, UserPreferences {}
@@ -1059,7 +1060,7 @@ export interface DiagnosticsResponse {
 		contextSize?: number
 		workspace?: string
 		postRunHook?: { playbookId?: string | null } | null
-		memoryContext?: UserPreferences["memoryContext"] | null
+		memoryContext?: DeviceSettings["memoryContext"] | null
 	}
 	llm?: {
 		ok?: boolean
@@ -1079,7 +1080,7 @@ export interface DiagnosticsResponse {
 		errors?: { id: string; error: string }[]
 	}
 	memory?: {
-		context?: UserPreferences["memoryContext"]
+		context?: DeviceSettings["memoryContext"]
 		reviewPlaybook?: { id?: string; enabled?: boolean; schedule?: string | null } | null
 	}
 	mcp?: {

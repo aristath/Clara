@@ -491,7 +491,7 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		const snapshot = settings.snapshot?.[0]
 		expect(snapshot?.defaultModel).toBe("test-model")
 		expect(snapshot?.soulUpdate).toEqual({ enabled: true })
-		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextSize).toBe(128_000)
+		expect(snapshot?.contextSize).toBe(128_000)
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toBeUndefined()
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.workspace).toBe("/tmp/ws")
 		const serialized = JSON.stringify(snapshot)
@@ -1031,10 +1031,10 @@ describe("redactedSettings", () => {
 		expect(settings.version).toBeTypeOf("string")
 		const row = (settings.snapshot ?? []).find((r) => r.id === "settings") as
 			| {
-					userPreferences: { memoryContext: { minScore: number } }
+					memoryContext: { minScore: number }
 			  }
 			| undefined
-		expect(row?.userPreferences.memoryContext.minScore).toBe(0.35)
+		expect(row?.memoryContext.minScore).toBe(0.35)
 		expect(a.batchSha256).toBe(await canonicalSha256HexLoose(a.entities))
 	})
 })

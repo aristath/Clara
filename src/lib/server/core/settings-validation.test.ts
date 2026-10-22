@@ -68,7 +68,7 @@ describe("audio output settings", () => {
 			expect(() => validateDeviceSettings({ ...base, [field]: volume })).toThrow(/between 0 and 1/)
 	})
 	it("keeps the default preset as an owned filename and rejects paths", () => {
-		const preferences = { contextSize: 0, workspace: "" }
+		const preferences = { workspace: "" }
 		expect(
 			validateUserPreferences({ ...preferences, defaultBreathingPreset: "calm-slow-breathing.wav" })
 				.defaultBreathingPreset,
@@ -336,7 +336,6 @@ describe("validateDeviceSettings — autonomy", () => {
 describe("validateUserPreferences — workspace", () => {
 	it("defaults to the active user workspace when empty", () => {
 		const result = validateUserPreferences({
-			contextSize: 0,
 			workspace: "",
 		})
 		expect(result.workspace).toBe(defaultWorkspace())
@@ -344,7 +343,6 @@ describe("validateUserPreferences — workspace", () => {
 
 	it("preserves a configured workspace path", () => {
 		const result = validateUserPreferences({
-			contextSize: 0,
 			workspace: "/data/custom-workspace",
 		})
 		expect(result.workspace).toBe("/data/custom-workspace")
@@ -352,18 +350,13 @@ describe("validateUserPreferences — workspace", () => {
 
 	it("falls back to the active user workspace for whitespace strings", () => {
 		const result = validateUserPreferences({
-			contextSize: 0,
 			workspace: "   ",
 		})
 		expect(result.workspace).toBe(defaultWorkspace())
 	})
 
 	it("throws when user preferences are incomplete", () => {
-		expect(() =>
-			validateUserPreferences({
-				contextSize: 0,
-			}),
-		).toThrow(/workspace/)
+		expect(() => validateUserPreferences({})).toThrow(/workspace/)
 	})
 })
 
@@ -371,7 +364,6 @@ describe("validateUserPreferences - retired compaction settings", () => {
 	it("ignores old compaction preferences because context always rolls over the original file", () => {
 		expect(
 			validateUserPreferences({
-				contextSize: 0,
 				workspace: "/tmp",
 				contextCompaction: { enabled: true, model: "old", reservePercent: 25 },
 			}),
@@ -379,7 +371,7 @@ describe("validateUserPreferences - retired compaction settings", () => {
 	})
 })
 
-describe("validateUserPreferences — memoryContext", () => {
+describe("validateDeviceSettings — shared context policy", () => {
 	it("round-trips independent recall controls including disabled counts", () => {
 		const memoryContext = {
 			enabled: true,
@@ -387,15 +379,25 @@ describe("validateUserPreferences — memoryContext", () => {
 			assistant: { limit: 1, minScore: 0.8 },
 			timeoutMs: 1800,
 		}
-		expect(validateUserPreferences({ contextSize: 0, workspace: "", memoryContext }).memoryContext).toEqual(
-			memoryContext,
-		)
+		expect(
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [],
+				contextSize: 0,
+				memoryContext,
+			}).memoryContext,
+		).toEqual(memoryContext)
 	})
 
 	it("preserves memory context settings when present", () => {
-		const result = validateUserPreferences({
+		const result = validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [],
 			contextSize: 0,
-			workspace: "",
 			memoryContext: {
 				enabled: false,
 				limit: 6,
@@ -490,5 +492,30 @@ describe("reasoning settings", () => {
 		{ defaultReasoningEffort: "high" },
 	])("rejects invalid reasoning settings: %j", (input) => {
 		expect(() => validateDeviceSettings({ ...base, ...input })).toThrow()
+	})
+})
+
+describe("settings scope enforcement", () => {
+	it.each([{ contextSize: 0 }, { memoryContext: { enabled: false } }])(
+		"rejects global policy on the profile endpoint: %j",
+		(policy) => {
+			expect(() => validateUserPreferences({ workspace: "/tmp", ...policy })).toThrow(/shared device settings/)
+		},
+	)
+	it.each([-1, 1.5, Infinity, "256000", null])("rejects invalid global context size %j", (contextSize) => {
+		expect(() =>
+			validateDeviceSettings({ llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [], contextSize }),
+		).toThrow(/nonnegative integer/)
+	})
+	it("preserves the chosen inner model in a device save", () => {
+		expect(
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [],
+				innerVoiceModel: "cpu-reflection",
+			}).innerVoiceModel,
+		).toBe("cpu-reflection")
 	})
 })

@@ -301,7 +301,7 @@ are reflected and deleted memories disappear. A collection-scope change does not
 reinterpret old references in the new collection. Associations do not duplicate
 memory bodies or modify message text, and never enter message compaction inputs.
 
-Settings use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
+Shared device settings apply across foreground chats and private thinking. They use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
 `.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Legacy top-level
 `limit`, `minScore`, and `maxChars` remain readable for older clients but do not
 control contextual recall; absent role settings use the new defaults.

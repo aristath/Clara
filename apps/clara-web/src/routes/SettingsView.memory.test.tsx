@@ -53,7 +53,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		vi.spyOn(clara.health, "get").mockResolvedValue({ llm: { models: ["model"] } })
 		vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
 		const save = vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
-		vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
+		const savePreferences = vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
 		vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
 		vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
 		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -91,6 +91,12 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		act(() => saveButton.click())
 		await settle()
 		expect(save.mock.calls[0][0].memoryStore).toEqual(settings.memoryStore)
+		expect(save.mock.calls[0][0]).toMatchObject({
+			contextSize: 0,
+			memoryContext: { user: { limit: 3 }, assistant: { limit: 1 }, timeoutMs: 1800 },
+		})
+		expect(savePreferences.mock.calls[0][0]).not.toHaveProperty("memoryContext")
+		expect(savePreferences.mock.calls[0][0]).not.toHaveProperty("contextSize")
 
 		act(() => {
 			selector.value = "markdown"

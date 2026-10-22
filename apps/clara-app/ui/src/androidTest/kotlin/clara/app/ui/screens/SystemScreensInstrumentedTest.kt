@@ -703,7 +703,7 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithTag("Trusted context limit override (0 = router)").assertTextContains("65536")
 		compose.onNodeWithText("Save context settings").performClick()
 		compose.runOnIdle {
-			assertEquals("user", source.enqueued.last().second["scope"]?.toString()?.trim('"'))
+			assertEquals("device", source.enqueued.last().second["scope"]?.toString()?.trim('"'))
 			val patch = source.enqueued.last().second["patch"] as JsonObject
 			assertEquals("65536", patch["contextSize"]?.toString())
 		}
@@ -812,12 +812,11 @@ internal fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray =
 	buildJsonObject {
 		put("defaultModel", "clara")
 		put("userPreferences", buildJsonObject {
-			put("contextSize", 32768); put("workspace", "/srv/clara")
-			put("memoryContext", buildJsonObject {
-				put("enabled", true); put("limit", 5); put("minScore", 0.35); put("maxChars", 1600); put("timeoutMs", 1800)
-			})
+			put("workspace", "/srv/clara")
 		})
 		put("device", buildJsonObject {
+			put("contextSize", 32768)
+			put("memoryContext", buildJsonObject { put("enabled", true); put("timeoutMs", 1800) })
 			put("llmBaseUrl", "http://router/v1"); put("llmApiKeyConfigured", true); put("defaultModel", "clara")
 			put("urlSummarizerBaseUrl", "http://summary"); put("browserSearchBaseUrl", "http://search")
 			put("activityHeartbeatMs", 1500); put("soulUpdate", buildJsonObject { put("enabled", true) })

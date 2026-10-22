@@ -22,11 +22,7 @@ data class MemoryContextSettings(
 	val timeoutMs: Int,
 )
 
-data class UserSettings(
-	val contextSize: Int,
-	val workspace: String,
-	val memoryContext: MemoryContextSettings,
-)
+data class UserSettings(val workspace: String)
 
 data class AutonomyMomentSettings(
 	val enabled: Boolean,
@@ -54,6 +50,8 @@ data class McpServerSettings(
 }
 
 data class DeviceSettings(
+	val contextSize: Int,
+	val memoryContext: MemoryContextSettings,
 	val llmBaseUrl: String,
 	val llmApiKeyConfigured: Boolean,
 	val defaultModel: String,
@@ -95,7 +93,7 @@ fun parseAudioInputs(value: JsonObject?): List<AudioOutputChoice> =
 		AudioOutputChoice(output.string("id") ?: return@mapNotNull null, output.string("label").orEmpty(), output.bool("available") ?: false)
 	}.orEmpty()
 
-data class UserSettingsDraft(
+data class ContextSettingsDraft(
 	val contextSize: String,
 	val workspace: String,
 	val memoryContextEnabled: Boolean,
@@ -120,9 +118,8 @@ data class UserSettingsDraft(
 
 	fun mutationPayload(): JsonObject {
 		require(validationError() == null)
-		return settingsMutation("user", buildJsonObject {
+		return settingsMutation("device", buildJsonObject {
 			put("contextSize", contextSize.toInt())
-			put("workspace", workspace.trim())
 			put("memoryContext", buildJsonObject {
 				put("enabled", memoryContextEnabled)
 				put("user", buildJsonObject {
@@ -137,6 +134,9 @@ data class UserSettingsDraft(
 			})
 		})
 	}
+	fun preferenceMutationPayload(): JsonObject = settingsMutation("user", buildJsonObject {
+		put("workspace", workspace.trim())
+	})
 }
 
 data class RuntimeSettingsDraft(
@@ -197,11 +197,11 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 	value ?: return null
 	val preferences = value.objectValue("userPreferences") ?: return null
 	val device = value.objectValue("device") ?: return null
-	val memory = preferences.objectValue("memoryContext") ?: JsonObject(emptyMap())
+	val memory = device.objectValue("memoryContext") ?: JsonObject(emptyMap())
 	return ClaraSettings(
-		user = UserSettings(
-			contextSize = preferences.int("contextSize") ?: return null,
-			workspace = preferences.string("workspace") ?: return null,
+		user = UserSettings(workspace = preferences.string("workspace") ?: return null),
+		device = DeviceSettings(
+			contextSize = device.int("contextSize") ?: 0,
 			memoryContext = MemoryContextSettings(
 				enabled = memory.bool("enabled") ?: true,
 				userLimit = memory.objectValue("user")?.int("limit") ?: 3,
@@ -210,8 +210,6 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 				assistantMinScore = (memory.objectValue("assistant")?.get("minScore") as? JsonPrimitive)?.doubleOrNull ?: 0.8,
 				timeoutMs = memory.int("timeoutMs") ?: 1800,
 			),
-		),
-		device = DeviceSettings(
 			audioInputDevice = device.string("audioInputDevice").orEmpty(),
 			audioOutputDevice = device.string("audioOutputDevice").orEmpty(),
 			audioAutoPlay = device.bool("audioAutoPlay") ?: true,
@@ -236,16 +234,16 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 	)
 }
 
-fun UserSettings.toDraft(): UserSettingsDraft =
-	UserSettingsDraft(
-		contextSize = contextSize.toString(),
-		workspace = workspace,
-		memoryContextEnabled = memoryContext.enabled,
-		memoryUserLimit = memoryContext.userLimit.toString(),
-		memoryUserMinScore = memoryContext.userMinScore.toString(),
-		memoryAssistantLimit = memoryContext.assistantLimit.toString(),
-		memoryAssistantMinScore = memoryContext.assistantMinScore.toString(),
-		memoryTimeoutMs = memoryContext.timeoutMs.toString(),
+fun ClaraSettings.toContextDraft(): ContextSettingsDraft =
+	ContextSettingsDraft(
+		contextSize = device.contextSize.toString(),
+		workspace = user.workspace,
+		memoryContextEnabled = device.memoryContext.enabled,
+		memoryUserLimit = device.memoryContext.userLimit.toString(),
+		memoryUserMinScore = device.memoryContext.userMinScore.toString(),
+		memoryAssistantLimit = device.memoryContext.assistantLimit.toString(),
+		memoryAssistantMinScore = device.memoryContext.assistantMinScore.toString(),
+		memoryTimeoutMs = device.memoryContext.timeoutMs.toString(),
 	)
 
 fun DeviceSettings.toRuntimeDraft(): RuntimeSettingsDraft =
