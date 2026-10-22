@@ -81,8 +81,22 @@ describe("scheduled autonomy chats", () => {
 			await runAutonomyTick({ settings, now, isAgentBusy: () => false })
 		}
 
-		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(1, "generic", "clara", 1500)
-		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(2, "generic", "clara", 2500)
+		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(
+			1,
+			"generic",
+			"clara",
+			1500,
+			expect.anything(),
+			undefined,
+		)
+		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(
+			2,
+			"generic",
+			"clara",
+			2500,
+			expect.anything(),
+			expect.any(Number),
+		)
 		expect(mocks.appendChatMessage).toHaveBeenCalledTimes(2)
 		expect(mocks.startPersistentChatRun).toHaveBeenCalledTimes(2)
 		expect(mocks.startPersistentChatRun).toHaveBeenCalledWith(
@@ -109,7 +123,7 @@ describe("scheduled autonomy chats", () => {
 			isAgentBusy: () => false,
 		})
 
-		expect(mocks.ensureAutonomySession).toHaveBeenCalledWith("user", "user-2", now)
+		expect(mocks.ensureAutonomySession).toHaveBeenCalledWith("user", "user-2", now, expect.anything(), undefined)
 		expect(mocks.appendChatMessage).toHaveBeenCalledWith(
 			"system_autonomy_user_user-2",
 			"user",

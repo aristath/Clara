@@ -67,3 +67,21 @@ it("follows interrupted-record recovery without replaying a cycle or modifying i
 		expect(chatStore().messages(sessionId)).toHaveLength(0)
 	})
 })
+
+it("tracks unfinished work in the new conversation after a long rest", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(100000)
+	runWithUserContext("clara", () => {
+		const old = ensureAutonomySession("generic", "clara")
+		vi.setSystemTime(6 * 60 * 60 * 1000)
+		const sessionId = ensureAutonomySession("generic", "clara", Date.now(), chatStore(), 100000)
+		expect(sessionId).not.toBe(old)
+		const scope = { kind: "generic" as const, userId: "clara" }
+		const run = createPersistentChatRun(sessionId)
+		const cycle = { runId: run.id, startedAt: run.createdAt, requests: [] }
+		expect(cycleCompletedAt(scope, cycle)).toBeNull()
+		vi.advanceTimersByTime(1000)
+		finishRun(run, "done")
+		expect(cycleCompletedAt(scope, cycle)).toBe(Date.now())
+	})
+})

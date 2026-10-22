@@ -1,5 +1,5 @@
 import { autonomySchedules } from "../autonomy/schedule"
-import { autonomySessionId } from "../autonomy/sessions"
+import { currentAutonomySessionId } from "../autonomy/sessions"
 import { parseAutonomySessionMetadata } from "../chat/internal-sessions"
 import { chatStore } from "../chat/file-store"
 import { getChatRun } from "../chat/run-state"
@@ -26,7 +26,7 @@ export const autonomyTools: BuiltinTool[] = [
 			const meta = parseAutonomySessionMetadata(session?.meta)?.system
 			if (
 				meta?.ownerUserId !== currentUserId() ||
-				ctx?.sessionId !== autonomySessionId(meta.autonomyKind, currentUserId())
+				ctx?.sessionId !== currentAutonomySessionId(meta.autonomyKind, currentUserId())
 			)
 				throw new Error(
 					"Rest changes only the current autonomous session. Foreground chats and worker sessions cannot change its cadence.",
