@@ -23,6 +23,7 @@ import {
 	type SoundTimelineStep,
 } from "@clara/shared"
 import { clara } from "../client"
+import { SoundSequenceInput } from "./SoundSequenceInput"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import "./sounds.css"
 
@@ -426,43 +427,12 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 									autosize
 									minRows={2}
 								/>
-								<Textarea
-									label="Sound sequence"
+								<SoundSequenceInput
+									key={presetIndex}
 									value={preset.sequence}
-									onChange={(event) => {
-										patchPreset({ sequence: event.currentTarget.value })
-										stopPreview()
-										setPreview(null)
-									}}
-									placeholder="laugh pause-1s clean-throat-hard pause-500ms chuckle"
-									description="Every recording finishes before its following pause. You can also use other preset names."
-									autosize
-									minRows={3}
-									spellCheck={false}
-								/>
-								<Select
-									label="Insert a sound or preset"
-									searchable
-									clearable
-									value={null}
-									placeholder="Find a callable name"
-									data={[
-										...new Set(
-											[
-												...draft.recordings,
-												...draft.presets.filter((_, index) => index !== presetIndex),
-											].map((item) => item.name),
-										),
-									]
-										.filter(Boolean)
-										.sort()}
-									onChange={(name) => {
-										if (name) {
-											patchPreset({ sequence: `${preset.sequence.trim()} ${name}`.trim() })
-											stopPreview()
-											setPreview(null)
-										}
-									}}
+									onChange={(sequence) => patchPreset({ sequence })}
+									catalog={draft}
+									presetIndex={presetIndex}
 								/>
 								<Group>
 									<Button
