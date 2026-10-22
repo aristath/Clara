@@ -75,6 +75,7 @@ it("retains all readings during disconnection, marks them stale, retries and can
 	vi.useFakeTimers()
 	const metrics = {
 		sampledAt: Date.now(),
+		subconsciousActive: false,
 		cpuLoadPercent: 25,
 		cpuTemperatureCelsius: 70,
 		ramTemperatureCelsius: 45,
@@ -122,6 +123,7 @@ it("retains all readings during disconnection, marks them stale, retries and can
 function snapshot(): SystemMetrics {
 	return {
 		sampledAt: Date.now(),
+		subconsciousActive: false,
 		cpuLoadPercent: 25,
 		cpuTemperatureCelsius: 70,
 		ramTemperatureCelsius: 45,
@@ -138,6 +140,34 @@ function snapshot(): SystemMetrics {
 		})),
 	}
 }
+
+it("updates subconscious activity and shows unavailable rather than idle after a disconnect", async () => {
+	vi.useFakeTimers()
+	const active = { ...snapshot(), subconsciousActive: true }
+	vi.spyOn(clara.system, "metrics")
+		.mockResolvedValueOnce(active)
+		.mockResolvedValueOnce(snapshot())
+		.mockRejectedValueOnce(new Error("offline"))
+		.mockResolvedValue(active)
+	view = await renderUi(<SystemBar />)
+	expect(view.container.querySelector('[aria-label="Subconscious working"]')?.getAttribute("data-state")).toBe(
+		"active",
+	)
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	expect(view.container.querySelector('[aria-label="Subconscious idle"]')?.getAttribute("data-state")).toBe("idle")
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	expect(
+		view.container.querySelector('[aria-label="Subconscious status unavailable"]')?.getAttribute("data-state"),
+	).toBe("unknown")
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	expect(view.container.querySelector('[aria-label="Subconscious working"]')).not.toBeNull()
+})
 
 it("keeps a failed GPU load stale while its memory and all other readings continue, then accepts a real zero", async () => {
 	vi.useFakeTimers()

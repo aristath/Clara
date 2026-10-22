@@ -99,6 +99,11 @@ The web shell's bottom bar samples `/api/system/metrics` every two seconds. It s
 compact coloured text for each discrete GPU's VRAM/load, integrated GPU
 memory/load, and host CPU/RAM, plus GPU, CPU and RAM temperatures where available. The authenticated endpoint coalesces concurrent
 requests and caches samples for 1.5 seconds; missing readings remain `null`.
+The 🧠 beside CPU load is coloured and gently pulses while Clara has an admitted
+subconscious inference request, including prompt processing, private reflection,
+self-directed time and foreground context compaction. It is muted when idle and
+reports unavailable on a failed refresh. It exposes only aggregate activity, never
+private thought text or session identifiers, and respects reduced-motion settings.
 CPU usage measures aggregate core-time deltas; RAM usage excludes Linux's
 `MemAvailable` (including reclaimable caches). NVIDIA counters come from `nvidia-smi`,
 AMD counters from DRM sysfs, and Intel VRAM from Level Zero Sysman through the

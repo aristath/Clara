@@ -1430,6 +1430,8 @@ export interface SystemGpuMetric {
 
 export interface SystemMetrics {
 	sampledAt: number
+	/** An admitted subconscious inference request is in progress, including prefill. */
+	subconsciousActive: boolean
 	cpuLoadPercent: number | null
 	/** Hottest CPU package/core and DIMM sensor respectively; null if unavailable. */
 	cpuTemperatureCelsius: number | null

@@ -7,6 +7,10 @@ interface Waiter {
 	abort: () => void
 }
 const waiting: Waiter[] = []
+/** Aggregate inference activity only; no private session or thought content. */
+export function subconciousActive(): boolean {
+	return occupied
+}
 function pump() {
 	if (occupied || !waiting.length) return
 	const index = waiting.findIndex((w) => !w.background)

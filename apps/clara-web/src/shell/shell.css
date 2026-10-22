@@ -358,6 +358,43 @@
 	flex-shrink: 0;
 }
 
+.systembar-cpu-load {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.subconscious-indicator {
+	display: inline-flex;
+	flex-shrink: 0;
+	font-size: 14px;
+	line-height: 1;
+	filter: grayscale(1);
+	opacity: 0.4;
+}
+
+.subconscious-indicator[data-state="active"] {
+	filter: none;
+	opacity: 1;
+	animation: subconscious-pulse 2s ease-in-out infinite;
+}
+
+.subconscious-indicator[data-state="unknown"] {
+	opacity: 0.2;
+}
+
+@keyframes subconscious-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.subconscious-indicator[data-state="active"] {
+		animation: none;
+	}
+}
+
 .resource-reading {
 	display: inline-flex;
 	align-items: baseline;
@@ -411,6 +448,12 @@
 		gap: 4px;
 		flex: 0 1 70px;
 		min-width: 50px;
+	}
+	.systembar-cpu {
+		min-width: 70px;
+	}
+	.systembar-cpu-load .resource-reading {
+		flex: 1;
 	}
 	.resource-reading {
 		justify-content: space-between;

@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import type { SystemGpuMetric, SystemMemoryMetric, SystemMetrics } from "@clara/shared"
 import { appRoot } from "$lib/server/core/app-root"
+import { subconciousActive } from "../integrations/subconcious-admission"
 
 const exec = promisify(execFile)
 let previousCpu = cpuTimes()
@@ -333,7 +334,14 @@ async function sample(): Promise<SystemMetrics> {
 	const cpuLoadPercent =
 		current && previousCpu && elapsed > 0 ? utilization(elapsed - (current.idle - previousCpu.idle), elapsed) : null
 	if (current) previousCpu = current
-	return { sampledAt: Date.now(), cpuLoadPercent, ram, gpus, ...temperatures }
+	return {
+		sampledAt: Date.now(),
+		subconsciousActive: subconciousActive(),
+		cpuLoadPercent,
+		ram,
+		gpus,
+		...temperatures,
+	}
 }
 
 /** Coalesce all browsers into a single bounded host sample per interval. */
