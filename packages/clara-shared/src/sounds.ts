@@ -39,7 +39,10 @@ export interface SoundPreview {
 	steps: SoundTimelineStep[]
 }
 
-export type SoundStep = { type: "sound"; name: string } | { type: "pause"; milliseconds: number }
+export type SoundStep =
+	| { type: "sound"; name: string }
+	| { type: "pause"; milliseconds: number }
+	| { type: "oneOf"; names: string[] }
 export type ResolvedSoundStep =
 	| { type: "sound"; name: string; recording: SoundRecording }
 	| { type: "pause"; milliseconds: number }
@@ -56,6 +59,13 @@ export function parseSoundSequence(sequence: string): SoundStep[] {
 		.trim()
 		.split(/\s+/)
 		.map((token) => {
+			const choice = /^oneOf\(([^()]*)\)$/.exec(token)
+			if (choice) {
+				const names = choice[1].split(",").map(validateSoundName)
+				if (new Set(names).size < 2 || new Set(names).size !== names.length)
+					throw new Error("oneOf needs at least two different sound or preset names.")
+				return { type: "oneOf", names }
+			}
 			const pause = /^pause-(\d+(?:\.\d+)?)(ms|s)$/.exec(token)
 			if (pause) {
 				const milliseconds = Number(pause[1]) * (pause[2] === "s" ? 1000 : 1)
@@ -66,7 +76,7 @@ export function parseSoundSequence(sequence: string): SoundStep[] {
 			if (token.startsWith("pause-")) throw new Error(`Invalid pause: ${token}. Use pause-1s or pause-500ms.`)
 			return { type: "sound", name: validateSoundName(token) }
 		})
-	if (!steps.some((step) => step.type === "sound")) throw new Error("A sequence must contain a sound.")
+	if (!steps.some((step) => step.type !== "pause")) throw new Error("A sequence must contain a sound.")
 	return steps
 }
 
@@ -88,26 +98,49 @@ export function resolveSoundSequence(
 			.filter((preset) => options.includeDisabled === true || preset.enabled)
 			.map((preset) => [preset.name, preset]),
 	)
+	const parsedPresets = new Map<string, SoundStep[]>()
+	const validated = new Set<string>()
+	const validateName = (name: string, parents: string[]): void => {
+		const preset = presets.get(name)
+		if (preset && sounds.has(name)) throw new Error(`Name is used by both a recording and a preset: ${name}`)
+		if (preset) {
+			if (parents.includes(name)) throw new Error(`Circular preset: ${[...parents, name].join(" → ")}`)
+			if (validated.has(name)) return
+			const steps = parseSoundSequence(preset.sequence)
+			parsedPresets.set(name, steps)
+			validateSteps(steps, [...parents, name])
+			validated.add(name)
+		} else if (!sounds.has(name)) throw new Error(`Unknown or unavailable sound: ${name}`)
+	}
+	const validateSteps = (steps: SoundStep[], parents: string[]): void => {
+		for (const step of steps) {
+			if (step.type === "sound") validateName(step.name, parents)
+			else if (step.type === "oneOf") for (const name of step.names) validateName(name, parents)
+		}
+	}
+	const steps = parseSoundSequence(sequence)
+	// Check every alternative before making any random selections, including nested preset branches.
+	validateSteps(steps, [])
+	const select = (count: number, name: string): number => {
+		const index = options.choose?.(count, name) ?? 0
+		if (!Number.isInteger(index) || index < 0 || index >= count) throw new Error("Invalid sound selection")
+		return index
+	}
 	const previous = new Map<string, number>()
-	const expand = (text: string, parents: string[]): ResolvedSoundStep[] =>
-		parseSoundSequence(text).flatMap((step): ResolvedSoundStep[] => {
+	const expand = (steps: SoundStep[]): ResolvedSoundStep[] =>
+		steps.flatMap((step): ResolvedSoundStep[] => {
 			if (step.type === "pause") return [step]
-			const preset = presets.get(step.name)
-			if (preset && sounds.has(step.name))
-				throw new Error(`Name is used by both a recording and a preset: ${step.name}`)
-			if (preset) {
-				if (parents.includes(step.name))
-					throw new Error(`Circular preset: ${[...parents, step.name].join(" → ")}`)
-				return expand(preset.sequence, [...parents, step.name])
-			}
-			const variants = sounds.get(step.name)
-			if (!variants?.length) throw new Error(`Unknown or unavailable sound: ${step.name}`)
-			let index = options.choose?.(variants.length, step.name) ?? 0
-			if (!Number.isInteger(index) || index < 0 || index >= variants.length)
-				throw new Error("Invalid sound selection")
-			if (variants.length > 1 && previous.get(step.name) === index) index = (index + 1) % variants.length
-			previous.set(step.name, index)
-			return [{ type: "sound", name: step.name, recording: variants[index] }]
+			const name =
+				step.type === "oneOf"
+					? step.names[select(step.names.length, `oneOf(${step.names.join(",")})`)]
+					: step.name
+			const presetSteps = parsedPresets.get(name)
+			if (presetSteps) return expand(presetSteps)
+			const variants = sounds.get(name)!
+			let index = select(variants.length, name)
+			if (variants.length > 1 && previous.get(name) === index) index = (index + 1) % variants.length
+			previous.set(name, index)
+			return [{ type: "sound", name, recording: variants[index] }]
 		})
-	return expand(sequence, [])
+	return expand(steps)
 }

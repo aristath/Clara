@@ -39,6 +39,22 @@ tag with its remove button, or press Backspace in the empty search field to
 remove the last step. Use **Insert 1s pause**, or type `pause-500ms` / `pause-2s`
 and select it for a custom pause. Arrow keys and Enter also select suggestions.
 
+Use **Add random choice** to select two or more recordings or presets. They
+become one **One of** tag: exactly one alternative is selected with equal
+probability whenever that step is rendered for a new playback. Click the tag to
+edit its alternatives. For example, a preset named `laughter` can contain:
+
+```text
+oneOf(laughter-1,laughter-2,laughter-3)
+```
+
+Clara can then call `<sfx>laughter</sfx>`. Choices can appear anywhere in a
+sequence, and can reference other presets. Each occurrence makes a separate
+draw; consecutive plays may choose the same alternative. Every alternative is
+validated before playback, including branches that are not selected. Enabled
+presets require all alternatives to be available. Use commas without spaces
+inside `oneOf(...)`; pauses remain separate sequence steps.
+
 The resulting sequence uses the same syntax as inline SFX, for example:
 
 ```text
@@ -55,7 +71,9 @@ three-minute foreground playback window.
 
 **Play preview** includes unsaved edits and highlights each playing step.
 **Repeat preview** repeats that rendered performance, including its selected
-takes, in the browser. **Stop preview** stops playback or cancels preparation.
+takes and oneOf alternatives, in the browser. Start **Play preview** again to
+make fresh choices. An idle breathing loop likewise repeats its rendered cycle;
+choices are made when that loop is prepared. **Stop preview** stops playback or cancels preparation.
 The individual step buttons seek within the preview. The editor offers searchable
 name insertion and a pause insertion button. A blank or invalid preset must be
 completed before saving the catalog.

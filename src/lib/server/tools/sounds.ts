@@ -15,7 +15,7 @@ export const soundTools: BuiltinTool[] = [
 		},
 		execute: async () => ({
 			ok: true,
-			text: "Available vocal sounds and presets. Use their names in <sfx>sound-name pause-500ms another-sound</sfx>.",
+			text: "Available vocal sounds and presets. Use their names in <sfx>sound-name pause-500ms another-sound</sfx>. Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. All alternatives must be available.",
 			data: await availableSounds(),
 		}),
 	},

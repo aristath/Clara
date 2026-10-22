@@ -491,7 +491,11 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 						<Group gap="xs" aria-label="Sequence steps">
 							{tokens.map((step, index) => (
 								<Badge key={index} variant="outline" color="gray" tt="none">
-									{step.type === "sound" ? step.name : `${step.milliseconds / 1000}s pause`}
+									{step.type === "sound"
+										? step.name
+										: step.type === "oneOf"
+											? `One of: ${step.names.join(" / ")}`
+											: `${step.milliseconds / 1000}s pause`}
 								</Badge>
 							))}
 						</Group>
