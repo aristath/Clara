@@ -3,6 +3,11 @@ import react from "@vitejs/plugin-react"
 
 export default () => {
 	const apiProxy = {
+		"/api/desktop/ws": {
+			target: "http://127.0.0.1:3000",
+			ws: true,
+			changeOrigin: false,
+		},
 		"/api/terminal/ws": {
 			target: "http://127.0.0.1:3000",
 			ws: true,

@@ -32,6 +32,7 @@ const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ 
 const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
 const TodosView = lazy(() => import("./routes/TodosView").then((module) => ({ default: module.TodosView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
+const Desktop = lazy(() => import("./routes/Desktop").then((module) => ({ default: module.Desktop })))
 const Connect = lazy(() => import("./routes/Connect").then((module) => ({ default: module.Connect })))
 
 export function App() {
@@ -78,6 +79,7 @@ export function App() {
 						<Route path="/todos" element={<TodosView />} />
 						<Route path="/skills" element={<Skills />} />
 						<Route path="/connect" element={<Connect />} />
+						<Route path="/desktop" element={<Desktop />} />
 						<Route path="/diagnostics" element={<Diagnostics />} />
 						<Route path="/more" element={<MoreScreen />} />
 						<Route path="*" element={<Navigate to="/overview" replace />} />

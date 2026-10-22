@@ -38,6 +38,7 @@ current feature guide and inspect the actual operation's result.
 - [Shared status](status.md) — status file, recovery, and offline migration.
 - [Device settings](device-settings.md) — file storage, recovery, and offline migration.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
+- [Desktop access](desktop.md) — browser access to the existing GNOME desktop through RDP.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).
 - [Authentication storage and migration](authentication-storage.md).
