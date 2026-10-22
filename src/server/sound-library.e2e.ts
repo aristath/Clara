@@ -83,7 +83,7 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 	const previewResponse = page.waitForResponse(
 		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
 	)
-	await page.getByRole("button", { name: "Play preview", exact: true }).click()
+	await page.getByRole("button", { name: "Play preset", exact: true }).click()
 	const response = await previewResponse
 	expect(response.ok(), await response.text()).toBe(true)
 	const preview = (await response.json()) as SoundPreview
@@ -92,7 +92,12 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 	await page.getByLabel("Repeat preview", { exact: true }).check()
 	expect(
 		await page.getByLabel("Sound preview", { exact: true }).evaluate((node: HTMLAudioElement) => node.loop),
-	).toBe(true)
+	).toBe(false)
+	const nextCycle = page.waitForResponse(
+		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
+	)
+	await page.getByLabel("Sound preview", { exact: true }).evaluate((node) => node.dispatchEvent(new Event("ended")))
+	expect((await nextCycle).ok()).toBe(true)
 	await page.getByRole("button", { name: "Stop preview", exact: true }).click()
 	const beforeSave = (await (await context.request.get("/api/audio/sounds")).json()) as SoundCatalog
 	expect(beforeSave.presets).toHaveLength(0)
@@ -257,7 +262,7 @@ it("builds, edits, previews and persists a oneOf preset as a single choice tag",
 	const previewResponse = page.waitForResponse(
 		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
 	)
-	await page.getByRole("button", { name: "Play preview", exact: true }).click()
+	await page.getByRole("button", { name: "Play preset", exact: true }).click()
 	const response = await previewResponse
 	expect(response.ok(), await response.text()).toBe(true)
 	const preview = (await response.json()) as SoundPreview
@@ -274,7 +279,7 @@ it("builds, edits, previews and persists a oneOf preset as a single choice tag",
 	await page.reload()
 	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
 	await page.getByRole("tab", { name: "Presets", exact: true }).click()
-	await page.getByRole("button", { name: /random-laughter/ }).click()
+	await page.getByRole("button", { name: "Edit preset random-laughter", exact: true }).click()
 	expect(await steps.first().getAttribute("data-token")).toBe(token)
 	await page.setViewportSize({ width: 390, height: 844 })
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -283,5 +288,109 @@ it("builds, edits, previews and persists a oneOf preset as a single choice tag",
 	await page.getByRole("button", { name: "Edit oneOf at step 1", exact: true }).click()
 	await expect.poll(() => dialog.evaluate((node) => getComputedStyle(node).opacity)).toBe("1")
 	await page.screenshot({ path: "/tmp/clara-oneof-desktop.png", fullPage: true })
+	expect(pageErrors).toEqual([])
+})
+
+it("plays unsaved composite presets beside the builder and from the list, even with unfinished drafts", async () => {
+	await page.reload()
+	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
+	await page.getByRole("tab", { name: "Presets", exact: true }).click()
+	const original = (await (await context.request.get("/api/audio/sounds")).json()) as SoundCatalog
+	await page.getByRole("button", { name: "New preset", exact: true }).click()
+	const panel = page.getByRole("region", { name: "Preset preview", exact: true })
+	expect(await panel.getByRole("button", { name: "Play preset", exact: true }).isDisabled()).toBe(true)
+	await page.getByRole("button", { name: "New preset", exact: true }).click()
+	await page.getByLabel("Preset name", { exact: true }).fill("composite-draft")
+	const search = page.getByRole("textbox", { name: "Search sounds and presets", exact: true })
+	for (const name of ["laughing-pause", "pause-250ms", "random-laughter"]) {
+		await search.fill(name)
+		await search.press("Enter")
+	}
+	let rendered = page.waitForResponse(
+		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
+	)
+	await panel.getByRole("button", { name: "Play preset", exact: true }).click()
+	let response = await rendered
+	expect(response.ok(), await response.text()).toBe(true)
+	let preview = (await response.json()) as SoundPreview
+	expect(preview.steps.map((step) => step.type)).toEqual(["sound", "pause", "sound", "pause", "pause", "sound"])
+	const audio = panel.getByLabel("Sound preview", { exact: true })
+	await expect.poll(() => audio.evaluate((node: HTMLAudioElement) => !node.paused && node.currentTime > 0)).toBe(true)
+	await panel.getByRole("button", { name: "Stop preview", exact: true }).click()
+	expect(await audio.evaluate((node: HTMLAudioElement) => node.paused)).toBe(true)
+	await page.getByRole("button", { name: "Edit preset laughing-pause", exact: true }).click()
+	await page.getByRole("button", { name: "Insert 1s pause", exact: true }).click()
+	rendered = page.waitForResponse(
+		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Play preset composite-draft", exact: true }).click()
+	response = await rendered
+	expect(response.ok(), await response.text()).toBe(true)
+	preview = (await response.json()) as SoundPreview
+	expect(preview.steps).toHaveLength(7)
+	expect(preview.steps[4].endSeconds - preview.steps[4].startSeconds).toBeCloseTo(1, 8)
+	expect(preview.steps[5].endSeconds - preview.steps[5].startSeconds).toBeCloseTo(0.25, 8)
+	expect(await page.getByLabel("Preset name", { exact: true }).inputValue()).toBe("composite-draft")
+	const playback = page.waitForRequest(
+		(request) => request.url().endsWith("/api/audio/sounds/playback") && request.method() === "POST",
+	)
+	await panel.getByRole("button", { name: "Test on Clara's speakers", exact: true }).click()
+	expect((await playback).postDataJSON()).toMatchObject({ sequence: "laughing-pause pause-250ms random-laughter" })
+	await page.getByText("Playback on Clara's speakers finished.", { exact: true }).waitFor()
+	expect(await (await context.request.get("/api/audio/sounds")).json()).toEqual(original)
+	await page.getByRole("button", { name: "Remove random-laughter at step 3", exact: true }).click()
+	expect(await panel.getByLabel("Sound preview", { exact: true }).count()).toBe(0)
+	await panel.scrollIntoViewIfNeeded()
+	await page.screenshot({ path: "/tmp/clara-preset-preview-desktop.png", fullPage: true })
+	await page.setViewportSize({ width: 390, height: 844 })
+	await panel.scrollIntoViewIfNeeded()
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+	await page.screenshot({ path: "/tmp/clara-preset-preview-mobile.png", fullPage: true })
+	await page.setViewportSize({ width: 1380, height: 1000 })
+	expect(pageErrors).toEqual([])
+})
+
+it("offers looping presets as default breathing and redraws browser cycles", async () => {
+	await page.reload()
+	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
+	await page.getByRole("tab", { name: "Presets", exact: true }).click()
+	await page.getByRole("button", { name: "Edit preset random-laughter", exact: true }).click()
+	await page.getByRole("combobox", { name: "Playback mode", exact: true }).click()
+	await page.getByRole("option", { name: "Loop until replaced", exact: true }).click()
+	await page.getByRole("button", { name: "Save sound library", exact: true }).click()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get("/api/audio/sounds")).json()) as SoundCatalog).presets.find(
+					(preset) => preset.name === "random-laughter",
+				)?.loop,
+		)
+		.toBe(true)
+	const panel = page.getByRole("region", { name: "Preset preview", exact: true })
+	expect(await panel.getByLabel("Repeat preview", { exact: true }).isChecked()).toBe(true)
+	await panel.getByRole("button", { name: "Play preset", exact: true }).click()
+	const audio = panel.getByLabel("Sound preview", { exact: true })
+	await expect.poll(() => audio.evaluate((node: HTMLAudioElement) => node.readyState >= 1)).toBe(true)
+	const rendered = page.waitForResponse(
+		(response) => response.url().endsWith("/api/audio/sounds/preview") && response.request().method() === "POST",
+	)
+	await audio.evaluate((node) => node.dispatchEvent(new Event("ended")))
+	expect((await rendered).ok()).toBe(true)
+	await panel.getByRole("button", { name: "Stop preview", exact: true }).click()
+	const playback = page.waitForRequest(
+		(request) => request.url().endsWith("/api/audio/sounds/playback") && request.method() === "POST",
+	)
+	await panel.getByRole("button", { name: "Test on Clara's speakers", exact: true }).click()
+	expect((await playback).postDataJSON()).toMatchObject({ sequence: "random-laughter" })
+	await page.getByRole("button", { name: "Stop host playback", exact: true }).click()
+	await page.getByRole("tab", { name: "Runtime", exact: true }).click()
+	await page.getByRole("combobox", { name: "Default breathing sound", exact: true }).click()
+	expect(await page.getByRole("option", { name: "random-laughter (looping preset)", exact: true }).count()).toBe(1)
+	expect(await page.getByRole("option", { name: "laughing-pause (looping preset)", exact: true }).count()).toBe(0)
+	await page.getByRole("option", { name: "random-laughter (looping preset)", exact: true }).click()
+	const saved = await context.request.post("/api/settings/user-preferences", {
+		data: { workspace: "", defaultBreathingPreset: "sfx:random-laughter" },
+	})
+	expect(saved.ok(), await saved.text()).toBe(true)
 	expect(pageErrors).toEqual([])
 })

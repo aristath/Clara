@@ -7,7 +7,7 @@ export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (typeof body.sequence !== "string") error(400, "A sound sequence is required")
 	try {
-		const catalog = body.catalog === undefined ? undefined : await previewSoundCatalog(body.catalog)
+		const catalog = body.catalog === undefined ? undefined : await previewSoundCatalog(body.catalog, body.sequence)
 		const rendered = await renderSoundSequence(body.sequence, {
 			catalog,
 			includeDisabled: true,

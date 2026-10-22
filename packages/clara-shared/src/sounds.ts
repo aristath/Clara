@@ -17,6 +17,8 @@ export interface SoundPreset {
 	description: string
 	sequence: string
 	enabled: boolean
+	/** Missing on older catalogs; those presets are one-shot. */
+	loop?: boolean
 }
 
 export interface SoundCatalog {

@@ -46,8 +46,29 @@ it("previews unsaved labels without changing durable state", async () => {
 	const original = await library.loadSoundCatalog()
 	const draft = structuredClone(original)
 	draft.recordings[0].description = "Unsaved preview"
-	const preview = await library.previewSoundCatalog(draft)
+	const preview = await library.previewSoundCatalog(draft, "chuckle")
 	expect(preview.recordings[0].description).toBe("Unsaved preview")
+	expect(await library.loadSoundCatalog()).toEqual(original)
+})
+
+it("previews an unsaved composite independently of unfinished presets and availability flags", async () => {
+	const original = await library.loadSoundCatalog()
+	const draft = structuredClone(original)
+	draft.recordings[0].enabled = false
+	draft.presets.push(
+		{
+			name: "composite",
+			description: "",
+			enabled: false,
+			sequence: "two-laughs pause-250ms oneOf(chuckle,two-laughs)",
+		},
+		{ name: "unfinished", description: "", enabled: false, sequence: "" },
+		{ name: "broken", description: "", enabled: false, sequence: "missing" },
+	)
+	expect(await library.previewSoundCatalog(draft, "composite")).toMatchObject({ presets: draft.presets })
+	await expect(library.previewSoundCatalog(draft, "oneOf(chuckle,broken)")).rejects.toThrow("missing")
+	await expect(library.previewSoundCatalog(draft, "unfinished")).rejects.toThrow("Enter at least one sound")
+	await expect(library.saveSoundCatalog(draft)).rejects.toThrow()
 	expect(await library.loadSoundCatalog()).toEqual(original)
 })
 

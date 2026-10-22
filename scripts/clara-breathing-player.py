@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""CPU-only loop player. Opus is decoded once into memory; no inference or microphone capture."""
+"""Sample loop player. Decode once, choose fresh sequences per cycle, with no inference."""
 
 import argparse
 import ctypes
 import json
 import os
+import random
 import select
 import signal
 import struct
@@ -48,7 +49,7 @@ def load_pcm(path):
             timeout=30,
             preexec_fn=die_with_parent,
         )
-        if len(result.stdout) % 2 or not 24000 <= len(result.stdout) // 2 <= 5760000:
+        if len(result.stdout) % 2 or not 1 <= len(result.stdout) // 2 <= 8640000:
             raise ValueError("Invalid breathing preset length")
         return result.stdout
     with wave.open(path, "rb") as audio:
@@ -66,9 +67,82 @@ def scaled_pcm(data, volume):
     return struct.pack(f"<{len(samples)}h", *(round(sample * volume) for sample in samples))
 
 
+class SequenceSource:
+    """Decode referenced samples once; redraw every oneOf and alternative take per cycle."""
+
+    def __init__(self, manifest, choose=random.choice):
+        self.choose = choose
+        self.name = manifest["name"]
+        self.presets = manifest["presets"]
+        self.recordings = manifest["recordings"]
+        self.pcm = {path: load_pcm(path) for paths in self.recordings.values() for path in paths}
+        self.previous = {}
+        minimum, maximum = self.bounds(self.name)
+        if minimum < 48000 or maximum > 11520000:
+            raise ValueError("Every looping preset cycle must last 0.5-120 seconds")
+        self.cycle = b""
+        self.offset = 0
+
+    def bounds(self, name):
+        if name not in self.presets:
+            lengths = [len(self.pcm[path]) for path in self.recordings[name]]
+            return min(lengths), max(lengths)
+        minimum = maximum = 0
+        for step in self.presets[name]:
+            if step["type"] == "pause":
+                low = high = round(step["milliseconds"] * 48) * 2
+            elif step["type"] == "oneOf":
+                bounds = [self.bounds(choice) for choice in step["names"]]
+                low, high = min(v[0] for v in bounds), max(v[1] for v in bounds)
+            else:
+                low, high = self.bounds(step["name"])
+            minimum += low
+            maximum += high
+        return minimum, maximum
+
+    def expand(self, name):
+        if name in self.presets:
+            chunks = []
+            for step in self.presets[name]:
+                if step["type"] == "pause":
+                    chunks.append(bytes(round(step["milliseconds"] * 48) * 2))
+                else:
+                    selected = (
+                        self.choose(step["names"]) if step["type"] == "oneOf" else step["name"]
+                    )
+                    chunks.append(self.expand(selected))
+            return b"".join(chunks)
+        variants = self.recordings[name]
+        selected = self.choose(variants)
+        if len(variants) > 1 and self.previous.get(name) == selected:
+            selected = variants[(variants.index(selected) + 1) % len(variants)]
+        self.previous[name] = selected
+        return self.pcm[selected]
+
+    def next_cycle(self):
+        cycle = self.expand(self.name)
+        if not 48000 <= len(cycle) <= 11520000:
+            raise ValueError("A looping preset cycle must last 0.5-120 seconds")
+        return cycle
+
+    def read(self, count):
+        chunks = []
+        while count:
+            if self.offset == len(self.cycle):
+                self.cycle = self.next_cycle()
+                self.offset = 0
+            take = min(count, len(self.cycle) - self.offset)
+            chunks.append(self.cycle[self.offset : self.offset + take])
+            self.offset += take
+            count -= take
+        return b"".join(chunks)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--file", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--file")
+    source.add_argument("--sequence")
     parser.add_argument("--device", required=True)
     parser.add_argument("--volume", type=float, required=True)
     parser.add_argument("--user", default="")
@@ -76,7 +150,14 @@ def main():
     if not 0 <= args.volume <= 1:
         raise ValueError("volume must be between 0 and 1")
     die_with_parent()
-    pcm = load_pcm(args.file)
+    sequence = None
+    if args.sequence:
+        with open(args.sequence, encoding="utf-8") as manifest:
+            sequence = SequenceSource(json.load(manifest))
+        sequence.cycle = sequence.next_cycle()
+        pcm = b""
+    else:
+        pcm = load_pcm(args.file)
     player = subprocess.Popen(
         [
             "pacat",
@@ -143,6 +224,8 @@ def main():
                         volume = value
             if muted:
                 output = bytes(chunk_bytes)
+            elif sequence is not None:
+                output = scaled_pcm(sequence.read(chunk_bytes), volume)
             else:
                 output = pcm[offset : offset + chunk_bytes]
                 if len(output) < chunk_bytes:

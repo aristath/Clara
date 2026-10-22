@@ -69,27 +69,32 @@ recording/preset name collisions are rejected before playback. Enabled presets
 must have enabled dependencies. A complete performance must fit the existing
 three-minute foreground playback window.
 
-**Play preview** includes unsaved edits and highlights each playing step.
-**Repeat preview** repeats that rendered performance, including its selected
-takes and oneOf alternatives, in the browser. Start **Play preview** again to
-make fresh choices. An idle breathing loop likewise repeats its rendered cycle;
-choices are made when that loop is prepared. **Stop preview** stops playback or cancels preparation.
+**Play preset** sits beside the sequence builder and plays the complete composite,
+including nested presets, pauses, `oneOf` choices and unsaved edits. Each preset
+in the list also has a **Play** button that selects and previews it immediately.
+Other unfinished preset sequences do not block this preview. The player includes
+seeking, repeat, stop and a timeline highlighting each playing step.
+Set **Playback mode** to **One-shot** or **Loop until replaced**. Looping presets
+are offered as default breathing sounds in Settings. Every loop cycle makes fresh
+`oneOf` and take selections. Browser **Repeat preview** also renders a fresh cycle
+each time, until stopped. Host loops decode the referenced samples once and choose
+new sequences without rendering or inference between cycles. **Stop preview** stops playback or cancels preparation.
 The individual step buttons seek within the preview. The editor offers searchable
 name insertion and a pause insertion button. A blank or invalid preset must be
 completed before saving the catalog.
 
-After saving, **Test on Clara's speakers** performs the sequence on the selected
-host output; **Stop host playback** uses an owner-scoped
+**Test on Clara's speakers** also includes unsaved edits and performs the
+sequence on the selected host output; **Stop host playback** uses an owner-scoped
 stop action, including preparation still in progress. Host sound effects share the speech volume, foreground reservation,
 microphone gate and breathing pause/resume behavior. Browser preview uses the
 browser's output and volume controls.
 
-An enabled saved sound preset also appears in Runtime → Clara's voice →
-**Default breathing sound**. Saving that selection uses the preset as an idle
+A saved looping sound preset also appears in Runtime → Clara's voice →
+**Default breathing sound**, even when disabled in Clara's callable vocabulary. Saving that selection uses the preset as an idle
 loop; it runs no neural inference. A default loop cycle must fit the existing
 breathing player's 0.5–120-second range. Speech and foreground SFX pause the loop.
-Updating the sound library refreshes an active sample-based default. Existing
-generated breathing presets and their controls remain available.
+Updating the sound library refreshes an active sample-based default. The previous breathing-generation model has been retired; archived audio remains
+available in the media library.
 
 ## Clara's inline action
 
@@ -110,7 +115,9 @@ The shared inline-action system maps this hidden body to `play_sfx`. Playback
 validates the complete sequence, snapshots the chosen recordings and renders
 sample-accurate silence before starting host playback. `play_sfx` defaults to
 async execution. An accepted job is pending; a completed receipt means the
-performance finished. Inspect the existing job instead of requesting it again.
+one-shot performance finished. For a looping preset called alone, completion
+confirms startup; the loop continues independently until replaced. Inspect the
+existing job instead of requesting it again.
 Concurrent foreground audio is rejected by the existing playback reservation.
 The supplied `sfx` definition installs on startup only once; later edits and
 deliberate deletion of `~/.clara/shortcodes/sfx.json` are preserved. Ordinary
@@ -121,8 +128,8 @@ inline-action permissions and quoted/history protections apply. See
 
 Recordings are shared, read-only application assets. Each user's labels and
 presets live in `~/.clara/users/<user>/sound-library.json`, outside the checkout.
-Rendered idle loops are cached as Ogg Opus under that user's `sound-cache/` and
-decoded once into memory by the loop player; foreground
+Loop manifests are stored under that user's `sound-cache/` and their referenced
+Ogg Opus samples are decoded once into memory by the loop player; foreground
 temporary WAVs are removed after success, failure or cancellation. Library
 editing and playback need no model. Rendering requires `ffmpeg`, and host
 playback requires the same PulseAudio-compatible tools as speech.

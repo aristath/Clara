@@ -7,7 +7,8 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (typeof body.sequence !== "string") error(400, "A sound sequence is required")
-	const catalog = body.catalog === undefined ? await loadSoundCatalog() : await previewSoundCatalog(body.catalog)
+	const catalog =
+		body.catalog === undefined ? await loadSoundCatalog() : await previewSoundCatalog(body.catalog, body.sequence)
 	try {
 		resolveSoundSequence(body.sequence, catalog, { includeDisabled: true })
 	} catch (err) {

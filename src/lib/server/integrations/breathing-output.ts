@@ -4,7 +4,12 @@ import { appRoot } from "../core/app-root"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { audioOutputs, isAudioPlaybackActive } from "./audio-output"
-import type { BreathingPreset } from "./breathing-presets"
+export interface BreathingPreset {
+	filename: string
+	description: string
+	displayName?: string
+	durationSeconds?: number
+}
 import { onSpeechPlaybackChange } from "./audio-playback-events"
 
 interface Playback {
@@ -99,6 +104,7 @@ export async function startBreathing(
 	volume: number,
 	signal?: AbortSignal,
 	isDefault = false,
+	sequence = false,
 ): Promise<void> {
 	signal?.throwIfAborted()
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
@@ -118,7 +124,7 @@ export async function startBreathing(
 			"python3",
 			[
 				join(appRoot(), "scripts", "clara-breathing-player.py"),
-				"--file",
+				sequence ? "--sequence" : "--file",
 				path,
 				"--device",
 				sink.id,
@@ -178,7 +184,7 @@ export async function startBreathing(
 		try {
 			await new Promise<void>((resolve, reject) => {
 				let output = ""
-				const timer = setTimeout(() => done(new Error("Breathing player did not confirm startup")), 5000)
+				const timer = setTimeout(() => done(new Error("Breathing player did not confirm startup")), 30000)
 				const abort = () => done(new Error("Breathing start cancelled"))
 				const exited = () => done(new Error(stderr.trim() || "Breathing player failed to start"))
 				const failed = (error: Error) => done(error)

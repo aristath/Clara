@@ -67,6 +67,18 @@
 .sound-preview audio {
 	width: 100%;
 }
+.sound-preset-row {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+.sound-preset-row .sound-list-item {
+	flex: 1;
+	min-width: 0;
+}
+.sound-preset-row > .mantine-Button-root {
+	flex-shrink: 0;
+}
 .sound-step {
 	border: 1px solid var(--mantine-color-default-border);
 	border-radius: var(--mantine-radius-sm);

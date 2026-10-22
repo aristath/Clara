@@ -7,6 +7,7 @@ import { promisify } from "node:util"
 import { resolveSoundSequence, type SoundCatalog, type SoundTimelineStep } from "@clara/shared"
 import { loadSoundCatalog, soundRecordingPath } from "./sound-library"
 import { playAudioFile } from "./audio-output"
+import { startSoundLoop, restoreDefaultBreathing } from "./breathing"
 import { currentUserId } from "../core/users"
 import { error } from "../http-kit"
 
@@ -103,7 +104,7 @@ export async function playSoundSequence(
 	sequence: string,
 	signal?: AbortSignal,
 	options: { includeDisabled?: boolean; catalog?: SoundCatalog } = {},
-): Promise<{ durationSeconds: number; steps: SoundTimelineStep[] }> {
+): Promise<{ durationSeconds: number; steps: SoundTimelineStep[]; looping?: false } | { looping: true; name: string }> {
 	signal?.throwIfAborted()
 	if (activePerformance) error(409, "A sound performance is already in progress. Stop it before starting another.")
 	let finish!: () => void
@@ -115,7 +116,16 @@ export async function playSoundSequence(
 	const playbackSignal = signal ? AbortSignal.any([signal, run.controller.signal]) : run.controller.signal
 	let directory: string | undefined
 	try {
-		const rendered = await renderSoundSequence(sequence, { signal: playbackSignal, ...options })
+		const catalog = options.catalog ?? (await loadSoundCatalog())
+		const loop = catalog.presets.find(
+			(preset) =>
+				preset.name === sequence.trim() && preset.loop && (options.includeDisabled === true || preset.enabled),
+		)
+		if (loop) {
+			await startSoundLoop(loop.name, catalog, playbackSignal, options.includeDisabled)
+			return { looping: true, name: loop.name }
+		}
+		const rendered = await renderSoundSequence(sequence, { ...options, catalog, signal: playbackSignal })
 		playbackSignal.throwIfAborted()
 		directory = await mkdtemp(join(tmpdir(), "clara-sfx-"))
 		const path = join(directory, "performance.wav")
@@ -133,10 +143,12 @@ export async function playSoundSequence(
 }
 
 export async function stopSoundPlayback(): Promise<void> {
-	if (activePerformance?.userId !== currentUserId()) return
-	const run = activePerformance
-	run.controller.abort()
-	await run.done
+	if (activePerformance?.userId === currentUserId()) {
+		const run = activePerformance
+		run.controller.abort()
+		await run.done
+	}
+	await restoreDefaultBreathing()
 }
 
 export async function shutdownSoundPlayback(): Promise<void> {

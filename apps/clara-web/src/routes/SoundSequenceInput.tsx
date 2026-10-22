@@ -135,7 +135,9 @@ export function SoundSequenceInput({
 									value={search}
 									spellCheck={false}
 									autoComplete="off"
-									onFocus={() => combobox.openDropdown()}
+									onFocus={() => {
+										if (search.trim()) combobox.openDropdown()
+									}}
 									onClick={() => combobox.openDropdown()}
 									onBlur={() => combobox.closeDropdown()}
 									onChange={(event) => {
@@ -180,7 +182,12 @@ export function SoundSequenceInput({
 			<Button variant="subtle" onClick={() => editChoice(null)} style={{ alignSelf: "flex-start" }}>
 				Add random choice
 			</Button>
-			<Modal opened={choiceOpen} onClose={() => setChoiceOpen(false)} title="Choose one of these sounds">
+			<Modal
+				returnFocus={false}
+				opened={choiceOpen}
+				onClose={() => setChoiceOpen(false)}
+				title="Choose one of these sounds"
+			>
 				<Stack>
 					<Text size="sm">
 						One alternative is picked at random each time this step plays. Alternatives can be recordings or
