@@ -60,7 +60,7 @@ because an alias may route to a different model on the next request. It cannot
 detect templates that silently discard messages; inspect rendered prompts too.
 See [Runtime messages](runtime-messages.md).
 
-The deployed CPU SLM uses llama.cpp, which reads its template at process startup
+The deployed CPU subconscious model uses llama.cpp, which reads its template at process startup
 rather than accepting vLLM's request-template override. Its editable copy lives in
 `~/.clara/backend-templates/qwen3.6-35b-a3b-mtp-q2kxl-cpu-256k.jinja`; its
 inference-router model has `--chat-template-file` pointing to that copy. Changes

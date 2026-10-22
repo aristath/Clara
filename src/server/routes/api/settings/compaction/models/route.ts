@@ -1,10 +1,10 @@
 import { error, json } from "$lib/server/http-kit"
-import { slmConnection } from "$lib/server/integrations/slm"
+import { subconciousConnection } from "$lib/server/integrations/subconcious"
 import { firstNonEmpty } from "@clara/shared"
 
 /** Router inventory includes registered models even when they are not currently loaded. */
 export async function GET() {
-	const { baseUrl, apiKey } = await slmConnection()
+	const { baseUrl, apiKey } = await subconciousConnection()
 	const root = baseUrl.replace(/\/v1$/, "")
 	const init = {
 		headers: apiKey ? { authorization: `Bearer ${apiKey}` } : undefined,

@@ -163,7 +163,7 @@ shared `.clara` root, independently of `workspace`.
 - [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, `ASR_BASE_URL`, host devices,
   wake detection, and recorded-audio `CLARA_ASR_BACKEND`/Whisper configuration.
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
-- [Small language model](slm.md): the router `slm` alias, OpenAI API settings, and shared GPU handoff.
+- [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
 - [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.
 - [Pipe](pipe.md): loopback listeners, Cloudflare proxy file, and pairing credentials.
 

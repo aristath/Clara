@@ -12,7 +12,7 @@ const images = [
 	{ id: "image-c", description: "Standing outdoors" },
 ]
 beforeEach(() => {
-	cwd = mkdtempSync(join(tmpdir(), "clara-slm-selection-"))
+	cwd = mkdtempSync(join(tmpdir(), "clara-subconcious-selection-"))
 	writeFileSync(join(cwd, "available-images.json"), JSON.stringify(images))
 })
 afterEach(() => rmSync(cwd, { recursive: true, force: true }))
@@ -40,7 +40,7 @@ it.each([
 	"I would choose ref 3 first, then REF-1.",
 	'["REF3", "REF1"]',
 	'```json\n["REF3", "REF1"]\n```',
-])("resolves ordinary SLM text without requiring JSON: %s", (answer) => {
+])("resolves ordinary subconscious model text without requiring JSON: %s", (answer) => {
 	writeFileSync(join(cwd, "selection-response.txt"), answer)
 	expect(run("read-selection")).toEqual(["image-c", "image-a"])
 })

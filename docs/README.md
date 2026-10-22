@@ -99,7 +99,7 @@ current feature guide and inspect the actual operation's result.
 - [Single GPU media](single-gpu-media.md) — router queues, CUDA workers, deployment and recovery.
 - [Qwen3-TTS runtime](qwen-tts-runtime.md) — installation, service operation and verification.
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
-- [Small language model](slm.md) — replaceable router model alias and playbook use.
+- [Subconscious model](subconcious.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
 - [Comic strips](comic-strips.md) — durable story generation and JSON manifests.
 - [Videos](videos.md) — general video generation and Clara's visual animations.

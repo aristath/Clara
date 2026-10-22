@@ -22,7 +22,7 @@ async function prepare(files: FileChatStore, id: number) {
 	const record = await compactMessage(
 		message,
 		{
-			slm: () => Promise.resolve({ output: "Short.", finish_reason: "stop" }),
+			subconcious: () => Promise.resolve({ output: "Short.", finish_reason: "stop" }),
 		},
 		new AbortController().signal,
 	)
@@ -254,7 +254,7 @@ it("projects recorded audio speech once and keeps media bookkeeping outside assi
 		await compactMessage(
 			message,
 			{
-				slm: () =>
+				subconcious: () =>
 					Promise.resolve({ output: "too long to be accepted as a shorter summary", finish_reason: "stop" }),
 			},
 			new AbortController().signal,

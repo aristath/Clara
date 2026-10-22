@@ -1,37 +1,41 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_CHAT_COMPACTION, resolveChatCompaction } from "@clara/shared"
-import { compactMessage, compactionSlm, type CompactionModels } from "./compaction"
+import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
 
 const original =
 	"We considered deploying today, but rejected that plan. Do not deploy until tomorrow, after the backup is verified. Thank you for catching that."
 const signal = new AbortController().signal
 const stopped = (output: string) => ({ output, finish_reason: "stop" })
-const models = (output: string): CompactionModels => ({ slm: vi.fn(() => Promise.resolve(stopped(output))) })
+const models = (output: string): CompactionModels => ({ subconcious: vi.fn(() => Promise.resolve(stopped(output))) })
 
 afterEach(() => {
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 })
 
-describe("SLM-only compaction", () => {
+describe("subconscious model-only compaction", () => {
 	it("sends only the agreed instruction and original text in one call, accepting prose wrappers", async () => {
 		const deps = models(
 			"Here is a shorter version:\n<think>private</think>Do not deploy before tomorrow's verified backup. Thanks.",
 		)
 		const record = await compactMessage({ id: 1, role: "user", content: original }, deps, signal)
 		expect(record.segments[0].text).toBe("Do not deploy before tomorrow's verified backup. Thanks.")
-		expect(record.methods).toEqual(["slm"])
-		expect(deps.slm).toHaveBeenCalledExactlyOnceWith(
+		expect(record.methods).toEqual(["subconcious"])
+		expect(deps.subconcious).toHaveBeenCalledExactlyOnceWith(
 			`${DEFAULT_CHAT_COMPACTION.prompt}\n\n${original}`,
 			signal,
-			"slm",
+			"subconcious",
 		)
 	})
 	it("uses the saved model and prompt without additional instructions", async () => {
 		const deps = models("Wait for backup, then deploy tomorrow.")
 		const settings = { recentMessages: 3, model: "gemma4-26b-a4b-iq2m-cpu-32k", prompt: "Summarize briefly." }
 		await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 1, settings)
-		expect(deps.slm).toHaveBeenCalledExactlyOnceWith(`Summarize briefly.\n\n${original}`, signal, settings.model)
+		expect(deps.subconcious).toHaveBeenCalledExactlyOnceWith(
+			`Summarize briefly.\n\n${original}`,
+			signal,
+			settings.model,
+		)
 	})
 	it("accepts first-person summaries of planned actions", async () => {
 		const record = await compactMessage(
@@ -39,7 +43,7 @@ describe("SLM-only compaction", () => {
 			models("I will wait for tomorrow's verified backup."),
 			signal,
 		)
-		expect(record.methods).toEqual(["slm"])
+		expect(record.methods).toEqual(["subconcious"])
 	})
 	it("accepts exactly 40 percent savings, comparing Unicode characters consistently", async () => {
 		const record = await compactMessage(
@@ -47,7 +51,7 @@ describe("SLM-only compaction", () => {
 			models("🌱".repeat(60)),
 			signal,
 		)
-		expect(record.methods).toEqual(["slm"])
+		expect(record.methods).toEqual(["subconcious"])
 	})
 	it.each([
 		original,
@@ -61,7 +65,7 @@ describe("SLM-only compaction", () => {
 		expect(record.segments[0].text).toBe(original)
 		expect(record.methods).toEqual(["original"])
 		expect(record.retryAt).toBeUndefined()
-		expect(deps.slm).toHaveBeenCalledOnce()
+		expect(deps.subconcious).toHaveBeenCalledOnce()
 	})
 	it.each([
 		stopped(""),
@@ -70,7 +74,7 @@ describe("SLM-only compaction", () => {
 	])("retains original text and retries incomplete responses: %j", async (response) => {
 		const record = await compactMessage(
 			{ id: 1, role: "user", content: original },
-			{ slm: () => Promise.resolve(response) },
+			{ subconcious: () => Promise.resolve(response) },
 			signal,
 			100,
 		)
@@ -78,7 +82,7 @@ describe("SLM-only compaction", () => {
 		expect(record.retryAt).toBe(300100)
 	})
 	it("retains original text on model failure; cancellation never publishes fallback", async () => {
-		const deps = { slm: vi.fn(() => Promise.reject(new Error("offline"))) }
+		const deps = { subconcious: vi.fn(() => Promise.reject(new Error("offline"))) }
 		const record = await compactMessage({ id: 1, role: "user", content: original }, deps, signal, 1)
 		expect(record.segments[0].text).toBe(original)
 		expect(record.retryAt).toBe(300001)
@@ -105,19 +109,19 @@ describe("SLM-only compaction", () => {
 			signal,
 		)
 		expect(record.segments.map((s) => s.type)).toEqual(["marker", "text", "marker", "marker", "text"])
-		expect(JSON.stringify(vi.mocked(deps.slm).mock.calls)).not.toContain("secret")
+		expect(JSON.stringify(vi.mocked(deps.subconcious).mock.calls)).not.toContain("secret")
 		expect(JSON.stringify(record)).not.toContain("secret")
 	})
 })
 
-it("routes the configured model through the SLM connection with thinking disabled", async () => {
-	vi.stubEnv("SLM_BASE_URL", "http://router.test/v1")
-	vi.stubEnv("SLM_API_KEY", "test-key")
+it("routes the configured model through the subconscious model connection with thinking disabled", async () => {
+	vi.stubEnv("SUBCONCIOUS_BASE_URL", "http://router.test/v1")
+	vi.stubEnv("SUBCONCIOUS_API_KEY", "test-key")
 	const fetch = vi
 		.fn<typeof globalThis.fetch>()
 		.mockResolvedValue(Response.json({ choices: [{ message: { content: "Gist." }, finish_reason: "stop" }] }))
 	vi.stubGlobal("fetch", fetch)
-	await compactionSlm("Summarize.\n\nMessage.", signal, "gemma-cpu")
+	await compactionSubconcious("Summarize.\n\nMessage.", signal, "gemma-cpu")
 	expect(fetch.mock.calls[0][0]).toBe("http://router.test/v1/chat/completions")
 	expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 		model: "gemma-cpu",
@@ -127,5 +131,5 @@ it("routes the configured model through the SLM connection with thinking disable
 		max_tokens: 256,
 		chat_template_kwargs: { enable_thinking: false },
 	})
-	expect(resolveChatCompaction().model).toBe("slm")
+	expect(resolveChatCompaction().model).toBe("subconcious")
 })

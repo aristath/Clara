@@ -82,9 +82,9 @@ Independent private thoughts do not require either autonomy lane to be enabled.
 ## Permissions and settings
 
 Settings → Automation → **Inner voice model** selects the router alias/model;
-the default is `slm`. The SLM connection uses SLM_BASE_URL/SLM_API_KEY if configured,
+the default is `subconcious`. The subconscious model connection uses SUBCONCIOUS_BASE_URL/SUBCONCIOUS_API_KEY if configured,
 otherwise the ordinary inference-router connection. The foreground model selection
-is independent. One inner inference request runs at a time. Foreground SLM work,
+is independent. One inner inference request runs at a time. Foreground subconscious model work,
 including message compaction, takes priority over queued inner requests at the next
 request boundary; active inference is not cancelled for scheduling.
 

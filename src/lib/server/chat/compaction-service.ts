@@ -1,5 +1,5 @@
 import { onChatMessageFinalized, type FileChatStore } from "./file-store"
-import { compactMessage, compactionSlm, type CompactionModels } from "./compaction"
+import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
 import {
 	compactSource,
 	compactionFingerprint,
@@ -101,7 +101,7 @@ let service:
 
 export function startChatCompaction(): void {
 	if (service || process.env.CLARA_CHAT_COMPACTION === "off") return
-	const queue = new ChatCompactor({ slm: compactionSlm })
+	const queue = new ChatCompactor({ subconcious: compactionSubconcious })
 	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
 	const timer = setInterval(() => {
 		void queue.tick()

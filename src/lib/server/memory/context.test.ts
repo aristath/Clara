@@ -235,8 +235,10 @@ describe("contextual automatic recall", () => {
 		const files = setup()
 		const msg = files.appendMessage("chat", "user", "A detailed original message. ".repeat(30))!
 		const before = files.messages("chat")[0]
-		const slm = vi.fn((_prompt: string) => Promise.resolve({ output: "A compact message.", finish_reason: "stop" }))
-		const record = await compactMessage(before, { slm }, new AbortController().signal)
+		const subconcious = vi.fn((_prompt: string) =>
+			Promise.resolve({ output: "A compact message.", finish_reason: "stop" }),
+		)
+		const record = await compactMessage(before, { subconcious }, new AbortController().signal)
 		writeCompactRecord(files.directory, "chat", record)
 		await recallPendingMemories("chat", settings, {
 			files,
@@ -246,7 +248,7 @@ describe("contextual automatic recall", () => {
 		expect(after.content).toEqual(before.content)
 		expect(compactSource(after)).toBe(compactSource(before))
 		expect(readCompactRecord(files.directory, "chat", after)).toEqual(record)
-		expect(slm.mock.calls[0][0]).not.toContain("private-memory")
+		expect(subconcious.mock.calls[0][0]).not.toContain("private-memory")
 		expect(recallSource(after)).toBe(entries(files)[msg.id].source)
 	})
 	it("reconstructs current full standalone text, respects scope, and omits deleted memories without searching again", async () => {

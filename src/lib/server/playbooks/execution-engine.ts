@@ -1,6 +1,6 @@
 import { assertToolAllowed } from "../tools/permissions"
 import { isInnerProfile } from "@clara/shared"
-import { slmConnection } from "../integrations/slm"
+import { subconciousConnection } from "../integrations/subconcious"
 import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -753,11 +753,11 @@ export async function* executeExecutionTarget(
 		? { ...options.toolPermissionScope, settings: resolved }
 		: { profile: "playbooks", settings: resolved }
 	if (isInnerProfile(toolPermissionScope.profile)) {
-		const connection = await slmConnection()
+		const connection = await subconciousConnection()
 		Object.assign(resolved, {
 			llmBaseUrl: connection.baseUrl,
 			llmApiKey: connection.apiKey,
-			defaultModel: resolved.innerVoiceModel ?? "slm",
+			defaultModel: resolved.innerVoiceModel ?? "subconcious",
 		})
 	}
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)

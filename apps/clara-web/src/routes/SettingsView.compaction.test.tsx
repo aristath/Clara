@@ -82,7 +82,7 @@ function input(label: string, value: string) {
 it("edits and saves all three controls, selects an unloaded router model and retains edits after reload", async () => {
 	vi.spyOn(clara.settings, "compactionModels").mockResolvedValue({
 		models: [
-			{ id: "slm", name: "slm → gemma-cpu" },
+			{ id: "subconcious", name: "subconcious → gemma-cpu" },
 			{ id: "other-cpu", name: "Other CPU model" },
 		],
 	})
@@ -91,7 +91,7 @@ it("edits and saves all three controls, selects an unloaded router model and ret
 	expect(field("Compaction prompt").value).toBe(DEFAULT_CHAT_COMPACTION.prompt)
 	input("Recent messages to keep uncompacted", "5")
 	input("Compaction prompt", "Summarize the gist briefly.")
-	act(() => field("SLM model").click())
+	act(() => field("Subconscious model").click())
 	await settle()
 	const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === "Other CPU model")!
 	expect(option).toBeTruthy()
@@ -111,14 +111,14 @@ it("edits and saves all three controls, selects an unloaded router model and ret
 	await settle()
 	expect(field("Recent messages to keep uncompacted").value).toBe("5")
 	expect(field("Compaction prompt").value).toBe("Summarize the gist briefly.")
-	expect(field("SLM model").value).toBe("Other CPU model")
+	expect(field("Subconscious model").value).toBe("Other CPU model")
 })
 
 it("keeps the configured model visible when router discovery fails", async () => {
 	vi.spyOn(clara.settings, "compactionModels").mockRejectedValue(new Error("Router offline"))
 	await mount()
 	expect(view!.container.textContent).toContain("Could not load router models. Your selected model is retained.")
-	expect(field("SLM model").value).toBe("slm")
+	expect(field("Subconscious model").value).toBe("subconcious")
 })
 
 it("saves the presence count from Identity, including zero, and retains it after reload", async () => {

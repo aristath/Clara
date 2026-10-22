@@ -140,7 +140,7 @@ describe("chat context", () => {
 				source: compactSource(mocks.storedMessages[0]),
 				messageId: 1,
 				segments: [{ type: "text", text: "Short historical message." }],
-				methods: ["slm"],
+				methods: ["subconcious"],
 				recipe: compactionFingerprint(resolveChatCompaction()),
 				createdAt: 1,
 			})
@@ -579,7 +579,7 @@ it("restores only the selected response's reasoning, including when a compact vi
 			source: compactSource(mocks.storedMessages[3]),
 			messageId: 4,
 			segments: [{ type: "text", text: "Compacted answer" }],
-			methods: ["slm"],
+			methods: ["subconcious"],
 			recipe: compactionFingerprint(resolveChatCompaction(settings.chatCompaction)),
 			createdAt: 1,
 		})
@@ -611,7 +611,7 @@ it("restores only the selected response's reasoning, including when a compact vi
 })
 
 it.each(["thought", "self-directed", "delegated"])(
-	"routes %s inner thinking to the SLM and applies its own permission profile",
+	"routes %s inner thinking to the subconscious model and applies its own permission profile",
 	async (kind) => {
 		mocks.identity = { soul: "INNER_SOUL_MARKER", user: "PRIVATE_USER_MARKER" }
 		mocks.sessionMeta = JSON.stringify(
@@ -626,7 +626,7 @@ it.each(["thought", "self-directed", "delegated"])(
 			messages: [],
 			signal: new AbortController().signal,
 		})
-		expect(prepared.settings.defaultModel).toBe("slm")
+		expect(prepared.settings.defaultModel).toBe("subconcious")
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
 		expect(prepared.settings.toolIntentGuard?.enabled).toBe(false)

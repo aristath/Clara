@@ -1,5 +1,5 @@
 import { resolveChatCompaction, type ChatCompactionSettings } from "@clara/shared"
-import { callSlm } from "../integrations/slm"
+import { callSubconcious } from "../integrations/subconcious"
 import {
 	cleanCompactOutput,
 	compactSegments,
@@ -11,17 +11,17 @@ import {
 import type { IncomingChatMessage } from "./messages"
 
 export interface CompactionModels {
-	slm: (
+	subconcious: (
 		prompt: string,
 		signal: AbortSignal,
 		model: string,
 	) => Promise<{ output: string; finish_reason: string | null }>
 }
 
-export const compactionSlm: CompactionModels["slm"] = (prompt, signal, model) =>
-	callSlm({ prompt, model, temperature: 0, thinking: false, max_tokens: 256 }, signal)
+export const compactionSubconcious: CompactionModels["subconcious"] = (prompt, signal, model) =>
+	callSubconcious({ prompt, model, temperature: 0, thinking: false, max_tokens: 256 }, signal)
 
-/** The SLM supplies a gist; deterministic code owns acceptance and structural markers. */
+/** The subconscious model supplies a gist; deterministic code owns acceptance and structural markers. */
 export async function compactMessage(
 	message: IncomingChatMessage & { id: number },
 	models: CompactionModels,
@@ -37,7 +37,7 @@ export async function compactMessage(
 		if (segment.type !== "text") continue
 		const original = segment.text
 		try {
-			const result = await models.slm(`${settings.prompt}\n\n${original}`, signal, settings.model)
+			const result = await models.subconcious(`${settings.prompt}\n\n${original}`, signal, settings.model)
 			const candidate = cleanCompactOutput(result.output)
 			// Count Unicode characters, excluding markers and source headers, on both sides.
 			if (
@@ -47,7 +47,7 @@ export async function compactMessage(
 				!unusableCandidate(candidate)
 			) {
 				segment.text = candidate
-				methods.push("slm")
+				methods.push("subconcious")
 				continue
 			}
 			if (result.finish_reason !== "stop" || !candidate) transientFailure = true

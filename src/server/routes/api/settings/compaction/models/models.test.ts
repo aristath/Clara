@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { GET } from "./route"
 
-vi.mock("$lib/server/integrations/slm", () => ({
-	slmConnection: () => Promise.resolve({ baseUrl: "http://router.test/v1", apiKey: "key" }),
+vi.mock("$lib/server/integrations/subconcious", () => ({
+	subconciousConnection: () => Promise.resolve({ baseUrl: "http://router.test/v1", apiKey: "key" }),
 }))
 afterEach(() => vi.unstubAllGlobals())
 
@@ -13,7 +13,7 @@ it("lists unloaded router models and aliases using the same connection as compac
 				typeof url === "string" && url.endsWith("/api/models")
 					? [{ id: "gemma-cpu", name: "Gemma CPU", state: "idle" }]
 					: [
-							{ alias: "slm", target: "gemma-cpu" },
+							{ alias: "subconcious", target: "gemma-cpu" },
 							{ alias: "unassigned", target: "" },
 						],
 			),
@@ -22,7 +22,7 @@ it("lists unloaded router models and aliases using the same connection as compac
 	vi.stubGlobal("fetch", fetch)
 	expect(await (await GET()).json()).toEqual({
 		models: [
-			{ id: "slm", name: "slm → gemma-cpu" },
+			{ id: "subconcious", name: "subconcious → gemma-cpu" },
 			{ id: "gemma-cpu", name: "Gemma CPU" },
 		],
 	})

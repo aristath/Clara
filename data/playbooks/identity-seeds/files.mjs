@@ -48,7 +48,7 @@ function selection() {
 		throw new Error("Selected image IDs must come from available-images.json")
 	return selected
 }
-// The SLM returns ordinary text. Accept labels in prose, CSV or JSON; the
+// The subconscious model returns ordinary text. Accept labels in prose, CSV or JSON; the
 // orchestrator owns persistence and existing candidate/count validation.
 function saveSelectionResponse() {
 	if (!existsSync("selection-response.txt")) return

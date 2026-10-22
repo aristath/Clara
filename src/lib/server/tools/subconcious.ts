@@ -1,14 +1,14 @@
-import { callSlm, type SlmOptions } from "../integrations/slm"
+import { callSubconcious, type SubconciousOptions } from "../integrations/subconcious"
 import { llmString } from "../llm/strings"
 import { requiredStringArg, type BuiltinTool } from "./types"
 
-export const slmTools: BuiltinTool[] = [
+export const subconciousTools: BuiltinTool[] = [
 	{
-		name: "call_slm",
+		name: "call_subconcious",
 		definition: {
 			type: "function",
 			function: {
-				name: "call_slm",
+				name: "call_subconcious",
 				description: "",
 				parameters: {
 					type: "object",
@@ -25,7 +25,7 @@ export const slmTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const options: SlmOptions = { prompt: requiredStringArg(args.prompt, "prompt") }
+			const options: SubconciousOptions = { prompt: requiredStringArg(args.prompt, "prompt") }
 			if (args.system_prompt !== undefined) {
 				if (typeof args.system_prompt !== "string") throw new Error("system_prompt must be a string")
 				options.system_prompt = args.system_prompt
@@ -44,8 +44,8 @@ export const slmTools: BuiltinTool[] = [
 				if (typeof args.thinking !== "boolean") throw new Error("thinking must be a boolean")
 				options.thinking = args.thinking
 			}
-			const data = await callSlm(options, ctx?.signal)
-			return { ok: true, text: llmString("tool_results.slm.completed"), data: { ...data } }
+			const data = await callSubconcious(options, ctx?.signal)
+			return { ok: true, text: llmString("tool_results.subconcious.completed"), data: { ...data } }
 		},
 	},
 ]

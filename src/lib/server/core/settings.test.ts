@@ -76,7 +76,7 @@ describe("settings ownership", () => {
 	it("persists compaction settings across reloads and preserves them when an older client omits them", async () => {
 		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()
-		expect(current.chatCompaction).toMatchObject({ recentMessages: 10, model: "slm" })
+		expect(current.chatCompaction).toMatchObject({ recentMessages: 10, model: "subconcious" })
 		const chatCompaction = {
 			recentMessages: 5,
 			model: "gemma4-26b-a4b-iq2m-cpu-32k",

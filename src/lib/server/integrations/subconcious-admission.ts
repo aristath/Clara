@@ -1,4 +1,4 @@
-/** One SLM inference at a time. Foreground compaction wins at request boundaries. */
+/** One subconscious model inference at a time. Foreground compaction wins at request boundaries. */
 let occupied = false
 interface Waiter {
 	background: boolean
@@ -22,7 +22,7 @@ function pump() {
 		}
 	})
 }
-export function acquireSlm(background: boolean, signal?: AbortSignal): Promise<() => void> {
+export function acquireSubconcious(background: boolean, signal?: AbortSignal): Promise<() => void> {
 	signal?.throwIfAborted()
 	return new Promise((resolve, reject) => {
 		const waiter: Waiter = {

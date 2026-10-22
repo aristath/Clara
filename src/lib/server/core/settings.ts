@@ -31,7 +31,7 @@ import {
 
 function deviceDefaults(): DeviceSettings {
 	return {
-		innerVoiceModel: "slm",
+		innerVoiceModel: "subconcious",
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1 },
 		audioInputDevice: "",
 		audioOutputDevice: "",

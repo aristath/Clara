@@ -59,7 +59,7 @@ Only semantic/hybrid search uses the configured embedding service. Storage,
 structured queries, lexical search, vocabulary and graph operations need no model.
 Changed or missing vectors rebuild lazily; repeat semantic queries reuse the cache.
 A provider failure reports explicit lexical fallback. Lexical scores are never
-presented as cosine similarity. Writes never run an LLM or SLM.
+presented as cosine similarity. Writes never run an LLM or subconscious model.
 
 ## Index maintenance
 

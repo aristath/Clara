@@ -8,7 +8,7 @@ export interface ChatCompactionSettings {
 
 export const DEFAULT_CHAT_COMPACTION: Readonly<ChatCompactionSettings> = {
 	recentMessages: 10,
-	model: "slm",
+	model: "subconcious",
 	prompt: "Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread.",
 }
 

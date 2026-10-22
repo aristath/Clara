@@ -27,7 +27,7 @@ const health = await (await request("/api/health")).json()
 assert.equal(health.llm.ok, true, "Main model must remain available")
 const catalog = await (await request("/api/tools")).json()
 assert(
-	catalog.tools.some((tool) => tool.name === "call_slm"),
+	catalog.tools.some((tool) => tool.name === "call_subconcious"),
 	"Tool is missing from the running Core catalog",
 )
 
@@ -41,30 +41,32 @@ const servedAsset = await fetch(new URL(asset, new URL("/app/overview", base)), 
 })
 assert(servedAsset.ok && (await servedAsset.text()).length > 0, "Served JS asset is unavailable")
 
-const router = process.env.SLM_BASE_URL ?? "http://127.0.0.1:8080/v1"
+const router = process.env.SUBCONCIOUS_BASE_URL ?? "http://127.0.0.1:8080/v1"
 const modelsResponse = await fetch(`${router}/models`)
 assert(modelsResponse.ok)
 const models = await modelsResponse.json()
 assert(
-	models.data.some((model) => model.id === "slm"),
-	"Router does not expose the slm alias",
+	models.data.some((model) => model.id === "subconcious"),
+	"Router does not expose the subconcious alias",
 )
 const direct = await fetch(`${router}/chat/completions`, {
 	method: "POST",
 	headers: { "content-type": "application/json" },
 	body: JSON.stringify({
-		model: "slm",
-		messages: [{ role: "user", content: "Reply exactly ROUTER_SLM_READY" }],
+		model: "subconcious",
+		messages: [{ role: "user", content: "Reply exactly ROUTER_SUBCONCIOUS_READY" }],
 		max_tokens: 32,
 		temperature: 0,
 	}),
 })
 assert(direct.ok)
 const completion = await direct.json()
-assert(completion.choices[0].message.content.includes("ROUTER_SLM_READY"))
+assert(completion.choices[0].message.content.includes("ROUTER_SUBCONCIOUS_READY"))
 console.log(JSON.stringify({ router: "passed", model: completion.model }))
 
-const created = await (await request("/api/playbooks", { name: `SLM live qualification ${Date.now()}` })).json()
+const created = await (
+	await request("/api/playbooks", { name: `subconscious model live qualification ${Date.now()}` })
+).json()
 const playbookPath = `/api/playbooks/${encodeURIComponent(created.id)}`
 let completed = false
 try {
@@ -103,7 +105,7 @@ try {
 	]
 	const markdown = `---
 id: ${JSON.stringify(created.id)}
-name: "SLM live qualification"
+name: "subconscious model live qualification"
 runAs: "caller"
 ---
 ${steps
@@ -112,7 +114,7 @@ ${steps
 --- step
 id: "${id}"
 type: "tool"
-tool: "call_slm"
+tool: "call_subconcious"
 ---
 
 \`\`\`json

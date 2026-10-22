@@ -43,7 +43,7 @@ it("migrates old annotations with verified backups, preserves source bytes and s
 			{ type: "marker", text: '[SHORTCODE <presence>; call_id="sc1"]' },
 			{ type: "marker", text: '[<presence> ✓; call_id="sc1"]' },
 		],
-		methods: ["slm"],
+		methods: ["subconcious"],
 		createdAt: 1,
 		recipe: "unchanged",
 	}

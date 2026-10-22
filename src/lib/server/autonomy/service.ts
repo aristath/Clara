@@ -109,7 +109,7 @@ async function runAutonomyTickForSession(
 		return { ran: false, response: null }
 	}
 
-	if (!options.runTurn && !(kind === "generic" ? settings.innerVoiceModel || "slm" : settings.defaultModel)) {
+	if (!options.runTurn && !(kind === "generic" ? settings.innerVoiceModel || "subconcious" : settings.defaultModel)) {
 		return { ran: false, response: null }
 	}
 

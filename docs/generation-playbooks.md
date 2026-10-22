@@ -68,7 +68,7 @@ available to callers that deliberately want media-library references. They are
 not called automatically by the image/video pipelines.
 
 `identity-seeds` searches the caller's owned `identity-seed` image catalog for a
-specified `person` (default Clara), then uses the SLM to select `count` distinct
+specified `person` (default Clara), then uses the subconscious model to select `count` distinct
 images (default two, range 1–10). `kind` supports human or dog selection criteria;
 `purpose: "home-setting"` instead selects one home image or none according to the
 scene. Its output is a plain JSON array of validated image metadata, with the

@@ -20,16 +20,16 @@ it("does no startup or periodic backfill, then prepares only the messaged chat n
 		"revisited",
 		await compaction.compactMessage(
 			files.messages("revisited").find((m) => m.id === saved)!,
-			{ slm: () => Promise.resolve(stopped()) },
+			{ subconcious: () => Promise.resolve(stopped()) },
 			new AbortController().signal,
 		),
 	)
 	vi.useFakeTimers()
-	const slm = vi.spyOn(compaction, "compactionSlm").mockResolvedValue(stopped())
+	const subconcious = vi.spyOn(compaction, "compactionSubconcious").mockResolvedValue(stopped())
 	try {
 		startChatCompaction()
 		await vi.advanceTimersByTimeAsync(61_000)
-		expect(slm).not.toHaveBeenCalled()
+		expect(subconcious).not.toHaveBeenCalled()
 		files.read("revisited")
 		files.update("revisited", (chat) => {
 			chat.metadata.name = "Renamed"
@@ -38,26 +38,26 @@ it("does no startup or periodic backfill, then prepares only the messaged chat n
 			message.reaction = "heart"
 		})
 		await vi.advanceTimersByTimeAsync(61_000)
-		expect(slm).not.toHaveBeenCalled()
+		expect(subconcious).not.toHaveBeenCalled()
 		fixtureMessage(files, "revisited", "user", "Newly sent. ".repeat(20))
 		await vi.advanceTimersByTimeAsync(5_000)
-		expect(slm.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
+		expect(subconcious.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
 			"Newly sent. ".repeat(20),
 			"Newer missing. ".repeat(20),
 			"Older missing. ".repeat(20),
 		])
 		expect(readCompactRecord(files.directory, "dormant", files.messages("dormant")[0])).toBeNull()
 		await stopChatCompaction()
-		slm.mockClear()
+		subconcious.mockClear()
 		startChatCompaction()
 		await vi.advanceTimersByTimeAsync(61_000)
-		expect(slm).not.toHaveBeenCalled()
+		expect(subconcious).not.toHaveBeenCalled()
 	} finally {
 		await stopChatCompaction()
 		files.delete("dormant")
 		files.delete("revisited")
 		vi.useRealTimers()
-		slm.mockRestore()
+		subconcious.mockRestore()
 	}
 })
 
@@ -99,7 +99,7 @@ it("discards in-flight output after settings change and prepares it with the new
 	fixtureMessage(files, "chat", "user", "Original detail. ".repeat(20))
 	let settings = resolveChatCompaction()
 	let release!: (value: ReturnType<typeof stopped>) => void
-	const slm = vi
+	const subconcious = vi
 		.fn()
 		.mockImplementationOnce(
 			() =>
@@ -109,7 +109,7 @@ it("discards in-flight output after settings change and prepares it with the new
 		)
 		.mockResolvedValue(stopped())
 	const queue = new ChatCompactor(
-		{ slm },
+		{ subconcious },
 		() => false,
 		() => settings,
 	)
@@ -120,16 +120,16 @@ it("discards in-flight output after settings change and prepares it with the new
 	await running
 	expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])).toBeNull()
 	await queue.tick()
-	expect(slm).toHaveBeenLastCalledWith(
+	expect(subconcious).toHaveBeenLastCalledWith(
 		expect.stringContaining("New prompt\n\n"),
 		expect.any(AbortSignal),
 		"new-model",
 	)
-	expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])?.methods).toEqual(["slm"])
+	expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])?.methods).toEqual(["subconcious"])
 	settings = { ...settings, prompt: "Another prompt" }
 	queue.schedule(files, "chat")
 	await queue.tick()
-	expect(slm).toHaveBeenCalledTimes(3)
+	expect(subconcious).toHaveBeenCalledTimes(3)
 	await queue.stop()
 })
 it("prioritizes newly finalized messages over historical backfill and schedules them from canonical writes", async () => {
@@ -137,8 +137,8 @@ it("prioritizes newly finalized messages over historical backfill and schedules 
 	fixtureSession(files, "old")
 	fixtureMessage(files, "old", "user", "Historical text. ".repeat(15))
 	fixtureSession(files, "new")
-	const slm = vi.fn(() => Promise.resolve(stopped()))
-	const queue = new ChatCompactor({ slm }, () => false)
+	const subconcious = vi.fn(() => Promise.resolve(stopped()))
+	const queue = new ChatCompactor({ subconcious }, () => false)
 	queue.schedule(files, "old", false)
 	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
 	try {
@@ -148,10 +148,10 @@ it("prioritizes newly finalized messages over historical backfill and schedules 
 			message.finalized_at = 3
 		})
 		await queue.tick()
-		expect(slm).toHaveBeenCalledWith(
+		expect(subconcious).toHaveBeenCalledWith(
 			expect.stringContaining("New text. ".repeat(20)),
 			expect.any(AbortSignal),
-			"slm",
+			"subconcious",
 		)
 		expect(readCompactRecord(files.directory, "old", files.messages("old")[0])).toBeNull()
 	} finally {
@@ -164,17 +164,17 @@ it("compacts finalized rows serially, skips streaming output, reuses completed r
 	fixtureSession(files, "chat")
 	const first = fixtureMessage(files, "chat", "user", "A long message with detail. ".repeat(10))
 	fixtureMessage(files, "chat", "assistant", "unfinished", 2, "streaming")
-	const slm = vi.fn(() => Promise.resolve(stopped()))
-	const queue = new ChatCompactor({ slm }, () => false)
+	const subconcious = vi.fn(() => Promise.resolve(stopped()))
+	const queue = new ChatCompactor({ subconcious }, () => false)
 	queue.schedule(files, "chat")
 	await Promise.all([queue.tick(), queue.tick()])
-	expect(slm).toHaveBeenCalledOnce()
+	expect(subconcious).toHaveBeenCalledOnce()
 	expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])?.messageId).toBe(first)
 	await queue.stop()
-	const restarted = new ChatCompactor({ slm }, () => false)
+	const restarted = new ChatCompactor({ subconcious }, () => false)
 	restarted.schedule(files, "chat")
 	await restarted.tick()
-	expect(slm).toHaveBeenCalledOnce()
+	expect(subconcious).toHaveBeenCalledOnce()
 	await restarted.stop()
 })
 
@@ -185,7 +185,7 @@ it.each(["edit", "delete"])("does not publish a late result after source %s", as
 	let release!: (result: ReturnType<typeof stopped>) => void
 	const queue = new ChatCompactor(
 		{
-			slm: () =>
+			subconcious: () =>
 				new Promise((resolve) => {
 					release = resolve
 				}),
@@ -211,21 +211,21 @@ it("waits for foreground work, retries transient failures after cooldown, and ca
 	fixtureSession(files, "chat")
 	fixtureMessage(files, "chat", "user", "Long message. ".repeat(10))
 	const busy = vi.fn(() => true)
-	const slm = vi.fn(() => Promise.reject(new Error("unavailable")))
-	const queue = new ChatCompactor({ slm }, busy)
+	const subconcious = vi.fn(() => Promise.reject(new Error("unavailable")))
+	const queue = new ChatCompactor({ subconcious }, busy)
 	queue.schedule(files, "chat")
 	await queue.tick(10)
-	expect(slm).not.toHaveBeenCalled()
+	expect(subconcious).not.toHaveBeenCalled()
 	busy.mockReturnValue(false)
 	await queue.tick(10)
 	await queue.tick(11)
-	expect(slm).toHaveBeenCalledOnce()
+	expect(subconcious).toHaveBeenCalledOnce()
 	await queue.tick(300011)
-	expect(slm).toHaveBeenCalledTimes(2)
+	expect(subconcious).toHaveBeenCalledTimes(2)
 	await queue.stop()
 	const next = new ChatCompactor(
 		{
-			slm: (_text, signal) =>
+			subconcious: (_text, signal) =>
 				new Promise((_resolve, reject) => {
 					signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true })
 				}),
@@ -246,22 +246,22 @@ it("queues only an explicitly opened chat, newest first, and reuses valid record
 	fixtureMessage(files, "opened-chat", "user", "Older opened message. ".repeat(20))
 	fixtureMessage(files, "opened-chat", "assistant", "Newer opened message. ".repeat(20))
 	vi.useFakeTimers()
-	const slm = vi.spyOn(compaction, "compactionSlm").mockResolvedValue(stopped())
+	const subconcious = vi.spyOn(compaction, "compactionSubconcious").mockResolvedValue(stopped())
 	try {
 		startChatCompaction()
 		await vi.advanceTimersByTimeAsync(2000)
-		expect(slm).not.toHaveBeenCalled()
+		expect(subconcious).not.toHaveBeenCalled()
 		expect(queueChatCompaction(files, "opened-chat")).toBe(true)
 		expect(queueChatCompaction(files, "opened-chat")).toBe(true)
 		await vi.advanceTimersByTimeAsync(4000)
-		expect(slm.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
+		expect(subconcious.mock.calls.map(([prompt]) => prompt.split("\n\n").at(-1))).toEqual([
 			"Newer opened message. ".repeat(20),
 			"Older opened message. ".repeat(20),
 		])
 		expect(readCompactRecord(files.directory, "unopened-chat", files.messages("unopened-chat")[0])).toBeNull()
 		queueChatCompaction(files, "opened-chat")
 		await vi.advanceTimersByTimeAsync(2000)
-		expect(slm).toHaveBeenCalledTimes(2)
+		expect(subconcious).toHaveBeenCalledTimes(2)
 		vi.stubEnv("CLARA_CHAT_COMPACTION", "off")
 		expect(queueChatCompaction(files, "opened-chat")).toBe(false)
 	} finally {
@@ -270,7 +270,7 @@ it("queues only an explicitly opened chat, newest first, and reuses valid record
 		files.delete("unopened-chat")
 		vi.useRealTimers()
 		vi.unstubAllEnvs()
-		slm.mockRestore()
+		subconcious.mockRestore()
 	}
 })
 
@@ -279,13 +279,13 @@ it("admits foreground compaction while the private inner stream is active", asyn
 	const files = testChatFiles()
 	fixtureSession(files, "foreground-during-inner")
 	fixtureMessage(files, "foreground-during-inner", "user", "A conversation worth compacting. ".repeat(20))
-	const slm = vi.fn(() => Promise.resolve(stopped()))
-	const compactor = new ChatCompactor({ slm })
+	const subconcious = vi.fn(() => Promise.resolve(stopped()))
+	const compactor = new ChatCompactor({ subconcious })
 	const release = beginAgentWork("inner", "ongoing-private-thought")
 	try {
 		compactor.schedule(files, "foreground-during-inner")
 		await compactor.tick()
-		expect(slm).toHaveBeenCalledOnce()
+		expect(subconcious).toHaveBeenCalledOnce()
 	} finally {
 		release()
 		await compactor.stop()

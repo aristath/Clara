@@ -96,7 +96,7 @@ Autonomy owns this lifecycle:
 - append the scheduled prompt to the lane's durable chat session
 - start an ordinary persistent chat turn and wait for it to finish
 
-If no model route is configured, autonomy stays inert. The generic lane uses `innerVoiceModel` (default `slm`), while the user-reminder lane uses the foreground model. That is not logged as a
+If no model route is configured, autonomy stays inert. The generic lane uses `innerVoiceModel` (default `subconcious`), while the user-reminder lane uses the foreground model. That is not logged as a
 failure because there is no model-backed loop to run yet.
 
 Generic autonomy does not sample memories or replay sent notifications at wake-up.

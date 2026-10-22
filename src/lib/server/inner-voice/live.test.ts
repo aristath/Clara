@@ -12,7 +12,7 @@ vi.mock("../core/settings", () => ({
 			llmBaseUrl: config.url,
 			llmApiKey: "local",
 			defaultModel: "default",
-			innerVoiceModel: "slm",
+			innerVoiceModel: "subconcious",
 			workspace: "/tmp",
 			contextSize: 32768,
 			mcpServers: [],
@@ -38,11 +38,11 @@ import { installInnerRecipes } from "./instructions"
 import { stopToolJobs } from "../tools/jobs/service"
 
 it.skipIf(!config.url)(
-	"real SLM continues its own history and hands a selected result back through the inline runtime",
+	"real subconscious model continues its own history and hands a selected result back through the inline runtime",
 	async () => {
 		if (config.template && statSync(config.template).size > 0) {
 			mkdirSync(join(CLARA_DIR, "model-templates"), { recursive: true })
-			copyFileSync(config.template, join(CLARA_DIR, "model-templates", "slm.jinja"))
+			copyFileSync(config.template, join(CLARA_DIR, "model-templates", "subconcious.jinja"))
 		}
 		installInnerRecipes()
 		const text =
