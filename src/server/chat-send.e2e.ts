@@ -126,6 +126,55 @@ async function queued(sessionId: string) {
 	}
 }
 
+it("keeps saved reactions visible away from hover and restores the selected reaction after reload", async () => {
+	const before = runs.length
+	await freshSession()
+	await send("Remember my reaction")
+	await expect.poll(() => runs.length).toBe(before + 1)
+	runs[before].finish()
+	const message = page.locator(".chat-message.assistant").filter({ hasText: "Reply to Remember my reaction" })
+	const row = message.locator(".reaction-row")
+	await row.waitFor({ state: "attached" })
+	const leaveMessage = async () => {
+		await page.getByLabel("Message", { exact: true }).focus()
+		await page.mouse.move(0, 0)
+	}
+	for (const scheme of ["dark", "light"]) {
+		await page.evaluate((value) => localStorage.setItem("mantine-color-scheme", value), scheme)
+		await page.reload()
+		for (const label of ["heart", "thumbs up", "thumbs down"]) {
+			const button = row.getByRole("button", { name: label, exact: true })
+			await message.hover()
+			const saved = page.waitForResponse(
+				(response) => response.url().endsWith("/reaction") && response.request().method() === "PUT",
+			)
+			await button.click()
+			expect((await saved).ok()).toBe(true)
+			await leaveMessage()
+			await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+			expect(await row.locator('[aria-pressed="true"]').count()).toBe(1)
+			await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
+			expect(await button.locator("svg").getAttribute("fill")).toBe("currentColor")
+			expect(await button.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(
+				"rgba(0, 0, 0, 0)",
+			)
+			await page.reload()
+			await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+			await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
+		}
+		const cleared = page.waitForResponse(
+			(response) => response.url().endsWith("/reaction") && response.request().method() === "DELETE",
+		)
+		await row.getByRole("button", { name: "thumbs down", exact: true }).click()
+		expect((await cleared).ok()).toBe(true)
+		await leaveMessage()
+		await expect.poll(() => row.locator('[aria-pressed="true"]').count()).toBe(0)
+		await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("0")
+	}
+	await page.evaluate(() => localStorage.removeItem("mantine-color-scheme"))
+	await page.reload()
+})
+
 it("recovers a blackholed response stream without a refresh, a new generation, or duplicated text", async () => {
 	const previousPage = page
 	page = await context.newPage()

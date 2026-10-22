@@ -458,8 +458,15 @@ pre code {
 }
 
 .chat-message:hover .reaction-row,
+.reaction-row:has([aria-pressed="true"]),
 .reaction-row:focus-within {
 	opacity: 1;
+}
+
+@media (hover: none) {
+	.reaction-row {
+		opacity: 1;
+	}
 }
 
 .slash-panel {

@@ -18,12 +18,12 @@ function ReactionButton({
 	return (
 		<IconButton
 			aria-label={label}
+			aria-pressed={active}
 			size="sm"
-			variant={active ? "light" : "subtle"}
-			tone={active ? "default" : "default"}
+			variant={active ? "filled" : "subtle"}
 			onClick={() => onClick(type)}
 		>
-			<Icon size={15} />
+			<Icon size={15} fill={active ? "currentColor" : "none"} />
 		</IconButton>
 	)
 }
