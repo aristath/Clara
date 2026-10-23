@@ -59,6 +59,67 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false)
 		expect(view.container.querySelector("pre")?.textContent).toContain("run_playbook")
 	})
+	it("joins prose around sounds across hidden receipts, preserving paragraph boundaries", async () => {
+		const sound = {
+			type: "tool_call",
+			id: "sound",
+			name: "play_sfx",
+			args: { sequence: "laugh" },
+			shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", revision: "v1", notes: [] },
+		}
+		const receipt = {
+			type: "tool_result",
+			id: "sound",
+			name: "play_sfx",
+			result: "Done",
+			shortcode: { name: "sfx", callId: "sound", status: "completed" },
+		}
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						{ type: "text", text: "# Heading\n\nFirst paragraph.\n\nHere is **a sound** " },
+						sound,
+						{ type: "text", text: " and mo" },
+						receipt,
+						{ type: "text", text: "re prose.\n\nAnother paragraph." },
+					],
+				}),
+			}),
+		)
+		expect(view.container.querySelector("h1")?.textContent).toBe("Heading")
+		expect(view.container.querySelector("strong")?.textContent).toBe("a sound")
+		expect(view.container.querySelectorAll(".sfx-play-button")).toHaveLength(1)
+		expect(view.container.querySelectorAll(".sfx-join-before")).toHaveLength(1)
+		expect(view.container.querySelectorAll(".sfx-join-after")).toHaveLength(1)
+		expect(view.container.querySelectorAll("p")).toHaveLength(4)
+		expect(view.container.querySelector(".sfx-join-before p")?.textContent).toBe(" and more prose.")
+	})
+
+	it("keeps explicit newlines around a sound instead of joining separate lines", async () => {
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						{ type: "text", text: "Before\n\n" },
+						{
+							type: "tool_call",
+							id: "sound",
+							name: "play_sfx",
+							args: { sequence: "laugh" },
+							shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", revision: "v1", notes: [] },
+						},
+						{ type: "text", text: "\n\nAfter" },
+					],
+				}),
+			}),
+		)
+		expect(view.container.querySelector(".sfx-flow")).toBeNull()
+		expect(view.container.querySelectorAll("p")).toHaveLength(2)
+	})
+
 	it("shows a compact pending receipt before a shortcode result arrives", async () => {
 		view = await renderUi(
 			row(

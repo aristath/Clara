@@ -146,7 +146,7 @@ describe("profile identity workflow", () => {
 		await expect.poll(async () => page.getByRole("button", { name: "Save", exact: true }).isDisabled()).toBe(true)
 		expect(identityWrites).toHaveLength(0)
 		await page.getByRole("tab", { name: "Identity", exact: true }).click()
-		const editor = page.getByRole("textbox", { name: "SOUL", exact: true })
+		const editor = page.locator('.cm-content[aria-label="SOUL"]')
 		await editor.fill("Browser draft")
 		expect(
 			(
@@ -237,7 +237,7 @@ describe("profile identity workflow", () => {
 		try {
 			await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
 			await page.getByRole("tab", { name: "Identity", exact: true }).click()
-			const editor = page.getByRole("textbox", { name: "SOUL", exact: true })
+			const editor = page.locator('.cm-content[aria-label="SOUL"]')
 			await editor.fill("First save while editing")
 			await page.getByRole("button", { name: "Save", exact: true }).click()
 			await started
@@ -311,7 +311,7 @@ describe("profile identity workflow", () => {
 			await page.getByRole("tab", { name: "Identity", exact: true }).click()
 			await page.getByLabel("New module filename", { exact: true }).fill("SOUL-TEST.md")
 			await page.getByRole("button", { name: "Add module", exact: true }).click()
-			await page.getByRole("textbox", { name: "SOUL", exact: true }).fill("A distinct private perspective.")
+			await page.locator('.cm-content[aria-label="SOUL"]').fill("A distinct private perspective.")
 			for (const label of ["Normal chats", "Private thoughts"]) {
 				await page.getByRole("combobox", { name: `Add module to ${label}`, exact: true }).click()
 				await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
@@ -357,7 +357,7 @@ describe("profile identity workflow", () => {
 			await page.getByRole("tab", { name: "Identity", exact: true }).click()
 			await page.getByRole("combobox", { name: "SOUL module", exact: true }).click()
 			await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
-			expect(await page.getByRole("textbox", { name: "SOUL", exact: true }).textContent()).toContain(
+			expect(await page.locator('.cm-content[aria-label="SOUL"]').textContent()).toContain(
 				"A distinct private perspective.",
 			)
 			await page.getByRole("button", { name: "Remove selected module", exact: true }).click()

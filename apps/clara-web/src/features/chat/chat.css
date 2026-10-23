@@ -459,113 +459,63 @@
 	margin: 12px 0 0;
 }
 
-.sfx-part {
-	display: inline-flex;
-	flex-direction: column;
-	vertical-align: top;
-	max-width: 100%;
-	margin: 0.25rem 0.4rem 0.25rem 0;
+/* Join only the prose edges touching an SFX; headings, lists, paragraphs and
+   explicit line breaks elsewhere retain their normal Markdown layout. */
+.markdown-content.sfx-flow,
+.markdown-content.sfx-flow > .text {
+	display: contents;
 }
-.sfx-action-row {
-	display: flex;
-	align-items: stretch;
-	gap: 3px;
-	max-width: 100%;
+.markdown-content.sfx-join-before > .text:first-child > p:first-child,
+.markdown-content.sfx-join-after > .text:last-child > p:last-child {
+	display: inline;
+	margin: 0;
 }
-.sfx-play-button,
-.sfx-details-toggle {
-	appearance: none;
-	font: inherit;
-	cursor: pointer;
-	color: light-dark(#744400, #ffd27a);
-	background: light-dark(#fff0c2, #3c2b12);
-	border: 1px solid light-dark(#d79a22, #8e6525);
-	border-radius: 999px;
-	min-height: 34px;
+.markdown-content.sfx-join-before > .text:first-child > p:first-child + p {
+	margin-top: 0.65em;
+}
+/* Two joined edges may enclose two paragraphs; keep their authored break. */
+.markdown-content.sfx-join-before.sfx-join-after > .text:only-child > p:first-child + p:last-child::before {
+	content: "";
+	display: block;
+	margin-top: 0.65em;
+}
+.chat-message-content:has(.sfx-play-button) {
+	font-size: 1rem;
+	line-height: 1.58;
+	word-break: break-word;
 }
 .sfx-play-button {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	min-width: 0;
-	padding: 5px 12px;
-	font-size: 0.85rem;
-	max-width: min(28rem, calc(100% - 36px));
-}
-.sfx-play-button svg {
-	flex-shrink: 0;
-}
-.sfx-tag {
-	font-family: var(--mantine-font-family-monospace);
-	font-size: 0.75rem;
-}
-.sfx-sequence {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.sfx-details-toggle {
-	display: grid;
-	place-items: center;
-	flex: 0 0 34px;
+	appearance: none;
+	display: inline;
+	vertical-align: baseline;
+	font: inherit;
+	line-height: inherit;
+	color: light-dark(#945900, #ffd27a);
+	background: none;
+	border: 0;
+	border-radius: 0;
 	padding: 0;
+	margin: 0 0.15em;
+	cursor: pointer;
 }
-.sfx-details-toggle[aria-expanded="true"] svg {
-	transform: rotate(180deg);
+.sfx-play-button:hover {
+	color: light-dark(#633c00, #ffe5b3);
 }
-.sfx-play-button:hover,
-.sfx-details-toggle:hover {
-	background: light-dark(#ffe5a0, #543a14);
-}
-.sfx-play-button:focus-visible,
-.sfx-details-toggle:focus-visible {
-	outline: 2px solid light-dark(#a96300, #ffd27a);
-	outline-offset: 3px;
+.sfx-play-button:focus-visible {
+	outline: 1px solid currentColor;
+	outline-offset: 2px;
 }
 .sfx-play-button:disabled {
 	cursor: wait;
-	opacity: 0.7;
+	opacity: 0.6;
 }
-.sfx-receipt {
-	font-size: 0.72rem;
-	color: var(--mantine-color-dimmed);
-	padding: 2px 8px 0;
-}
-.sfx-error {
-	color: var(--mantine-color-red-6);
-	font-size: 0.8rem;
-	max-width: 28rem;
-	overflow-wrap: anywhere;
-	margin-top: 4px;
-}
-.sfx-detail-code {
-	max-width: 100%;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	font-size: 0.8rem;
-}
-.sfx-spinner {
-	animation: sfx-spin 1s linear infinite;
-}
-@keyframes sfx-spin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-@media (max-width: 600px) {
-	.sfx-play-button,
-	.sfx-details-toggle {
-		min-height: 44px;
-	}
-	.sfx-details-toggle {
-		flex-basis: 40px;
-	}
-	.sfx-play-button {
-		max-width: calc(100% - 43px);
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.sfx-spinner {
-		animation: none;
-	}
+.sfx-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }

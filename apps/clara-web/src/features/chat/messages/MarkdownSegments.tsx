@@ -5,10 +5,22 @@ import { renderMarkdown } from "../markdown"
 /**
  * Renders assistant text split into Markdown prose and collapsible reasoning. Thinking opens while streaming so progress is visible.
  */
-export function MarkdownSegments({ text, streaming }: { text: string; streaming: boolean }) {
+export function MarkdownSegments({
+	text,
+	streaming,
+	joinBefore = false,
+	joinAfter = false,
+}: {
+	text: string
+	streaming: boolean
+	joinBefore?: boolean
+	joinAfter?: boolean
+}) {
 	const segments = useMemo(() => parseSegments(text), [text])
 	return (
-		<div className="markdown-content">
+		<div
+			className={`markdown-content${joinBefore || joinAfter ? " sfx-flow" : ""}${joinBefore ? " sfx-join-before" : ""}${joinAfter ? " sfx-join-after" : ""}`}
+		>
 			{segments.map((segment, index) => {
 				// The gap between adjacent reasoning markers is an empty text segment;
 				// rendering it as a block <div> would break the prose flow.

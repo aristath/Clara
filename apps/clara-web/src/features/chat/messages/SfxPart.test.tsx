@@ -60,14 +60,16 @@ async function click(button: HTMLButtonElement) {
 		await Promise.resolve()
 	})
 }
-it("renders an amber replay control without replaying history, retains details, and sends saved arguments", async () => {
+it("renders a single glyph without replaying history and sends saved arguments", async () => {
 	await render()
 	expect(button("Replay").className).toBe("sfx-play-button")
 	expect(mocks.play).not.toHaveBeenCalled()
 	expect(view!.container.querySelector("pre")).toBeNull()
-	await click(button("Show sound details"))
-	const details = JSON.parse(view!.container.querySelector("pre")!.textContent) as { expression: string }
-	expect(details.expression).toBe(call.shortcode!.raw)
+	expect(view!.container.querySelectorAll("button")).toHaveLength(1)
+	expect(button("Replay").querySelector('[aria-hidden="true"]')?.textContent).toBe("▶")
+	expect(button("Replay").querySelector("svg")).toBeNull()
+	expect(button("Replay").title).toContain("laugh-short pause-500ms laugh-short")
+
 	await click(button("Replay"))
 	expect(mocks.play.mock.calls[0].slice(0, 2)).toEqual(["laugh-short pause-500ms laugh-short", undefined])
 	const options = mocks.play.mock.calls[0][2] as { duration: string; playbackId: string; signal: AbortSignal }
@@ -107,7 +109,7 @@ it("tracks a loop until expiry or replacement without stopping the replacement",
 	mocks.breathing.mockImplementation(() => Promise.resolve({ status: { playing: true, playbackId: id } }))
 	await render()
 	await click(button("Replay"))
-	expect(button("Stop")).toBeTruthy()
+	expect(button("Stop").querySelector('[aria-hidden="true"]')?.textContent).toBe("■")
 	mocks.breathing.mockResolvedValue({ status: { playing: true, playbackId: "a-new-automatic-loop" } })
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(750)

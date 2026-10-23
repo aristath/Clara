@@ -26,7 +26,6 @@ export function ShortcodePart({ call, parts }: { call: ToolCallPart; parts: Mess
 			<SfxPart
 				source={source}
 				receipt={shortcodeLabel(receipt, final?.result)}
-				details={details}
 				pending={receipt.status === "pending"}
 			/>
 		)
