@@ -11,7 +11,7 @@ import {
 	updateChatSession,
 } from "$lib/server/chat/sessions"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
-import type { VoiceListeningMode } from "@clara/shared"
+import type { ChatBrain, VoiceListeningMode } from "@clara/shared"
 import { SessionLockedError } from "$lib/server/chat/privacy"
 
 export const GET: RequestHandler = ({ params }) => {
@@ -39,7 +39,13 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 			listening_mode?: VoiceListeningMode
 			advanced_tools_enabled?: boolean
 			reasoning_effort?: string | null
+			chat_brain?: ChatBrain
 		} = {}
+		if (body.chat_brain !== undefined) {
+			if (body.chat_brain !== "normal" && body.chat_brain !== "subconscious")
+				error(400, "chat_brain must be normal or subconscious")
+			changes.chat_brain = body.chat_brain
+		}
 		if (body.reasoning_effort !== undefined) {
 			const { levels } = chatReasoningOptions(loadDeviceSettings())
 			if (

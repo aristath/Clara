@@ -35,6 +35,8 @@ interface ChatUsageSnapshot {
 
 export interface AssistantTurnInput {
 	innerVoice?: boolean
+	/** Foreground use of the subconscious connection shares its admission queue. */
+	subconsciousModel?: boolean
 	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	shortcodes?: readonly RecipeSnapshot[]
@@ -131,44 +133,48 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
 
 	const request = buildModelRequest(input)
-	const releaseSubconcious = input.innerVoice ? await acquireSubconcious(true, input.signal) : undefined
-	const response = streamLoopProtectedChatCompletion(input.client, request, {
-		signal: input.signal,
-		// An experiment must not turn a detected loop into another prompted attempt.
-		...(input.newThought ? { maxRetries: 0 } : {}),
-		onRequest: input.run.sessionId
-			? (request) =>
-					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
-						template: input.template,
-						memoryOmissions: input.memoryOmissions,
-						source: "sent",
-						capturedAt: Date.now(),
-						runId: input.run.id,
-						requestIndex: input.requestIndex,
-						request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
-					})
-			: undefined,
-		onLoopDetected: ({ willRetry }) => {
-			toolCalls = []
-			parser?.finish(false)
-			priorSourceText += parser.sourceText
-			retryingShortcodes = true
-			parser = makeParser()
-			const tail = thinkWrapper.finalize()
-			if (tail) emitAssistantChunk(tail)
-			emitAssistantChunk(sourceGuard.finish())
-			sourceGuard = new SourceOutputGuard()
-			emitRunNotice(
-				input.run,
-				willRetry ? "Loop detected; retrying response." : "Loop detected; response stopped.",
-			)
-			sourceGuard = new SourceOutputGuard()
-			thinkWrapper = new ThinkTagWrapper()
-		},
-	})
+	const releaseSubconcious =
+		input.innerVoice || input.subconsciousModel
+			? await acquireSubconcious(!!input.innerVoice, input.signal)
+			: undefined
 
 	let streamError: unknown = null
 	try {
+		const response = streamLoopProtectedChatCompletion(input.client, request, {
+			signal: input.signal,
+			// An experiment must not turn a detected loop into another prompted attempt.
+			...(input.newThought ? { maxRetries: 0 } : {}),
+			onRequest: input.run.sessionId
+				? (request) =>
+						saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
+							template: input.template,
+							memoryOmissions: input.memoryOmissions,
+							source: "sent",
+							capturedAt: Date.now(),
+							runId: input.run.id,
+							requestIndex: input.requestIndex,
+							request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
+						})
+				: undefined,
+			onLoopDetected: ({ willRetry }) => {
+				toolCalls = []
+				parser?.finish(false)
+				priorSourceText += parser.sourceText
+				retryingShortcodes = true
+				parser = makeParser()
+				const tail = thinkWrapper.finalize()
+				if (tail) emitAssistantChunk(tail)
+				emitAssistantChunk(sourceGuard.finish())
+				sourceGuard = new SourceOutputGuard()
+				emitRunNotice(
+					input.run,
+					willRetry ? "Loop detected; retrying response." : "Loop detected; response stopped.",
+				)
+				sourceGuard = new SourceOutputGuard()
+				thinkWrapper = new ThinkTagWrapper()
+			},
+		})
+
 		for await (const chunk of response) {
 			const usage = (chunk as ChatChunkWithUsage).usage
 			if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) {

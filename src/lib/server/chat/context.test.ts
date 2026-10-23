@@ -627,6 +627,7 @@ it.each(["thought", "self-directed", "delegated"])(
 			signal: new AbortController().signal,
 		})
 		expect(prepared.settings.defaultModel).toBe("subconcious")
+		expect(prepared.subconsciousModel).toBe(true)
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
 		expect(prepared.settings.toolIntentGuard?.enabled).toBe(false)
@@ -640,3 +641,53 @@ it.each(["thought", "self-directed", "delegated"])(
 		}
 	},
 )
+
+it("switches only a foreground chat's model and connection, retaining foreground context and permissions", async () => {
+	const { loadSettings } = await import("../core/settings")
+	const { createLLMClient, fetchModelContextWindow } = await import("../integrations/llm")
+	const { defaultToolIntentGuard } = await import("@clara/shared")
+	const original = {
+		...settings,
+		innerVoiceModel: "configured-subconscious",
+		toolIntentGuard: { ...defaultToolIntentGuard(), enabled: true },
+	}
+	const prepare = () =>
+		prepareChatExecutionContext({ sessionId: "brain-chat", messages: [], signal: new AbortController().signal })
+	vi.stubEnv("SUBCONCIOUS_BASE_URL", "http://subconscious.test/v1")
+	vi.stubEnv("SUBCONCIOUS_API_KEY", "fixture-sub-key")
+	mocks.identity = { soul: "CHAT_SOUL", user: "FOREGROUND_USER" }
+	try {
+		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
+		vi.mocked(loadSettings).mockResolvedValueOnce({ ...original })
+		const normal = await prepare()
+		expect(normal.settings.defaultModel).toBe("model")
+		expect(normal.subconsciousModel).toBe(false)
+		mocks.sessionMeta = JSON.stringify({ chat_brain: "subconscious" })
+		vi.mocked(loadSettings).mockResolvedValueOnce({ ...original })
+		const sub = await prepare()
+		expect(sub.settings.defaultModel).toBe("configured-subconscious")
+		expect(createLLMClient).toHaveBeenLastCalledWith("http://subconscious.test/v1", "fixture-sub-key")
+		expect(fetchModelContextWindow).toHaveBeenLastCalledWith(
+			"http://subconscious.test/v1",
+			"fixture-sub-key",
+			"configured-subconscious",
+			expect.any(AbortSignal),
+		)
+		expect(sub.subconsciousModel).toBe(true)
+		expect(sub.toolPermissionScope.profile).toBe("chat")
+		expect(sub.toolContext.profile).toBe("chat")
+		expect(sub.contextFrame.template.path).toContain("CONTEXT.md")
+		expect(sub.systemMessages[0].content).toContain("FOREGROUND_USER")
+		expect(sub.settings.toolIntentGuard?.enabled).toBe(true)
+		expect(normal.settings.defaultModel).toBe("model")
+		expect(original.defaultModel).toBe("model")
+		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
+		const restored = await prepare()
+		expect(restored.settings.defaultModel).toBe("model")
+		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey)
+		await Promise.all([normal.mcpLease.release(), sub.mcpLease.release(), restored.mcpLease.release()])
+	} finally {
+		vi.unstubAllEnvs()
+		mocks.sessionMeta = null
+	}
+})

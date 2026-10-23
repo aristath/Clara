@@ -1,3 +1,4 @@
+import type { ChatBrain } from "./chat-brain.ts"
 import type { ShortcodeReceipt } from "./shortcodes.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
@@ -194,6 +195,8 @@ export interface SessionRow {
 	advanced_tools_enabled?: boolean
 	/** Per-chat override; null follows the configured default. */
 	reasoning_effort?: string | null
+	/** Model choice for this conversation; old chats default to normal. */
+	chat_brain?: ChatBrain
 	private: boolean
 	locked: boolean
 }

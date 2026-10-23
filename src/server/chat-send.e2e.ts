@@ -1053,3 +1053,40 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	run.finish()
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 })
+
+it("switches and restores each chat brain in the topbar without starting inference", async () => {
+	await page.setViewportSize({ width: 1280, height: 800 })
+	const before = runs.length
+	const id = await freshSession()
+	const button = page.locator('.app-topbar-actions button[aria-label^="Switch chat brain"]')
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
+	await button.click()
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+	expect(await (await context.request.get(`/api/sessions/${id}`)).json()).toMatchObject({
+		chat_brain: "subconscious",
+	})
+	await page.reload()
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+	await freshSession()
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
+	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), id)
+	await page.reload()
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+	for (const width of [390, 360]) {
+		await page.setViewportSize({ width, height: 844 })
+		const bounds = await page.locator(".app-topbar-actions").evaluate((element) => ({
+			left: element.getBoundingClientRect().left,
+			right: element.getBoundingClientRect().right,
+			navigationRight: document.querySelector('button[aria-label="Open navigation"]')!.getBoundingClientRect()
+				.right,
+			viewport: innerWidth,
+		}))
+		expect(bounds.right).toBeLessThanOrEqual(bounds.viewport)
+		expect(bounds.left).toBeGreaterThanOrEqual(bounds.navigationRight)
+	}
+	await page.screenshot({ path: "/tmp/clara-chat-brain-mobile.png", fullPage: true })
+
+	await button.click()
+	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
+	expect(runs.length).toBe(before)
+})

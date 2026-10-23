@@ -1,5 +1,7 @@
-import { Select } from "@mantine/core"
+import type { ChatBrain } from "@clara/shared"
+import { Box, Select, Tooltip } from "@mantine/core"
 import {
+	BrainCircuit,
 	Archive,
 	ArchiveRestore,
 	ScanText,
@@ -19,6 +21,9 @@ import {
 import { IconButton, Menu } from "@/ui"
 
 export interface ChatActionsProps {
+	chatBrain: ChatBrain
+	chatBrainDisabled: boolean
+	onChatBrainToggle: () => void
 	reasoningLevels: string[]
 	reasoningEffort?: string
 	reasoningDisabled: boolean
@@ -49,6 +54,9 @@ export interface ChatActionsProps {
 
 /** Floating cluster over the transcript: start a new chat, or manage this one. */
 export function ChatActions({
+	chatBrain,
+	chatBrainDisabled,
+	onChatBrainToggle,
 	reasoningLevels,
 	reasoningEffort,
 	reasoningDisabled,
@@ -92,20 +100,37 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
-			<IconButton
-				aria-label="Inspect Clara’s context"
-				variant="subtle"
-				disabled={!hasActiveSession || locked}
-				onClick={onInspectContext}
-			>
-				<ScanText size={18} />
-			</IconButton>
+			<Tooltip label={`Chat brain: ${chatBrain === "subconscious" ? "Subconscious" : "Normal LLM"}`}>
+				<IconButton
+					aria-label={
+						chatBrain === "subconscious"
+							? "Switch chat brain to normal LLM"
+							: "Switch chat brain to subconscious"
+					}
+					aria-pressed={chatBrain === "subconscious"}
+					variant={chatBrain === "subconscious" ? "filled" : "subtle"}
+					disabled={chatBrainDisabled}
+					onClick={onChatBrainToggle}
+				>
+					<BrainCircuit size={18} />
+				</IconButton>
+			</Tooltip>
+			<Box visibleFrom="sm">
+				<IconButton
+					aria-label="Inspect Clara’s context"
+					variant="subtle"
+					disabled={!hasActiveSession || locked}
+					onClick={onInspectContext}
+				>
+					<ScanText size={18} />
+				</IconButton>
+			</Box>
 			{reasoningLevels.length > 0 && (
 				<Select
 					aria-label="Reasoning level"
 					title="Reasoning level for the next chat run"
 					size="xs"
-					w={92}
+					w={{ base: 76, sm: 92 }}
 					data={reasoningLevels}
 					value={reasoningEffort ?? null}
 					allowDeselect={false}
@@ -144,6 +169,13 @@ export function ChatActions({
 				}
 				items={[
 					{ key: "settings", label: "Chat settings", icon: <Settings2 size={15} />, onClick: onOpenSettings },
+					{
+						key: "context",
+						label: "Inspect context",
+						icon: <ScanText size={15} />,
+						onClick: onInspectContext,
+						disabled: !hasActiveSession || locked,
+					},
 					...privacyItems,
 					{
 						key: "rename",

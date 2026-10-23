@@ -23,6 +23,7 @@ import type { ToolPermissionScope } from "../tools/permissions"
 import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings } from "$lib/types/settings"
 import {
+	resolveChatBrain,
 	resolveChatReasoningEffort,
 	resolveWorkerReasoningEffort,
 	reasoningOptions,
@@ -64,6 +65,7 @@ export interface ChatExecutionContext {
 	contextFrame: SystemContextFrame
 	continuation?: JobOwner["continuation"]
 	settings: Settings
+	subconsciousModel?: boolean
 	modelContextWindow?: number
 	effectiveTemperature: number | undefined
 	effectiveReasoningEffort?: string
@@ -88,13 +90,16 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const profile =
 		worker?.system.profile ??
 		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
-	if (isInnerProfile(profile)) {
+	const subconsciousModel =
+		isInnerProfile(profile) ||
+		(profile === "chat" && resolveChatBrain(parseSessionMetadata(session?.meta).chat_brain) === "subconscious")
+	if (subconsciousModel) {
 		const connection = await subconciousConnection()
 		settings.defaultModel = settings.innerVoiceModel ?? "subconcious"
 		settings.llmBaseUrl = connection.baseUrl
 		settings.llmApiKey = connection.apiKey
-		settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
 	}
+	if (isInnerProfile(profile)) settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
 	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
@@ -280,6 +285,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			contextFrame,
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
+			subconsciousModel,
 			modelContextWindow,
 			effectiveTemperature,
 			effectiveReasoningEffort,
