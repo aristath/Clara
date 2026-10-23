@@ -136,6 +136,17 @@ async execution. An accepted job is pending; a completed receipt means the
 one-shot performance finished. For a looping preset called alone, completion
 confirms startup; the loop continues independently until its duration expires or it is replaced. Inspect the
 existing job instead of requesting it again.
+Chat renders a saved `<sfx>` action as an amber **Replay** button. Clicking it
+recreates the saved sequence and duration on **Clara's selected speakers**, with
+fresh random choices. It uses the current library; renamed or deleted references
+produce a visible error. Automatic playback of a new action remains unchanged.
+Opening or reloading history never plays sounds. Replay waits while the original
+action is pending, preserving its automatic playback. Each manual replay has its own
+**Stop** control; stopping it or leaving the chat cannot cancel a later automatic
+sound or replacement loop. Loop replay ends on expiry or foreground replacement,
+then returns to default breathing. The adjacent disclosure retains the original
+expression, arguments and receipt. Replays do not add or change chat history.
+
 Concurrent foreground audio is rejected by the existing playback reservation.
 The supplied `sfx` definition installs on startup only once; an existing standard SFX binding receives
 the duration property additively, preserving custom fields and archiving its
@@ -161,6 +172,8 @@ Authenticated routes:
 - `POST /api/audio/sounds/preview`: render a browser preview with its playback timeline; optional catalog edits are validated without saving.
 - `POST /api/audio/sounds/playback`: perform an admin preview on the host.
 - `DELETE /api/audio/sounds/playback`: stop the current user's sound performance, including preparation.
+- `POST /api/audio/sounds/playback/<playbackId>`: recreate a chat SFX on Clara with a unique manual playback ID and its saved duration.
+- `DELETE /api/audio/sounds/playback/<playbackId>`: stop only that manual replay; stale controls cannot stop its replacement.
 
 Preview responses contain a WAV as base64 plus step timing; compressed source
 files remain intact. Filesystem paths are resolved only from library inventory
