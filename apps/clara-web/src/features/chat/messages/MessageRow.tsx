@@ -16,7 +16,7 @@ import { Check, Pencil, Undo2 } from "lucide-react"
 import { useMemo } from "react"
 import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
 import { ExternalContextParts } from "./ExternalContextParts"
-import { MarkdownSegments } from "./MarkdownSegments"
+import { MessageProse } from "./MessageProse"
 import { MessageAudio } from "./MessageAudio"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
@@ -90,11 +90,6 @@ export function MessageRow({
 		else visible.push(part)
 		return visible
 	}, [])
-	function isInlinePart(index: number) {
-		const part = visibleParts[index]
-		return part?.type === "tool_call" || part?.type === "tool_result"
-	}
-
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
 	const userEditable = editable && message.role === "user"
@@ -184,53 +179,50 @@ export function MessageRow({
 				tabIndex={userEditable ? 0 : undefined}
 				className="chat-message-content markdown-content"
 			>
-				{visibleParts.map((part, index) => {
-					if (part.type === "text") {
-						return part.text ? (
-							<MarkdownSegments
-								key={`text:${index}`}
-								text={part.text}
-								streaming={streaming}
-								joinBefore={isInlinePart(index - 1) && !/^\s*\n/.test(part.text)}
-								joinAfter={isInlinePart(index + 1) && !/\n\s*$/.test(part.text)}
-							/>
-						) : null
-					}
-					if (part.type === "tool_call" && part.shortcode)
-						return <ShortcodePart key={`shortcode:${part.id}`} call={part} parts={content.parts} />
-					if (part.type === "tool_result") {
-						const receipt = shortcodeReceipt(part, content.parts)
-						if (receipt)
-							return content.parts.some(
-								(p) => p.type === "tool_call" && p.id === receipt.callId,
-							) ? null : (
+				<MessageProse
+					parts={visibleParts}
+					streaming={streaming}
+					renderPart={(part, index) => {
+						if (part.type === "tool_call" && part.shortcode)
+							return <ShortcodePart key={`shortcode:${part.id}`} call={part} parts={content.parts} />
+						if (part.type === "tool_result") {
+							const receipt = shortcodeReceipt(part, content.parts)
+							if (receipt)
+								return content.parts.some(
+									(p) => p.type === "tool_call" && p.id === receipt.callId,
+								) ? null : (
+									<StructuredToolParts
+										key={`receipt:${part.id}`}
+										parts={[part]}
+										label={shortcodeLabel(receipt, part.result)}
+									/>
+								)
+						}
+						if (part.type === "tool_call" || part.type === "tool_result") {
+							return (
 								<StructuredToolParts
-									key={`receipt:${part.id}`}
+									key={`tool:${part.id}:${index}`}
 									parts={[part]}
-									label={shortcodeLabel(receipt, part.result)}
+									status={
+										part.type === "tool_call"
+											? toolCallStatus(part, toolResults, streaming)
+											: undefined
+									}
 								/>
 							)
-					}
-					if (part.type === "tool_call" || part.type === "tool_result") {
-						return (
-							<StructuredToolParts
-								key={`tool:${part.id}:${index}`}
-								parts={[part]}
-								status={
-									part.type === "tool_call" ? toolCallStatus(part, toolResults, streaming) : undefined
-								}
-							/>
-						)
-					}
-					if (part.type === "external_context") {
-						return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
-					}
-					if (part.type === "audio")
-						return <MessageAudio key={`audio:${part.assetId}:${index}`} part={part} />
-					if (part.type === "video")
-						return <MessageVideo key={`video:${part.assetId}:${index}`} part={part} />
-					return <MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
-				})}
+						}
+						if (part.type === "external_context") {
+							return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
+						}
+						if (part.type === "audio")
+							return <MessageAudio key={`audio:${part.assetId}:${index}`} part={part} />
+						if (part.type === "video")
+							return <MessageVideo key={`video:${part.assetId}:${index}`} part={part} />
+						return part.type === "image" ? (
+							<MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
+						) : null
+					}}
+				/>
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">{sending || queued ? "Attachments pending" : "(empty)"}</Text>

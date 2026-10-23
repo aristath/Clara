@@ -1,0 +1,56 @@
+import { clientId, parseSegments, type MessagePart } from "@clara/shared"
+import parseHtml, { Element } from "html-react-parser"
+import { Fragment, useState, type ReactElement } from "react"
+import { renderMarkdown } from "../markdown"
+
+/** Parse the authored prose once; canonical parts become React children within its paragraphs. */
+export function MessageProse({
+	parts,
+	streaming,
+	renderPart,
+}: {
+	parts: MessagePart[]
+	streaming: boolean
+	renderPart: (part: MessagePart, index: number) => ReactElement | null
+}) {
+	const [prefix] = useState(() => clientId("prose"))
+	const slots = new Map<string, ReactElement>()
+	function slot(element: ReactElement, key: string, inline: boolean) {
+		const id = `${prefix}-${slots.size}`
+		slots.set(id, <Fragment key={key}>{element}</Fragment>)
+		const tag = inline ? "span" : "div"
+		const marker = `<${tag} data-clara-part="${id}"></${tag}>`
+		return inline ? marker : `\n\n${marker}\n\n`
+	}
+	const source = parts
+		.map((part, index) => {
+			if (part.type === "text") return part.text
+			const element = renderPart(part, index)
+			if (!element) return ""
+			const inline = part.type === "tool_call" || part.type === "tool_result"
+			const key = "id" in part ? `${part.type}:${part.id}` : `part:${index}`
+			return slot(element, key, inline)
+		})
+		.join("")
+	function render(text: string) {
+		return parseHtml(renderMarkdown(text), {
+			replace(node) {
+				if (node instanceof Element) return slots.get(node.attribs["data-clara-part"])
+			},
+		})
+	}
+	const prose = parseSegments(source)
+		.map((segment, index) => {
+			if (segment.type === "text") return segment.text
+			return slot(
+				<details open={streaming}>
+					<summary>Thinking</summary>
+					<div className="think">{render(segment.text)}</div>
+				</details>,
+				`think:${index}`,
+				false,
+			)
+		})
+		.join("")
+	return <>{render(prose)}</>
+}

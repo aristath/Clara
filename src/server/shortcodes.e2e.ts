@@ -207,13 +207,13 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	await page.goto("/app/chat")
 	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
 	await page.reload()
-	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
+	await page.getByText("Visible shortcode content. Finished.", { exact: false }).waitFor()
 	await page.getByText("<pulse> ✓", { exact: true }).waitFor()
 	await page.getByText("<aside> ✓", { exact: true }).waitFor()
-	expect(await page.locator(".tool-details > summary").allTextContents()).toEqual(["<pulse> ✓", "<aside> ✓"])
+	expect(await page.locator(".tool-details").allTextContents()).toEqual(["<pulse> ✓", "<aside> ✓"])
 	expect(await page.locator("body").innerText()).not.toContain("<pulse/>")
 	await page.reload()
-	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
+	await page.getByText("Visible shortcode content. Finished.", { exact: false }).waitFor()
 	expect(runWithUserContext("ari", () => getToolJobExecutor().store.list().length)).toBe(jobsBefore)
 	writeFileSync(
 		join(directory, "shortcodes/pulse.json"),
@@ -607,7 +607,7 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Replay a vocal sound" }) })
 	).json()) as { id: string }
 	modelOutput =
-		'Here is a laugh <sfx duration="20s">replay-laugh</sfx> in the middle of a sentence.\n\nAnd a separate paragraph.'
+		'Here is **a laugh <sfx duration="20s">replay-laugh</sfx> in the middle** of a sentence.\n\nAnd a separate paragraph.'
 	const response = await api("/api/chat", {
 		method: "POST",
 		headers: { "x-clara-chat-stream": "structured" },
@@ -631,20 +631,19 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		expect(await play.locator('[aria-hidden="true"]').textContent()).toBe("▶")
 		expect(await page.locator(".sfx-sequence, .sfx-details-toggle, .sfx-detail-code").count()).toBe(0)
 		async function checkInlineLayout() {
-			expect(await page.locator(".chat-message.assistant .markdown-content p").allTextContents()).toEqual([
-				"Here is a laugh ",
-				" in the middle of a sentence.",
-				"And a separate paragraph.",
-			])
+			expect(await page.locator(".chat-message.assistant .markdown-content > p").count()).toBe(2)
+			expect(await page.locator(".markdown-segments, .inline-flow, .join-before, .join-after").count()).toBe(0)
+			expect(await play.evaluate((button) => button.parentElement?.tagName)).toBe("STRONG")
+
 			const geometry = await play.evaluate((button) => {
-				const before = button.previousElementSibling!.querySelector("p")!
-				const after = button.nextElementSibling!.querySelector("p")!
+				const before = button.previousSibling!
+				const after = button.nextSibling!
 				const range = document.createRange()
 				range.selectNodeContents(before)
 				const left = range.getBoundingClientRect()
 				range.selectNodeContents(after)
 				const right = range.getClientRects()[0]
-				range.selectNodeContents(after.nextElementSibling!)
+				range.selectNodeContents(button.closest("p")!.nextElementSibling!)
 				const nextParagraph = range.getBoundingClientRect()
 				const control = button.getBoundingClientRect()
 				const style = getComputedStyle(button)
@@ -656,7 +655,7 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 					height: control.height,
 					lineHeight: parseFloat(style.lineHeight),
 					fontSize: style.fontSize,
-					proseFontSize: getComputedStyle(before).fontSize,
+					proseFontSize: getComputedStyle(button.closest("p")!).fontSize,
 					padding: style.padding,
 					background: style.backgroundColor,
 					display: style.display,
@@ -850,7 +849,10 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
 		await page.reload()
 		const prose = page.locator(".chat-message.assistant .chat-message-content.markdown-content")
-		await prose.getByText("Finished.", { exact: true }).waitFor()
+		await prose.locator(".structured-tool-details").last().waitFor()
+		expect(await prose.textContent()).toContain("Finished.")
+		expect(await prose.locator(":scope > p").count()).toBe(1)
+		expect(await prose.locator(".markdown-segments, .text").count()).toBe(0)
 		expect(await prose.count()).toBe(1)
 		expect(await prose.locator(".markdown-content").count()).toBe(0)
 		expect(await prose.locator(".shortcode-details").count()).toBe(names.length - 1)
@@ -859,12 +861,11 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 			const rows = await prose.locator(".tool-details, .sfx-play-button").evaluateAll((elements) =>
 				elements.map((element) => {
 					const style = getComputedStyle(element)
-					const visible = element.matches("details") ? element.querySelector("summary")! : element
+					const visible = element
 					const textStyle = getComputedStyle(visible)
 					const parent = element.closest(".markdown-content")!
 					return {
 						display: style.display,
-						isReceipt: element.matches("details"),
 						lineHeights: [...element.getClientRects()].map((rect) => rect.height),
 						lineHeight: parseFloat(style.lineHeight),
 						fontSize: textStyle.fontSize,
@@ -877,7 +878,7 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 			)
 			expect(rows).toHaveLength(names.length + 2)
 			for (const row of rows) {
-				expect(row.display).toBe(row.isReceipt ? "inline-block" : "inline")
+				expect(row.display).toBe("inline")
 				for (const height of row.lineHeights) expect(height).toBeLessThanOrEqual(row.lineHeight + 1)
 				expect(row.fontSize).toBe(row.proseFontSize)
 				expect(row.padding).toBe("0px")
@@ -892,7 +893,7 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 			.first()
 			.evaluate((element) => {
 				const range = document.createRange()
-				range.selectNodeContents(element.nextElementSibling!.querySelector("p")!)
+				range.selectNodeContents(element.nextSibling!)
 				const next = range.getClientRects()[0]
 				const control = element.getBoundingClientRect()
 				return Math.abs(next.top + next.height / 2 - control.top - control.height / 2)
@@ -902,10 +903,13 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 		await checkFlow()
 		await page.screenshot({ path: "/tmp/clara-all-inline-desktop.png", fullPage: true })
 		const receipt = prose.locator(".shortcode-details").first()
-		await receipt.locator("summary").click()
-		expect(await receipt.evaluate((element) => getComputedStyle(element).display)).toBe("block")
-		expect(await receipt.locator("pre").isVisible()).toBe(true)
-		await receipt.locator("summary").click()
+		await receipt.click()
+		const details = page.locator(".tool-receipt-panel")
+		await details.waitFor()
+		expect(await details.locator("pre").textContent()).toContain("backend")
+		expect(await prose.locator(":scope > p").count()).toBe(1)
+		await page.keyboard.press("Escape")
+		await details.waitFor({ state: "hidden" })
 		await page.setViewportSize({ width: 390, height: 844 })
 		await checkFlow()
 		await page.screenshot({ path: "/tmp/clara-all-inline-mobile.png", fullPage: true })
