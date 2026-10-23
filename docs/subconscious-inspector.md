@@ -51,7 +51,9 @@ runtime buffers. They can disappear after a restart or age out. Run status and
 creation/update times remain useful even when finer timing is unavailable. A
 stored running record without a live handle is labelled as such. Waiting for the
 first token cannot always distinguish a backend queue from prefill; the inspector
-states that uncertainty rather than labelling it generation.
+states that uncertainty rather than labelling it generation. Without a current
+request snapshot the admission/first-token boundary is unknown; observed current
+tokens still identify generation even if snapshot capture failed.
 
 Unreadable records and missing sources/results are reported without repair or
 replacement. An archived session does not inherit the current session's schedule.

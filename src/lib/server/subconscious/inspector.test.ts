@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
 import { writeChatRecord } from "../chat/file-records"
-import { saveContextSnapshot } from "../chat/context-snapshot"
+import { saveContextSnapshot, removeContextSnapshot } from "../chat/context-snapshot"
 import { userDataDir, DEFAULT_USER_ID, saveProfiles, runWithUserContext } from "../core/users"
 import { setAuthCookies } from "../core/auth"
 import { markSessionPrivate } from "../chat/privacy"
@@ -348,7 +348,7 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 			text: type === "llm.token" ? "Ephemeral token text" : undefined,
 		})
 	activity("llm.request.started")
-	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference admission")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference (admission or first token)")
 	vi.setSystemTime(1001)
 	saveContextSnapshot(inner.directory, "thought", {
 		source: "sent",
@@ -361,10 +361,19 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 	vi.setSystemTime(1002)
 	activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
+	removeContextSnapshot(inner.directory, "thought")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
+	saveContextSnapshot(inner.directory, "thought", {
+		source: "sent",
+		runId: "live",
+		requestIndex: 3,
+		capturedAt: 1001,
+		request: { model: "test", messages: [] },
+	})
 	expect(JSON.stringify(inspectorDetail("thought").runs[0].events)).not.toContain("Ephemeral token text")
 	vi.setSystemTime(1003)
 	activity("llm.request.started")
-	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference admission")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference (admission or first token)")
 	vi.setSystemTime(1004)
 	saveContextSnapshot(inner.directory, "thought", {
 		source: "sent",
