@@ -10,7 +10,7 @@ describe("read_file", () => {
 		saveIdentity("soul", "approved identity", 0)
 		const write = filesystemTools.find((entry) => entry.name === "write_file")!
 		await expect(
-			write.execute({ path: join(identityDirectory("soul"), "000001.md"), content: "bypass" }),
+			write.execute({ path: join(identityDirectory("soul"), "000001", "SOUL-CORE.md"), content: "bypass" }),
 		).rejects.toThrow("propose_identity_edit")
 		expect(getIdentity("soul")).toBe("approved identity")
 	})
@@ -19,8 +19,8 @@ describe("read_file", () => {
 		saveIdentity("soul", "approved identity", 0)
 		saveIdentity("soul", "private identity", 0, "other-profile")
 		const directory = mkdtempSync(join(tmpdir(), "clara-identity-alias-"))
-		const own = join(identityDirectory("soul"), "000001.md")
-		const foreign = join(identityDirectory("soul", "other-profile"), "000001.md")
+		const own = join(identityDirectory("soul"), "000001", "SOUL-CORE.md")
+		const foreign = join(identityDirectory("soul", "other-profile"), "000001", "SOUL-CORE.md")
 		const ownBytes = readFileSync(own)
 		const read = filesystemTools.find((entry) => entry.name === "read_file")!
 		const write = filesystemTools.find((entry) => entry.name === "write_file")!
@@ -30,13 +30,13 @@ describe("read_file", () => {
 			symlinkSync(identityDirectory("soul", "other-profile"), join(directory, "foreign"))
 			symlinkSync(foreign, join(directory, "foreign.md"))
 			for (const path of [
-				join(directory, "own", "000001.md"),
+				join(directory, "own", "000001", "SOUL-CORE.md"),
 				join(directory, "own.md"),
 				join(directory, "own", "000002.md"),
 			]) {
 				await expect(write.execute({ path, content: "bypass" })).rejects.toThrow("propose_identity_edit")
 			}
-			for (const path of [join(directory, "foreign", "000001.md"), join(directory, "foreign.md")]) {
+			for (const path of [join(directory, "foreign", "000001", "SOUL-CORE.md"), join(directory, "foreign.md")]) {
 				await expect(read.execute({ path })).rejects.toThrow("another profile")
 			}
 			// A dangling final symlink must not let write_file create a managed revision either.

@@ -40,10 +40,14 @@ import {
 	parseReasoningLevels,
 	reasoningOptions,
 	TOOL_PERMISSION_PROFILES,
+	coreSoul,
+	composeSoul,
 	toolPermissionFor,
 	type AutonomySettings,
 	type DeviceSettings,
 	type Identity,
+	type IdentityEdit,
+	type SoulDefinition,
 	type IdentityTarget,
 	type MCPServerConfig,
 	type Settings,
@@ -65,6 +69,7 @@ import { CompactionSettings } from "./CompactionSettings"
 import { ModelTemplateSettings } from "./ModelTemplateSettings"
 import { SoundLibrarySettings } from "./SoundLibrarySettings"
 import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
+import { SoulModulesEditor } from "./SoulModulesEditor"
 
 const MILLISECONDS_PER_MINUTE = 60_000
 const DEFAULT_AUTONOMY: AutonomySettings = {
@@ -196,11 +201,10 @@ export function SettingsView() {
 			const baseline = identityBaseline.current
 			if (!baseline) throw new Error("Identity not loaded")
 			let publishedIdentity = baseline
-			const changes = Object.fromEntries(
-				(["soul", "user"] as const)
-					.filter((target) => identity[target] !== baseline[target])
-					.map((target) => [target, identity[target]]),
-			)
+			const changes: Omit<IdentityEdit, "expectedVersions"> = {}
+			if (identity.user !== baseline.user) changes.user = identity.user
+			if (stableJson(identity.soulDefinition) !== stableJson(baseline.soulDefinition ?? coreSoul(baseline.soul)))
+				changes.soul = identity.soulDefinition
 			if (Object.keys(changes).length)
 				saves.push(
 					clara.identity
@@ -208,7 +212,9 @@ export function SettingsView() {
 						.then(({ versions }) => {
 							publishedIdentity = {
 								...baseline,
-								...changes,
+								soul: changes.soul ? composeSoul(identity.soulDefinition) : baseline.soul,
+								soulDefinition: changes.soul ? identity.soulDefinition : baseline.soulDefinition,
+								user: changes.user ?? baseline.user,
 								versions: { soul: 0, user: 0, ...baseline.versions, ...versions },
 							}
 							identityBaseline.current = publishedIdentity
@@ -777,17 +783,9 @@ export function SettingsView() {
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
-								<Text size="sm" fw={500}>
-									SOUL
-								</Text>
-								<CodeEditor
-									value={draft.soul}
-									onChange={(soul) => patch({ soul })}
-									documentId="identity-soul"
-									filename="SOUL"
-									language="markdown"
-									ariaLabel="SOUL"
-									minHeight="520px"
+								<SoulModulesEditor
+									value={draft.soulDefinition}
+									onChange={(soulDefinition) => patch({ soulDefinition })}
 								/>
 								<IdentityHistory target="soul" label="SOUL" />
 							</Stack>
@@ -1724,7 +1722,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		postRunHookPlaybookId: settings.postRunHook?.playbookId ?? "",
-		soul: identity.soul ?? "",
+		soulDefinition: structuredClone(identity.soulDefinition ?? coreSoul(identity.soul ?? "")),
 		user: identity.user ?? "",
 		heartbeatInstructions,
 		genericAutonomyEnabled: autonomy.generic.enabled,
@@ -1750,7 +1748,7 @@ function payloadFromDraft(
 ): {
 	device: DeviceSettings
 	preferences: UserPreferences
-	identity: Identity
+	identity: Identity & { soulDefinition: SoulDefinition }
 } {
 	const device: DeviceSettings = {
 		audioInputDevice: draft.audioInputDevice,
@@ -1822,7 +1820,8 @@ function payloadFromDraft(
 		device,
 		preferences,
 		identity: {
-			soul: draft.soul,
+			soul: composeSoul(draft.soulDefinition),
+			soulDefinition: draft.soulDefinition,
 			user: draft.user,
 		},
 	}

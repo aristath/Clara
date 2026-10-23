@@ -271,13 +271,14 @@ export interface AuthStatus {
 
 export interface Identity {
 	soul: string
+	soulDefinition?: SoulDefinition
 	user: string
 	versions?: Record<IdentityTarget, number>
 	nextVersions?: Record<IdentityTarget, number>
 }
 
 export interface IdentityEdit {
-	soul?: string
+	soul?: string | SoulDefinition
 	user?: string
 	expectedVersions: Partial<Record<IdentityTarget, number>>
 }
@@ -288,6 +289,14 @@ export interface IdentityVersion {
 	version: number
 	content: string
 	updatedAt: number
+	soulDefinition?: SoulDefinition
+}
+
+export type SoulMode = "chat" | "subconscious" | "autonomy"
+
+export interface SoulDefinition {
+	modules: Record<string, string>
+	compositions: Record<SoulMode, string[]>
 }
 
 /** Structured wall-clock date for a calendar event. Month is 1-based. */

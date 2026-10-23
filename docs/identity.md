@@ -3,10 +3,14 @@
 Each login profile owns its SOUL and USER independently.
 Generic autonomy runs in the internal `clara` scope but always reads and edits the
 main user's SOUL: `CLARA_USER_ID`, then `CLARA_DEFAULT_USER`, defaulting to `user-1`.
-It does not load that user's USER document. There is no separate autonomous SOUL
-to manage: editing the main profile's SOUL also updates generic autonomy.
+It does not load that user's USER document. The same SOUL module collection serves
+foreground and private contexts, with an ordered composition for each. See
+[SOUL modules](soul-modules.md) for the file layout, editor, composition rules and
+exact migration. Clara decides how to split her identity; migration keeps all of
+the existing text together in SOUL-CORE.md.
 Revisions live in `~/.clara/users/<user-id>/identity/soul/` and `identity/user/`.
-Each numbered Markdown file contains a JSON metadata header (version, original
+USER and historical single-document SOUL revisions use numbered Markdown files.
+Each contains a JSON metadata header (version, original
 update time, content checksum) followed by the exact identity text. The newest
 readable revision is current. Temporary writes are ignored; damaged revisions
 remain available for repair while an earlier readable revision keeps Clara working.
@@ -15,7 +19,8 @@ report the problem, and saving cannot replace the damaged history with empty tex
 Runtime identity reads and writes never use SQLite.
 New profiles receive a first SOUL revision from [the SOUL seed](../data/soul-seed.md)
 when created or first logged in. USER starts empty. Seeding never replaces existing
-revisions, including deliberately cleared or damaged history.
+revisions, including deliberately cleared or damaged history. New SOUL revisions
+publish all Markdown modules and their manifest together in a numbered folder.
 
 ## How Clara changes identity
 
@@ -26,7 +31,9 @@ job alone does not mean MAGI approved or the identity version was published.
 The outcomes described below are completed proposal results.
 
 Use `propose_identity_edit` for a model-initiated change to the active profile's
-SOUL or USER. Discover it with `tool_search` if needed. Supply the **complete
+SOUL or USER. It currently supports CORE-only SOULs; modular MAGI proposals are a
+separate next step. Whole-document edits cannot flatten an existing modular SOUL.
+Discover it with `tool_search` if needed. Supply the **complete
 replacement document**, not a patch, with an explanation of the change:
 
 ```json
@@ -52,13 +59,17 @@ Do not overwrite numbered identity revision files using filesystem tools.
 ## Editing and restoration
 
 `GET /api/identity` returns `{soul, user, versions: {soul, user}, nextVersions: {soul, user}}` for the active
-profile. PUT accepts only the changed `soul` and/or `user` fields and their starting
+profile, plus `soulDefinition` with all modules and context compositions. PUT
+accepts a complete SOUL definition or USER text and their starting
 versions in `expectedVersions`. Unchanged saves do nothing. A changed starting
 version returns HTTP 409 and leaves the draft and stored identity intact.
 Older Android builds are supported at the phone bridge: saves containing both
 documents and no revision fields retain their previous last-write-wins behavior;
 legacy restores likewise use the current revision. Versioned phone requests and
 the web API retain stale-write protection. Existing phone outbox items remain usable.
+Phone whole-document SOUL editing applies to CORE-only identities. Once modules
+have been added, use the web module editor; a flat phone edit is rejected rather
+than discarding the module structure. The phone still reads the assembled SOUL.
 A successful PUT returns the exact saved `versions` so edits typed while a save is
 pending retain their text and use the acknowledged version on the next save.
 `/api/identity/versions?target=soul|user` lists that profile's readable revisions and `nextVersion`.

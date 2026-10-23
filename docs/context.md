@@ -159,7 +159,7 @@ Boolean: true for chats and tool-enabled tool/playbook calls; false for data-onl
 
 ### `{{SOUL}}`
 
-Current profile-appropriate SOUL Markdown body, without a generated heading. Empty for missing/blank identity and all tool/playbook calls. Generic autonomy follows the existing shared-SOUL ownership rule.
+Current profile-appropriate SOUL Markdown body, composed from the ordered modules for this context, without a generated heading. Normal chats and user-reminder autonomy select `chat`; private thoughts select `subconscious`; independent self-directed time selects `autonomy`. See [SOUL modules](soul-modules.md). Empty for missing/blank identity and all tool/playbook calls. Generic autonomy follows the existing shared-SOUL ownership rule.
 
 ### `{{USER}}`
 
