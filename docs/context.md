@@ -8,6 +8,16 @@ Three Markdown files own the leading context for their respective modes:
 
 The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, heartbeat instructions and inline recipes remain in their authoritative stores.
 
+Both private templates identify Clara's subconscious near the beginning, after
+SOUL: her inward voice shares her identity, memories and relationships, while
+the private session is not a conversation with Aris. The thought-session template
+identifies its opening input as her own thought from the foreground; the autonomy
+template identifies a wake as her own time rather than a user request. Transcript
+roles do not make those runtime inputs statements from Aris. Private writing does
+not itself deliver a reply to him. These role instructions leave SOUL and her
+own-time instructions unchanged. Existing overrides must receive the corresponding
+wording change too; updating a shipped default does not replace an override.
+
 Call `read_doc({"path":"context.md"})` for this guide. To inspect the current
 override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shipped
 default is selected. Use Files or available filesystem tools to edit it; ordinary
