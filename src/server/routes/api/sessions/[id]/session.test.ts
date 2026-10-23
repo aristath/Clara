@@ -82,6 +82,31 @@ function expectSyncStatus(run: () => unknown, status: number): void {
 }
 
 describe("session route", () => {
+	it("persists a brain per chat without changing other metadata or starting voice work", async () => {
+		fixtureSessionChange(files, SESSION_ID, { meta: { custom: "preserved" } })
+		fixtureSession(files, "brain-other", "Other", 1000, 1000, null)
+		try {
+			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ chat_brain: "normal" })
+			expect(await (await PUT(makeEvent({ chat_brain: "subconscious" }))).json()).toMatchObject({
+				chat_brain: "subconscious",
+			})
+			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ chat_brain: "subconscious" })
+			expect(JSON.parse(files.session(SESSION_ID)!.meta)).toEqual({
+				custom: "preserved",
+				chat_brain: "subconscious",
+			})
+			expect(await (await GET(makeEvent({}, "brain-other"))).json()).toMatchObject({ chat_brain: "normal" })
+			await PUT(makeEvent({ chat_brain: "normal" }))
+			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ chat_brain: "normal" })
+			expect(voice.configure).not.toHaveBeenCalled()
+		} finally {
+			files.delete("brain-other")
+		}
+	})
+	it.each(["subconcious", "", 1, null, true, {}, []])("rejects an invalid chat brain: %j", async (chat_brain) => {
+		await expect(PUT(makeEvent({ chat_brain }))).rejects.toMatchObject({ status: 400 })
+	})
+
 	it("persists a per-chat effort without changing other metadata or sessions", async () => {
 		fixtureSessionChange(files, SESSION_ID, {
 			meta: JSON.parse(JSON.stringify({ custom: "preserved" })),
@@ -338,6 +363,7 @@ it("requires unlocking before changing voice controls and hides private chat voi
 	})
 	await expect(PUT(makeEvent({ listening_mode: "always-on" }))).rejects.toMatchObject({ status: 423 })
 	await expect(PUT(makeEvent({ advanced_tools_enabled: true }))).rejects.toMatchObject({ status: 423 })
+	await expect(PUT(makeEvent({ chat_brain: "subconscious" }))).rejects.toMatchObject({ status: 423 })
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
 })

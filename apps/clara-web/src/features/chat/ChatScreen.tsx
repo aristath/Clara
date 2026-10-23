@@ -13,6 +13,7 @@ import {
 	parseSlashCommand,
 	chatReasoningOptions,
 	resolveChatReasoningEffort,
+	resolveChatBrain,
 	SLASH_COMMANDS,
 	setTextPart,
 	textContent,
@@ -460,6 +461,7 @@ export function ChatScreen() {
 	}, [])
 
 	const reasoning = useMemo(() => chatReasoningOptions(settingsQuery.data), [settingsQuery.data])
+	const chatBrain = resolveChatBrain(activeSession?.chat_brain)
 	const reasoningEffort = resolveChatReasoningEffort(settingsQuery.data ?? {}, activeSession?.reasoning_effort)
 
 	// Render the chat's actions into the shared top bar instead of a separate row.
@@ -468,6 +470,22 @@ export function ChatScreen() {
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
+				chatBrain={chatBrain}
+				chatBrainDisabled={
+					!activeSession ||
+					archivedMode ||
+					!!activeSession.locked ||
+					!!activeSession.history_error ||
+					isRunning ||
+					historyEditBusy ||
+					session.isMutating
+				}
+				onChatBrainToggle={() => {
+					if (activeSession)
+						void session
+							.setChatBrain(activeSession.id, chatBrain === "subconscious" ? "normal" : "subconscious")
+							.catch(() => undefined)
+				}}
 				reasoningLevels={reasoning.levels}
 				reasoningEffort={reasoningEffort}
 				reasoningDisabled={
@@ -556,6 +574,7 @@ export function ChatScreen() {
 		setHeaderActions,
 		reasoning,
 		reasoningEffort,
+		chatBrain,
 		settingsQuery.isLoading,
 		activeSession,
 		activeId,
@@ -574,13 +593,15 @@ export function ChatScreen() {
 		return [...new Set([defaultModel, ...models].filter(Boolean))]
 	}, [defaultModel, healthQuery.data?.llm?.models])
 	const configuredContextSize = settingsQuery.data?.contextSize
+	const effectiveModel =
+		chatBrain === "subconscious" ? (settingsQuery.data?.innerVoiceModel ?? "subconcious") : defaultModel
 	const modelContexts = healthQuery.data?.llm?.modelContexts
 	const modelContextWindow = useMemo(() => {
 		const configured = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
-		const discovered = defaultModel ? (modelContexts?.[defaultModel] ?? null) : null
+		const discovered = effectiveModel ? (modelContexts?.[effectiveModel] ?? null) : null
 		if (configured && discovered) return Math.min(configured, discovered)
 		return configured ?? discovered
-	}, [defaultModel, modelContexts, configuredContextSize])
+	}, [effectiveModel, modelContexts, configuredContextSize])
 	const enabledSkills = useMemo(
 		() =>
 			(skillsQuery.data ?? [])
@@ -964,6 +985,7 @@ export function ChatScreen() {
 		const next = modelMatch(model)
 		if (!next) throw new Error(`Model not found: ${model}`)
 		if (next !== defaultModel) await saveDefaultModel.mutateAsync(next)
+		if (activeSession && chatBrain === "subconscious") await session.setChatBrain(activeSession.id, "normal")
 		setCommandPanel(null)
 		setCommandStatus({ kind: "info", text: `Model: ${next}` })
 	}

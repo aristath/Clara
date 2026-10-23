@@ -1,4 +1,4 @@
-import { errorMessage, type SessionRow } from "@clara/shared"
+import { errorMessage, type ChatBrain, type SessionRow } from "@clara/shared"
 import { notifications } from "@mantine/notifications"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
@@ -30,6 +30,7 @@ export interface SessionStore {
 	rename: (id: string, name: string) => Promise<SessionRow>
 	setVoice: (id: string, patch: Pick<SessionPatch, "listening_mode">) => Promise<SessionRow>
 	setAdvancedTools: (id: string, enabled: boolean) => Promise<SessionRow>
+	setChatBrain: (id: string, brain: ChatBrain) => Promise<SessionRow>
 	setReasoningEffort: (id: string, effort: string | null) => Promise<SessionRow>
 	setArchived: (id: string, archived: boolean) => Promise<SessionRow>
 	markPrivate: (id: string, password: string) => Promise<SessionRow>
@@ -208,6 +209,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		setVoice: (id, patch) => updateMutation.mutateAsync({ id, patch }),
 		setAdvancedTools: (id, enabled) =>
 			updateMutation.mutateAsync({ id, patch: { advanced_tools_enabled: enabled } }),
+		setChatBrain: (id, brain) => updateMutation.mutateAsync({ id, patch: { chat_brain: brain } }),
 		setReasoningEffort: (id, effort) => updateMutation.mutateAsync({ id, patch: { reasoning_effort: effort } }),
 		setArchived: (id, archived) => updateMutation.mutateAsync({ id, patch: { archived } }),
 		markPrivate: (id, password) => privacyMutation.mutateAsync({ id, action: "private", password }),

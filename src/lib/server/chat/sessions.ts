@@ -1,3 +1,4 @@
+import { resolveChatBrain, type ChatBrain } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { clearQueueRecords, discardQueuedHistory, queuedRecords } from "./queue-store"
 import { error } from "../http-kit"
@@ -36,6 +37,7 @@ export interface SessionRow {
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
 	reasoning_effort?: string | null
+	chat_brain?: ChatBrain
 	history_error?: string
 }
 
@@ -78,6 +80,7 @@ export function publicChatSession(session: SessionRow): SessionRow {
 		...chatVoiceSettings(session),
 		advanced_tools_enabled: !session.history_error && sessionAdvancedToolsEnabled(session.id),
 		reasoning_effort: typeof effort === "string" ? effort : null,
+		chat_brain: resolveChatBrain(parseSessionMetadata(session.meta).chat_brain),
 		private: privacy.private,
 		locked: privacy.locked,
 		...(session.history_error ? { history_error: session.history_error } : {}),
@@ -132,6 +135,7 @@ export function updateChatSession(
 		listening_mode?: VoiceListeningMode
 		advanced_tools_enabled?: boolean
 		reasoning_effort?: string | null
+		chat_brain?: ChatBrain
 	},
 ): SessionRow | null {
 	const store = chatStore(),
@@ -141,7 +145,8 @@ export function updateChatSession(
 		(changes.name !== undefined ||
 			changes.listening_mode !== undefined ||
 			changes.advanced_tools_enabled !== undefined ||
-			changes.reasoning_effort !== undefined) &&
+			changes.reasoning_effort !== undefined ||
+			changes.chat_brain !== undefined) &&
 		sessionIsLocked(existing)
 	)
 		throw new SessionLockedError()
@@ -169,6 +174,7 @@ export function updateChatSession(
 			if (changes.advanced_tools_enabled !== undefined)
 				meta.meta.advanced_tools_enabled = changes.advanced_tools_enabled
 			if (changes.reasoning_effort !== undefined) meta.meta.reasoning_effort = changes.reasoning_effort
+			if (changes.chat_brain !== undefined) meta.meta.chat_brain = changes.chat_brain
 			if (changes.archived === true) meta.meta.listening_mode = "disabled"
 			meta.updated_at = now
 		})

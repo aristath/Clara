@@ -352,10 +352,16 @@ describe("chat execution", () => {
 
 	it("carries the selected effort into every assistant step", async () => {
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
-		mocks.prepareChatExecutionContext.mockResolvedValueOnce({ ...context, effectiveReasoningEffort: "medium" })
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			effectiveReasoningEffort: "medium",
+			subconsciousModel: true,
+		})
 		const { executeChatRun } = await import("./execution")
 		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Hello" }] })
-		expect(mocks.streamAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: "medium" }))
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledWith(
+			expect.objectContaining({ reasoningEffort: "medium", subconsciousModel: true, innerVoice: false }),
+		)
 	})
 
 	it("refreshes memory taxonomy context on each assistant request without accumulating old copies", async () => {

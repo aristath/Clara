@@ -365,6 +365,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			try {
 				run.phase = "responding"
 				turn = await streamAssistantTurn({
+					subconsciousModel: context.subconsciousModel,
 					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
 					shortcodes: contextFrame.shortcodes,
 					template: contextFrame.template,

@@ -567,3 +567,67 @@ it("wires the persistent assistant request boundary to the chat's complete lates
 		expect.objectContaining({ source: "sent", runId: "run-1", requestIndex: 3, request: actual }),
 	)
 })
+
+it("queues a foreground subconscious chat behind existing inference and releases admission after completion", async () => {
+	vi.clearAllMocks()
+	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { streamAssistantTurn } = await import("./assistant-turn")
+	mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+		chunkStream([{ choices: [{ delta: { content: "Fixture reply" } }] }]),
+	)
+	const release = await acquireSubconcious(true)
+	try {
+		const turn = streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "subconcious",
+			messages: [],
+			tools: [],
+			requestIndex: 0,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			subconsciousModel: true,
+		})
+		await Promise.resolve()
+		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
+		release()
+		expect((await turn).emittedContent).toBe("Fixture reply")
+		expect(subconciousActive()).toBe(false)
+	} finally {
+		release()
+	}
+})
+it("does not start a cancelled queued subconscious chat and releases admission on opening errors", async () => {
+	vi.clearAllMocks()
+	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { streamAssistantTurn } = await import("./assistant-turn")
+	const release = await acquireSubconcious(true)
+	const controller = new AbortController()
+	const input = {
+		run: fakeRun(),
+		client: {} as OpenAI,
+		model: "subconcious",
+		messages: [],
+		tools: [],
+		requestIndex: 0,
+		signal: controller.signal,
+		tokenSeq: 0,
+		subconsciousModel: true,
+	}
+	try {
+		const turn = streamAssistantTurn(input)
+		const cancelled = expect(turn).rejects.toThrow("Cancelled")
+		controller.abort(new Error("Cancelled"))
+		await cancelled
+		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
+	} finally {
+		release()
+	}
+	mocks.streamLoopProtectedChatCompletion.mockImplementationOnce(() => {
+		throw new Error("Fixture opening error")
+	})
+	await expect(streamAssistantTurn({ ...input, signal: new AbortController().signal })).rejects.toThrow(
+		"Fixture opening error",
+	)
+	expect(subconciousActive()).toBe(false)
+})
