@@ -109,7 +109,14 @@ available in the media library.
 
 ## Clara's inline action
 
-Discover `sound_catalog` for the current user's enabled names and descriptions.
+The foreground context's `{{SOUND_CATALOG}}` placeholder automatically supplies
+enabled preset names, descriptions and looping flags beside the inline-action
+guidance. Clara can choose a preset directly without a discovery call. Saving
+edits refreshes that list on the next model request. The prompt omits sequences
+and recording filenames. Custom context overrides need to include the placeholder;
+see [context templates](context.md#sound_catalog).
+
+Discover `sound_catalog` for detailed sequences and separately enabled recordings.
 Clara can then write:
 
 ```xml

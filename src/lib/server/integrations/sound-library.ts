@@ -88,6 +88,14 @@ export async function loadSoundCatalog(): Promise<SoundCatalog> {
 	return withLabels(files, stored.value, stored.revision)
 }
 
+/** Compact callable presets for the prompt; no inventory traversal or private components. */
+export function soundCatalogContext(): string {
+	const presets = storedCatalog()
+		.value.presets.filter((preset) => preset.enabled === true)
+		.map((preset) => ({ name: preset.name, description: preset.description, loop: preset.loop === true }))
+	return presets.length ? JSON.stringify(presets) : ""
+}
+
 function text(value: unknown, field: string): string {
 	if (typeof value !== "string") error(400, `${field} must be text`)
 	return value.trim()
