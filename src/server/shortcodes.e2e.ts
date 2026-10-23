@@ -602,7 +602,8 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 	const { id: sessionId } = (await (
 		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Replay a vocal sound" }) })
 	).json()) as { id: string }
-	modelOutput = '<sfx duration="20s">replay-laugh</sfx> That was a little laugh.'
+	modelOutput =
+		'Here is a laugh <sfx duration="20s">replay-laugh</sfx> in the middle of a sentence.\n\nAnd a separate paragraph.'
 	const response = await api("/api/chat", {
 		method: "POST",
 		headers: { "x-clara-chat-stream": "structured" },
@@ -623,13 +624,51 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		const play = page.getByRole("button", { name: "Replay sound on Clara: replay-laugh", exact: true })
 		await play.waitFor()
 		expect(soundPlayback.play).toHaveBeenCalledTimes(1)
-		await page.getByRole("button", { name: "Show sound details", exact: true }).click()
-		await page.getByRole("button", { name: "Hide sound details", exact: true }).waitFor()
-		const details = JSON.parse((await page.locator(".sfx-detail-code").textContent())!) as { expression: string }
-		expect(details.expression).toBe('<sfx duration="20s">replay-laugh</sfx>')
-		await expect
-			.poll(() => page.getByLabel("Original sound receipt", { exact: true }).textContent())
-			.toContain("<sfx> ✓")
+		expect(await play.locator('[aria-hidden="true"]').textContent()).toBe("▶")
+		expect(await page.locator(".sfx-sequence, .sfx-details-toggle, .sfx-detail-code").count()).toBe(0)
+		async function checkInlineLayout() {
+			expect(await page.locator(".chat-message.assistant .markdown-content p").allTextContents()).toEqual([
+				"Here is a laugh ",
+				" in the middle of a sentence.",
+				"And a separate paragraph.",
+			])
+			const geometry = await play.evaluate((button) => {
+				const before = button.previousElementSibling!.querySelector("p")!
+				const after = button.nextElementSibling!.querySelector("p")!
+				const range = document.createRange()
+				range.selectNodeContents(before)
+				const left = range.getBoundingClientRect()
+				range.selectNodeContents(after)
+				const right = range.getClientRects()[0]
+				range.selectNodeContents(after.nextElementSibling!)
+				const nextParagraph = range.getBoundingClientRect()
+				const control = button.getBoundingClientRect()
+				const style = getComputedStyle(button)
+				return {
+					nextParagraphTop: nextParagraph.top,
+					leftTop: left.top,
+					rightTop: right.top,
+					top: control.top,
+					height: control.height,
+					lineHeight: parseFloat(style.lineHeight),
+					fontSize: style.fontSize,
+					proseFontSize: getComputedStyle(before).fontSize,
+					padding: style.padding,
+					background: style.backgroundColor,
+					display: style.display,
+				}
+			})
+			expect(Math.abs(geometry.leftTop - geometry.top)).toBeLessThan(3)
+			expect(Math.abs(geometry.rightTop - geometry.top)).toBeLessThan(3)
+			expect(geometry.height).toBeLessThanOrEqual(geometry.lineHeight)
+			expect(geometry.fontSize).toBe(geometry.proseFontSize)
+			expect(geometry.padding).toBe("0px")
+			expect(geometry.background).toBe("rgba(0, 0, 0, 0)")
+			expect(geometry.display).toBe("inline")
+			expect(geometry.nextParagraphTop - geometry.rightTop).toBeGreaterThan(geometry.lineHeight + 5)
+		}
+		await checkInlineLayout()
+
 		const history: unknown = await (await api(`/api/sessions/${sessionId}/messages`)).json()
 		const replayRequest = page.waitForRequest(
 			(request) => request.url().includes("/api/audio/sounds/playback/") && request.method() === "POST",
@@ -645,11 +684,11 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		await expect.poll(() => soundPlayback.play.mock.calls.length).toBe(2)
 		await play.waitFor()
 		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(history)
-		await page.screenshot({ path: "/tmp/clara-sfx-replay-desktop.png", fullPage: true })
+		await page.screenshot({ path: "/tmp/clara-sfx-inline-desktop.png", fullPage: true })
 		await page.setViewportSize({ width: 390, height: 844 })
-		await page.getByRole("button", { name: "Hide sound details", exact: true }).click()
+		await checkInlineLayout()
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-		await page.screenshot({ path: "/tmp/clara-sfx-replay-mobile.png", fullPage: true })
+		await page.screenshot({ path: "/tmp/clara-sfx-inline-mobile.png", fullPage: true })
 		await page.reload()
 		await play.waitFor()
 		expect(soundPlayback.play).toHaveBeenCalledTimes(2)

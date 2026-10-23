@@ -1,3 +1,4 @@
+import { sfxSource } from "./SfxPart"
 import { ShortcodePart } from "./ShortcodePart"
 import { shortcodeReceipt, shortcodeLabel } from "@clara/shared"
 import { MessageVideo } from "./MessageVideo"
@@ -6,6 +7,7 @@ import {
 	normalizeContent,
 	normalizeDisplayContent,
 	type ImagePart,
+	type MessagePart,
 	type LocalChatMessage,
 	type ReactionType,
 	type ToolResultPart,
@@ -76,6 +78,24 @@ export function MessageRow({
 			),
 		[content],
 	)
+	// Receipts belong to their call, so they do not interrupt inline prose.
+	const visibleParts = content.parts.reduce<MessagePart[]>((visible, part) => {
+		if (part.type === "tool_result") {
+			const receipt = shortcodeReceipt(part, content.parts)
+			if (receipt && content.parts.some((call) => call.type === "tool_call" && call.id === receipt.callId))
+				return visible
+		}
+		const previous = visible.at(-1)
+		if (previous?.type === "text" && part.type === "text")
+			visible[visible.length - 1] = { type: "text", text: previous.text + part.text }
+		else visible.push(part)
+		return visible
+	}, [])
+	function isSound(index: number) {
+		const part = visibleParts[index]
+		return part?.type === "tool_call" && sfxSource(part) !== null
+	}
+
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
 	const userEditable = editable && message.role === "user"
@@ -165,10 +185,16 @@ export function MessageRow({
 				tabIndex={userEditable ? 0 : undefined}
 				className="chat-message-content"
 			>
-				{content.parts.map((part, index) => {
+				{visibleParts.map((part, index) => {
 					if (part.type === "text") {
 						return part.text ? (
-							<MarkdownSegments key={`text:${index}`} text={part.text} streaming={streaming} />
+							<MarkdownSegments
+								key={`text:${index}`}
+								text={part.text}
+								streaming={streaming}
+								joinBefore={isSound(index - 1) && !/^\s*\n/.test(part.text)}
+								joinAfter={isSound(index + 1) && !/\n\s*$/.test(part.text)}
+							/>
 						) : null
 					}
 					if (part.type === "tool_call" && part.shortcode)

@@ -1,5 +1,4 @@
-import { ChevronDown, LoaderCircle, Play, Square } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { clientId, type ToolCallPart } from "@clara/shared"
 import { clara } from "../../../client"
 
@@ -37,21 +36,17 @@ interface Playback {
 export function SfxPart({
 	source,
 	receipt,
-	details,
 	pending = false,
 }: {
 	source: SfxSource
 	receipt: string
-	details: string
 	pending?: boolean
 }) {
 	const [mode, setMode] = useState<"idle" | "playing" | "stopping">("idle")
 	const [loopId, setLoopId] = useState<string | null>(null)
-	const [expanded, setExpanded] = useState(false)
 	const [error, setError] = useState("")
 	const active = useRef<Playback | null>(null)
 	const mounted = useRef(true)
-	const detailId = useId()
 	useEffect(() => {
 		mounted.current = true
 		return () => {
@@ -133,61 +128,39 @@ export function SfxPart({
 		}
 	}
 	const playing = mode !== "idle"
+	const label = `${playing ? "Stop" : "Replay"} sound on Clara: ${source.sequence}`
 	return (
-		<div className="sfx-part">
-			<div className="sfx-action-row">
-				<button
-					type="button"
-					className="sfx-play-button"
-					onClick={() => {
-						if (active.current) void stop()
-						else void replay()
-					}}
-					disabled={mode === "stopping" || (pending && !playing)}
-					aria-label={`${playing ? "Stop" : "Replay"} sound on Clara: ${source.sequence}`}
-					aria-pressed={playing}
-					title={
-						pending && !playing
-							? "Waiting for automatic playback"
-							: `${playing ? "Stop" : "Play"} on Clara’s speakers`
-					}
-				>
-					{mode === "stopping" ? (
-						<LoaderCircle size={14} className="sfx-spinner" aria-hidden="true" />
-					) : playing ? (
-						<Square size={12} fill="currentColor" aria-hidden="true" />
-					) : (
-						<Play size={14} fill="currentColor" aria-hidden="true" />
-					)}
-					<span className="sfx-tag">{"<sfx>"}</span>
-					<span className="sfx-sequence">{source.sequence}</span>
-				</button>
-				<button
-					type="button"
-					className="sfx-details-toggle"
-					aria-label={`${expanded ? "Hide" : "Show"} sound details`}
-					aria-expanded={expanded}
-					aria-controls={detailId}
-					onClick={() => setExpanded(!expanded)}
-					title={receipt}
-				>
-					<ChevronDown size={15} aria-hidden="true" />
-				</button>
-			</div>
-			<span className="sfx-receipt" aria-label="Original sound receipt" aria-live="polite">
+		<button
+			type="button"
+			className="sfx-play-button"
+			onClick={() => {
+				if (active.current) void stop()
+				else void replay()
+			}}
+			disabled={mode === "stopping" || (pending && !playing)}
+			aria-label={label}
+			aria-pressed={playing}
+			title={[
+				pending && !playing
+					? "Waiting for automatic playback"
+					: `${playing ? "Stop" : "Play"} on Clara’s speakers`,
+				source.sequence,
+				receipt,
+				error,
+			]
+				.filter(Boolean)
+				.join("\n")}
+		>
+			<span aria-hidden="true">{playing ? "■" : "▶"}</span>
+			<span className="sfx-status" aria-label="Original sound receipt" aria-live="polite">
 				{receipt}
 				{mode === "stopping" ? " · Stopping on Clara" : playing ? " · Playing on Clara" : ""}
 			</span>
 			{error && (
-				<span className="sfx-error" role="alert">
+				<span className="sfx-status" role="alert">
 					{error}
 				</span>
 			)}
-			{expanded && (
-				<pre className="structured-tool-code sfx-detail-code" id={detailId}>
-					<code>{details}</code>
-				</pre>
-			)}
-		</div>
+		</button>
 	)
 }

@@ -136,16 +136,16 @@ async execution. An accepted job is pending; a completed receipt means the
 one-shot performance finished. For a looping preset called alone, completion
 confirms startup; the loop continues independently until its duration expires or it is replaced. Inspect the
 existing job instead of requesting it again.
-Chat renders a saved `<sfx>` action as an amber **Replay** button. Clicking it
+Chat renders a saved `<sfx>` action as a text-sized amber **▶** inline in the response. Clicking it
 recreates the saved sequence and duration on **Clara's selected speakers**, with
 fresh random choices. It uses the current library; renamed or deleted references
-produce a visible error. Automatic playback of a new action remains unchanged.
+report the error on hover and to assistive technology. Automatic playback of a new action remains unchanged.
 Opening or reloading history never plays sounds. Replay waits while the original
 action is pending, preserving its automatic playback. Each manual replay has its own
 **Stop** control; stopping it or leaving the chat cannot cancel a later automatic
 sound or replacement loop. Loop replay ends on expiry or foreground replacement,
-then returns to default breathing. The adjacent disclosure retains the original
-expression, arguments and receipt. Replays do not add or change chat history.
+then returns to default breathing. The sound name and original receipt are available on hover; playback shows **■**
+in the same place. Replays do not add or change chat history.
 
 Concurrent foreground audio is rejected by the existing playback reservation.
 The supplied `sfx` definition installs on startup only once; an existing standard SFX binding receives
