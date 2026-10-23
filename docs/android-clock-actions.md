@@ -53,7 +53,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover `phone_alarm_set` or `phone_timer_start` with `tool_search`. Alarm
+Discover `phone_alarm_set` or `phone_timer_start` with `tools_list({"group":"phone"})`. Alarm
 arguments require integer `hour` (0–23) and `minute` (0–59); optional `message`
 is the label (up to 200 characters). Optional `repeat_days` is an array drawn
 from `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`.

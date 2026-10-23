@@ -74,7 +74,7 @@ JSON value rather than a string containing encoded JSON. JSON writes replace
 the file. A missing JSON file and a stored JSON null both return null; malformed
 or oversized JSON can fail parsing. Missing ordinary text reads report an error.
 
-Conversation-memory and scratchpad tools are discoverable through `tool_search`, subject to permissions. Existing long-term memory tools also remain available for useful
+Conversation-memory and scratchpad tools are discoverable through `tools_list({"group":"scratchpad"})`, subject to permissions. Existing long-term memory tools also remain available for useful
 cross-conversation facts; event tools handle schedules and reminders.
 
 ## Retention

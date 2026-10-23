@@ -79,7 +79,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover `phone_accessibility_run` with `tool_search` and read its schema.
+Discover `phone_accessibility_run` with `tools_list({"group":"phone"})` and read its schema.
 Required arguments are `user_request` (the user's actual request),
 `allowed_packages` (1–8 exact package names), and `steps` (1–32). Optional
 `device_id` selects the phone; optional `risk` is `ordinary` or `sensitive`.

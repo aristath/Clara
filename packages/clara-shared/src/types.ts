@@ -522,6 +522,8 @@ export const MCP_SERVER_TITLE_MAX_LENGTH = 120
 export const MCP_SERVER_DESCRIPTION_MAX_LENGTH = 500
 
 export interface MCPServerConfig {
+	/** Optional tools_list capability group; defaults to the source group. */
+	group?: string
 	name: string
 	title?: string
 	description?: string

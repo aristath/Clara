@@ -63,7 +63,7 @@ it("explains bodyless elements and reserves the discovery entry point", () => {
 	})
 	expect(inlineActionToolCorrection(recipe).text).toContain("Minimal: <rest/>")
 	expect(inlineActionToolCorrection(recipe).text).toContain("This element has no body")
-	expect(() => validateRecipe("tool_search", recipe)).toThrow("reserved")
+	expect(() => validateRecipe("tools_list", recipe)).toThrow("reserved")
 	expect(recipeName("a".repeat(64))).toHaveLength(64)
 	expect(() => recipeName("a".repeat(65))).toThrow("at most 64")
 })

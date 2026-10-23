@@ -42,7 +42,16 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		expect(names).toContain("memory_record")
 		for (const name of ["run_shell", "write_file", "generate_speech", "shortcode_recipes"]) {
 			expect(names).not.toContain(name)
-			const search = await tools.execute("tool_search", { query: name })
+			const search = await tools.execute("tools_list", {
+				group: (
+					{
+						run_shell: "shell",
+						write_file: "files",
+						generate_speech: "voice",
+						shortcode_recipes: "shortcodes",
+					} as Record<string, string>
+				)[name],
+			})
 			expect(JSON.stringify(search)).not.toContain(`"name":"${name}"`)
 			await expect(tools.execute(name, {})).rejects.toThrow()
 			await expect(callBuiltinTool(name, {}, { profile })).rejects.toThrow("denied")

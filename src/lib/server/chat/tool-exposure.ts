@@ -29,9 +29,9 @@ import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
-import { explicitToolNames, searchToolCatalog } from "./tool-search"
+import { builtinGroup, mcpGroup, type ToolGroup } from "./tool-groups"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
-import { isInnerProfile, isShortcodeAllowed } from "@clara/shared"
+import { isShortcodeAllowed, normalizeToolPermissions } from "@clara/shared"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { inlineActionTools, inlineActionToolCorrection } from "../shortcodes/tool-corrections"
 
@@ -76,12 +76,7 @@ export function createRunToolExposure(input: {
 	permissionScope?: ToolPermissionScope
 	signal?: AbortSignal
 }): ToolExposure {
-	const discoveryDefinitions = createDiscoveryDefinitions()
-	const discoveryNames = new Set(
-		discoveryDefinitions.flatMap((definition) =>
-			definition.type === "function" ? [definition.function.name] : [],
-		),
-	)
+	const discoveryNames = new Set(["tools_list"])
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const discoveredTools = new Set<string>()
 	const usedTools = new Set<string>()
@@ -134,6 +129,52 @@ export function createRunToolExposure(input: {
 	}
 	syncMcpBindings()
 
+	const groupFor = (tool: ToolCatalogItem) =>
+		tool.source === "mcp"
+			? mcpGroup(input.mcpServers.find((server) => server.name === tool.serverName) ?? { name: tool.serverName! })
+			: builtinGroup(tool.category)
+	const permittedServers = () =>
+		input.mcpServers.filter((server) => {
+			const handle = input.mcpLease.handles().find((candidate) => candidate.name === server.name)
+			if (handle) return [...bindings.values()].some((binding) => binding.catalog.serverName === server.name)
+			if (!input.permissionScope) return true
+			const profile = normalizeToolPermissions(input.permissionScope.settings.toolPermissions).profiles[
+				input.permissionScope.profile
+			]!
+			if (profile.default === "allow") return true
+			const prefix = `mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`.slice(0, 54)
+			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
+		})
+	const catalogue = (): ToolCatalogItem[] => [
+		...[...bindings.values()]
+			.filter((binding) => !inlineActions.has(binding.name))
+			.map((binding) => binding.catalog),
+		...inlineActionTools([...inlineActions.values()]).flatMap((tool) =>
+			tool.type === "function"
+				? [
+						{
+							name: tool.function.name,
+							description: tool.function.description ?? "",
+							category: "Inline actions",
+							source: "builtin" as const,
+						},
+					]
+				: [],
+		),
+	]
+	const groups = (): ToolGroup[] => {
+		const result = new Map<string, ToolGroup>()
+		for (const tool of catalogue()) {
+			const group = groupFor(tool)
+			result.set(group.id, group)
+		}
+		for (const server of permittedServers()) {
+			const group = mcpGroup(server)
+			if (!result.has(group.id)) result.set(group.id, group)
+		}
+		return [...result.values()].sort((a, b) => a.id.localeCompare(b.id))
+	}
+
 	const exposure: ToolExposure = {
 		permissionScope: input.permissionScope,
 		setInlineActions: (recipes) => {
@@ -173,7 +214,7 @@ export function createRunToolExposure(input: {
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
-				...discoveryDefinitions,
+				...createDiscoveryDefinitions(groups()),
 				...inlineActionTools([...inlineActions.values()]),
 				...[...bindings.values()]
 					.filter(
@@ -286,33 +327,18 @@ export function createRunToolExposure(input: {
 		execute: async (name, args) => {
 			syncBuiltinBindings()
 			if (!discoveryNames.has(name)) assertToolAllowed(input.permissionScope, name)
-			if (name === "tool_search") {
-				const query = requiredString(args.query, "tool_errors.capability.search_query_required")
-				const limit = args.limit === undefined ? 5 : args.limit
-				if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 10)
-					throw new Error("Tool search limit must be an integer from 1 to 10")
-				const identifiers = explicitToolNames(query)
-				const serverCatalog = input.mcpServers.map((server) => ({
-					name: server.name,
-					description: server.description ?? "",
-					category: server.title ?? server.name,
-					source: "mcp" as const,
-					serverName: server.name,
-				}))
-				const servers = identifiers.length
-					? serverCatalog.filter(
-							(server) =>
-								server.name.toLowerCase() === query.trim().toLowerCase() ||
-								identifiers.some((name) =>
-									name.startsWith(
-										`mcp__${server.name}__`
-											.replace(/[^a-zA-Z0-9_-]/g, "_")
-											.toLowerCase()
-											.slice(0, 54),
-									),
-								),
-						)
-					: searchToolCatalog(serverCatalog, query, limit)
+			if (name === "tools_list") {
+				syncMcpBindings()
+				if (Object.keys(args).some((key) => key !== "group"))
+					throw new Error("tools_list accepts only an optional group")
+				if (args.group !== undefined && (typeof args.group !== "string" || !args.group.trim()))
+					throw new Error("Tool group must be a nonempty string")
+				const group = typeof args.group === "string" ? args.group.trim() : undefined
+				const availableGroups = groups()
+				if (group === undefined) return JSON.stringify({ status: "groups", groups: availableGroups })
+				if (!availableGroups.some((candidate) => candidate.id === group))
+					return JSON.stringify({ status: "unknown_group", group, groups: availableGroups, tools: [] })
+				const servers = permittedServers().filter((server) => mcpGroup(server).id === group)
 				const connections = await Promise.allSettled(
 					servers.map(async (server) => {
 						if (!input.mcpLease.handles().some((handle) => handle.name === server.name))
@@ -323,82 +349,27 @@ export function createRunToolExposure(input: {
 					}),
 				)
 				input.signal?.throwIfAborted()
-				const failedConnections = new Set(
-					servers.filter((_, index) => connections[index].status === "rejected").map((server) => server.name),
-				)
 				syncMcpBindings()
-				const requested = new Set([...identifiers, query.trim().toLowerCase()])
-				const inlineCatalog: ToolCatalogItem[] = inlineActionTools([...inlineActions.values()]).flatMap(
-					(tool) =>
-						tool.type === "function"
-							? [
-									{
-										name: tool.function.name,
-										description: tool.function.description ?? "",
-										category: "Inline actions",
-										source: "builtin" as const,
-									},
-								]
-							: [],
-				)
-				const namedTools = [
-					...[
-						...getBuiltinToolCatalog({ ...input.toolContext, modelFacing: true }),
-						...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
-					].filter((tool) => !inlineActions.has(tool.name)),
-					...inlineCatalog,
-				].filter(
-					(tool) =>
-						requested.has(tool.name.toLowerCase()) &&
-						(!isInnerProfile(input.permissionScope?.profile) ||
-							bindings.has(tool.name) ||
-							inlineActions.has(tool.name)),
-				)
-				const candidates = searchToolCatalog(
-					namedTools.length
-						? namedTools
-						: [
-								...[...bindings.values()]
-									.filter((binding) => !inlineActions.has(binding.name))
-									.map((binding) => binding.catalog),
-								...inlineCatalog,
-							],
-					query,
-					limit,
-				)
-				const matches = candidates.filter((tool) => bindings.has(tool.name) || inlineActions.has(tool.name))
+				const matches = catalogue().filter((tool) => groupFor(tool).id === group)
 				discoveredTools.clear()
 				for (const tool of matches) discoveredTools.add(tool.name)
-				const unavailableTools = candidates.flatMap((tool) => {
-					if (bindings.has(tool.name) || inlineActions.has(tool.name)) return []
-					try {
-						assertToolAllowed(input.permissionScope, tool.name)
-						return []
-					} catch (error) {
-						return [{ name: tool.name, reason: error instanceof Error ? error.message : String(error) }]
-					}
+				const unavailableSources = servers.flatMap((server, index) => {
+					const state = stateFor(input.mcpLease, server.name)
+					if (connections[index].status === "fulfilled" && state.status === "available") return []
+					return [
+						{
+							name: server.name,
+							...publicState(state),
+							...(connections[index].status === "rejected"
+								? { status: "unavailable", reason: "connection_failed" }
+								: {}),
+						},
+					]
 				})
-				const unavailableSources = servers
-					.filter(
-						(server) =>
-							failedConnections.has(server.name) ||
-							stateFor(input.mcpLease, server.name).status !== "available",
-					)
-					.map((server) => ({
-						name: server.name,
-						...publicState(stateFor(input.mcpLease, server.name)),
-						...(failedConnections.has(server.name)
-							? { status: "unavailable", reason: "connection_failed" }
-							: {}),
-					}))
 				return JSON.stringify({
-					query,
-					status: matches.length
-						? "matched"
-						: unavailableTools.length || unavailableSources.length
-							? "unavailable"
-							: "no_match",
-					unavailable_tools: unavailableTools,
+					group,
+					status: unavailableSources.length ? (matches.length ? "partial" : "unavailable") : "listed",
+					complete: unavailableSources.length === 0,
 					tools: matches.map((tool) => ({
 						...tool,
 						description: tool.description.slice(0, 500),
@@ -429,31 +400,27 @@ export function createRunToolExposure(input: {
 	return exposure
 }
 
-function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
+function createDiscoveryDefinitions(groups: ToolGroup[]): OpenAI.Chat.ChatCompletionTool[] {
 	return [
 		{
 			type: "function",
 			function: {
-				name: "tool_search",
-				description: llmString("tools.tool_search.description"),
+				name: "tools_list",
+				description: llmString("tools.tools_list.description", {
+					groups:
+						groups.map((group) => `- ${JSON.stringify(group.id)}: ${group.description}`).join("\n") ||
+						"(No permitted groups.)",
+				}),
 				parameters: {
 					type: "object",
 					properties: {
-						query: {
+						group: {
 							type: "string",
 							minLength: 1,
-							maxLength: 2048,
-							description: llmString("tools.tool_search.parameters.query.description"),
-						},
-						limit: {
-							type: "integer",
-							minimum: 1,
-							maximum: 10,
-							default: 5,
-							description: llmString("tools.tool_search.parameters.limit.description"),
+							...(groups.length ? { enum: groups.map((group) => group.id) } : {}),
+							description: llmString("tools.tools_list.parameters.group.description"),
 						},
 					},
-					required: ["query"],
 					additionalProperties: false,
 				},
 			},
@@ -481,7 +448,7 @@ function builtinBindings(
 				name,
 				definition,
 				catalog: { ...catalog, descriptionSource: "clara" },
-				parentId: `core:${categorySlug(catalog.category)}`,
+				parentId: `core:${builtinGroup(catalog.category).id}`,
 				execute: async (
 					args: Record<string, unknown>,
 					signal?: AbortSignal,
@@ -569,19 +536,4 @@ function publicState(state: MCPServerState): Pick<MCPServerState, "status" | "re
 		...(state.reason ? { reason: state.reason } : {}),
 		...(state.lastAttemptAt ? { lastAttemptAt: state.lastAttemptAt } : {}),
 	}
-}
-
-function requiredString(value: unknown, errorKey: string): string {
-	if (typeof value !== "string" || !value.trim()) throw new Error(llmString(errorKey))
-	return value.trim()
-}
-
-function categorySlug(category: string): string {
-	return (
-		category
-			.trim()
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-|-$/g, "") || "other"
-	)
 }

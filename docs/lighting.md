@@ -1,6 +1,6 @@
 # Case lighting
 
-Clara controls her case LEDs with `control_lighting`, discovered through `tool_search`.
+Clara controls her case LEDs with `control_lighting`, discovered through `tools_list({"group":"lighting"})`.
 She may choose the lighting for self-expression, mood or feedback. No skill,
 shell command, periodic model call or foreground chat is needed for playback.
 

@@ -38,7 +38,7 @@ contains `data.job_id`; wait/inspect that Clara job as described in
 [tool jobs](tool-jobs.md). `data.notificationId` below is in the completed
 result. Neither a job acknowledgement nor a queue ID proves phone delivery.
 
-Discover `notify_user` with `tool_search`, then call it with a nonempty `message`
+Discover `notify_user` with `tools_list({"group":"notifications"})`, then call it with a nonempty `message`
 and optional `silent` boolean (default false), for example:
 
 ```json

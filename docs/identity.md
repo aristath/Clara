@@ -33,7 +33,7 @@ The outcomes described below are completed proposal results.
 Use `propose_identity_edit` for a model-initiated change to the active profile's
 SOUL or USER. It currently supports CORE-only SOULs; modular MAGI proposals are a
 separate next step. Whole-document edits cannot flatten an existing modular SOUL.
-Discover it with `tool_search` if needed. Supply the **complete
+Discover it with `tools_list({"group":"identity"})` if needed. Supply the **complete
 replacement document**, not a patch, with an explanation of the change:
 
 ```json

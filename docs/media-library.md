@@ -134,7 +134,7 @@ clothing, hairstyle and activity; they do not prescribe uses.
 
 ### Safe read/edit workflow for Clara
 
-Discover the media tools with `tool_search` when needed. Request the fields you
+Discover the media tools with `tools_list({"group":"media"})` when needed. Request the fields you
 actually need; an ordinary `media_list` result contains no descriptions by default.
 The tool response wraps its payload in `data`: read `data.items`, `data.total`,
 and `data.next_offset`. Continue with the same filters and the returned offset

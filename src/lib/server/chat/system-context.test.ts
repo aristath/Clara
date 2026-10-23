@@ -46,11 +46,11 @@ it("refreshes correction tools with enabled, permitted recipes on each generatio
 		store.save("notice", definition)
 		const first = await prepareSystemContext(input)
 		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual([
-			"tool_search",
+			"tools_list",
 			"notice",
 		])
 		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="calm"')
-		const search = await exposure.execute("tool_search", { query: "notice" })
+		const search = await exposure.execute("tools_list", { group: "inline-actions" })
 		const discovered =
 			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
 		expect(discovered?.tools[0].name).toBe("notice")
@@ -219,14 +219,14 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 				messages: projectSystemContext(frame, messages, { tokenLimit: 50000 }).messages,
 				tools: exposure.visibleTools(),
 			}
-			expect(request.messages[0].content).toContain('["tool_search"]')
+			expect(request.messages[0].content).toContain('["tools_list"]')
 			expect(request.messages[0].content).not.toContain('"event_query"')
 			expect(request.messages[0].content).not.toContain('"generate_image"')
-			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tool_search"])
+			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 			expect(messages).toEqual(original)
 			expect(request.messages[1]).toEqual(original[1])
 			expect((await prepareSystemContext({ ...input, toolsEnabled: false })).render()).not.toContain(
-				'["tool_search"]',
+				'["tools_list"]',
 			)
 		}
 	},

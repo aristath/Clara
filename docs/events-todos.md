@@ -29,7 +29,7 @@ add `"_execution":{"mode":"wait"}` to the argument object, or inspect/wait for
 the accepted job through [tool jobs](tool-jobs.md). The item/occurrence shapes
 below describe completed tool results. Queries/show default to wait.
 
-Discover an event tool with `tool_search` when needed. For a timed appointment,
+Discover an event tool with `tools_list({"group":"events"})` when needed. For a timed appointment,
 call `event_item_add` with:
 
 ```json

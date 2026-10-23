@@ -24,7 +24,7 @@ Skills do not independently grant OS/tool permissions.
 
 ## Using a skill as Clara
 
-Discover `load_skill` with `tool_search` when it is not already exposed. Call it
+Discover `load_skill` with `tools_list({"group":"context"})` when it is not already exposed. Call it
 with the skill's exact **display name**, not its folder ID:
 
 ```json

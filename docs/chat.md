@@ -136,7 +136,7 @@ not its compacted or runtime-annotated projection. Recorded associations materia
 as separate internal recollection entries beside the trigger; they never enter
 message content or compaction. See [memory](memory.md#automatic-recall-and-chat-search).
 
-Every run initially exposes only `tool_search`. Explicit searches load matching permitted schemas; new searches replace unused candidates and model-invoked tools remain visible for that run. A later run starts with discovery alone.
+Every run initially exposes only `tools_list`. Its description lists the available logical groups. Listing a group loads all its permitted schemas; new group listings replace unused candidates and model-invoked tools remain visible for that run. A later run starts with discovery alone.
 Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
 normalization. Wait/async execution and accepted-job completion are described in
 [tool jobs](tool-jobs.md); acceptance does not mean a detached action finished.

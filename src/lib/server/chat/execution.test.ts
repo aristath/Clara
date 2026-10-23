@@ -660,7 +660,7 @@ describe("chat execution", () => {
 	it("uses newly revealed definitions on the next inference request", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
-		const discoveryTool = { type: "function", function: { name: "tool_search" } }
+		const discoveryTool = { type: "function", function: { name: "tools_list" } }
 		const revealedTool = { type: "function", function: { name: "mcp__search__web_search" } }
 		let revealed = false
 		const toolExposure = {
@@ -688,7 +688,7 @@ describe("chat execution", () => {
 				assistantContent: "",
 				lastUsageTokens: 0,
 				tokenSeq: 0,
-				toolCalls: [{ id: "reveal-1", function: { name: "tool_search", arguments: "{}" } }],
+				toolCalls: [{ id: "reveal-1", function: { name: "tools_list", arguments: "{}" } }],
 			})
 			.mockResolvedValueOnce({
 				emittedContent: "done",
@@ -698,7 +698,7 @@ describe("chat execution", () => {
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockImplementationOnce(() => {
-			expect(toolExposure.completeStep).toHaveBeenCalledWith(["tool_search"])
+			expect(toolExposure.completeStep).toHaveBeenCalledWith(["tools_list"])
 			revealed = true
 			return Promise.resolve([{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" }])
 		})
@@ -711,7 +711,7 @@ describe("chat execution", () => {
 			revealedTool,
 		])
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
-		expect(toolExposure.completeStep.mock.calls).toEqual([[["tool_search"]], [[]]])
+		expect(toolExposure.completeStep.mock.calls).toEqual([[["tools_list"]], [[]]])
 	})
 
 	it("retains the trailing own-thought system cue across a native tool continuation", async () => {
@@ -721,7 +721,7 @@ describe("chat execution", () => {
 			assistantContent: "",
 			lastUsageTokens: 0,
 			tokenSeq: 0,
-			toolCalls: [{ id: "inspect", function: { name: "tool_search", arguments: "{}" } }],
+			toolCalls: [{ id: "inspect", function: { name: "tools_list", arguments: "{}" } }],
 		})
 		mocks.executeToolCalls.mockResolvedValueOnce([
 			{ role: "tool", tool_call_id: "inspect", content: "Synthetic discovery result" },
@@ -746,7 +746,7 @@ describe("chat execution", () => {
 
 	it("refreshes common MCP tools that connected after the initial context snapshot", async () => {
 		const { executeChatRun } = await import("./execution")
-		const search = { type: "function", function: { name: "tool_search" } }
+		const search = { type: "function", function: { name: "tools_list" } }
 		const common = { type: "function", function: { name: "mcp__search__web_search" } }
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -761,7 +761,7 @@ describe("chat execution", () => {
 
 	it("rechecks the tool budget when a common MCP connects during preflight", async () => {
 		const { executeChatRun } = await import("./execution")
-		const search = { type: "function", function: { name: "tool_search" } }
+		const search = { type: "function", function: { name: "tools_list" } }
 		const common = { type: "function", function: { name: "mcp__search__web_search" } }
 		const visibleTools = vi.fn().mockReturnValueOnce([search]).mockReturnValue([search, common])
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext

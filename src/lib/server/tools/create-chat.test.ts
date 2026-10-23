@@ -143,7 +143,7 @@ describe("create_chat", () => {
 			expect(
 				exposure.availableDefinitions!().flatMap((d) => (d.type === "function" ? [d.function.name] : [])),
 			).toContain("create_chat")
-			await exposure.execute("tool_search", { query: "create_chat" })
+			await exposure.execute("tools_list", { group: "chat" })
 			expect(
 				exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])),
 			).toContain("create_chat")

@@ -139,6 +139,7 @@ export function parseDeviceSettings(text: string): Record<string, unknown> {
 				server,
 				{
 					title: "string",
+					group: "string",
 					description: "string",
 					transport: "string",
 					command: "string",
