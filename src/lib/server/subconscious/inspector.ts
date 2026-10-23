@@ -216,10 +216,10 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 					const generated =
 						token &&
 						(!request || token.seq > request.seq) &&
-						captured?.runId === r.id &&
-						captured.requestIndex === token.event.requestIndex &&
-						Date.parse(token.ts) >= captured.capturedAt &&
-						(!finished || token.seq > finished.seq)
+						(!finished || token.seq > finished.seq) &&
+						(captured?.runId !== r.id ||
+							captured.requestIndex !== token.event.requestIndex ||
+							Date.parse(token.ts) >= captured.capturedAt)
 					if (request && (!finished || request.seq > finished.seq)) {
 						phase = generated
 							? "Generating"
@@ -227,7 +227,7 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 								  captured.requestIndex === request.event.requestIndex &&
 								  captured.capturedAt >= Date.parse(request.ts)
 								? "Waiting for first token (inference queue or prefill)"
-								: "Waiting for inference admission"
+								: "Waiting for inference (admission or first token)"
 					} else if (generated) phase = "Generating"
 					else if (
 						ownJobRecords.some(
