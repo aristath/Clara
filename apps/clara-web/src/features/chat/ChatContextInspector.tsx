@@ -1,3 +1,4 @@
+import type { ChatContextSnapshot } from "@clara/shared"
 import { Button, Group, Modal, SegmentedControl, Stack, Text, Title } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
@@ -32,9 +33,7 @@ export function ChatContextInspector({
 		refetchOnWindowFocus: false,
 	})
 	const snapshot = context.data?.snapshot
-	const controls = snapshot
-		? Object.fromEntries(Object.entries(snapshot.request).filter(([key]) => key !== "messages" && key !== "tools"))
-		: null
+
 	function download() {
 		if (!snapshot) return
 		const url = URL.createObjectURL(new Blob([json(snapshot.request)], { type: "application/json" }))
@@ -102,75 +101,81 @@ export function ChatContextInspector({
 						</Button>
 					</Stack>
 				) : (
-					<>
-						<Text size="sm">
-							{snapshot.request.model} · {formatDateTime(snapshot.capturedAt)} ·{" "}
-							{snapshot.request.messages.length} messages
-							{snapshot.requestIndex !== undefined ? ` · request ${snapshot.requestIndex}` : ""}
-						</Text>
-						{snapshot.template && (
-							<Text size="sm" style={{ overflowWrap: "anywhere" }}>
-								Template: {snapshot.template.kind} · {snapshot.template.path} · SHA-256{" "}
-								{snapshot.template.sha256}
-							</Text>
-						)}
-						{!!snapshot.memoryOmissions?.length && (
-							<>
-								<Text size="sm">
-									Recalled memories omitted because they could not fit the model context:
-								</Text>
-								<pre className="context-inspector-text">{json(snapshot.memoryOmissions)}</pre>
-							</>
-						)}
-						{snapshot.request.messages.map((value, index) => {
-							const message = record(value)
-							const other = message
-								? Object.fromEntries(
-										Object.entries(message).filter(([key]) => key !== "role" && key !== "content"),
-									)
-								: null
-							return (
-								<section key={index} className="context-inspector-entry">
-									<Title order={3}>
-										{index + 1} · {typeof message?.role === "string" ? message.role : "message"}
-									</Title>
-									{Array.isArray(message?.content) ? (
-										message.content.map((part, partIndex) => {
-											const item = record(part)
-											return (
-												<pre className="context-inspector-text" key={partIndex}>
-													{item?.type === "text" &&
-													typeof item.text === "string" &&
-													Object.keys(item).length === 2
-														? item.text
-														: json(part)}
-												</pre>
-											)
-										})
-									) : (
-										<pre className="context-inspector-text">
-											{typeof message?.content === "string"
-												? message.content
-												: json(message ? message.content : value)}
-										</pre>
-									)}
-									{other && Object.keys(other).length > 0 && (
-										<pre className="context-inspector-text">{json(other)}</pre>
-									)}
-								</section>
-							)
-						})}
-						<section className="context-inspector-entry">
-							<Title order={3}>Tool definitions · {snapshot.request.tools?.length ?? 0}</Title>
-							<pre className="context-inspector-text">{json(snapshot.request.tools ?? [])}</pre>
-						</section>
-						<section className="context-inspector-entry">
-							<Title order={3}>Request controls</Title>
-							<pre className="context-inspector-text">{json(controls)}</pre>
-						</section>
-					</>
+					<ContextSnapshotView snapshot={snapshot} />
 				)}
 			</Stack>
 		</Modal>
+	)
+}
+
+/** Pure presentation: never rebuilds context or contacts a model. */
+export function ContextSnapshotView({ snapshot }: { snapshot: ChatContextSnapshot }) {
+	const controls = snapshot
+		? Object.fromEntries(Object.entries(snapshot.request).filter(([key]) => key !== "messages" && key !== "tools"))
+		: null
+	return (
+		<>
+			<Text size="sm">
+				{snapshot.runId ? `Run ${snapshot.runId} · ` : "Run identity unavailable · "}
+				{snapshot.request.model} · {formatDateTime(snapshot.capturedAt)} · {snapshot.request.messages.length}{" "}
+				messages
+				{snapshot.requestIndex !== undefined ? ` · request ${snapshot.requestIndex}` : ""}
+			</Text>
+			{snapshot.template && (
+				<Text size="sm" style={{ overflowWrap: "anywhere" }}>
+					Template: {snapshot.template.kind} · {snapshot.template.path} · SHA-256 {snapshot.template.sha256}
+				</Text>
+			)}
+			{!!snapshot.memoryOmissions?.length && (
+				<>
+					<Text size="sm">Recalled memories omitted because they could not fit the model context:</Text>
+					<pre className="context-inspector-text">{json(snapshot.memoryOmissions)}</pre>
+				</>
+			)}
+			{snapshot.request.messages.map((value, index) => {
+				const message = record(value)
+				const other = message
+					? Object.fromEntries(Object.entries(message).filter(([key]) => key !== "role" && key !== "content"))
+					: null
+				return (
+					<section key={index} className="context-inspector-entry">
+						<Title order={3}>
+							{index + 1} · {typeof message?.role === "string" ? message.role : "message"}
+						</Title>
+						{Array.isArray(message?.content) ? (
+							message.content.map((part, partIndex) => {
+								const item = record(part)
+								return (
+									<pre className="context-inspector-text" key={partIndex}>
+										{item?.type === "text" &&
+										typeof item.text === "string" &&
+										Object.keys(item).length === 2
+											? item.text
+											: json(part)}
+									</pre>
+								)
+							})
+						) : (
+							<pre className="context-inspector-text">
+								{typeof message?.content === "string"
+									? message.content
+									: json(message ? message.content : value)}
+							</pre>
+						)}
+						{other && Object.keys(other).length > 0 && (
+							<pre className="context-inspector-text">{json(other)}</pre>
+						)}
+					</section>
+				)
+			})}
+			<section className="context-inspector-entry">
+				<Title order={3}>Tool definitions · {snapshot.request.tools?.length ?? 0}</Title>
+				<pre className="context-inspector-text">{json(snapshot.request.tools ?? [])}</pre>
+			</section>
+			<section className="context-inspector-entry">
+				<Title order={3}>Request controls</Title>
+				<pre className="context-inspector-text">{json(controls)}</pre>
+			</section>
+		</>
 	)
 }

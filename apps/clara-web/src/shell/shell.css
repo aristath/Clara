@@ -461,3 +461,17 @@
 		font-size: 10px;
 	}
 }
+
+.subconscious-inspect-button {
+	border: 0;
+	padding: 6px;
+	margin: -6px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	border-radius: var(--mantine-radius-sm);
+}
+.subconscious-inspect-button:focus-visible {
+	outline: 2px solid var(--mantine-color-text);
+	outline-offset: 2px;
+}

@@ -101,6 +101,7 @@ current feature guide and inspect the actual operation's result.
 - [Single GPU media](single-gpu-media.md) — router queues, CUDA workers, deployment and recovery.
 - [Qwen3-TTS runtime](qwen-tts-runtime.md) — installation, service operation and verification.
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
+- [Subconscious inspector](subconscious-inspector.md) — read-only private thinking, execution and saved-request inspection.
 - [Subconscious model](subconcious.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
 - [Comic strips](comic-strips.md) — durable story generation and JSON manifests.

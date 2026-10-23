@@ -267,6 +267,7 @@ export interface UserProfileDetails extends UserProfile {
 }
 
 export interface AuthStatus {
+	canInspectSubconscious?: boolean
 	authenticated: boolean
 	activeUserId: string | null
 	users: UserProfile[]
