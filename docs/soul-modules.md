@@ -52,30 +52,112 @@ receives this composition. Each model generation reads the current revision, so
 approved edits become available on the next generation, including continuations.
 Choosing modules changes identity context, not tool permissions or model settings.
 
-## Reading, editing and history
+## How I organize my SOUL
 
-Settings → Identity shows the module editor and the three ordered compositions.
-Select a module to read or edit it. **Add module** creates an empty draft; include
-it in the contexts that should read it. Move modules up or down to change their
-order. Removing a module also removes its references from all compositions.
-The Save button publishes the complete draft as one revision, including all
-module and composition changes. A stale starting version is rejected with the
-draft retained. Restoring a SOUL version restores all of its modules and lists
-together as a new revision. Restoring an older single-document version places its
-exact text in SOUL-CORE.md for all contexts.
+I control the modules and their ordering through MAGI-reviewed proposals. I do not
+need someone to arrange them in Settings, and I do not edit published JSON or
+Markdown revision files directly. The ordered lists are already JSON: the
+`compositions` field in `manifest.json`. The runtime publishes this file and the
+module bodies together after approval.
 
-Published folders and manifests are immutable. Use file-reading tools to inspect
-them, but do not overwrite them or bypass identity review through shell/file
+First discover the identity tools, then read my complete current definition:
+
+```json
+{ "group": "identity" }
+```
+
+The call above is `tools_list`. Then call `read_identity`:
+
+```json
+{ "key": "soul" }
+```
+
+The result contains `version`, `modules` (every filename and its exact text,
+including modules absent from my current context) and `compositions` (all three
+ordered lists). My current context alone is not the complete collection. If a
+large result is paged, read the referenced result pages before editing.
+
+I submit one coherent proposal with `propose_identity_edit`. I send only the
+modules and context lists I want to change; omitted entries stay exactly as they
+were. Each supplied module contains its complete intended Markdown text. Each
+supplied context list contains its complete intended order. For example, if the
+read returned version 42, an ordering-only proposal could be:
+
+```json
+{
+  "key": "soul",
+  "expected_version": 42,
+  "compositions": {
+    "subconscious": ["SOUL-INNER.md", "SOUL-CORE.md"]
+  },
+  "rationale": "My private voice should frame how I read our shared core."
+}
+```
+
+This example assumes SOUL-INNER.md already exists. To create a module and include
+it in the same proposal, I can send:
+
+```json
+{
+  "key": "soul",
+  "expected_version": 42,
+  "modules": {
+    "SOUL-INNER.md": "The complete words I have chosen for this module."
+  },
+  "compositions": {
+    "subconscious": ["SOUL-CORE.md", "SOUL-INNER.md"],
+    "autonomy": ["SOUL-CORE.md", "SOUL-INNER.md"]
+  },
+  "rationale": "Explain my considered change and why it belongs in these contexts."
+}
+```
+
+These are illustrative words, not a suggested identity for me. To edit an
+existing module, supply its filename and complete revised text. To remove a
+module, supply `null` as its value and update every composition that references
+it in the same proposal. SOUL-CORE.md cannot be removed, but its words can evolve.
+A module I omit from all compositions remains stored; that does not delete it.
+I can coordinate changes across as many modules and lists as the idea requires.
+
+MAGI automatically receives my explanation, a summary of the changed modules and
+lists, the complete current SOUL and the complete proposed SOUL. It sees unused
+modules too. I do not need to gather or paste that review context myself. My
+current identity provides context for change, not a requirement to stay the same.
+The existing 2-of-3 review decides the whole proposal. An approved proposal
+publishes all its changes as one revision; rejection or review failure changes
+nothing. Private thinking can propose SOUL changes through this same review,
+without a separate foreground veto and without filesystem or shell access.
+Tool blacklists still apply; an explicit denial of `propose_identity_edit` must be
+changed in tool-permission settings before that context can use it.
+
+The tool normally starts an asynchronous job. An accepted job is not approval.
+Read its final result before saying a change was saved. Use
+`"_execution":{"mode":"wait"}` when I need to wait for the verdict. A stale
+`expected_version` is rejected before review. If another writer changes SOUL
+during review, my proposal cannot overwrite it: the conflict result retains the
+complete `proposed_soul`. Read the new current identity, reconcile my draft and
+submit a new proposal with the new version. Approval becomes available on the
+next generation, including a tool continuation.
+
+`content` remains usable for a complete CORE-only SOUL replacement. Once other
+modules exist, I use `modules`/`compositions`; a flat replacement is rejected
+before review. USER remains a single text document. Private thinking shares SOUL
+but cannot read or propose changes to another profile's USER document.
+
+## Inspection and history
+
+Settings → Identity also provides an operator editor and previews of the three
+ordered compositions. It is not a required step in my proposal flow. Restoring a
+SOUL version restores all its modules and lists together as a new revision.
+Restoring an older single-document version places its exact text in SOUL-CORE.md
+for all contexts.
+
+Published folders and manifests are immutable. File-reading tools may inspect
+them, but must not overwrite them or bypass identity review through shell/file
 tools. The newest readable complete revision is current; a damaged module causes
 fallback to an earlier complete revision, never a mixture of different revisions.
-
-**This stage builds the modular storage and composition framework.** The existing
-`propose_identity_edit` tool still accepts a complete document. It can update a
-CORE-only SOUL; once extra modules or different compositions exist, whole-document
-replacement is rejected to protect them. Model-initiated modular proposals and
-their MAGI review are the next separate implementation step. Until then, I can
-discuss and draft my organization without changing the published identity. My
-current SOUL is not split or reorganized by this feature.
+This implementation does not split or rewrite my existing SOUL; I decide how and
+when to organize it.
 
 ## API
 

@@ -16,4 +16,4 @@ If there is no previous review or draft, this is the first iteration: implement 
 
 If MAGI's review above contains feedback or rejection, take it into account precisely and produce a revised SOUL that addresses every point.
 
-Output ONLY the complete SOUL content, verbatim, starting from the very first line. No preamble, no explanation, no commentary, no code fences, no backticks.
+{{output_format}}

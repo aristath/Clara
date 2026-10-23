@@ -232,6 +232,7 @@ const toolCategories: Record<string, string> = {
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",
+	read_identity: "Identity",
 	cooking_ingredient_search: "Cooking",
 	cooking_ingredient_profile: "Cooking",
 	cooking_neighbors: "Cooking",

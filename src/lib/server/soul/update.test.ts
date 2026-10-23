@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { composeSoul, coreSoul, validateSoulDefinition, type SoulDefinition } from "@clara/shared"
 import {
 	isSoulUpdateEnabled,
 	msUntilNextRun,
@@ -12,7 +13,7 @@ import {
 	stopSoulUpdate,
 } from "./update"
 import { loadProfiles } from "../core/users"
-import { saveIdentity, IdentityConflictError } from "../core/identity"
+import { saveIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
 
 vi.mock("../core/users", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../core/users")>()),
@@ -36,6 +37,7 @@ const state: {
 	deviceSettings: Record<string, unknown>
 	identity: {
 		content: string
+		soulDefinition?: SoulDefinition
 		versions: { version: number; content: string; updatedAt: number }[]
 		saved: string[]
 		corruptSave: boolean
@@ -141,6 +143,7 @@ vi.mock("../core/identity", async (importOriginal) => ({
 		version: state.identity.versions[0]?.version ?? 0,
 		content: state.identity.content,
 		updatedAt: 1,
+		...(state.identity.soulDefinition ? { soulDefinition: state.identity.soulDefinition } : {}),
 	})),
 	getIdentity: vi.fn(() => state.identity.content),
 	saveIdentity: vi.fn((_key: string, content: string) => {
@@ -153,6 +156,18 @@ vi.mock("../core/identity", async (importOriginal) => ({
 		return state.identity.versions[0]
 	}),
 	listIdentityVersions: vi.fn(() => state.identity.versions),
+	saveSoulDefinition: vi.fn((definition: SoulDefinition) => {
+		state.identity.soulDefinition = state.identity.corruptSave
+			? coreSoul("Damaged")
+			: validateSoulDefinition(definition)
+		state.identity.content = composeSoul(state.identity.soulDefinition)
+		state.identity.saved.push(JSON.stringify(definition))
+		state.identity.versions = [
+			{ version: state.identity.versions.length + 1, content: state.identity.content, updatedAt: 2 },
+			...state.identity.versions,
+		]
+		return { ...state.identity.versions[0], soulDefinition: state.identity.soulDefinition }
+	}),
 }))
 
 vi.mock("../core/settings", () => ({
@@ -194,6 +209,7 @@ describe("soul update pipeline", () => {
 		state.behavior = defaultBehavior
 		state.deviceSettings = { llmBaseUrl: "http://llm.test/v1", llmApiKey: "k", defaultModel: "test-model" }
 		state.identity.content = "SOUL v1"
+		delete state.identity.soulDefinition
 		state.identity.versions = [{ version: 1, content: "SOUL v1", updatedAt: 1 }]
 		state.identity.saved.length = 0
 		state.identity.corruptSave = false
@@ -317,6 +333,71 @@ describe("soul update pipeline", () => {
 		expect(summarizeCall.messages[0].content).toContain('"message_content":"great answer"')
 		expect(summarizeCall.messages[0].content).not.toContain("{{reactions}}")
 	})
+	it("reviews every module and all ordering together, then publishes the complete modular draft", async () => {
+		const original: SoulDefinition = {
+			modules: { "SOUL-CORE.md": "Exact core\r\n  ", "SOUL-INNER.md": "Inner voice", "SOUL-UNUSED.md": "Unused" },
+			compositions: {
+				chat: ["SOUL-CORE.md"],
+				subconscious: ["SOUL-CORE.md", "SOUL-INNER.md"],
+				autonomy: ["SOUL-CORE.md"],
+			},
+		}
+		state.identity.soulDefinition = original
+		const draft = validateSoulDefinition({
+			...original,
+			compositions: { ...original.compositions, subconscious: ["SOUL-INNER.md", "SOUL-CORE.md"] },
+		})
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: ordering",
+			"CONSENSUS: approve",
+			JSON.stringify(draft),
+			"TALLY: 3/3",
+		)
+		expect(await runSoulUpdate("manual")).toEqual({ status: "updated", version: 2, reactions: 2 })
+		expect(state.identity.soulDefinition).toEqual(draft)
+		expect(state.identity.saved).toEqual([JSON.stringify(draft)])
+		for (const call of llmCalls.slice(1)) expect(call.messages.at(-1)!.content).toContain("SOUL-UNUSED.md")
+		expect(llmCalls.at(-1)!.messages.at(-1)!.content).toContain("subconscious composition:")
+		expect(markCalls()).toHaveLength(1)
+	})
+	it("feeds invalid modular drafts back without reviewing or saving malformed definitions", async () => {
+		state.identity.soulDefinition = coreSoul("Exact core")
+		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: ordering", "CONSENSUS: approve")
+		for (let i = 0; i < 5; i++) state.llmQueue.push('{"modules":{},"compositions":{}}')
+		expect(await runSoulUpdate("manual")).toMatchObject({ status: "not-approved", iterations: 5 })
+		expect(llmCalls).toHaveLength(8)
+		expect(llmCalls.at(-1)!.messages.at(-1)!.content).toContain("SOUL-CORE.md is required")
+		expect(state.identity.saved).toHaveLength(0)
+	})
+	it("keeps reactions pending if a concurrent edit supersedes a reviewed modular draft", async () => {
+		state.identity.soulDefinition = coreSoul("Original")
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: clearer",
+			"CONSENSUS: approve",
+			JSON.stringify(coreSoul("New")),
+			"TALLY: 3/3",
+		)
+		vi.mocked(saveSoulDefinition).mockImplementationOnce(() => {
+			throw new IdentityConflictError()
+		})
+		expect(await runSoulUpdate("manual")).toMatchObject({ status: "identity-changed" })
+		expect(markCalls()).toHaveLength(0)
+	})
+	it("verifies all module bodies and context ordering after publication", async () => {
+		state.identity.soulDefinition = coreSoul("Original")
+		state.identity.corruptSave = true
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: clearer",
+			"CONSENSUS: approve",
+			JSON.stringify(coreSoul("New")),
+			"TALLY: 3/3",
+		)
+		await expect(runSoulUpdate("manual")).rejects.toThrow("write verification failed")
+		expect(markCalls()).toHaveLength(0)
+	})
 
 	it("routes MAGI steps through the magi agent definition", async () => {
 		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: be shorter", "CONSENSUS: reject")
@@ -338,6 +419,9 @@ describe("renderPrompt", () => {
 			writeFileSync(join(dir, "data", "soul", "test-prompt.md"), "{{a}} and {{b}} and {{a}}", "utf8")
 			process.env.CLARA_APP_ROOT = dir
 			expect(renderPrompt("test-prompt.md", { a: "X", b: { n: 1 } })).toBe('X and {"n":1} and X')
+			expect(renderPrompt("test-prompt.md", { a: "My words include {{b}}", b: "replacement" })).toBe(
+				"My words include {{b}} and replacement and My words include {{b}}",
+			)
 		} finally {
 			delete process.env.CLARA_APP_ROOT
 			rmSync(dir, { recursive: true, force: true })

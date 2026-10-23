@@ -20,7 +20,7 @@ function scope(profile: "inner_thought" | "inner_autonomy"): ToolPermissionScope
 }
 function exposure(permissionScope: ToolPermissionScope) {
 	return createRunToolExposure({
-		toolContext: { profile: permissionScope.profile },
+		toolContext: { profile: permissionScope.profile, agentRunner: () => Promise.resolve("CONSENSUS: reject") },
 		permissionScope,
 		mcpServers: [],
 		mcpLease: {
@@ -86,6 +86,23 @@ it("honors element-specific blacklist overrides", () => {
 	expect(result.recipes.map((r) => r.recipe.name)).not.toContain("image")
 	expect(isToolAllowed(s.settings, s.profile, "generate_image")).toBe(true)
 })
+it.each(["inner_thought", "inner_autonomy"] as const)(
+	"allows reviewed identity proposals in %s without granting filesystem writes, and honors an explicit blacklist",
+	async (profile) => {
+		const s = scope(profile)
+		expect(isToolAllowed(s.settings, profile, "propose_identity_edit")).toBe(true)
+		expect(isToolAllowed(s.settings, profile, "write_file")).toBe(false)
+		const found = await exposure(s).execute("tools_list", { group: "identity" })
+		for (const name of ["read_identity", "propose_identity_edit"]) expect(JSON.stringify(found)).toContain(name)
+		s.settings.toolPermissions!.profiles[profile]!.tools.propose_identity_edit = "deny"
+		const tools = exposure(s)
+		const listed = JSON.parse((await tools.execute("tools_list", { group: "identity" })) as string) as {
+			tools: { name: string }[]
+		}
+		expect(listed.tools.map((tool) => tool.name)).not.toContain("propose_identity_edit")
+		await expect(tools.execute("propose_identity_edit", { key: "soul" })).rejects.toThrow("denied")
+	},
+)
 it("allows shipped media internals but rejects denied dependencies, changed executable code and arbitrary script playbooks", () => {
 	const original = join(appRoot(), "data", "playbooks", "generate-clara-image")
 	const directory = mkdtempSync(join(tmpdir(), "clara-backend-"))

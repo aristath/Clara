@@ -980,6 +980,10 @@
 		"mode": "async",
 		"resource": "identity"
 	},
+	"read_identity": {
+		"mode": "wait",
+		"waitOnly": true
+	},
 	"read_chat_messages": {
 		"mode": "wait"
 	},
