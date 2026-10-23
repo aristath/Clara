@@ -24,13 +24,40 @@ interface TemporaryLoop {
 	userId: string
 	name: string
 	expiresAt: number
+	messageId?: number
+	done: Promise<void>
+	finish: () => void
 	timer?: ReturnType<typeof setTimeout>
 }
 let override: TemporaryLoop | null = null
-function clearOverride(): void {
-	if (override?.timer) clearTimeout(override.timer)
+function clearOverride(): TemporaryLoop | null {
+	const loop = override
+	if (loop?.timer) clearTimeout(loop.timer)
 	override = null
+	return loop
 }
+
+/** The next SFX in this reply waits for its preceding breathing loop to actually end. */
+export async function waitForResponseSoundLoop(messageId: number | undefined, signal?: AbortSignal): Promise<void> {
+	signal?.throwIfAborted()
+	const loop = override ?? interruptedLoop
+	if (messageId === undefined || loop?.messageId !== messageId || loop.userId !== currentUserId()) return
+	let abort!: () => void
+	const cancelled = new Promise<never>((_resolve, reject) => {
+		abort = () => {
+			const reason: unknown = signal?.reason
+			reject(reason instanceof Error ? reason : new DOMException("Aborted", "AbortError"))
+		}
+		signal?.addEventListener("abort", abort, { once: true })
+	})
+	try {
+		await Promise.race([loop.done, cancelled])
+		signal?.throwIfAborted()
+	} finally {
+		signal?.removeEventListener("abort", abort)
+	}
+}
+let interruptedLoop: TemporaryLoop | null = null
 let fallbackOwner: string | null = null
 const stopped = new Set<string>()
 const defaultErrors = new Map<string, string>()
@@ -98,6 +125,7 @@ export function startSoundLoop(
 	includeDisabled = false,
 	durationMs = DEFAULT_SOUND_LOOP_MS,
 	playbackId: string = randomUUID(),
+	messageId?: number,
 ): Promise<void> {
 	if (!Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 2_147_483_647)
 		throw new Error("Invalid temporary breathing duration")
@@ -119,8 +147,20 @@ export function startSoundLoop(
 				throw new Error("Foreground audio replaced the loop during startup")
 			}
 			stopped.delete(userId)
-			clearOverride()
-			const loop: TemporaryLoop = { userId, name, playbackId, expiresAt: Date.now() + durationMs }
+			clearOverride()?.finish()
+			let finish!: () => void
+			const done = new Promise<void>((resolve) => {
+				finish = resolve
+			})
+			const loop: TemporaryLoop = {
+				userId,
+				name,
+				playbackId,
+				messageId,
+				done,
+				finish,
+				expiresAt: Date.now() + durationMs,
+			}
 			override = loop
 			loop.timer = setTimeout(() => {
 				void runWithUserContext(userId, () => restoreLoop(loop, 300)).catch((error: unknown) => {
@@ -135,14 +175,23 @@ export function startSoundLoop(
 /** Temporary loops are replaced by foreground sound/speech; their completion restores the saved default. */
 onSpeechPlaybackChange(async (playing) => {
 	if (playing && override) {
-		const owner = override.userId
-		clearOverride()
+		const loop = clearOverride()!
+		interruptedLoop = loop
+		const owner = loop.userId
 		fallbackOwner = owner
 		await serialize(() => runWithUserContext(owner, () => stopBreathing()))
-	} else if (!playing && fallbackOwner) {
-		const owner = fallbackOwner
-		fallbackOwner = null
-		await runWithUserContext(owner, () => configureDefaultBreathing())
+	} else if (!playing) {
+		const loop = interruptedLoop
+		interruptedLoop = null
+		try {
+			if (fallbackOwner) {
+				const owner = fallbackOwner
+				fallbackOwner = null
+				await runWithUserContext(owner, () => configureDefaultBreathing())
+			}
+		} finally {
+			loop?.finish()
+		}
 	}
 })
 
@@ -153,7 +202,11 @@ async function restoreLoop(loop: TemporaryLoop, fadeMs = 0): Promise<void> {
 			// An expired or cancelled timer must never stop a replacement loop.
 			if (override !== loop) return
 			clearOverride()
-			await stopBreathing(fadeMs)
+			try {
+				await stopBreathing(fadeMs)
+			} finally {
+				loop.finish()
+			}
 			stopped.delete(loop.userId)
 			restored = true
 		}),
@@ -170,8 +223,12 @@ export async function endBreathing(): Promise<void> {
 		runWithUserContext(owner, async () => {
 			assertBreathingOutputAvailable()
 			stopped.add(owner)
-			if (override?.userId === owner) clearOverride()
-			await stopBreathing()
+			const loop = override?.userId === owner ? clearOverride() : null
+			try {
+				await stopBreathing()
+			} finally {
+				loop?.finish()
+			}
 		}),
 	)
 }
@@ -183,8 +240,15 @@ export async function refreshDefaultSoundBreathing(): Promise<void> {
 }
 export async function shutdownBreathing(): Promise<void> {
 	shuttingDown = true
-	clearOverride()
+	const loop = clearOverride()
+	const interrupted = interruptedLoop
+	interruptedLoop = null
 	fallbackOwner = null
-	await configuring
-	await shutdownBreathingOutput()
+	try {
+		await configuring
+		await shutdownBreathingOutput()
+	} finally {
+		loop?.finish()
+		interrupted?.finish()
+	}
 }

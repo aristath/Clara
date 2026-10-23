@@ -1,4 +1,3 @@
-import { sfxSource } from "./SfxPart"
 import { ShortcodePart } from "./ShortcodePart"
 import { shortcodeReceipt, shortcodeLabel } from "@clara/shared"
 import { MessageVideo } from "./MessageVideo"
@@ -91,9 +90,9 @@ export function MessageRow({
 		else visible.push(part)
 		return visible
 	}, [])
-	function isSound(index: number) {
+	function isInlinePart(index: number) {
 		const part = visibleParts[index]
-		return part?.type === "tool_call" && sfxSource(part) !== null
+		return part?.type === "tool_call" || part?.type === "tool_result"
 	}
 
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
@@ -183,7 +182,7 @@ export function MessageRow({
 				}
 				role={userEditable ? "button" : undefined}
 				tabIndex={userEditable ? 0 : undefined}
-				className="chat-message-content"
+				className="chat-message-content markdown-content"
 			>
 				{visibleParts.map((part, index) => {
 					if (part.type === "text") {
@@ -192,8 +191,8 @@ export function MessageRow({
 								key={`text:${index}`}
 								text={part.text}
 								streaming={streaming}
-								joinBefore={isSound(index - 1) && !/^\s*\n/.test(part.text)}
-								joinAfter={isSound(index + 1) && !/\n\s*$/.test(part.text)}
+								joinBefore={isInlinePart(index - 1) && !/^\s*\n/.test(part.text)}
+								joinAfter={isInlinePart(index + 1) && !/\n\s*$/.test(part.text)}
 							/>
 						) : null
 					}

@@ -91,10 +91,10 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector("h1")?.textContent).toBe("Heading")
 		expect(view.container.querySelector("strong")?.textContent).toBe("a sound")
 		expect(view.container.querySelectorAll(".sfx-play-button")).toHaveLength(1)
-		expect(view.container.querySelectorAll(".sfx-join-before")).toHaveLength(1)
-		expect(view.container.querySelectorAll(".sfx-join-after")).toHaveLength(1)
+		expect(view.container.querySelectorAll(".join-before")).toHaveLength(1)
+		expect(view.container.querySelectorAll(".join-after")).toHaveLength(1)
 		expect(view.container.querySelectorAll("p")).toHaveLength(4)
-		expect(view.container.querySelector(".sfx-join-before p")?.textContent).toBe(" and more prose.")
+		expect(view.container.querySelector(".join-before p")?.textContent).toBe(" and more prose.")
 	})
 
 	it("keeps explicit newlines around a sound instead of joining separate lines", async () => {
@@ -116,8 +116,54 @@ describe("chat/MessageRow", () => {
 				}),
 			}),
 		)
-		expect(view.container.querySelector(".sfx-flow")).toBeNull()
+		expect(view.container.querySelector(".inline-flow")).toBeNull()
 		expect(view.container.querySelectorAll("p")).toHaveLength(2)
+	})
+
+	it.each([
+		"sfx",
+		"presence",
+		"remember",
+		"image",
+		"edit_image",
+		"video",
+		"inner-thought",
+		"rest",
+		"bring-forward",
+		"terminate-session",
+		"custom-action",
+	])("keeps %s inside the shared Markdown flow", async (name) => {
+		const call = {
+			type: "tool_call",
+			id: "action",
+			name: name === "sfx" ? "play_sfx" : "backend",
+			args: { sequence: "laugh" },
+			shortcode: { name, raw: `<${name}>example</${name}>`, revision: "test", notes: [] },
+		}
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						{ type: "text", text: "Before " },
+						call,
+						{
+							type: "tool_result",
+							id: "action",
+							name: call.name,
+							result: "Done",
+							shortcode: { name, callId: "action", status: "completed" },
+						},
+						{ type: "text", text: " after." },
+					],
+				}),
+			}),
+		)
+		const prose = view.container.querySelector(".chat-message-content.markdown-content")!
+		expect(prose).toBeTruthy()
+		expect(prose.querySelectorAll(".markdown-content")).toHaveLength(0)
+		expect(prose.querySelector(name === "sfx" ? ".sfx-play-button" : ".shortcode-details")).toBeTruthy()
+		expect(prose.querySelectorAll(".join-before, .join-after")).toHaveLength(2)
 	})
 
 	it("shows a compact pending receipt before a shortcode result arrives", async () => {
@@ -252,7 +298,7 @@ describe("chat/MessageRow", () => {
 		expect(thinking?.querySelector("strong")?.textContent).toBe("Private after")
 		expect(thinking?.open).toBe(false)
 		expect(
-			[...view.container.querySelectorAll(".markdown-content > .text")]
+			[...view.container.querySelectorAll(".markdown-segments > .text")]
 				.map((el) => el.textContent)
 				.join("")
 				.trim(),

@@ -129,6 +129,12 @@ Or call a saved preset by name:
 <sfx>relaxed-breathing</sfx>
 ```
 
+Multiple `<sfx>` elements in one response play in their authored order. Each
+one-shot finishes before the next starts. A looping preset keeps its configured
+duration before the following element starts; explicit stops, speech and manual
+replacements can end it sooner. A new response can replace the previous response's
+breathing state as usual. The last loop returns to default breathing on expiry.
+
 The shared inline-action system maps this hidden body to `play_sfx`. Playback
 validates the complete sequence, snapshots the chosen recordings and renders
 sample-accurate silence before starting host playback. `play_sfx` defaults to

@@ -109,7 +109,13 @@ export async function renderSoundSequence(
 export async function playSoundSequence(
 	sequence: string,
 	signal?: AbortSignal,
-	options: { includeDisabled?: boolean; catalog?: SoundCatalog; duration?: string; playbackId?: string } = {},
+	options: {
+		includeDisabled?: boolean
+		catalog?: SoundCatalog
+		duration?: string
+		playbackId?: string
+		messageId?: number
+	} = {},
 ): Promise<
 	| { durationSeconds: number; steps: SoundTimelineStep[]; looping?: false }
 	| { looping: true; name: string; durationSeconds: number }
@@ -139,6 +145,7 @@ export async function playSoundSequence(
 				options.includeDisabled,
 				durationMs,
 				options.playbackId,
+				options.messageId,
 			)
 			return { looping: true, name: loop.name, durationSeconds: durationMs / 1000 }
 		}

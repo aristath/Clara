@@ -362,39 +362,38 @@
 	overflow-y: auto;
 }
 
-/* Tool-call chips: compact and inline so a run of them wraps onto a line or two
-   instead of stacking as full-width bars. They expand to a full block when opened. */
+/* Closed action/tool receipts share the surrounding prose's typography and flow.
+   Opening a receipt gives its technical details a normal block of their own. */
 .markdown-content .tool-details {
 	display: inline-block;
-	vertical-align: top;
+	vertical-align: baseline;
 	max-width: 100%;
-	margin: 0.15rem 0.3rem 0.15rem 0;
-	border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
-	border-radius: 999px;
-	background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05));
+	margin: 0 0.15em;
+	border: 0;
+	border-radius: 0;
+	background: none;
 }
-
 .markdown-content .tool-details summary {
-	padding: 0.12rem 0.65rem;
-	font-size: 0.875rem;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	display: inline;
+	padding: 0;
+	font: inherit;
+	line-height: inherit;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
-
 .markdown-content .tool-details[open] {
 	display: block;
 	margin: 0.35rem 0;
+	border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
 	border-radius: 10px;
-	border-left-width: 2px;
+	background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05));
 }
-
 .markdown-content .tool-details[open] summary {
-	white-space: normal;
+	display: list-item;
+	padding: 0.12rem 0.65rem;
 }
-
 .structured-tool-parts {
-	margin-top: 0.2rem;
+	display: contents;
 }
 
 .external-context-parts {
@@ -459,31 +458,27 @@
 	margin: 12px 0 0;
 }
 
-/* Join only the prose edges touching an SFX; headings, lists, paragraphs and
+/* Join only the prose edges touching an inline action or tool receipt; headings, lists, paragraphs and
    explicit line breaks elsewhere retain their normal Markdown layout. */
-.markdown-content.sfx-flow,
-.markdown-content.sfx-flow > .text {
+.markdown-segments.inline-flow,
+.markdown-segments.inline-flow > .text {
 	display: contents;
 }
-.markdown-content.sfx-join-before > .text:first-child > p:first-child,
-.markdown-content.sfx-join-after > .text:last-child > p:last-child {
+.markdown-segments.join-before > .text:first-child > p:first-child,
+.markdown-segments.join-after > .text:last-child > p:last-child {
 	display: inline;
 	margin: 0;
 }
-.markdown-content.sfx-join-before > .text:first-child > p:first-child + p {
+.markdown-segments.join-before > .text:first-child > p:first-child + p {
 	margin-top: 0.65em;
 }
 /* Two joined edges may enclose two paragraphs; keep their authored break. */
-.markdown-content.sfx-join-before.sfx-join-after > .text:only-child > p:first-child + p:last-child::before {
+.markdown-segments.join-before.join-after > .text:only-child > p:first-child + p:last-child::before {
 	content: "";
 	display: block;
 	margin-top: 0.65em;
 }
-.chat-message-content:has(.sfx-play-button) {
-	font-size: 1rem;
-	line-height: 1.58;
-	word-break: break-word;
-}
+
 .sfx-play-button {
 	appearance: none;
 	display: inline;
