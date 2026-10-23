@@ -47,8 +47,8 @@ interface ToOpenAIMessageOptions {
 	sessionId?: string
 	/** Only the response selected for the New thought experiment. */
 	preserveReasoning?: boolean
-	/** Scheduler inputs in autonomy sessions are runtime observations, never human speech. */
-	runtimeInput?: boolean | "inner_thought"
+	/** Private/scheduler inputs are runtime observations, never human speech. */
+	runtimeInput?: boolean | "inner_thought" | "private_branch"
 	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
@@ -266,7 +266,7 @@ function referencedWireMessages(
 					role: "system",
 					name: "clara_runtime",
 					content: runtimeData({
-						kind: options.runtimeInput === "inner_thought" ? "inner_thought" : "autonomy_cycle",
+						kind: typeof options.runtimeInput === "string" ? options.runtimeInput : "autonomy_cycle",
 						prompt: messageParamText(message),
 					}),
 				})
@@ -278,7 +278,7 @@ function referencedWireMessages(
 					reference,
 					source.role,
 					source.role === "user" && options.runtimeInput
-						? options.runtimeInput === "inner_thought"
+						? typeof options.runtimeInput === "string"
 							? "inner_voice"
 							: "scheduler"
 						: undefined,

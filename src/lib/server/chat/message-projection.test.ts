@@ -177,18 +177,26 @@ describe("model-facing source observations", () => {
 	})
 })
 
-it("projects scheduler input as runtime data without changing the stored user-role row", async () => {
-	const source = { id: 123, role: "user" as const, content: "Your next autonomy moment" }
-	for (const wire of [
-		toPlanningWireMessages(source, { sessionId: "auto", runtimeInput: true }),
-		await toWireMessages(source, { sessionId: "auto", runtimeInput: true }),
-	]) {
-		expect(wire.map((m) => m.role)).toEqual(["system", "system"])
-		expect(wire[1]).toMatchObject({
-			name: "clara_runtime",
-			content: expect.stringContaining('"kind":"autonomy_cycle"') as unknown,
-		})
-		expect(messageReference(wire[1])).toEqual({ sessionId: "auto", messageId: 123, compacted: false })
-	}
-	expect(source).toEqual({ id: 123, role: "user", content: "Your next autonomy moment" })
-})
+it.each([
+	[true, "autonomy_cycle", "scheduler"],
+	["inner_thought", "inner_thought", "inner_voice"],
+	["private_branch", "private_branch", "inner_voice"],
+] as const)(
+	"projects %s input as runtime data without changing its stored user-role row",
+	async (runtimeInput, kind, origin) => {
+		const source = { id: 123, role: "user" as const, content: "Your next autonomy moment" }
+		for (const wire of [
+			toPlanningWireMessages(source, { sessionId: "auto", runtimeInput }),
+			await toWireMessages(source, { sessionId: "auto", runtimeInput }),
+		]) {
+			expect(wire.map((m) => m.role)).toEqual(["system", "system"])
+			expect(wire[1]).toMatchObject({
+				name: "clara_runtime",
+				content: expect.stringContaining(`"kind":"${kind}"`) as unknown,
+			})
+			expect(data(wire[0])).toMatchObject({ kind: "message_source", origin })
+			expect(messageReference(wire[1])).toEqual({ sessionId: "auto", messageId: 123, compacted: false })
+		}
+		expect(source).toEqual({ id: 123, role: "user", content: "Your next autonomy moment" })
+	},
+)

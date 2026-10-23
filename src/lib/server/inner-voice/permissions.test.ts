@@ -11,6 +11,8 @@ import { folderToPlaybookDefinition } from "../playbooks/loader"
 import { appRoot } from "../core/app-root"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { callBuiltinTool } from "../tools/registry"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
 const directories: string[] = []
 afterEach(() => {
 	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -20,7 +22,11 @@ function scope(profile: "inner_thought" | "inner_autonomy"): ToolPermissionScope
 }
 function exposure(permissionScope: ToolPermissionScope) {
 	return createRunToolExposure({
-		toolContext: { profile: permissionScope.profile, agentRunner: () => Promise.resolve("CONSENSUS: reject") },
+		toolContext: {
+			profile: permissionScope.profile,
+			sessionId: permissionScope.sessionId,
+			agentRunner: () => Promise.resolve("CONSENSUS: reject"),
+		},
 		permissionScope,
 		mcpServers: [],
 		mcpLease: {
@@ -31,6 +37,48 @@ function exposure(permissionScope: ToolPermissionScope) {
 		},
 	})
 }
+it.each(["inner_thought", "inner_autonomy"] as const)(
+	"hides parent-only controls and inline corrections from %s workers without changing root permissions",
+	async (profile) => {
+		const s = scope(profile)
+		const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
+		const root = exposure(s)
+		const rootSnapshot = loadShortcodeSnapshot(root.availableDefinitions!(), recipes, s)
+		expect(rootSnapshot.recipes.map((r) => r.recipe.name)).toContain(
+			profile === "inner_thought" ? "bring-forward" : "rest",
+		)
+		const id = `controls-worker-${profile}`
+		fixtureSession(chatStore(), id)
+		chatStore().update(id, (chat) => {
+			chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
+		})
+		s.sessionId = id
+		const tools = exposure(s)
+		const snapshot = loadShortcodeSnapshot(tools.availableDefinitions!(), recipes, s)
+		for (const name of ["bring-forward", "terminate-session", "rest"])
+			expect(snapshot.recipes.map((r) => r.recipe.name)).not.toContain(name)
+		tools.setInlineActions!(snapshot.recipes)
+		expect(tools.inlineActionCorrection!("bring-forward")).toBeUndefined()
+		const listed = (await tools.execute("tools_list", { group: "inner-voice" })) as string
+		if (profile === "inner_thought") expect((JSON.parse(listed) as { status: string }).status).toBe("unknown_group")
+		else expect(listed).toContain("inner_thought_sessions")
+		for (const name of [
+			"inner_thought_return",
+			"inner_thought_terminate",
+			"inner_thought_source",
+			"autonomy_rest",
+		]) {
+			expect(tools.availableDefinitions!().some((d) => d.type === "function" && d.function.name === name)).toBe(
+				false,
+			)
+			expect(listed).not.toContain(`"name":"${name}"`)
+			await expect(tools.execute(name, {})).rejects.toThrow("parent private session")
+			await expect(callBuiltinTool(name, {}, { profile, sessionId: id })).rejects.toThrow(
+				"parent private session",
+			)
+		}
+	},
+)
 it.each(["inner_thought", "inner_autonomy"] as const)(
 	"hides blocked native names, schemas, discovery matches and guessed execution for %s",
 	async (profile) => {

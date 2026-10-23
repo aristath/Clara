@@ -84,6 +84,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const worker = parseWorkerSessionMetadata(session?.meta)
 	const autonomy = parseAutonomySessionMetadata(session?.meta)
 	const innerThought = isInnerThoughtMetadata(session?.meta)
+	const privateWorker = !!worker && isInnerProfile(worker.system.profile)
 	const profile =
 		worker?.system.profile ??
 		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
@@ -114,7 +115,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		message.id === input.newThoughtMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
 	)
 	const autonomyInputId =
-		autonomy || innerThought ? messages.findLast((message) => message.role === "user")?.id : undefined
+		autonomy || innerThought || privateWorker
+			? messages.findLast((message) => message.role === "user")?.id
+			: undefined
 	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
 	const agentId = input.agentId ?? worker?.system.agent
 	const agent = agentId ? await resolveAgent(agentId) : null
@@ -136,7 +139,11 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			model: settings.defaultModel,
 			sessionId: input.sessionId,
 			preserveReasoning: input.newThoughtMessageId !== undefined && message.id === input.newThoughtMessageId,
-			runtimeInput: innerThought ? ("inner_thought" as const) : !!autonomy,
+			runtimeInput: innerThought
+				? ("inner_thought" as const)
+				: privateWorker
+					? ("private_branch" as const)
+					: !!autonomy,
 		}
 		return { message, options, wire: toPlanningWireMessages(message, options) }
 	})
@@ -265,7 +272,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 
 		return {
 			autonomyInput:
-				autonomy || innerThought
+				autonomy || innerThought || privateWorker
 					? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)
 					: undefined,
 			recollections,
