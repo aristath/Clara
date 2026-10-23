@@ -1,3 +1,4 @@
+import { waitForResponseSoundLoop } from "../integrations/breathing"
 import { availableSounds } from "../integrations/sound-library"
 import { playSoundSequence, stopSoundPlayback } from "../integrations/sound-renderer"
 import { requiredStringArg, optionalStringArg, type BuiltinTool } from "./types"
@@ -38,8 +39,12 @@ export const soundTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const result = await playSoundSequence(requiredStringArg(args.sequence, "sequence"), ctx?.signal, {
-				duration: optionalStringArg(args.duration, "duration"),
+			const sequence = requiredStringArg(args.sequence, "sequence")
+			const duration = optionalStringArg(args.duration, "duration")
+			await waitForResponseSoundLoop(ctx?.messageId, ctx?.signal)
+			const result = await playSoundSequence(sequence, ctx?.signal, {
+				duration,
+				messageId: ctx?.messageId,
 			})
 			return {
 				ok: true,

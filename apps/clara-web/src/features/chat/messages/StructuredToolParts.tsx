@@ -53,7 +53,7 @@ export function StructuredToolParts({
 	if (tools.length === 0) return null
 
 	return (
-		<div className="markdown-content structured-tool-parts">
+		<div className="structured-tool-parts">
 			{tools.map((part, index) => {
 				const call = part.type === "tool_call"
 				return (

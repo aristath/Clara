@@ -17,7 +17,7 @@ let modelOutput = "<pulse/><aside>Visible shortcode content.</aside> Finished."
 let continuationOutput: string | undefined
 let nativeCall: { name: string; arguments: string } | undefined
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
-const soundPlayback = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
+const soundPlayback = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn(), wait: vi.fn().mockResolvedValue(undefined) }))
 const pulse = {
 	description: "Set a test status",
 	has_content: false,
@@ -59,6 +59,10 @@ beforeAll(async () => {
 		...(await original<typeof import("$lib/server/integrations/sound-renderer")>()),
 		playSoundSequence: soundPlayback.play,
 		stopSoundPlayback: soundPlayback.stop,
+	}))
+	vi.doMock("$lib/server/integrations/breathing", async (original) => ({
+		...(await original<typeof import("$lib/server/integrations/breathing")>()),
+		waitForResponseSoundLoop: soundPlayback.wait,
 	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
@@ -699,6 +703,213 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		const stopped = await api(`/api/audio/sounds/playback/${request.playbackId}`, { method: "DELETE" })
 		expect(stopped.ok).toBe(true)
 		expect(soundPlayback.stop).toHaveBeenCalledWith(request.playbackId)
+	} finally {
+		await page.close()
+	}
+})
+
+it("plays every SFX in response order and waits for a breathing loop before its following sound", async () => {
+	writeFileSync(join(directory, "shortcodes/sfx.json"), readFileSync("data/shortcodes/sfx.json"))
+	soundPlayback.play.mockClear()
+	soundPlayback.wait.mockReset()
+	let releaseFirst!: () => void, releaseLoop!: () => void
+	const first = new Promise<void>((resolve) => {
+		releaseFirst = resolve
+	})
+	const loop = new Promise<void>((resolve) => {
+		releaseLoop = resolve
+	})
+	soundPlayback.play.mockImplementation(async (sequence: string) => {
+		if (sequence === "first-sound") await first
+		return sequence === "breathing-loop"
+			? { looping: true, name: sequence, durationSeconds: 8 }
+			: { durationSeconds: 1, steps: [] }
+	})
+	soundPlayback.wait
+		.mockResolvedValueOnce(undefined)
+		.mockResolvedValueOnce(undefined)
+		.mockImplementationOnce(() => loop)
+	const { id: sessionId } = (await (
+		await api("/api/sessions", {
+			method: "POST",
+			body: JSON.stringify({ name: "Ordered inline sounds" }),
+		})
+	).json()) as { id: string }
+	modelOutput = '<sfx>first-sound</sfx> Between. <sfx duration="8s">breathing-loop</sfx> Then <sfx>last-sound</sfx>'
+	try {
+		const response = await api("/api/chat", {
+			method: "POST",
+			body: JSON.stringify({
+				sessionId,
+				messages: [{ role: "user", content: "Perform three sounds." }],
+			}),
+		})
+		expect(await response.text()).not.toContain('"type":"error"')
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const jobs = () =>
+			runWithUserContext("user-1", () =>
+				getToolJobExecutor()
+					.store.sessionJobs(sessionId)
+					.filter((job) => job.name === "play_sfx"),
+			)
+		expect(jobs()).toHaveLength(3)
+		await waitFor(() => Promise.resolve(soundPlayback.play.mock.calls.length === 1))
+		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual(["first-sound"])
+		releaseFirst()
+		await waitFor(() => Promise.resolve(soundPlayback.wait.mock.calls.length === 3))
+		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual([
+			"first-sound",
+			"breathing-loop",
+		])
+		expect(soundPlayback.play.mock.calls[1][2]).toMatchObject({
+			duration: "8s",
+			messageId: expect.any(Number) as unknown,
+		})
+		const messageIds = soundPlayback.wait.mock.calls.map((call) => call[0] as number)
+		expect(messageIds[0]).toEqual(expect.any(Number))
+		expect(new Set(messageIds).size).toBe(1)
+		releaseLoop()
+		await waitFor(() => Promise.resolve(jobs().every((job) => job.status === "succeeded")))
+		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual([
+			"first-sound",
+			"breathing-loop",
+			"last-sound",
+		])
+	} finally {
+		releaseFirst()
+		releaseLoop()
+		soundPlayback.wait.mockReset().mockResolvedValue(undefined)
+		soundPlayback.play.mockResolvedValue({ durationSeconds: 0.5, steps: [] })
+	}
+})
+
+it("renders all inline actions and tool receipts inside one shared Markdown flow", async () => {
+	const names = [
+		"sfx",
+		"presence",
+		"remember",
+		"image",
+		"edit_image",
+		"video",
+		"inner-thought",
+		"rest",
+		"bring-forward",
+		"terminate-session",
+		"custom-action",
+	]
+	const parts: MessageContent["parts"] = []
+	for (const [index, name] of names.entries()) {
+		const id = `display-action-${index}`
+		const backend = name === "sfx" ? "play_sfx" : "backend"
+		parts.push(
+			{ type: "text", text: `Before ${name} ` },
+			{
+				type: "tool_call",
+				id,
+				name: backend,
+				args: { sequence: "replay-laugh" },
+				shortcode: { name, raw: `<${name}>example</${name}>`, revision: "display", notes: [] },
+			},
+			{
+				type: "tool_result",
+				id,
+				name: backend,
+				result: "Done",
+				shortcode: { name, callId: id, status: "completed" },
+			},
+			{ type: "text", text: " after. " },
+		)
+	}
+	parts.push(
+		{ type: "tool_call", id: "native-display", name: "search", args: {} },
+		{ type: "tool_result", id: "native-display", name: "search", result: "Example search result" },
+		{ type: "text", text: " Finished." },
+	)
+	const { id: sessionId } = (await (
+		await api("/api/sessions", {
+			method: "POST",
+			body: JSON.stringify({ name: "Shared Markdown flow" }),
+		})
+	).json()) as { id: string }
+	expect(
+		(
+			await api(`/api/sessions/${sessionId}/messages`, {
+				method: "POST",
+				body: JSON.stringify({
+					role: "assistant",
+					content: { version: 2, parts },
+				}),
+			})
+		).ok,
+	).toBe(true)
+	const before = soundPlayback.play.mock.calls.length
+	const page = await context.newPage()
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
+		await page.reload()
+		const prose = page.locator(".chat-message.assistant .chat-message-content.markdown-content")
+		await prose.getByText("Finished.", { exact: true }).waitFor()
+		expect(await prose.count()).toBe(1)
+		expect(await prose.locator(".markdown-content").count()).toBe(0)
+		expect(await prose.locator(".shortcode-details").count()).toBe(names.length - 1)
+		expect(await prose.locator(".structured-tool-details").count()).toBe(2)
+		async function checkFlow() {
+			const rows = await prose.locator(".tool-details, .sfx-play-button").evaluateAll((elements) =>
+				elements.map((element) => {
+					const style = getComputedStyle(element)
+					const visible = element.matches("details") ? element.querySelector("summary")! : element
+					const textStyle = getComputedStyle(visible)
+					const parent = element.closest(".markdown-content")!
+					return {
+						display: style.display,
+						isReceipt: element.matches("details"),
+						lineHeights: [...element.getClientRects()].map((rect) => rect.height),
+						lineHeight: parseFloat(style.lineHeight),
+						fontSize: textStyle.fontSize,
+						proseFontSize: getComputedStyle(parent).fontSize,
+						padding: textStyle.padding,
+						background: style.backgroundColor,
+						border: style.borderWidth,
+					}
+				}),
+			)
+			expect(rows).toHaveLength(names.length + 2)
+			for (const row of rows) {
+				expect(row.display).toBe(row.isReceipt ? "inline-block" : "inline")
+				for (const height of row.lineHeights) expect(height).toBeLessThanOrEqual(row.lineHeight + 1)
+				expect(row.fontSize).toBe(row.proseFontSize)
+				expect(row.padding).toBe("0px")
+				expect(row.background).toBe("rgba(0, 0, 0, 0)")
+				expect(row.border).toBe("0px")
+			}
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+		}
+		// A receipt must not force the following prose onto another line.
+		const sharedLine = await prose
+			.locator(".shortcode-details")
+			.first()
+			.evaluate((element) => {
+				const range = document.createRange()
+				range.selectNodeContents(element.nextElementSibling!.querySelector("p")!)
+				const next = range.getClientRects()[0]
+				const control = element.getBoundingClientRect()
+				return Math.abs(next.top + next.height / 2 - control.top - control.height / 2)
+			})
+		expect(sharedLine).toBeLessThan(4)
+
+		await checkFlow()
+		await page.screenshot({ path: "/tmp/clara-all-inline-desktop.png", fullPage: true })
+		const receipt = prose.locator(".shortcode-details").first()
+		await receipt.locator("summary").click()
+		expect(await receipt.evaluate((element) => getComputedStyle(element).display)).toBe("block")
+		expect(await receipt.locator("pre").isVisible()).toBe(true)
+		await receipt.locator("summary").click()
+		await page.setViewportSize({ width: 390, height: 844 })
+		await checkFlow()
+		await page.screenshot({ path: "/tmp/clara-all-inline-mobile.png", fullPage: true })
+		expect(soundPlayback.play.mock.calls.length).toBe(before)
 	} finally {
 		await page.close()
 	}

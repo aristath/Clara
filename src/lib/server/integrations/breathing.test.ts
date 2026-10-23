@@ -201,3 +201,75 @@ it("a replay stop cannot cancel a different automatic or replacement breathing l
 	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: null, playbackId: null })
 	expect(mocks.selection?.isDefault).toBe(true)
 })
+
+it("holds the following response sound until the loop has expired and its fade has finished", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 8_000, "first", 42)
+	let finished = false
+	const waiting = breathing.waitForResponseSoundLoop(42).then(() => {
+		finished = true
+	})
+	await vi.advanceTimersByTimeAsync(7_999)
+	expect(finished).toBe(false)
+	let finishStop!: () => void
+	mocks.stop.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve) => {
+				finishStop = resolve
+			}),
+	)
+	await vi.advanceTimersByTimeAsync(1)
+	expect(finished).toBe(false)
+	finishStop()
+	await waiting
+	expect(finished).toBe(true)
+})
+
+it("keeps a response sound waiting through speech that interrupted its preceding loop", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 8_000, "first", 42)
+	let finished = false
+	const waiting = breathing.waitForResponseSoundLoop(42).then(() => {
+		finished = true
+	})
+	mocks.foreground = true
+	await mocks.listener!(true)
+	expect(finished).toBe(false)
+	mocks.foreground = false
+	await mocks.listener!(false)
+	await waiting
+	expect(finished).toBe(true)
+})
+
+it("does not make another response or profile wait for an unrelated loop", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 8_000, "first", 42)
+	await breathing.waitForResponseSoundLoop(43)
+	await breathing.waitForResponseSoundLoop(undefined)
+	mocks.user = "other"
+	await breathing.waitForResponseSoundLoop(42)
+	mocks.user = "user-1"
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "first" })
+})
+
+it("cancels a queued sound without stopping the preceding loop or its replacement", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 8_000, "first", 42)
+	const controller = new AbortController()
+	const waiting = breathing.waitForResponseSoundLoop(42, controller.signal)
+	const cancelled = expect(waiting).rejects.toThrow("Cancelled")
+	controller.abort(new Error("Cancelled"))
+	await cancelled
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "first" })
+	const completed = breathing.waitForResponseSoundLoop(42)
+	await breathing.startSoundLoop("replacement", catalog, undefined, false, 8_000, "replacement", 43)
+	await completed
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "replacement" })
+})
+
+it("releases waiting response sounds on an explicit stop and shutdown", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 8_000, "first", 42)
+	const first = breathing.waitForResponseSoundLoop(42)
+	await breathing.restoreDefaultBreathing("first")
+	await first
+	await breathing.startSoundLoop("second", catalog, undefined, false, 8_000, "second", 42)
+	const second = breathing.waitForResponseSoundLoop(42)
+	await breathing.shutdownBreathing()
+	await second
+})

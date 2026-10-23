@@ -19,7 +19,7 @@ export function MarkdownSegments({
 	const segments = useMemo(() => parseSegments(text), [text])
 	return (
 		<div
-			className={`markdown-content${joinBefore || joinAfter ? " sfx-flow" : ""}${joinBefore ? " sfx-join-before" : ""}${joinAfter ? " sfx-join-after" : ""}`}
+			className={`markdown-segments${joinBefore || joinAfter ? " inline-flow" : ""}${joinBefore ? " join-before" : ""}${joinAfter ? " join-after" : ""}`}
 		>
 			{segments.map((segment, index) => {
 				// The gap between adjacent reasoning markers is an empty text segment;
