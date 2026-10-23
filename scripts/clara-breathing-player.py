@@ -67,6 +67,37 @@ def scaled_pcm(data, volume):
     return struct.pack(f"<{len(samples)}h", *(round(sample * volume) for sample in samples))
 
 
+class GainEnvelope:
+    """Linear sample gain ramp, independent of recording and loop boundaries."""
+
+    def __init__(self, fade_in_ms=0):
+        self.gain = 0.0 if fade_in_ms else 1.0
+        self.target = 1.0
+        self.remaining = round(fade_in_ms * 48)
+        self.increment = (self.target - self.gain) / self.remaining if self.remaining else 0
+
+    def fade_out(self, milliseconds):
+        self.target = 0.0
+        self.remaining = max(1, round(milliseconds * 48))
+        self.increment = -self.gain / self.remaining
+
+    def apply(self, data, volume):
+        samples = struct.unpack(f"<{len(data) // 2}h", data)
+        output = []
+        for sample in samples:
+            if self.remaining:
+                self.gain += self.increment
+                self.remaining -= 1
+                if not self.remaining:
+                    self.gain = self.target
+            output.append(round(sample * volume * self.gain))
+        return struct.pack(f"<{len(output)}h", *output)
+
+    @property
+    def finished(self):
+        return self.target == 0 and self.remaining == 0
+
+
 class SequenceSource:
     """Decode referenced samples once; redraw every oneOf and alternative take per cycle."""
 
@@ -146,9 +177,13 @@ def main():
     parser.add_argument("--device", required=True)
     parser.add_argument("--volume", type=float, required=True)
     parser.add_argument("--user", default="")
+    parser.add_argument("--fade-in-ms", type=int, default=0)
     args = parser.parse_args()
     if not 0 <= args.volume <= 1:
         raise ValueError("volume must be between 0 and 1")
+    if not 0 <= args.fade_in_ms <= 10000:
+        raise ValueError("Invalid breathing fade duration")
+    envelope = GainEnvelope(args.fade_in_ms)
     die_with_parent()
     sequence = None
     if args.sequence:
@@ -217,6 +252,11 @@ def main():
                     line, pending = pending.split(b"\n", 1)
                     command = json.loads(line)
                     muted = command.get("muted", muted)
+                    if "fadeOutMilliseconds" in command:
+                        value = command["fadeOutMilliseconds"]
+                        if type(value) not in (int, float) or not 0 < value <= 10000:
+                            raise ValueError("Invalid breathing fade duration")
+                        envelope.fade_out(value)
                     if "volume" in command:
                         value = command["volume"]
                         if type(value) not in (int, float) or not 0 <= value <= 1:
@@ -225,15 +265,19 @@ def main():
             if muted:
                 output = bytes(chunk_bytes)
             elif sequence is not None:
-                output = scaled_pcm(sequence.read(chunk_bytes), volume)
+                output = sequence.read(chunk_bytes)
             else:
                 output = pcm[offset : offset + chunk_bytes]
                 if len(output) < chunk_bytes:
                     output += pcm[: chunk_bytes - len(output)]
                 offset = (offset + chunk_bytes) % len(pcm)
-                output = scaled_pcm(output, volume)
+            output = envelope.apply(output, volume)
             player.stdin.write(output)
             player.stdin.flush()
+            if envelope.finished:
+                # Let the bounded PulseAudio queue play the end of the fade before closing.
+                time.sleep(0.08)
+                break
             deadline = max(deadline + 0.02, time.monotonic())
             time.sleep(max(0, deadline - time.monotonic()))
     finally:

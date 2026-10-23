@@ -81,7 +81,15 @@ Set **Playback mode** to **One-shot** or **Loop until replaced**. Looping preset
 are offered as default breathing sounds in Settings. Every loop cycle makes fresh
 `oneOf` and take selections. Browser **Repeat preview** also renders a fresh cycle
 each time, until stopped. Host loops decode the referenced samples once and choose
-new sequences without rendering or inference between cycles. **Stop preview** stops playback or cancels preparation.
+new sequences without rendering or inference between cycles. Temporary host breathing
+loops expire after **30 seconds**, starting when playback is ready. Override with
+`<sfx duration="20s">fast-nose-breathing</sfx>` or `play_sfx`
+`duration: "20s"`; positive seconds and milliseconds (including `1.5s`) are accepted.
+On expiry, the temporary loop fades out over 300 ms and saved default breathing
+fades in. Speech or a one-shot cancels the temporary state and restores default
+breathing afterward. A replacement loop receives its own deadline; `stop_sfx`
+returns to default immediately. These durations do not truncate one-shots, and
+the configured default breathing has no expiry. **Stop preview** stops playback or cancels preparation.
 The individual step buttons seek within the preview. The editor offers searchable
 name insertion and a pause insertion button. A blank or invalid preset must be
 completed before saving the catalog.
@@ -119,11 +127,12 @@ validates the complete sequence, snapshots the chosen recordings and renders
 sample-accurate silence before starting host playback. `play_sfx` defaults to
 async execution. An accepted job is pending; a completed receipt means the
 one-shot performance finished. For a looping preset called alone, completion
-confirms startup; the loop continues independently until replaced. Inspect the
+confirms startup; the loop continues independently until its duration expires or it is replaced. Inspect the
 existing job instead of requesting it again.
 Concurrent foreground audio is rejected by the existing playback reservation.
-The supplied `sfx` definition installs on startup only once; later edits and
-deliberate deletion of `~/.clara/shortcodes/sfx.json` are preserved. Ordinary
+The supplied `sfx` definition installs on startup only once; an existing standard SFX binding receives
+the duration property additively, preserving custom fields and archiving its
+previous revision. Later edits and deliberate deletion of `~/.clara/shortcodes/sfx.json` are preserved. Ordinary
 inline-action permissions and quoted/history protections apply. See
 [inline actions](shortcodes.md).
 

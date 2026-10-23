@@ -221,7 +221,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 			setHostLoopPlaying(preset?.loop === true)
 			tell(
 				preset?.loop
-					? "Loop started on Clara’s speakers. It will continue until replaced or stopped."
+					? "Breathing loop started on Clara’s speakers for 30s, unless replaced or stopped sooner."
 					: "Playback on Clara's speakers finished.",
 			)
 		} catch (err) {
@@ -600,6 +600,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 								/>
 								<Select
 									label="Playback mode"
+									description="Temporary host loops last 30s by default. A preset selected as default breathing keeps looping."
 									value={preset.loop ? "loop" : "once"}
 									data={[
 										{ value: "once", label: "One-shot" },

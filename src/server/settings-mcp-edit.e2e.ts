@@ -200,6 +200,7 @@ describe("audio mix settings", () => {
 			undefined,
 			true,
 			true,
+			0,
 		)
 		await page.reload()
 		expect(await page.getByRole("slider", { name: "Speech volume" }).getAttribute("aria-valuenow")).toBe("60")

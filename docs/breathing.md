@@ -75,3 +75,8 @@ See [WirePlumber's ALSA buffer documentation](https://pipewire.pages.freedesktop
 
 The web composer's listening pause is saved per chat in this browser and restored
 before the first voice-focus claim on reload. Resuming clears that saved pause.
+
+Temporary breathing loops started through SFX expire after 30 seconds by default.
+Use `<sfx duration="20s">preset-name</sfx>` to override. Expiry fades back to the
+saved default; speech, one-shots, a replacement loop or an explicit stop can end
+the temporary state sooner. The configured default breathing itself does not expire.

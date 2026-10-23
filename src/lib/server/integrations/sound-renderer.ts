@@ -8,6 +8,7 @@ import { resolveSoundSequence, type SoundCatalog, type SoundTimelineStep } from 
 import { loadSoundCatalog, soundRecordingPath } from "./sound-library"
 import { playAudioFile } from "./audio-output"
 import { startSoundLoop, restoreDefaultBreathing } from "./breathing"
+import { soundLoopDuration } from "./sound-duration"
 import { currentUserId } from "../core/users"
 import { error } from "../http-kit"
 
@@ -103,9 +104,13 @@ export async function renderSoundSequence(
 export async function playSoundSequence(
 	sequence: string,
 	signal?: AbortSignal,
-	options: { includeDisabled?: boolean; catalog?: SoundCatalog } = {},
-): Promise<{ durationSeconds: number; steps: SoundTimelineStep[]; looping?: false } | { looping: true; name: string }> {
+	options: { includeDisabled?: boolean; catalog?: SoundCatalog; duration?: string } = {},
+): Promise<
+	| { durationSeconds: number; steps: SoundTimelineStep[]; looping?: false }
+	| { looping: true; name: string; durationSeconds: number }
+> {
 	signal?.throwIfAborted()
+	const durationMs = soundLoopDuration(options.duration)
 	if (activePerformance) error(409, "A sound performance is already in progress. Stop it before starting another.")
 	let finish!: () => void
 	const done = new Promise<void>((resolve) => {
@@ -122,8 +127,8 @@ export async function playSoundSequence(
 				preset.name === sequence.trim() && preset.loop && (options.includeDisabled === true || preset.enabled),
 		)
 		if (loop) {
-			await startSoundLoop(loop.name, catalog, playbackSignal, options.includeDisabled)
-			return { looping: true, name: loop.name }
+			await startSoundLoop(loop.name, catalog, playbackSignal, options.includeDisabled, durationMs)
+			return { looping: true, name: loop.name, durationSeconds: durationMs / 1000 }
 		}
 		const rendered = await renderSoundSequence(sequence, { ...options, catalog, signal: playbackSignal })
 		playbackSignal.throwIfAborted()

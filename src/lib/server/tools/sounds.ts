@@ -1,6 +1,6 @@
 import { availableSounds } from "../integrations/sound-library"
 import { playSoundSequence, stopSoundPlayback } from "../integrations/sound-renderer"
-import { requiredStringArg, type BuiltinTool } from "./types"
+import { requiredStringArg, optionalStringArg, type BuiltinTool } from "./types"
 
 export const soundTools: BuiltinTool[] = [
 	{
@@ -15,7 +15,7 @@ export const soundTools: BuiltinTool[] = [
 		},
 		execute: async () => ({
 			ok: true,
-			text: "Available vocal sounds and presets. Use their names in <sfx>sound-name pause-500ms another-sound</sfx>. Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. Presets with loop:true start persistent background playback when called alone; speech or another sound replaces them and then the saved default resumes.",
+			text: 'Available vocal sounds and presets. Use their names in <sfx>sound-name pause-500ms another-sound</sfx>. Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. Presets with loop:true start temporary breathing playback when called alone, for 30s by default. Override with <sfx duration="20s">preset-name</sfx>. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.',
 			data: await availableSounds(),
 		}),
 	},
@@ -28,18 +28,23 @@ export const soundTools: BuiltinTool[] = [
 				description: "",
 				parameters: {
 					type: "object",
-					properties: { sequence: { type: "string", minLength: 1, description: "" } },
+					properties: {
+						sequence: { type: "string", minLength: 1, description: "" },
+						duration: { type: "string", description: "" },
+					},
 					required: ["sequence"],
 					additionalProperties: false,
 				},
 			},
 		},
 		execute: async (args, ctx) => {
-			const result = await playSoundSequence(requiredStringArg(args.sequence, "sequence"), ctx?.signal)
+			const result = await playSoundSequence(requiredStringArg(args.sequence, "sequence"), ctx?.signal, {
+				duration: optionalStringArg(args.duration, "duration"),
+			})
 			return {
 				ok: true,
 				text: result.looping
-					? `Looping ${result.name} until replaced by speech or another sound; then the saved default resumes.`
+					? `Looping ${result.name} for ${result.durationSeconds}s unless replaced sooner; then the saved default breathing resumes.`
 					: "Sound performance finished on Clara's selected audio output.",
 				data: result,
 			}
