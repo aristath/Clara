@@ -150,3 +150,26 @@ it("returns the canonical history snapshot and forwards retained identity, concu
 		signal,
 	})
 })
+
+it("preserves SFX replay duration, cancellation and scoped stop identifiers", async () => {
+	const fetcher = vi
+		.fn()
+		.mockImplementation(() =>
+			Promise.resolve(
+				new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } }),
+			),
+		) as unknown as typeof fetch
+	const client = createClaraClient({ fetcher })
+	const controller = new AbortController()
+	const playbackId = "7aba3c48-bfc7-4e34-8abd-325d2f38eeed"
+	await client.audio.playSounds("fast-breathing", undefined, {
+		duration: "20s",
+		playbackId,
+		signal: controller.signal,
+	})
+	const request = vi.mocked(fetcher).mock.calls[0][1]!
+	expect(JSON.parse(request.body as string)).toEqual({ sequence: "fast-breathing", duration: "20s", playbackId })
+	expect(request.signal).toBe(controller.signal)
+	await client.audio.stopSounds(playbackId)
+	expect(vi.mocked(fetcher).mock.calls[1][0]).toBe(`/api/audio/sounds/playback/${playbackId}`)
+})

@@ -16,7 +16,12 @@ const exec = promisify(execFile)
 const RATE = 48000
 // Match the host player's existing three-minute foreground playback window.
 const MAX_SAMPLES = RATE * 180
-let activePerformance: { userId: string; controller: AbortController; done: Promise<void> } | null = null
+let activePerformance: {
+	userId: string
+	playbackId?: string
+	controller: AbortController
+	done: Promise<void>
+} | null = null
 
 export async function renderSoundSequence(
 	sequence: string,
@@ -104,7 +109,7 @@ export async function renderSoundSequence(
 export async function playSoundSequence(
 	sequence: string,
 	signal?: AbortSignal,
-	options: { includeDisabled?: boolean; catalog?: SoundCatalog; duration?: string } = {},
+	options: { includeDisabled?: boolean; catalog?: SoundCatalog; duration?: string; playbackId?: string } = {},
 ): Promise<
 	| { durationSeconds: number; steps: SoundTimelineStep[]; looping?: false }
 	| { looping: true; name: string; durationSeconds: number }
@@ -116,7 +121,7 @@ export async function playSoundSequence(
 	const done = new Promise<void>((resolve) => {
 		finish = resolve
 	})
-	const run = { userId: currentUserId(), controller: new AbortController(), done }
+	const run = { userId: currentUserId(), playbackId: options.playbackId, controller: new AbortController(), done }
 	activePerformance = run
 	const playbackSignal = signal ? AbortSignal.any([signal, run.controller.signal]) : run.controller.signal
 	let directory: string | undefined
@@ -127,7 +132,14 @@ export async function playSoundSequence(
 				preset.name === sequence.trim() && preset.loop && (options.includeDisabled === true || preset.enabled),
 		)
 		if (loop) {
-			await startSoundLoop(loop.name, catalog, playbackSignal, options.includeDisabled, durationMs)
+			await startSoundLoop(
+				loop.name,
+				catalog,
+				playbackSignal,
+				options.includeDisabled,
+				durationMs,
+				options.playbackId,
+			)
 			return { looping: true, name: loop.name, durationSeconds: durationMs / 1000 }
 		}
 		const rendered = await renderSoundSequence(sequence, { ...options, catalog, signal: playbackSignal })
@@ -147,13 +159,16 @@ export async function playSoundSequence(
 	}
 }
 
-export async function stopSoundPlayback(): Promise<void> {
-	if (activePerformance?.userId === currentUserId()) {
+export async function stopSoundPlayback(playbackId?: string): Promise<void> {
+	if (
+		activePerformance?.userId === currentUserId() &&
+		(playbackId === undefined || activePerformance.playbackId === playbackId)
+	) {
 		const run = activePerformance
 		run.controller.abort()
 		await run.done
 	}
-	await restoreDefaultBreathing()
+	await restoreDefaultBreathing(playbackId)
 }
 
 export async function shutdownSoundPlayback(): Promise<void> {

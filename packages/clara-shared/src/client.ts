@@ -215,18 +215,45 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					...jsonInit("POST", { sequence, catalog }),
 					signal,
 				}),
-			playSounds: (sequence: string, catalog?: SoundCatalog) =>
-				request<{ ok: true }>("/api/audio/sounds/playback", jsonInit("POST", { sequence, catalog })),
-			stopSounds: () => request<{ ok: true }>("/api/audio/sounds/playback", { method: "DELETE" }),
-			breathing: () =>
+			playSounds: (
+				sequence: string,
+				catalog?: SoundCatalog,
+				options: { duration?: string; playbackId?: string; signal?: AbortSignal } = {},
+			) =>
+				request<{
+					ok: true
+					looping?: boolean
+					name?: string
+					durationSeconds?: number
+					playbackId?: string | null
+				}>(
+					`/api/audio/sounds/playback${options.playbackId ? `/${encodeURIComponent(options.playbackId)}` : ""}`,
+					{
+						...jsonInit("POST", {
+							sequence,
+							catalog,
+							duration: options.duration,
+							playbackId: options.playbackId,
+						}),
+						signal: options.signal,
+					},
+				),
+			stopSounds: (playbackId?: string) =>
+				request<{ ok: true }>(
+					`/api/audio/sounds/playback${playbackId ? `/${encodeURIComponent(playbackId)}` : ""}`,
+					{ method: "DELETE" },
+				),
+			breathing: (signal?: AbortSignal) =>
 				request<{
 					status: {
 						playing: boolean
 						pausedForSpeech?: boolean
 						error?: string | null
 						defaultError?: string | null
+						loop?: string | null
+						playbackId?: string | null
 					}
-				}>("/api/audio/breathing"),
+				}>("/api/audio/breathing", { signal }),
 			focusVoice: (clientId: string, sessionId: string | null, sequence: number, claim = false, paused = false) =>
 				request<{ accepted: boolean }>("/api/audio/voice/focus", {
 					...jsonInit("POST", { clientId, sessionId, sequence, claim, paused }),

@@ -1,4 +1,5 @@
 import type { SoundCatalog } from "@clara/shared"
+import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { loadSettings } from "../core/settings"
 import { onSpeechPlaybackChange } from "./audio-playback-events"
@@ -19,6 +20,7 @@ import { getDefaultBreathingPreset, prepareSoundLoop } from "./sound-breathing"
 let configuring = Promise.resolve()
 let shuttingDown = false
 interface TemporaryLoop {
+	playbackId: string
 	userId: string
 	name: string
 	expiresAt: number
@@ -42,6 +44,7 @@ export function currentBreathingStatus(): Record<string, unknown> {
 		...breathingStatus(),
 		defaultError: defaultErrors.get(currentUserId()) ?? null,
 		loop: override?.userId === currentUserId() ? override.name : null,
+		playbackId: override?.userId === currentUserId() ? override.playbackId : null,
 		expiresAt: override?.userId === currentUserId() ? override.expiresAt : null,
 	}
 }
@@ -94,6 +97,7 @@ export function startSoundLoop(
 	signal?: AbortSignal,
 	includeDisabled = false,
 	durationMs = DEFAULT_SOUND_LOOP_MS,
+	playbackId: string = randomUUID(),
 ): Promise<void> {
 	if (!Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 2_147_483_647)
 		throw new Error("Invalid temporary breathing duration")
@@ -116,7 +120,7 @@ export function startSoundLoop(
 			}
 			stopped.delete(userId)
 			clearOverride()
-			const loop: TemporaryLoop = { userId, name, expiresAt: Date.now() + durationMs }
+			const loop: TemporaryLoop = { userId, name, playbackId, expiresAt: Date.now() + durationMs }
 			override = loop
 			loop.timer = setTimeout(() => {
 				void runWithUserContext(userId, () => restoreLoop(loop, 300)).catch((error: unknown) => {
@@ -156,8 +160,9 @@ async function restoreLoop(loop: TemporaryLoop, fadeMs = 0): Promise<void> {
 	)
 	if (restored) await runWithUserContext(loop.userId, () => configureDefaultBreathing(false, fadeMs))
 }
-export async function restoreDefaultBreathing(): Promise<void> {
-	if (override?.userId === currentUserId()) await restoreLoop(override)
+export async function restoreDefaultBreathing(playbackId?: string): Promise<void> {
+	if (override?.userId === currentUserId() && (playbackId === undefined || override.playbackId === playbackId))
+		await restoreLoop(override)
 }
 export async function endBreathing(): Promise<void> {
 	const owner = currentUserId()

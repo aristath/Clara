@@ -17,6 +17,7 @@ let modelOutput = "<pulse/><aside>Visible shortcode content.</aside> Finished."
 let continuationOutput: string | undefined
 let nativeCall: { name: string; arguments: string } | undefined
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
+const soundPlayback = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
 const pulse = {
 	description: "Set a test status",
 	has_content: false,
@@ -54,6 +55,11 @@ beforeAll(async () => {
 		}),
 	)
 	vi.resetModules()
+	vi.doMock("$lib/server/integrations/sound-renderer", async (original) => ({
+		...(await original<typeof import("$lib/server/integrations/sound-renderer")>()),
+		playSoundSequence: soundPlayback.play,
+		stopSoundPlayback: soundPlayback.stop,
+	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),
@@ -144,6 +150,7 @@ afterAll(async () => {
 	if (directory) rmSync(directory, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+	vi.doUnmock("$lib/server/integrations/sound-renderer")
 })
 it("executes arbitrary JSON recipes, renders their projection in the browser, reloads without replay and refreshes instructions", async () => {
 	const { id: sessionId } = (await (
@@ -573,4 +580,87 @@ it("keeps own-thought guidance after a new inline action's result", async () => 
 	expect(requests[before].messages.at(-1)?.content).toContain("No new user message has arrived.")
 	expect(requests[before + 1].messages.at(-1)?.content).toContain("No new user message has arrived.")
 	expect(requests[before + 1].messages.filter((m) => "name" in m && m.name === "clara_control")).toHaveLength(1)
+})
+
+it("autoplays SFX once and recreates it from an amber chat button without modifying history", async () => {
+	writeFileSync(join(directory, "shortcodes/sfx.json"), readFileSync("data/shortcodes/sfx.json"))
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { loadSoundCatalog, saveSoundCatalog } = await import("$lib/server/integrations/sound-library")
+	await runWithUserContext("user-1", async () => {
+		const catalog = await loadSoundCatalog()
+		catalog.presets.push({
+			name: "replay-laugh",
+			description: "A brief laugh",
+			sequence: "v1-laugh-short-01",
+			enabled: true,
+			loop: false,
+		})
+		await saveSoundCatalog(catalog)
+	})
+	soundPlayback.play.mockResolvedValue({ durationSeconds: 0.5, steps: [] })
+	soundPlayback.stop.mockResolvedValue(undefined)
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Replay a vocal sound" }) })
+	).json()) as { id: string }
+	modelOutput = '<sfx duration="20s">replay-laugh</sfx> That was a little laugh.'
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({
+			sessionId,
+			messages: [{ role: "user", content: { version: 1, parts: [{ type: "text", text: "Laugh, please." }] } }],
+		}),
+	})
+	expect(await response.text()).not.toContain('"type":"error"')
+	await waitFor(() => Promise.resolve(soundPlayback.play.mock.calls.length === 1))
+	const page = await context.newPage()
+	const pageErrors: string[] = []
+	page.on("pageerror", (error) => pageErrors.push(error.message))
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
+		await page.reload()
+		const play = page.getByRole("button", { name: "Replay sound on Clara: replay-laugh", exact: true })
+		await play.waitFor()
+		expect(soundPlayback.play).toHaveBeenCalledTimes(1)
+		await page.getByRole("button", { name: "Show sound details", exact: true }).click()
+		await page.getByRole("button", { name: "Hide sound details", exact: true }).waitFor()
+		const details = JSON.parse((await page.locator(".sfx-detail-code").textContent())!) as { expression: string }
+		expect(details.expression).toBe('<sfx duration="20s">replay-laugh</sfx>')
+		await expect
+			.poll(() => page.getByLabel("Original sound receipt", { exact: true }).textContent())
+			.toContain("<sfx> ✓")
+		const history: unknown = await (await api(`/api/sessions/${sessionId}/messages`)).json()
+		const replayRequest = page.waitForRequest(
+			(request) => request.url().includes("/api/audio/sounds/playback/") && request.method() === "POST",
+		)
+		await play.click()
+		const request = (await replayRequest).postDataJSON() as {
+			sequence: string
+			duration: string
+			playbackId: string
+		}
+		expect(request).toMatchObject({ sequence: "replay-laugh", duration: "20s" })
+		expect(request.playbackId).toMatch(/^sfx-[a-z0-9-]+$/)
+		await expect.poll(() => soundPlayback.play.mock.calls.length).toBe(2)
+		await play.waitFor()
+		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(history)
+		await page.screenshot({ path: "/tmp/clara-sfx-replay-desktop.png", fullPage: true })
+		await page.setViewportSize({ width: 390, height: 844 })
+		await page.getByRole("button", { name: "Hide sound details", exact: true }).click()
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+		await page.screenshot({ path: "/tmp/clara-sfx-replay-mobile.png", fullPage: true })
+		await page.reload()
+		await play.waitFor()
+		expect(soundPlayback.play).toHaveBeenCalledTimes(2)
+		expect(pageErrors).toEqual([])
+		const malformed = await api("/api/audio/sounds/playback/bad%21id", { method: "DELETE" })
+		expect(malformed.status).toBe(400)
+		expect(soundPlayback.stop).not.toHaveBeenCalled()
+		const stopped = await api(`/api/audio/sounds/playback/${request.playbackId}`, { method: "DELETE" })
+		expect(stopped.ok).toBe(true)
+		expect(soundPlayback.stop).toHaveBeenCalledWith(request.playbackId)
+	} finally {
+		await page.close()
+	}
 })

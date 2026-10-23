@@ -138,7 +138,14 @@ it("starts a named looping preset once and returns without reserving foreground 
 		name: "relaxed",
 		durationSeconds: 30,
 	})
-	expect(startSoundLoop).toHaveBeenCalledWith("relaxed", source, expect.any(AbortSignal), undefined, 30_000)
+	expect(startSoundLoop).toHaveBeenCalledWith(
+		"relaxed",
+		source,
+		expect.any(AbortSignal),
+		undefined,
+		30_000,
+		undefined,
+	)
 	expect(playback.play.mock.calls).toHaveLength(count)
 	const cycle = await renderSoundSequence("relaxed", { catalog: source })
 	expect(cycle.steps).toHaveLength(2)
@@ -177,10 +184,41 @@ it("forwards a duration override to a loop and rejects invalid durations before 
 		name: "fast",
 		durationSeconds: 20,
 	})
-	expect(startSoundLoop).toHaveBeenLastCalledWith("fast", source, expect.any(AbortSignal), undefined, 20_000)
+	expect(startSoundLoop).toHaveBeenLastCalledWith(
+		"fast",
+		source,
+		expect.any(AbortSignal),
+		undefined,
+		20_000,
+		undefined,
+	)
 	const calls = vi.mocked(startSoundLoop).mock.calls.length
 	await expect(playSoundSequence("fast", undefined, { catalog: source, duration: "forever" })).rejects.toThrow(
 		"Duration",
 	)
 	expect(vi.mocked(startSoundLoop).mock.calls).toHaveLength(calls)
+})
+
+it("stops only the requested replay and leaves a different foreground performance running", async () => {
+	const source = await catalog()
+	let ready!: () => void
+	const started = new Promise<void>((resolve) => {
+		ready = resolve
+	})
+	let playingSignal: AbortSignal | undefined
+	playback.play.mockImplementation((_path: string, signal: AbortSignal) => {
+		playingSignal = signal
+		ready()
+		return new Promise<void>((_resolve, reject) =>
+			signal.addEventListener("abort", () => reject(new Error("Stopped replay")), { once: true }),
+		)
+	})
+	const promise = playSoundSequence("laugh", undefined, { catalog: source, playbackId: "manual-request" })
+	const stopped = expect(promise).rejects.toThrow("Stopped replay")
+	await started
+	await stopSoundPlayback("stale-request")
+	expect(playingSignal?.aborted).toBe(false)
+	await stopSoundPlayback("manual-request")
+	await stopped
+	expect(playingSignal?.aborted).toBe(true)
 })

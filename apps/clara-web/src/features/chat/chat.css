@@ -458,3 +458,114 @@
 	line-height: 1.6;
 	margin: 12px 0 0;
 }
+
+.sfx-part {
+	display: inline-flex;
+	flex-direction: column;
+	vertical-align: top;
+	max-width: 100%;
+	margin: 0.25rem 0.4rem 0.25rem 0;
+}
+.sfx-action-row {
+	display: flex;
+	align-items: stretch;
+	gap: 3px;
+	max-width: 100%;
+}
+.sfx-play-button,
+.sfx-details-toggle {
+	appearance: none;
+	font: inherit;
+	cursor: pointer;
+	color: light-dark(#744400, #ffd27a);
+	background: light-dark(#fff0c2, #3c2b12);
+	border: 1px solid light-dark(#d79a22, #8e6525);
+	border-radius: 999px;
+	min-height: 34px;
+}
+.sfx-play-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	padding: 5px 12px;
+	font-size: 0.85rem;
+	max-width: min(28rem, calc(100% - 36px));
+}
+.sfx-play-button svg {
+	flex-shrink: 0;
+}
+.sfx-tag {
+	font-family: var(--mantine-font-family-monospace);
+	font-size: 0.75rem;
+}
+.sfx-sequence {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sfx-details-toggle {
+	display: grid;
+	place-items: center;
+	flex: 0 0 34px;
+	padding: 0;
+}
+.sfx-details-toggle[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.sfx-play-button:hover,
+.sfx-details-toggle:hover {
+	background: light-dark(#ffe5a0, #543a14);
+}
+.sfx-play-button:focus-visible,
+.sfx-details-toggle:focus-visible {
+	outline: 2px solid light-dark(#a96300, #ffd27a);
+	outline-offset: 3px;
+}
+.sfx-play-button:disabled {
+	cursor: wait;
+	opacity: 0.7;
+}
+.sfx-receipt {
+	font-size: 0.72rem;
+	color: var(--mantine-color-dimmed);
+	padding: 2px 8px 0;
+}
+.sfx-error {
+	color: var(--mantine-color-red-6);
+	font-size: 0.8rem;
+	max-width: 28rem;
+	overflow-wrap: anywhere;
+	margin-top: 4px;
+}
+.sfx-detail-code {
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 0.8rem;
+}
+.sfx-spinner {
+	animation: sfx-spin 1s linear infinite;
+}
+@keyframes sfx-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (max-width: 600px) {
+	.sfx-play-button,
+	.sfx-details-toggle {
+		min-height: 44px;
+	}
+	.sfx-details-toggle {
+		flex-basis: 40px;
+	}
+	.sfx-play-button {
+		max-width: calc(100% - 43px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sfx-spinner {
+		animation: none;
+	}
+}
