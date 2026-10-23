@@ -2,7 +2,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { composeSoul, coreSoul, validateSoulDefinition, type SoulDefinition } from "@clara/shared"
+import {
+	composeSoul,
+	coreSoul,
+	isolateSoulDefinition,
+	soulView,
+	validateSoulDefinition,
+	type SoulDefinition,
+} from "@clara/shared"
 import {
 	isSoulUpdateEnabled,
 	msUntilNextRun,
@@ -13,7 +20,7 @@ import {
 	stopSoulUpdate,
 } from "./update"
 import { loadProfiles } from "../core/users"
-import { saveIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
+import { saveSoulDefinition, IdentityConflictError } from "../core/identity"
 
 vi.mock("../core/users", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../core/users")>()),
@@ -103,6 +110,8 @@ vi.mock("node:child_process", () => ({
 		return child
 	},
 }))
+
+const draftText = (content: string) => JSON.stringify(soulView(coreSoul(content), "front"))
 
 const REACTIONS = [
 	{ user_id: "ari", message_id: 10, type: "heart", message_content: "great answer", context_window: [] },
@@ -239,15 +248,21 @@ describe("soul update pipeline", () => {
 			["--user", "dafni"],
 		])
 	})
-	it("scopes an internal SOUL update to the main user's reactions", async () => {
+	it("scopes an internal SOUL update to the private profile's reactions", async () => {
 		state.behavior = () => ({ code: 0, stdout: "[]" })
 		await runSoulUpdate("manual", undefined, "clara")
-		expect(state.calls.map((call) => call.args.slice(-2))).toEqual([["--user", "ari"]])
+		expect(state.calls.map((call) => call.args.slice(-2))).toEqual([["--user", "clara"]])
 	})
 
 	it("retains pending reactions when a newer identity supersedes the reviewed draft", async () => {
-		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: shorter", "CONSENSUS: approve", "DRAFT", "TALLY: 3/3")
-		vi.mocked(saveIdentity).mockImplementationOnce(() => {
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: shorter",
+			"CONSENSUS: approve",
+			draftText("DRAFT"),
+			"TALLY: 3/3",
+		)
+		vi.mocked(saveSoulDefinition).mockImplementationOnce(() => {
 			throw new IdentityConflictError()
 		})
 		expect(await runSoulUpdate("manual", undefined, "dafni")).toEqual({ status: "identity-changed", reactions: 2 })
@@ -281,7 +296,7 @@ describe("soul update pipeline", () => {
 	it("gives up after 5 draft iterations when MAGI never reaches TALLY: 3/3", async () => {
 		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: be shorter", "CONSENSUS: approve")
 		for (let i = 1; i <= 5; i += 1) {
-			state.llmQueue.push(`DRAFT ${i}`, "TALLY: 2/3 — still too vague")
+			state.llmQueue.push(draftText(`DRAFT ${i}`), "TALLY: 2/3 — still too vague")
 		}
 
 		const result = await runSoulUpdate("manual")
@@ -298,16 +313,17 @@ describe("soul update pipeline", () => {
 			"SUMMARIES",
 			"CHANGE_WARRANTED: be shorter",
 			"CONSENSUS: approve",
-			"DRAFT 1",
+			draftText("DRAFT 1"),
 			"TALLY: 2/3 — keep the opener",
-			"DRAFT 2",
+			draftText("DRAFT 2"),
 			"TALLY: 3/3",
 		)
 
 		const result = await runSoulUpdate("manual")
 
 		expect(result).toEqual({ status: "updated", version: 2, reactions: 2 })
-		expect(state.identity.saved).toEqual(["DRAFT 2"])
+		expect(state.identity.content).toBe("DRAFT 2")
+		expect(state.identity.soulDefinition!.modules["SOUL-CORE-SUBCONSCIOUS.md"]).toBe("SOUL v1")
 		expect(markCalls()).toHaveLength(1)
 		expect(JSON.parse(markCalls()[0].stdin!)).toEqual(REACTIONS)
 		// the second draft prompt must see the first review's feedback and the previous draft
@@ -316,7 +332,13 @@ describe("soul update pipeline", () => {
 	})
 
 	it("fails when the identity write does not survive read-back verification", async () => {
-		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: be shorter", "CONSENSUS: approve", "DRAFT 1", "TALLY: 3/3")
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: be shorter",
+			"CONSENSUS: approve",
+			draftText("DRAFT 1"),
+			"TALLY: 3/3",
+		)
 		state.identity.corruptSave = true
 
 		await expect(runSoulUpdate("manual")).rejects.toThrow("write verification failed")
@@ -333,7 +355,7 @@ describe("soul update pipeline", () => {
 		expect(summarizeCall.messages[0].content).toContain('"message_content":"great answer"')
 		expect(summarizeCall.messages[0].content).not.toContain("{{reactions}}")
 	})
-	it("reviews every module and all ordering together, then publishes the complete modular draft", async () => {
+	it("reviews only the foreground modules and ordering, preserving the private identity", async () => {
 		const original: SoulDefinition = {
 			modules: { "SOUL-CORE.md": "Exact core\r\n  ", "SOUL-INNER.md": "Inner voice", "SOUL-UNUSED.md": "Unused" },
 			compositions: {
@@ -343,10 +365,9 @@ describe("soul update pipeline", () => {
 			},
 		}
 		state.identity.soulDefinition = original
-		const draft = validateSoulDefinition({
-			...original,
-			compositions: { ...original.compositions, subconscious: ["SOUL-INNER.md", "SOUL-CORE.md"] },
-		})
+		const draft = { ...soulView(original, "front"), compositions: { chat: ["SOUL-INNER.md", "SOUL-CORE.md"] } }
+		const expected = isolateSoulDefinition(original)
+		expected.compositions.chat = draft.compositions.chat
 		state.llmQueue.push(
 			"SUMMARIES",
 			"CHANGE_WARRANTED: ordering",
@@ -355,12 +376,36 @@ describe("soul update pipeline", () => {
 			"TALLY: 3/3",
 		)
 		expect(await runSoulUpdate("manual")).toEqual({ status: "updated", version: 2, reactions: 2 })
-		expect(state.identity.soulDefinition).toEqual(draft)
-		expect(state.identity.saved).toEqual([JSON.stringify(draft)])
+		expect(state.identity.soulDefinition).toEqual(expected)
+		expect(state.identity.saved.map((value) => JSON.parse(value) as unknown)).toEqual([expected])
 		for (const call of llmCalls.slice(1)) expect(call.messages.at(-1)!.content).toContain("SOUL-UNUSED.md")
-		expect(llmCalls.at(-1)!.messages.at(-1)!.content).toContain("subconscious composition:")
+		expect(llmCalls.at(-1)!.messages.at(-1)!.content).toContain("chat composition:")
 		expect(markCalls()).toHaveLength(1)
 	})
+	it("scopes private scheduled drafts and MAGI to the subconscious, preserving foreground words", async () => {
+		const original = isolateSoulDefinition(coreSoul("Front words"))
+		original.modules["SOUL-CORE-SUBCONSCIOUS.md"] = "Private words"
+		state.identity.soulDefinition = original
+		state.llmQueue.push(
+			"SUMMARIES",
+			"CHANGE_WARRANTED: private growth",
+			"CONSENSUS: approve",
+			JSON.stringify({
+				modules: { "SOUL-CORE.md": "Private growth" },
+				compositions: {
+					subconscious: ["SOUL-CORE.md"],
+					autonomy: ["SOUL-CORE.md"],
+				},
+			}),
+			"TALLY: 3/3",
+		)
+		expect(await runSoulUpdate("manual", undefined, "clara")).toMatchObject({ status: "updated" })
+		expect(state.identity.soulDefinition.modules["SOUL-CORE.md"]).toBe("Front words")
+		expect(state.identity.soulDefinition.modules["SOUL-CORE-SUBCONSCIOUS.md"]).toBe("Private growth")
+		for (const call of llmCalls.slice(1)) expect(JSON.stringify(call)).not.toContain("Front words")
+		expect(state.calls.every((call) => call.args.at(-1) === "clara")).toBe(true)
+	})
+
 	it("feeds invalid modular drafts back without reviewing or saving malformed definitions", async () => {
 		state.identity.soulDefinition = coreSoul("Exact core")
 		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: ordering", "CONSENSUS: approve")
@@ -376,7 +421,7 @@ describe("soul update pipeline", () => {
 			"SUMMARIES",
 			"CHANGE_WARRANTED: clearer",
 			"CONSENSUS: approve",
-			JSON.stringify(coreSoul("New")),
+			draftText("New"),
 			"TALLY: 3/3",
 		)
 		vi.mocked(saveSoulDefinition).mockImplementationOnce(() => {
@@ -392,7 +437,7 @@ describe("soul update pipeline", () => {
 			"SUMMARIES",
 			"CHANGE_WARRANTED: clearer",
 			"CONSENSUS: approve",
-			JSON.stringify(coreSoul("New")),
+			draftText("New"),
 			"TALLY: 3/3",
 		)
 		await expect(runSoulUpdate("manual")).rejects.toThrow("write verification failed")

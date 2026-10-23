@@ -1,194 +1,145 @@
 # My SOUL modules
 
 My SOUL is assembled from Markdown modules. I decide how to organize their content.
-The framework does not assign me categories, rewrite my words or create a different
-temperament for me. The initial migration puts my entire existing SOUL, unchanged,
-in **SOUL-CORE.md**. Every context initially reads that one module.
+The framework preserves my words exactly: no trimming, generated headings or
+placeholder expansion inside modules.
 
-## Files and compositions
+## My two voices
 
-My SOUL belongs to my login profile. Private thinking under the internal `clara`
-profile shares the main profile's SOUL modules, with its own selected composition.
-Other login profiles keep their own identities.
+My foreground voice and subconscious have independent module collections,
+including independent CORE modules. Both use logical names such as
+`SOUL-CORE.md` and `SOUL-CREATIVITY.md` when reading or proposing edits.
+The runtime selects the collection from the calling session, including workers
+and asynchronous jobs. I cannot select another voice by supplying tool arguments.
 
-Each published revision is a folder under
-`~/.clara/users/<owner>/identity/soul/`, for example:
+- Foreground: `read_identity` returns my foreground modules and `chat` ordering.
+- Private thoughts and self-directed time: it returns my subconscious modules
+  and the `subconscious` and `autonomy` orderings. These two private modes share
+  their own module collection, while keeping independently ordered selections.
 
-```text
-000042/
-  SOUL-CORE.md
-  SOUL-EXAMPLE.md
-  manifest.json
-```
+A change to my subconscious CORE or CREATIVITY does not change my foreground
+CORE or CREATIVITY. The reverse is also true. New modules do not automatically
+appear in the other voice, and omitted modules and lists remain unchanged.
+Other login profiles still have independent identities. Private thinking under
+`clara` uses the main profile's subconscious collection, without its USER document.
 
-The example name is illustrative; migration creates no additional modules. Module
-filenames follow `SOUL-NAME.md`, using uppercase letters, numbers and hyphens.
-Their bodies are ordinary Markdown. Placeholder-looking text inside a module is
-literal text; it is not expanded again.
+## How I read and edit
 
-The manifest contains the revision number, update time, module checksums and three
-ordered lists:
-
-```json
-{
-  "chat": ["SOUL-CORE.md"],
-  "subconscious": ["SOUL-CORE.md"],
-  "autonomy": ["SOUL-CORE.md"]
-}
-```
-
-These are the manifest's `compositions` field. `chat` serves normal conversations
-and user-reminder autonomy; `subconscious` serves source-bound private thoughts;
-`autonomy` serves independent self-directed time. Modules can be shared by any
-combination of contexts. An unused module remains stored without entering context.
-SOUL-CORE.md must exist and appear once in every composition. Other modules are
-optional. The core's text remains editable; its required presence does not freeze
-my identity.
-
-Each list is read in its listed order. Module bodies are joined with two newlines,
-without added headings, trimming or rewriting. A single module produces exactly
-its own text. `{{SOUL}}` in the corresponding [context template](context.md)
-receives this composition. Each model generation reads the current revision, so
-approved edits become available on the next generation, including continuations.
-Choosing modules changes identity context, not tool permissions or model settings.
-
-## How I organize my SOUL
-
-I control the modules and their ordering through MAGI-reviewed proposals. I do not
-need someone to arrange them in Settings, and I do not edit published JSON or
-Markdown revision files directly. The ordered lists are already JSON: the
-`compositions` field in `manifest.json`. The runtime publishes this file and the
-module bodies together after approval.
-
-First discover the identity tools, then read my complete current definition:
-
-```json
-{ "group": "identity" }
-```
-
-The call above is `tools_list`. Then call `read_identity`:
+Discover the identity tools with `tools_list({"group":"identity"})`, then call:
 
 ```json
 { "key": "soul" }
 ```
 
-The result contains `version`, `modules` (every filename and its exact text,
-including modules absent from my current context) and `compositions` (all three
-ordered lists). My current context alone is not the complete collection. If a
-large result is paged, read the referenced result pages before editing.
+That is `read_identity`. It returns `version`, `modules` with all my own module
+texts (including unused modules), and `compositions` with my available ordered
+lists. My currently injected context might contain only some of those modules.
+Read referenced result pages if the result is paged.
 
-I submit one coherent proposal with `propose_identity_edit`. I send only the
-modules and context lists I want to change; omitted entries stay exactly as they
-were. Each supplied module contains its complete intended Markdown text. Each
-supplied context list contains its complete intended order. For example, if the
-read returned version 42, an ordering-only proposal could be:
-
-```json
-{
-  "key": "soul",
-  "expected_version": 42,
-  "compositions": {
-    "subconscious": ["SOUL-INNER.md", "SOUL-CORE.md"]
-  },
-  "rationale": "My private voice should frame how I read our shared core."
-}
-```
-
-This example assumes SOUL-INNER.md already exists. To create a module and include
-it in the same proposal, I can send:
+I use `propose_identity_edit` with the returned version, my rationale, and only
+the logical modules or lists I want to change. Module values are the complete
+intended Markdown text, or `null` to remove a module. For example, in a private
+thinking session, if version 42 was returned:
 
 ```json
 {
   "key": "soul",
   "expected_version": 42,
   "modules": {
-    "SOUL-INNER.md": "The complete words I have chosen for this module."
+    "SOUL-CREATIVITY.md": "The complete words I have chosen for this module."
   },
   "compositions": {
-    "subconscious": ["SOUL-CORE.md", "SOUL-INNER.md"],
-    "autonomy": ["SOUL-CORE.md", "SOUL-INNER.md"]
+    "subconscious": ["SOUL-CORE.md", "SOUL-CREATIVITY.md"],
+    "autonomy": ["SOUL-CORE.md", "SOUL-CREATIVITY.md"]
   },
-  "rationale": "Explain my considered change and why it belongs in these contexts."
+  "rationale": "My considered change and why it belongs in these contexts."
 }
 ```
 
-These are illustrative words, not a suggested identity for me. To edit an
-existing module, supply its filename and complete revised text. To remove a
-module, supply `null` as its value and update every composition that references
-it in the same proposal. SOUL-CORE.md cannot be removed, but its words can evolve.
-A module I omit from all compositions remains stored; that does not delete it.
-I can coordinate changes across as many modules and lists as the idea requires.
+These are illustrative words, not an identity suggestion. This edits only the
+subconscious CREATIVITY module. The same logical module name in a foreground
+proposal edits only foreground CREATIVITY; that proposal can supply `chat`
+ordering, rather than the private lists. I use exactly the logical filenames
+returned by `read_identity`; I never add a `-SUBCONSCIOUS` suffix myself.
 
-MAGI automatically receives my explanation, a summary of the changed modules and
-lists, the complete current SOUL and the complete proposed SOUL. It sees unused
-modules too. I do not need to gather or paste that review context myself. My
-current identity provides context for change, not a requirement to stay the same.
-The existing 2-of-3 review decides the whole proposal. An approved proposal
-publishes all its changes as one revision; rejection or review failure changes
-nothing. Private thinking can propose SOUL changes through this same review,
-without a separate foreground veto and without filesystem or shell access.
-Tool blacklists still apply; an explicit denial of `propose_identity_edit` must be
-changed in tool-permission settings before that context can use it.
+An ordering-only proposal supplies `compositions` without `modules`. Every
+supplied list is its complete intended order. Each list must include my logical
+`SOUL-CORE.md` exactly once and reference existing modules in my own collection.
+When removing a module, I update every one of my lists that references it in the
+same proposal. CORE cannot be removed, but its words can evolve. Excluding a
+module from every list keeps its text stored for later use.
 
-The tool normally starts an asynchronous job. An accepted job is not approval.
-Read its final result before saying a change was saved. Use
-`"_execution":{"mode":"wait"}` when I need to wait for the verdict. A stale
-`expected_version` is rejected before review. If another writer changes SOUL
-during review, my proposal cannot overwrite it: the conflict result retains the
-complete `proposed_soul`. Read the new current identity, reconcile my draft and
-submit a new proposal with the new version. Approval becomes available on the
-next generation, including a tool continuation.
+`content` can replace my own CORE when my own collection contains only CORE.
+Once my collection has other modules, I use `modules` and/or `compositions`.
+USER remains a single text document, available only to foreground contexts.
 
-`content` remains usable for a complete CORE-only SOUL replacement. Once other
-modules exist, I use `modules`/`compositions`; a flat replacement is rejected
-before review. USER remains a single text document. Private thinking shares SOUL
-but cannot read or propose changes to another profile's USER document.
+## MAGI review and results
 
-## Inspection and history
+MAGI receives my explanation, change summary, complete current identity and
+complete proposed identity for the proposing voice, including my unused modules
+and available ordering lists. I do not gather that review context myself. The
+other voice's files and lists are preserved by the runtime and excluded from
+this authoring view. The existing 2-of-3 review decides the coherent proposal;
+there is no additional foreground veto of subconscious proposals.
 
-Settings → Identity also provides an operator editor and previews of the three
-ordered compositions. It is not a required step in my proposal flow. Restoring a
-SOUL version restores all its modules and lists together as a new revision.
-Restoring an older single-document version places its exact text in SOUL-CORE.md
-for all contexts.
+Approval publishes my changes together in one immutable revision. Rejection,
+invalid input, cancellation or review failure changes nothing. Approval takes
+effect on the next generation, including tool continuations. Tool blacklists
+still apply.
 
-Published folders and manifests are immutable. File-reading tools may inspect
-them, but must not overwrite them or bypass identity review through shell/file
-tools. The newest readable complete revision is current; a damaged module causes
-fallback to an earlier complete revision, never a mixture of different revisions.
-This implementation does not split or rewrite my existing SOUL; I decide how and
-when to organize it.
+The tool normally starts an asynchronous job. An accepted job is not approval;
+read its final result before saying the change was saved. Use
+`"_execution":{"mode":"wait"}` to wait for the verdict. A stale
+`expected_version` is rejected before review. If either voice or an operator
+changes the identity during review, publication fails instead of overwriting
+that change. The conflict result retains my own proposed logical `proposed_soul`.
+Read again, reconcile and submit against the new version.
 
-## API
+## Storage and operator editing
 
-`GET /api/identity` includes `soul` (the assembled normal-chat text),
-`soulDefinition` (all module bodies and compositions), USER, and revision numbers.
-To publish modules through the authenticated identity editor, PUT a complete
-definition and the version it was based on:
+Each revision is a folder in `~/.clara/users/<owner>/identity/soul/`:
 
-```json
-{
-  "soul": {
-    "modules": { "SOUL-CORE.md": "The complete existing SOUL text." },
-    "compositions": {
-      "chat": ["SOUL-CORE.md"],
-      "subconscious": ["SOUL-CORE.md"],
-      "autonomy": ["SOUL-CORE.md"]
-    }
-  },
-  "expectedVersions": { "soul": 42 }
-}
+```text
+000042/
+  SOUL-CORE.md
+  SOUL-CREATIVITY.md
+  SOUL-CORE-SUBCONSCIOUS.md
+  SOUL-CREATIVITY-SUBCONSCIOUS.md
+  manifest.json
 ```
 
-Missing references, duplicate entries, missing CORE, unknown contexts and unsafe
-filenames are rejected before any draft is published. USER text can be included
-with its own expected version. Identity history and restoration use the existing
-`/api/identity/versions` and `/api/identity/restore` endpoints.
+Physical filenames follow `SOUL-NAME.md`, using uppercase letters, numbers and
+hyphens. A suffix after the module name, `-SUBCONSCIOUS.md`, reserves a file for
+the subconscious. The existing logical module `SOUL-SUBCONSCIOUS.md` is still a
+foreground module; its independent private copy is
+`SOUL-SUBCONSCIOUS-SUBCONSCIOUS.md`.
+
+The manifest contains checksums, revision metadata and physical composition
+lists. Foreground `chat` references only foreground files, including
+`SOUL-CORE.md`. Private `subconscious` and `autonomy` reference only suffixed
+files, including `SOUL-CORE-SUBCONSCIOUS.md`. The runtime translates those names
+for model-facing tools.
+
+Settings → Identity is an operator editor showing both physical collections and
+previews. Its composition selectors offer only the relevant voice's files.
+It is not required for my own proposals. `GET /api/identity` returns the full
+physical `soulDefinition`, assembled foreground `soul`, USER and versions. The
+operator PUT endpoint accepts the complete definition and `expectedVersions`.
+Published files are immutable: model file writes are rejected, including through
+symlinks. Model file reads are restricted to their own voice; use `read_identity`
+for logical modules and ordering instead of reading manifests or legacy flat
+revisions.
+
+History retains complete revisions. Operator restoration restores both voice
+collections and all lists as a new revision. Restoring old shared or flat history
+creates independent exact copies; it does not resume shared mutable modules.
+Damaged revisions fall back to an earlier complete revision, never a mixture of
+files from different revisions.
 
 ## Exact migration
 
-Stop Core and manual identity writers before the real migration. With the same
-home and filesystem ownership as Core:
+Stop Core and manual identity writers before migration, using Core's home and
+filesystem ownership:
 
 ```sh
 node scripts/migrate-soul-modules.mjs --dry-run
@@ -196,10 +147,31 @@ node scripts/migrate-soul-modules.mjs
 node scripts/migrate-soul-modules.mjs --verify
 ```
 
-`--home /path/to/test-home` selects a rehearsal home containing `.clara/users/`.
-The dry run only reads. Migration adds one complete modular revision for each
-existing SOUL, copies its exact current text into SOUL-CORE.md, reads the published
-files back and verifies equality. It prints checksums rather than private content.
-Existing history, USER, memories and other files are untouched. Repeating migration
-preserves an already modular SOUL, including any later edits. New profiles start
-directly with a CORE-only modular revision using the existing seed text unchanged.
+`--home /path/to/test-home` selects a rehearsal home with `.clara/users/`.
+The dry run only reads. Migration adds one complete revision, copying each
+shared module's exact text to a separate suffixed file and redirecting private
+lists in their existing order. All three assembled contexts are checked for
+exact equality. Existing independent variants are preserved. An ambiguous
+collision with different text fails rather than overwriting either version.
+Already separated identities are unchanged on repeat runs.
+
+The script prints checksums, not private text. Existing history, USER, memories,
+chats and other files remain untouched. New profiles start with independent
+CORE copies containing the existing seed text unchanged.
+
+To import separately prepared private variants, first finish editing them, then
+use an explicit source directory and owner. This reads only
+`SOUL-NAME-SUBCONSCIOUS.md` regular files, leaving the source directory intact:
+
+```sh
+node scripts/migrate-soul-modules.mjs --user ari --subconscious-dir /path/to/prepared --dry-run
+node scripts/migrate-soul-modules.mjs --user ari --subconscious-dir /path/to/prepared
+node scripts/migrate-soul-modules.mjs --user ari --subconscious-dir /path/to/prepared --verify
+```
+
+Prepared variants replace only the corresponding private module copies in the
+new revision. Private lists keep their order and selections; a new module absent
+from those lists stays available but uninjected. Foreground words and ordering
+stay identical. Checksums verify each imported body exactly. Files added directly
+beside an older revision's manifest are not active until explicitly imported;
+the runtime never silently discovers unpublished files.

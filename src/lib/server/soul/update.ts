@@ -2,18 +2,12 @@ import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { coreSoul, validateSoulDefinition, type SoulDefinition } from "@clara/shared"
+import { coreSoul, soulView, type SoulDefinition, type SoulVoice, type SoulView } from "@clara/shared"
 import { appRoot } from "../core/app-root"
 import { loadDeviceSettings } from "../core/settings"
-import {
-	getIdentity,
-	readIdentity,
-	saveIdentity,
-	saveSoulDefinition,
-	IdentityConflictError,
-	identityOwner,
-} from "../core/identity"
-import { soulChanges } from "./proposal"
+import { readIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
+import { proposedSoul, soulChanges } from "./proposal"
+import { CLARA_SCOPE_ID } from "../core/paths"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
 import { resolveAgent } from "../instructions/agents"
@@ -76,12 +70,12 @@ export async function runSoulUpdate(
 	signal?: AbortSignal,
 	userId = currentUserId(),
 ): Promise<SoulUpdateResult> {
-	userId = identityOwner("soul", userId)
+	const voice: SoulVoice = userId === CLARA_SCOPE_ID ? "subconscious" : "front"
 	return runWithUserContext(userId, async () => {
 		const logger = startRunLog("soul-update", "Soul update", randomUUID())
 		emitActivity({ type: "soul_update.started", scope: "soul", trigger, userId })
 		try {
-			const result = await runPipelineWithTimeout(logger, signal)
+			const result = await runPipelineWithTimeout(logger, voice, signal)
 			emitActivity({ type: "soul_update.finished", scope: "soul", trigger, userId, ...result })
 			await logger.finish("done")
 			return result
@@ -94,17 +88,25 @@ export async function runSoulUpdate(
 	})
 }
 
-async function runPipelineWithTimeout(logger: RunLogger, signal?: AbortSignal): Promise<SoulUpdateResult> {
+async function runPipelineWithTimeout(
+	logger: RunLogger,
+	voice: SoulVoice,
+	signal?: AbortSignal,
+): Promise<SoulUpdateResult> {
 	const controller = new AbortController()
 	const timeout = setTimeout(() => controller.abort(new Error("Soul update timed out")), SOUL_UPDATE_TOTAL_TIMEOUT_MS)
 	try {
-		return await executePipeline(signal ? AbortSignal.any([controller.signal, signal]) : controller.signal, logger)
+		return await executePipeline(
+			signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
+			logger,
+			voice,
+		)
 	} finally {
 		clearTimeout(timeout)
 	}
 }
 
-async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<SoulUpdateResult> {
+async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: SoulVoice): Promise<SoulUpdateResult> {
 	// 1. Threshold gate
 	const gate = (await runReactionsScript(
 		["count", "--threshold", String(SOUL_UPDATE_THRESHOLD)],
@@ -128,8 +130,11 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 
 	// 3. Read the current soul from the live identity store
 	const original = readIdentity("soul")
-	if (!original?.content.trim()) throw new Error("No SOUL identity content — cannot update")
-	const soul = original.soulDefinition ? JSON.stringify(original.soulDefinition, null, 2) : original.content
+	if (!original) throw new Error("No SOUL identity content — cannot update")
+	const currentView = soulView(original.soulDefinition ?? coreSoul(original.content), voice)
+	if (!Object.values(currentView.modules).some((content) => content.trim()))
+		throw new Error("No SOUL identity content — cannot update")
+	const soul = JSON.stringify(currentView, null, 2)
 
 	// 4. LLM client + model from device settings
 	const settings = readSoulDeviceSettings()
@@ -173,17 +178,27 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 			soul,
 			magi_feedback: magiFeedback,
 			previous_draft: currentDraft,
-			output_format: original.soulDefinition
-				? 'Output ONLY a complete JSON object with "modules" (every filename and its complete Markdown text, including unchanged and unused modules) and "compositions" (the complete ordered chat, subconscious and autonomy lists). No code fences. Preserve all text and lists outside the intended change. SOUL-CORE.md must remain in every composition.'
-				: "Output ONLY the complete SOUL content, verbatim, starting from the very first line. No preamble, explanation, commentary or code fences.",
+			output_format: `Output ONLY a complete JSON object with "modules" (every logical filename and its complete Markdown text, including unchanged and unused modules in your supplied identity) and "compositions" (the complete ordered ${Object.keys(currentView.compositions).join(", ")} lists). No code fences. Preserve all text and lists outside the intended change. SOUL-CORE.md must remain in every list. Only your own voice's modules are available; never supply physical -SUBCONSCIOUS filenames or another voice's lists.`,
 		})
-		if (original.soulDefinition) {
-			try {
-				proposedDefinition = validateSoulDefinition(JSON.parse(currentDraft))
-			} catch (error) {
-				magiFeedback = `The draft could not be reviewed: ${error instanceof Error ? error.message : String(error)}. Return the complete valid JSON definition.`
-				continue
-			}
+		try {
+			const draft = JSON.parse(currentDraft) as SoulView
+			if (!draft.modules || !draft.compositions) throw new Error("Provide complete modules and compositions")
+			const removed = Object.fromEntries(
+				Object.keys(currentView.modules)
+					.filter((name) => !Object.hasOwn(draft.modules, name))
+					.map((name) => [name, null]),
+			)
+			proposedDefinition = proposedSoul(
+				original,
+				{
+					modules: { ...removed, ...draft.modules },
+					compositions: draft.compositions,
+				},
+				voice,
+			)
+		} catch (error) {
+			magiFeedback = `The draft could not be reviewed: ${error instanceof Error ? error.message : String(error)}. Return the complete valid JSON definition.`
+			continue
 		}
 		const magiReview = await magiStep(deps, "magi-review.md", {
 			brief: judgment,
@@ -191,7 +206,7 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 			draft: currentDraft,
 			summaries,
 			changes: proposedDefinition
-				? soulChanges(original.soulDefinition ?? coreSoul(original.content), proposedDefinition)
+				? soulChanges(currentView, soulView(proposedDefinition, voice))
 				: "SOUL document replacement",
 		})
 		if (magiReview.includes("TALLY: 3/3")) {
@@ -209,17 +224,13 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 	signal.throwIfAborted()
 	let version: number
 	try {
-		version = proposedDefinition
-			? saveSoulDefinition(proposedDefinition, original.version).version
-			: saveIdentity("soul", currentDraft, original.version).version
+		version = saveSoulDefinition(proposedDefinition!, original.version).version
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
 		// The draft is already in the run log. Reactions stay pending for another review.
 		return { status: "identity-changed", reactions: reactions.length }
 	}
-	const verified = proposedDefinition
-		? JSON.stringify(readIdentity("soul")?.soulDefinition) === JSON.stringify(proposedDefinition)
-		: getIdentity("soul") === currentDraft
+	const verified = JSON.stringify(readIdentity("soul")?.soulDefinition) === JSON.stringify(proposedDefinition)
 	if (!verified) throw new Error("SOUL update write verification failed")
 
 	// 10. Mark reactions processed

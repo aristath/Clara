@@ -163,11 +163,11 @@ describe("profile identity workflow", () => {
 		expect(identityWrites).toEqual([
 			{
 				soul: {
-					modules: { "SOUL-CORE.md": "Browser draft" },
+					modules: { "SOUL-CORE.md": "Browser draft", "SOUL-CORE-SUBCONSCIOUS.md": "Ari original soul" },
 					compositions: {
 						chat: ["SOUL-CORE.md"],
-						subconscious: ["SOUL-CORE.md"],
-						autonomy: ["SOUL-CORE.md"],
+						subconscious: ["SOUL-CORE-SUBCONSCIOUS.md"],
+						autonomy: ["SOUL-CORE-SUBCONSCIOUS.md"],
 					},
 				},
 				expectedVersions: { soul: 3, user: 2 },
@@ -312,21 +312,22 @@ describe("profile identity workflow", () => {
 			await page.getByLabel("New module filename", { exact: true }).fill("SOUL-TEST.md")
 			await page.getByRole("button", { name: "Add module", exact: true }).click()
 			await page.locator('.cm-content[aria-label="SOUL"]').fill("A distinct private perspective.")
-			for (const label of ["Normal chats", "Private thoughts"]) {
-				await page.getByRole("combobox", { name: `Add module to ${label}`, exact: true }).click()
-				await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
-			}
+			await page.getByRole("combobox", { name: "Add module to Normal chats", exact: true }).click()
+			await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
+			await page.getByRole("combobox", { name: "Add module to Private thoughts", exact: true }).click()
+			expect(await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).count()).toBe(0)
+			await page.keyboard.press("Escape")
 			await page.getByRole("button", { name: "Move SOUL-TEST.md up in Normal chats", exact: true }).click()
 			const firstSave = save()
 			await page.getByRole("button", { name: "Save", exact: true }).click()
 			expect((await firstSave).ok()).toBe(true)
 			const published = await read()
 			expect(published.soulDefinition).toEqual({
-				modules: { "SOUL-CORE.md": initial.soul, "SOUL-TEST.md": "A distinct private perspective." },
+				modules: { ...initial.soulDefinition!.modules, "SOUL-TEST.md": "A distinct private perspective." },
 				compositions: {
 					chat: ["SOUL-TEST.md", "SOUL-CORE.md"],
-					subconscious: ["SOUL-CORE.md", "SOUL-TEST.md"],
-					autonomy: ["SOUL-CORE.md"],
+					subconscious: initial.soulDefinition!.compositions.subconscious,
+					autonomy: initial.soulDefinition!.compositions.autonomy,
 				},
 			})
 			expect(published.soul).toBe(`A distinct private perspective.\n\n${initial.soul}`)
@@ -365,7 +366,7 @@ describe("profile identity workflow", () => {
 			await page.getByRole("button", { name: "Save", exact: true }).click()
 			expect((await removal).ok()).toBe(true)
 			const removed = await read()
-			expect(removed.soulDefinition).toEqual(coreSoul(initial.soul))
+			expect(removed.soulDefinition).toEqual(initial.soulDefinition)
 			expect(
 				(
 					await ari.request.post("/api/identity/restore", {

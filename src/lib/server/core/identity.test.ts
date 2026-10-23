@@ -21,7 +21,7 @@ async function fresh() {
 }
 
 describe("file identities", () => {
-	it("keeps profiles independent while generic autonomy shares only the main user's SOUL", async () => {
+	it("keeps profiles and private CORE edits independent within the main identity store", async () => {
 		const { saveIdentity, loadIdentity } = await fresh()
 		for (const id of ["ari", "dafni"]) {
 			saveIdentity("soul", `${id} soul`, 0, id)
@@ -30,7 +30,8 @@ describe("file identities", () => {
 		}
 		expect(loadIdentity("clara")).toEqual({ soul: "ari soul", user: "" })
 		saveIdentity("soul", "generic edit", 1, "clara")
-		expect(loadIdentity("ari")).toEqual({ soul: "generic edit", user: "ari user" })
+		expect(loadIdentity("ari")).toEqual({ soul: "ari soul", user: "ari user" })
+		expect(loadIdentity("clara", "subconscious").soul).toBe("generic edit")
 		expect(loadIdentity("dafni").soul).toBe("dafni soul")
 		expect(loadIdentity("new-person")).toEqual({ soul: "", user: "" })
 	})
@@ -40,7 +41,9 @@ describe("file identities", () => {
 		saveIdentity("soul", "Main soul", 0, "ari")
 		saveIdentity("user", "Private user", 0, "ari")
 		runWithUserContext("clara", () => {
-			expect(() => assertIdentityFileAccess(join(identityDirectory("soul", "ari"), "000001.md"))).not.toThrow()
+			expect(() =>
+				assertIdentityFileAccess(join(identityDirectory("soul", "ari"), "000001", "SOUL-CORE-SUBCONSCIOUS.md")),
+			).not.toThrow()
 			expect(() => assertIdentityFileAccess(join(identityDirectory("user", "ari"), "000001.md"))).toThrow(
 				"another profile",
 			)
@@ -49,6 +52,25 @@ describe("file identities", () => {
 			)
 		})
 	})
+	it("restricts model file reads to the caller's SOUL namespace, including symlink aliases", async () => {
+		const { saveIdentity, identityDirectory, assertIdentityFileAccess } = await fresh()
+		saveIdentity("soul", "Same initial wording", 0, "ari")
+		const folder = join(identityDirectory("soul", "ari"), "000001")
+		const outer = join(folder, "SOUL-CORE.md"),
+			inner = join(folder, "SOUL-CORE-SUBCONSCIOUS.md")
+		expect(() => assertIdentityFileAccess(outer, false, "chat")).not.toThrow()
+		expect(() => assertIdentityFileAccess(inner, false, "inner_thought")).not.toThrow()
+		expect(() => assertIdentityFileAccess(outer, false, "inner_thought")).toThrow("read_identity")
+		expect(() => assertIdentityFileAccess(inner, false, "chat")).toThrow("read_identity")
+		expect(() => assertIdentityFileAccess(join(folder, "manifest.json"), false, "inner_autonomy")).toThrow(
+			"read_identity",
+		)
+		const alias = join(TMP_HOME, "alias.md")
+		symlinkSync(outer, alias)
+		expect(() => assertIdentityFileAccess(alias, false, "inner_autonomy")).toThrow("read_identity")
+		expect(() => assertIdentityFileAccess(alias, true, "chat")).toThrow("propose_identity_edit")
+	})
+
 	it("seeds missing SOULs once without replacing edited, cleared, or damaged history", async () => {
 		const { seedSoul, getIdentity, saveIdentity, identityDirectory, listIdentityVersions } = await fresh()
 		seedSoul("new-person")

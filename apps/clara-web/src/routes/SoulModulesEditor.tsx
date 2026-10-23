@@ -1,7 +1,15 @@
 import { ActionIcon, Button, Group, Select, Stack, Text, TextInput } from "@mantine/core"
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react"
 import { useState } from "react"
-import { SOUL_CORE, SOUL_MODES, SOUL_MODULE_NAME, type SoulDefinition, type SoulMode } from "@clara/shared"
+import {
+	SOUL_CORE,
+	SOUL_SUBCONSCIOUS_CORE,
+	isSubconsciousModule,
+	SOUL_MODES,
+	SOUL_MODULE_NAME,
+	type SoulDefinition,
+	type SoulMode,
+} from "@clara/shared"
 import { composeSoul } from "@clara/shared"
 import { CodeEditor } from "../components/CodeEditor"
 
@@ -31,7 +39,8 @@ export function SoulModulesEditor({
 			</Text>
 			<Text size="xs" c="dimmed">
 				Each context reads its selected modules in order. Module text is kept exactly as written. Save publishes
-				all changes together.
+				all changes together. Files ending in -SUBCONSCIOUS.md belong to her inner voice; other files belong to
+				her foreground voice.
 			</Text>
 			<Select
 				label="SOUL module"
@@ -75,7 +84,7 @@ export function SoulModulesEditor({
 				variant="subtle"
 				color="red"
 				leftSection={<Trash2 size={14} />}
-				disabled={name === SOUL_CORE}
+				disabled={name === SOUL_CORE || name === SOUL_SUBCONSCIOUS_CORE}
 				onClick={() => {
 					const modules = { ...value.modules }
 					delete modules[name]
@@ -119,7 +128,7 @@ export function SoulModulesEditor({
 								variant="subtle"
 								color="red"
 								aria-label={`Exclude ${item} from ${labels[mode]}`}
-								disabled={item === SOUL_CORE}
+								disabled={item === SOUL_CORE || item === SOUL_SUBCONSCIOUS_CORE}
 								onClick={() =>
 									changeComposition(
 										mode,
@@ -133,7 +142,11 @@ export function SoulModulesEditor({
 					))}
 					<Select
 						label={`Add module to ${labels[mode]}`}
-						data={filenames.filter((item) => !value.compositions[mode].includes(item))}
+						data={filenames.filter(
+							(item) =>
+								isSubconsciousModule(item) === (mode !== "chat") &&
+								!value.compositions[mode].includes(item),
+						)}
 						value={null}
 						placeholder="Choose a module"
 						onChange={(item) => item && changeComposition(mode, [...value.compositions[mode], item])}

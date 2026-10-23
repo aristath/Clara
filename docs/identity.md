@@ -1,13 +1,13 @@
 # Identity and soul updates
 
 Each login profile owns its SOUL and USER independently.
-Generic autonomy runs in the internal `clara` scope but always reads and edits the
-main user's SOUL: `CLARA_USER_ID`, then `CLARA_DEFAULT_USER`, defaulting to `ari`.
-It does not load that user's USER document. The same SOUL module collection serves
-foreground and private contexts, with an ordered composition for each. See
-[SOUL modules](soul-modules.md) for the file layout, editor, composition rules and
-exact migration. Clara decides how to split her identity; migration keeps all of
-the existing text together in SOUL-CORE.md.
+Private thinking under the internal `clara` scope uses the main profile's
+subconscious SOUL collection: `CLARA_USER_ID`, then `CLARA_DEFAULT_USER`,
+defaulting to `ari`. It does not load that user's USER document. Foreground and
+subconscious have separate modules, including CORE. Private physical files end
+in `-SUBCONSCIOUS.md`; model tools use logical names and select the correct
+collection automatically. See [SOUL modules](soul-modules.md) for authoring,
+ordering, physical storage and exact migration.
 Revisions live in `~/.clara/users/<user-id>/identity/soul/` and `identity/user/`.
 USER and historical single-document SOUL revisions use numbered Markdown files.
 Each contains a JSON metadata header (version, original
@@ -31,7 +31,7 @@ job alone does not mean MAGI approved or the identity version was published.
 The outcomes described below are completed proposal results.
 
 Discover the identity tools with `tools_list({"group":"identity"})`. Call
-`read_identity({"key":"soul"})` to read every module, all three ordered
+`read_identity({"key":"soul"})` to read every module belonging to the calling voice, its ordered
 compositions and the current revision. Clara controls both module content and the
 JSON ordering stored in `manifest.json`; operator editing is not a prerequisite.
 
@@ -43,8 +43,8 @@ composition is the complete ordered filename list for that context. Removing a
 referenced module requires updating its lists in the same proposal.
 See [SOUL modules](soul-modules.md) for complete examples and constraints.
 
-MAGI receives the entire current and proposed SOUL, including unused modules and
-all compositions, plus a change summary and Clara's reasons. It reviews the whole
+MAGI receives the proposing voice's entire current and proposed SOUL, including
+its unused modules and available compositions, plus a change summary and Clara's reasons. It reviews the whole
 coherent proposal with the existing 2-of-3 mechanism. An approved change publishes
 all modules and ordering atomically as one revision. Rejection, invalid input,
 cancellation or a review error leaves everything unchanged. If another writer
@@ -58,8 +58,8 @@ USER remains a single document: `read_identity({"key":"user"})` returns its
 version and text; propose `key: "user"`, `content` (the complete new text),
 `rationale`, and optionally `expected_version`. `content` also works for a
 CORE-only SOUL, but is rejected for a modular SOUL to prevent flattening it.
-Only `soul` and `user` are accepted as keys. Private thinking shares SOUL, not
-another profile's USER document, and can propose SOUL changes only.
+Only `soul` and `user` are accepted as keys. Private thinking can read and edit
+its own SOUL modules, not foreground modules or another profile's USER document.
 
 SOUL describes Clara's identity and instructions; USER describes the active user.
 Use the [memory tools](memory.md) for ordinary remembered facts and
@@ -106,7 +106,7 @@ active profile, obtains a MAGI verdict, and saves only `CONSENSUS: approve`.
 A newer edit during review leaves the proposed draft available and the current
 identity unchanged. Generic file writes cannot overwrite
 managed identity revisions, including through symlink aliases. See [agents](agents.md).
-Chat rebuilds identity context on each run. Generic autonomy loads the main user's
+Chat rebuilds identity context on each run. Private autonomy loads the main profile's subconscious
 SOUL and the shared HEARTBEAT without a USER document; user autonomy loads
 the matching profile's SOUL and USER. Other users' SOULs remain independent;
 new profiles start with the seed, not a copy of another user's personal identity.
@@ -116,14 +116,16 @@ new profiles start with the seed, not a copy of another user's personal identity
 [soul/update.ts](../src/lib/server/soul/update.ts) runs in-process at 03:00 local
 process time. It is enabled unless `soulUpdate.enabled` is explicitly false.
 The scheduler reviews login profiles independently, without a duplicate internal
-SOUL review. Manual updates targeting `clara` use the main user's reactions. A
+SOUL review. Manual updates targeting `clara` use its private reactions and edit only the
+subconscious collection. A
 failed profile does not prevent the remaining profiles from being reviewed.
 
 At least 100 unprocessed reactions belonging to the profile are required; up to
 200 are fetched with context. The pipeline summarizes patterns, judges whether
 change is warranted, asks MAGI to approve the brief, and reviews at most five
-drafts. Modular drafts are complete JSON definitions: every module and all ordered
-compositions are supplied to the draft and review steps. Invalid definitions are
+drafts. Drafts are complete logical JSON definitions for the proposing voice:
+all its modules and available ordered compositions are supplied to draft and
+review steps. The other voice's identity is preserved unchanged. Invalid definitions are
 returned as draft feedback before MAGI review, and cannot be published. A
 successful final review needs `TALLY: 3/3`. Saving creates an identity
 revision and verifies read-back. A superseded draft remains in the run log and
