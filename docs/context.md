@@ -169,6 +169,22 @@ Current USER Markdown body without a heading. Empty for missing/blank identity, 
 
 Recipe-provided usage guides for enabled, valid shortcodes when supplied; otherwise formatted definitions with minimal syntax, properties, defaults, examples, visibility and continuation behavior. No common usage/management instructions are injected here. Empty if none are available or for tool/playbook calls.
 
+### `{{SOUND_CATALOG}}`
+
+Compact JSON array of the current user's enabled sound presets, with only `name`,
+`description` and `loop`. The shipped foreground template places it beside inline
+actions so Clara can select a preset and emit `<sfx>preset-name</sfx>` without a
+catalogue tool call. It contains no sequences, private components or recording
+filenames. It is empty when no presets are enabled, SFX is disabled/unavailable,
+tools are disabled, or for tool/playbook prompts. It is read once per model request
+without scanning or decoding the audio inventory. Existing request frames keep
+their snapshot; saved name/description/availability changes appear on the next
+request. A catalog read failure omits this optional context and logs a warning.
+
+Custom `CONTEXT.md` files can insert `{{SOUND_CATALOG}}` inside a matching
+`{{#SOUND_CATALOG}}...{{/SOUND_CATALOG}}` section. This metadata grants no
+additional execution permissions.
+
 ### `{{SHORTCODE_ERRORS}}`
 
 Newline-separated invalid/unavailable recipe diagnostics. Empty when there are none or for tool/playbook calls. Definitions with errors do not execute.

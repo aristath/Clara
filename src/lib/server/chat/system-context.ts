@@ -9,6 +9,7 @@ import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { markdownMemoryEnabled } from "../memory/markdown-config"
 import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
+import { soundCatalogContext } from "../integrations/sound-library"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { chatStore } from "./file-store"
 import { parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
@@ -87,6 +88,16 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		)
 		shortcodes = snapshot.recipes
 		input.exposure?.setInlineActions?.(tools ? shortcodes : [])
+		if (tools && shortcodes.some(({ recipe }) => recipe.name === "sfx" && recipe.tool_call === "play_sfx")) {
+			try {
+				values.SOUND_CATALOG = soundCatalogContext()
+			} catch (error) {
+				console.warn(
+					"sound catalog context lookup skipped:",
+					error instanceof Error ? error.message : String(error),
+				)
+			}
+		}
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
 			USER:

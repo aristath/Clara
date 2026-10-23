@@ -117,3 +117,27 @@ it("exposes only enabled vocabulary and rejects path traversal and symlinks", as
 	)
 	await expect(library.soundRecordingPath("alias.opus")).rejects.toMatchObject({ status: 404 })
 })
+
+it("projects only enabled preset metadata into context without components or filenames", async () => {
+	await users.runWithUserContext("context-presets", async () => {
+		expect(library.soundCatalogContext()).toBe("")
+		const draft = await library.loadSoundCatalog()
+		draft.presets.push(
+			{ name: "gentle-laugh", description: "Brief amusement", sequence: "v1-laugh", enabled: true },
+			{ name: "private-laugh", description: "Private component", sequence: "v1-laugh", enabled: false },
+			{
+				name: "breathing",
+				description: "Unhurried rhythm",
+				sequence: "private-laugh pause-1s",
+				enabled: true,
+				loop: true,
+			},
+		)
+		await library.saveSoundCatalog(draft)
+		expect(JSON.parse(library.soundCatalogContext())).toEqual([
+			{ name: "gentle-laugh", description: "Brief amusement", loop: false },
+			{ name: "breathing", description: "Unhurried rhythm", loop: true },
+		])
+	})
+	users.runWithUserContext("no-context-presets", () => expect(library.soundCatalogContext()).toBe(""))
+})
