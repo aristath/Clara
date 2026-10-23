@@ -59,7 +59,6 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 			"scratchpad_write",
 			"scratchpad_json_write",
 			"shortcode_recipes",
-			"propose_identity_edit",
 			"generate_speech",
 			"play_sfx",
 			"stop_sfx",

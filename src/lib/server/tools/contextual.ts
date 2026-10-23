@@ -1,11 +1,25 @@
 import type OpenAI from "openai"
-import { readIdentity, saveIdentity, IdentityConflictError } from "../core/identity"
-import { currentUserId } from "../core/users"
+import { coreSoul, isInnerProfile, SOUL_MODES } from "@clara/shared"
+import { readIdentity, saveIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
+import { proposedSoul, soulChanges } from "../soul/proposal"
 import { llmString } from "../llm/strings"
 import { optionalStringArg, requiredStringArg, type ToolContext, type ToolResult } from "./types"
 
 export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = []
+	const identityKeys = isInnerProfile(ctx?.profile) ? ["soul"] : ["soul", "user"]
+	result.push({
+		type: "function",
+		function: {
+			name: "read_identity",
+			description: "",
+			parameters: {
+				type: "object",
+				properties: { key: { type: "string", enum: identityKeys, description: "" } },
+				required: ["key"],
+			},
+		},
+	})
 
 	if (ctx?.agentRunner) {
 		result.push({
@@ -46,11 +60,25 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 				parameters: {
 					type: "object",
 					properties: {
-						key: { type: "string", enum: ["soul", "user"], description: "" },
+						key: { type: "string", enum: identityKeys, description: "" },
 						content: { type: "string", description: "" },
+						expected_version: { type: "integer", minimum: 0, description: "" },
+						modules: {
+							type: "object",
+							additionalProperties: { type: ["string", "null"] },
+							description: "",
+						},
+						compositions: {
+							type: "object",
+							properties: Object.fromEntries(
+								SOUL_MODES.map((mode) => [mode, { type: "array", items: { type: "string" } }]),
+							),
+							additionalProperties: false,
+							description: "",
+						},
 						rationale: { type: "string", description: "" },
 					},
-					required: ["key", "content", "rationale"],
+					required: ["key", "rationale"],
 				},
 			},
 		})
@@ -86,6 +114,27 @@ export async function callContextualTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
 ): Promise<string | ToolResult | null> {
+	if (name === "read_identity") {
+		const key = requiredStringArg(args.key, "key")
+		if (key !== "soul" && key !== "user") throw new Error("Choose soul or user for the active profile")
+		if (key === "user" && isInnerProfile(ctx?.profile))
+			return { ok: false, text: "Private thinking shares SOUL, not another profile's USER document." }
+		const identity = readIdentity(key)
+		return {
+			ok: true,
+			text: key === "soul" ? "Your complete SOUL and ordered context compositions." : "Your USER document.",
+			data: {
+				key,
+				version: identity?.version ?? 0,
+				...(key === "soul"
+					? {
+							modules: (identity?.soulDefinition ?? coreSoul(identity?.content ?? "")).modules,
+							compositions: (identity?.soulDefinition ?? coreSoul(identity?.content ?? "")).compositions,
+						}
+					: { content: identity?.content ?? "" }),
+			},
+		}
+	}
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return { ok: false, text: llmString("tool_results.contextual.agent_unavailable") }
 		const prompt = requiredStringArg(args.prompt, "prompt")
@@ -114,34 +163,55 @@ export async function callContextualTool(
 	if (name === "propose_identity_edit") {
 		if (!ctx?.agentRunner) return { ok: false, text: llmString("tool_results.identity.review_unavailable") }
 		const key = requiredStringArg(args.key, "key")
-		// Accept old saved calls only within the owning profile.
-		const target =
-			key === "soul" || key === "clara" ? "soul" : key === "user" || key === currentUserId() ? "user" : null
+		const target = key === "soul" || key === "user" ? key : null
 		if (!target)
 			return {
 				ok: false,
 				text: "Choose soul or user for the active profile; another profile's identity cannot be edited here.",
 			}
+		if (target === "user" && isInnerProfile(ctx.profile))
+			return { ok: false, text: "Private thinking can propose SOUL changes, not USER changes." }
 		const original = readIdentity(target)
-		const content = requiredStringArg(args.content, "content")
 		const rationale = requiredStringArg(args.rationale, "rationale")
+		const modular = args.modules !== undefined || args.compositions !== undefined
+		if (
+			(args.expected_version !== undefined || modular) &&
+			(!Number.isSafeInteger(args.expected_version) || (args.expected_version as number) < 0)
+		)
+			throw new Error("Read read_identity first and pass its version as expected_version")
+		if (args.expected_version !== undefined && args.expected_version !== (original?.version ?? 0))
+			return { ok: false, text: new IdentityConflictError().message, data: { decision: "outdated" } }
+		if (target === "user" && modular) throw new Error("USER uses content; modules/compositions apply only to SOUL")
+		const definition = target === "soul" ? proposedSoul(original, args) : undefined
+		const content = target === "user" ? requiredStringArg(args.content, "content") : undefined
+		const currentSoul = original?.soulDefinition ?? coreSoul(original?.content ?? "")
 		const proposal = llmString("identity.magi_proposal", {
 			key,
 			rationale,
-			current: original?.content ?? "(empty — no identity set yet)",
-			proposed: content,
+			changes: definition ? soulChanges(currentSoul, definition) : "USER document replacement",
+			current: definition ? JSON.stringify(currentSoul, null, 2) : (original?.content ?? "(empty)"),
+			proposed: definition ? JSON.stringify(definition, null, 2) : content,
 		})
 		const verdict = await ctx.agentRunner(proposal, {
 			agent: "magi",
 			...(ctx.signal ? { signal: ctx.signal } : {}),
 		})
+		ctx.signal?.throwIfAborted()
 		const decision = [...verdict.matchAll(/CONSENSUS:\s*(approve|reject|error)/gi)].at(-1)?.[1]?.toLowerCase()
 		if (decision === "approve") {
 			try {
-				saveIdentity(target, content, original?.version ?? 0)
+				if (definition) saveSoulDefinition(definition, original?.version ?? 0)
+				else saveIdentity(target, content!, original?.version ?? 0)
 			} catch (error) {
 				if (!(error instanceof IdentityConflictError)) throw error
-				return { ok: false, text: error.message, data: { decision: "outdated", proposed_content: content } }
+				return {
+					ok: false,
+					text: error.message,
+					data: {
+						decision: "outdated",
+						...(definition ? { proposed_soul: definition } : { proposed_content: content }),
+					},
+				}
 			}
 			return llmString("tool_results.identity.approved", { key, verdict })
 		}

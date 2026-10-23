@@ -2,9 +2,18 @@ import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
+import { coreSoul, validateSoulDefinition, type SoulDefinition } from "@clara/shared"
 import { appRoot } from "../core/app-root"
 import { loadDeviceSettings } from "../core/settings"
-import { getIdentity, readIdentity, saveIdentity, IdentityConflictError, identityOwner } from "../core/identity"
+import {
+	getIdentity,
+	readIdentity,
+	saveIdentity,
+	saveSoulDefinition,
+	IdentityConflictError,
+	identityOwner,
+} from "../core/identity"
+import { soulChanges } from "./proposal"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
 import { resolveAgent } from "../instructions/agents"
@@ -119,8 +128,8 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 
 	// 3. Read the current soul from the live identity store
 	const original = readIdentity("soul")
-	const soul = original?.content ?? ""
-	if (!soul.trim()) throw new Error("No SOUL identity content — cannot update")
+	if (!original?.content.trim()) throw new Error("No SOUL identity content — cannot update")
+	const soul = original.soulDefinition ? JSON.stringify(original.soulDefinition, null, 2) : original.content
 
 	// 4. LLM client + model from device settings
 	const settings = readSoulDeviceSettings()
@@ -153,6 +162,7 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 
 	// 8. Draft loop: <= 5 iterations until MAGI review reaches TALLY: 3/3
 	let currentDraft = ""
+	let proposedDefinition: SoulDefinition | undefined
 	let magiFeedback = ""
 	let approved = false
 	let iterations = 0
@@ -163,12 +173,26 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 			soul,
 			magi_feedback: magiFeedback,
 			previous_draft: currentDraft,
+			output_format: original.soulDefinition
+				? 'Output ONLY a complete JSON object with "modules" (every filename and its complete Markdown text, including unchanged and unused modules) and "compositions" (the complete ordered chat, subconscious and autonomy lists). No code fences. Preserve all text and lists outside the intended change. SOUL-CORE.md must remain in every composition.'
+				: "Output ONLY the complete SOUL content, verbatim, starting from the very first line. No preamble, explanation, commentary or code fences.",
 		})
+		if (original.soulDefinition) {
+			try {
+				proposedDefinition = validateSoulDefinition(JSON.parse(currentDraft))
+			} catch (error) {
+				magiFeedback = `The draft could not be reviewed: ${error instanceof Error ? error.message : String(error)}. Return the complete valid JSON definition.`
+				continue
+			}
+		}
 		const magiReview = await magiStep(deps, "magi-review.md", {
 			brief: judgment,
 			soul,
 			draft: currentDraft,
 			summaries,
+			changes: proposedDefinition
+				? soulChanges(original.soulDefinition ?? coreSoul(original.content), proposedDefinition)
+				: "SOUL document replacement",
 		})
 		if (magiReview.includes("TALLY: 3/3")) {
 			approved = true
@@ -185,14 +209,18 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 	signal.throwIfAborted()
 	let version: number
 	try {
-		version = saveIdentity("soul", currentDraft, original?.version ?? 0).version
+		version = proposedDefinition
+			? saveSoulDefinition(proposedDefinition, original.version).version
+			: saveIdentity("soul", currentDraft, original.version).version
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
 		// The draft is already in the run log. Reactions stay pending for another review.
 		return { status: "identity-changed", reactions: reactions.length }
 	}
-	const written = getIdentity("soul")
-	if (written !== currentDraft) throw new Error("SOUL update write verification failed")
+	const verified = proposedDefinition
+		? JSON.stringify(readIdentity("soul")?.soulDefinition) === JSON.stringify(proposedDefinition)
+		: getIdentity("soul") === currentDraft
+	if (!verified) throw new Error("SOUL update write verification failed")
 
 	// 10. Mark reactions processed
 	await markReactionsProcessed(reactions, signal)
@@ -235,12 +263,12 @@ export function isSoulUpdateEnabled(settings: { soulUpdate?: { enabled?: boolean
 
 /** Render a prompt file from data/soul, substituting every {{key}} occurrence. */
 export function renderPrompt(file: string, context: Record<string, unknown>): string {
-	let content = readFileSync(join(appRoot(), "data", "soul", file), "utf8")
-	for (const [key, value] of Object.entries(context)) {
-		const rendered = typeof value === "string" ? value : JSON.stringify(value)
-		content = content.split(`{{${key}}}`).join(rendered)
-	}
-	return content
+	const content = readFileSync(join(appRoot(), "data", "soul", file), "utf8")
+	return content.replace(/\{\{([a-zA-Z0-9_.-]+)\}\}/g, (placeholder, key: string) => {
+		if (!Object.hasOwn(context, key)) return placeholder
+		const value = context[key]
+		return typeof value === "string" ? value : JSON.stringify(value)
+	})
 }
 
 async function llmStep(deps: PipelineDeps, file: string, context: Record<string, unknown>): Promise<string> {

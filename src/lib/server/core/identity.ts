@@ -176,7 +176,7 @@ export function saveIdentity(
 	if (target === "soul") {
 		if (current?.soulDefinition && !isCoreOnlySoul(current.soulDefinition))
 			throw new SoulValidationError(
-				"This SOUL has multiple modules or context-specific compositions. Whole-document replacement is unavailable; edit its modules together instead. Read soul-modules.md. Modular MAGI proposals are a separate next step.",
+				"This SOUL has multiple modules or context-specific compositions. Whole-document replacement is unavailable; edit its modules together instead. Use read_identity and propose_identity_edit; read soul-modules.md.",
 			)
 		return saveSoulDefinition(coreSoul(content), expectedVersion, userId, force)
 	}

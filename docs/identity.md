@@ -30,26 +30,36 @@ or use the accepted `data.job_id` with [tool jobs](tool-jobs.md). An accepted
 job alone does not mean MAGI approved or the identity version was published.
 The outcomes described below are completed proposal results.
 
-Use `propose_identity_edit` for a model-initiated change to the active profile's
-SOUL or USER. It currently supports CORE-only SOULs; modular MAGI proposals are a
-separate next step. Whole-document edits cannot flatten an existing modular SOUL.
-Discover it with `tools_list({"group":"identity"})` if needed. Supply the **complete
-replacement document**, not a patch, with an explanation of the change:
+Discover the identity tools with `tools_list({"group":"identity"})`. Call
+`read_identity({"key":"soul"})` to read every module, all three ordered
+compositions and the current revision. Clara controls both module content and the
+JSON ordering stored in `manifest.json`; operator editing is not a prerequisite.
 
-```json
-{
-  "key": "soul",
-  "content": "Complete intended SOUL text, including the sections being kept.",
-  "rationale": "Explain the specific change and why it belongs in SOUL."
-}
-```
+Use `propose_identity_edit` for a model-initiated change. For SOUL, supply
+`expected_version` from that read, `rationale`, and the `modules` and/or
+`compositions` to change. Omitted modules and context lists are preserved. Each
+supplied module is its complete Markdown text; `null` removes it. Each supplied
+composition is the complete ordered filename list for that context. Removing a
+referenced module requires updating its lists in the same proposal.
+See [SOUL modules](soul-modules.md) for complete examples and constraints.
 
-`key` is `soul` or `user`. Read the current document before drafting a replacement
-so unrelated instructions remain intact. The tool obtains MAGI review and saves
-only an approved proposal; inspect its result before claiming the edit was saved.
-A rejection or error leaves the current document unchanged. If another writer
-edits during review, read the newer document, reconcile the draft, and make a new
-proposal. The conflict result retains `proposed_content` for that purpose.
+MAGI receives the entire current and proposed SOUL, including unused modules and
+all compositions, plus a change summary and Clara's reasons. It reviews the whole
+coherent proposal with the existing 2-of-3 mechanism. An approved change publishes
+all modules and ordering atomically as one revision. Rejection, invalid input,
+cancellation or a review error leaves everything unchanged. If another writer
+edits during review, the conflict result retains the complete `proposed_soul`;
+read the new identity, reconcile and propose again. No foreground approval is
+required for a subconscious proposal. Inner contexts permit reviewed SOUL
+proposals by default while filesystem writes and shell remain denied. An explicit
+stored tool blacklist is still respected.
+
+USER remains a single document: `read_identity({"key":"user"})` returns its
+version and text; propose `key: "user"`, `content` (the complete new text),
+`rationale`, and optionally `expected_version`. `content` also works for a
+CORE-only SOUL, but is rejected for a modular SOUL to prevent flattening it.
+Only `soul` and `user` are accepted as keys. Private thinking shares SOUL, not
+another profile's USER document, and can propose SOUL changes only.
 
 SOUL describes Clara's identity and instructions; USER describes the active user.
 Use the [memory tools](memory.md) for ordinary remembered facts and
@@ -94,8 +104,7 @@ review still causes a conflict rather than being silently overwritten.
 The contextual `propose_identity_edit` tool uses key `soul` or `user` within the
 active profile, obtains a MAGI verdict, and saves only `CONSENSUS: approve`.
 A newer edit during review leaves the proposed draft available and the current
-identity unchanged. Saved calls using legacy key `clara` mean the active profile's
-SOUL; they never select another profile. Generic file writes cannot overwrite
+identity unchanged. Generic file writes cannot overwrite
 managed identity revisions, including through symlink aliases. See [agents](agents.md).
 Chat rebuilds identity context on each run. Generic autonomy loads the main user's
 SOUL and the shared HEARTBEAT without a USER document; user autonomy loads
@@ -113,7 +122,10 @@ failed profile does not prevent the remaining profiles from being reviewed.
 At least 100 unprocessed reactions belonging to the profile are required; up to
 200 are fetched with context. The pipeline summarizes patterns, judges whether
 change is warranted, asks MAGI to approve the brief, and reviews at most five
-drafts. A successful final review needs `TALLY: 3/3`. Saving creates an identity
+drafts. Modular drafts are complete JSON definitions: every module and all ordered
+compositions are supplied to the draft and review steps. Invalid definitions are
+returned as draft feedback before MAGI review, and cannot be published. A
+successful final review needs `TALLY: 3/3`. Saving creates an identity
 revision and verifies read-back. A superseded draft remains in the run log and
 its reactions stay pending for a later review. Other processed terminal outcomes
 mark only that profile's reactions processed; below-threshold work does not.
