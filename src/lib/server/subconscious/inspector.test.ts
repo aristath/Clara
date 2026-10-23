@@ -362,6 +362,21 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 	activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
 	expect(JSON.stringify(inspectorDetail("thought").runs[0].events)).not.toContain("Ephemeral token text")
+	vi.setSystemTime(1003)
+	activity("llm.request.started")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference admission")
+	vi.setSystemTime(1004)
+	saveContextSnapshot(inner.directory, "thought", {
+		source: "sent",
+		runId: "live",
+		requestIndex: 3,
+		capturedAt: 1004,
+		request: { model: "test", messages: [] },
+	})
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for first token (inference queue or prefill)")
+	vi.setSystemTime(1005)
+	activity("llm.token")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
 	for (let i = 0; i < 5100; i++) emitActivity({ type: "unrelated", userId: "other" })
 	activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")

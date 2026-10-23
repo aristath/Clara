@@ -215,7 +215,9 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 					const captured = readContextSnapshot(root, id)
 					const generated =
 						token &&
+						(!request || token.seq > request.seq) &&
 						captured?.runId === r.id &&
+						captured.requestIndex === token.event.requestIndex &&
 						Date.parse(token.ts) >= captured.capturedAt &&
 						(!finished || token.seq > finished.seq)
 					if (request && (!finished || request.seq > finished.seq)) {
