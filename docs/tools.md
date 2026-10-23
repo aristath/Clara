@@ -259,10 +259,12 @@ The [Playbooks UI](playbooks.md) edits Markdown definitions and folder orchestra
   agent/custom system prompt.
 - `load_skill` requires a nonempty enabled skill list; it returns the selected instructions.
 - `read_identity` reads the current revision and all SOUL modules and ordered
-  context compositions, or the active profile's USER text. It needs no agent runner.
+  context compositions belonging to the calling voice, or the active profile's USER text. It needs no agent runner.
 - `propose_identity_edit` requires `agentRunner`; an approved MAGI verdict creates
   a new identity version. SOUL module and JSON ordering changes are one reviewed
-  proposal; MAGI receives the complete before/after definition automatically.
+  proposal; MAGI receives that voice's complete before/after definition automatically.
+  Logical filenames route automatically to independent foreground or
+  `-SUBCONSCIOUS.md` physical files; neither voice can edit the other's modules.
   Rejected/error verdicts do not save the proposal. See [SOUL modules](soul-modules.md).
 
 Chat constructs skill/agent context. The soul pipeline supplies focused reviewed

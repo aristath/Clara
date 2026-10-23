@@ -61,7 +61,7 @@ export const filesystemTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, offset, max_chars }, ctx) => {
-			assertIdentityFileAccess(requiredStringArg(path, "path"))
+			assertIdentityFileAccess(requiredStringArg(path, "path"), false, ctx?.profile)
 			// Original deterministic playbook calls consume the complete raw file as data.
 			if (ctx?.playbookId && !ctx.modelFacing && offset === undefined && max_chars === undefined)
 				return readFile(requiredStringArg(path, "path"), "utf-8")
