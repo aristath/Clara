@@ -362,38 +362,36 @@
 	overflow-y: auto;
 }
 
-/* Closed action/tool receipts share the surrounding prose's typography and flow.
-   Opening a receipt gives its technical details a normal block of their own. */
+/* Action receipts are phrasing content; their expanded payload is portalled. */
 .markdown-content .tool-details {
-	display: inline-block;
-	vertical-align: baseline;
-	max-width: 100%;
-	margin: 0 0.15em;
-	border: 0;
-	border-radius: 0;
-	background: none;
-}
-.markdown-content .tool-details summary {
+	appearance: none;
 	display: inline;
-	padding: 0;
+	vertical-align: baseline;
 	font: inherit;
 	line-height: inherit;
-	white-space: normal;
+	color: var(--mantine-color-dimmed);
+	padding: 0;
+	margin: 0 0.15em;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+.markdown-content .tool-details:focus-visible {
+	outline: 1px solid currentColor;
+	outline-offset: 2px;
+}
+.markdown-content .tool-details.error {
+	color: var(--mantine-color-red-6);
+}
+.tool-receipt-panel {
+	max-width: calc(100vw - 2rem);
+	max-height: 60dvh;
+	overflow: auto;
+}
+.tool-receipt-panel .structured-tool-code {
+	margin: 0;
+	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-}
-.markdown-content .tool-details[open] {
-	display: block;
-	margin: 0.35rem 0;
-	border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
-	border-radius: 10px;
-	background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05));
-}
-.markdown-content .tool-details[open] summary {
-	display: list-item;
-	padding: 0.12rem 0.65rem;
-}
-.structured-tool-parts {
-	display: contents;
 }
 
 .external-context-parts {
@@ -432,10 +430,6 @@
 	margin: 0.1rem 0.65rem 0.65rem;
 }
 
-.markdown-content .structured-tool-details.error summary {
-	color: var(--mantine-color-red-6);
-}
-
 .composer-outbox {
 	max-height: 10rem;
 	overflow-y: auto;
@@ -456,27 +450,6 @@
 	font-size: 13px;
 	line-height: 1.6;
 	margin: 12px 0 0;
-}
-
-/* Join only the prose edges touching an inline action or tool receipt; headings, lists, paragraphs and
-   explicit line breaks elsewhere retain their normal Markdown layout. */
-.markdown-segments.inline-flow,
-.markdown-segments.inline-flow > .text {
-	display: contents;
-}
-.markdown-segments.join-before > .text:first-child > p:first-child,
-.markdown-segments.join-after > .text:last-child > p:last-child {
-	display: inline;
-	margin: 0;
-}
-.markdown-segments.join-before > .text:first-child > p:first-child + p {
-	margin-top: 0.65em;
-}
-/* Two joined edges may enclose two paragraphs; keep their authored break. */
-.markdown-segments.join-before.join-after > .text:only-child > p:first-child + p:last-child::before {
-	content: "";
-	display: block;
-	margin-top: 0.65em;
 }
 
 .sfx-play-button {

@@ -196,10 +196,13 @@ than blindly repeating side effects; downstream systems still determine whether
 an external side effect can be deduplicated. There is no blanket retry count.
 
 Chat places inline-action receipts, ordinary tool receipts, and prose inside one
-`.markdown-content` wrapper. Closed receipts inherit the response's font and line
-height and flow inline between text fragments. Opening a receipt gives its details
-a separate block; images, video and audio attachments keep their normal media layout.
-SFX uses its text-sized play/stop character within the same prose wrapper.
+`.markdown-content` wrapper. The whole message is parsed as one Markdown document,
+so paragraphs, emphasis, links and lists continue across action boundaries. Inline
+controls are children of the actual paragraph or list item, with no fragment wrappers
+or CSS rules that join separate paragraphs. Receipts inherit the response's font
+and line height; their details open in a popover outside the prose. Images, video,
+reasoning and audio attachments retain their appropriate block layout. SFX keeps
+its text-sized play/stop character.
 
 Original markup stays in the tool call's `shortcode` metadata. Response text
 contains the chosen visible content, with markup removed. Web and Android render

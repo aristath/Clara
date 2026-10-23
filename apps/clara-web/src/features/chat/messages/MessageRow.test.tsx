@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { formatToolResultTrace, normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
+import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
 import { MessageRow } from "./MessageRow"
@@ -54,10 +55,15 @@ describe("chat/MessageRow", () => {
 			},
 		]
 		view = await renderUi(row({ role: "assistant", content: normalizeContent({ parts }) }))
-		const summaries = [...view.container.querySelectorAll("summary")].map((s) => s.textContent)
+		const summaries = [...view.container.querySelectorAll(".tool-details")].map((s) => s.textContent)
 		expect(summaries).toEqual(["<image> ✓"])
-		expect(view.container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false)
-		expect(view.container.querySelector("pre")?.textContent).toContain("run_playbook")
+		expect(view.container.querySelector(".tool-details")?.getAttribute("aria-expanded")).toBe("false")
+		expect(view.container.querySelector("pre")).toBeNull()
+		await act(async () => {
+			view!.container.querySelector<HTMLButtonElement>(".tool-details")!.click()
+			await Promise.resolve()
+		})
+		expect(document.body.querySelector(".tool-receipt-panel pre")?.textContent).toContain("run_playbook")
 	})
 	it("joins prose around sounds across hidden receipts, preserving paragraph boundaries", async () => {
 		const sound = {
@@ -91,10 +97,12 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector("h1")?.textContent).toBe("Heading")
 		expect(view.container.querySelector("strong")?.textContent).toBe("a sound")
 		expect(view.container.querySelectorAll(".sfx-play-button")).toHaveLength(1)
-		expect(view.container.querySelectorAll(".join-before")).toHaveLength(1)
-		expect(view.container.querySelectorAll(".join-after")).toHaveLength(1)
-		expect(view.container.querySelectorAll("p")).toHaveLength(4)
-		expect(view.container.querySelector(".join-before p")?.textContent).toBe(" and more prose.")
+		expect(view.container.querySelector(".markdown-segments, .text, .inline-flow")).toBeNull()
+		expect(view.container.querySelectorAll("p")).toHaveLength(3)
+		expect(view.container.querySelector(".sfx-play-button")?.parentElement?.tagName).toBe("P")
+		expect(view.container.querySelector(".sfx-play-button")?.parentElement?.textContent).toContain(
+			" and more prose.",
+		)
 	})
 
 	it("keeps explicit newlines around a sound instead of joining separate lines", async () => {
@@ -117,7 +125,7 @@ describe("chat/MessageRow", () => {
 			}),
 		)
 		expect(view.container.querySelector(".inline-flow")).toBeNull()
-		expect(view.container.querySelectorAll("p")).toHaveLength(2)
+		expect(view.container.querySelectorAll("p")).toHaveLength(3)
 	})
 
 	it.each([
@@ -163,7 +171,9 @@ describe("chat/MessageRow", () => {
 		expect(prose).toBeTruthy()
 		expect(prose.querySelectorAll(".markdown-content")).toHaveLength(0)
 		expect(prose.querySelector(name === "sfx" ? ".sfx-play-button" : ".shortcode-details")).toBeTruthy()
-		expect(prose.querySelectorAll(".join-before, .join-after")).toHaveLength(2)
+		expect(prose.querySelectorAll(":scope > p")).toHaveLength(1)
+		expect(prose.querySelector(".tool-details, .sfx-play-button")?.parentElement).toBe(prose.querySelector("p"))
+		expect(prose.querySelector(".markdown-segments, .text")).toBeNull()
 	})
 
 	it("shows a compact pending receipt before a shortcode result arrives", async () => {
@@ -186,7 +196,7 @@ describe("chat/MessageRow", () => {
 				{ streaming: true },
 			),
 		)
-		expect(view.container.querySelector("summary")?.textContent).toBe("<image> pending")
+		expect(view.container.querySelector(".tool-details")?.textContent).toBe("<image> pending")
 	})
 	it("renders assistant markdown and a reaction row for a saved reply", async () => {
 		const message: LocalChatMessage = { id: 7, role: "assistant", content: normalizeContent("Hello **there**") }
@@ -208,7 +218,7 @@ describe("chat/MessageRow", () => {
 			),
 		)
 		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain("running")
-		expect(view.container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false)
+		expect(view.container.querySelector(".tool-details")?.getAttribute("aria-expanded")).toBe("false")
 	})
 
 	it("shows pending background work and its final outcome on the original tool call", async () => {
@@ -272,15 +282,26 @@ describe("chat/MessageRow", () => {
 		}
 		view = await renderUi(row(message))
 
-		const disclosures = [...view.container.querySelectorAll("details.structured-tool-details")]
+		const disclosures = [...view.container.querySelectorAll(".structured-tool-details")]
 		expect(disclosures).toHaveLength(2)
-		expect(disclosures.every((details) => !details.hasAttribute("open"))).toBe(true)
-		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
+		expect(disclosures.every((details) => details.getAttribute("aria-expanded") === "false")).toBe(true)
+		expect(disclosures.map((details) => details.textContent)).toEqual([
 			"Tool call: search · completed",
 			"Tool result: search",
 		])
-		expect(disclosures[0]?.querySelector("code")?.textContent).toBe('{\n    "query": "clara",\n    "limit": 5\n}')
-		expect(disclosures[1]?.querySelector("code")?.textContent).toBe('{\n    "matches": 2\n}')
+		await act(async () => {
+			;(disclosures[0] as HTMLButtonElement).click()
+			await Promise.resolve()
+		})
+		expect(document.body.querySelector(".tool-receipt-panel code")?.textContent).toBe(
+			'{\n    "query": "clara",\n    "limit": 5\n}',
+		)
+		await act(async () => {
+			;(disclosures[0] as HTMLButtonElement).click()
+			;(disclosures[1] as HTMLButtonElement).click()
+			await Promise.resolve()
+		})
+		expect(document.body.querySelector(".tool-receipt-panel code")?.textContent).toBe('{\n    "matches": 2\n}')
 	})
 
 	it("keeps all reasoning around a historical tool trace inside the Thinking disclosure", async () => {
@@ -298,7 +319,7 @@ describe("chat/MessageRow", () => {
 		expect(thinking?.querySelector("strong")?.textContent).toBe("Private after")
 		expect(thinking?.open).toBe(false)
 		expect(
-			[...view.container.querySelectorAll(".markdown-segments > .text")]
+			[...view.container.querySelectorAll(".markdown-content > p")]
 				.map((el) => el.textContent)
 				.join("")
 				.trim(),
@@ -325,15 +346,15 @@ describe("chat/MessageRow", () => {
 		}
 		view = await renderUi(row(message))
 
-		expect(view.container.querySelectorAll("details.structured-tool-details")).toHaveLength(2)
-		const disclosures = [...view.container.querySelectorAll("details")]
-		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
+		expect(view.container.querySelectorAll(".structured-tool-details")).toHaveLength(2)
+		const disclosures = [...view.container.querySelectorAll("details > summary, .tool-details")]
+		expect(disclosures.map((details) => details.textContent)).toEqual([
 			"Thinking",
 			"Tool call: search · completed",
 			"Tool result: search",
 		])
 		expect(view.container.querySelector(".chat-message-content")?.textContent).toMatch(
-			/planning.*Before.*query.*Between.*answer.*After/s,
+			/planning.*Before.*Tool call: search.*Between.*Tool result: search.*After/s,
 		)
 	})
 

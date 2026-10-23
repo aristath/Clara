@@ -1,3 +1,4 @@
+import { ToolReceipt } from "./ToolReceipt"
 import type { MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
 
 type StructuredToolPart = ToolCallPart | ToolResultPart
@@ -53,24 +54,25 @@ export function StructuredToolParts({
 	if (tools.length === 0) return null
 
 	return (
-		<div className="structured-tool-parts">
+		<>
 			{tools.map((part, index) => {
 				const call = part.type === "tool_call"
 				return (
-					<details
+					<ToolReceipt
 						key={`${part.type}:${part.id}:${index}`}
-						className={`tool-details structured-tool-details${part.type === "tool_result" && part.isError ? " error" : ""}`}
+						className="structured-tool-details"
+						failed={part.type === "tool_result" && part.isError}
+						label={
+							<>
+								{label ?? `${call ? "Tool call" : "Tool result"}: ${part.name}`}
+								{call && status ? <span aria-label="Tool status">{` · ${status}`}</span> : null}
+							</>
+						}
 					>
-						<summary>
-							{label ?? `${call ? "Tool call" : "Tool result"}: ${part.name}`}
-							{call && status ? <span aria-label="Tool status">{` · ${status}`}</span> : null}
-						</summary>
-						<pre className="structured-tool-code">
-							<code>{formatToolValue(call ? part.args : part.result)}</code>
-						</pre>
-					</details>
+						{formatToolValue(call ? part.args : part.result)}
+					</ToolReceipt>
 				)
 			})}
-		</div>
+		</>
 	)
 }

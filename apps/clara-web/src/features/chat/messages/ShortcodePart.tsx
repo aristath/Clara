@@ -1,3 +1,4 @@
+import { ToolReceipt } from "./ToolReceipt"
 import { SfxPart, sfxSource } from "./SfxPart"
 import { shortcodeLabel, shortcodeReceipt, type MessagePart, type ToolCallPart } from "@clara/shared"
 
@@ -30,11 +31,12 @@ export function ShortcodePart({ call, parts }: { call: ToolCallPart; parts: Mess
 			/>
 		)
 	return (
-		<details className={`tool-details shortcode-details${receipt.status === "failed" ? " error" : ""}`}>
-			<summary>{shortcodeLabel(receipt, final?.result)}</summary>
-			<pre className="structured-tool-code">
-				<code>{details}</code>
-			</pre>
-		</details>
+		<ToolReceipt
+			className="shortcode-details"
+			failed={receipt.status === "failed"}
+			label={shortcodeLabel(receipt, final?.result)}
+		>
+			{details}
+		</ToolReceipt>
 	)
 }
