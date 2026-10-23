@@ -87,7 +87,7 @@ than a shell. The internal subprocess timeout is 120 seconds.
 
 ## Exact calls and reading results
 
-Discover the full tool name with `tool_search`. The short names used in the prose
+Discover the full tool name with `tools_list({"group":"email"})`. The short names used in the prose
 above always have the `himalaya_` prefix in actual calls. Start with
 `himalaya_account_list({})` and `himalaya_mailbox_list({"account":"<configured name>"})`
 when the account or folder is uncertain. Optional `account` selects an existing

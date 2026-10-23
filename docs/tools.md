@@ -13,37 +13,39 @@ and MCP status to administration clients.
 
 ## Discovery and permissions
 
-A chat run initially exposes `tool_search` and a correction-only function for each enabled, valid inline element. Calling an element's name as a native tool returns generated element syntax without performing an action. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
+A chat run initially exposes `tools_list` and a correction-only function for each enabled, valid inline element. Calling an element's name as a native tool returns generated element syntax without performing an action. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
 
-`tool_search` accepts a capability query and optional `limit` (1–10, default 5).
-Exact tool identifiers take precedence over keyword matching. An explicitly named
-disabled tool returns an unavailable reason without exposing its schema. Natural-language
-queries use focused keywords that must match together; local SQLite FTS5 BM25 ranks
-matches across permitted tool names, descriptions, categories, and server names.
-Search reports `matched`, `no_match`, or `unavailable`, and can return fewer tools
-than the requested limit. Matching configured MCP sources get one connection
-attempt with a one-second wait budget before searching their live catalogues;
-failed or still-connecting sources are reported alongside local results. The pool
-continues connecting in the background. Tool definitions refresh before each model request. No
-additional model or hosted Anthropic API is required.
+`tools_list` has one optional `group` argument. Its description includes the live
+permitted group guide, and its schema enumerates those exact identifiers. Clara
+can immediately call `tools_list({"group":"web"})` without searching or first
+listing groups. Calling `tools_list({})` returns that guide without connecting
+sources, loading schemas, or changing existing candidates. Unknown groups return
+`unknown_group` and the valid guide; malformed arguments are rejected.
 
-The result lists matching tool metadata, and those tools' full schemas become
-available on the next model step. Subsequent searches replace pending candidates
-instead of accumulating them. When a completed model step invokes a discovered
-candidate, the unused candidates are cleared; a step that invokes none does not
-consume them.
-Only model-invoked native tools remain exposed during the run, including after execution errors
-and context rollover. A later run starts with discovery and its current inline correction functions. Planning reads do not consume candidates; both execution loops
-advance exposure at the completed model-turn boundary.
-System instructions explain that the visible tools are a subset and direct Clara
-to search before concluding a capability is unavailable.
+Built-in categories supply logical groups such as `memory`, `images`, `phone`,
+`documentation`, and `events`. SearXNG and Firefox share `web` with Core URL
+reading. Other configured MCP sources default to `mcp:<server-name>`; optional
+MCP configuration `group` assigns a lowercase capability identifier such as
+`web`. The guide includes configured sources before connection and refreshes
+with permissions, contextual tools and enabled inline correction functions.
 
-For example, call `tool_search` with `{"query":"read_doc"}`, then call `read_doc`
-with `{"path":"playbooks.md"}` using the revealed schema. Prefer an exact name
-when you know it; otherwise use a short focused query such as `"media list"`.
-Do not guess a tool's arguments from its name. If search returns `no_match`,
-try a focused synonym; if it returns `unavailable`, inspect the reported reason
-rather than claiming the capability does not exist.
+Listing a group loads **all** its permitted tool schemas for the next step; there
+is no keyword query, ranking or top-N cutoff. Only sources in that group are
+connected, using the existing one-second discovery connection budget. Results
+report `listed`, `partial`, or `unavailable`, a `complete` flag, and unavailable
+source states. Incomplete discovery never means that the capability is absent.
+The pool continues connecting in the background, and listing the group again
+retries failed sources. No additional model or hosted API is required.
+
+A new group replaces pending candidates. Model invocation clears unused
+candidates at the completed-turn boundary. Invoked native tools remain exposed
+for the run, including after execution errors and context rollover. Planning
+reads and harness execution do not consume or retain candidates. A later run
+starts with discovery and current inline correction functions.
+
+For example, call `tools_list({"group":"documentation"})`, then call `read_doc`
+with `{"path":"playbooks.md"}` using its revealed schema. Prefer an enabled
+inline element when it fits. Listing tools grants no additional permissions.
 
 Permissions filter exact operational names before binding. Revealing schemas does
 not grant permission. Device settings contain Chat and Playbooks permission

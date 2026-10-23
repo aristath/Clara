@@ -86,7 +86,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover the desired tool with `tool_search`; optional `device_id` selects one
+Discover the desired tool with `tools_list({"group":"phone"})`; optional `device_id` selects one
 owned phone (required when selection is ambiguous). `phone_location_current`
 accepts `max_age_minutes` (1–1440, default 15). Read `data.fresh`, `location`, and
 `command`; `fresh:false` with a queued command is not a current reading. Inspect

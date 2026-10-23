@@ -51,7 +51,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover the specific tool with `tool_search`. All accept optional numeric
+Discover the specific tool with `tools_list({"group":"phone"})`. All accept optional numeric
 `device_id`; use [phone selection and status](android-access.md#how-clara-selects-and-uses-a-phone).
 
 - `phone_app_open`: required `package_name`, an exact Android package.

@@ -53,7 +53,7 @@ The directional tools support deliberate exploration:
 
 ## Exact inputs and results
 
-Discover each tool with `tool_search`. Start with
+Discover each tool with `tools_list({"group":"cooking"})`. Start with
 `cooking_ingredient_search({"query":"aubergine","limit":5})`, then use canonical
 `name` values from `data.results` in later calls. Tool results put their computed
 fields under `data`. A failed ingredient lookup requires a search or clarification,

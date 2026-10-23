@@ -34,6 +34,7 @@ const RESERVED = new Set([
 	"tool_call",
 	"tool_response",
 	"tool_search",
+	"tools_list",
 	"script",
 	"style",
 	"pre",

@@ -1152,6 +1152,7 @@ export function ToolAdministration({
 						args: parseMcpArgs(args),
 						env: parseEnvironment(env),
 					}
+		if (editingIndex !== null && servers[editingIndex]?.group) next.group = servers[editingIndex].group
 		if (editingIndex === null) onServersChange([...servers, next])
 		else onServersChange(servers.map((server, index) => (index === editingIndex ? next : server)))
 		closeEditor()

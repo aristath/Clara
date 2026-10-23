@@ -70,7 +70,7 @@ to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
 The actual model tools include the `phone_` prefix. Discover them with
-`tool_search` and select a device using `phone_device_list` when necessary.
+`tools_list` and select a device using `phone_device_list` when necessary.
 `phone_message_compose` accepts optional `recipient` (exact phone number),
 `body` (draft up to 4000 characters), and `device_id`; contact names are not
 resolved implicitly. `phone_call_prepare` and `phone_call_place` each require

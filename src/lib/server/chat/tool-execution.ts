@@ -187,6 +187,6 @@ export async function executeToolCalls(
 function discoveryActivity(name: string, args: Record<string, unknown>): Record<string, unknown> {
 	return {
 		name,
-		...(typeof args.query === "string" ? { query: args.query } : {}),
+		...(typeof args.group === "string" ? { group: args.group } : {}),
 	}
 }

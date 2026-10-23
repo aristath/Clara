@@ -190,13 +190,13 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 	let delta: OpenAI.Chat.ChatCompletionChunk.Choice.Delta = { content: '{"done":true}' }
 	if (prompt === "worker-all-tools") {
 		const steps = [
-			["tool_search", { query: "read_file" }],
+			["tools_list", { group: "files" }],
 			["read_file", { path: join(mocks.dir, "source.txt") }],
-			["tool_search", { query: "mcp__test__counter" }],
+			["tools_list", { group: "mcp:test" }],
 			["mcp__test__counter", { value: 7 }],
-			["tool_search", { query: "spawn_agent" }],
+			["tools_list", { group: "context" }],
 			["spawn_agent", { prompt: "nested-leaf" }],
-			["tool_search", { query: "foreach" }],
+			["tools_list", { group: "loops" }],
 			[
 				"foreach",
 				{
@@ -210,10 +210,10 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 		if (next) delta = call(next[0], next[1], step)
 		if (step === 1) delta.content = "Reading the source.\n"
 	} else if (prompt === "media-worker") {
-		if (step === 0) delta = call("tool_search", { query: "generate_image" }, step)
+		if (step === 0) delta = call("tools_list", { group: "images" }, step)
 		else if (step === 1) delta = call("generate_image", { prompt: "sample", _execution: { mode: "wait" } }, step)
 	} else if (prompt.startsWith("repeat-media")) {
-		if (users.length === 1 && step === 0) delta = call("tool_search", { query: "generate_image" }, step)
+		if (users.length === 1 && step === 0) delta = call("tools_list", { group: "images" }, step)
 		else if (users.length === 1 && step === 1)
 			delta = call(
 				"generate_image",
@@ -224,14 +224,14 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 				step,
 			)
 	} else if (prompt.startsWith("repeat-followup") && users.length === 1) {
-		if (step === 0) delta = call("tool_search", { query: "mcp__test__counter" }, step)
+		if (step === 0) delta = call("tools_list", { group: "mcp:test" }, step)
 		else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, step)
 		else if (
 			request.messages.some(
 				(message) => typeof message.content === "string" && message.content.includes("test action failed"),
 			)
 		) {
-			if (step === 2) delta = call("tool_search", { query: "generate_image" }, step)
+			if (step === 2) delta = call("tools_list", { group: "images" }, step)
 			else if (step === 3)
 				delta = call("generate_image", { prompt: "failure follow-up", _execution: { mode: "async" } }, step)
 		}
@@ -239,7 +239,7 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 		if (users.length === 1) throw new Error("first iteration failed")
 		delta = { content: '{"done":true,"continued":true}' }
 	} else if (prompt === "async-child") {
-		if (step === 0) delta = call("tool_search", { query: "mcp__test__counter" }, step)
+		if (step === 0) delta = call("tools_list", { group: "mcp:test" }, step)
 		else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, step)
 	}
 	yield {
@@ -392,7 +392,7 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 	)!
 	expect(first.reasoning_effort).toBe("xhigh")
 	for (const request of requests) {
-		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
 		expect(request.messages[0].content).not.toContain('"mcp__test__counter"')
 	}
 	const nested = requests.find((request) =>

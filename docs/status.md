@@ -20,7 +20,7 @@ saved status is needed immediately; otherwise wait/inspect the accepted
 `data.job_id` through [tool jobs](tool-jobs.md). The saved `data.status` below
 belongs to the completed result, not the initial job receipt.
 
-Discover `set_status` with `tool_search`, then call
+Discover `set_status` with `tools_list({"group":"status"})`, then call
 `set_status({"text":"☀️ Curious"})`. It requires a nonempty `text` string and
 returns the saved value in `data.status` (`text`, `updatedAt`, epoch milliseconds).
 The status is shared across users and clients; it is a short current expression,

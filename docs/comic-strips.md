@@ -26,7 +26,7 @@ sound in the story player. Narration is separate and only generated when request
 `story` is required and limited to 16000 characters; `title` is at most 200,
 `style` at most 4000, and `asset_ids` at most 32 owned media IDs. Here `style` is
 free text, unlike a named preset in the generation playbooks. Discover the tools
-with `tool_search` and pass the example above to `generate_comic_strip`.
+with `tools_list({"group":"comic-strips"})` and pass the example above to `generate_comic_strip`.
 
 The call returns `data.job_id` (also `execution.jobId`). Use that same value as
 `strip_id`; there is no second strip ID to create. Do not submit another copy to check progress.

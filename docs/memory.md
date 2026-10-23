@@ -23,7 +23,7 @@ for working state. Those are separate purposes, not separate types of memory.
    see [personal accounts](user-history.md). Do not invent a chat ID or message ID.
 
 The following calls use the exact model-facing argument names. Discover the
-tool schema with `tool_search` if it is not currently exposed. All four memory
+tool schema with `tools_list({"group":"memory"})` if it is not currently exposed. All four memory
 tools operate on the configured collection; none accepts a `collection` argument.
 
 ### Find candidates with `memory_query`

@@ -73,7 +73,7 @@ Reads default to wait. Domain admission and phone execution are still separate:
 some tools finish once a command is queued, so inspect its actual command status.
 Never pass a Clara job ID to a phone command-status tool.
 
-Discover `phone_device_list` with `tool_search`, then call it with `{}`. Read
+Discover `phone_device_list` with `tools_list({"group":"phone"})`, then call it with `{}`. Read
 `data.devices` and use the returned numeric `id` as `device_id` for phone tools.
 Omitting `device_id` works only when the device can be selected unambiguously;
 with multiple active phones, pass the intended one. A paired device's presence

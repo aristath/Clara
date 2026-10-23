@@ -166,7 +166,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(stream).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(1)
 	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
-		"tool_search",
+		"tools_list",
 		"aside",
 		"presence",
 		"pulse",
@@ -371,22 +371,22 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	const actual = requests.slice(before)
 	expect(actual).toHaveLength(2)
 	for (const request of actual) {
-		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
 		expect(request.messages[0].content).not.toContain('"set_status"')
 		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
-			"tool_search",
+			"tools_list",
 			"aside",
 			"presence",
 			"pulse",
 			"remember",
 		])
-		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tool_search")).toBe(true)
+		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tools_list")).toBe(true)
 	}
 	expect(actual[1].messages.some((m) => "name" in m && m.name === "shortcode_receipt")).toBe(true)
 	const preview = (await (await api(`/api/sessions/${sessionId}/context?source=preview`)).json()) as {
 		snapshot: { request: OpenAI.Chat.ChatCompletionCreateParams }
 	}
-	expect(preview.snapshot.request.messages[0].content).toContain('Tool discovery entry points: ["tool_search"]')
+	expect(preview.snapshot.request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
 	expect(preview.snapshot.request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(
 		false,
 	)

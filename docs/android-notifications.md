@@ -97,7 +97,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover these tools with `tool_search`. `phone_notification_search` accepts
+Discover these tools with `tools_list({"group":"phone"})`. `phone_notification_search` accepts
 optional `device_id`, `query`, `package_name`, `active`, ISO `since`/`until`, and
 `limit` (1–100, default 25). Omitted `active` includes active and removed records.
 Results are `data.notifications` with stable `id`, `device_id`, exposed actions,

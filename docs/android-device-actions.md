@@ -81,7 +81,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover the desired tool with `tool_search`; all accept optional numeric
+Discover the desired tool with `tools_list({"group":"phone"})`; all accept optional numeric
 `device_id` selected through `phone_device_list`.
 
 - `phone_flashlight_set`: required `enabled` boolean.

@@ -38,7 +38,7 @@ describe("streamWithTools", () => {
 		try {
 			const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 			const calls = [
-				{ name: "tool_search", arguments: JSON.stringify({ query: "memory_record" }) },
+				{ name: "tools_list", arguments: JSON.stringify({ group: "memory" }) },
 				{
 					name: "memory_record",
 					arguments: JSON.stringify({
@@ -176,10 +176,10 @@ describe("streamWithTools", () => {
 		},
 	)
 
-	it("expires unused search schemas and retains a called tool for argument repair through the real loop", async () => {
+	it("expires unused group schemas and retains a called tool for argument repair through the real loop", async () => {
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 		const calls = [
-			{ name: "tool_search", arguments: JSON.stringify({ query: "telescope nebulas" }) },
+			{ name: "tools_list", arguments: JSON.stringify({ group: "mcp:search" }) },
 			{ name: "mcp__search__find_nebulas", arguments: "{" },
 			{ name: "mcp__search__find_nebulas", arguments: JSON.stringify({ query: "Orion" }) },
 		]
@@ -235,12 +235,12 @@ describe("streamWithTools", () => {
 			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
 		expect(requests).toHaveLength(4)
 		expect(toolNames(requests[1])).toEqual([
-			"tool_search",
+			"tools_list",
 			"mcp__search__find_nebulas",
 			"mcp__search__delete_nebulas",
 		])
-		expect(toolNames(requests[2])).toEqual(["tool_search", "mcp__search__find_nebulas"])
-		expect(toolNames(requests[3])).toEqual(["tool_search", "mcp__search__find_nebulas"])
+		expect(toolNames(requests[2])).toEqual(["tools_list", "mcp__search__find_nebulas"])
+		expect(toolNames(requests[3])).toEqual(["tools_list", "mcp__search__find_nebulas"])
 		expect(callTool).toHaveBeenCalledOnce()
 	})
 	it("uses bounded durable output and a final request budget in the legacy adapter too", async () => {
@@ -340,8 +340,8 @@ describe("streamWithTools", () => {
 												index: 0,
 												id: "reveal-1",
 												function: {
-													name: "tool_search",
-													arguments: '{"query":"web search","limit":1}',
+													name: "tools_list",
+													arguments: '{"group":"mcp:search"}',
 												},
 											},
 										],
@@ -404,7 +404,7 @@ describe("streamWithTools", () => {
 
 		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])) ?? []
-		expect(toolNames(requests[0])).toEqual(["tool_search"])
+		expect(toolNames(requests[0])).toEqual(["tools_list"])
 		expect(toolNames(requests[1])).toContain("mcp__search__web_search")
 		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
 		expect(callTool).toHaveBeenCalledWith({ name: "web_search", arguments: { query: "Clara" } })

@@ -97,7 +97,7 @@ The described record/command fields are in the executed result. Follow
 to inspect the accepted job and then the actual phone outcome; reads default
 to wait. Do not confuse these two identifiers or repeat an accepted action.
 
-Discover these tools with `tool_search`. `phone_contact_search` requires `query`
+Discover these tools with `tools_list({"group":"phone"})`. `phone_contact_search` requires `query`
 (up to 500 characters), optional `device_id` and `limit` (1–100, default 25).
 It returns `data.contacts`, each with `id`, `device_id`, approved fields, match
 evidence, and optional linked `person`. Without a device filter, search can

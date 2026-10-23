@@ -12,7 +12,7 @@ edits and new files are read on the next model generation without a rebuild or
 restart. Invalid files appear as diagnostics in Clara's instructions; other
 recipes continue working. Removing a file removes the shortcode next generation.
 
-Discover the ordinary `shortcode_recipes` tool with `tool_search` to list, read,
+Discover the ordinary `shortcode_recipes` tool with `tools_list({"group":"shortcodes"})` to list, read,
 validate, save, enable, disable, delete, inspect history, and restore definitions.
 It is subject to normal tool permissions. The tool returns
 the complete definition and its revision. Read before editing and pass that
@@ -39,7 +39,7 @@ arguments still receive the correction.
 These functions follow the same validated recipe snapshot as the inline parser.
 Adding, editing, disabling or removing a definition updates them on the next
 generation. Disabled, invalid or unavailable definitions get no correction tool.
-`tool_search` is reserved so a recipe cannot replace native discovery.
+`tools_list` is reserved so a recipe cannot replace native discovery.
 
 If an element and a real tool share a name, such as `edit_image`, a model-authored
 native call gets the correction. An actual inline element still invokes its real
@@ -75,7 +75,7 @@ For example, `@/shortcodes/note.json`:
 The filename is the element name. An optional `name` field must match it. Names
 and property names use lowercase letters, digits, underscores and hyphens,
 starting with a letter. Element names are limited to 64 characters for their
-native correction functions. Reasoning/protocol/code names and `tool_search` are reserved.
+native correction functions. Reasoning/protocol/code names and `tools_list` are reserved.
 
 Optional `usage` supplies the complete model-facing how-to guide. Keep it brief, include copyable examples and valid choices; when present it replaces the generated property/schema listing. Configuration and argument handling are unchanged.
 

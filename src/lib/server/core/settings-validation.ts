@@ -46,7 +46,10 @@ function asStringRecord(value: unknown, field: string): Record<string, string> {
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
 	if (!isRecord(value)) throw new Error(`mcpServers[${index}] must be an object`)
 	const name = asString(value.name, `mcpServers[${index}].name`).trim()
+	if (value.group !== undefined && (typeof value.group !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value.group)))
+		throw new Error(`mcpServers[${index}].group must be a lowercase group identifier of 1 to 64 characters`)
 	const discovery = {
+		...(value.group === undefined ? {} : { group: value.group }),
 		...(value.title === undefined
 			? {}
 			: {

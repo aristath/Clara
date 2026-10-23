@@ -302,22 +302,20 @@ describe("executeToolCalls", () => {
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
-			toolCalls: [
-				{ ...toolCall("tool_search"), function: { name: "tool_search", arguments: '{"query":"web search"}' } },
-			],
+			toolCalls: [{ ...toolCall("tools_list"), function: { name: "tools_list", arguments: '{"group":"web"}' } }],
 			workspace: "/tmp",
 			toolExposure,
 		})
 
-		expect(toolExposure.execute).toHaveBeenCalledWith("tool_search", { query: "web search" })
+		expect(toolExposure.execute).toHaveBeenCalledWith("tools_list", { group: "web" })
 		expect(messages[0].content).toBe("Tool revealed")
 		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "capability.discovery.started", {
-			name: "tool_search",
-			query: "web search",
+			name: "tools_list",
+			group: "web",
 		})
 		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "capability.discovery.finished", {
-			name: "tool_search",
-			query: "web search",
+			name: "tools_list",
+			group: "web",
 			error: undefined,
 		})
 	})

@@ -124,13 +124,13 @@ describe("runAgent", () => {
 	})
 
 	it("reads the visible tool definitions again after each tool round", async () => {
-		const initial: OpenAI.Chat.ChatCompletionTool[] = [{ type: "function", function: { name: "tool_search" } }]
+		const initial: OpenAI.Chat.ChatCompletionTool[] = [{ type: "function", function: { name: "tools_list" } }]
 		const revealed: OpenAI.Chat.ChatCompletionTool[] = [
 			...initial,
 			{ type: "function", function: { name: "get_weather" } },
 		]
 		const tools = vi.fn().mockReturnValueOnce(initial).mockReturnValue(revealed)
-		const stream = vi.fn(scripted([[callTool("tool_search", "{}")], [say("done")]]))
+		const stream = vi.fn(scripted([[callTool("tools_list", "{}")], [say("done")]]))
 
 		await drive({ messages: [], tools, maxRounds: 5, stream, run: () => Promise.resolve("revealed") })
 

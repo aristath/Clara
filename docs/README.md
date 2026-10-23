@@ -16,7 +16,7 @@ Call `read_doc({"path":"playbooks.md"})` to create or modify a reusable pipeline
 [tools](tools.md) to discover a capability, [memory](memory.md) to remember or
 revise facts, and [generation playbooks](generation-playbooks.md) to generate
 household images/video. The feature guide supplies the exact call and follow-up;
-`tool_search` reveals its current schema and permission state.
+`tools_list` describes the available groups; listing a group reveals its permitted schemas and source availability.
 
 `list_docs({})` lists paths relative to `docs/`; `read_doc` takes one such `path`.
 Use `read_tool_result` to continue a clipped document from its returned result

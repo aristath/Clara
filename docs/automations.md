@@ -74,7 +74,7 @@ sequence needing the saved ID or revision, include
 `data.rule` and history fields below describe completed results, not the initial
 job acknowledgement. Do not edit a rule using an accepted job ID as its rule ID.
 
-Discover the relevant tool with `tool_search`. `automation_add` requires `name`,
+Discover the relevant tool with `tools_list({"group":"automations"})`. `automation_add` requires `name`,
 `trigger`, `action`, and `authority`; the JSON above is its argument object.
 Optional top-level arguments are `enabled` (default true), `device_id` (paired
 numeric device ID or null), `cooldown_minutes` (integer 0–43200, default 0),

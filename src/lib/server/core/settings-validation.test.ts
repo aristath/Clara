@@ -175,7 +175,18 @@ describe("validateDeviceSettings — MCP servers", () => {
 		expect(() => validateDeviceSettings(settings({ description: "d".repeat(501) }))).toThrow(/description.*500/)
 	})
 
-	it("preserves discovery titles and descriptions", () => {
+	it.each(["", "Bad Group", "web ", "x".repeat(65), 42])("rejects malformed discovery group %j", (group) => {
+		expect(() =>
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [{ name: "search", command: "server", group }],
+			}),
+		).toThrow(/group/)
+	})
+
+	it("preserves discovery groups, titles and descriptions", () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: "",
 			llmApiKey: "",
@@ -184,6 +195,7 @@ describe("validateDeviceSettings — MCP servers", () => {
 				{
 					name: "search",
 					title: "Search",
+					group: "web",
 					description: "Search the public web",
 					transport: "http",
 					url: "http://localhost:8000/mcp",
@@ -194,6 +206,7 @@ describe("validateDeviceSettings — MCP servers", () => {
 		expect(result.mcpServers[0]).toMatchObject({
 			name: "search",
 			title: "Search",
+			group: "web",
 			description: "Search the public web",
 		})
 	})

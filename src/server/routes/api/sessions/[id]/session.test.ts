@@ -159,7 +159,11 @@ describe("session route", () => {
 		})
 		const search = async (query: string) =>
 			(
-				JSON.parse(toolResultToText(await exposure.execute("tool_search", { query }))) as {
+				JSON.parse(
+					toolResultToText(
+						await exposure.execute("tools_list", { group: query === "run_shell" ? "shell" : "files" }),
+					),
+				) as {
 					tools: { name: string }[]
 				}
 			).tools.map((tool) => tool.name)

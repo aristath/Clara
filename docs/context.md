@@ -25,7 +25,7 @@ cp -n data/CONTEXT.md ~/.clara/CONTEXT.md
 ```
 
 Clara can create the same override through the shell tool. Discover it with
-`tool_search({"query":"run_shell"})`, then call `run_shell`:
+`tools_list({"group":"shell"})`, then call `run_shell`:
 
 ```json
 {
@@ -243,7 +243,7 @@ Current profile's configured recent unique presence entries, newest first with r
 
 ### `{{DISCOVERY_TOOL_NAMES}}`
 
-JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tool_search"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
+JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tools_list"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
 
 ### `{{MEMORY_CONFIGURED}}`
 
