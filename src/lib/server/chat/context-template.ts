@@ -8,6 +8,7 @@ import type { ContextTemplateSource } from "@clara/shared"
 /** Values are strings or presence flags; section guards never evaluate expressions. */
 export const CONTEXT_PLACEHOLDERS = [
 	"IS_CHAT",
+	"PRIVATE_WORKER",
 	"NEW_THOUGHT",
 	"TOOLS_ENABLED",
 	"SPEECH_AVAILABLE",

@@ -12,7 +12,7 @@ import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { soundCatalogContext } from "../integrations/sound-library"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { chatStore } from "./file-store"
-import { parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
+import { parseAutonomySessionMetadata, isInnerThoughtMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { loadInnerInstructions } from "../inner-voice/instructions"
 import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import type { ToolExposure } from "./tool-exposure"
@@ -56,11 +56,18 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	const session = chat && input.sessionId ? chatStore().session(input.sessionId) : null
 	const autonomy = parseAutonomySessionMetadata(session?.meta)
 	const innerThought = isInnerThoughtMetadata(session?.meta)
-	const mode = innerThought ? "subconscious" : autonomy?.system.autonomyKind === "generic" ? "autonomy" : "chat"
+	const worker = parseWorkerSessionMetadata(session?.meta)
+	const mode =
+		innerThought || worker?.system.profile === "inner_thought"
+			? "subconscious"
+			: autonomy?.system.autonomyKind === "generic" || worker?.system.profile === "inner_autonomy"
+				? "autonomy"
+				: "chat"
 	const template = loadContextTemplate(undefined, undefined, mode)
 	const tools = input.toolsEnabled !== false
 	const values: ContextValues = {
 		IS_CHAT: chat,
+		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
 		TOOLS_ENABLED: tools,
 		SPEECH_AVAILABLE:
@@ -100,10 +107,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		}
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
-			USER:
-				!innerThought && autonomy?.system.autonomyKind !== "generic" && identity.user.trim()
-					? identity.user
-					: "",
+			USER: mode === "chat" && identity.user.trim() ? identity.user : "",
 			SHORTCODES: snapshot.instructions,
 			SHORTCODE_ERRORS: snapshot.errors.join("\n"),
 			SHORTCODE_MANAGEMENT_AVAILABLE: snapshot.managementAvailable,

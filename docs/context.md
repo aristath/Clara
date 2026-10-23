@@ -8,8 +8,8 @@ Three Markdown files own the leading context for their respective modes:
 
 The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, heartbeat instructions and inline recipes remain in their authoritative stores.
 
-Both private templates identify Clara's subconscious near the beginning, after
-SOUL: her inward voice shares her identity, memories and relationships, while
+Both private templates identify Clara's subconscious before SOUL, then explain
+how the shared identity applies inwardly: her inner voice shares her identity, memories and relationships, while
 the private session is not a conversation with Aris. The thought-session template
 identifies its opening input as her own thought from the foreground; the autonomy
 template identifies a wake as her own time rather than a user request. Transcript
@@ -129,7 +129,11 @@ The current profile, its session ownership, tool permissions and memory scope
 continue to select the data. Generic autonomy receives its shared SOUL and
 heartbeat but no USER document. User autonomy receives that user's identity and
 its specific instructions. Workers retain their owner, selected agent, workspace
-and extra instructions. Tool/playbook prompts have `IS_CHAT=false`: the shipped
+and extra instructions. Workers inheriting `inner_thought` or `inner_autonomy`
+permissions also inherit that private template and SOUL composition. Their input
+is projected as a `private_branch` runtime observation rather than human speech.
+They retain agent/skill instructions, but not the parent's source-return,
+termination or rest controls. Tool/playbook prompts have `IS_CHAT=false`: the shipped
 template gives them no SOUL, USER, shortcodes, events or presence.
 
 ## Placeholder reference
@@ -144,6 +148,13 @@ The complete registry is checked against these headings by the template tests.
 ### `{{IS_CHAT}}`
 
 Boolean: true for chat, autonomy and worker conversations; false for tool/playbook prompts. Use as a section guard. A direct insertion prints `true` or `false`.
+
+### `{{PRIVATE_WORKER}}`
+
+Boolean: true for delegated workers inheriting either private thinking permission
+profile; false for root private sessions, foreground workers and tool/playbook
+prompts. Use it to describe delegation and guard parent-only lifecycle guidance.
+It does not grant tools or change the worker's owner, agent or return mechanism.
 
 ### `{{NEW_THOUGHT}}`
 
@@ -169,11 +180,11 @@ Boolean: true for chats and tool-enabled tool/playbook calls; false for data-onl
 
 ### `{{SOUL}}`
 
-Current profile-appropriate SOUL Markdown body, composed from the ordered modules for this context, without a generated heading. Normal chats and user-reminder autonomy select `chat`; private thoughts select `subconscious`; independent self-directed time selects `autonomy`. See [SOUL modules](soul-modules.md). Empty for missing/blank identity and all tool/playbook calls. Generic autonomy follows the existing shared-SOUL ownership rule.
+Current profile-appropriate SOUL Markdown body, composed from the ordered modules for this context, without a generated heading. Normal chats and user-reminder autonomy select `chat`; private thoughts and their workers select `subconscious`; independent self-directed time and its workers select `autonomy`. See [SOUL modules](soul-modules.md). Empty for missing/blank identity and all tool/playbook calls. Generic autonomy follows the existing shared-SOUL ownership rule.
 
 ### `{{USER}}`
 
-Current USER Markdown body without a heading. Empty for missing/blank identity, generic autonomy and tool/playbook calls. It never supplies another profile's USER document.
+Current USER Markdown body without a heading. Empty for missing/blank identity, both private modes (including private workers) and tool/playbook calls. It never supplies another profile's USER document.
 
 ### `{{SHORTCODES}}`
 

@@ -27,6 +27,44 @@ import { rollingContext } from "../chat/rolling-context"
 import { tagMessageReference } from "../chat/message-projection"
 import { normalizeContent, isRuntimeObservation } from "@clara/shared"
 
+it.each(["inner_thought", "inner_autonomy"] as const)(
+	"projects %s worker input as private runtime data while preserving the stored input",
+	async (profile) => {
+		await runWithUserContext("clara", async () => {
+			const files = chatStore(),
+				id = `private-worker-${profile}`
+			fixtureSession(files, id)
+			files.update(id, (chat) => {
+				chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
+			})
+			files.appendMessage(id, "user", normalizeContent("PRIVATE_BRANCH_INPUT"))
+			const before = files.messages(id)
+			const context = await prepareChatExecutionContext({
+				sessionId: id,
+				messages: [],
+				signal: new AbortController().signal,
+			})
+			try {
+				expect(context.settings.defaultModel).toBe("chosen-inner")
+				expect(context.contextFrame.template.path).toContain(
+					profile === "inner_thought" ? "CONTEXT_SUBCONSCIOUS.md" : "CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
+				)
+				expect(context.contextFrame.render()).not.toContain("USER_CONTEXT")
+				expect(context.cleanMessages.filter((m) => m.role === "user")).toHaveLength(0)
+				expect(
+					context.cleanMessages.some(
+						(m) => typeof m.content === "string" && m.content.includes('"kind":"private_branch"'),
+					),
+				).toBe(true)
+				expect(JSON.stringify(context.autonomyInput)).toContain("PRIVATE_BRANCH_INPUT")
+				expect(files.messages(id)).toEqual(before)
+			} finally {
+				await context.mcpLease.release()
+			}
+		})
+	},
+)
+
 it("places a returned thought beside its delivery anchor without changing source messages or foreground model selection", async () => {
 	const files = chatStore("ari")
 	fixtureSession(files, "context-source")

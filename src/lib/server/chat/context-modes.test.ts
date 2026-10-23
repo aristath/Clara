@@ -69,6 +69,12 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 		expect(text.includes("INNER_MARKER")).toBe(mode === "subconscious")
 		expect(text.includes("HEARTBEAT_MARKER")).toBe(mode === "autonomy")
 		expect(text.includes("USER_MARKER")).toBe(mode === "chat")
+		if (mode !== "chat") {
+			expect(text.indexOf("# My private thinking")).toBeLessThan(text.indexOf("SOUL_MARKER"))
+			expect(text).not.toContain("Continue the latest task")
+			expect(text).not.toContain("Maintain it with conversation_memory_write")
+			expect(text).not.toContain("Use the separate scratchpad tools freely")
+		}
 		expect(frame.template.path).toContain(
 			mode === "chat"
 				? "CONTEXT.md"
@@ -78,6 +84,35 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 		)
 	},
 )
+
+it.each([
+	["inner_thought", "subconscious"],
+	["inner_autonomy", "autonomy"],
+] as const)("keeps %s workers in private context without parent lifecycle instructions", async (profile, mode) => {
+	const id = `worker-${profile}`
+	fixtureSession(chatStore(), id)
+	chatStore().update(id, (chat) => {
+		chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
+	})
+	const frame = await prepareSystemContext({
+		settings,
+		workspace: "/tmp",
+		sessionId: id,
+		newThought: true,
+		agent: { id: "test", name: "test", description: "", skills: [], systemPrompt: "BRANCH_AGENT" },
+		forcedSkill: { id: "test", name: "test", description: "", content: "BRANCH_SKILL" },
+		additionalSystemPrompt: "BRANCH_INSTRUCTIONS",
+	})
+	expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
+	const text = frame.render()
+	for (const marker of ["SOUL_MARKER", "ROOM_MARKER", "BRANCH_AGENT", "BRANCH_SKILL", "BRANCH_INSTRUCTIONS"])
+		expect(text).toContain(marker)
+	for (const marker of ["USER_MARKER", "INNER_MARKER", "HEARTBEAT_MARKER", "My own-time instructions"])
+		expect(text).not.toContain(marker)
+	expect(text).toContain("delegated branch")
+	expect(frame.newThought).toContain("continuation of the same delegated branch")
+	expect(frame.newThought).not.toContain("choose an available ending")
+})
 
 it("refreshes one private override without changing foreground or self-directed context", async () => {
 	const path = join(CLARA_DIR, "CONTEXT_SUBCONSCIOUS.md")
