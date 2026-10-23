@@ -118,7 +118,7 @@ it("rejects cross-profile writes and uploads and keeps identity revisions read-o
 			})
 		).ok(),
 	).toBe(false)
-	const identity = "users/ari/identity/soul/000001.md"
+	const identity = "users/ari/identity/soul/000001/SOUL-CORE.md"
 	const read = await ari.request.get("/api/files/content", { params: { path: identity } })
 	expect(read.ok()).toBe(true)
 	expect(((await read.json()) as WorkspaceFileContent).readOnly).toBe(true)
@@ -128,9 +128,9 @@ it("rejects cross-profile writes and uploads and keeps identity revisions read-o
 	expect(readFileSync(join(root, otherPath), "utf8")).toBe("# eleni memory\n")
 	const page = await ari.newPage()
 	await page.goto("/app/files")
-	for (const directory of ["users", "ari", "identity", "soul"])
+	for (const directory of ["users", "ari", "identity", "soul", "000001"])
 		await page.locator(".files-rail").getByRole("button", { name: directory, exact: true }).click()
-	await page.getByRole("row").filter({ hasText: "000001.md" }).click()
+	await page.getByRole("row").filter({ hasText: "SOUL-CORE.md" }).click()
 	await expect.poll(() => page.getByRole("button", { name: "Read-only", exact: true }).isDisabled()).toBe(true)
 	await expect.poll(() => page.locator(".file-editor-pane .cm-content").getAttribute("contenteditable")).toBe("false")
 	await page.close()

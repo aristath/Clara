@@ -1,12 +1,25 @@
 import { createHash } from "node:crypto"
 import { constants, closeSync, existsSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
-import type { Identity, IdentityTarget, IdentityVersion } from "@clara/shared"
+import {
+	composeSoul,
+	coreSoul,
+	isCoreOnlySoul,
+	SOUL_CORE,
+	validateSoulDefinition,
+	SoulValidationError,
+	type SoulDefinition,
+	type SoulMode,
+	type Identity,
+	type IdentityTarget,
+	type IdentityVersion,
+} from "@clara/shared"
 import { CLARA_SCOPE_ID, USERS_DIR } from "./paths.ts"
 import { currentUserId, DEFAULT_USER_ID, requireUserId } from "./users.ts"
 import { appRoot } from "./app-root.ts"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import { publishSyncAvailable } from "../sync/change-signal.ts"
+import { readSoulRevision, soulRevisionPath, writeSoulRevision } from "./soul-files.ts"
 
 export type { Identity, IdentityTarget, IdentityVersion }
 
@@ -36,8 +49,8 @@ function revisionNumbers(directory: string): number[] {
 	assertRealDirectory(directory)
 	if (!existsSync(directory)) return []
 	return readdirSync(directory)
-		.filter((name) => /^\d{6,}\.md$/.test(name))
-		.map((name) => Number(name.slice(0, -3)))
+		.filter((name) => /^\d{6,}(?:\.md)?$/.test(name))
+		.map((name) => Number(name.replace(/\.md$/, "")))
 		.filter((version) => Number.isSafeInteger(version) && version > 0)
 		.sort((a, b) => b - a)
 }
@@ -51,6 +64,7 @@ export function nextIdentityVersion(target: IdentityTarget, userId = currentUser
 }
 
 export function readIdentityRevision(directory: string, version: number): IdentityVersion {
+	if (existsSync(soulRevisionPath(directory, version))) return readSoulRevision(directory, version)
 	const path = revisionPath(directory, version)
 	if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
 		throw new Error("Identity revisions must be regular files")
@@ -85,6 +99,8 @@ export function writeIdentityRevision(directory: string, revision: IdentityVersi
 		typeof revision.content !== "string"
 	)
 		throw new Error("Invalid identity revision")
+	if (existsSync(soulRevisionPath(directory, revision.version)))
+		throw Object.assign(new Error("Identity revision already exists"), { code: "EEXIST" })
 	const { content, ...metadata } = revision
 	writeAtomicFile(
 		revisionPath(directory, revision.version),
@@ -157,6 +173,13 @@ export function saveIdentity(
 	const current = readIdentity(target, userId)
 	if (!force && current?.content === content) return current
 	if (expectedVersion !== (current?.version ?? 0)) throw new IdentityConflictError()
+	if (target === "soul") {
+		if (current?.soulDefinition && !isCoreOnlySoul(current.soulDefinition))
+			throw new SoulValidationError(
+				"This SOUL has multiple modules or context-specific compositions. Whole-document replacement is unavailable; edit its modules together instead. Read soul-modules.md. Modular MAGI proposals are a separate next step.",
+			)
+		return saveSoulDefinition(coreSoul(content), expectedVersion, userId, force)
+	}
 	const revision = { version: nextVersion, updatedAt: Date.now(), content }
 	try {
 		writeIdentityRevision(directory, revision)
@@ -172,7 +195,7 @@ export function saveIdentity(
 export function seedSoul(userId = currentUserId()): void {
 	if (revisionNumbers(identityDirectory("soul", userId)).length) return
 	try {
-		saveIdentity("soul", readFileSync(join(appRoot(), "data", "soul-seed.md"), "utf8"), 0, userId)
+		saveSoulDefinition(coreSoul(readFileSync(join(appRoot(), "data", "soul-seed.md"), "utf8")), 0, userId)
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
 		// Another writer initialized this profile first.
@@ -186,11 +209,68 @@ export function restoreIdentity(
 	userId = currentUserId(),
 ): IdentityVersion {
 	const revision = readIdentityRevision(identityDirectory(target, userId), version)
+	if (target === "soul")
+		return saveSoulDefinition(revision.soulDefinition ?? coreSoul(revision.content), expectedVersion, userId, true)
 	return saveIdentity(target, revision.content, expectedVersion, userId, true)
 }
 
-export function loadIdentity(userId = currentUserId()): Identity {
-	return { soul: getIdentity("soul", userId), user: getIdentity("user", userId) }
+export function loadIdentity(userId = currentUserId(), mode: SoulMode = "chat"): Identity {
+	let soul: string
+	try {
+		const revision = readIdentity("soul", userId)
+		soul = revision?.soulDefinition ? composeSoul(revision.soulDefinition, mode) : (revision?.content ?? "")
+	} catch (error) {
+		console.warn(
+			"SOUL unavailable; conversation continues:",
+			error instanceof Error ? error.message : String(error),
+		)
+		soul = ""
+	}
+	return { soul, user: getIdentity("user", userId) }
+}
+
+export function saveSoulDefinition(
+	value: SoulDefinition,
+	expectedVersion: number,
+	userId = currentUserId(),
+	force = false,
+): IdentityVersion {
+	const definition = validateSoulDefinition(value)
+	userId = identityOwner("soul", userId)
+	const nextVersion = nextIdentityVersion("soul", userId)
+	const current = readIdentity("soul", userId)
+	if (!force && current?.soulDefinition && JSON.stringify(current.soulDefinition) === JSON.stringify(definition))
+		return current
+	if (expectedVersion !== (current?.version ?? 0)) throw new IdentityConflictError()
+	let revision: IdentityVersion
+	try {
+		revision = writeSoulRevision(
+			identityDirectory("soul", userId),
+			{ version: nextVersion, updatedAt: Date.now(), content: "" },
+			definition,
+		)
+	} catch (error) {
+		if (["EEXIST", "ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code ?? ""))
+			throw new IdentityConflictError()
+		throw error
+	}
+	publishSyncAvailable(requireUserId(userId), "identity")
+	return revision
+}
+
+/** Add a modular revision without changing a byte of the existing SOUL or touching its history. */
+export function migrateSoulModules(userId = currentUserId()): {
+	status: "missing" | "already-modular" | "migrated"
+	version?: number
+} {
+	const current = readIdentity("soul", userId)
+	if (!current) return { status: "missing" }
+	if (current.soulDefinition) return { status: "already-modular", version: current.version }
+	const saved = saveSoulDefinition(coreSoul(current.content), current.version, userId)
+	const verified = readIdentityRevision(identityDirectory("soul", userId), saved.version)
+	if (verified.content !== current.content || verified.soulDefinition?.modules[SOUL_CORE] !== current.content)
+		throw new Error("SOUL migration did not preserve the original text")
+	return { status: "migrated", version: saved.version }
 }
 
 export function identitySnapshot(userId = currentUserId()): Identity & {
@@ -201,6 +281,7 @@ export function identitySnapshot(userId = currentUserId()): Identity & {
 		user = readIdentity("user", userId)
 	return {
 		soul: soul?.content ?? "",
+		soulDefinition: soul?.soulDefinition ?? coreSoul(soul?.content ?? ""),
 		user: user?.content ?? "",
 		versions: { soul: soul?.version ?? 0, user: user?.version ?? 0 },
 		nextVersions: { soul: nextIdentityVersion("soul", userId), user: nextIdentityVersion("user", userId) },

@@ -6,8 +6,9 @@ import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { prepareSystemContext } from "./system-context"
+import { loadIdentity } from "../core/identity"
 
-vi.mock("../core/identity", () => ({ loadIdentity: () => ({ soul: "SOUL_MARKER", user: "USER_MARKER" }) }))
+vi.mock("../core/identity", () => ({ loadIdentity: vi.fn(() => ({ soul: "SOUL_MARKER", user: "USER_MARKER" })) }))
 vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("ROOM_MARKER") }))
 vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }))
 vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
@@ -49,6 +50,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			forcedSkill: { id: "test", name: "test", description: "", content: "SKILL_MARKER" },
 		})
 		const text = frame.render()
+		expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
 		for (const marker of [
 			"SOUL_MARKER",
 			"ROOM_MARKER",

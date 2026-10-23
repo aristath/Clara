@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
+import { coreSoul, type Identity, type SoulDefinition } from "@clara/shared"
 
 let root: string,
 	baseURL: string,
@@ -159,7 +160,19 @@ describe("profile identity workflow", () => {
 		)
 		await page.getByRole("button", { name: "Save", exact: true }).click()
 		expect((await conflict).status()).toBe(409)
-		expect(identityWrites).toEqual([{ soul: "Browser draft", expectedVersions: { soul: 3, user: 2 } }])
+		expect(identityWrites).toEqual([
+			{
+				soul: {
+					modules: { "SOUL-CORE.md": "Browser draft" },
+					compositions: {
+						chat: ["SOUL-CORE.md"],
+						subconscious: ["SOUL-CORE.md"],
+						autonomy: ["SOUL-CORE.md"],
+					},
+				},
+				expectedVersions: { soul: 3, user: 2 },
+			},
+		])
 		expect(await editor.textContent()).toContain("Browser draft")
 		expect(await (await ari.request.get("/api/identity")).json()).toMatchObject({
 			soul: "Newer external edit",
@@ -255,7 +268,7 @@ describe("profile identity workflow", () => {
 			await page.getByRole("button", { name: "Save", exact: true }).click()
 			expect((await second).ok()).toBe(true)
 			expect(writes[1]).toMatchObject({
-				soul: "Newer unsaved text",
+				soul: { modules: { "SOUL-CORE.md": "Newer unsaved text" } },
 				expectedVersions: { soul: saved.versions.soul },
 			})
 			expect(((await (await ari.request.get("/api/identity")).json()) as { soul: string }).soul).toBe(
@@ -284,6 +297,96 @@ describe("profile identity workflow", () => {
 		expect(getIdentity("soul", "clara")).toBe("Main user's current soul")
 		expect(getIdentity("user", "clara")).toBe("")
 		expect(getIdentity("soul", "seeded-person")).toBe(seed)
+	})
+	it("edits and reorders modules in the browser, protects them from flat writes and restores complete compositions", async () => {
+		const initial = (await (await ari.request.get("/api/identity")).json()) as Identity
+		const read = async () => (await (await ari.request.get("/api/identity")).json()) as Identity
+		const save = () =>
+			page.waitForResponse(
+				(response) =>
+					new URL(response.url()).pathname === "/api/identity" && response.request().method() === "PUT",
+			)
+		try {
+			await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+			await page.getByRole("tab", { name: "Identity", exact: true }).click()
+			await page.getByLabel("New module filename", { exact: true }).fill("SOUL-TEST.md")
+			await page.getByRole("button", { name: "Add module", exact: true }).click()
+			await page.getByRole("textbox", { name: "SOUL", exact: true }).fill("A distinct private perspective.")
+			for (const label of ["Normal chats", "Private thoughts"]) {
+				await page.getByRole("combobox", { name: `Add module to ${label}`, exact: true }).click()
+				await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
+			}
+			await page.getByRole("button", { name: "Move SOUL-TEST.md up in Normal chats", exact: true }).click()
+			const firstSave = save()
+			await page.getByRole("button", { name: "Save", exact: true }).click()
+			expect((await firstSave).ok()).toBe(true)
+			const published = await read()
+			expect(published.soulDefinition).toEqual({
+				modules: { "SOUL-CORE.md": initial.soul, "SOUL-TEST.md": "A distinct private perspective." },
+				compositions: {
+					chat: ["SOUL-TEST.md", "SOUL-CORE.md"],
+					subconscious: ["SOUL-CORE.md", "SOUL-TEST.md"],
+					autonomy: ["SOUL-CORE.md"],
+				},
+			})
+			expect(published.soul).toBe(`A distinct private perspective.\n\n${initial.soul}`)
+			await page.screenshot({ path: "/tmp/clara-soul-modules-editor.png", fullPage: true })
+			const rejected = await ari.request.put("/api/identity", {
+				data: { soul: "Flattened", user: "Must not change", expectedVersions: published.versions },
+			})
+			expect(rejected.status()).toBe(400)
+			expect((await read()).user).toBe(initial.user)
+			const invalid: SoulDefinition = structuredClone(published.soulDefinition!)
+			invalid.compositions.subconscious.push("SOUL-MISSING.md")
+			expect(
+				(
+					await ari.request.put("/api/identity", {
+						data: { soul: invalid, expectedVersions: published.versions },
+					})
+				).status(),
+			).toBe(400)
+			expect(
+				(
+					await ari.request.put("/api/identity", {
+						data: { soul: coreSoul("Stale"), expectedVersions: initial.versions },
+					})
+				).status(),
+			).toBe(409)
+			expect((await read()).versions).toEqual(published.versions)
+			await page.reload({ waitUntil: "domcontentloaded" })
+			await page.getByRole("tab", { name: "Identity", exact: true }).click()
+			await page.getByRole("combobox", { name: "SOUL module", exact: true }).click()
+			await page.getByRole("option", { name: "SOUL-TEST.md", exact: true }).click()
+			expect(await page.getByRole("textbox", { name: "SOUL", exact: true }).textContent()).toContain(
+				"A distinct private perspective.",
+			)
+			await page.getByRole("button", { name: "Remove selected module", exact: true }).click()
+			const removal = save()
+			await page.getByRole("button", { name: "Save", exact: true }).click()
+			expect((await removal).ok()).toBe(true)
+			const removed = await read()
+			expect(removed.soulDefinition).toEqual(coreSoul(initial.soul))
+			expect(
+				(
+					await ari.request.post("/api/identity/restore", {
+						data: {
+							target: "soul",
+							version: published.versions!.soul,
+							expectedVersion: removed.versions!.soul,
+						},
+					})
+				).ok(),
+			).toBe(true)
+			expect((await read()).soulDefinition).toEqual(published.soulDefinition)
+			expect(((await (await dafni.request.get("/api/identity")).json()) as Identity).soul).toBe(
+				"Dafni private soul",
+			)
+		} finally {
+			const latest = await read()
+			await ari.request.put("/api/identity", {
+				data: { soul: initial.soulDefinition, expectedVersions: latest.versions },
+			})
+		}
 	})
 	it.each(["/api/auth/login", "/api/users/active"])(
 		"initializes a missing SOUL through %s without replacing later edits",

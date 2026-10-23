@@ -79,7 +79,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	}
 	let shortcodes: readonly RecipeSnapshot[] = []
 	if (chat) {
-		const identity = loadIdentity()
+		const identity = loadIdentity(undefined, mode)
 		const snapshot = loadShortcodeSnapshot(
 			input.exposure?.availableDefinitions?.() ?? [],
 			undefined,
