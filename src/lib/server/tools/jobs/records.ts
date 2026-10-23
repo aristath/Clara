@@ -129,7 +129,11 @@ export function writeJobJson<T>(path: string, value: T, parse: (value: unknown) 
 	}
 	return true
 }
-export function readJobCopies<T extends { revision: number }>(path: string, parse: (value: unknown) => T): T {
+export function readJobCopies<T extends { revision: number }>(
+	path: string,
+	parse: (value: unknown) => T,
+	repair = true,
+): T {
 	const copies: T[] = []
 	for (const copy of [path, path + ".bak"]) {
 		try {
@@ -143,7 +147,7 @@ export function readJobCopies<T extends { revision: number }>(path: string, pars
 	const latest = copies[0]
 	if (copies.length === 2 && copies[1].revision === latest.revision && !isDeepStrictEqual(copies[1], latest))
 		throw new JobStorageError(`Conflicting tool job copies: ${path}`)
-	if (copies.length !== 2 || copies[1].revision !== latest.revision) {
+	if (repair && (copies.length !== 2 || copies[1].revision !== latest.revision)) {
 		try {
 			writeJobJson(path, latest, parse)
 		} catch {

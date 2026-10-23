@@ -453,6 +453,34 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ ok: true }>(`/api/skills/${encodeURIComponent(id)}?reset=1`, { method: "DELETE" }),
 		},
 
+		subconscious: {
+			sessions: (signal?: AbortSignal) =>
+				request<{ sessions: import("./subconscious-inspector").InspectedSession[]; warnings: string[] }>(
+					"/api/subconscious/sessions",
+					{ signal },
+				),
+			detail: (id: string, signal?: AbortSignal) =>
+				request<import("./subconscious-inspector").SubconsciousDetail>(
+					`/api/subconscious/sessions/${encodeURIComponent(id)}`,
+					{ signal },
+				),
+			context: (id: string, signal?: AbortSignal) =>
+				request<import("./subconscious-inspector").InspectedContext>(
+					`/api/subconscious/sessions/${encodeURIComponent(id)}/context`,
+					{ signal },
+				),
+			job: (id: string, jobId: string, signal?: AbortSignal) =>
+				request<import("./subconscious-inspector").InspectedJobDetail>(
+					`/api/subconscious/sessions/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`,
+					{ signal },
+				),
+			result: (id: string, resultId: string, signal?: AbortSignal) =>
+				request<{ content: string }>(
+					`/api/subconscious/sessions/${encodeURIComponent(id)}/results/${encodeURIComponent(resultId)}`,
+					{ signal },
+				),
+		},
+
 		sessions: {
 			context: (id: string, source: "sent" | "preview" = "sent", temperature?: number, signal?: AbortSignal) =>
 				request<{ snapshot: import("./chat-context").ChatContextSnapshot | null }>(

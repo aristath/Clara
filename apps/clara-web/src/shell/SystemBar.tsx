@@ -1,6 +1,9 @@
 import type { SystemGpuMetric, SystemMemoryMetric, SystemMetrics } from "@clara/shared"
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
+import { useAuthStatus } from "@/components/auth-context"
 import { clara } from "@/client"
+
+const SubconsciousInspector = lazy(() => import("@/features/subconscious/SubconsciousInspector"))
 
 const emptyMemory: SystemMemoryMetric = { usedBytes: null, totalBytes: null, loadPercent: null }
 const placeholders: SystemGpuMetric[] = [false, false, true].map((integrated, index) => ({
@@ -100,6 +103,8 @@ export function ResourceReading({
 
 /** App-wide host telemetry, sampled without overlapping browser requests. */
 export function SystemBar() {
+	const [inspecting, setInspecting] = useState(false)
+	const canInspect = useAuthStatus()?.canInspectSubconscious === true
 	const [metrics, setMetrics] = useState<SystemMetrics | null>(null)
 	const [online, setOnline] = useState(false)
 	useEffect(() => {
@@ -198,15 +203,34 @@ export function SystemBar() {
 				})}
 				<div className="systembar-group systembar-cpu">
 					<div className="systembar-cpu-load">
-						<span
-							className="subconscious-indicator"
-							data-state={subconsciousState}
-							role="status"
-							aria-label={subconsciousLabel}
-							title={`${subconsciousLabel}. Includes private thinking and context processing.`}
-						>
-							<span aria-hidden="true">🧠</span>
-						</span>
+						{canInspect ? (
+							<button
+								type="button"
+								className="subconscious-inspect-button"
+								aria-label="Inspect subconscious"
+								title={`${subconsciousLabel}. Open read-only inspector.`}
+								onClick={() => setInspecting(true)}
+							>
+								<span
+									className="subconscious-indicator"
+									data-state={subconsciousState}
+									role="status"
+									aria-label={subconsciousLabel}
+								>
+									<span aria-hidden="true">🧠</span>
+								</span>
+							</button>
+						) : (
+							<span
+								className="subconscious-indicator"
+								data-state={subconsciousState}
+								role="status"
+								aria-label={subconsciousLabel}
+								title={`${subconsciousLabel}. Includes private thinking and context processing.`}
+							>
+								<span aria-hidden="true">🧠</span>
+							</span>
+						)}
 						<ResourceReading
 							sampledAt={metrics?.sampledAt}
 							label="CPU load"
@@ -242,6 +266,11 @@ export function SystemBar() {
 					/>
 				</div>
 			</div>
+			{canInspect && inspecting && (
+				<Suspense fallback={<span role="status">Opening inspector…</span>}>
+					<SubconsciousInspector onClose={() => setInspecting(false)} />
+				</Suspense>
+			)}
 		</footer>
 	)
 }

@@ -35,3 +35,5 @@ export * from "./soul.ts"
 export * from "./tool-intent-guard.ts"
 
 export * from "./chat-brain.ts"
+
+export * from "./subconscious-inspector.ts"

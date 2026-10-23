@@ -1,3 +1,4 @@
+import { AuthContext } from "./auth-context"
 import { Button, Card, Center, Group, PasswordInput, Select, Stack, Text, Title } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LogIn } from "lucide-react"
@@ -35,7 +36,7 @@ export function AuthGate({ children }: AuthGateProps) {
 			/>
 		)
 	}
-	return children
+	return <AuthContext.Provider value={authQuery.data}>{children}</AuthContext.Provider>
 }
 
 interface LoginViewProps {

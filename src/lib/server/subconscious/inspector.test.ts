@@ -1,0 +1,395 @@
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { FileChatStore, chatsDirectory } from "../chat/file-store"
+import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
+import { writeChatRecord } from "../chat/file-records"
+import { saveContextSnapshot } from "../chat/context-snapshot"
+import { userDataDir, DEFAULT_USER_ID, saveProfiles, runWithUserContext } from "../core/users"
+import { setAuthCookies } from "../core/auth"
+import { markSessionPrivate } from "../chat/privacy"
+import { ToolJobStore } from "../tools/jobs/store"
+import { closeJobFiles, jobRelativePath } from "../tools/jobs/files"
+import * as runState from "../chat/run-state"
+import { emitActivity, resetActivityForTests } from "../observability/activity"
+import { normalizeContent } from "@clara/shared"
+import { createRequestCookies } from "../../../server/cookies"
+import type { RequestEvent } from "../http-kit"
+import {
+	authorizeInspector,
+	inspectorSessions,
+	inspectorDetail,
+	inspectorContext,
+	inspectorJob,
+	inspectorResult,
+} from "./inspector"
+
+let inner: FileChatStore, outer: FileChatStore, jobStore: ToolJobStore
+beforeEach(async () => {
+	inner = new FileChatStore(chatsDirectory("clara"), "clara")
+	outer = new FileChatStore(chatsDirectory(DEFAULT_USER_ID), DEFAULT_USER_ID)
+	await saveProfiles([
+		{ id: DEFAULT_USER_ID, label: "Primary" },
+		{ id: "other", label: "Other" },
+	])
+	jobStore = new ToolJobStore(join(userDataDir("clara"), "tool-jobs"))
+	fixtureSession(outer, "source", "Original conversation")
+	fixtureSession(inner, "thought", "Private thought", 10, 20)
+	inner.update("thought", (c) => {
+		c.metadata.meta = {
+			system: { kind: "inner_thought", ownerUserId: "clara" },
+			innerThought: {
+				status: "paused",
+				pauseReason: "Repeated identical generations",
+				source: {
+					userId: DEFAULT_USER_ID,
+					sessionId: "source",
+					messageId: 1,
+					callId: "call",
+					promptHash: "hash",
+				},
+			},
+		}
+	})
+	fixtureSession(inner, "own-time", "My own time", 5, 15)
+	inner.update("own-time", (c) => {
+		c.metadata.meta = { system: { kind: "autonomy", autonomyKind: "generic", ownerUserId: "clara" } }
+	})
+	fixtureSession(inner, "unrelated", "Not a thinking session")
+	fixtureSession(inner, "worker", "Research worker")
+	inner.update("worker", (c) => {
+		c.metadata.meta = {
+			system: {
+				kind: "worker",
+				ownerUserId: "clara",
+				jobId: "job",
+				parentSessionId: "thought",
+				profile: "inner_thought",
+			},
+		}
+	})
+	fixtureSession(inner, "orphan", "Unrelated worker")
+	inner.update("orphan", (c) => {
+		c.metadata.meta = {
+			system: { kind: "worker", ownerUserId: "clara", jobId: "job", parentSessionId: "unrelated" },
+		}
+	})
+})
+afterEach(() => {
+	closeJobFiles(jobStore.root)
+	for (const user of ["clara", DEFAULT_USER_ID, "other"]) rmSync(userDataDir(user), { recursive: true, force: true })
+	vi.restoreAllMocks()
+	vi.useRealTimers()
+	resetActivityForTests()
+})
+function event(user?: string) {
+	const values = new Map<string, string>()
+	if (user)
+		setAuthCookies(
+			{
+				get: (k) => values.get(k),
+				set: (k, v) => {
+					values.set(k, v)
+				},
+				delete: (k) => {
+					values.delete(k)
+				},
+			},
+			user,
+		)
+	return {
+		cookies: createRequestCookies([...values].map(([k, v]) => `${k}=${v}`).join("; ")),
+	} as unknown as RequestEvent
+}
+function digest(path: string): Record<string, string> {
+	if (!existsSync(path)) return {}
+	const rows: Record<string, string> = {}
+	for (const entry of readdirSync(path, { withFileTypes: true })) {
+		const file = join(path, entry.name)
+		if (entry.isDirectory()) Object.assign(rows, digest(file))
+		else rows[file] = createHash("sha256").update(readFileSync(file)).digest("hex")
+	}
+	return rows
+}
+function job(sessionId = "thought") {
+	const j = jobStore.create({
+		name: "memory_query",
+		callId: sessionId,
+		args: { query: "Exact args" },
+		mode: "async",
+		owner: { userId: "clara", sessionId, runId: "run", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	jobStore.claim(j.id)
+	jobStore.finish(j.id, "succeeded", {
+		ok: true,
+		text: "The complete saved result",
+		data: { literal: "<presence>not executable</presence>" },
+	})
+	return j
+}
+it("requires a real primary-account login rather than ambient or supplied identity", async () => {
+	await expect(authorizeInspector(event())).rejects.toMatchObject({ status: 401 })
+	await runWithUserContext(DEFAULT_USER_ID, async () => {
+		await expect(authorizeInspector({ ...event(), locals: { userId: DEFAULT_USER_ID } })).rejects.toMatchObject({
+			status: 401,
+		})
+		await expect(authorizeInspector(event("other"))).rejects.toMatchObject({ status: 403 })
+	})
+	await expect(authorizeInspector(event(DEFAULT_USER_ID))).resolves.toBeUndefined()
+})
+it("lists only thought and self-directed roots, including archives, with source provenance", () => {
+	fixtureSessionChange(inner, "own-time", { archived_at: 99 })
+	const rows = inspectorSessions().sessions
+	expect(rows.map((s) => s.id)).toEqual(["thought", "own-time"])
+	expect(rows[0]).toMatchObject({
+		kind: "thought",
+		status: "paused",
+		pauseReason: "Repeated identical generations",
+		source: { status: "available", id: "source", name: "Original conversation" },
+	})
+	expect(rows[1]).toMatchObject({ kind: "autonomy", archivedAt: 99 })
+	expect(inspectorDetail("thought").children.map((s) => s.id)).toEqual(["worker"])
+	expect(inspectorDetail("worker").session.kind).toBe("worker")
+	for (const id of ["unrelated", "orphan", "missing", "../thought"]) expect(() => inspectorDetail(id)).toThrow()
+})
+it("preserves transcript reasoning, literal inline actions, receipts, errors and streaming text", () => {
+	const content = {
+		version: 2 as const,
+		parts: [
+			{ type: "text" as const, text: "<think>My train of thought.</think>\nA new idea." },
+			{
+				type: "tool_call" as const,
+				id: "call",
+				name: "presence_write",
+				args: { content: "Exact private words" },
+				shortcode: {
+					name: "presence",
+					revision: "r1",
+					raw: "<presence>Exact private words</presence>",
+					notes: [],
+				},
+			},
+			{
+				type: "tool_result" as const,
+				id: "call",
+				name: "presence_write",
+				result: "<presence> failed",
+				isError: true,
+			},
+		],
+	}
+	fixtureMessage(inner, "thought", "user", "Foreground note", 1)
+	const id = fixtureMessage(inner, "thought", "assistant", content, 2, "streaming")
+	const d = inspectorDetail("thought")
+	expect(d.messages.map((m) => m.id)).toEqual([id - 1, id])
+	expect(d.messages[1]).toMatchObject({ content, state: "streaming" })
+	expect(d.session.pauseReason).toBe("Repeated identical generations")
+})
+it("reads the exact latest request with run/request identity; never reconstructs absent history", () => {
+	expect(inspectorContext("thought")).toEqual({ snapshot: null })
+	const snapshot = {
+		source: "sent" as const,
+		runId: "run-2",
+		requestIndex: 4,
+		capturedAt: 25,
+		request: {
+			model: "subconcious",
+			temperature: 0.8,
+			messages: [
+				{ role: "system", content: "SOUL and recalled memories" },
+				{ role: "system", name: "clara_runtime", content: "Continue your own thought" },
+				{ role: "assistant", reasoning: "saved reasoning", content: "exact response" },
+			],
+			tools: [{ name: "memory_query" }],
+		},
+	}
+	saveContextSnapshot(inner.directory, "thought", snapshot)
+	expect(inspectorContext("thought")).toEqual({ snapshot })
+	expect(() => inspectorContext("unrelated")).toThrow()
+})
+it("reads complete job payloads without delivery, initialization or repair, even with one damaged copy", () => {
+	const j = job()
+	const dir = join(jobStore.root, jobRelativePath(j.id))
+	writeFileSync(join(dir, "meta.json"), "damaged")
+	const before = digest(userDataDir("clara"))
+	const result = inspectorJob("thought", j.id)
+	expect(result).toMatchObject({
+		job: { status: "succeeded", deliveredAt: null },
+		arguments: { query: "Exact args" },
+		resultAvailable: true,
+		result: { text: "The complete saved result" },
+	})
+	expect(inspectorDetail("thought").jobs[0].deliveredAt).toBeNull()
+	expect(digest(userDataDir("clara"))).toEqual(before)
+	const alien = job("own-time")
+	expect(() => inspectorJob("thought", alien.id)).toThrow()
+	expect(() => inspectorJob("thought", "../meta.json")).toThrow()
+})
+it("handles absent job payloads and malformed runtime records without modifying them", () => {
+	const j = job()
+	const dir = join(jobStore.root, jobRelativePath(j.id))
+	for (const file of ["args.json", "args.json.bak", "result.json", "result.json.bak"]) rmSync(join(dir, file))
+	writeChatRecord(join(inner.directory, ".runs", "bad.json"), { refId: "unrelated" })
+	expect(inspectorJob("thought", j.id)).toMatchObject({ arguments: null, result: null, resultAvailable: false })
+	expect(inspectorDetail("thought").runs).toEqual([])
+})
+it("protects source account and locked-chat boundaries and handles deleted sources", () => {
+	runWithUserContext(DEFAULT_USER_ID, () => markSessionPrivate("source", "password"))
+	expect(inspectorDetail("thought").session.source).toEqual({ status: "inaccessible" })
+	inner.update("thought", (c) => {
+		;(c.metadata.meta.innerThought as { source: { userId: string } }).source.userId = "other"
+	})
+	expect(inspectorDetail("thought").session.source).toEqual({ status: "inaccessible" })
+	inner.update("thought", (c) => {
+		;(c.metadata.meta.innerThought as { source: { userId: string } }).source.userId = DEFAULT_USER_ID
+	})
+	outer.delete("source")
+	expect(inspectorDetail("thought").session.source).toEqual({ status: "missing" })
+})
+it("exposes only a selected session's saved results and returned contributions", () => {
+	writeChatRecord(join(inner.directory, ".results", "result.json"), {
+		id: "result",
+		sessionId: "thought",
+		content: "Exact large output",
+		sizeBytes: 18,
+		expiresAt: 99,
+	})
+	writeChatRecord(join(inner.directory, ".results", "other.json"), {
+		id: "other",
+		sessionId: "own-time",
+		content: "Other output",
+	})
+	outer.update("source", (c) => {
+		c.metadata.meta.innerContributions = [{ id: "thought", text: "What I returned", createdAt: 42 }]
+	})
+	expect(inspectorDetail("thought")).toMatchObject({
+		contribution: { text: "What I returned", createdAt: 42 },
+		results: [{ id: "result", sizeBytes: 18 }],
+	})
+	expect(inspectorResult("thought", "result")).toEqual({ content: "Exact large output" })
+	expect(() => inspectorResult("thought", "other")).toThrow()
+	expect(() => inspectorResult("thought", "../other")).toThrow()
+})
+it("reads recorded runs, queues and autonomy schedule without inferring a live generation", () => {
+	fixtureRunRecord(inner, "run", "Private run", "thought", "running", 1, 4)
+	writeChatRecord(join(inner.directory, ".runs", "run.events.json"), [
+		{ eventType: "error", createdAt: 3, payload: { error: "Execution failed" } },
+	])
+	writeChatRecord(join(inner.directory, ".queue", "1.json"), {
+		id: 1,
+		session_id: "thought",
+		status: "queued",
+		run_id: null,
+		error: null,
+	})
+	writeChatRecord(join(userDataDir("clara"), "autonomy", "generic.json"), {
+		nextWakeAt: 100,
+		completedAt: 20,
+		lastRestMinutes: 30,
+		cycle: null,
+	})
+	expect(inspectorDetail("thought")).toMatchObject({
+		queue: [{ status: "queued" }],
+		runs: [
+			{
+				status: "running",
+				phase: "Run marked running; live phase unavailable",
+				events: [{ eventType: "error", source: "saved" }],
+			},
+		],
+	})
+	expect(inspectorDetail("own-time").schedule).toMatchObject({ nextWakeAt: 100, lastRestMinutes: 30 })
+	fixtureSessionChange(inner, "own-time", { archived_at: 50 })
+	expect(inspectorDetail("own-time").schedule).toBeNull()
+})
+it("opening and refreshing reads all recorded data without recovering a streaming session or writing any files", () => {
+	fixtureMessage(inner, "thought", "assistant", normalizeContent("Still generating"), 1, "streaming")
+	fixtureRunRecord(inner, "running", "Active", "thought", "running")
+	const j = job()
+	mkdirSync(join(inner.directory, ".results"), { recursive: true })
+	const before = digest(userDataDir("clara")),
+		other = digest(userDataDir(DEFAULT_USER_ID))
+	for (let i = 0; i < 3; i++) {
+		inspectorSessions()
+		inspectorDetail("thought")
+		inspectorContext("thought")
+		inspectorJob("thought", j.id)
+	}
+	expect(digest(userDataDir("clara"))).toEqual(before)
+	expect(digest(userDataDir(DEFAULT_USER_ID))).toEqual(other)
+})
+
+it("distinguishes inference admission, prefill, generation and tool waiting using actual live evidence", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(1000)
+	fixtureRunRecord(inner, "live", "Live", "thought", "running", 1000, 1000)
+	const live = {
+		id: "live",
+		sessionId: "thought",
+		userId: "clara",
+		status: "running",
+		phase: "responding",
+		updatedAt: 1000,
+		streamEvents: [
+			{ type: "context", usage: { model: "test", requestIndex: 3, inputTokens: 123, contextWindow: 4096 } },
+		],
+	} as unknown as runState.ChatRun
+	vi.spyOn(runState, "getChatRun").mockImplementation((_id, session) => (session === "thought" ? live : null))
+	const activity = (type: string) =>
+		emitActivity({
+			type,
+			userId: "clara",
+			sessionId: "thought",
+			runId: "live",
+			requestIndex: 3,
+			text: type === "llm.token" ? "Ephemeral token text" : undefined,
+		})
+	activity("llm.request.started")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference admission")
+	vi.setSystemTime(1001)
+	saveContextSnapshot(inner.directory, "thought", {
+		source: "sent",
+		runId: "live",
+		requestIndex: 3,
+		capturedAt: 1001,
+		request: { model: "test", messages: [] },
+	})
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for first token (inference queue or prefill)")
+	vi.setSystemTime(1002)
+	activity("llm.token")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
+	expect(JSON.stringify(inspectorDetail("thought").runs[0].events)).not.toContain("Ephemeral token text")
+	for (let i = 0; i < 5100; i++) emitActivity({ type: "unrelated", userId: "other" })
+	activity("llm.token")
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
+	activity("llm.request.finished")
+	const j = jobStore.create({
+		name: "memory_query",
+		callId: "pending",
+		args: {},
+		mode: "async",
+		owner: { userId: "clara", sessionId: "thought", runId: "live", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for tools or background work")
+	jobStore.finish(j.id, "succeeded", { ok: true, text: "Done" })
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Between model requests")
+	live.phase = "preparing"
+	expect(inspectorDetail("thought").runs[0].phase).toBe("Preparing context")
+})
+it("keeps locked private roots and their workers inaccessible and reports empty states", () => {
+	runWithUserContext(DEFAULT_USER_ID, () => markSessionPrivate("source", "password"))
+	const privacy = outer.readArchive("source")!.metadata.meta.privacy
+	inner.update("thought", (c) => {
+		c.metadata.meta.privacy = privacy
+	})
+	expect(() => inspectorDetail("thought")).toThrow("locked")
+	expect(() => inspectorDetail("worker")).toThrow("locked")
+	expect(inspectorSessions().sessions.map((s) => s.id)).toEqual(["own-time"])
+	inner.delete("own-time")
+	expect(inspectorSessions().sessions).toEqual([])
+})
