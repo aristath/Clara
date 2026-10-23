@@ -28,7 +28,7 @@ let active: Playback | null = null
 let starting = false
 let lastError: { userId: string; message: string } | null = null
 
-function sendControl(command: { muted?: boolean; volume?: number }): void {
+function sendControl(command: { muted?: boolean; volume?: number; fadeOutMilliseconds?: number }): void {
 	if (active && !active.child.stdin.destroyed) active.child.stdin.write(JSON.stringify(command) + "\n")
 }
 
@@ -80,8 +80,24 @@ export function assertBreathingOutputAvailable(): void {
 		throw new Error("Clara's breathing output is in use by another user")
 }
 
-export async function stopBreathing(): Promise<void> {
+export async function stopBreathing(fadeMs = 0): Promise<void> {
 	assertBreathingOutputAvailable()
+	if (active && fadeMs > 0) {
+		const playback = active
+		sendControl({ fadeOutMilliseconds: fadeMs })
+		let timeout: ReturnType<typeof setTimeout> | undefined
+		try {
+			await Promise.race([
+				playback.closed,
+				new Promise<void>((resolve) => {
+					timeout = setTimeout(resolve, fadeMs + 500)
+				}),
+			])
+		} finally {
+			clearTimeout(timeout)
+		}
+		if (active !== playback) return
+	}
 	await stopOwnedPlayback()
 }
 
@@ -105,6 +121,7 @@ export async function startBreathing(
 	signal?: AbortSignal,
 	isDefault = false,
 	sequence = false,
+	fadeInMs = 0,
 ): Promise<void> {
 	signal?.throwIfAborted()
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
@@ -132,6 +149,8 @@ export async function startBreathing(
 				String(gain),
 				"--user",
 				currentUserId(),
+				"--fade-in-ms",
+				String(fadeInMs),
 			],
 			{ stdio: "pipe" },
 		)

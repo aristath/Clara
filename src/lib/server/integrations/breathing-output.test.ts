@@ -155,3 +155,21 @@ it("cancels startup and kills its worker", async () => {
 	expect(spawnedPlayer().kill).toHaveBeenCalledWith("SIGKILL")
 	expect(breathingStatus()).toMatchObject({ playing: false })
 })
+
+it("lets an expiry fade reach silence before releasing the player", async () => {
+	await startBreathing(preset, "/owned/slow.wav", 1, undefined, true, false, 300)
+	expect(mocks.spawn).toHaveBeenCalledWith("python3", expect.arrayContaining(["--fade-in-ms", "300"]), {
+		stdio: "pipe",
+	})
+	const child = spawnedPlayer()
+	control(child)
+	const commands: string[] = []
+	child.stdin.on("data", (chunk: Buffer) => {
+		commands.push(chunk.toString())
+		if (chunk.toString().includes("fadeOutMilliseconds")) queueMicrotask(() => child.emit("close", 0, null))
+	})
+	await stopBreathing(300)
+	expect(commands.join("")).toContain('"fadeOutMilliseconds":300')
+	expect(child.kill).not.toHaveBeenCalled()
+	expect(breathingStatus()).toMatchObject({ playing: false })
+})

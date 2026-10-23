@@ -71,6 +71,23 @@ class BreathingTests(unittest.TestCase):
             self.assertEqual(player.scaled_pcm(pcm[:200], 0), bytes(200))
             self.assertEqual(np.frombuffer(player.scaled_pcm(pcm[:200], 0.25), "<i2")[0], 250)
 
+    def test_fade_envelope_reaches_silence_and_ramps_default_back_in(self):
+        pcm = np.full(960, 10000, dtype="<i2").tobytes()
+        envelope = player.GainEnvelope()
+        envelope.fade_out(300)
+        chunks = [envelope.apply(pcm, 0.5) for _ in range(15)]
+        samples = np.frombuffer(b"".join(chunks), "<i2")
+        self.assertGreater(samples[0], 4900)
+        self.assertEqual(samples[-1], 0)
+        self.assertTrue(np.all(np.diff(samples.astype(int)) <= 0))
+        self.assertTrue(envelope.finished)
+        restored = player.GainEnvelope(300)
+        samples = np.frombuffer(b"".join(restored.apply(pcm, 0.5) for _ in range(15)), "<i2")
+        self.assertLess(samples[0], 100)
+        self.assertEqual(samples[-1], 5000)
+        self.assertTrue(np.all(np.diff(samples.astype(int)) >= 0))
+        self.assertFalse(restored.finished)
+
     def test_player_decodes_opus_once_without_changing_duration(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.wav"

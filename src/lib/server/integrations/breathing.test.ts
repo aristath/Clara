@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { SoundCatalog } from "@clara/shared"
 const mocks = vi.hoisted(() => ({
 	user: "ari",
@@ -43,6 +43,7 @@ vi.mock("./breathing-output", () => ({
 }))
 let breathing: typeof import("./breathing")
 beforeEach(async () => {
+	vi.useFakeTimers()
 	vi.resetModules()
 	vi.clearAllMocks()
 	mocks.user = "ari"
@@ -65,6 +66,10 @@ beforeEach(async () => {
 	})
 	breathing = await import("./breathing")
 })
+afterEach(async () => {
+	await breathing.shutdownBreathing()
+	vi.useRealTimers()
+})
 const catalog = { recordings: [], presets: [] } as unknown as SoundCatalog
 it("starts a saved default without inference and avoids repeated startups", async () => {
 	await breathing.configureDefaultBreathing()
@@ -77,6 +82,7 @@ it("starts a saved default without inference and avoids repeated startups", asyn
 		undefined,
 		true,
 		true,
+		0,
 	)
 })
 it("keeps a temporary loop until foreground playback, then restores the saved default", async () => {
@@ -92,7 +98,7 @@ it("keeps a temporary loop until foreground playback, then restores the saved de
 	expect(mocks.selection?.preset.filename).toBe("sfx:default")
 	expect(mocks.selection?.isDefault).toBe(true)
 })
-it("replaces a loop once, stops explicitly back to default, and does not impose a timer", async () => {
+it("replaces a loop once, stops explicitly back to default, and cancels its old expiry", async () => {
 	await breathing.startSoundLoop("first", catalog)
 	await breathing.startSoundLoop("second", catalog)
 	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "second" })
@@ -124,4 +130,62 @@ it("defers a newly selected default until foreground playback finishes", async (
 	mocks.foreground = false
 	await mocks.listener!(false)
 	expect(mocks.selection?.preset.filename).toBe("sfx:default")
+})
+
+it("expires a temporary loop after 30s with a fade, while the default keeps running", async () => {
+	await breathing.startSoundLoop("fast", catalog)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "fast", expiresAt: Date.now() + 30_000 })
+	await vi.advanceTimersByTimeAsync(29_999)
+	expect(mocks.stop).not.toHaveBeenCalled()
+	await vi.advanceTimersByTimeAsync(1)
+	expect(mocks.stop).toHaveBeenCalledWith(300)
+	expect(mocks.start).toHaveBeenLastCalledWith(expect.anything(), "/default.loop.json", 1, undefined, true, true, 300)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: null, expiresAt: null })
+	await vi.advanceTimersByTimeAsync(120_000)
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+})
+it("starts the expiry clock after preparation and playback startup", async () => {
+	let ready!: () => void
+	mocks.prepare.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				ready = () => resolve({ preset: { filename: "fast" }, path: "/fast" })
+			}),
+	)
+	const started = breathing.startSoundLoop("fast", catalog, undefined, false, 20_000)
+	await vi.advanceTimersByTimeAsync(29_000)
+	ready()
+	await started
+	await vi.advanceTimersByTimeAsync(19_999)
+	expect(mocks.stop).not.toHaveBeenCalled()
+	await vi.advanceTimersByTimeAsync(1)
+	expect(mocks.selection?.isDefault).toBe(true)
+})
+it("replaces the old deadline rather than letting it stop the new breathing state", async () => {
+	await breathing.startSoundLoop("first", catalog, undefined, false, 20_000)
+	await vi.advanceTimersByTimeAsync(10_000)
+	await breathing.startSoundLoop("second", catalog)
+	await vi.advanceTimersByTimeAsync(10_000)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ loop: "second" })
+	expect(mocks.stop).not.toHaveBeenCalled()
+	await vi.advanceTimersByTimeAsync(20_000)
+	expect(mocks.selection?.isDefault).toBe(true)
+	expect(mocks.stop).toHaveBeenCalledOnce()
+})
+it("clears expiry on foreground playback, explicit stop and shutdown", async () => {
+	await breathing.startSoundLoop("first", catalog)
+	mocks.foreground = true
+	await mocks.listener!(true)
+	mocks.foreground = false
+	await mocks.listener!(false)
+	await vi.advanceTimersByTimeAsync(31_000)
+	expect(mocks.stop).toHaveBeenCalledTimes(1)
+	await breathing.startSoundLoop("second", catalog)
+	await breathing.restoreDefaultBreathing()
+	await vi.advanceTimersByTimeAsync(31_000)
+	expect(mocks.stop).toHaveBeenCalledTimes(2)
+	await breathing.startSoundLoop("third", catalog)
+	await breathing.shutdownBreathing()
+	await vi.advanceTimersByTimeAsync(31_000)
+	expect(mocks.stop).toHaveBeenCalledTimes(2)
 })

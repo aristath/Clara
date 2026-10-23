@@ -1,11 +1,23 @@
 {
 	"description": "Perform a sequence of my recorded vocal sounds and pauses.",
-	"usage": "### Vocal sounds\nDiscover my enabled recordings and saved presets with sound_catalog before choosing names. Write <sfx>sound-name pause-1s another-sound pause-500ms sound-name</sfx> to perform whole recordings in order on my selected host audio output. Use only names returned by sound_catalog; a name can represent a recording, alternative takes, or a saved sequence. Every sound finishes before its following pause starts. Pauses use pause-1s, pause-500ms or pause-1.5s. Use oneOf(name-a,name-b,name-c), with commas and no internal spaces, to randomly choose exactly one recording or preset at that step. Each occurrence makes a fresh choice; every alternative must be available. Call a looping preset alone by name to start a persistent background loop with fresh choices every cycle. Speech or another sound replaces a temporary loop, then the saved default breathing resumes. Use stop_sfx to stop it explicitly. Nested presets contribute one cycle. Speech and one-shot sound performances share foreground playback; idle breathing pauses during them. The expression is hidden from visible reply text. For a looping preset, a completed receipt confirms startup; playback then continues independently. For a one-shot, a pending receipt means playback is unfinished; inspect the existing job instead of emitting it again.",
+	"usage": "### Vocal sounds\nDiscover my enabled recordings and saved presets with sound_catalog before choosing names. Write <sfx>sound-name pause-1s another-sound pause-500ms sound-name</sfx> to perform whole recordings in order on my selected host audio output. Use only names returned by sound_catalog; a name can represent a recording, alternative takes, or a saved sequence. Every sound finishes before its following pause starts. Pauses use pause-1s, pause-500ms or pause-1.5s. Use oneOf(name-a,name-b,name-c), with commas and no internal spaces, to randomly choose exactly one recording or preset at that step. Each occurrence makes a fresh choice; every alternative must be available. Call a looping preset alone by name to start a temporary breathing loop with fresh choices every cycle. It expires after 30s by default; use <sfx duration=\"20s\">preset-name</sfx> to override. Expiry gently fades back to saved default breathing. The configured default breathing itself has no expiry. Speech or another sound replaces a temporary loop, then the saved default breathing resumes. Use stop_sfx to stop it explicitly. Nested presets contribute one cycle. Speech and one-shot sound performances share foreground playback; idle breathing pauses during them. The expression is hidden from visible reply text. For a looping preset, a completed receipt confirms startup; playback then continues independently. For a one-shot, a pending receipt means playback is unfinished; inspect the existing job instead of emitting it again.",
 	"has_content": true,
 	"show_content": false,
 	"continue_on_result": false,
-	"props": {},
+	"props": {
+		"duration": {
+			"type": "string",
+			"default": "30s",
+			"description": "Temporary breathing loop duration, such as 20s or 1500ms. One-shots play once."
+		}
+	},
 	"tool_call": "play_sfx",
-	"tool_call_args": { "sequence": "$content" },
-	"examples": ["<sfx>laugh pause-1s clean-throat-hard pause-500ms chuckle</sfx>"]
+	"tool_call_args": {
+		"sequence": "$content",
+		"duration": "$props.duration"
+	},
+	"examples": [
+		"<sfx>laugh pause-1s clean-throat-hard pause-500ms chuckle</sfx>",
+		"<sfx duration=\"20s\">fast-nose-breathing</sfx>"
+	]
 }

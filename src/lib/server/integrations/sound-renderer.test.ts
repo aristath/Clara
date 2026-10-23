@@ -136,8 +136,9 @@ it("starts a named looping preset once and returns without reserving foreground 
 	expect(await playSoundSequence("relaxed", undefined, { catalog: source })).toEqual({
 		looping: true,
 		name: "relaxed",
+		durationSeconds: 30,
 	})
-	expect(startSoundLoop).toHaveBeenCalledWith("relaxed", source, expect.any(AbortSignal), undefined)
+	expect(startSoundLoop).toHaveBeenCalledWith("relaxed", source, expect.any(AbortSignal), undefined, 30_000)
 	expect(playback.play.mock.calls).toHaveLength(count)
 	const cycle = await renderSoundSequence("relaxed", { catalog: source })
 	expect(cycle.steps).toHaveLength(2)
@@ -164,5 +165,22 @@ it("cancels a loop while its worker is starting and releases admission", async (
 	expect(await playSoundSequence("relaxed", undefined, { catalog: source })).toEqual({
 		looping: true,
 		name: "relaxed",
+		durationSeconds: 30,
 	})
+})
+
+it("forwards a duration override to a loop and rejects invalid durations before starting audio", async () => {
+	const source = await catalog()
+	source.presets.push({ name: "fast", description: "", sequence: "laugh", loop: true, enabled: true })
+	expect(await playSoundSequence("fast", undefined, { catalog: source, duration: "20s" })).toEqual({
+		looping: true,
+		name: "fast",
+		durationSeconds: 20,
+	})
+	expect(startSoundLoop).toHaveBeenLastCalledWith("fast", source, expect.any(AbortSignal), undefined, 20_000)
+	const calls = vi.mocked(startSoundLoop).mock.calls.length
+	await expect(playSoundSequence("fast", undefined, { catalog: source, duration: "forever" })).rejects.toThrow(
+		"Duration",
+	)
+	expect(vi.mocked(startSoundLoop).mock.calls).toHaveLength(calls)
 })

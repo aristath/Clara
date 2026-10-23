@@ -13,11 +13,22 @@ import {
 	shutdownBreathingOutput,
 	applyBreathingVolume,
 } from "./breathing-output"
+import { DEFAULT_SOUND_LOOP_MS } from "./sound-duration"
 import { getDefaultBreathingPreset, prepareSoundLoop } from "./sound-breathing"
 
 let configuring = Promise.resolve()
 let shuttingDown = false
-let override: { userId: string; name: string } | null = null
+interface TemporaryLoop {
+	userId: string
+	name: string
+	expiresAt: number
+	timer?: ReturnType<typeof setTimeout>
+}
+let override: TemporaryLoop | null = null
+function clearOverride(): void {
+	if (override?.timer) clearTimeout(override.timer)
+	override = null
+}
 let fallbackOwner: string | null = null
 const stopped = new Set<string>()
 const defaultErrors = new Map<string, string>()
@@ -31,10 +42,11 @@ export function currentBreathingStatus(): Record<string, unknown> {
 		...breathingStatus(),
 		defaultError: defaultErrors.get(currentUserId()) ?? null,
 		loop: override?.userId === currentUserId() ? override.name : null,
+		expiresAt: override?.userId === currentUserId() ? override.expiresAt : null,
 	}
 }
 
-export function configureDefaultBreathing(resetStopped = false): Promise<void> {
+export function configureDefaultBreathing(resetStopped = false, fadeInMs = 0): Promise<void> {
 	const userId = currentUserId()
 	if (resetStopped) stopped.delete(userId)
 	return serialize(() =>
@@ -66,7 +78,7 @@ export function configureDefaultBreathing(resetStopped = false): Promise<void> {
 					fallbackOwner = userId
 					return
 				}
-				await startBreathing(saved.preset, saved.path, 1, undefined, true, saved.sequence)
+				await startBreathing(saved.preset, saved.path, 1, undefined, true, saved.sequence, fadeInMs)
 				defaultErrors.delete(userId)
 			} catch (error) {
 				defaultErrors.set(userId, error instanceof Error ? error.message : String(error))
@@ -81,7 +93,10 @@ export function startSoundLoop(
 	catalog: SoundCatalog,
 	signal?: AbortSignal,
 	includeDisabled = false,
+	durationMs = DEFAULT_SOUND_LOOP_MS,
 ): Promise<void> {
+	if (!Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 2_147_483_647)
+		throw new Error("Invalid temporary breathing duration")
 	const userId = currentUserId()
 	return serialize(() =>
 		runWithUserContext(userId, async () => {
@@ -100,7 +115,15 @@ export function startSoundLoop(
 				throw new Error("Foreground audio replaced the loop during startup")
 			}
 			stopped.delete(userId)
-			override = { userId, name }
+			clearOverride()
+			const loop: TemporaryLoop = { userId, name, expiresAt: Date.now() + durationMs }
+			override = loop
+			loop.timer = setTimeout(() => {
+				void runWithUserContext(userId, () => restoreLoop(loop, 300)).catch((error: unknown) => {
+					defaultErrors.set(userId, error instanceof Error ? error.message : String(error))
+				})
+			}, durationMs)
+			loop.timer.unref()
 		}),
 	)
 }
@@ -109,7 +132,7 @@ export function startSoundLoop(
 onSpeechPlaybackChange(async (playing) => {
 	if (playing && override) {
 		const owner = override.userId
-		override = null
+		clearOverride()
 		fallbackOwner = owner
 		await serialize(() => runWithUserContext(owner, () => stopBreathing()))
 	} else if (!playing && fallbackOwner) {
@@ -119,20 +142,22 @@ onSpeechPlaybackChange(async (playing) => {
 	}
 })
 
-export async function restoreDefaultBreathing(): Promise<void> {
-	const owner = currentUserId()
-	if (override?.userId !== owner) return
+async function restoreLoop(loop: TemporaryLoop, fadeMs = 0): Promise<void> {
+	let restored = false
 	await serialize(() =>
-		runWithUserContext(owner, async () => {
-			if (override?.userId !== owner) return
-			if (override) {
-				override = null
-				await stopBreathing()
-			}
-			stopped.delete(owner)
+		runWithUserContext(loop.userId, async () => {
+			// An expired or cancelled timer must never stop a replacement loop.
+			if (override !== loop) return
+			clearOverride()
+			await stopBreathing(fadeMs)
+			stopped.delete(loop.userId)
+			restored = true
 		}),
 	)
-	await configureDefaultBreathing()
+	if (restored) await runWithUserContext(loop.userId, () => configureDefaultBreathing(false, fadeMs))
+}
+export async function restoreDefaultBreathing(): Promise<void> {
+	if (override?.userId === currentUserId()) await restoreLoop(override)
 }
 export async function endBreathing(): Promise<void> {
 	const owner = currentUserId()
@@ -140,7 +165,7 @@ export async function endBreathing(): Promise<void> {
 		runWithUserContext(owner, async () => {
 			assertBreathingOutputAvailable()
 			stopped.add(owner)
-			if (override?.userId === owner) override = null
+			if (override?.userId === owner) clearOverride()
 			await stopBreathing()
 		}),
 	)
@@ -153,7 +178,7 @@ export async function refreshDefaultSoundBreathing(): Promise<void> {
 }
 export async function shutdownBreathing(): Promise<void> {
 	shuttingDown = true
-	override = null
+	clearOverride()
 	fallbackOwner = null
 	await configuring
 	await shutdownBreathingOutput()
