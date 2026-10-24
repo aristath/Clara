@@ -412,7 +412,7 @@ function assistantWireMessages(
 				content: runtimeData({
 					kind: "attachment",
 					type: "audio",
-					asset_id: part.assetId,
+					...(part.speech ? { speech_id: part.assetId } : { asset_id: part.assetId }),
 					filename: part.filename,
 					...(part.transcript ? { transcript: part.transcript } : {}),
 				}),

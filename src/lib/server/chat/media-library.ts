@@ -2,6 +2,7 @@ import { join } from "node:path"
 import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
 import { requestedMediaPrompt } from "./media-records"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -62,6 +63,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 		return { ...asset, matched_keywords, match_count: matched_keywords.length }
 	}
 	const matches = (asset: Asset): boolean => {
+		if (asset.mimeType === SPEECH_RECIPE_MIME) return false
 		const assetTags = new Set((asset.tags ?? []).map(filenameSearch))
 		const assetPeople = new Set((asset.people ?? []).map(filenameSearch))
 		return (
@@ -105,6 +107,7 @@ export async function getAvailableAssetTags(existingTag: string): Promise<string
 	const filter = filenameSearch(existingTag.trim())
 	const tags = new Set<string>()
 	for (const { record } of visibleMediaRecords()) {
+		if (record.mimeType === SPEECH_RECIPE_MIME) continue
 		if (record.tags.some((tag) => filenameSearch(tag) === filter))
 			for (const tag of record.tags) tags.add(filenameSearch(tag))
 	}

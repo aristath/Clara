@@ -1,15 +1,15 @@
+import { speechInput } from "@clara/shared/speech"
 import { spawn } from "node:child_process"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { bufferedPcm } from "@clara/shared/speech"
-import { readSpeechRecipe, verifySpeechRecipe } from "./speech-replay"
+import { readSpeech } from "./speech-replay"
 import { speechAudio } from "./tts"
 
 /** Native media consumers (e.g. comic narration) receive a streaming container.
  * Encoding is incremental and pipe-backed. Neither PCM nor Opus is saved. */
 export async function speechMediaResponse(id: string, request: Request): Promise<Response> {
-	const recipe = await readSpeechRecipe(id)
-	await verifySpeechRecipe(recipe, request.signal)
+	const recipe = await readSpeech(id)
 	const controller = new AbortController()
 	const signal = AbortSignal.any([request.signal, controller.signal])
 	const encoder = spawn(
@@ -51,7 +51,7 @@ export async function speechMediaResponse(id: string, request: Request): Promise
 		)
 	})
 	const input = pipeline(
-		Readable.from(bufferedPcm(speechAudio(recipe.input, signal), signal), {
+		Readable.from(bufferedPcm(speechAudio(speechInput(recipe), signal), signal), {
 			objectMode: false,
 			highWaterMark: 16384,
 		}),

@@ -1,14 +1,17 @@
+import { speechInput } from "@clara/shared/speech"
 import type { RequestHandler } from "$lib/server/http-kit"
-import { readSpeechRecipe, verifySpeechRecipe } from "$lib/server/integrations/speech-replay"
+import { readChatSpeech, readSpeech } from "$lib/server/integrations/speech-replay"
 import { speechAudio } from "$lib/server/integrations/tts"
+import { readJsonObjectBody } from "$lib/server/http"
 
 /** POST is deliberate playback, never a preload or a GET/link preview. No audio is stored. */
 export const POST: RequestHandler = async ({ params, request }) => {
-	const recipe = await readSpeechRecipe(params.id)
-	await verifySpeechRecipe(recipe, request.signal)
+	const body = await readJsonObjectBody(request)
+	const recipe =
+		body.sessionId === undefined ? await readSpeech(params.id) : readChatSpeech(body.sessionId, params.id)
 	const controller = new AbortController()
 	const signal = AbortSignal.any([controller.signal, request.signal])
-	const source = speechAudio(recipe.input, signal)
+	const source = speechAudio(speechInput(recipe), signal)
 	const encoder = new TextEncoder()
 	return new Response(
 		new ReadableStream({

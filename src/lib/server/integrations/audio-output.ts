@@ -202,8 +202,8 @@ export async function playAudioAsset(assetId: string, signal?: AbortSignal): Pro
 	const path = getAssetPath(assetId)
 	if (!asset || !path) error(404, "Audio attachment not found")
 	if (asset.mimeType === SPEECH_RECIPE_MIME) {
-		const { readSpeechRecipe, playSpeechRecipe } = await import("./speech-replay")
-		await playSpeechRecipe(await readSpeechRecipe(assetId), signal)
+		const { readSpeech, playSpeech } = await import("./speech-replay")
+		await playSpeech(await readSpeech(assetId), signal)
 		return
 	}
 	if (!asset.mimeType.startsWith("audio/")) error(415, "Attachment is not audio")

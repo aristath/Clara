@@ -4,6 +4,7 @@ import type { ToolPermissionScope } from "./permissions"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { setTimeout as delay } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
+import { isSpeechSettings } from "@clara/shared/speech"
 import { currentUserId } from "../core/users"
 import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-store"
 import { llmString } from "../llm/strings"
@@ -226,7 +227,11 @@ async function completedRunResult(run: PlaybookRun, output: PlaybookRunOutput | 
 	const structured = run.status === "succeeded" && output ? decodePlaybookResult(output.output) : null
 	if (structured?.attachments?.length) {
 		const { getAsset } = await import("../chat/assets")
-		if (structured.attachments.some((attachment) => !getAsset(attachment.assetId)))
+		if (
+			structured.attachments.some(
+				(attachment) => !isSpeechSettings(attachment.speech) && !getAsset(attachment.assetId),
+			)
+		)
 			throw new Error("Playbook result image is not available in this user's media library")
 	}
 	return {

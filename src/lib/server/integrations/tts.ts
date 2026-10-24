@@ -1,17 +1,5 @@
-import type { SpeechGenerationOptions } from "../tools/speech-parameters"
-
-export interface SpeechInput extends SpeechGenerationOptions {
-	input: string
-	mode: "custom" | "design" | "clone"
-	language: string
-	voice?: string
-	instructions?: string
-	voice_description?: string
-	reference_audio?: string
-	reference_text?: string
-	x_vector_only_mode?: boolean
-	voice_clone_prompt?: Record<string, unknown>
-}
+import type { SpeechInput } from "@clara/shared/speech"
+export type { SpeechInput } from "@clara/shared/speech"
 
 function baseUrl(): string {
 	return (process.env.TTS_BASE_URL ?? "http://127.0.0.1:8898").replace(/\/$/, "")
@@ -137,13 +125,7 @@ export async function* speechAudio(
 	return metadata
 }
 
-export interface SpeechRecipe {
-	format: "clara-speech-v1"
-	input: SpeechInput
-	identity: Record<string, unknown>
-}
-
-export async function prepareSpeech(input: SpeechInput, signal?: AbortSignal): Promise<SpeechRecipe> {
+export async function prepareSpeech(input: SpeechInput, signal?: AbortSignal): Promise<SpeechInput> {
 	const response = await fetch(`${baseUrl()}/v1/audio/speech/prepare`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
@@ -152,8 +134,7 @@ export async function prepareSpeech(input: SpeechInput, signal?: AbortSignal): P
 	})
 	if (!response.ok)
 		throw new Error(`Speech preparation HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
-	const prepared = (await response.json()) as Omit<SpeechRecipe, "format">
-	if (!prepared.input || !Number.isInteger(prepared.input.seed) || !prepared.identity?.revision)
-		throw new Error("Invalid speech preparation")
-	return { format: "clara-speech-v1", ...prepared }
+	const prepared = (await response.json()) as { input: SpeechInput }
+	if (!prepared.input || typeof prepared.input.input !== "string") throw new Error("Invalid speech preparation")
+	return prepared.input
 }

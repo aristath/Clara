@@ -51,7 +51,7 @@ async function* readPcm(response: Response, signal: AbortSignal) {
 }
 
 /** Deliberate playback only. No metadata preload, whole-clip download or saved audio. */
-export function SpeechPlayer({ assetId }: { assetId: string }) {
+export function SpeechPlayer({ assetId, sessionId }: { assetId: string; sessionId?: string }) {
 	const [playing, setPlaying] = useState(false)
 	const [error, setError] = useState("")
 	const [volume, setVolume] = useState(1)
@@ -84,6 +84,8 @@ export function SpeechPlayer({ assetId }: { assetId: string }) {
 			await context.resume()
 			const response = await fetch(apiUrl(`/api/audio/speech/${encodeURIComponent(assetId)}`), {
 				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(sessionId ? { sessionId } : {}),
 				credentials: "same-origin",
 				signal: current.signal,
 			})

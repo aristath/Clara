@@ -203,6 +203,19 @@ describe("structured chat streams", () => {
 		const result = await readChatStream(streamLines([{ ...video, eventIndex: 0 }]))
 		expect(result).toMatchObject({ type: "message", content: { parts: [video] } })
 	})
+	it("keeps message-owned voice and delivery instructions without a seed or model snapshot", () => {
+		const speech = { mode: "custom" as const, language: "English", voice: "Vivian", instructions: "Warmly." }
+		const part = {
+			type: "audio" as const,
+			assetId: "speech",
+			filename: "Speech",
+			mimeType: "audio/vnd.clara.speech+json",
+			transcript: "Hi",
+			speech,
+		}
+		expect(parseChatStreamLine(JSON.stringify(part))).toMatchObject({ type: "audio", speech, transcript: "Hi" })
+	})
+
 	it("retains playable audio, transcript and reconnect cursor through structured streaming", async () => {
 		const audio = {
 			type: "audio" as const,

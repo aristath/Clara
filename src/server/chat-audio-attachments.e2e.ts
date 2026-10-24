@@ -128,12 +128,7 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
 	vi.doMock("$lib/server/integrations/tts", () => ({
-		prepareSpeech: (input: unknown) =>
-			Promise.resolve({
-				format: "clara-speech-v1",
-				input: { ...(input as object), seed: 7 },
-				identity: { revision: "test" },
-			}),
+		prepareSpeech: (input: unknown) => Promise.resolve({ ...(input as object), seed: 7 }),
 		speechAudio: async function* () {
 			for (let i = 44; i < wav.length; i += 8192) yield await Promise.resolve(wav.subarray(i, i + 8192))
 			return { device: "cpu", sample_rate: 24000, finish_reason: "stop" }
@@ -480,10 +475,10 @@ describe("automatic audio attachments", () => {
 			page.getByRole("button", { name: "Send" }).click(),
 		])
 		expect(response.ok()).toBe(true)
-		await waitFor(() => Boolean(releaseFinal))
 		const {
 			message: { sessionId },
 		} = (await response.json()) as { message: { sessionId: string } }
+		await waitFor(() => Boolean(releaseFinal))
 		const stored = (await rows(sessionId)).find((r) => audios(r).length > 0)!
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
@@ -503,16 +498,44 @@ describe("automatic audio attachments", () => {
 		await page.getByRole("button", { name: "Stop on this device", exact: true }).click()
 		await waitFor(async () => (await meter.getAttribute("aria-valuetext")) === "Silent")
 		expect(regenerations).toBe(1)
-		const asset = await api(`/api/assets/${audios(stored)[0].assetId}`)
-		expect(asset.headers.get("content-type")).toBe("audio/vnd.clara.speech+json")
-		expect(await asset.json()).toMatchObject({
-			format: "clara-speech-v1",
-			input: { seed: 7, input: "Hello from Clara." },
+		const speech = audios(stored)[0]
+		expect(speech.speech).toMatchObject({
+			mode: "custom",
+			language: "English",
 		})
-		expect((await fetch(`${baseURL}/api/assets/${audios(stored)[0].assetId}`)).status).toBe(401)
-		expect(await page.getByRole("link", { name: "Download speech recipe" }).getAttribute("download")).toBe(
-			"generated.json",
+		expect((await api(`/api/assets/${speech.assetId}`)).status).toBe(404)
+		expect(await page.getByRole("link", { name: "Download speech recipe" }).count()).toBe(0)
+		// Deleting a separate media copy cannot remove the message's replay data.
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+		await runWithUserContext("ari", () =>
+			saveAssetBuffer(Buffer.from(JSON.stringify({ text: speech.transcript, ...speech.speech })), {
+				id: speech.assetId,
+				filename: "copy.json",
+				mimeType: "audio/vnd.clara.speech+json",
+			}),
 		)
+		expect((await api(`/api/media/${speech.assetId}`, { method: "DELETE" })).ok).toBe(true)
+		const other = await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Other chat" }) })
+		const otherId = ((await other.json()) as { id: string }).id
+		expect(
+			(
+				await api(`/api/audio/speech/${speech.assetId}`, {
+					method: "POST",
+					body: JSON.stringify({ sessionId: otherId }),
+				})
+			).status,
+		).toBe(404)
+		expect(
+			(
+				await fetch(`${baseURL}/api/audio/speech/${speech.assetId}`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ sessionId }),
+				})
+			).status,
+		).toBe(401)
+
 		await page.getByText("Transcript", { exact: true }).click()
 		await page.getByText("Hello from Clara.", { exact: true }).waitFor({ state: "visible" })
 		finishModelTurn()
@@ -528,10 +551,19 @@ describe("automatic audio attachments", () => {
 		await page.close()
 	})
 
-	it("streams regenerated narration to native media consumers without an audio file", async () => {
-		const { response, sessionId, assistantId } = await start()
-		const stored = (await rows(sessionId)).find((row) => row.id === assistantId)!
-		const id = audios(stored)[0].assetId
+	it("keeps standalone narration playable while excluding its recipe from library listings", async () => {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { speechTools } = await import("$lib/server/tools/speech")
+		const result = await runWithUserContext("ari", () =>
+			speechTools
+				.find((tool) => tool.name === "generate_speech")!
+				.execute({ text: "Standalone narration" }, { mediaGenerationOnly: true }),
+		)
+		if (typeof result === "string") throw new Error("Missing narration result")
+		const id = result.attachments![0].assetId
+		expect(result.attachments![0].speech).toBeUndefined()
+		const library = await api("/api/media")
+		expect(((await library.json()) as { items: { id: string }[] }).items.some((item) => item.id === id)).toBe(false)
 		const ogg = await api(`/api/assets/${id}?stream=1`)
 		expect(ogg.headers.get("content-type")).toBe("audio/ogg")
 		expect(Buffer.from(await ogg.arrayBuffer()).toString("ascii", 0, 4)).toBe("OggS")
@@ -547,9 +579,6 @@ describe("automatic audio attachments", () => {
 				})
 			}, `/api/assets/${id}?stream=1`),
 		).toBe(true)
-		expect((await api(`/api/assets/${id}`)).headers.get("content-type")).toBe("audio/vnd.clara.speech+json")
-		finishModelTurn()
-		await response.text()
 		await page.close()
 	})
 

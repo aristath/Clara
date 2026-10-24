@@ -1,5 +1,6 @@
 import type { ChatBrain } from "./chat-brain.ts"
 import type { ShortcodeReceipt } from "./shortcodes.ts"
+import { isSpeechSettings, type SpeechSettings } from "./speech.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
 export interface TextPart {
@@ -29,6 +30,8 @@ export interface AudioPart {
 	transcript?: string
 	sizeBytes?: number | null
 	source?: "generated" | "tool"
+	/** Generated speech stores its choices with this message. */
+	speech?: SpeechSettings
 }
 export interface VideoPart extends Omit<ImagePart, "type"> {
 	type: "video"
@@ -1434,10 +1437,11 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				assetId: raw.assetId,
 				mimeType: raw.mimeType,
 				filename: typeof raw.filename === "string" ? raw.filename : "speech.wav",
-				url: `/api/assets/${encodeURIComponent(raw.assetId)}`,
+				url: isSpeechSettings(raw.speech) ? undefined : `/api/assets/${encodeURIComponent(raw.assetId)}`,
 				transcript: typeof raw.transcript === "string" ? raw.transcript : undefined,
 				sizeBytes: typeof raw.sizeBytes === "number" ? raw.sizeBytes : null,
 				source: raw.source === "generated" || raw.source === "tool" ? raw.source : undefined,
+				...(isSpeechSettings(raw.speech) ? { speech: raw.speech } : {}),
 			})
 		}
 		if (
