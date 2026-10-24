@@ -1,8 +1,12 @@
 import { normalizeContent, type AssistantTextEdit, type LocalChatMessage, type ReactionType } from "@clara/shared"
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react"
-import { Button, Text } from "@/ui"
+import { Button, IconButton, Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
 import { MessageRow } from "./MessageRow"
+import { ActivityGroup } from "./ActivityGroup"
+import { groupMessageActivities } from "./activity-groups"
+import { ReactionRow } from "./ReactionRow"
+import { Pencil } from "lucide-react"
 
 const PAGE_SIZE = 10
 const EMPTY_SENDING_KEYS = new Set<string>()
@@ -95,6 +99,48 @@ export function MessageList({
 		return { rendered: rows.reverse(), hasEarlier: false }
 	}, [messages, activeAssistantId, sendingKeys, queuedSteerKeys, visibleCount])
 
+	const projected = useMemo(
+		() =>
+			groupMessageActivities(rendered, {
+				isRunning,
+				activeIndex:
+					rendered.find(({ message }) => isMessageStreaming(message, activeAssistantId))?.index ?? null,
+				editingIndex,
+			}),
+		[rendered, isRunning, activeAssistantId, editingIndex],
+	)
+	function canEdit(message: LocalChatMessage) {
+		return (
+			(message.role === "user" || normalizeContent(message.content).parts.some((part) => part.type === "text")) &&
+			message.id !== undefined &&
+			!isRunning &&
+			!historyEditBusy &&
+			editingIndex === null
+		)
+	}
+	function sourceActions(owner: number) {
+		const source = projected.find((row) => row.index === owner)
+		if (!source?.activityOnly) return null
+		const { message, index } = source
+		return (
+			<div className="activity-message-actions">
+				{canEdit(message) ? (
+					<IconButton
+						aria-label="Edit response and thinking"
+						size="sm"
+						variant="subtle"
+						onClick={() => onStartEdit(index)}
+					>
+						<Pencil size={14} />
+					</IconButton>
+				) : null}
+				{message.id !== undefined && !isMessageStreaming(message, activeAssistantId) ? (
+					<ReactionRow reaction={reactions[message.id]} onReact={(type) => onReact(message.id!, type)} />
+				) : null}
+			</div>
+		)
+	}
+
 	function loadEarlier() {
 		const viewport = scrollRef.current
 		if (viewport) pendingScroll.current = { sessionKey, height: viewport.scrollHeight, top: viewport.scrollTop }
@@ -122,39 +168,40 @@ export function MessageList({
 						</Button>
 					</div>
 				) : null}
-				{rendered.map(({ message, index }) => (
-					<MessageRow
-						key={message.clientKey ?? (message.id ? `server-${message.id}` : `local-${index}`)}
-						message={message}
-						streaming={isMessageStreaming(message, activeAssistantId)}
-						sending={message.clientKey !== undefined && sendingKeys.has(message.clientKey)}
-						queued={
-							(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
-							(message.id !== undefined && queuedSteerIds.has(message.id))
-						}
-						editing={editingIndex === index}
-						historyEditBusy={historyEditBusy || isRunning}
-						editable={
-							(message.role === "user" ||
-								normalizeContent(message.content).parts.some((part) => part.type === "text")) &&
-							message.id !== undefined &&
-							!isRunning &&
-							!historyEditBusy &&
-							editingIndex === null
-						}
-						editContent={editContent}
-						reaction={message.id ? reactions[message.id] : undefined}
-						onEditContentChange={onEditContentChange}
-						onStartEdit={() => onStartEdit(index)}
-						onSaveEdit={onSaveEdit}
-						onSaveAssistantEdit={onSaveAssistantEdit}
-						onRevert={() => onRevert(index)}
-						onCancelEdit={onCancelEdit}
-						onReact={(type) => {
-							if (message.id) onReact(message.id, type)
-						}}
-					/>
-				))}
+				{projected.map(({ message, index, parts, activityOnly }) => {
+					if (message.role === "assistant" && !parts.length && editingIndex !== index) return null
+					return (
+						<MessageRow
+							key={message.clientKey ?? (message.id ? `server-${message.id}` : `local-${index}`)}
+							message={message}
+							displayParts={message.role === "assistant" ? parts : undefined}
+							activityOnly={activityOnly}
+							renderActivity={(group) => (
+								<ActivityGroup group={group} renderMessageActions={sourceActions} />
+							)}
+							streaming={isMessageStreaming(message, activeAssistantId)}
+							sending={message.clientKey !== undefined && sendingKeys.has(message.clientKey)}
+							queued={
+								(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
+								(message.id !== undefined && queuedSteerIds.has(message.id))
+							}
+							editing={editingIndex === index}
+							historyEditBusy={historyEditBusy || isRunning}
+							editable={canEdit(message)}
+							editContent={editContent}
+							reaction={message.id ? reactions[message.id] : undefined}
+							onEditContentChange={onEditContentChange}
+							onStartEdit={() => onStartEdit(index)}
+							onSaveEdit={onSaveEdit}
+							onSaveAssistantEdit={onSaveAssistantEdit}
+							onRevert={() => onRevert(index)}
+							onCancelEdit={onCancelEdit}
+							onReact={(type) => {
+								if (message.id) onReact(message.id, type)
+							}}
+						/>
+					)
+				})}
 				{rendered.length === 0 && !isLoading ? <EmptyChat /> : null}
 				{streamError ? (
 					<Text tone="danger" size="sm">

@@ -297,7 +297,7 @@ describe("chat/ChatScreen transcript continuity", () => {
 		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("new request")
 	})
 
-	it("keeps the active reply's thinking open while an accepted instruction awaits delivery", async () => {
+	it("keeps the active activity summary processing while an accepted instruction awaits delivery", async () => {
 		let options!: StreamOptions
 		mocks.reconnect.mockResolvedValueOnce(stream())
 		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
@@ -312,7 +312,8 @@ describe("chat/ChatScreen transcript continuity", () => {
 		type("change direction")
 		send()
 		await flush()
-		expect(view.container.querySelector<HTMLDetailsElement>(".chat-message.assistant details")?.open).toBe(true)
+		expect(view.container.querySelector<HTMLDetailsElement>(".activity-group")?.open).toBe(false)
+		expect(view.container.querySelector(".activity-group")?.getAttribute("aria-busy")).toBe("true")
 		expect(view.container.querySelector(".chat-message.user .chat-message-queued")?.textContent).toBe("queued")
 		act(() => {
 			options.onSteer?.({ type: "steer", deliveredIds: [5], assistantMessageId: 6 })
@@ -321,8 +322,10 @@ describe("chat/ChatScreen transcript continuity", () => {
 		await flush()
 		expect(view.container.querySelector(".chat-message.user .chat-message-queued")).toBeNull()
 		expect(
-			[...view.container.querySelectorAll<HTMLDetailsElement>(".chat-message.assistant details")].at(-1)?.open,
-		).toBe(true)
+			[...view.container.querySelectorAll<HTMLDetailsElement>(".activity-group")]
+				.at(-1)
+				?.getAttribute("aria-busy"),
+		).toBe("true")
 	})
 
 	it("merges history arriving after a live connection without losing either history or reasoning", async () => {
@@ -679,7 +682,7 @@ describe("chat/ChatScreen server queue", () => {
 		)
 		expect(mocks.sessionMessages).not.toHaveBeenCalled()
 	})
-	it("keeps an active stream's thinking visible while further messages are queued", async () => {
+	it("keeps an active stream's thinking available in a processing disclosure while further messages are queued", async () => {
 		let options!: StreamOptions
 		mocks.reconnect.mockResolvedValueOnce(stream())
 		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
@@ -693,15 +696,20 @@ describe("chat/ChatScreen server queue", () => {
 			options.onContent?.(textContent("<think>still planning</think>"))
 		})
 		await flush()
-		expect(
-			[...view.container.querySelectorAll("details")].find((node) => node.textContent?.includes("still planning"))
-				?.open,
-		).toBe(true)
+		const group = [...view.container.querySelectorAll<HTMLDetailsElement>(".activity-group")].find((node) =>
+			node.textContent?.includes("still planning"),
+		)!
+		expect(group.open).toBe(false)
+		expect(group.getAttribute("aria-busy")).toBe("true")
+		group.open = true
+
 		type("next request")
 		send()
 		await flush()
 		expect(mocks.enqueue).toHaveBeenCalledOnce()
 		expect(view.container.textContent).toContain("still planning")
+		expect(group.open).toBe(true)
+		expect(group.getAttribute("aria-busy")).toBe("true")
 	})
 	it("keeps streams alive in two conversations when the user switches chats", async () => {
 		mocks.sessionsList.mockResolvedValue([session("a"), session("b")])

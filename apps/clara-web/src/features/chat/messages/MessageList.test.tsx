@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { textContent, type LocalChatMessage } from "@clara/shared"
+import { normalizeContent, textContent, type LocalChatMessage, type MessagePart } from "@clara/shared"
 import { act, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
@@ -32,6 +32,14 @@ function history(count: number): LocalChatMessage[] {
 		role: index % 2 ? "assistant" : "user",
 		content: textContent(`Message ${index + 1}.`),
 	}))
+}
+
+const thought = (value: string): MessagePart => ({ type: "text", text: `<think>${value}</think>` })
+function action(id: string, name: string): MessagePart[] {
+	return [
+		{ type: "tool_call", id, name, args: {} },
+		{ type: "tool_result", id, name, result: "Done" },
+	]
 }
 
 describe("chat/MessageList", () => {
@@ -82,6 +90,191 @@ describe("chat/MessageList", () => {
 		view.container.querySelector<HTMLButtonElement>('button[aria-label="heart"]')?.click()
 		expect(onStartEdit).toHaveBeenCalledWith(0)
 		expect(onReact).toHaveBeenCalledWith(12, "heart")
+	})
+
+	it("groups consecutive thinking and actions across messages, retaining prose and original edit targets", async () => {
+		const messages: LocalChatMessage[] = [
+			{ id: 1, role: "user", content: textContent("Correct the example") },
+			{
+				id: 2,
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						thought("Check the correction"),
+						{ type: "text", text: "Visible **correction**." },
+						...action("first", "tools_list"),
+					],
+				}),
+			},
+			{
+				id: 3,
+				role: "assistant",
+				content: normalizeContent({
+					parts: [thought("Look up the record"), ...action("second", "memory_query")],
+				}),
+			},
+			{
+				id: 4,
+				role: "assistant",
+				content: normalizeContent({ parts: [thought("Save the record"), ...action("third", "memory_record")] }),
+			},
+			{ id: 5, role: "assistant", content: textContent("Correction saved.") },
+		]
+		const original = JSON.stringify(messages)
+		const props = listProps(messages)
+		view = await renderUi(<MessageList {...props} />)
+		const groups = [...view.container.querySelectorAll<HTMLDetailsElement>(".activity-group")]
+		expect(groups).toHaveLength(2)
+		expect(groups.every((group) => !group.open)).toBe(true)
+		expect(groups[0].textContent).toContain("Check the correction")
+		expect(groups[1].querySelectorAll(".activity-steps > li")).toHaveLength(5)
+		expect(groups[1].textContent).toMatch(/tools_list.*Look up.*memory_query.*Save the record.*memory_record/s)
+		expect(view.container.querySelector(".markdown-content > p strong")?.textContent).toBe("correction")
+		expect(view.container.textContent).toContain("Correction saved.")
+		const nestedEdit = groups[1].querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!
+		act(() => {
+			nestedEdit.click()
+			groups[1].querySelector<HTMLButtonElement>('[aria-label="heart"]')!.click()
+		})
+		expect(props.onStartEdit).toHaveBeenCalledWith(2)
+		expect(props.onReact).toHaveBeenCalledWith(3, "heart")
+		expect(JSON.stringify(messages)).toBe(original)
+	})
+
+	it("updates the closed summary for live work and preserves the user's expansion choice", async () => {
+		const props = listProps([])
+		function Live() {
+			const [step, setStep] = useState(0)
+			const parts: MessagePart[] =
+				step === 0
+					? [thought("Plan")]
+					: [
+							thought("Plan"),
+							{ type: "tool_call", id: "query", name: "memory_query", args: {} },
+							...(step === 2
+								? [{ type: "tool_result" as const, id: "query", name: "memory_query", result: "Done" }]
+								: []),
+						]
+			return (
+				<>
+					<button onClick={() => setStep(step + 1)}>Advance step</button>
+					<MessageList
+						{...props}
+						messages={[{ id: 8, role: "assistant", content: normalizeContent({ parts }) }]}
+						activeAssistantId={step < 2 ? 8 : null}
+						isRunning={step < 2}
+					/>
+				</>
+			)
+		}
+		view = await renderUi(<Live />)
+		const group = view.container.querySelector<HTMLDetailsElement>(".activity-group")!
+		expect(group.open).toBe(false)
+		expect(group.getAttribute("aria-busy")).toBe("true")
+		expect(group.querySelector("summary")?.textContent).toBe("Thinking…")
+		group.open = true
+		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
+		expect(view.container.querySelector(".activity-group")).toBe(group)
+		expect(group.open).toBe(true)
+		expect(group.querySelector("summary")?.textContent).toBe("Tool call: memory_query…")
+		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
+		expect(group.getAttribute("data-processing")).toBe("false")
+		expect(group.querySelector("summary")?.textContent).toBe("Thinking")
+		expect(group.open).toBe(true)
+	})
+
+	it("preserves inline sound controls and treats quoted thinking tags as ordinary code", async () => {
+		const sound: MessagePart = {
+			type: "tool_call",
+			id: "sound",
+			name: "play_sfx",
+			args: { sequence: "laugh" },
+			shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", notes: [], revision: "v1" },
+		}
+		view = await renderUi(
+			<MessageList
+				{...listProps([
+					{
+						id: 7,
+						role: "assistant",
+						content: normalizeContent({
+							parts: [
+								{ type: "text", text: "Before **" },
+								sound,
+								{ type: "text", text: " after**.\n\n```xml\n<think>example</think>\n```" },
+							],
+						}),
+					},
+				])}
+			/>,
+		)
+		expect(view.container.querySelector(".activity-group")).toBeNull()
+		expect(view.container.querySelector("p strong .sfx-play-button")).toBeTruthy()
+		expect(view.container.querySelector("pre code")?.textContent).toBe("<think>example</think>\n")
+	})
+
+	it("keeps background actions processing until their terminal outcome arrives", async () => {
+		function Background() {
+			const [done, setDone] = useState(false)
+			const parts: MessagePart[] = [
+				{ type: "tool_call", id: "video", name: "generate_video", args: {} },
+				{
+					type: "tool_result",
+					id: "video",
+					name: "generate_video",
+					result: 'Tool job accepted.\n{"job_id":"job"}',
+				},
+				...(done
+					? [
+							{
+								type: "tool_result" as const,
+								id: "job-result:job",
+								name: "generate_video",
+								result: "Background job job cancelled.",
+							},
+						]
+					: []),
+			]
+			return (
+				<>
+					<button onClick={() => setDone(true)}>Finish background work</button>
+					<MessageList {...listProps([{ id: 5, role: "assistant", content: normalizeContent({ parts }) }])} />
+				</>
+			)
+		}
+		view = await renderUi(<Background />)
+		const group = view.container.querySelector<HTMLDetailsElement>(".activity-group")!
+		expect(group.getAttribute("aria-busy")).toBe("true")
+		expect(group.querySelector("summary")?.textContent).toBe("Tool call: generate_video…")
+		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
+		expect(group.getAttribute("aria-busy")).toBe("false")
+		expect(group.textContent).toContain("cancelled")
+	})
+
+	it("marks the actual active message rather than an unrelated trailing activity", async () => {
+		const props = listProps([
+			{ id: 2, role: "assistant", content: textContent("<think>Current work</think>") },
+			{ id: 3, role: "assistant", content: textContent("An independently delivered update.") },
+			{ id: 4, role: "assistant", content: textContent("<think>Archived work</think>") },
+		])
+		view = await renderUi(<MessageList {...props} activeAssistantId={2} isRunning />)
+		const groups = view.container.querySelectorAll(".activity-group")
+		expect(groups[0].getAttribute("aria-busy")).toBe("true")
+		expect(groups[1].getAttribute("aria-busy")).toBe("false")
+	})
+
+	it("keeps disclosures separate across user messages and lets an activity-only message be edited", async () => {
+		const props = listProps([
+			{ id: 1, role: "assistant", content: textContent("<think>First</think>") },
+			{ id: 2, role: "user", content: textContent("Next") },
+			{ id: 3, role: "assistant", content: textContent("<think>Second</think>") },
+		])
+		view = await renderUi(<MessageList {...props} />)
+		expect(view.container.querySelectorAll(".activity-group")).toHaveLength(2)
+		view.unmount()
+		view = await renderUi(<MessageList {...props} editingIndex={2} onSaveAssistantEdit={vi.fn()} />)
+		expect(view.container.querySelector('textarea[aria-label="Edit thinking 1"]')?.textContent).toBe("Second")
+		expect(view.container.querySelectorAll(".activity-group")).toHaveLength(1)
 	})
 
 	it("passes the exact transcript index to revert", async () => {

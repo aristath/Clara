@@ -402,6 +402,65 @@ pre code {
 	font-size: 0.88rem;
 }
 
+.markdown-content .activity-group {
+	margin-block: 0.55rem;
+}
+
+.markdown-content .activity-group > summary {
+	font-size: 0.9rem;
+	font-weight: 500;
+}
+
+.activity-group[data-processing="true"] > summary .activity-label {
+	animation: activity-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes activity-pulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.45;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.activity-group[data-processing="true"] > summary .activity-label {
+		animation: none;
+	}
+}
+
+.markdown-content .activity-steps {
+	margin-block: 0.6rem;
+	padding-left: 1.25rem;
+}
+
+.activity-steps > li {
+	margin-block: 0.6rem;
+}
+
+.activity-step-label {
+	color: var(--mantine-color-dimmed);
+	font-size: 0.88rem;
+}
+
+.activity-tools,
+.activity-message-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.activity-tools .tool-details {
+	text-align: start;
+}
+
+.activity-message-actions .reaction-row {
+	margin: 0;
+}
+
 .markdown-content .tool-details {
 	border-left: 2px solid light-dark(rgba(22, 22, 22, 0.2), rgba(225, 225, 225, 0.16));
 	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.04));
