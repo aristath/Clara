@@ -11,15 +11,14 @@ Clara can refine them as needs change.
 
 Clara composes compact standalone text using context she already understands.
 Resolve people, pronouns, places and timing, retaining uncertainty and corrections.
-Original accounts can be attached to any memory. They are optional and remain in
-their source language. Attach selected user-message references when available;
+Original accounts remain in their source language. Ordinary conversation and
+message backfill attach relevant user wording automatically; advanced capture can
+select explicit source messages.
 contextual user messages and assistant questions can help explain an account,
 while unconfirmed assistant assertions are not user facts.
-Titles are optional, including when attaching evidence. For capture with attached
-evidence, write the standalone body (and an optional title) in English
-using Latin-script names. That capture path rejects Greek text in the title or
-standalone summary; the attached original remains verbatim, including Greek.
-This validation applies to evidence capture regardless of `memory_type`.
+Titles are optional. English summaries remain useful, but exact names and preferred
+spellings are preserved in any script. There is no Latin-only validation. Original
+accounts remain distinct from Clara's summary and contextual references.
 
 ```json
 {
@@ -57,6 +56,9 @@ needed to understand it without reopening the conversation.
 
 ## Find, read and revise
 
+Ordinary `memory_search` searches all memories. `memory_read` returns the summary
+and original accounts, and `memory_update` preserves previous evidence while
+attaching the current correction. Revision checks are internal. The advanced
 `memory_query` searches all memories by default. Its `memory_types` array carries
 any `memory_type` assignments, including none. Use optional typed filters to narrow
 results. Excerpts and automatic recall show the standalone memory, labelled with

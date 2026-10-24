@@ -33,9 +33,6 @@ import {
 	firstNonEmpty,
 	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
 	MCP_SERVER_TITLE_MAX_LENGTH,
-	normalizeToolIntentGuard,
-	phrasesFromText,
-	phrasesToText,
 	normalizeToolPermissions,
 	parseReasoningLevels,
 	reasoningOptions,
@@ -919,22 +916,6 @@ export function SettingsView() {
 								(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
 							}
 							loading={toolsQuery.isLoading}
-							guardEnabled={draft.toolIntentGuardEnabled}
-							guardPreTurnPhrases={draft.toolIntentPreTurnPhrases}
-							guardPostTurnPhrases={draft.toolIntentPostTurnPhrases}
-							guardPreTurnNotice={draft.toolIntentPreTurnNotice}
-							guardPostTurnNotice={draft.toolIntentPostTurnNotice}
-							onGuardEnabledChange={(toolIntentGuardEnabled) => patch({ toolIntentGuardEnabled })}
-							onGuardPreTurnPhrasesChange={(toolIntentPreTurnPhrases) =>
-								patch({ toolIntentPreTurnPhrases })
-							}
-							onGuardPostTurnPhrasesChange={(toolIntentPostTurnPhrases) =>
-								patch({ toolIntentPostTurnPhrases })
-							}
-							onGuardPreTurnNoticeChange={(toolIntentPreTurnNotice) => patch({ toolIntentPreTurnNotice })}
-							onGuardPostTurnNoticeChange={(toolIntentPostTurnNotice) =>
-								patch({ toolIntentPostTurnNotice })
-							}
 						/>
 					</Card>
 				</Tabs.Panel>
@@ -1029,16 +1010,6 @@ export function ToolAdministration({
 	tools,
 	error,
 	loading,
-	guardEnabled,
-	guardPreTurnPhrases,
-	guardPostTurnPhrases,
-	guardPreTurnNotice,
-	guardPostTurnNotice,
-	onGuardEnabledChange,
-	onGuardPreTurnPhrasesChange,
-	onGuardPostTurnPhrasesChange,
-	onGuardPreTurnNoticeChange,
-	onGuardPostTurnNoticeChange,
 }: {
 	servers: MCPServerConfig[]
 	onServersChange: (servers: MCPServerConfig[]) => void
@@ -1048,16 +1019,6 @@ export function ToolAdministration({
 	tools: ToolCatalogItem[]
 	error: string
 	loading: boolean
-	guardEnabled: boolean
-	guardPreTurnPhrases: string
-	guardPostTurnPhrases: string
-	guardPreTurnNotice: string
-	guardPostTurnNotice: string
-	onGuardEnabledChange: (value: boolean) => void
-	onGuardPreTurnPhrasesChange: (value: string) => void
-	onGuardPostTurnPhrasesChange: (value: string) => void
-	onGuardPreTurnNoticeChange: (value: string) => void
-	onGuardPostTurnNoticeChange: (value: string) => void
 }) {
 	const [editorOpened, setEditorOpened] = useState(false)
 	const [editingIndex, setEditingIndex] = useState<number | null>(null)
@@ -1358,54 +1319,6 @@ export function ToolAdministration({
 				</Stack>
 			</details>
 
-			<details className="tool-administration-settings">
-				<summary>
-					<Text span size="sm" fw={800}>
-						Tool intent guard
-					</Text>
-					<Text size="xs" c="dimmed">
-						Checks that claimed actions are backed by inline elements or tools
-					</Text>
-				</summary>
-				<Stack gap="sm" className="tool-administration-settings-body">
-					<Checkbox
-						label="Enable deterministic tool-intent guard"
-						checked={guardEnabled}
-						onChange={(event) => onGuardEnabledChange(event.currentTarget.checked)}
-					/>
-					<Textarea
-						label="User request trigger phrases"
-						value={guardPreTurnPhrases}
-						onChange={(event) => onGuardPreTurnPhrasesChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-					<Textarea
-						label="Assistant action-claim phrases"
-						value={guardPostTurnPhrases}
-						onChange={(event) => onGuardPostTurnPhrasesChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-					<Textarea
-						label="User request notice"
-						description="Shown when a user request matches. Use {{matches}} to include matched phrases."
-						value={guardPreTurnNotice}
-						onChange={(event) => onGuardPreTurnNoticeChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-					<Textarea
-						label="Missing action notice"
-						description="Shown when an action claim has no execution. Use {{matches}} to include matched phrases. Blank notices use the defaults."
-						value={guardPostTurnNotice}
-						onChange={(event) => onGuardPostTurnNoticeChange(event.currentTarget.value)}
-						minRows={6}
-						autosize
-					/>
-				</Stack>
-			</details>
-
 			<Modal
 				opened={editorOpened}
 				onClose={closeEditor}
@@ -1696,7 +1609,6 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 
 function draftFromSettings(settings: Settings, identity: Identity, heartbeatInstructions: string) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
-	const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
 	return {
 		llmBaseUrl: settings.llmBaseUrl ?? "",
 		llmApiKey: settings.llmApiKey ?? "",
@@ -1735,11 +1647,6 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		...memorySettingsDraft(settings),
 		mcpServers: (settings.mcpServers ?? []).map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(settings.toolPermissions),
-		toolIntentGuardEnabled: toolIntentGuard.enabled,
-		toolIntentPreTurnPhrases: phrasesToText(toolIntentGuard.preTurnPhrases),
-		toolIntentPostTurnPhrases: phrasesToText(toolIntentGuard.postTurnPhrases),
-		toolIntentPreTurnNotice: toolIntentGuard.preTurnNotice,
-		toolIntentPostTurnNotice: toolIntentGuard.postTurnNotice,
 	}
 }
 
@@ -1788,13 +1695,6 @@ function payloadFromDraft(
 		activityHeartbeatMs: Math.max(100, Math.floor(draft.activityHeartbeatMs)),
 		mcpServers: draft.mcpServers.map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(draft.toolPermissions),
-		toolIntentGuard: normalizeToolIntentGuard({
-			enabled: draft.toolIntentGuardEnabled,
-			preTurnPhrases: phrasesFromText(draft.toolIntentPreTurnPhrases),
-			postTurnPhrases: phrasesFromText(draft.toolIntentPostTurnPhrases),
-			preTurnNotice: draft.toolIntentPreTurnNotice,
-			postTurnNotice: draft.toolIntentPostTurnNotice,
-		}),
 
 		autonomy: {
 			generic: {

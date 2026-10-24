@@ -69,9 +69,8 @@ produced by scripts or external generators. It copies a regular file into the as
 and stable URL. The structured fields are `data.id`, `data.filename`,
 `data.mimeType`, `data.sizeBytes`, and `data.url` (not `data.asset_id`).
 The original stays in place. File type comes from the source
-extension, independently of its optional display filename. This tool defaults to
-`wait` because its returned ID/URL may be needed by a dependent step; the normal
-`_execution` override is available. It is inherited by worker agents like other
+extension, independently of its optional display filename. Native calls wait for
+the returned ID and URL. It is inherited by worker agents like other
 built-in capabilities.
 
 The library indexes published outputs and breathing presets, rather than treating

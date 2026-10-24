@@ -44,6 +44,7 @@ import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { compactContextMessages, compactionFingerprint } from "./compact-view"
 import { resolveChatCompaction } from "@clara/shared"
+import { isContinuation } from "./continuation"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -59,6 +60,7 @@ export interface ChatContextInput {
 }
 
 export interface ChatExecutionContext {
+	requestMessageIds?: number[]
 	autonomyInput?: OpenAI.Chat.ChatCompletionMessageParam[]
 	recollections?: ReadonlyMap<number, Recollection[]>
 	systemContext: (omittedMessages?: number, newThought?: boolean) => Promise<SystemContextFrame>
@@ -99,11 +101,15 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		settings.llmBaseUrl = connection.baseUrl
 		settings.llmApiKey = connection.apiKey
 	}
-	if (isInnerProfile(profile)) settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
 	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
+	const request = sourceMessages.findLast(
+		(message) => message.role === "user" && !isContinuation(contentText(normalizeContent(message.content))),
+	)
+	const latestUser = sourceMessages.findLast((message) => message.role === "user")
+	const requestMessageIds = [...new Set([request?.id, latestUser?.id].filter((id): id is number => !!id))]
 	const compaction = resolveChatCompaction(settings.chatCompaction)
 	const compactedMessages =
 		input.sessionId && process.env.CLARA_CHAT_COMPACTION !== "off"
@@ -117,7 +123,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			: sourceMessages
 	// Keep the completed response available when starting another thought.
 	const messages = compactedMessages.map((message) =>
-		message.id === input.newThoughtMessageId ? sourceMessages.find((source) => source.id === message.id)! : message,
+		message.id === input.newThoughtMessageId || (message.role === "user" && requestMessageIds.includes(message.id!))
+			? sourceMessages.find((source) => source.id === message.id)!
+			: message,
 	)
 	const autonomyInputId =
 		autonomy || innerThought || privateWorker
@@ -233,14 +241,13 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		const selectionOptions = {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
 			tools: toolExposure.visibleTools(),
-			protectedMessages: input.newThoughtMessageId
-				? planningMessages.filter(
-						(message) => messageReference(message)?.messageId === input.newThoughtMessageId,
-					)
-				: planningMessages.filter(
-						(message) =>
-							autonomyInputId !== undefined && messageReference(message)?.messageId === autonomyInputId,
-					),
+			protectedMessages: planningMessages.filter((message) => {
+				const id = messageReference(message)?.messageId
+				return (
+					id !== undefined &&
+					(requestMessageIds.includes(id) || id === input.newThoughtMessageId || id === autonomyInputId)
+				)
+			}),
 		}
 		const combined = [...systemMessages, ...planningMessages]
 		const preliminary = rollingContext(combined, selectionOptions)
@@ -276,6 +283,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		).flat()
 
 		return {
+			requestMessageIds,
 			autonomyInput:
 				autonomy || innerThought || privateWorker
 					? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)

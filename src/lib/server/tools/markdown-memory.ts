@@ -5,6 +5,8 @@ import { standaloneMemory, originalAccounts } from "../memory/user-history"
 import { createMemoryRecord, patchMemoryRecord, memoryTypes, memoryText, type MemoryEvidence } from "../memory/records"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
 import { llmString } from "../llm/strings"
+import { captureSources, captureAnchor } from "../memory/capture-sources"
+import { createHash } from "node:crypto"
 
 const sourceMessages = {
 	type: "array",
@@ -133,13 +135,28 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			}
 			if (action === "create") {
 				const { operation_id, source_messages, context_messages, original_account } = args
+				const sources = source_messages ?? (original_account === undefined ? captureSources(ctx) : undefined)
+				const captureId =
+					ctx?.sessionId && ctx.invocationId
+						? `capture:${createHash("sha256")
+								.update(
+									JSON.stringify([
+										ctx.sessionId,
+										captureAnchor(ctx),
+										sources,
+										context_messages,
+										original_account,
+										args.record,
+									]),
+								)
+								.digest("hex")}`
+						: ctx?.invocationId
 				const receipt = await createMemoryRecord(
 					engine,
 					object(args.record, "record"),
 					{
-						operation_id:
-							operation_id ?? (object(args.record, "record").id ? undefined : ctx?.invocationId),
-						source_messages,
+						operation_id: operation_id ?? (object(args.record, "record").id ? undefined : captureId),
+						...(Array.isArray(sources) && sources.length ? { source_messages: sources } : {}),
 						context_messages,
 						original_account,
 					} as MemoryEvidence,
@@ -201,7 +218,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 							description: "",
 						},
 						query: {
-							type: "object",
+							type: ["object", "string"],
 							description: "",
 							additionalProperties: false,
 							properties: {
@@ -231,14 +248,18 @@ export const markdownMemoryTools: BuiltinTool[] = [
 		},
 		execute: async (args, ctx) => {
 			const { engine } = await selectedEngine(args)
-			const input = object(args.query, "query") as EngineQuery
+			const input = (
+				typeof args.query === "string"
+					? { text: requiredStringArg(args.query, "query") }
+					: object(args.query, "query")
+			) as EngineQuery
 			const pageSize = optionalFiniteNumberArg(input.limit, "query.limit") ?? 50
 			const start = optionalFiniteNumberArg(input.offset, "query.offset") ?? 0
 			if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50)
 				throw new Error(llmString("tool_errors.memory.page_size"))
 			if (!Number.isSafeInteger(start) || start < 0) throw new Error(llmString("tool_errors.memory.offset"))
 			const query = { ...input, limit: pageSize, offset: start }
-			const mode = args.mode ?? "structured"
+			const mode = args.mode ?? (typeof args.query === "string" ? "hybrid" : "structured")
 			if (typeof mode !== "string" || !["structured", "lexical", "semantic", "hybrid"].includes(mode))
 				throw new Error("Invalid memory query mode")
 			const { text, limit, offset, ...filter } = query

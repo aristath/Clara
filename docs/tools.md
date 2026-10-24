@@ -112,8 +112,8 @@ to obtain the missing text.
 
 ## Execution policy
 
-Operational tool schemas also carry runtime-owned `_execution` controls for
-wait/async completion and prerequisite job IDs. An accepted detached job is not
+Ordinary native calls wait for their result; operational schemas do not expose
+scheduling controls. Existing workflows retain internal scheduling support. An accepted detached job is not
 a completed action. See [tool jobs](tool-jobs.md) for policy, persistence,
 resource ordering, recovery, and terminal result delivery.
 
@@ -139,9 +139,13 @@ unknown enums, and unmet dependencies.
 
 ## Memory Tools
 
-Clara exposes one Markdown memory interface. All four tools require `wait`
-execution: they return the completed result, and an explicit async override is
-rejected. The runtime advertises only `wait` for their execution mode.
+Clara saves new memories through `<remember>` and uses `memory_search`,
+`memory_read`, `memory_update` and `memory_delete` for ordinary retrieval and edits.
+The harness keeps revision checks internal and preserves original testimony.
+All memory operations wait for completion; scheduling controls are not exposed.
+See [everyday memory](memory.md#everyday-memory).
+
+The separate `memory-details` group retains advanced structured capabilities:
 
 - `memory_record` reads selected complete records or creates, patches and deletes
   memories of any category. Creation saves directly without semantic deduplication.
@@ -229,7 +233,7 @@ recovery-manifest result explicitly reports `offsetUnit: "jobs"` instead.
 Both readers accept at most 16000 characters per request, with additional
 model-output bounds. `write_file` replaces the file by default or appends with
 `append: true`; create its parent directory separately before writing.
-`write_file` defaults to async. Add `_execution: {"mode":"wait"}` or wait for
+Native `write_file` calls wait for completion. Existing asynchronous workflow callers wait for
 its accepted job before reading, validating, or running the newly written file.
 `list_directory` requires `path` and returns a text listing of immediate names;
 it has no recursive or pagination argument.

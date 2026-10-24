@@ -74,8 +74,12 @@ describe("inline action attribution in model history", () => {
 		const segments = compactSegments({ role: "assistant", content: { parts: imageParts } })
 		const observations = segments.filter((s) => s.type === "marker").map((s) => JSON.parse(s.text) as unknown)
 		expect(observations).toMatchObject([
-			{ kind: "inline_action", name: "image", expression: "<image>The kitchen at dusk</image>" },
-			{ kind: "inline_action_result", name: "image", status: "completed" },
+			{
+				kind: "inline_action_result",
+				name: "image",
+				status: "completed",
+				expression: "<image>The kitchen at dusk</image>",
+			},
 		])
 		expect(segments.map((s) => s.text).join("\n")).not.toContain("<image>")
 	})

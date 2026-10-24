@@ -114,7 +114,7 @@ beforeAll(async () => {
 										{
 											name: "generate_image",
 											args: {
-												...(background ? {} : { _execution: { mode: "wait" } }),
+												_execution: { mode: background ? "async" : "wait" },
 												prompt: "a square",
 												filename: "generated.png",
 												alt: "Generated square",

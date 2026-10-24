@@ -6,6 +6,7 @@ import { userDataDir } from "../core/users"
 import { atomicWriteFile } from "../scratchpad/utils"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import type { ToolPermissionScope } from "../tools/permissions"
+import { readerContext } from "./message-reader"
 
 export const WORKING_MEMORY_TOOLS = ["conversation_memory_read", "conversation_memory_write"] as const
 
@@ -40,8 +41,10 @@ export function createWorkingMemoryLoader(sessionId?: string, scope?: ToolPermis
 			console.warn("Conversation memory reload skipped; continuing with the last readable note:", error)
 		}
 		const content = previewText(lastContent, maxBytes)
+		const reader = readerContext(sessionId)
 		return JSON.stringify({
 			content,
+			...(reader ? { reader } : {}),
 			...(content !== lastContent ? { truncated: true, continuation_offset: [...content].length } : {}),
 		})
 	}

@@ -537,7 +537,7 @@ it("places shortcode guidance immediately after SOUL at the beginning of the mod
 	const prompt = prepared.systemMessages[0].content as string
 	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline actions/)
 	expect(prompt.indexOf("## Your inline actions")).toBeLessThan(prompt.indexOf("USER_AFTER"))
-	expect(prompt).toContain("@/shortcodes/")
+	expect(prompt).not.toContain("expected_revision")
 	expect(prompt).toContain("All properties have defaults")
 	await prepared.mcpLease.release()
 })
@@ -630,7 +630,6 @@ it.each(["thought", "self-directed", "delegated"])(
 		expect(prepared.subconsciousModel).toBe(true)
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
-		expect(prepared.settings.toolIntentGuard?.enabled).toBe(false)
 		if (kind !== "delegated") {
 			expect(prepared.systemMessages[0].content).toContain("INNER_SOUL_MARKER")
 			expect(prepared.systemMessages[0].content).not.toContain("PRIVATE_USER_MARKER")
@@ -645,11 +644,9 @@ it.each(["thought", "self-directed", "delegated"])(
 it("switches only a foreground chat's model and connection, retaining foreground context and permissions", async () => {
 	const { loadSettings } = await import("../core/settings")
 	const { createLLMClient, fetchModelContextWindow } = await import("../integrations/llm")
-	const { defaultToolIntentGuard } = await import("@clara/shared")
 	const original = {
 		...settings,
 		innerVoiceModel: "configured-subconscious",
-		toolIntentGuard: { ...defaultToolIntentGuard(), enabled: true },
 	}
 	const prepare = () =>
 		prepareChatExecutionContext({ sessionId: "brain-chat", messages: [], signal: new AbortController().signal })
@@ -678,7 +675,6 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		expect(sub.toolContext.profile).toBe("chat")
 		expect(sub.contextFrame.template.path).toContain("CONTEXT.md")
 		expect(sub.systemMessages[0].content).toContain("FOREGROUND_USER")
-		expect(sub.settings.toolIntentGuard?.enabled).toBe(true)
 		expect(normal.settings.defaultModel).toBe("model")
 		expect(original.defaultModel).toBe("model")
 		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
@@ -689,5 +685,42 @@ it("switches only a foreground chat's model and connection, retaining foreground
 	} finally {
 		vi.unstubAllEnvs()
 		mocks.sessionMeta = null
+	}
+})
+
+it("keeps the original procedure through compaction when a later message says Proceed", async () => {
+	mocks.directory = mkdtempSync(join(tmpdir(), "clara-procedure-"))
+	const original =
+		"Read each original message. Save missing feelings and exact names, then read back the saved content before advancing."
+	mocks.storedMessages = [
+		{ id: 1, role: "user", content: original, kind: "raw" },
+		...Array.from({ length: 15 }, (_, index) => ({
+			id: index + 2,
+			role: "assistant" as const,
+			content: "An intervening audit result.",
+			kind: "raw" as const,
+		})),
+		{ id: 17, role: "user", content: "Proceed", kind: "raw" },
+	]
+	try {
+		writeCompactRecord(mocks.directory, "procedure", {
+			version: COMPACT_VERSION,
+			source: compactSource(mocks.storedMessages[0]),
+			recipe: compactionFingerprint(resolveChatCompaction()),
+			messageId: 1,
+			segments: [{ type: "text", text: "Audit memories." }],
+			methods: ["subconcious"],
+			createdAt: 1,
+		})
+		const context = await prepareChatExecutionContext({
+			sessionId: "procedure",
+			messages: [],
+			signal: new AbortController().signal,
+		})
+		expect(context.cleanMessages).toContainEqual(expect.objectContaining({ role: "user", content: original }))
+		expect(context.requestMessageIds).toEqual([1, 17])
+		await context.mcpLease.release()
+	} finally {
+		rmSync(mocks.directory, { recursive: true, force: true })
 	}
 })

@@ -300,3 +300,35 @@ describe("contextual automatic recall", () => {
 		)
 	})
 })
+
+it("does not use a context-free continuation as a new autobiographical recall query", async () => {
+	const files = setup()
+	files.appendMessage("chat", "user", "Proceed")
+	files.appendMessage("chat", "user", "Continue please.")
+	files.appendMessage("chat", "user", "My dog's name is Ben.")
+	const search = vi.fn(() => Promise.resolve([]))
+	await recallPendingMemories("chat", settings, { files, search })
+	expect(search.mock.calls).toEqual([["My dog's name is Ben.", { limit: 3, timeoutMs: 1800, requireSemantic: true }]])
+})
+
+it("omits old continuation recall and repeats a recalled memory only at its latest relevant source", async () => {
+	const files = setup()
+	const engine = markdownMemoryEngine(settings)
+	const saved = await engine.run("create", { body: "An exact remembered feeling." })
+	const old = files.appendMessage("chat", "user", "An original feeling.")!
+	const latest = files.appendMessage("chat", "user", "The same feeling still matters.")!
+	const proceed = files.appendMessage("chat", "user", "Proceed")!
+	await recallPendingMemories("chat", settings, { files, search: () => Promise.resolve([hit(saved.id, 0.9)]) })
+	files.update("chat", (chat) => {
+		chat.metadata.meta.related_memories = {
+			...entries(files),
+			[proceed.id]: { ...entries(files)[latest.id], source: recallSource(proceed) },
+		}
+	})
+	const before = readFileSync(files.path("chat"), "utf8")
+	const recalled = await loadRecollections("chat", settings, files)
+	expect(recalled.get(old.id)).toEqual([])
+	expect(recalled.get(latest.id)?.map((item) => item.content)).toEqual(["An exact remembered feeling."])
+	expect(recalled.has(proceed.id)).toBe(false)
+	expect(readFileSync(files.path("chat"), "utf8")).toBe(before)
+})

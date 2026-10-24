@@ -67,13 +67,8 @@ function formatOccurrenceLine(occurrence: EventOccurrence): string {
 	if (occurrence.recurring) parts.push("recurring=true")
 
 	const description = occurrence.description.trim()
-	const metadata = metadataSuffix(occurrence.metadata)
 	const body = description ? `${occurrence.title}: ${description}` : occurrence.title
-	return `- (${parts.join(" ")}) ${body}${metadata}`
-}
-
-function metadataSuffix(metadata: JsonObject): string {
-	return Object.keys(metadata).length ? ` metadata=${JSON.stringify(metadata)}` : ""
+	return `- (${parts.join(" ")}) ${body}`
 }
 
 function dateObjectFromLocalMs(ms: number): JsonObject {

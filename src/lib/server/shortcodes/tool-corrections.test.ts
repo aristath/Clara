@@ -1,9 +1,8 @@
 import { expect, it } from "vitest"
 import { inlineActionToolCorrection } from "./tool-corrections"
 import { recipeName, validateRecipe } from "./recipes"
-import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
 
-it("generates complete correction syntax from recipe properties even with a custom usage guide", () => {
+it("gives one concise usable correction instead of repeating the full action guide", () => {
 	const recipe = validateRecipe("image", {
 		description: "Make an image",
 		usage: "Choose the scene you want to make.",
@@ -26,28 +25,10 @@ it("generates complete correction syntax from recipe properties even with a cust
 	expect(result.data).toEqual({ inline_element: "image", executed: false })
 	expect(result.text).toContain("Nothing was executed")
 	expect(result.text).toContain("Minimal: <image>your content</image>")
-	expect(result.text).toContain('allowed=["warm","calm"]')
-	expect(result.text).toContain("width: number; default=null; omit to inherit")
-	expect(result.text).toContain(recipe.usage)
+	expect(result.text).toContain("All properties are optional")
 	expect(result.text).not.toContain("set_status")
-	const attributes = result.text
-		.split("\n")
-		.filter((line) => line.startsWith("Attribute syntax: "))
-		.map((line) => line.slice("Attribute syntax: ".length))
-		.join(" ")
-	const calls: ShortcodeInvocation[] = []
-	const parser = new ShortcodeParser(
-		[{ recipe, revision: "test" }],
-		() => undefined,
-		(call) => calls.push(call),
-	)
-	parser.push(`<image ${attributes}>A garden</image>`)
-	parser.finish()
-	expect(calls).toHaveLength(1)
-	expect(calls[0].error).toBeUndefined()
-	expect(calls[0].props).toEqual(
-		Object.fromEntries(Object.entries(recipe.props).map(([name, property]) => [name, property.default])),
-	)
+	expect(result.text).not.toContain(recipe.usage)
+	expect(result.text.length).toBeLessThan(400)
 })
 
 it("explains bodyless elements and reserves the discovery entry point", () => {

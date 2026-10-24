@@ -61,12 +61,9 @@ complete argument shapes and bounds.
 
 ## Writing and maintaining rules with tools
 
-Add/change/archive default to async; query/history default to wait. For an edit
-sequence needing the saved ID or revision, include
-`"_execution":{"mode":"wait"}` in that write call. Otherwise first retain
-`data.job_id` and wait/inspect it through [tool jobs](tool-jobs.md). The
-`data.rule` and history fields below describe completed results, not the initial
-job acknowledgement. Do not edit a rule using an accepted job ID as its rule ID.
+Native automation calls wait for their actual result. Existing async workflow
+callers inspect their job through [tool jobs](tool-jobs.md). Use the returned
+rule ID for subsequent edits, never the accepted job ID.
 
 Discover the relevant tool with `tools_list({"group":"automations"})`. `automation_add` requires `name`,
 `trigger`, `action`, and `authority`; the JSON above is its argument object.

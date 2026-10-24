@@ -157,6 +157,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/sound-renderer")
 })
 it("executes arbitrary JSON recipes, renders their projection in the browser, reloads without replay and refreshes instructions", async () => {
+	continuationOutput = ""
 	const { id: sessionId } = (await (
 		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "shortcode-e2e" }) })
 	).json()) as { id: string }
@@ -175,12 +176,12 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(response.ok).toBe(true)
 	const stream = await response.text()
 	expect(stream).not.toContain('"type":"error"')
-	expect(requests).toHaveLength(1)
+	expect(requests).toHaveLength(2)
 	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
 	expect(system).toContain('default="Shortcode initial status"')
-	expect(system).toContain("shortcode_recipes")
+	expect(system).toContain("To change an element, discover the shortcodes group")
 	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
 		role: string
 		content: MessageContent
@@ -216,10 +217,10 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	modelOutput = "<pulse"
 	const next = await send()
 	expect(await next.text()).not.toContain('"type":"error"')
-	expect(requests).toHaveLength(2)
-	expect(requests[1].messages[0].content).toContain('default="Shortcode updated status"')
-	expect(requests[1].messages.some((message) => "tool_calls" in message)).toBe(false)
-	expect(requests[1].messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain(
+	expect(requests).toHaveLength(3)
+	expect(requests[2].messages[0].content).toContain('default="Shortcode updated status"')
+	expect(requests[2].messages.some((message) => "tool_calls" in message)).toBe(false)
+	expect(requests[2].messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain(
 		'"kind":"inline_action_result","name":"pulse"',
 	)
 	await waitFor(async () =>
@@ -237,6 +238,7 @@ it("records visible and hidden memories during one generation and reloads their 
 	const hidden = "Daphne cooked salmon on 2026-10-17."
 	modelOutput = `I remember <remember>${visible}</remember>
 Thank you. <remember hidden="true">${hidden}</remember> That sounds lovely.`
+	continuationOutput = ""
 	const response = await api("/api/chat", {
 		method: "POST",
 		headers: { "x-clara-chat-stream": "structured" },
@@ -253,8 +255,8 @@ Thank you. <remember hidden="true">${hidden}</remember> That sounds lovely.`
 	expect(response.ok).toBe(true)
 	const stream = await response.text()
 	expect(stream).not.toContain('"type":"error"')
-	expect(requests.length - before).toBe(1)
-	expect(requests[before].messages[0].content).toContain("Write small, compact memories, each containing one idea.")
+	expect(requests.length - before).toBe(2)
+	expect(requests[before].messages[0].content).toContain("Keep each memory understandable on its own.")
 	const rows = (await (await api(`/api/sessions/${session.id}/messages`)).json()) as {
 		id: number
 		role: string
@@ -419,7 +421,7 @@ it("corrects a mistaken native call, then executes only the recovered inline ele
 	}
 	const correction = actual[1].messages.find((m) => m.role === "tool" && m.tool_call_id === "mistaken-inline-call")
 	expect(correction?.content).toContain("Nothing was executed. Use the <pulse> inline element")
-	expect(correction?.content).toContain('default="Shortcode initial status"')
+	expect(correction?.content).toContain("All properties are optional and have defaults")
 	await waitFor(async () =>
 		JSON.stringify(await (await api("/api/status")).json()).includes("Recovered inline action"),
 	)

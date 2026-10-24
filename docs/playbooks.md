@@ -30,8 +30,7 @@ interchangeable.
 3. Store new definitions in `@/playbooks/`, the device-wide user definition
    directory. For a new folder, first create it with `run_shell`, then write
    its `playbook.js`, optional `playbook.json`, prompts, and scripts with
-   `write_file`, using `_execution: {"mode":"wait"}` or waiting for each write
-   job before validation or dependent reads. That tool does not create parent directories. For a Markdown
+   `write_file`, waiting for each completed write before validation or dependent reads. That tool does not create parent directories. For a Markdown
    playbook, create `@/playbooks/<id>.md` instead.
 4. When modifying a bundled playbook, inspect `@/playbooks/<id>/` or
    `@/playbooks/<id>.md` first: a user override may already exist. If none exists,
@@ -65,7 +64,7 @@ path expansion inside a shell command:
 }
 ```
 
-Then write each file using `write_file({"path":"@/playbooks/summarize-notes/<file>","content":"...","_execution":{"mode":"wait"}})`.
+Then write each file using `write_file({"path":"@/playbooks/summarize-notes/<file>","content":"..."})`.
 When reading existing files, follow the paging metadata from `read_file` until
 the relevant content has been read; do not replace a whole file from one partial
 page. The [tools guide](tools.md) explains result paging and discovery.
@@ -130,8 +129,7 @@ Clara exposes three model-facing tools:
 
 - `list_playbooks()` lists configured IDs, names, and descriptions.
 - `run_playbook({ playbook_id, inputs, reasoning_effort })` starts a durable run, waits for completion,
-  and returns its final output, artifacts, status and `runId`. Use
-  `_execution.mode: "async"` to accept a background tool job instead. `playbook_id` accepts an ID or an exact display
+  and returns its final output, artifacts, status and `runId`. `playbook_id` accepts an ID or an exact display
   name, case-insensitively. `reasoning_effort` selects a configured reasoning
   level for LLM prompts (such as `low`, `medium`, or `xhigh`); omitted values use
   the configured default.

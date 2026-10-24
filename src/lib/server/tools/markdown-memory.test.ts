@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<ToolRe
 }
 
 describe("Markdown memory tools", () => {
-	it("teaches one editable memory interface through the actual model-facing definitions", () => {
+	it("retains advanced record and evidence capabilities alongside ordinary capture", () => {
 		const tools = getBuiltinToolDefinitions({ modelFacing: true }).filter(
 			(tool) =>
 				tool.type === "function" &&
@@ -37,7 +37,7 @@ describe("Markdown memory tools", () => {
 		)
 		const description = JSON.stringify(tools)
 		expect(description).not.toMatch(/legacy|Only read|two types|Default memory_type|knowledge \(default\)/i)
-		expect(description).toContain("Every memory can be read, modified or removed")
+		expect(description).toContain("Ordinary capture uses <remember>")
 		expect(description).toContain("Optional original user-message references")
 		expect(description).toContain("null explicitly clears")
 		expect(description).toContain("Categories are optional, unrestricted and editable")

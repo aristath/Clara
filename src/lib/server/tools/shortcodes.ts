@@ -1,4 +1,3 @@
-import { executionDefinition } from "./execution-policy"
 import { ShortcodeStore } from "../shortcodes/store"
 import { validateRecipe } from "../shortcodes/recipes"
 import { validateRecipeTarget } from "../shortcodes/capabilities"
@@ -98,7 +97,7 @@ export const shortcodeTools: BuiltinTool[] = [
 					],
 					{ settings, profile: ctx?.profile ?? "chat", sessionId: ctx?.sessionId },
 				)
-				if (recipe.enabled) validateRecipeTarget(recipe, definitions.map(executionDefinition))
+				if (recipe.enabled) validateRecipeTarget(recipe, definitions)
 			} finally {
 				await lease.release()
 			}

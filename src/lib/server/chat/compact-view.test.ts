@@ -82,7 +82,7 @@ describe("derived context view", () => {
 		]) {
 			const text = wire.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")
 			expect(text).toContain('"compacted":true')
-			expect(text).toContain('"kind":"tool_call","name":"inspect","call_id":"call1"')
+			expect(text).not.toContain('"kind":"tool_call","name":"inspect","call_id":"call1"')
 			expect(text).toContain('"kind":"tool_result","name":"inspect","call_id":"call1","status":"completed"')
 			expect(text).toContain("image1")
 			expect(text).not.toContain("raw result")
@@ -130,7 +130,7 @@ describe("derived context view", () => {
 				.slice(1, -1)
 				.every((m) =>
 					m[CONTEXT_SEGMENTS]?.some(
-						(s) => s.type === "marker" && (JSON.parse(s.text) as { kind: string }).kind === "tool_call",
+						(s) => s.type === "marker" && (JSON.parse(s.text) as { kind: string }).kind === "tool_result",
 					),
 				),
 		).toBe(true)
@@ -200,15 +200,7 @@ it("removes recent and unprepared historical payloads without shortening visible
 		const text = JSON.stringify(projected[CONTEXT_SEGMENTS])
 		for (const value of ["PRIVATE_REASONING", "PRIVATE_ARGUMENTS", "PRIVATE_RESULT", "PRIVATE_LEGACY"])
 			expect(text).not.toContain(value)
-		for (const value of [
-			"Keep every visible word here.",
-			"After the tool.",
-			"Done.",
-			"reasoning",
-			"tool_call",
-			"tool_result",
-			"legacy",
-		])
+		for (const value of ["Keep every visible word here.", "After the tool.", "Done.", "tool_result", "legacy"])
 			expect(text).toContain(value)
 		expect(normalizeContent(projected.content).parts.find((part) => part.type === "image")).toMatchObject({
 			type: "image",

@@ -23,11 +23,9 @@ schedule an event or reminder. Schemas: [event tools](../src/lib/server/tools/ev
 
 ### Exact event calls for Clara
 
-Event add/change/remove and todo add/change/complete/remove default to async.
-Their first response is `data.job_id`, not `data.item`. For a dependent sequence,
-add `"_execution":{"mode":"wait"}` to the argument object, or inspect/wait for
-the accepted job through [tool jobs](tool-jobs.md). The item/occurrence shapes
-below describe completed tool results. Queries/show default to wait.
+Native event and todo calls return their completed results. Existing async
+workflow callers inspect the accepted job through [tool jobs](tool-jobs.md).
+The item and occurrence shapes below describe completed results.
 
 Discover an event tool with `tools_list({"group":"events"})` when needed. For a timed appointment,
 call `event_item_add` with:

@@ -8,20 +8,18 @@ own the contract.
 
 ## Wait, async, and prerequisites
 
-Operational schemas include an optional reserved `_execution` object:
+Ordinary native calls wait for their actual result. The model-facing schemas do
+not add scheduling controls to every capability. Inline action scheduling is
+owned by the harness: memory and requested work return their results for
+continuation; successful presence, sound, speech and inner-thought actions stay
+quiet. Failures and unknown outcomes return for consideration. A result
+continuation may finish without another visible reply.
 
-```json
-{ "_execution": { "mode": "wait", "depends_on": ["existing-job-id"] } }
-```
-
-`mode` is `wait` or `async`; unknown options and malformed prerequisites fail
-validation. Defaults are tool-specific and may depend on arguments. Unclassified
-tools default to wait. Email draft composition differs from sending/saving;
-output-file operations may detach. Read the policy and schema before relying on a default.
-
-The four native memory tools declare `waitOnly` in the shared execution policy.
-Their schemas allow only `wait`, and both model dispatch and job admission reject
-an explicit async request before creating a job.
+Existing integrations and deterministic workflows retain the internal reserved
+`_execution` object, with `mode` (`wait` or `async`) and `depends_on` (job IDs).
+Unknown controls and malformed prerequisites fail validation. Internal default
+policies remain tool-specific; memory operations always require wait execution.
+These controls are implementation compatibility, not ordinary model arguments.
 
 Wait returns the completed result and permits a dependent reasoning step.
 For `run_playbook`, completion means the durable playbook finished, with its
@@ -84,12 +82,12 @@ result, including attachments, plus a retained result reference. Cancellation
 can return a still-pending job while its backend is stopping. Check the returned
 status before claiming it stopped.
 
-Use `_execution: {"mode":"wait"}` on a normal tool call when its result is
+Ordinary native tool calls already wait when their result is
 needed for the next step. `depends_on` delays execution until existing
 prerequisite jobs settle successfully; it does not substitute their results into
 arguments. Read their outputs explicitly to construct dependent arguments.
 Immediate conversation/job-control tools reject unsupported async or
-dependency options. Read each revealed schema and execution description.
+dependency options. These controls are for workflow integrations; ordinary revealed schemas omit them.
 
 ## Bounded model context
 
@@ -149,7 +147,7 @@ or `until` with a positive `max_iterations`. Agent repetitions retain one worker
 conversation. `interval_seconds` optionally delays the next iteration after
 completion; the delay uses persisted timestamps and survives restarts.
 
-Both loop tools default to async. Use `_execution.mode: "wait"` when the caller
+Internal workflow dispatch may detach loop tools. Native model calls wait when the caller
 needs completion. Each `body` contains either `tool` and optional `args`, or
 `prompt` with optional `agent`, `system_prompt`, and `reasoning_effort`.
 `spawn_agent` accepts the same optional `reasoning_effort`. Workers default to the

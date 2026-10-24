@@ -600,7 +600,7 @@ it.each(["wait", "async"])(
 		)!
 		expect(
 			secondRequest.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n"),
-		).toContain('"kind":"tool_call","name":"generate_image"')
+		).toContain('"kind":"tool_result","name":"generate_image"')
 		expect(
 			secondRequest.messages.some(
 				(message) =>

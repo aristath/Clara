@@ -543,3 +543,27 @@ it("returns successful receipts for identical presence text from different attem
 		expect((await roomContext()).match(/I feel settled and ready to listen\./g)).toHaveLength(1)
 	})
 })
+
+it("identifies unchanged results across new call IDs and timestamps, while changed actions remain new", async () => {
+	const input = context()
+	const action = invocation("A steady mood")
+	action.recipe = validateRecipe("signal", {
+		...definition,
+		continue_on_result: true,
+		tool_call_args: { text: "$content", _execution: { mode: "wait" } },
+	})
+	try {
+		const first = await executeShortcode(action, input)
+		const second = await executeShortcode(action, { ...input, requestIndex: 1 })
+		expect(first.continue).toBe(true)
+		expect(second.continue).toBe(true)
+		expect(second.messages).not.toEqual(first.messages)
+		expect(second.continuationKey).toBe(first.continuationKey)
+		const changed = { ...action, content: "A different mood", raw: "<signal>A different mood</signal>" }
+		expect((await executeShortcode(changed, { ...input, requestIndex: 2 })).continuationKey).not.toBe(
+			first.continuationKey,
+		)
+	} finally {
+		finishRun(input.run, "done")
+	}
+})

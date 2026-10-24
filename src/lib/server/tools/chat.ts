@@ -6,8 +6,28 @@ import { chatStore, type FileChatStore } from "../chat/file-store"
 import { sessionIsLocked } from "../chat/privacy"
 import { searchableMessageText, messageAttachmentReferences } from "../chat/search"
 import { startConversation } from "../chat/start-conversation"
+import { nextChatMessage } from "../chat/message-reader"
 
 export const chatTools: BuiltinTool[] = [
+	{
+		name: "next_chat_message",
+		definition: {
+			type: "function",
+			function: {
+				name: "next_chat_message",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						session_id: { type: "string", description: "" },
+						restart: { type: "boolean", description: "" },
+					},
+				},
+			},
+		},
+		execute: (args, ctx) => nextChatMessage(args, ctx),
+	},
 	{
 		name: "create_chat",
 		definition: {

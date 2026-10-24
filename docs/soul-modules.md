@@ -87,9 +87,8 @@ invalid input, cancellation or review failure changes nothing. Approval takes
 effect on the next generation, including tool continuations. Tool blacklists
 still apply.
 
-The tool normally starts an asynchronous job. An accepted job is not approval;
-read its final result before saying the change was saved. Use
-`"_execution":{"mode":"wait"}` to wait for the verdict. A stale
+Native calls wait for the verdict. An accepted asynchronous workflow job is not
+approval; read its final result before saying the change was saved. A stale
 `expected_version` is rejected before review. If either voice or an operator
 changes the identity during review, publication fails instead of overwriting
 that change. The conflict result retains my own proposed logical `proposed_soul`.

@@ -77,7 +77,7 @@ it("uses the existing stream for a current-row completion without asking clients
 	expect(mocks.activity).not.toHaveBeenCalled()
 })
 it.each([false, true])(
-	"attributes delayed shortcode results and only requests an opted-in continuation (%s)",
+	"returns requested image results even without a recipe continuation flag (%s)",
 	async (continueOnResult) => {
 		chatStore().updateMessage("a", messageId, (message) => {
 			message.content = normalizeContent({
@@ -106,6 +106,6 @@ it.each([false, true])(
 		expect(receipt).toMatchObject({
 			shortcode: { name: "image", callId: "call-1", status: "completed", jobId: "job-1" },
 		})
-		expect(mocks.resume).toHaveBeenCalledTimes(continueOnResult ? 1 : 0)
+		expect(mocks.resume).toHaveBeenCalledTimes(1)
 	},
 )

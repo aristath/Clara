@@ -305,7 +305,7 @@ describe("streamAssistantTurn", () => {
 		expect(result.hasVisibleContent).toBe(false)
 	})
 
-	it("executes only the first call when a backend ignores parallel_tool_calls", async () => {
+	it("preserves every emitted call when a backend ignores parallel_tool_calls", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([
 				{
@@ -336,8 +336,9 @@ describe("streamAssistantTurn", () => {
 			tokenSeq: 0,
 		})
 
-		expect(result.toolCalls).toHaveLength(1)
+		expect(result.toolCalls).toHaveLength(2)
 		expect(result.toolCalls[0]?.function?.name).toBe("first_tool")
+		expect(result.toolCalls[1]?.function?.name).toBe("second_tool")
 	})
 
 	it("closes an open think block before appending the loop retry marker", async () => {
@@ -631,3 +632,60 @@ it("does not start a cancelled queued subconscious chat and releases admission o
 	)
 	expect(subconciousActive()).toBe(false)
 })
+
+it.each([false, true])(
+	"allows retry actions only when no earlier invocation could be replayed (prior=%s)",
+	async (prior) => {
+		const { validateRecipe } = await import("../shortcodes/recipes")
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const recipe = validateRecipe("note", {
+			description: "Note",
+			has_content: true,
+			show_content: true,
+			props: {},
+			tool_call: "set_status",
+			tool_call_args: { text: "$content" },
+		})
+		const onShortcode = vi.fn((invocation: import("../shortcodes/parser").ShortcodeInvocation) =>
+			Promise.resolve({ messages: [], continue: !invocation.error }),
+		)
+		mocks.streamLoopProtectedChatCompletion.mockImplementation(
+			(_client: unknown, _params: unknown, options: LoopProtectedChatOptions) => ({
+				async *[Symbol.asyncIterator]() {
+					yield {
+						choices: [
+							{
+								index: 0,
+								delta: prior
+									? { content: "<note>Hello</note>" }
+									: { reasoning_content: "A looping private thought" },
+							},
+						],
+					}
+					await options.onLoopDetected?.({
+						error: new Error("loop") as LLMOutputLoopError,
+						attempt: 0,
+						willRetry: true,
+					})
+					yield { choices: [{ index: 0, delta: { content: "<note>Hello</note>" } }] }
+				},
+			}),
+		)
+		await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [],
+			tools: [],
+			requestIndex: 0,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			shortcodes: [{ recipe, revision: "v1" }],
+			onShortcode,
+		})
+		expect(onShortcode.mock.calls.filter(([invocation]) => !invocation.error)).toHaveLength(1)
+		expect(onShortcode.mock.calls.at(-1)?.[0].error).toBe(
+			prior ? "Automatic model retry: inspect prior receipts before repeating this action." : undefined,
+		)
+	},
+)

@@ -2,8 +2,10 @@
 
 Clara keeps a configurable number of recent transcript messages in their existing
 full visible wording and recent attachments (ten messages by default). Earlier messages
-use shortened text when a prepared compact view is available. Completed historical
-reasoning and ordinary tool payloads are replaced with separate runtime observations throughout history, including the recent window, without waiting for the subconscious model.
+use shortened text when a prepared compact view is available. Historical reasoning is removed and ordinary tool payloads become concise runtime
+observations throughout history, including the recent window. A completed call and
+its result share one outcome marker with stable saved-result references. This does
+not wait for the subconscious model.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
@@ -22,7 +24,7 @@ tokens remain available in diagnostic activity.
 
 A separate `message_source` observation records `compacted: true` for a derived view, along with the original `session_id` and `message_id`. It is not part of the speaker's words.
 
-Runtime observations describe omitted reasoning and tools, retain call IDs, and preserve action names and known outcome status. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
+Runtime observations retain call IDs, action names, known outcomes and useful saved-result IDs. Redundant reasoning notices are omitted. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
 To recover the original words, call:
 
 ```json
@@ -200,3 +202,17 @@ node --experimental-transform-types scripts/migrate-runtime-context.mjs ~/.clara
 ```
 
 The script backs up every affected source chat and old cache with SHA-256 manifest entries before writing. It checks source/cache bytes before each atomic update, verifies saved records, preserves all text summaries and chat bytes, and is idempotent. It does not alter SOUL, presence entries, memories, receipts or jobs. Restart Core after completion. The read-time compatibility path also supports archives restored from older backups.
+
+## Continuing work with a small working context
+
+The original current user request stays available while it is carried out, even
+when a later message says Proceed. The existing conversation note reloads outside
+transcript compaction; its reader section retains traversal position without
+pretending that reading proves verification or saving.
+
+Old proven pre-execution rejections may disappear from model context after a
+matching successful repair in the same request. Recent failures remain visible;
+unresolved, uncertain and potentially executed actions retain their actual
+outcome. Canonical archives are never changed. Existing compact records refresh
+machine outcome markers from source without rerunning the compactor or changing
+its minimal prompt.

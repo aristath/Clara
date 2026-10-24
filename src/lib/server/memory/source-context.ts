@@ -3,6 +3,7 @@ import { chatStore, type FileChatStore } from "../chat/file-store"
 import { sessionIsLocked } from "../chat/privacy"
 import { visibleAssistantContent } from "../chat/assistant-content"
 import { currentUserId } from "../core/users"
+import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import {
 	object,
 	onlyKeys,
@@ -28,6 +29,8 @@ export function resolveContextSources(value: unknown, files: FileChatStore = cha
 		const message = files.messages(selection.session_id).find((row) => row.id === selection.message_id)
 		if (!message || (message.role !== "user" && message.role !== "assistant"))
 			throw new Error("Context must be a final user or assistant message")
+		if (message.role === "user" && isInternalSessionMetadata(session.meta))
+			throw new Error("A private runtime opening is not user context; select the actual reflection")
 		const role = message.role
 		const parts = message.content.parts.flatMap((part, index) => {
 			if (part.type !== "text") return []

@@ -290,9 +290,9 @@ it("opening an old chat activates only its backfill, newest first, while histori
 	const history = JSON.stringify(preview.snapshot.request.messages)
 	for (const hidden of ["PRIVATE_HISTORY_REASONING", "PRIVATE_HISTORY_ARGS", "PRIVATE_HISTORY_RESULT"])
 		expect(history).not.toContain(hidden)
-	expect(history).toContain("tool_call")
+	expect(history).not.toContain('\\"kind\\":\\"tool_call\\"')
 	expect(history).toContain("tool_result")
-	expect(history).toContain("reasoning")
+	expect(history).not.toContain('\\"kind\\":\\"reasoning\\"')
 	expect(
 		preview.snapshot.request.messages
 			.filter((m) => (m as { role: string }).role === "assistant")

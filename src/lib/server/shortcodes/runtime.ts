@@ -13,10 +13,36 @@ import { executeToolCalls, type ExecuteToolCallsInput } from "../chat/tool-execu
 import { targetInvocation } from "./recipes"
 import type { ShortcodeInvocation } from "./parser"
 import { isShortcodeAllowed } from "@clara/shared"
+import { actionNeedsResult, continueAfterResult } from "./continuation"
 
 export interface ShortcodeExecution {
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	continue: boolean
+	/** Result identity for avoiding repeated automatic delivery, not another model parameter. */
+	continuationKey?: string
+}
+
+function outcomeContent(text: string): unknown {
+	const offset = text.lastIndexOf("\n[data]\n")
+	if (offset < 0) return text
+	const meaningful = (value: unknown): unknown => {
+		if (Array.isArray(value)) return value.map(meaningful)
+		if (value && typeof value === "object")
+			return Object.fromEntries(
+				Object.entries(value)
+					.filter(
+						([key]) => !["replayed", "createdAt", "created_at", "updatedAt", "updated_at"].includes(key),
+					)
+					.sort(([a], [b]) => a.localeCompare(b))
+					.map(([key, value]) => [key, meaningful(value)]),
+			)
+		return value
+	}
+	try {
+		return [text.slice(0, offset), meaningful(JSON.parse(text.slice(offset + 8)))]
+	} catch {
+		return text
+	}
 }
 
 /** Uses the ordinary dispatcher, but reports the action Clara actually authored. */
@@ -32,7 +58,9 @@ export async function executeShortcode(
 		raw: invocation.raw,
 		visible: invocation.recipe.show_content && !invocation.props[invocation.recipe.hide_content_prop ?? ""],
 		notes: invocation.notes,
-		...(invocation.recipe.continue_on_result ? { continue_on_result: true } : {}),
+		...(actionNeedsResult(invocation.recipe.tool_call, invocation.recipe.continue_on_result)
+			? { continue_on_result: true }
+			: {}),
 	}
 	const call: ToolCallPart = { type: "tool_call", id, name: target.name, args: target.args, shortcode }
 	const report = (
@@ -55,7 +83,10 @@ export async function executeShortcode(
 				},
 				...images,
 			],
-			continue: !!call.shortcode?.continue_on_result && receipt.status !== "pending",
+			continue: continueAfterResult(receipt.status, !!call.shortcode?.continue_on_result),
+			continuationKey: createHash("sha256")
+				.update(JSON.stringify([target.name, target.args, receipt.status, outcomeContent(result.result)]))
+				.digest("hex"),
 		}
 	}
 	const previous = input.run.streamEvents.find((event) => event.type === "tool_call" && event.id === id)

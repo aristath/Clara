@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util"
 import type OpenAI from "openai"
 import { object, targetInvocation, type ShortcodeRecipe } from "./recipes"
 import { getPlaybookByName } from "../playbooks/definitions"
+import { splitExecutionArguments } from "../tools/execution-policy"
 
 export type CapabilityDefinitions = OpenAI.Chat.ChatCompletionTool[]
 export function validateRecipeTarget(recipe: ShortcodeRecipe, definitions: CapabilityDefinitions): void {
@@ -12,7 +13,11 @@ export function validateRecipeTarget(recipe: ShortcodeRecipe, definitions: Capab
 		throw new Error(`Playbook ${recipe.playbook} does not exist`)
 	const props = Object.fromEntries(Object.entries(recipe.props).map(([key, p]) => [key, p.default]))
 	const { args } = targetInvocation(recipe, props, "example content")
-	validateArgs(args, definition.function.parameters, recipe.playbook ? {} : recipe.tool_call_args)
+	validateArgs(
+		splitExecutionArguments(args).args,
+		definition.function.parameters,
+		recipe.playbook ? {} : recipe.tool_call_args,
+	)
 }
 function validateArgs(value: unknown, rawSchema: unknown, mapping: unknown, path = "arguments"): void {
 	if (!object(rawSchema)) return

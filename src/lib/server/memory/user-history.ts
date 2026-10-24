@@ -7,10 +7,8 @@ interface MemoryMetadata {
 	memory: string
 }
 
-export function validateStandalone(title: string | undefined, memory: string): void {
+export function validateStandalone(_title: string | undefined, memory: string): void {
 	if (!memory?.trim()) throw new Error("A standalone memory is required")
-	if (/\p{Script=Greek}/u.test((title ?? "") + memory))
-		throw new Error("Write the standalone memory in English with Latin names; original testimony stays verbatim")
 }
 
 const ACCOUNTS_MARKER = "\n\n## Original accounts — verbatim\n\n"

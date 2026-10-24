@@ -70,15 +70,22 @@ export async function executeToolCalls(
 			const output =
 				correction ??
 				(input.toolExposure.dispatch && input.run.id
-					? await input.toolExposure.dispatch(name, expandedArgs, toolCall.id!, {
-							runId: input.run.id,
-							sessionId: input.run.sessionId || undefined,
-							messageId: input.run.assistantMessageId || undefined,
-							workspace: input.workspace,
-							maxContextBytes: input.maxContextBytes,
-							continuation: input.continuation,
-							...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
-						})
+					? await input.toolExposure.dispatch(
+							name,
+							!input.inlineAction && !discovery && !Object.hasOwn(expandedArgs, "_execution")
+								? { ...expandedArgs, _execution: { mode: "wait" } }
+								: expandedArgs,
+							toolCall.id!,
+							{
+								runId: input.run.id,
+								sessionId: input.run.sessionId || undefined,
+								messageId: input.run.assistantMessageId || undefined,
+								workspace: input.workspace,
+								maxContextBytes: input.maxContextBytes,
+								continuation: input.continuation,
+								...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
+							},
+						)
 					: await input.toolExposure.execute(name, expandedArgs))
 			result = toolResultToText(output)
 			if (typeof output !== "string") {

@@ -15,10 +15,9 @@ A new installation starts with `{ "text": "", "updatedAt": 0 }`.
 
 ## Setting status from Clara
 
-`set_status` defaults to async. Add `"_execution":{"mode":"wait"}` when the
-saved status is needed immediately; otherwise wait/inspect the accepted
-`data.job_id` through [tool jobs](tool-jobs.md). The saved `data.status` below
-belongs to the completed result, not the initial job receipt.
+Native `set_status` calls return the saved status. Successful inline presence
+and status updates do not require another generation. Existing async workflow
+callers can inspect their job through [tool jobs](tool-jobs.md).
 
 Discover `set_status` with `tools_list({"group":"status"})`, then call
 `set_status({"text":"☀️ Curious"})`. It requires a nonempty `text` string and

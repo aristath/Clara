@@ -46,7 +46,9 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 		store.save("notice", definition)
 		const first = await prepareSystemContext(input)
 		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual(["tools_list"])
-		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="calm"')
+		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
+			"All properties are optional and have defaults",
+		)
 		const search = await exposure.execute("tools_list", { group: "inline-actions" })
 		const discovered =
 			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
@@ -54,7 +56,9 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 		expect(JSON.stringify(exposure.visibleTools())).not.toContain("inline-actions")
 		store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
 		await prepareSystemContext(input)
-		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="happy"')
+		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
+			"All properties are optional and have defaults",
+		)
 		expect(first.shortcodes[0].recipe.props.mood.default).toBe("calm")
 		store.save("notice", { ...definition, enabled: false })
 		await prepareSystemContext(input)
