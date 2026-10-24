@@ -59,7 +59,7 @@ export interface RecognitionStatus {
 }
 
 function baseUrl(): string {
-	return (process.env.ASR_BASE_URL ?? process.env.TTS_BASE_URL ?? "http://127.0.0.1:8893").replace(/\/$/, "")
+	return (process.env.ASR_BASE_URL ?? "http://127.0.0.1:8894").replace(/\/$/, "")
 }
 
 async function jsonResponse(response: Response): Promise<unknown> {

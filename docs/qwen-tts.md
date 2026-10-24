@@ -1,6 +1,6 @@
 # Generate speech
 
-`generate_speech` uses Qwen3-TTS 1.7B on Clara's RTX 3090. Successful audio is saved and attached once. Automatic playback follows Clara's device setting; a playback failure leaves the attachment available. Never regenerate a successful clip just to retry playback.
+`generate_speech` uses Qwen3-TTS 1.7B INT8 on Clara's CPU. Successful audio is saved and attached once. Audio starts streaming to Clara's selected output during generation when automatic playback is enabled; a playback failure leaves the attachment available. Never regenerate a successful clip just to retry playback.
 
 `speech_voices({})` returns this guide plus live modes, speakers, languages and model revisions. Plain `text` is spoken verbatim. Put delivery directions in `instructions`, not in text or inline model tags.
 
@@ -72,7 +72,9 @@ Text is limited to 2000 characters per clip. A `text` array of 1–8 entries gen
 
 `max_new_tokens` defaults to 2048 (range 2–8192). It is an audio generation budget, not a word count; Qwen uses approximately 12 codec steps per second. `finish_reason=length` means the clip may be incomplete: split the passage or deliberately increase the budget. `seed` accepts integers 0–4294967295 and is recorded with the actual model revision, CUDA device, BF16/SDPA execution, timing, token count and sampling options. Repeatability is limited to the same runtime and hardware.
 
-Advanced native controls: `do_sample`, `top_k` (integer ≥0), `top_p` (0–1, exclusive of 0), `temperature` (>0), `repetition_penalty` (>0); subtalker `subtalker_dosample`, `subtalker_top_k`, `subtalker_top_p`, `subtalker_temperature`; `non_streaming_mode` (default true); and `eos_token_id` (0–3071). Omitted sampling settings use the pinned model's generation configuration, reported in metadata. These sampling controls affect variation, not emotion or voice identity. Leave them alone unless comparing specific takes. `filename` must be a plain `.wav` filename.
+Generation controls: `do_sample` (default true), `top_k` (integer ≥0, default 50), `top_p` (0–1, exclusive of 0, default 1), `temperature` (>0, default 0.9), `repetition_penalty` (>0, default 1.05), `seed`, and `max_new_tokens` (2–8192, default 2048). These control the main talker's variation, not emotion, volume or voice identity. The secondary audio decoder chooses its highest-scoring tokens deterministically; its sampling controls and custom end-token overrides are unavailable. HTTP audio streaming is automatic and has no `non_streaming_mode` switch. `filename` must be a plain `.wav` filename.
+
+Streaming playback does not wait for the full clip. The completed recording is still saved and attached once for replay. With automatic playback disabled, or when generating media without playback, generation still completes and the saved WAV remains available. Stopping playback does not regenerate or discard a successful recording. Cancelling the generation stops the CPU worker and its live playback; a partially heard failed passage must not be repeated automatically.
 
 All generation goes through the GPU router, which drains inference, runs one disposable CUDA worker, reaps it and restores the resident model. Cancellation stops the actual decoder loop and the router retains GPU ownership until the process exits. See [runtime operation](qwen-tts-runtime.md).
 

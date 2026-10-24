@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""One request per process; the inference-router owns GPU admission and reaping."""
+"""Short-lived CPU reference encoder for reusable, non-executable clone prompts."""
 
-import base64
 import json
 import os
 import signal
@@ -26,12 +25,9 @@ def main():
     cancelled = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: cancelled.set())
     payload = json.loads(sys.stdin.buffer.read(20 * 1024 * 1024))
-    operation = payload.pop("_operation", "speech")
-    if operation not in {"speech", "clone_prompt"}:
-        raise ValueError("Unknown speech operation")
-    result = generate(SpeechInput.model_validate(payload), cancelled, operation == "clone_prompt")
-    if "audio" in result:
-        result["audio"] = base64.b64encode(result["audio"]).decode()
+    if payload.pop("_operation", None) != "clone_prompt":
+        raise ValueError("This worker only extracts CPU clone prompts")
+    result = generate(SpeechInput.model_validate(payload), cancelled, True)
     protocol.write(json.dumps(result) + "\n")
     protocol.flush()
 

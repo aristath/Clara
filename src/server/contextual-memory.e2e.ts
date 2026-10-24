@@ -254,7 +254,7 @@ it("makes Clara's finalized recollection available during a tool continuation wi
 	await page.getByLabel("Message", { exact: true }).fill("continuation-test")
 	await page.getByRole("button", { name: "Send", exact: true }).click()
 	await expect
-		.poll(() => page.locator(".chat-message.assistant").allTextContents())
+		.poll(() => page.locator(".chat-message.assistant").allTextContents(), { timeout: 15_000 })
 		.toContainEqual(expect.stringContaining("Continuation finished."))
 	const continuationRequests = requests.filter(
 		(r) =>

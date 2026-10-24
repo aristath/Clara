@@ -114,3 +114,44 @@ it.each([false, true])(
 		}
 	},
 )
+
+it("feeds live PCM to the player and releases the reservation only after the player exits", async () => {
+	const original = await vi.importActual<typeof import("node:child_process")>("node:child_process")
+	const exec = promisify(original.execFile)
+	const playback = await import("./audio-output")
+	const events = await import("./audio-playback-events")
+	const changes: boolean[] = []
+	const off = events.onSpeechPlaybackChange((value) => {
+		changes.push(value)
+	})
+	mocks.run.mockImplementation((command: string, args: string[], options: ExecFileOptions) => {
+		if (command === "pactl")
+			return Promise.resolve({
+				stdout: args[0] === "get-default-sink" ? "test" : JSON.stringify([{ name: "test" }]),
+				stderr: "",
+			})
+		expect(command).toBe("pacat")
+		expect(args).toContain("--rate=24000")
+		const playing = exec(
+			process.execPath,
+			[
+				"-e",
+				"let n=0;process.stdin.on('data',x=>n+=x.length);process.stdin.on('end',()=>process.exit(n===8?0:1))",
+			],
+			options,
+		)
+		child = playing.child
+		return playing
+	})
+	async function* pcm() {
+		yield await Promise.resolve(Buffer.from([1, 0, 2, 0]))
+		yield Buffer.from([3, 0, 4, 0])
+	}
+	try {
+		await playback.playAudioStream(pcm())
+		expect(changes).toEqual([true, false])
+		expect(playback.isAudioPlaybackActive()).toBe(false)
+	} finally {
+		off()
+	}
+})
