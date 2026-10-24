@@ -111,10 +111,10 @@ for (const path of toolFiles) {
 	const ast = source(path, await read(path))
 	visit(ast, (node) => {
 		if (
-			path.endsWith("/goals.ts") &&
+			path.endsWith("/memory-simple.ts") &&
 			ts.isCallExpression(node) &&
 			ts.isIdentifier(node.expression) &&
-			node.expression.text === "goalTool" &&
+			node.expression.text === "tool" &&
 			ts.isStringLiteral(node.arguments[0])
 		)
 			addTool(node.arguments[0].text, path)

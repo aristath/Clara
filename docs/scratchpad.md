@@ -39,11 +39,9 @@ current facts take precedence over historical notes.
 
 ## Scratchpad files
 
-`scratchpad_write` and `scratchpad_json_write` default to async. Add
-`"_execution":{"mode":"wait"}` when a later read or action depends on that
-write, or observe the accepted job with [tool jobs](tool-jobs.md). Read/list
-and conversation-memory tools return immediately completed reads/writes by
-default. Do not read a newly written file before its write has completed.
+Native scratchpad and conversation-memory calls wait for completion. Existing
+async workflow callers must inspect their accepted job before depending on
+a write; see [tool jobs](tool-jobs.md).
 
 Scratchpad files live under `~/.clara/scratchpad/<user-id>/`. They can contain
 thoughts, ideas, conversational notes, lists, drafts, detailed references or

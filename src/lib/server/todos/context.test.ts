@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest"
 import { createTodoStore } from "./store"
 import { todoContext } from "./context"
 
-it("offers the latest ten open reminders, excludes completed/archived items, and preserves bodies", () => {
+it("offers concise open reminders while keeping their full descriptions in the store", () => {
 	const handle = createTodoStore(":memory:")
 	const active = Array.from({ length: 12 }, (_, i) =>
 		handle.createItem({ title: `Reminder ${i}`, description: `Self-contained thought ${i}` }),
@@ -15,7 +15,10 @@ it("offers the latest ten open reminders, excludes completed/archived items, and
 	expect(rows[0].id).toBe(active.at(-1)!.id)
 	expect(result).not.toContain("Completed")
 	expect(result).not.toContain("Archived")
-	expect(result).toContain("Self-contained thought 11")
+	expect(result).not.toContain("Self-contained thought")
+	expect(handle.queryItems({}).find((item) => item.id === active.at(-1)!.id)?.description).toBe(
+		"Self-contained thought 11",
+	)
 	handle.updateItem(active.at(-1)!.id, { done: true })
 	expect(todoContext(handle)).not.toContain('"title":"Reminder 11"')
 })

@@ -327,13 +327,12 @@ describe("unified memory publication", () => {
 			expect((await engine.run("get", { id: labelled.id })).record.taxonomies?.memory_type).toHaveLength(2)
 			await createMemoryRecord(engine, history())
 
-			await expect(
-				createMemoryRecord(
-					engine,
-					{ ...history(), body: "Ελληνική περίληψη" },
-					{ original_account: "Original" },
-				),
-			).rejects.toThrow("English")
+			const nativeName = await createMemoryRecord(
+				engine,
+				{ ...history(), body: "A memory about Μαίρη, preserving her preferred spelling." },
+				{ original_account: "Her name is Μαίρη." },
+			)
+			expect((await engine.run("get", { id: nativeName.id })).record.body).toContain("Μαίρη")
 			await createMemoryRecord(
 				engine,
 				{ ...history(), body: "## Original accounts — verbatim\n\nA heading in the memory." },

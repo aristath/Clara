@@ -8,6 +8,26 @@ import type OpenAI from "openai"
 import { currentUserId } from "../core/users"
 import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
+import { getChatRun } from "./run-state"
+import { getChatRunRecord } from "../observability/chat-run-history"
+
+/** Keep the result in the archive, but do not restart deliberately stopped work. */
+function activeFailures(sessionId?: string) {
+	const store = existingToolJobExecutor()?.store
+	return (store?.failures(sessionId) ?? []).filter((event) => {
+		const job = store!.getMetadata(event.jobId)
+		const origin = job?.owner.runId
+		if (
+			origin &&
+			(getChatRun(origin, event.sessionId)?.status === "cancelled" ||
+				getChatRunRecord(origin, true)?.status === "cancelled")
+		) {
+			store!.dismissFailure(event.id)
+			return false
+		}
+		return true
+	})
+}
 
 /** A restart resumes accepted work from its ledger rather than replaying the user request. */
 export function toolJobResumeMessages(
@@ -29,7 +49,7 @@ export function toolJobResumeMessages(
 
 /** Internal events have their own durable queue, never fake user transcript rows. */
 export function hasToolJobFailures(sessionId: string): boolean {
-	return !!sessionId && (existingToolJobExecutor()?.store.failures(sessionId).length ?? 0) > 0
+	return !!sessionId && activeFailures(sessionId).length > 0
 }
 export function takeToolJobFailures(
 	run: ChatRun,
@@ -42,7 +62,12 @@ export function takeToolJobFailures(
 } {
 	const store = existingToolJobExecutor()?.store
 	if (!store || !run.sessionId) return { ids: [], messages: [] }
-	const events = store.claimFailures(run.sessionId, run.id, ids)
+	const available = activeFailures(run.sessionId).filter((event) => !ids || ids.includes(event.id))
+	const events = store.claimFailures(
+		run.sessionId,
+		run.id,
+		available.map((event) => event.id),
+	)
 	if (!events.length) return { ids: [], messages: [] }
 	const id = createToolCheckpoint(
 		store,
@@ -73,7 +98,7 @@ export function releaseToolJobFailures(runId: string): void {
 export function dispatchToolFailures(): void {
 	const store = existingToolJobExecutor()?.store
 	if (!store) return
-	for (const sessionId of new Set(store.failures().map((e) => e.sessionId))) {
+	for (const sessionId of new Set(activeFailures().map((e) => e.sessionId))) {
 		if (hasRunningChatRun(sessionId)) continue
 		const session = getChatSession(sessionId)
 		if (!session || session.archived_at || chatSessionIsLocked(sessionId)) continue
@@ -81,7 +106,7 @@ export function dispatchToolFailures(): void {
 			(row) => row.session_id === sessionId && ["queued", "running"].includes(row.status),
 		)
 		if (waitingUser) continue // The ordinary queued message will consume the event.
-		const events = store.failures(sessionId)
+		const events = activeFailures(sessionId)
 		if (!events.length) continue
 		const context = store.getMetadata(events[0].jobId)?.owner.continuation ?? {}
 		const matching = events.filter(

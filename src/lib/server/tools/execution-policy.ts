@@ -79,37 +79,6 @@ function resourceValue(value: unknown): string {
 	return typeof value === "string" || typeof value === "number" ? String(value) : "default"
 }
 
-export function executionDefinition(definition: OpenAI.Chat.ChatCompletionTool): OpenAI.Chat.ChatCompletionTool {
-	if (definition.type !== "function") return definition
-	const fn = definition.function
-	if (fn.name === "conversation_memory_read" || fn.name === "conversation_memory_write") return definition
-	const parameters = fn.parameters ?? { type: "object" }
-	const properties = (parameters.properties ?? {}) as Record<string, unknown>
-	if (properties._execution) throw new Error(`Reserved execution argument in ${fn.name}`)
-	const policy = toolExecutionPolicy(fn.name)
-	return {
-		...definition,
-		function: {
-			...fn,
-			description: `${fn.description ?? ""}\n${policy.waitOnly ? "Execution: wait only. The call waits for completion and returns its result; async is not supported." : `Execution default: ${policy.mode}. Use _execution.mode=wait when the successful result or completion is needed for a dependent step. Async returns an accepted job_id immediately, not a completed action; results remain available through tool_job_status/tool_job_wait.`} Use _execution.depends_on for prerequisite job IDs.`,
-			parameters: {
-				...parameters,
-				properties: {
-					...properties,
-					_execution: {
-						type: "object",
-						additionalProperties: false,
-						properties: {
-							mode: { type: "string", enum: policy.waitOnly ? ["wait"] : ["async", "wait"] },
-							depends_on: { type: "array", items: { type: "string" }, maxItems: 100 },
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
 export function normalizedExecutionArguments(
 	definition: OpenAI.Chat.ChatCompletionTool,
 	args: Record<string, unknown>,

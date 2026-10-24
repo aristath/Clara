@@ -139,16 +139,18 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		).invocations
 		for (const invocation of invocations) {
 			const receipt = await executeShortcode(invocation, input)
-			expect(receipt.continue).toBe(false)
+			expect(receipt.continue).toBe(true)
 			expect(JSON.stringify(receipt.messages)).toContain("inline_action_result")
 			await executeShortcode(invocation, input)
 		}
 		emitRunText(run, "I remember John prefers illustrated library books. ")
 		finishRun(run, "done")
 		const hits = await engine.run("query", {})
-		expect(hits.items).toHaveLength(3)
+		expect(hits.items).toHaveLength(2)
 		const docs = await engine.run("get-many", { ids: hits.items.map((h) => h.id) })
-		expect(docs.items.map((d) => memoryText(d.record)).sort()).toEqual(invocations.map((v) => v.content).sort())
+		expect(docs.items.map((d) => memoryText(d.record)).sort()).toEqual(
+			[...new Set(invocations.map((v) => v.content))].sort(),
+		)
 		for (const doc of docs.items) {
 			expect(doc.record.title).toBeUndefined()
 			expect(readFileSync(join(engine.root, doc.path), "utf8")).not.toContain('"title"')
@@ -197,7 +199,7 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		const user = files.appendMessage(run.sessionId, "user", "Which books does John prefer?")!
 		await recallPendingMemories(run.sessionId, config)
 		const recollections = await loadRecollections(run.sessionId, config)
-		expect(recollections.get(user.id)).toHaveLength(3)
+		expect(recollections.get(user.id)).toHaveLength(2)
 		expect(embedInputs.some((t) => t.includes("books"))).toBe(true)
 		expect((await new MarkdownMemoryStore(config).list({})).items.every((m) => !m.title)).toBe(true)
 	} finally {

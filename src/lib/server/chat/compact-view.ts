@@ -5,9 +5,6 @@ import {
 	normalizeContent,
 	inlineActionData,
 	runtimeJson,
-	acceptedShortcodeJob,
-	toolResultStatus,
-	shortcodeReceipt,
 	stripToolTraceBlocks,
 	type MessagePart,
 	type ToolCallPart,
@@ -17,6 +14,8 @@ import { reasoningSegments } from "./reasoning-text.ts"
 import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records.ts"
 import type { IncomingChatMessage } from "./messages"
 import { DEFAULT_CHAT_COMPACTION, type ChatCompactionSettings } from "@clara/shared"
+import { actionSummary } from "./action-summary.ts"
+import { resolvedFailures } from "./resolved-failures.ts"
 
 export const COMPACT_VERSION = 4
 export const COMPACTED_CONTEXT = Symbol("compacted-context")
@@ -51,27 +50,9 @@ export function compactSource(message: IncomingChatMessage): string {
 }
 
 function toolMarker(part: ToolCallPart | ToolResultPart, parts: MessagePart[]): string {
-	if (part.type === "tool_call" && part.shortcode) return inlineActionData(part, parts)
-	const receipt = part.type === "tool_result" ? shortcodeReceipt(part, parts) : null
-	if (receipt)
-		return runtimeJson({
-			kind: "inline_action_result",
-			name: receipt.name,
-			call_id: receipt.callId,
-			status: receipt.status,
-			...(receipt.jobId ? { job_id: receipt.jobId } : {}),
-		})
-	return runtimeJson({
-		kind: part.type,
-		name: part.name,
-		call_id: part.id,
-		...(part.type === "tool_result"
-			? {
-					status: toolResultStatus(part),
-					...(acceptedShortcodeJob(part.result) ? { job_id: acceptedShortcodeJob(part.result) } : {}),
-				}
-			: {}),
-	})
+	if (part.type === "tool_result") return actionSummary(part, parts)
+	if (part.shortcode) return inlineActionData(part, parts)
+	return runtimeJson({ kind: "tool_call", name: part.name, call_id: part.id })
 }
 
 /** Structural removal never passes reasoning, tool payloads, or metadata to the compressor. */
@@ -84,14 +65,20 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 		else segments.push({ type, text })
 	}
 	const parts = normalizeContent(message.content).parts
+	const outcome = (call: ToolCallPart) =>
+		parts
+			.filter(
+				(other): other is ToolResultPart =>
+					other.type === "tool_result" && (other.id === call.id || other.shortcode?.callId === call.id),
+			)
+			.at(-1)
 	for (const part of parts) {
 		if (part.type === "text") {
 			// User examples of <think> remain literal; only assistant reasoning is structural.
 			for (const segment of message.role === "assistant"
 				? reasoningSegments(part.text, true)
 				: [{ type: "MESSAGE", body: part.text }]) {
-				if (segment.type === "REASONING") push("marker", runtimeJson({ kind: "reasoning", omitted: true }))
-				else {
+				if (segment.type !== "REASONING") {
 					// Historical transcripts can contain inline tool traces instead of structured parts.
 					const pattern =
 						message.role === "assistant"
@@ -115,7 +102,16 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 				}
 			}
 		} else if (part.type === "tool_call" || part.type === "tool_result") {
-			push("marker", toolMarker(part, parts))
+			if (part.type === "tool_call") {
+				const result = outcome(part)
+				push("marker", toolMarker(result ?? part, parts))
+			} else if (
+				!parts.some(
+					(other) =>
+						other.type === "tool_call" && (other.id === part.id || part.shortcode?.callId === other.id),
+				)
+			)
+				push("marker", toolMarker(part, parts))
 		} else if (part.type === "external_context") {
 			push(
 				"marker",
@@ -143,7 +139,14 @@ function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage
 	// Only native vision/external inputs need materialization. Audio/video references and
 	// transcripts already live in the structural segments; projecting them again duplicates speech.
 	const segments = compactSegments(message)
-	if (!segments.some((s) => s.type === "marker")) return message
+	const sourceParts = normalizeContent(message.content).parts
+	if (
+		!segments.some((s) => s.type === "marker") &&
+		sourceParts.every((part) => part.type === "text") &&
+		segments.map((segment) => segment.text).join("") ===
+			sourceParts.map((part) => (part.type === "text" ? part.text : "")).join("")
+	)
+		return message
 	return {
 		...message,
 		[COMPACTED_CONTEXT]: true,
@@ -182,20 +185,13 @@ export function readCompactRecord(
 					.digest("hex") &&
 			Array.isArray(record.segments)
 		) {
-			const fresh = compactSegments(message),
-				markers = fresh.filter((s) => s.type === "marker")
-			let index = 0
 			if (
-				record.segments.every(
-					(s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string",
-				) &&
-				record.segments.filter((s) => s.type === "marker").length === markers.length
+				record.segments.every((s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string")
 			) {
 				record = {
 					...record,
 					version: COMPACT_VERSION,
 					source: compactSource(message),
-					segments: record.segments.map((s) => (s.type === "marker" ? markers[index++] : s)),
 				}
 			}
 		}
@@ -208,11 +204,44 @@ export function readCompactRecord(
 			!record.segments.every((s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string")
 		)
 			return null
-		return record
+		return { ...record, segments: refreshOperationalSegments(record.segments, message) }
 	} catch {
 		// Derived data is disposable. A malformed record must never hide the source conversation.
 		return null
 	}
+}
+
+/** Refresh machine facts from the source without asking the compactor to summarize them again. */
+function refreshOperationalSegments(segments: CompactSegment[], message: IncomingChatMessage): CompactSegment[] {
+	const key = (text: string) => {
+		try {
+			const value = JSON.parse(text) as Record<string, unknown>
+			if (value.kind === "reasoning") return undefined
+			return typeof value.call_id === "string" ? `call:${value.call_id}` : JSON.stringify(value)
+		} catch {
+			// Older annotations used prose markers. Their call references still identify the same facts.
+			const id = /call_id="([^"]+)"/.exec(text)?.[1]
+			return id ? `call:${id}` : undefined
+		}
+	}
+	const fresh = new Map(
+		compactSegments(message)
+			.filter((segment) => segment.type === "marker")
+			.map((segment) => [key(segment.text), segment]),
+	)
+	const seen = new Set<string>()
+	const refreshed = segments.flatMap((segment) => {
+		if (segment.type !== "marker") return [segment]
+		const identity = key(segment.text)
+		if (!identity || seen.has(identity)) return []
+		seen.add(identity)
+		return fresh.has(identity) ? [fresh.get(identity)!] : []
+	})
+	// Unmatched old media annotations may use another spelling; never lose their current facts.
+	return [
+		...refreshed,
+		...[...fresh].flatMap(([identity, segment]) => (identity && !seen.has(identity) ? [segment] : [])),
+	]
 }
 
 export function writeCompactRecord(directory: string, sessionId: string, record: CompactRecord): void {
@@ -258,15 +287,32 @@ export function compactContextMessages(
 	recentMessages = DEFAULT_CHAT_COMPACTION.recentMessages,
 	recipe?: string,
 ): IncomingChatMessage[] {
+	const resolved = resolvedFailures(messages)
 	return messages.map((message, index) => {
 		if (index >= messages.length - recentMessages) return recentContextMessage(message)
 		const record = readCompactRecord(directory, sessionId, message, recipe)
-		if (!record) return recentContextMessage(message)
+		if (!record) {
+			const projected = recentContextMessage(message)
+			if (!projected[CONTEXT_SEGMENTS]) return projected
+			return {
+				...projected,
+				[CONTEXT_SEGMENTS]: projected[CONTEXT_SEGMENTS].filter(
+					(segment) =>
+						segment.type !== "marker" ||
+						!resolved.has((JSON.parse(segment.text) as { call_id?: string }).call_id ?? ""),
+				),
+			}
+		}
+		const segments = record.segments.filter(
+			(segment) =>
+				segment.type !== "marker" ||
+				!resolved.has((JSON.parse(segment.text) as { call_id?: string }).call_id ?? ""),
+		)
 		return {
 			...message,
 			[COMPACTED_CONTEXT]: true,
-			[CONTEXT_SEGMENTS]: record.segments,
-			content: record.segments
+			[CONTEXT_SEGMENTS]: segments,
+			content: segments
 				.filter((s) => s.type === "text")
 				.map((s) => s.text)
 				.join("\n"),

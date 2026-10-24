@@ -70,7 +70,7 @@ describe("run-scoped tool exposure", () => {
 		if (definition.type !== "function") throw new Error("Expected function")
 		expect(definition.function.description).toContain('"web": Web search, URL reading and browser interaction')
 		expect(definition.function.description).toContain(
-			'"memory": Read, search, create and update long-term memories',
+			'"memory": Find, read, change or forget memories; save new memories with <remember>',
 		)
 		expect(definition.function.parameters?.properties).toHaveProperty(
 			"group.enum",
@@ -280,7 +280,19 @@ describe("run-scoped tool exposure", () => {
 		)
 		await exposure.execute("tools_list", { group: "memory" })
 		expect(names(exposure.visibleTools())).toContain("mcp__searxng__web_search")
-		expect(names(exposure.visibleTools())).toContain("memory_record")
+		expect(names(exposure.visibleTools())).toContain("memory_read")
+		expect(names(exposure.visibleTools())).not.toContain("memory_record")
+	})
+
+	it("retains the small memory family through another discovery for correction and read-back", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		await exposure.execute("tools_list", { group: "memory" })
+		exposure.completeStep!(["memory_search"])
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toEqual(
+			expect.arrayContaining(["memory_search", "memory_read", "memory_update", "memory_delete"]),
+		)
+		expect(names(exposure.visibleTools())).not.toContain("memory_record")
 	})
 
 	it("reports partial discovery and retries an offline source without losing local tools", async () => {

@@ -32,8 +32,6 @@ export * from "./runtime-data.ts"
 export * from "./sounds.ts"
 export * from "./soul.ts"
 
-export * from "./tool-intent-guard.ts"
-
 export * from "./chat-brain.ts"
 
 export * from "./subconscious-inspector.ts"

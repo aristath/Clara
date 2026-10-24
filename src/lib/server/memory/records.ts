@@ -3,8 +3,9 @@ import { join } from "node:path"
 import { constants, openSync, closeSync, fsyncSync } from "node:fs"
 import type { FileChatStore } from "../chat/file-store"
 import { prepareAccounts, type SourceSelection } from "./accounts"
-import { resolveContextSources } from "./source-context"
-import { memoryBody, standaloneMemory, replaceMemoryText, validateStandalone } from "./user-history"
+import { resolveContextSources, validateContextSources } from "./source-context"
+import { memoryBody, standaloneMemory, replaceMemoryText, validateStandalone, originalAccounts } from "./user-history"
+import type { OriginalAccount } from "./accounts"
 import { memoryId } from "./identity"
 import { MemoryEngineError, type MarkdownMemoryEngine, type MarkdownRecord, type MemoryValue } from "./markdown-engine"
 
@@ -212,6 +213,7 @@ export async function patchMemoryRecord(
 		signal?: AbortSignal
 		replaceMetadata?: Record<string, unknown>
 		evidence?: MemoryEvidence
+		appendEvidence?: boolean
 		files?: FileChatStore
 	} = {},
 ) {
@@ -233,6 +235,27 @@ export async function patchMemoryRecord(
 		if (Object.hasOwn(changes, "sources"))
 			throw new Error("Supply source_messages and context_messages or record.sources, not both")
 		attachEvidence(record, text, options.evidence, options.files)
+		if (options.appendEvidence) {
+			const accounts = [
+				...originalAccounts(document.record.body ?? "", document.record.sources),
+				...originalAccounts(record.body ?? "", record.sources),
+			]
+			const unique = [...new Map(accounts.map((account) => [JSON.stringify(account), account])).values()]
+			record.sources = [
+				...new Map(
+					[...(document.record.sources ?? []), ...(record.sources ?? [])].map((source) => [
+						JSON.stringify(source),
+						source,
+					]),
+				).values(),
+			]
+			const context = validateContextSources(
+				record.sources
+					.filter((source) => source.kind === "context" && typeof source.sha256 === "string")
+					.map(({ kind: _kind, ...source }) => source),
+			)
+			record.body = memoryBody({ title: record.title, memory: text }, unique as OriginalAccount[], context)
+		}
 	}
 
 	return engine.run("update", { record, expected_hash }, options)

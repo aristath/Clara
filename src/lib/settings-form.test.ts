@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import type { Settings } from "$lib/types/settings"
 import {
 	deviceSettingsFromSettings,
-	defaultToolIntentGuard,
 	memoryContextFromForm,
 	memoryContextFromSettings,
 	memoryStoreFormFromSettings,
@@ -26,7 +25,6 @@ describe("deviceSettingsFromSettings", () => {
 			defaultModel: "old-model",
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
-			toolIntentGuard: { ...defaultToolIntentGuard(), postTurnNotice: "Use the appropriate action." },
 			toolPermissions: {
 				profiles: {
 					chat: {
@@ -56,7 +54,6 @@ describe("deviceSettingsFromSettings", () => {
 			activityHeartbeatMs: 2500,
 			mcpServers: [],
 			toolPermissions: settings.toolPermissions,
-			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
 			postRunHook: settings.postRunHook,
 			memoryStore: settings.memoryStore,

@@ -960,5 +960,25 @@
 	},
 	"stop_sfx": {
 		"mode": "wait"
+	},
+	"next_chat_message": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"memory_search": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"memory_read": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"memory_update": {
+		"mode": "wait",
+		"waitOnly": true
+	},
+	"memory_delete": {
+		"mode": "wait",
+		"waitOnly": true
 	}
 }

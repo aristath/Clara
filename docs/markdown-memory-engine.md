@@ -37,7 +37,7 @@ headings inside memory text cannot be interpreted as evidence delimiters. Existi
 documents remain readable without a rewrite until edited.
 
 The tool contracts, typed values, record/hash receipts, filters, pagination and
-edit examples are documented in [the memory guide](memory.md#choosing-a-memory-operation).
+edit examples are documented in [the memory guide](memory.md#everyday-memory).
 The HTTP/UI adapter uses its documented `content`/`metadata` shape; do not pass
 that shape to the native `memory_record` tool, which takes `record.body` and
 `record.taxonomies`.

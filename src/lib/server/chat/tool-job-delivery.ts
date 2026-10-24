@@ -10,6 +10,7 @@ import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
+import { actionNeedsResult } from "../shortcodes/continuation"
 
 /** Durable, idempotent projection; shortcode recipes can opt into a result continuation. */
 // eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
@@ -21,11 +22,20 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!row) return true // The originating message was deliberately removed.
 	const content = normalizeContent(row.content)
 	const origin = content.parts.find((p): p is ToolCallPart => p.type === "tool_call" && p.id === job.callId)
+	const resume = () => {
+		if (job.mode !== "async" || !origin?.shortcode || job.status !== "succeeded") return
+		if (
+			getChatRun(job.owner.runId, job.owner.sessionId ?? null)?.status === "cancelled" ||
+			getChatRunRecord(job.owner.runId, true)?.status === "cancelled"
+		)
+			return
+		if (actionNeedsResult(origin.name, origin.shortcode.continue_on_result))
+			existingToolJobExecutor()?.store.enqueueResume(job.id)
+	}
 	const completionId = job.mode === "async" ? `job-result:${job.id}` : job.callId
 	if (content.parts.some((p) => p.type === "tool_result" && p.id === completionId)) {
 		if (job.mode === "wait") queueOrphanedWaitContinuation(job)
-		if (origin?.shortcode?.continue_on_result && job.mode === "async")
-			existingToolJobExecutor()?.store.enqueueResume(job.id)
+		resume()
 		return true
 	}
 	const acknowledged = content.parts.some((p) => p.type === "tool_result" && p.id === job.callId)
@@ -119,8 +129,7 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 			})
 	}
 	if (job.mode === "wait") queueOrphanedWaitContinuation(job)
-	if (origin?.shortcode?.continue_on_result && job.mode === "async")
-		existingToolJobExecutor()?.store.enqueueResume(job.id)
+	resume()
 	return true
 }
 

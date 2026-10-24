@@ -1,6 +1,7 @@
 import { chatStore, type FileChatStore } from "../chat/file-store.ts"
 import { sessionIsLocked } from "../chat/privacy.ts"
 import { currentUserId } from "../core/users.ts"
+import { isInternalSessionMetadata } from "../chat/internal-sessions.ts"
 
 export interface MemorySource {
 	session_id: string
@@ -58,6 +59,8 @@ export function resolveAccounts(selections: SourceSelection[], files: FileChatSt
 		const session = files.session(selection.session_id)
 		if (!session) throw new Error("Source conversation not found")
 		if (sessionIsLocked(session, files.userId, files)) throw new Error("Source conversation is locked")
+		if (isInternalSessionMetadata(session.meta))
+			throw new Error("Private runtime inputs are not original user testimony")
 		const message = files.messages(selection.session_id).find((row) => row.id === selection.message_id)
 		if (message?.role !== "user") throw new Error("Source must be an original, final user message")
 		const accounts: OriginalAccount[] = []

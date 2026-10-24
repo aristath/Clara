@@ -39,8 +39,7 @@ Clara can create the same override through the shell tool. Discover it with
 
 ```json
 {
-  "command": "cp -n \"$CLARA_APP_ROOT/data/CONTEXT.md\" \"$CLARA_DATA_DIR/CONTEXT.md\"",
-  "_execution": { "mode": "wait" }
+  "command": "cp -n \"$CLARA_APP_ROOT/data/CONTEXT.md\" \"$CLARA_DATA_DIR/CONTEXT.md\""
 }
 ```
 

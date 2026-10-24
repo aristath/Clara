@@ -126,3 +126,14 @@ describe("legacy original accounts", () => {
 		expect(() => verifyAccounts(accounts, files)).toThrow(/differs/)
 	})
 })
+
+it("does not turn an internal opening thought's transport role into human testimony", () => {
+	const { files, id } = createSourceChat()
+	files.update(id, (chat) => {
+		chat.metadata.meta = { system: { kind: "inner_thought", ownerUserId: "clara" } }
+	})
+	const opening = files.appendMessage(id, "user", "An opening thought from Clara, not the person.")!
+	expect(() => prepareAccounts({ sources: [{ session_id: id, message_id: opening.id }] }, files)).toThrow(
+		"not original user testimony",
+	)
+})

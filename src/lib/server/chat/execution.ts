@@ -3,6 +3,7 @@ import { projectSystemContext } from "./system-context"
 import { recallPendingMemories, loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
 import { executeShortcode } from "../shortcodes/runtime"
+import { ReadProgress, recoveryText } from "./loop-recovery"
 import { innerObservations, thoughtState } from "../inner-voice/store"
 import { isInnerThoughtMetadata, parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatStore } from "./file-store"
@@ -11,14 +12,7 @@ import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
 import { withMessageReference, sourceObservation, tagMessageReference } from "./message-projection"
 import { beginAgentWork } from "../core/agent-busy"
-import {
-	classifyToolIntent,
-	normalizeToolIntentGuard,
-	toolIntentNotice,
-	errorMessage,
-	isAbortError,
-	isInnerProfile,
-} from "@clara/shared"
+import { errorMessage, isAbortError, isInnerProfile } from "@clara/shared"
 import {
 	drainSteeringQueue,
 	emitChatActivity,
@@ -32,7 +26,6 @@ import {
 import { contextSafetyMargin, isContextSizeError, resolvePlanningContextWindow } from "./context-budget"
 import { prepareChatExecutionContext, type ChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
-import { visibleAssistantContent } from "./assistant-content"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -48,8 +41,6 @@ import { acknowledgeToolCheckpoints, checkpointMessage, combineToolCheckpoints }
 import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
-const MAX_TOOL_ITERATIONS = 100
-const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
@@ -116,6 +107,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		})
 
 		let tools = initialTools
+		const readProgress = new ReadProgress()
+		const continuedResults = new Set<string>()
 		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const resultBudget = resultContextBudget(effectiveContextWindow)
 		const systemMessages = [...baseSystemMessages]
@@ -189,25 +182,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				)
 				.slice(-1)
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
-		let terminalError: string | null = null
 		let tokenSeq = 0
-		let toolIntentCorrections = 0
-		let executedToolCalls = false
-		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
-		if (toolIntentGuard.enabled && userMessageText) {
-			const preTurnIntent = classifyToolIntent(userMessageText, toolIntentGuard.preTurnPhrases)
-			if (preTurnIntent.matched) {
-				const notice = {
-					role: "user",
-					content: toolIntentNotice(toolIntentGuard.preTurnNotice, preTurnIntent.matches),
-				} as const
-				currentMessages.push(notice)
-				pendingTransientMessages.push(notice)
-				emitChatActivity(run, "tool_intent_guard.pre_turn", {
-					matches: preTurnIntent.matches,
-				})
-			}
-		}
 
 		let activeContextWindow = effectiveContextWindow
 
@@ -215,24 +190,23 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let iterations = 0
 		let pendingFailureIds: number[] = []
 		while (true) {
+			if (run.steeringQueue.length) {
+				continuedResults.clear()
+				readProgress.reset()
+			}
 			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
 			if (signal.aborted) {
 				emitChatActivity(run, "chat.cancelled")
 				finishRun(run, "cancelled")
 				return
 			}
-			if (iterations++ >= MAX_TOOL_ITERATIONS) {
-				terminalError = `tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
-				emitRunError(run, terminalError)
-				break
-			}
+			iterations++
 			// Steer messages queued while the previous turn was in flight are injected
 			// here, at the step boundary, so the next LLM call sees them. Splitting the
 			// assistant message keeps transcript order: pre-steer text stays on the old
 			// row, the steer's user message lands between, and the continuation streams
-			// into the fresh row. The iteration cap is checked first so a steer queued on
-			// the final allowed iteration stays queued (deferred) instead of being
-			// "delivered" into a run that then errors out.
+			// into the fresh row. Useful long work is not a loop merely because it has
+			// many steps; cancellation and concrete repetition recovery remain available.
 			const steered = drainSteeringQueue(run)
 			// A model/tool exchange is complete even while the user-visible run continues.
 			if (
@@ -341,7 +315,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					...pendingTransientMessages,
 					...currentMessages.filter((message) => {
 						const anchor = newThought ? body.newThoughtMessageId : undefined
-						return anchor !== undefined && messageReference(message)?.messageId === anchor
+						const id = messageReference(message)?.messageId
+						return id !== undefined && (id === anchor || !!context.requestMessageIds?.includes(id))
 					}),
 				],
 				recollections,
@@ -369,8 +344,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
 					shortcodes: contextFrame.shortcodes,
 					template: contextFrame.template,
-					onShortcode: (invocation) =>
-						executeShortcode(invocation, {
+					onShortcode: async (invocation) => {
+						const result = await executeShortcode(invocation, {
 							run,
 							requestIndex,
 							workspace,
@@ -378,7 +353,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							maxContextBytes: resultContextBudget(activeContextWindow),
 							acceptedJobIds: [...acceptedJobIds],
 							continuation: { ...context.continuation, agentId, temperature, maxTokens },
-						}),
+						})
+						const key = result.continuationKey
+						if (!result.continue || !key) return result
+						if (continuedResults.has(key)) return { ...result, continue: false }
+						continuedResults.add(key)
+						return result
+					},
 					run,
 					client,
 					requestIndex,
@@ -408,7 +389,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])
-			if (turn.shortcodeMessages?.length) executedToolCalls = true
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
 				(message.role === "tool" ||
@@ -457,42 +437,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						})
 					continue
 				}
-				if (toolIntentGuard.enabled && !executedToolCalls) {
-					const postTurnIntent = classifyToolIntent(
-						visibleAssistantContent(turn.assistantContent),
-						toolIntentGuard.postTurnPhrases,
-					)
-					if (postTurnIntent.matched) {
-						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
-							terminalError = `tool-intent guard could not resolve missing tool call after ${MAX_TOOL_INTENT_CORRECTIONS} correction attempts`
-							emitRunError(run, terminalError)
-							break
-						}
-						toolIntentCorrections++
-						if (!turn.shortcodeMessages?.length)
-							appendAssistantTurn({
-								role: "assistant",
-								content: (turn.contextContent ?? turn.assistantContent) || null,
-							})
-						const notice = {
-							role: "user",
-							content: toolIntentNotice(toolIntentGuard.postTurnNotice, postTurnIntent.matches),
-						} as const
-						currentMessages.push(notice)
-						pendingTransientMessages.push(notice)
-						emitChatActivity(run, "tool_intent_guard.post_turn", {
-							requestIndex,
-							matches: postTurnIntent.matches,
-							correction: toolIntentCorrections,
-						})
-						continue
-					}
-				}
 				run.acceptingSteers = false
 				break
 			}
 
-			executedToolCalls = true
 			appendAssistantTurn({
 				role: "assistant",
 				content: (turn.contextContent ?? turn.assistantContent) || null,
@@ -520,13 +468,25 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					tagMessageReference(message, { sessionId: run.sessionId, messageId: run.assistantMessageId }),
 				),
 			)
+			const stagnant = turn.toolCalls.some(
+				(call) =>
+					call.function?.name &&
+					readProgress.observe(
+						call.function.name,
+						call.function.arguments ?? "{}",
+						toolResultMessages.filter(
+							(message) => message.role === "tool" && message.tool_call_id === call.id,
+						),
+					),
+			)
+			if (stagnant) {
+				const content = recoveryText(currentMessages)
+				currentMessages = currentMessages.filter(
+					(message) => !(message.role === "system" && message.name === "clara_recovery"),
+				)
+				currentMessages.push({ role: "system", name: "clara_recovery", content })
+			}
 			tools = toolExposure?.visibleTools() ?? tools
-		}
-
-		if (terminalError) {
-			emitChatActivity(run, "chat.failed", { error: terminalError })
-			finishRun(run, "error", terminalError)
-			return
 		}
 
 		emitChatActivity(run, "chat.finished", { status: "done" })

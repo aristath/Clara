@@ -25,6 +25,7 @@ import { speechTools } from "./speech"
 import { soundTools } from "./sounds"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
+import { simpleMemoryTools } from "./memory-simple"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
@@ -67,6 +68,7 @@ const tools: BuiltinTool[] = [
 	...statusTools,
 	...notificationTools,
 	...markdownMemoryTools,
+	...simpleMemoryTools,
 	...chatTools,
 	...chatFileTools,
 	...playbookTools,
@@ -137,13 +139,18 @@ const toolCategories: Record<string, string> = {
 	todo_query: "Todos",
 	set_status: "Status",
 	notify_user: "Notifications",
-	memory_record: "Memory",
-	memory_query: "Memory",
-	memory_vocabulary: "Memory",
-	memory_graph: "Memory",
+	memory_record: "Memory details",
+	memory_query: "Memory details",
+	memory_vocabulary: "Memory details",
+	memory_graph: "Memory details",
+	memory_search: "Memory",
+	memory_read: "Memory",
+	memory_update: "Memory",
+	memory_delete: "Memory",
 	create_chat: "Chat",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
+	next_chat_message: "Chat",
 	generate_image: "Images",
 	list_playbooks: "Playbooks",
 	run_playbook: "Playbooks",

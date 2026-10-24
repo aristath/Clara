@@ -1,7 +1,6 @@
 import { expect, it } from "vitest"
 import { getBuiltinToolDefinitions } from "./registry"
 import {
-	executionDefinition,
 	executionResources,
 	normalizedExecutionArguments,
 	resolveExecutionMode,
@@ -55,20 +54,14 @@ it("coerces documented representations before resolving the conditional mode", (
 })
 
 it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
-	"requires wait execution for %s and advertises only the supported mode",
+	"requires wait execution internally for %s without advertising scheduling controls",
 	(name) => {
 		expect(resolveExecutionMode(name, {}, {})).toBe("wait")
 		expect(resolveExecutionMode(name, {}, { mode: "wait", depends_on: ["prerequisite"] })).toBe("wait")
 		expect(() => resolveExecutionMode(name, {}, { mode: "async" })).toThrow("requires wait execution")
 		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
-		const exposed = executionDefinition(definition)
-		if (exposed.type !== "function") throw new Error("Expected a function tool")
-		expect(exposed.function.description).toContain("wait only")
-		const properties = exposed.function.parameters!.properties as Record<
-			string,
-			{ properties: { mode: { enum: string[] } } }
-		>
-		expect(properties._execution.properties.mode.enum).toEqual(["wait"])
+		if (definition.type !== "function") throw new Error("Expected a function tool")
+		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
 	},
 )
 
@@ -118,20 +111,9 @@ it("serializes host resources across users while retaining independent account r
 	)
 })
 
-it("advertises execution controls without modifying the underlying strict provider schema", () => {
-	const original = {
-		type: "function" as const,
-		function: {
-			name: "generate_image",
-			parameters: {
-				type: "object",
-				additionalProperties: false,
-				properties: { prompt: { type: "string" } },
-				required: ["prompt"],
-			},
-		},
+it("keeps scheduling controls out of every ordinary builtin schema", () => {
+	for (const definition of getBuiltinToolDefinitions({ modelFacing: true })) {
+		if (definition.type !== "function") continue
+		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
 	}
-	const exposed = executionDefinition(original)
-	expect(exposed.type === "function" && exposed.function.parameters?.properties).toHaveProperty("_execution")
-	expect(original.function.parameters.properties).not.toHaveProperty("_execution")
 })

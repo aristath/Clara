@@ -470,3 +470,26 @@ it("allows waiting playbooks to coordinate without consuming ordinary tool worke
 	for (const parent of parents) expect((await service.waitForToolJob(parent.execution!.jobId)).ok).toBe(true)
 	await settle()
 })
+
+it.each(["live", "persisted"])("does not resume a delayed failure after %s cancellation", async (source) => {
+	const ack = await dispatch()
+	persistAcknowledgement(ack)
+	await settle()
+	mocks.active = true
+	if (source === "live") mocks.run.mockReturnValue({ status: "cancelled" })
+	else fixtureRunRecord(chatStore(), owner.runId, "Stopped deliberately", null, "cancelled", 1, 1)
+	resolve({ ok: false, text: "A late failure after stopping" })
+	const executor = service.getToolJobExecutor()
+	await executor.wait(String(ack.data?.job_id))
+	mocks.active = false
+	const events = await import("../../chat/tool-job-failures")
+	events.dispatchToolFailures()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(events.hasToolJobFailures("chat")).toBe(false)
+	expect(executor.store.get(String(ack.data?.job_id))?.status).toBe("failed")
+	expect(
+		events.takeToolJobFailures({ id: "unrelated", sessionId: "chat" } as Parameters<
+			typeof events.takeToolJobFailures
+		>[0]).messages,
+	).toEqual([])
+})

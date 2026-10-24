@@ -3,6 +3,7 @@ import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
 import { normalizeToolCallHistory } from "./tool-call-history"
 import { fallbackSystemMessages, rejectsSystemMessages } from "./system-message-fallback"
+import { recoveryText } from "../chat/loop-recovery"
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 
@@ -327,18 +328,11 @@ function scanChoices(choices: Map<number, ChoiceState>) {
 	return null
 }
 
-function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, attempt: number) {
+function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, _attempt: number) {
 	const messages = [...request.messages]
-	messages.push({ role: "system", name: "clara_control", content: correctiveText(attempt) })
+	const content = recoveryText(messages)
+	const previous = messages.findIndex((message) => "name" in message && message.name === "clara_recovery")
+	if (previous >= 0) messages.splice(previous, 1)
+	messages.push({ role: "system", name: "clara_recovery", content })
 	request.messages = messages
-}
-
-function correctiveText(attempt: number): string {
-	if (attempt === 0) {
-		return "Runtime recovery: The previous attempt entered a thinking/output loop. Step back and continue without restating analysis you've already done. No tool call is required."
-	}
-	if (attempt === 1) {
-		return "Runtime recovery: Two attempts have looped. Keep the next response brief and avoid repeating the same reasoning."
-	}
-	return "Runtime recovery: The loop repeated again. Stop repeating the same reasoning. A brief response or stopping is appropriate."
 }

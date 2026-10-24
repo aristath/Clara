@@ -19,7 +19,6 @@ import {
 	type ToolPermissionScope,
 } from "../tools/permissions"
 import {
-	executionDefinition,
 	splitExecutionArguments,
 	normalizedExecutionArguments,
 	resolveExecutionMode,
@@ -184,10 +183,25 @@ export function createRunToolExposure(input: {
 		},
 		availableDefinitions: () => {
 			syncMcpBindings()
-			return [...bindings.values()].map((binding) => executionDefinition(binding.definition))
+			return [...bindings.values()].map((binding) => binding.definition)
 		},
 		completeStep: (calledTools) => {
-			const definitions = calledTools.flatMap((name) => {
+			// These small working families stay together during lookup, repair and read-back.
+			const workingGroups = new Set(
+				calledTools.flatMap((name) => {
+					const category = bindings.get(name)?.catalog.category
+					return category && ["Memory", "Conversation memory", "Chat"].includes(category) ? [category] : []
+				}),
+			)
+			const retained = [
+				...new Set([
+					...calledTools,
+					...[...bindings.values()]
+						.filter((binding) => workingGroups.has(binding.catalog.category))
+						.map((binding) => binding.name),
+				]),
+			]
+			const definitions = retained.flatMap((name) => {
 				if (inlineActions.has(name)) return []
 				const binding = bindings.get(name)
 				return binding ? [binding.definition] : []
@@ -207,7 +221,7 @@ export function createRunToolExposure(input: {
 							!inlineActions.has(binding.name) &&
 							(discoveredTools.has(binding.name) || usedTools.has(binding.name)),
 					)
-					.map((binding) => executionDefinition(binding.definition)),
+					.map((binding) => binding.definition),
 			]
 		},
 		isDiscoveryTool: (name) => discoveryNames.has(name),

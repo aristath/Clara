@@ -6,25 +6,44 @@ or delete a memory. Use chat search for what was actually said in a conversation
 Events/Todos for appointments and reminders, and conversation memory/scratchpads
 for working state. Those are separate purposes, not separate types of memory.
 
-## Choosing a memory operation
+## Everyday memory
 
-1. For a remembered fact, search with `memory_query`, then read the relevant IDs
-   with `memory_record`. A search excerpt is a candidate, not proof that every
-   relevant record was found.
-2. For a new memory, compose compact standalone text using the discussion's
-   context and call `memory_record` with `action: "create"`. Resolve pronouns,
-   people, dates and setting; preserve uncertainty. There is no second LLM call
-   to make an incomplete sentence understandable later.
-3. To correct or extend a memory, read it first, then patch the same ID with its
-   returned hash. Delete only the specific record you intend to remove, likewise
-   using the hash you read.
-4. For original conversation evidence, use `search_previous_chats` followed by
-   `read_chat_messages`. Attach real selected source references when useful;
-   see [personal accounts](user-history.md). Do not invent a chat ID or message ID.
+Save a new memory with `<remember>A complete memory.</remember>` in a response.
+Add `hidden="true"` to save without displaying the passage. The completed result
+confirms the save; a pending or unknown result requires inspection, not another save.
+During normal conversation and original-message backfill, the harness attaches
+relevant original user wording automatically. Private thoughts remain separate
+from user testimony. Preserve names, feelings, uncertainty and later corrections.
 
-The following calls use the exact model-facing argument names. Discover the
-tool schema with `tools_list({"group":"memory"})` if it is not currently exposed. All four memory
-tools operate on the configured collection; none accepts a `collection` argument.
+Discover `tools_list({"group":"memory"})` for these ordinary operations:
+
+- `memory_search({"text":"the blue shirt"})` returns matching complete summaries.
+- `memory_read({"id":"returned-id"})` returns the summary and original accounts.
+  `memory_read()` reads back the single confirmed save in the current response;
+  missing or ambiguous saves require an explicit ID. Claims alone never supply one.
+- `memory_update({"id":"returned-id","text":"The corrected complete memory."})`
+  revises it, preserving earlier evidence and attaching the current correction.
+- `memory_delete({"id":"returned-id"})` removes that memory.
+
+Read or search before changing a record. The harness remembers its revision and
+rejects a stale edit; reread it before trying again. No revision parameter is
+needed. Search is selective and may report degraded retrieval; it does not prove
+that every relevant memory was found. When asked to verify a save, read its
+returned ID and check the stored content before advancing.
+
+For conversation evidence, use `search_previous_chats` and `read_chat_messages`.
+To traverse original user messages, call `next_chat_message`, optionally selecting
+`session_id` on the first call. Its bookmark survives restart, pages long messages,
+and stays within the selected history while the live conversation grows.
+Reading does not prove a message has been audited or remembered.
+
+## Advanced records and relationships
+
+The `memory-details` group retains structured records, exhaustive filters,
+metadata, taxonomy vocabulary and graph operations. Existing integrations and
+inline recipes retain these contracts. Ordinary capture and corrections use the
+simpler path above. Advanced operations still require their explicit integrity
+parameters and do not infer missing write content.
 
 ### Find candidates with `memory_query`
 

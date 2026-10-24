@@ -24,11 +24,9 @@ publish all Markdown modules and their manifest together in a numbered folder.
 
 ## How Clara changes identity
 
-`propose_identity_edit` defaults to async. Add
-`"_execution":{"mode":"wait"}` when the saved verdict is needed immediately,
-or use the accepted `data.job_id` with [tool jobs](tool-jobs.md). An accepted
-job alone does not mean MAGI approved or the identity version was published.
-The outcomes described below are completed proposal results.
+Native `propose_identity_edit` calls wait for the saved verdict. Existing async
+workflow callers receive a job ID and can inspect it through [tool jobs](tool-jobs.md).
+Acceptance alone does not establish approval or publication.
 
 Discover the identity tools with `tools_list({"group":"identity"})`. Call
 `read_identity({"key":"soul"})` to read every module belonging to the calling voice, its ordered

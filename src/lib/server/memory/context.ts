@@ -14,6 +14,7 @@ import { createMemoryStore } from "./factory"
 import { normalizeMem0Config } from "./mem0/config"
 import { markdownMemoryEnabled, markdownMemoryEngine, requireMarkdownMemory } from "./markdown-config"
 import { memoryText } from "./records"
+import { isContinuation } from "../chat/continuation"
 import type { MemorySearchMatch } from "./store"
 
 const active = new Map<string, Promise<void>>()
@@ -76,7 +77,7 @@ export async function recallPendingMemories(
 				items: [],
 			}
 			try {
-				if (config.enabled && policy.limit > 0 && text) {
+				if (config.enabled && policy.limit > 0 && text && !isContinuation(text)) {
 					requireMarkdownMemory(settings)
 					const hits = await (
 						options.search ?? ((text, opts) => createMemoryStore(settings).search(text, opts))
@@ -134,6 +135,7 @@ export async function loadRecollections(
 		const valid = chat.messages.flatMap((message) => {
 			const entry = entries[message.id]
 			return (!messageIds || messageIds.has(message.id)) &&
+				!isContinuation(recallText(message)) &&
 				entry?.status === "complete" &&
 				entry.scope === scope(settings) &&
 				entry.source === recallSource(message)
@@ -154,12 +156,14 @@ export async function loadRecollections(
 			{ timeoutMs: memoryContextFromSettings(settings).timeoutMs },
 		)
 		const byId = new Map(documents.items.map((doc) => [doc.record.id, memoryText(doc.record)]))
-		for (const { message, entry } of valid) {
+		const seen = new Set<string>()
+		for (const { message, entry } of [...valid].reverse()) {
 			result.set(
 				message.id,
 				entry.items.flatMap((item) => {
-					if (item.score < (entry.minScore ?? 1)) return []
+					if (item.score < (entry.minScore ?? 1) || seen.has(item.id)) return []
 					const content = byId.get(item.id)
+					if (content?.trim()) seen.add(item.id)
 					return content?.trim() ? [{ ...item, content }] : []
 				}),
 			)

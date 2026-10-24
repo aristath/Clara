@@ -108,7 +108,7 @@ describe("subconscious model-only compaction", () => {
 			deps,
 			signal,
 		)
-		expect(record.segments.map((s) => s.type)).toEqual(["marker", "text", "marker", "marker", "text"])
+		expect(record.segments.map((s) => s.type)).toEqual(["text", "marker", "text"])
 		expect(JSON.stringify(vi.mocked(deps.subconcious).mock.calls)).not.toContain("secret")
 		expect(JSON.stringify(record)).not.toContain("secret")
 	})
