@@ -1,17 +1,20 @@
-import { clientId, parseSegments, type MessagePart } from "@clara/shared"
+import { clientId, reasoningSegments, type MessagePart } from "@clara/shared"
 import parseHtml, { Element } from "html-react-parser"
 import { Fragment, useState, type ReactElement } from "react"
 import { renderMarkdown } from "../markdown"
+import type { ActivityGroup, ProsePart } from "./activity-groups"
 
 /** Parse the authored prose once; canonical parts become React children within its paragraphs. */
 export function MessageProse({
 	parts,
 	streaming,
 	renderPart,
+	renderActivity,
 }: {
-	parts: MessagePart[]
+	parts: ProsePart[]
 	streaming: boolean
 	renderPart: (part: MessagePart, index: number) => ReactElement | null
+	renderActivity?: (group: ActivityGroup) => ReactElement
 }) {
 	const [prefix] = useState(() => clientId("prose"))
 	const slots = new Map<string, ReactElement>()
@@ -24,6 +27,8 @@ export function MessageProse({
 	}
 	const source = parts
 		.map((part, index) => {
+			if (part.type === "activity_group")
+				return renderActivity ? slot(renderActivity(part.group), part.group.key, false) : ""
 			if (part.type === "text") return part.text
 			const element = renderPart(part, index)
 			if (!element) return ""
@@ -39,13 +44,13 @@ export function MessageProse({
 			},
 		})
 	}
-	const prose = parseSegments(source)
+	const prose = reasoningSegments(source)
 		.map((segment, index) => {
-			if (segment.type === "text") return segment.text
+			if (segment.type === "MESSAGE") return segment.body
 			return slot(
 				<details open={streaming}>
 					<summary>Thinking</summary>
-					<div className="think">{render(segment.text)}</div>
+					<div className="think">{render(segment.body)}</div>
 				</details>,
 				`think:${index}`,
 				false,

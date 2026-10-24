@@ -5,6 +5,21 @@ Chat owns sessions, durable multipart messages, assistant runs, tool continuatio
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
 
+## Thinking and action groups
+
+The transcript groups consecutive thinking and standalone actions into a collapsed
+**Thinking** disclosure, including continuations stored as separate assistant
+messages. Visible prose, media, and user messages separate the groups. Inline
+actions inside authored paragraphs keep their inline controls. Expanding a group
+shows its ordered thinking and actions, with original payload inspection, edits,
+and reactions still tied to their source messages. Stored history is unchanged.
+
+During foreground work the summary names the current action, or shows **Thinking…**,
+and pulses while processing. Background actions remain marked as processing until
+their outcome arrives. Completed or stopped work does not pulse. Groups stay
+collapsed initially, including during streaming, and a reader's expansion choice
+survives updates. Reduced-motion preferences disable the pulse.
+
 ## Sending, queueing, and steering
 
 The web composer steers text-only sends into an active run. Clara receives them
@@ -20,7 +35,7 @@ conversations can run concurrently.
 The web transcript shows sent messages immediately, then reconciles each bubble
 with its saved ID using the queue's `request_id`. History loads merge with live
 messages, including when opening a running conversation; late snapshots cannot
-remove newer streamed content. The busy indicator and open reasoning follow the
+remove newer streamed content. The busy indicator and activity summary follow the
 active assistant message ID, including while another user instruction is pending.
 Queued sends appear in the transcript, with failures and retry controls beside
 the composer.

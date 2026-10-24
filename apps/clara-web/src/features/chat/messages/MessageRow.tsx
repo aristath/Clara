@@ -1,6 +1,4 @@
-import { ShortcodePart } from "./ShortcodePart"
-import { shortcodeReceipt, shortcodeLabel } from "@clara/shared"
-import { MessageVideo } from "./MessageVideo"
+import { shortcodeReceipt } from "@clara/shared"
 import {
 	displayText,
 	normalizeContent,
@@ -9,21 +7,23 @@ import {
 	type MessagePart,
 	type LocalChatMessage,
 	type ReactionType,
-	type ToolResultPart,
 	type AssistantTextEdit,
 } from "@clara/shared"
 import { Check, Pencil, Undo2 } from "lucide-react"
-import { useMemo } from "react"
+import { useMemo, type ReactElement } from "react"
 import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
 import { ExternalContextParts } from "./ExternalContextParts"
 import { MessageProse } from "./MessageProse"
-import { MessageAudio } from "./MessageAudio"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
-import { StructuredToolParts, toolCallStatus } from "./StructuredToolParts"
+import { MessagePartView } from "./MessagePartView"
+import type { ActivityGroup, ProsePart } from "./activity-groups"
 import { AssistantMessageEditor } from "./AssistantMessageEditor"
 
 export interface MessageRowProps {
+	displayParts?: ProsePart[]
+	renderActivity?: (group: ActivityGroup) => ReactElement
+	activityOnly?: boolean
 	message: LocalChatMessage
 	streaming: boolean
 	/** True while this steer row waits to be delivered at a step boundary. */
@@ -45,6 +45,9 @@ export interface MessageRowProps {
 
 /** A single chat message: a right-aligned user bubble, or Clara's plain reply. */
 export function MessageRow({
+	displayParts,
+	renderActivity,
+	activityOnly = false,
 	message,
 	streaming,
 	queued,
@@ -68,15 +71,6 @@ export function MessageRow({
 		[message.content, message.role],
 	)
 	const text = useMemo(() => displayText(content), [content])
-	const toolResults = useMemo(
-		() =>
-			new Map(
-				content.parts
-					.filter((part): part is ToolResultPart => part.type === "tool_result")
-					.map((part) => [part.id, part]),
-			),
-		[content],
-	)
 	// Receipts belong to their call, so they do not interrupt inline prose.
 	const visibleParts = content.parts.reduce<MessagePart[]>((visible, part) => {
 		if (part.type === "tool_result") {
@@ -148,7 +142,7 @@ export function MessageRow({
 
 	return (
 		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
-			{streaming || editable || queued || sending ? (
+			{!activityOnly && (streaming || editable || queued || sending) ? (
 				<div className="chat-message-meta">
 					{streaming ? <Spinner size="xs" /> : null}
 					{sending || queued ? (
@@ -180,54 +174,16 @@ export function MessageRow({
 				className="chat-message-content markdown-content"
 			>
 				<MessageProse
-					parts={visibleParts}
+					parts={displayParts ?? visibleParts}
 					streaming={streaming}
-					renderPart={(part, index) => {
-						if (part.type === "tool_call" && part.shortcode)
-							return <ShortcodePart key={`shortcode:${part.id}`} call={part} parts={content.parts} />
-						if (part.type === "tool_result") {
-							const receipt = shortcodeReceipt(part, content.parts)
-							if (receipt)
-								return content.parts.some(
-									(p) => p.type === "tool_call" && p.id === receipt.callId,
-								) ? null : (
-									<StructuredToolParts
-										key={`receipt:${part.id}`}
-										parts={[part]}
-										label={shortcodeLabel(receipt, part.result)}
-									/>
-								)
-						}
-						if (part.type === "tool_call" || part.type === "tool_result") {
-							return (
-								<StructuredToolParts
-									key={`tool:${part.id}:${index}`}
-									parts={[part]}
-									status={
-										part.type === "tool_call"
-											? toolCallStatus(part, toolResults, streaming)
-											: undefined
-									}
-								/>
-							)
-						}
-						if (part.type === "external_context") {
-							return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
-						}
-						if (part.type === "audio")
-							return <MessageAudio key={`audio:${part.assetId}:${index}`} part={part} />
-						if (part.type === "video")
-							return <MessageVideo key={`video:${part.assetId}:${index}`} part={part} />
-						return part.type === "image" ? (
-							<MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
-						) : null
-					}}
+					renderPart={(part) => <MessagePartView part={part} parts={content.parts} streaming={streaming} />}
+					renderActivity={renderActivity}
 				/>
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">{sending || queued ? "Attachments pending" : "(empty)"}</Text>
 			) : null}
-			{message.role === "assistant" && message.id && !streaming ? (
+			{!activityOnly && message.role === "assistant" && message.id && !streaming ? (
 				<ReactionRow reaction={reaction} onReact={onReact} />
 			) : null}
 		</div>
