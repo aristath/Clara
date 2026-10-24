@@ -3,6 +3,8 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import { getAsset, getAssetPath } from "../chat/assets"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
@@ -57,7 +59,12 @@ export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
 	}
 }
 
-async function playFile(path: string, device: string, signal?: AbortSignal): Promise<void> {
+async function playFile(
+	path: string,
+	device: string,
+	signal?: AbortSignal,
+	stream?: AsyncIterable<Uint8Array>,
+): Promise<void> {
 	signal?.throwIfAborted()
 	if (shuttingDown) error(503, "Clara is shutting down")
 	if (active) error(409, "Clara is already playing audio. Stop it before playing another clip.")
@@ -79,7 +86,7 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 		if (!sink?.available)
 			error(409, "The selected audio output is disconnected or unavailable. Choose another output in Settings.")
 		const playing = exec(
-			"paplay",
+			stream ? "pacat" : "paplay",
 			[
 				`--device=${sink.id}`,
 				"--client-name=Clara",
@@ -88,10 +95,12 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 				`--volume=${Math.round((loadDeviceSettings().speechVolume ?? 1) * 65536)}`,
 				"--property=node.dont-fallback=true",
 				"--property=node.dont-reconnect=true",
-				path,
+				...(stream
+					? ["--playback", "--raw", "--format=s16le", "--rate=24000", "--channels=1", "--latency-msec=250"]
+					: [path]),
 			],
 			{
-				timeout: 180_000,
+				timeout: stream ? 900_000 : 180_000,
 				maxBuffer: 64 * 1024,
 				signal: playbackSignal,
 			},
@@ -108,7 +117,10 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 				})
 			: Promise.resolve()
 		try {
-			await playing
+			if (stream) {
+				if (!child?.stdin) throw new Error("Streaming player has no input")
+				await Promise.all([playing, pipeline(Readable.from(stream), child.stdin, { signal: playbackSignal })])
+			} else await playing
 		} finally {
 			// execFile rejects immediately on abort, before the OS child closes.
 			// Keep the speech reservation and breathing pause until it has exited.
@@ -137,6 +149,11 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 /** Sample performances share the foreground reservation, gain and breathing/microphone gate. */
 export async function playAudioFile(path: string, signal?: AbortSignal): Promise<void> {
 	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)
+}
+
+/** Live 24 kHz mono PCM shares exactly the same output, gain, stop and listening gate as saved clips. */
+export async function playAudioStream(stream: AsyncIterable<Uint8Array>, signal?: AbortSignal): Promise<void> {
+	await playFile("", loadDeviceSettings().audioOutputDevice ?? "", signal, stream)
 }
 
 /** Apply a saved gain to a speech clip already in progress. */

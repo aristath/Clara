@@ -130,7 +130,7 @@
 	},
 	"generate_speech": {
 		"mode": "async",
-		"resource": "gpu"
+		"resource": "speech"
 	},
 	"generate_image": {
 		"mode": "async",
@@ -929,7 +929,7 @@
 	},
 	"create_speech_clone_prompt": {
 		"mode": "async",
-		"resource": "gpu"
+		"resource": "speech"
 	},
 	"inner_thought_start": {
 		"mode": "wait",

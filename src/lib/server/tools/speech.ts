@@ -1,9 +1,10 @@
 import { join } from "node:path"
+import { PassThrough } from "node:stream"
 import { appRoot } from "../core/app-root"
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
 import { generateSpeech, createSpeechClonePrompt, speechVoices, type SpeechInput } from "../integrations/tts"
-import { playAudioAsset } from "../integrations/audio-output"
+import { playAudioStream } from "../integrations/audio-output"
 import { loadDeviceSettings } from "../core/settings"
 import { llmString } from "../llm/strings"
 import {
@@ -176,7 +177,34 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 	const filename = stringArgOr(args.filename, "filename", "clara-speech.wav")
 	if (!filename.toLowerCase().endsWith(".wav") || filename.includes("/") || filename.includes("\\"))
 		throw new Error("filename must be a WAV filename without a path")
-	const result = await generateSpeech(input, ctx?.signal)
+	const autoPlay = !ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false
+	const stream = new PassThrough({ highWaterMark: 32 * 1024 * 1024 })
+	let playing: Promise<void> | undefined
+	let playbackError: string | undefined
+	const receive = autoPlay
+		? (pcm: Buffer) => {
+				if (playbackError) return Promise.resolve()
+				playing ??= playAudioStream(stream, ctx?.signal).catch((error: unknown) => {
+					playbackError = error instanceof Error ? error.message : String(error)
+					stream.destroy()
+				})
+				if (!stream.destroyed) stream.write(pcm)
+				return Promise.resolve()
+			}
+		: undefined
+	let result: Awaited<ReturnType<typeof generateSpeech>>
+	try {
+		result = await generateSpeech(input, ctx?.signal, receive)
+	} catch (error) {
+		if (playing && !ctx?.signal?.aborted)
+			throw new Error("Speech failed after streamed playback began. Do not automatically repeat the passage.", {
+				cause: error,
+			})
+		throw error
+	} finally {
+		stream.end()
+		await playing
+	}
 	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
 	try {
 		asset = await saveAssetBuffer(result.audio, {
@@ -205,14 +233,10 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 		)
 	}
 	let playback = "Automatic playback is disabled."
-	if (!ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false) {
-		try {
-			await playAudioAsset(asset.id, ctx?.signal)
-			playback = "Played on Clara's selected audio output."
-		} catch (err) {
-			playback = `Audio is saved and attached, but playback failed: ${err instanceof Error ? err.message : String(err)}. Do not regenerate it; use Play on Clara to retry playback.`
-		}
-	}
+	if (autoPlay)
+		playback = playbackError
+			? `Audio is saved and attached, but playback failed: ${playbackError}. Do not regenerate it; use Play on Clara to retry playback.`
+			: "Streamed on Clara's selected audio output while speech was generated."
 	return {
 		ok: true,
 		text: `${llmString("tool_results.speech.generated", { asset_id: asset.id })} ${playback}${result.metadata.finish_reason === "length" ? " The token budget was reached; this clip may be incomplete. Increase max_new_tokens for a deliberate retry." : ""}`,
