@@ -1,22 +1,18 @@
 import type { VideoPart } from "@clara/shared"
+import { clara } from "@/client"
+import { ChatMediaPreview } from "./ChatMediaPreview"
 
 export function MessageVideo({ part }: { part: VideoPart }) {
-	const url = `/api/assets/${encodeURIComponent(part.assetId)}`
 	return (
-		<div>
+		<ChatMediaPreview assetId={part.assetId} filename={part.filename}>
 			<video
-				controls
+				muted
 				playsInline
 				preload="metadata"
 				aria-label={part.alt ?? part.filename}
-				src={url}
+				src={clara.assets.url(part.assetId)}
 				style={{ maxWidth: "100%", maxHeight: 480 }}
 			/>
-			<div>
-				<a href={url} download={part.filename}>
-					{part.filename}
-				</a>
-			</div>
-		</div>
+		</ChatMediaPreview>
 	)
 }
