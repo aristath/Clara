@@ -29,16 +29,22 @@ def main():
     subprocess.run([str(engine / "qwen_tts"), "--caps"], check=True)
     # Link our small resident protocol driver against the qualified native engine.
     # Keep the upstream source untouched, including its quantization and dispatch.
-    object_names = subprocess.check_output(
+    object_output = subprocess.check_output(
         [
             "make",
             "--no-print-directory",
             "-s",
-            "--eval=clara-objects:;@echo $(OBJS)",
+            "--eval=clara-objects:;@echo CLARA_OBJECTS=$(OBJS)",
+            "SIMD=avx512bf16",
             "clara-objects",
         ],
         cwd=engine,
         text=True,
+    )
+    object_names = next(
+        line.removeprefix("CLARA_OBJECTS=")
+        for line in object_output.splitlines()
+        if line.startswith("CLARA_OBJECTS=")
     ).split()
     objects = [str(engine / name) for name in object_names if name != "main.o"]
     # Atomic installation also works while the previous resident executable is
