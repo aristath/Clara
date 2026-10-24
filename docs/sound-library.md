@@ -9,6 +9,11 @@ released under CC0, and have been converted to mono 48 kHz Ogg Opus.
 ## Label recordings
 
 Browse or filter by folder, performer, filename, callable name or description.
+Enable **Only unused in presets** to find recordings that are not referenced by
+any preset. References in unavailable presets, nested presets, every alternative
+in random choices, and unsaved edits all count. All recordings sharing a referenced callable
+name count as used. Combine this with the other filters to narrow the list; the
+count shows how many recordings match.
 The audio player previews the complete original recording. There is no trimming
 or region editor; an existing recorded sequence is one playable sound.
 
