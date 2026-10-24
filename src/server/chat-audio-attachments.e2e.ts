@@ -1,6 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { PassThrough } from "node:stream"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
@@ -9,7 +8,14 @@ import { parseChatStreamLine, type AudioPart, type MessageContent } from "@clara
 
 // Real tools, asset storage, persistence, streaming, authenticated delivery and browser UI.
 // Speech inference, host hardware playback and the chat model are stubbed.
-const hostPlayback = vi.fn((_source: unknown, _signal?: AbortSignal) => Promise.resolve())
+const hostPlayback = vi.fn(async (source: unknown, _signal?: AbortSignal) => {
+	if (typeof source === "function")
+		for await (const _chunk of (source as (signal: AbortSignal) => AsyncIterable<Uint8Array>)(
+			new AbortController().signal,
+		)) {
+			/* consume live stream */
+		}
+})
 const wav = Buffer.alloc(48044)
 wav.write("RIFF", 0)
 wav.writeUInt32LE(wav.length - 8, 4)
@@ -122,9 +128,15 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
 	vi.doMock("$lib/server/integrations/tts", () => ({
-		generateSpeech: async (_input: unknown, _signal?: AbortSignal, receive?: (pcm: Buffer) => Promise<void>) => {
-			await receive?.(wav.subarray(44))
-			return { audio: wav, metadata: {} }
+		prepareSpeech: (input: unknown) =>
+			Promise.resolve({
+				format: "clara-speech-v1",
+				input: { ...(input as object), seed: 7 },
+				identity: { revision: "test" },
+			}),
+		speechAudio: async function* () {
+			for (let i = 44; i < wav.length; i += 8192) yield await Promise.resolve(wav.subarray(i, i + 8192))
+			return { device: "cpu", sample_rate: 24000, finish_reason: "stop" }
 		},
 		speechVoices: () => Promise.resolve({ emotions: ["amusement"] }),
 	}))
@@ -145,7 +157,7 @@ beforeAll(async () => {
 											args: {
 												_execution: { mode: "wait" },
 												text: "Hello from Clara.",
-												filename: "generated.wav",
+												filename: "generated.json",
 											},
 										},
 									].slice(current - 2, current - 1)
@@ -476,42 +488,68 @@ describe("automatic audio attachments", () => {
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
 		expect(hostPlayback).toHaveBeenCalledTimes(1)
-		expect(hostPlayback.mock.calls[0][0]).toBeInstanceOf(PassThrough)
-		const audio = page.locator("audio")
-		await audio.waitFor({ state: "visible" })
-		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
-		expect(await audio.evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
-		await audio.evaluate((element) => {
-			const player = element as HTMLAudioElement
-			player.loop = true
-			return player.play()
+		expect(typeof hostPlayback.mock.calls[0][0]).toBe("function")
+		const play = page.getByRole("button", { name: "Play on this device", exact: true })
+		await play.waitFor({ state: "visible" })
+		// Rendering/preloading a descriptor does not invoke inference.
+		let regenerations = 0
+		page.on("request", (request) => {
+			if (request.method() === "POST" && request.url().includes("/api/audio/speech/")) regenerations++
 		})
-		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).currentTime > 0))
+		expect(regenerations).toBe(0)
+		await play.click()
 		const meter = page.getByRole("meter", { name: "Clara playback level" })
 		await waitFor(async () => Number(await meter.getAttribute("aria-valuenow")) > -12)
-		const fullVolume = Number(await meter.getAttribute("aria-valuenow"))
-		await audio.evaluate((element) => {
-			;(element as HTMLAudioElement).volume = 0.1
-		})
-		await waitFor(async () => Number(await meter.getAttribute("aria-valuenow")) < fullVolume - 10)
-		await audio.evaluate((element) => (element as HTMLAudioElement).pause())
+		await page.getByRole("button", { name: "Stop on this device", exact: true }).click()
 		await waitFor(async () => (await meter.getAttribute("aria-valuetext")) === "Silent")
+		expect(regenerations).toBe(1)
 		const asset = await api(`/api/assets/${audios(stored)[0].assetId}`)
-		expect(asset.headers.get("content-type")).toBe("audio/wav")
-		expect(Buffer.from(await asset.arrayBuffer())).toEqual(wav)
+		expect(asset.headers.get("content-type")).toBe("audio/vnd.clara.speech+json")
+		expect(await asset.json()).toMatchObject({
+			format: "clara-speech-v1",
+			input: { seed: 7, input: "Hello from Clara." },
+		})
 		expect((await fetch(`${baseURL}/api/assets/${audios(stored)[0].assetId}`)).status).toBe(401)
-		expect(await page.getByRole("link", { name: "generated.wav" }).getAttribute("download")).toBe("generated.wav")
+		expect(await page.getByRole("link", { name: "Download speech recipe" }).getAttribute("download")).toBe(
+			"generated.json",
+		)
 		await page.getByText("Transcript", { exact: true }).click()
 		await page.getByText("Hello from Clara.", { exact: true }).waitFor({ state: "visible" })
 		finishModelTurn()
 		await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
 		await page.reload()
-		await page.locator("audio").waitFor({ state: "visible" })
-		await waitFor(() => page.locator("audio").evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
-		expect(await page.locator("audio").evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
+		await page.getByRole("button", { name: "Play on this device", exact: true }).waitFor({ state: "visible" })
+		await page.getByRole("button", { name: "Play on this device", exact: true }).click()
+		await waitFor(() => regenerations === 2)
+		await page.getByRole("button", { name: "Stop on this device", exact: true }).click()
 		expect(hostPlayback).toHaveBeenCalledTimes(1)
 		await page.getByRole("button", { name: "Play on Clara", exact: true }).click()
 		await waitFor(() => hostPlayback.mock.calls.length === 2)
+		await page.close()
+	})
+
+	it("streams regenerated narration to native media consumers without an audio file", async () => {
+		const { response, sessionId, assistantId } = await start()
+		const stored = (await rows(sessionId)).find((row) => row.id === assistantId)!
+		const id = audios(stored)[0].assetId
+		const ogg = await api(`/api/assets/${id}?stream=1`)
+		expect(ogg.headers.get("content-type")).toBe("audio/ogg")
+		expect(Buffer.from(await ogg.arrayBuffer()).toString("ascii", 0, 4)).toBe("OggS")
+		const page = await context.newPage()
+		await page.goto("/app/chat")
+		expect(
+			await page.evaluate(async (url) => {
+				const audio = new Audio(url)
+				return new Promise<boolean>((resolve, reject) => {
+					audio.onended = () => resolve(audio.ended)
+					audio.onerror = () => reject(new Error(audio.error?.message ?? "Native speech failed"))
+					void audio.play().catch(reject)
+				})
+			}, `/api/assets/${id}?stream=1`),
+		).toBe(true)
+		expect((await api(`/api/assets/${id}`)).headers.get("content-type")).toBe("audio/vnd.clara.speech+json")
+		finishModelTurn()
+		await response.text()
 		await page.close()
 	})
 

@@ -1,7 +1,7 @@
 # Qwen3-TTS runtime
 
 `qwen3-tts-cpu.service` serves CPU-only speech on loopback port 8898. It exposes
-`/health`, `/v1/voices`, `/v1/audio/speech/stream`, `/v1/audio/speech` and
+`/health`, `/v1/voices`, `/v1/audio/speech/prepare`, `/v1/audio/speech/stream` and
 `/v1/voice-clone-prompt`. Recognition runs independently on CPU port 8894.
 The former CUDA speech gateway and its GPU worker registration are retired.
 Image and video workers retain router-owned GPU handoffs.
@@ -15,23 +15,42 @@ Qwen interpreter; it does not download another model or alter the chat runtime.
 Install `scripts/qwen3-tts-cpu.service` in the user's systemd directory and enable
 it. No backup copies are created by this procedure.
 
-The service serializes CPU generations. Each request owns a disposable native
-process with INT8 talker/code-predictor weights, six threads, serial OpenBLAS,
-CPU-only backend selection, four-frame audio chunks and literal text mode.
-Model loading is included in request latency. `QWEN_TTS_CPU_THREADS` configures
-the thread count. Cancellation reaps the child before releasing admission;
-parent-death signals prevent an orphan engine surviving the gateway.
+The service serializes CPU generations. A resident native CustomVoice process keeps
+INT8 talker/code-predictor weights loaded with six threads, serial OpenBLAS and
+four-frame PCM chunks. `scripts/qwen-tts-resident.c` links the pinned engine's public
+API and bypasses its text composer; request controls apply directly, including the
+per-request token budget. Input is one validated JSON line per generation. Output
+is bounded length-prefixed PCM followed by explicit status and codec-frame count.
+VoiceDesign and Base generation use disposable CLI processes on demand, releasing
+CustomVoice first and restoring it afterward. Clone-prompt extraction similarly
+runs its CPU SDK worker exclusively. `QWEN_TTS_CPU_THREADS` configures the thread
+count. Cancellation reaps the active child before releasing admission; parent-death
+signals prevent orphan workers. An interrupted resident voice reloads on next use.
 
-The stream is newline-delimited JSON: `audio` events carry base64 signed
+`prepare` validates and resolves defaults and the actual random seed without
+synthesizing. Core saves an `audio/vnd.clara.speech+json` recipe in the normal
+owned asset store with text, complete effective input (including clone references),
+model/revision and engine/driver revision. This is a JSON asset, not an audio file.
+Replay validates that the model and engine still match. GET of the recipe downloads
+JSON; GET with `?stream=1` streams regenerated Ogg/Opus for native media consumers
+such as comic narration, without writing audio to disk. This is deliberate media
+playback, not metadata preloading. Existing WAVs and recordings remain unchanged.
+
+The generation stream is newline-delimited JSON: `audio` events carry base64 signed
 16-bit little-endian, mono 24 kHz PCM; `done` carries actual model/revision,
-controls, device, seed, sample count/duration, finish reason and timing. An
-`error` event or a missing completion receipt is a failed generation. Core
-plays chunks immediately on the selected host output when autoplay is enabled,
-using the same gain, Stop control, listening pause and breathing gate as saved
-speech. It assembles and saves the final WAV once. A playback failure does not
-cancel successful generation or cause a second playback/generation attempt.
-With autoplay disabled or media-only generation, the same stream is collected
-and saved without playback. The web/phone attachment is the completed clip.
+controls, device, seed, duration, finish reason and timing. An `error` event or a
+missing completion receipt is a failed generation. Core does not collect a final
+WAV. With autoplay disabled or media-only generation, it saves only the recipe.
+
+Core's selected output and the browser's explicit replay player buffer 1.5 seconds
+before starting (or until EOF for shorter clips). Producer read-ahead is bounded;
+starvation triggers refill, with no sample skipping or automatic resubmission.
+Host playback preserves output selection, volume, Stop, microphone and breathing
+coordination. Stop closes its inference stream; the recipe remains replayable.
+The browser requests POST `/api/audio/speech/:id` only when Play is pressed and
+uses bounded Web Audio scheduling. It cancels on Stop or unmount, and does not run
+inference on metadata preload. Native narration uses bounded pipes and incremental
+Opus encoding. No new permanent generated audio or deployment backups are created.
 
 Saved JSON clone prompts retain their speaker vector, transcript and all 16
 reference codes per frame. The adapter writes a temporary native QVCE v2 file

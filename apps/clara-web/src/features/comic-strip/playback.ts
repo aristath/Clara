@@ -160,7 +160,8 @@ export class ComicPlayback {
 			() => this.fail("The scene video or narration is missing or cannot be played. Retry or choose Next."),
 			{ signal },
 		)
-		track.src = this.assetUrl(id)
+		const url = this.assetUrl(id)
+		track.src = track instanceof HTMLAudioElement ? `${url}${url.includes("?") ? "&" : "?"}stream=1` : url
 		this.tracks.push(track)
 	}
 	private ready(): boolean {

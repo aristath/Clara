@@ -155,3 +155,45 @@ it("feeds live PCM to the player and releases the reservation only after the pla
 		off()
 	}
 })
+
+it("Stop aborts inference while live speech is still filling its first buffer", async () => {
+	const original = await vi.importActual<typeof import("node:child_process")>("node:child_process")
+	const exec = promisify(original.execFile)
+	mocks.run.mockImplementation((command: string, args: string[], options: ExecFileOptions) => {
+		if (command === "pactl")
+			return Promise.resolve({
+				stdout: args[0] === "get-default-sink" ? "test" : JSON.stringify([{ name: "test" }]),
+				stderr: "",
+			})
+		const playing = exec(process.execPath, ["-e", "process.stdin.resume();setInterval(()=>{},1000)"], options)
+		child = playing.child
+		return playing
+	})
+	const playback = await import("./audio-output")
+	let started!: () => void
+	const ready = new Promise<void>((resolve) => {
+		started = resolve
+	})
+	let aborted = false
+	const pending = playback.playAudioStream(async function* (signal) {
+		started()
+		await new Promise<void>((resolve) =>
+			signal.addEventListener(
+				"abort",
+				() => {
+					aborted = true
+					resolve()
+				},
+				{ once: true },
+			),
+		)
+		signal.throwIfAborted()
+		yield Buffer.alloc(2)
+	})
+	const failed = expect(pending).rejects.toThrow("Playback stopped")
+	await ready
+	playback.stopAudioPlayback()
+	await failed
+	expect(aborted).toBe(true)
+	expect(playback.isAudioPlaybackActive()).toBe(false)
+})

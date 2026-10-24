@@ -1,3 +1,5 @@
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
+import { SpeechPlayer } from "../chat/messages/SpeechPlayer"
 import {
 	Accordion,
 	Badge,
@@ -474,9 +476,13 @@ function MediaPreview({ asset }: { asset: Asset }) {
 		return (
 			<div className="media-audio-preview">
 				<MediaIcon asset={asset} size={48} />
-				<audio key={asset.id} src={asset.url} controls preload="metadata">
-					Your browser cannot play this audio. Download the file to listen.
-				</audio>
+				{asset.mimeType === SPEECH_RECIPE_MIME ? (
+					<SpeechPlayer assetId={asset.id} />
+				) : (
+					<audio key={asset.id} src={asset.url} controls preload="metadata">
+						Your browser cannot play this audio. Download the file to listen.
+					</audio>
+				)}
 			</div>
 		)
 	if (kind === "video")

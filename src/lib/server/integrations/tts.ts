@@ -58,11 +58,10 @@ export async function speechVoices(signal?: AbortSignal): Promise<unknown> {
 }
 
 /** A single submission; never automatically retry an expensive generation. */
-export async function generateSpeech(
+export async function* speechAudio(
 	input: SpeechInput,
 	signal?: AbortSignal,
-	onAudio?: (pcm: Buffer) => Promise<void>,
-): Promise<{ audio: Buffer; metadata: Record<string, unknown> }> {
+): AsyncGenerator<Buffer, Record<string, unknown>> {
 	const timeout = Number(process.env.TTS_TIMEOUT_MS ?? 900_000)
 	if (!Number.isInteger(timeout) || timeout < 1 || timeout > 900_000)
 		throw new Error("TTS_TIMEOUT_MS must be an integer from 1 to 900000")
@@ -81,12 +80,11 @@ export async function generateSpeech(
 		throw new Error("Speech backend returned an unexpected audio format")
 	const reader = response.body?.getReader()
 	if (!reader) throw new Error("Speech backend returned no audio")
-	const chunks: Uint8Array[] = []
 	let size = 0
 	let pending = ""
 	let metadata: Record<string, unknown> | undefined
 	const decoder = new TextDecoder("utf-8", { fatal: true })
-	async function line(text: string) {
+	function line(text: string) {
 		if (!text.trim()) return
 		if (text.length > 64 * 1024) throw new Error("Speech event exceeds 64 KiB")
 		if (metadata) throw new Error("Speech stream continued after completion")
@@ -112,8 +110,7 @@ export async function generateSpeech(
 		const pcm = Buffer.from(item.pcm, "base64")
 		size += pcm.length
 		if (size > 32 * 1024 * 1024 - 44) throw new Error("Speech backend audio exceeds 32 MiB")
-		chunks.push(pcm)
-		await onAudio?.(pcm)
+		return pcm
 	}
 	try {
 		for (;;) {
@@ -122,37 +119,41 @@ export async function generateSpeech(
 			pending += decoder.decode(value, { stream: true })
 			let newline: number
 			while ((newline = pending.indexOf("\n")) >= 0) {
-				await line(pending.slice(0, newline))
+				const pcm = line(pending.slice(0, newline))
+				if (pcm) yield pcm
 				pending = pending.slice(newline + 1)
 			}
 			if (pending.length > 64 * 1024) throw new Error("Speech event exceeds 64 KiB")
 		}
 		pending += decoder.decode()
-		if (pending.trim()) await line(pending)
+		if (pending.trim()) {
+			const pcm = line(pending)
+			if (pcm) yield pcm
+		}
 	} finally {
 		await reader.cancel()
 	}
 	if (!metadata || !size || size % 2) throw new Error("Speech stream ended without complete audio and receipt")
-	const buffer = pcmWav(Buffer.concat(chunks))
-	return {
-		audio: buffer,
-		metadata,
-	}
+	return metadata
 }
 
-export function pcmWav(pcm: Buffer): Buffer {
-	const header = Buffer.alloc(44)
-	header.write("RIFF")
-	header.writeUInt32LE(pcm.length + 36, 4)
-	header.write("WAVEfmt ", 8)
-	header.writeUInt32LE(16, 16)
-	header.writeUInt16LE(1, 20)
-	header.writeUInt16LE(1, 22)
-	header.writeUInt32LE(24000, 24)
-	header.writeUInt32LE(48000, 28)
-	header.writeUInt16LE(2, 32)
-	header.writeUInt16LE(16, 34)
-	header.write("data", 36)
-	header.writeUInt32LE(pcm.length, 40)
-	return Buffer.concat([header, pcm])
+export interface SpeechRecipe {
+	format: "clara-speech-v1"
+	input: SpeechInput
+	identity: Record<string, unknown>
+}
+
+export async function prepareSpeech(input: SpeechInput, signal?: AbortSignal): Promise<SpeechRecipe> {
+	const response = await fetch(`${baseUrl()}/v1/audio/speech/prepare`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(input),
+		signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+	})
+	if (!response.ok)
+		throw new Error(`Speech preparation HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
+	const prepared = (await response.json()) as Omit<SpeechRecipe, "format">
+	if (!prepared.input || !Number.isInteger(prepared.input.seed) || !prepared.identity?.revision)
+		throw new Error("Invalid speech preparation")
+	return { format: "clara-speech-v1", ...prepared }
 }

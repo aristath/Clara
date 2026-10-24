@@ -217,41 +217,48 @@ describe("executeToolCalls", () => {
 		])
 	})
 
-	it("delivers canonical audio metadata and transcript once with a successful speech tool", async () => {
-		mocks.getAsset.mockReturnValue({
-			id: "speech-1",
-			filename: "speech.wav",
-			mimeType: "audio/wav",
-			url: "/api/assets/speech-1",
-			sizeBytes: 100,
-		})
-		const onParts = vi.fn()
-		await executeToolCalls({
-			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
-			requestIndex: 0,
-			toolCalls: [toolCall("generate_speech")],
-			workspace: "/tmp",
-			onParts,
-			toolExposure: exposure({
-				result: {
-					ok: true,
-					text: "Speech ready.",
-					attachments: [{ assetId: "speech-1", transcript: "Hello" }, { assetId: "speech-1" }],
-				},
-			}),
-		})
-		expect(onParts.mock.calls[1][0]).toMatchObject([
-			{ type: "tool_result", result: "Speech ready." },
-			{
-				type: "audio",
-				assetId: "speech-1",
-				mimeType: "audio/wav",
+	it.each([true, false])(
+		"delivers canonical audio metadata and transcript even when playback fails (ok: %s)",
+		async (ok) => {
+			mocks.getAsset.mockReturnValue({
+				id: "speech-1",
 				filename: "speech.wav",
-				transcript: "Hello",
-				source: "tool",
-			},
-		])
-	})
+				mimeType: "audio/wav",
+				url: "/api/assets/speech-1",
+				sizeBytes: 100,
+			})
+			const onParts = vi.fn()
+			await executeToolCalls({
+				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+				requestIndex: 0,
+				toolCalls: [toolCall("generate_speech")],
+				workspace: "/tmp",
+				onParts,
+				toolExposure: exposure({
+					result: {
+						ok,
+						text: "Speech ready.",
+						attachments: [{ assetId: "speech-1", transcript: "Hello" }, { assetId: "speech-1" }],
+					},
+				}),
+			})
+			expect(onParts.mock.calls[1][0]).toMatchObject([
+				{
+					type: "tool_result",
+					result: ok ? "Speech ready." : "Error: Speech ready.",
+					...(!ok ? { isError: true } : {}),
+				},
+				{
+					type: "audio",
+					assetId: "speech-1",
+					mimeType: "audio/wav",
+					filename: "speech.wav",
+					transcript: "Hello",
+					source: "tool",
+				},
+			])
+		},
+	)
 	it.each([null, new Error("database unavailable")])(
 		"preserves a successful image job when attachment lookup fails: %s",
 		async (failure) => {

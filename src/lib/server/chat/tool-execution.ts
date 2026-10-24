@@ -85,7 +85,9 @@ export async function executeToolCalls(
 				resultUpdatedAt = output.resultUpdatedAt
 			}
 			if (typeof output !== "string" && !output.ok) result = `Error: ${result}`
-			if (typeof output !== "string" && output.ok) {
+			// Partial outcomes may retain useful artifacts, such as a saved speech
+			// recipe after playback fails. Deliver them without hiding the failure.
+			if (typeof output !== "string") {
 				for (const ref of output.attachments ?? []) {
 					try {
 						const asset = getAsset(ref.assetId)
@@ -117,8 +119,8 @@ export async function executeToolCalls(
 										},
 							)
 					} catch {
-						// The generation job already succeeded. A metadata lookup failure must
-						// not report the tool as failed and encourage duplicate generation.
+						// An attachment lookup must not change the action's outcome or
+						// encourage duplicate generation of an already saved artifact.
 						result += `\nAttachment ${ref.assetId} was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.`
 					}
 				}

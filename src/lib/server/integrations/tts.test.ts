@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { generateSpeech, speechVoices } from "./tts"
+import { speechAudio, speechVoices } from "./tts"
+async function generateSpeech(
+	input: Parameters<typeof speechAudio>[0],
+	signal?: AbortSignal,
+	receive?: (pcm: Buffer) => Promise<void>,
+) {
+	const source = speechAudio(input, signal)
+	for (;;) {
+		const item = await source.next()
+		if (item.done) return { metadata: item.value }
+		await receive?.(item.value)
+	}
+}
 const fetchMock = vi.fn<typeof fetch>()
 const input = { input: "Hello", mode: "design", language: "English", instructions: "Warmly." } as const
 const metadata = { device: "cpu", sample_rate: 24000, finish_reason: "stop" }
@@ -15,15 +27,13 @@ afterEach(() => {
 	vi.resetAllMocks()
 })
 describe("CPU streaming speech", () => {
-	it("submits once, streams PCM and assembles a valid final WAV", async () => {
+	it("submits once, streams PCM and returns only completion metadata", async () => {
 		setup()
 		const received = vi.fn(() => Promise.resolve())
 		const signal = new AbortController().signal
 		const result = await generateSpeech(input, signal, received)
 		expect(received).toHaveBeenCalledWith(Buffer.from([1, 0, 2, 0]))
-		expect(result.audio.toString("ascii", 0, 4)).toBe("RIFF")
-		expect(result.audio.readUInt32LE(40)).toBe(4)
-		expect(result.audio.subarray(44)).toEqual(Buffer.from([1, 0, 2, 0]))
+		expect(result).not.toHaveProperty("audio")
 		expect(result.metadata).toEqual(metadata)
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8898/v1/audio/speech/stream")

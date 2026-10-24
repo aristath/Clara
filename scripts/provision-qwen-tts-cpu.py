@@ -4,6 +4,7 @@
 import json
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 REVISION = "ef339be58a778b062e1c14382347964552eae007"
 
@@ -26,6 +27,42 @@ def main():
     subprocess.run(["make", "blas", "SIMD=avx512bf16", "-j3"], cwd=engine, check=True)
     subprocess.run([str(engine / "qwen_tts"), "--self-test"], check=True)
     subprocess.run([str(engine / "qwen_tts"), "--caps"], check=True)
+    # Link our small resident protocol driver against the qualified native engine.
+    # Keep the upstream source untouched, including its quantization and dispatch.
+    object_names = subprocess.check_output(
+        [
+            "make",
+            "--no-print-directory",
+            "-s",
+            "--eval=clara-objects:;@echo $(OBJS)",
+            "clara-objects",
+        ],
+        cwd=engine,
+        text=True,
+    ).split()
+    objects = [str(engine / name) for name in object_names if name != "main.o"]
+    # Atomic installation also works while the previous resident executable is
+    # mapped. The build directory is removed immediately; no backup is retained.
+    with TemporaryDirectory(prefix=".resident-build-", dir=root) as building:
+        binary = Path(building) / "qwen-tts-resident"
+        subprocess.run(
+            [
+                "cc",
+                "-O3",
+                "-I",
+                str(engine),
+                str(Path(__file__).with_name("qwen-tts-resident.c")),
+                *objects,
+                str(engine / "third_party/ingot/libingot.a"),
+                "-lm",
+                "-lpthread",
+                "-lopenblas",
+                "-o",
+                str(binary),
+            ],
+            check=True,
+        )
+        binary.replace(root / "qwen-tts-resident")
     source = Path.home() / "qwen3-tts-cuda"
     for name in ["models", "model-manifest.json", ".venv"]:
         target = root / name
