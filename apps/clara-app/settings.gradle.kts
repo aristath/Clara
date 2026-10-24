@@ -1,27 +1,4 @@
-pluginManagement {
-	repositories {
-		mavenCentral()
-		gradlePluginPortal()
-		google()
-	}
-}
-
-dependencyResolutionManagement {
-	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-	repositories {
-		mavenCentral()
-		google()
-		maven {
-			name = "local-maven"
-			url = uri("local-maven")
-		}
-	}
-}
-
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = "clara-app"
-
-include(":core")
-include(":system")
-include(":ui")
-include(":release-smoke")
-include(":health-fixture")
+include(":app")

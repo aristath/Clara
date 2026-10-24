@@ -1,13 +1,6 @@
-# Gradle
 .gradle/
-build/
-local.properties
-
-# Kotlin
 .kotlin/
-*.class
-
-# IDE
+**/build/
+local.properties
 .idea/
 *.iml
-captures/
