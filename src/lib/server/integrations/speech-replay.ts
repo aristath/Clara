@@ -3,40 +3,52 @@ import { SPEECH_RECIPE_MIME, bufferedPcm } from "@clara/shared/speech"
 import { getAsset, getAssetPath } from "../chat/assets"
 import { error } from "../http-kit"
 import { playAudioStream } from "./audio-output"
-import { prepareSpeech, speechAudio, type SpeechRecipe } from "./tts"
+import { speechAudio } from "./tts"
+import type { SpeechGenerationOptions } from "../tools/speech-parameters"
+import { chatStore } from "../chat/file-store"
+import { requireUnlockedChatSession } from "../chat/sessions"
+import { SessionLockedError } from "../chat/privacy"
+import {
+	isSpeechSettings,
+	isSpeechPlayback,
+	speechSettings,
+	speechInput,
+	type SpeechPlayback,
+} from "@clara/shared/speech"
 
-export async function readSpeechRecipe(id: string): Promise<SpeechRecipe> {
-	const asset = getAsset(id)
-	const path = getAssetPath(id)
+export function readChatSpeech(sessionId: unknown, speechId: string): SpeechPlayback {
+	if (typeof sessionId !== "string" || !sessionId || sessionId.length > 180) error(400, "A chat session is required")
+	try {
+		if (!requireUnlockedChatSession(sessionId)) error(404, "Chat not found")
+	} catch (err) {
+		if (err instanceof SessionLockedError) error(423, "Chat is locked")
+		throw err
+	}
+	for (const message of chatStore().messages(sessionId, { includeStreaming: true })) {
+		for (const part of message.content.parts) {
+			if (part.type === "audio" && part.assetId === speechId && isSpeechSettings(part.speech) && part.transcript)
+				return { text: part.transcript, ...speechSettings(part.speech) }
+		}
+	}
+	error(404, "Speech attachment not found in this chat")
+}
+
+export async function readSpeech(id: string): Promise<SpeechPlayback> {
+	const asset = getAsset(id),
+		path = getAssetPath(id)
 	if (!asset || !path) error(404, "Speech attachment not found")
-	if (asset.mimeType !== SPEECH_RECIPE_MIME) error(415, "Attachment is not a speech recipe")
-	if ((await stat(path)).size > 16 * 1024 * 1024) error(413, "Speech recipe exceeds 16 MiB")
-	const recipe = JSON.parse(await readFile(path, "utf8")) as SpeechRecipe
-	if (
-		recipe.format !== "clara-speech-v1" ||
-		!recipe.input ||
-		!Number.isInteger(recipe.input.seed) ||
-		!recipe.identity?.revision
-	)
-		error(422, "Invalid speech recipe")
-	return recipe
+	if (asset.mimeType !== SPEECH_RECIPE_MIME) error(415, "Attachment is not speech data")
+	if ((await stat(path)).size > 1024 * 1024) error(413, "Speech data exceeds 1 MiB")
+	const speech: unknown = JSON.parse(await readFile(path, "utf8"))
+	if (!isSpeechPlayback(speech)) error(422, "Invalid speech data")
+	return { text: speech.text, ...speechSettings(speech) }
 }
 
-export async function verifySpeechRecipe(recipe: SpeechRecipe, signal?: AbortSignal): Promise<void> {
-	const current = await prepareSpeech(recipe.input, signal)
-	if (
-		Object.keys(current.identity).length !== Object.keys(recipe.identity).length ||
-		Object.entries(current.identity).some(([key, value]) => recipe.identity[key] !== value)
-	)
-		error(409, "The saved speech model or engine has changed. This recipe cannot be replayed faithfully.")
-}
-
-export async function playSpeechRecipe(recipe: SpeechRecipe, signal?: AbortSignal) {
-	await verifySpeechRecipe(recipe, signal)
+export async function playSpeech(speech: SpeechPlayback, signal?: AbortSignal, options: SpeechGenerationOptions = {}) {
 	let metadata: Record<string, unknown> = {}
 	await playAudioStream((playbackSignal) => {
 		const source = (async function* () {
-			const stream = speechAudio(recipe.input, playbackSignal)
+			const stream = speechAudio({ ...speechInput(speech), ...options }, playbackSignal)
 			try {
 				for (;;) {
 					const item = await stream.next()

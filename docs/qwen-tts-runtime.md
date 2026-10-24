@@ -28,25 +28,33 @@ count. Cancellation reaps the active child before releasing admission; parent-de
 signals prevent orphan workers. An interrupted resident voice reloads on next use.
 
 `prepare` validates and resolves defaults and the actual random seed without
-synthesizing. Core saves an `audio/vnd.clara.speech+json` recipe in the normal
-owned asset store with text, complete effective input (including clone references),
-model/revision and engine/driver revision. This is a JSON asset, not an audio file.
-Replay validates that the model and engine still match. GET of the recipe downloads
-JSON; GET with `?stream=1` streams regenerated Ogg/Opus for native media consumers
-such as comic narration, without writing audio to disk. This is deliberate media
-playback, not metadata preloading. Existing WAVs and recordings remain unchanged.
+synthesizing. For chat speech, the AUDIO part in the chat Markdown owns its complete
+`speech` settings beside the spoken transcript: voice, language and delivery
+instructions (plus a voice description or compact clone prompt when used). It has no media
+asset or separate recipe file. Clone references are converted into compact reusable
+voice prompts before embedding, so replay remains independent of the source file.
+
+Replay requests include the chat session ID and attachment ID. Core resolves the
+speech settings from that owned, unlocked chat, including a message still streaming; it never
+accepts replay instructions from the browser. Removing the message or chat removes
+its replay data. Media-library deletion cannot break chat speech.
+
+Standalone narration (such as comic scenes) retains internal speech data
+because it has no chat message to own it. This internal data is excluded from
+media-library lists and tag vocabulary. Explicit native playback still streams
+regenerated Ogg/Opus through `?stream=1`; ordinary recordings remain normal media.
 
 The generation stream is newline-delimited JSON: `audio` events carry base64 signed
 16-bit little-endian, mono 24 kHz PCM; `done` carries actual model/revision,
 controls, device, seed, duration, finish reason and timing. An `error` event or a
 missing completion receipt is a failed generation. Core does not collect a final
-WAV. With autoplay disabled or media-only generation, it saves only the recipe.
+WAV. With autoplay disabled or media-only generation, it saves only words and delivery settings.
 
 Core's selected output and the browser's explicit replay player buffer 1.5 seconds
 before starting (or until EOF for shorter clips). Producer read-ahead is bounded;
 starvation triggers refill, with no sample skipping or automatic resubmission.
 Host playback preserves output selection, volume, Stop, microphone and breathing
-coordination. Stop closes its inference stream; the recipe remains replayable.
+coordination. Stop closes its inference stream; the saved words remain replayable.
 The browser requests POST `/api/audio/speech/:id` only when Play is pressed and
 uses bounded Web Audio scheduling. It cancels on Stop or unmount, and does not run
 inference on metadata preload. Native narration uses bounded pipes and incremental
@@ -96,3 +104,13 @@ removed. Audio is checked as a stream without saving it. The sidecar records the
 verified recipe hash before deletion, allowing interrupted cleanup to resume.
 Changed originals, checkpoint mismatches, failed or truncated replays halt deletion.
 The utility does not modify SOUL, memories, breathing presets or unrelated media.
+
+## Embedding earlier chat speech recipes
+
+Run `python3 scripts/embed-chat-speech.py check --user USER` to inspect the plan.
+After idle checks, stop Core and run `publish --user USER`. This keeps the text and delivery choices in matching AUDIO parts, discarding
+fixed seeds and model/runtime snapshots, preserving every other chat byte. Start Core
+and run `cleanup --user USER`: each owning chat must return its speech settings and transcript,
+and a full replay must succeed, before the old independent media copy is deleted.
+Speech data still used by standalone assets or explicit old links are retained internally.
+No audio files or backup copies are created.

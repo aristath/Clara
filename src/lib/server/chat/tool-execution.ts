@@ -18,6 +18,7 @@ import type { JobOwner } from "../tools/jobs/store"
 import { parseToolCallArguments } from "../llm/tool-call-history"
 import { boundedResultText } from "../tools/result-context"
 import { toolImageMessages } from "./messages"
+import { SPEECH_RECIPE_MIME, isSpeechSettings } from "@clara/shared/speech"
 
 export interface ExecuteToolCallsInput {
 	/** Only the inline interpreter may bypass model-facing correction tools. */
@@ -89,6 +90,19 @@ export async function executeToolCalls(
 			// recipe after playback fails. Deliver them without hiding the failure.
 			if (typeof output !== "string") {
 				for (const ref of output.attachments ?? []) {
+					if (isSpeechSettings(ref.speech)) {
+						if (!attachments.some((part) => part.assetId === ref.assetId))
+							attachments.push({
+								type: "audio",
+								assetId: ref.assetId,
+								filename: "Speech",
+								mimeType: SPEECH_RECIPE_MIME,
+								speech: ref.speech,
+								transcript: ref.transcript,
+								source: "tool",
+							})
+						continue
+					}
 					try {
 						const asset = getAsset(ref.assetId)
 						if (

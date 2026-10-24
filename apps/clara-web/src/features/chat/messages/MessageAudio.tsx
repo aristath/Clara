@@ -5,8 +5,10 @@ import { clara } from "../../../client"
 import { registerPlaybackAudio } from "../playback-level"
 import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { SpeechPlayer } from "./SpeechPlayer"
+import { useSessions } from "../session-context"
 
 export function MessageAudio({ part }: { part: AudioPart }) {
+	const sessionId = useSessions().activeId ?? undefined
 	const url = `/api/assets/${encodeURIComponent(part.assetId)}`
 	const [playing, setPlaying] = useState(false)
 	const [error, setError] = useState("")
@@ -18,7 +20,7 @@ export function MessageAudio({ part }: { part: AudioPart }) {
 		setError("")
 		setPlaying(true)
 		try {
-			await clara.audio.play(part.assetId)
+			await clara.audio.play(part.assetId, part.speech ? sessionId : undefined)
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -28,7 +30,7 @@ export function MessageAudio({ part }: { part: AudioPart }) {
 	return (
 		<div className="chat-message-audio">
 			{part.mimeType === SPEECH_RECIPE_MIME ? (
-				<SpeechPlayer assetId={part.assetId} />
+				<SpeechPlayer assetId={part.assetId} sessionId={part.speech ? sessionId : undefined} />
 			) : (
 				<audio ref={player} controls preload="metadata" aria-label={`Play ${part.filename}`} src={url} />
 			)}
@@ -50,11 +52,13 @@ export function MessageAudio({ part }: { part: AudioPart }) {
 					{error}
 				</Text>
 			)}
-			<div>
-				<a href={url} download={part.filename}>
-					{part.mimeType === SPEECH_RECIPE_MIME ? "Download speech recipe" : part.filename}
-				</a>
-			</div>
+			{part.mimeType !== SPEECH_RECIPE_MIME && (
+				<div>
+					<a href={url} download={part.filename}>
+						{part.filename}
+					</a>
+				</div>
+			)}
 			{part.transcript && (
 				<details>
 					<summary>Transcript</summary>

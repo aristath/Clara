@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import type { ImagePart } from "@clara/shared"
+import type { SpeechSettings } from "@clara/shared/speech"
 import type { Skill } from "../instructions/skills"
 import type { ToolPermissionProfileId } from "$lib/types/settings"
 import { llmString } from "../llm/strings"
@@ -17,7 +18,11 @@ export interface ToolResult {
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 	/** Saved assets to attach to the assistant message, independently of model text. */
 	/** filename is a per-message display override; it never renames the saved asset. */
-	attachments?: (Pick<ImagePart, "assetId" | "alt"> & { transcript?: string; filename?: string })[]
+	attachments?: (Pick<ImagePart, "assetId" | "alt"> & {
+		transcript?: string
+		filename?: string
+		speech?: SpeechSettings
+	})[]
 }
 
 export interface AgentRunOpts {

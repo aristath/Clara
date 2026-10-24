@@ -23,7 +23,10 @@ export function jobSummary(args: Record<string, unknown>, result: ToolResult | n
 		ok: result?.ok ?? null,
 		filename: short(args.filename, 200),
 		path: short(args.path, 512),
-		assetIds: (result?.attachments ?? []).slice(0, 8).map((ref) => ref.assetId.slice(0, 200)),
+		assetIds: (result?.attachments ?? [])
+			.filter((ref) => !ref.speech)
+			.slice(0, 8)
+			.map((ref) => ref.assetId.slice(0, 200)),
 		artifacts: (result?.artifacts ?? []).slice(0, 8).map((ref) => ({
 			id: short(ref.id, 200) ?? undefined,
 			path: short(ref.path, 512) ?? undefined,

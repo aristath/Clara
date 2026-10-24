@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
-import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
+import { SPEECH_RECIPE_MIME, speechSettings, speechInput, isSpeechPlayback } from "@clara/shared/speech"
 import { appRoot } from "../core/app-root"
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
@@ -10,7 +11,7 @@ import {
 	speechVoices,
 	type SpeechInput,
 } from "../integrations/tts"
-import { verifySpeechRecipe, playSpeechRecipe } from "../integrations/speech-replay"
+import { playSpeech } from "../integrations/speech-replay"
 import { loadDeviceSettings } from "../core/settings"
 import {
 	optionalBooleanArg,
@@ -179,51 +180,74 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 		xVectorOnly !== undefined
 	)
 		throw new Error("Reference audio, prompt and x_vector_only_mode require clone mode")
+	const embedded = !!ctx?.sessionId && !ctx.mediaGenerationOnly
 	const filename = stringArgOr(args.filename, "filename", "clara-speech.json")
-	if (!filename.toLowerCase().endsWith(".json") || filename.includes("/") || filename.includes("\\"))
-		throw new Error("filename must be a JSON recipe filename without a path")
+	if (!embedded && (!filename.toLowerCase().endsWith(".json") || filename.includes("/") || filename.includes("\\")))
+		throw new Error("filename must be a JSON filename without a path")
 	const autoPlay = !ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false
-	// Resolve every default and actual seed before saving. Reference audio/clone
-	// codes are embedded in the recipe so later edits/removals cannot change it.
-	const recipe = await prepareSpeech(input, ctx?.signal)
-	const asset = await saveAssetBuffer(Buffer.from(JSON.stringify(recipe)), {
-		filename,
-		mimeType: SPEECH_RECIPE_MIME,
-		source: "tool",
-		provenance: {
-			tool: "generate_speech",
-			prompt: text,
-			job_id: ctx?.parentJobId ?? null,
-			session_id: ctx?.sessionId ?? null,
-			parameters: { ...args, ...recipe.input, identity: recipe.identity },
-		},
-	})
+	// Resolve delivery defaults; persist only words and voice/delivery choices.
+	// Replay uses the current service with fresh sampling, without a model lock.
+	if (input.reference_audio) {
+		// Keep a compact, self-contained voice prompt in the message instead of
+		// copying the original recording's base64 bytes into every replay event.
+		input.voice_clone_prompt = JSON.parse(
+			(
+				await createSpeechClonePrompt(
+					{
+						reference_audio: input.reference_audio,
+						reference_text: input.reference_text,
+						x_vector_only_mode: input.x_vector_only_mode,
+					},
+					ctx?.signal,
+				)
+			).toString("utf8"),
+		) as Record<string, unknown>
+		delete input.reference_audio
+		delete input.reference_text
+		delete input.x_vector_only_mode
+	}
+	const prepared = await prepareSpeech(input, ctx?.signal)
+	const speech = { text, ...speechSettings(prepared) }
+	const asset = embedded
+		? { id: randomUUID() }
+		: await saveAssetBuffer(Buffer.from(JSON.stringify(speech)), {
+				filename,
+				mimeType: SPEECH_RECIPE_MIME,
+				source: "tool",
+				provenance: {
+					tool: "generate_speech",
+					prompt: text,
+					job_id: ctx?.parentJobId ?? null,
+					session_id: ctx?.sessionId ?? null,
+					parameters: { ...args, ...input },
+				},
+			})
 	let metadata: Record<string, unknown> = {}
-	let playback = "Speech recipe saved. Automatic playback is disabled; Play regenerates and streams it."
+	let playback = "Speech ready. Automatic playback is disabled; Play generates and streams it."
 	let ok = true
 	if (autoPlay) {
 		try {
-			metadata = await playSpeechRecipe(recipe, ctx?.signal)
+			metadata = await playSpeech(speech, ctx?.signal, controls)
 			playback = "Speech streamed on Clara."
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			if (ctx?.signal?.aborted) throw error
 			ok = message === "Playback stopped"
 			playback = ok
-				? "Speech stopped. Recipe saved for replay."
-				: `Speech playback failed: ${message}. Recipe saved; use Play to retry deliberately. Do not automatically repeat the passage.`
+				? "Speech stopped. Replay data kept in the message."
+				: `Speech playback failed: ${message}. Use Play to retry deliberately. Do not automatically repeat the passage.`
 		}
 	}
 	return {
 		ok,
 		text: `${playback}${metadata.finish_reason === "length" ? " The token budget was reached; this passage may be incomplete." : ""}`,
 		data: {
-			asset_id: asset.id,
-			speech_recipe: true,
+			...(embedded ? { speech_id: asset.id } : { asset_id: asset.id }),
+			speech: true,
 			played: autoPlay && ok && Object.keys(metadata).length > 0,
 			...metadata,
 		},
-		attachments: [{ assetId: asset.id, transcript: text }],
+		attachments: [{ assetId: asset.id, transcript: text, ...(embedded ? { speech: speechSettings(speech) } : {}) }],
 	}
 }
 
@@ -245,12 +269,11 @@ async function cloneReferenceInput(
 	// A designed voice can still be reused as a clone reference. Materialize
 	// only a bounded in-memory reference, never a permanent recording.
 	if (path.endsWith(".json")) {
-		const recipe = JSON.parse(bytes.toString("utf8")) as import("../integrations/tts").SpeechRecipe
-		if (recipe.format !== "clara-speech-v1") throw new Error("Reference JSON is not a speech recipe")
-		await verifySpeechRecipe(recipe, signal)
+		const speech: unknown = JSON.parse(bytes.toString("utf8"))
+		if (!isSpeechPlayback(speech)) throw new Error("Reference JSON is not a speech recipe")
 		const chunks: Buffer[] = []
 		let size = 0
-		for await (const pcm of speechAudio(recipe.input, signal)) {
+		for await (const pcm of speechAudio(speechInput(speech), signal)) {
 			size += pcm.length
 			if (size > 24000 * 2 * 30) throw new Error("Clone reference must be at most 30 seconds")
 			chunks.push(pcm)
