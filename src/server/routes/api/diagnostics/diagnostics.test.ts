@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { homedir } from "node:os"
-
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const acquireMcpPoolMock = vi.hoisted(() => vi.fn())
@@ -8,43 +7,30 @@ const listPlaybookEntriesMock = vi.hoisted(() => vi.fn())
 const getUserStateHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
 const audioTranscriptionStatusMock = vi.hoisted(() => vi.fn())
-
 vi.mock("node:child_process", () => ({
 	execFile: execFileMock,
 	exec: vi.fn(),
 }))
-
 vi.mock("$lib/server/integrations/llm", () => ({
 	checkLLMHealth: checkLLMHealthMock,
 }))
-
 vi.mock("$lib/server/audio/transcription", () => ({
 	audioTranscriptionStatus: audioTranscriptionStatusMock,
 }))
-
 vi.mock("$lib/server/core/settings", () => ({
 	loadSettings: loadSettingsMock,
 }))
-
 vi.mock("$lib/server/playbooks/definitions", () => ({
 	listPlaybookEntries: listPlaybookEntriesMock,
 }))
-
 vi.mock("$lib/server/integrations/mcp-pool", () => ({
 	acquireMcpPool: acquireMcpPoolMock,
 }))
-
 vi.mock("$lib/model-capabilities", () => ({
 	modelCapabilitiesFor: vi.fn(() => ({ supportsImages: false })),
 }))
-
-vi.mock("$lib/server/core/user-db", () => ({
-	getUserStateHandle: getUserStateHandleMock,
-}))
-
 const { GET } = await import("./route")
 const CLARA = `${homedir()}/.clara`
-
 beforeEach(() => {
 	checkLLMHealthMock.mockReset()
 	loadSettingsMock.mockReset()
@@ -53,7 +39,6 @@ beforeEach(() => {
 	getUserStateHandleMock.mockReset()
 	execFileMock.mockReset()
 	audioTranscriptionStatusMock.mockReset()
-
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ["m"] })
 	audioTranscriptionStatusMock.mockResolvedValue({
 		ok: true,
@@ -83,7 +68,13 @@ beforeEach(() => {
 		(
 			_cmd: string,
 			_args: string[],
-			callback: (error: Error | null, result: { stdout: string; stderr: string }) => void,
+			callback: (
+				error: Error | null,
+				result: {
+					stdout: string
+					stderr: string
+				},
+			) => void,
 		) => {
 			callback(null, {
 				stdout: "Filesystem Size Used Avail Use% Mounted on\n/dev/root 10G 1G 9G 10% /\n",
@@ -92,7 +83,6 @@ beforeEach(() => {
 		},
 	)
 })
-
 describe("/api/diagnostics", () => {
 	it("expands workspace shorthand before connecting MCP servers", async () => {
 		loadSettingsMock.mockResolvedValue({
@@ -110,10 +100,8 @@ describe("/api/diagnostics", () => {
 				},
 			],
 		})
-
 		const res = await GET()
 		expect(res.ok).toBe(true)
-
 		expect(acquireMcpPoolMock).toHaveBeenCalledWith([
 			{
 				name: "local-toolbox",
@@ -123,7 +111,6 @@ describe("/api/diagnostics", () => {
 			},
 		])
 	})
-
 	it("reports the installed Core version", async () => {
 		loadSettingsMock.mockResolvedValue({
 			llmBaseUrl: "http://llm/v1",
@@ -133,13 +120,14 @@ describe("/api/diagnostics", () => {
 			workspace: "/tmp/profile",
 			mcpServers: [],
 		})
-
 		const res = await GET()
-		const body = (await res.json()) as { core?: { version?: string } }
-
+		const body = (await res.json()) as {
+			core?: {
+				version?: string
+			}
+		}
 		expect(body.core?.version).toBe("0.0.1")
 	})
-
 	it("reports unavailable MCP servers with only the safe categorized reason", async () => {
 		loadSettingsMock.mockResolvedValue({
 			llmBaseUrl: "http://llm/v1",
@@ -154,11 +142,12 @@ describe("/api/diagnostics", () => {
 			states: () => [{ name: "private", status: "unavailable", reason: "authentication_failed" }],
 			release: vi.fn(() => Promise.resolve()),
 		})
-
 		const body = (await (await GET()).json()) as {
-			mcp: { ok: boolean; servers: unknown[] }
+			mcp: {
+				ok: boolean
+				servers: unknown[]
+			}
 		}
-
 		expect(body.mcp).toEqual({
 			ok: false,
 			configured: 1,
@@ -166,7 +155,6 @@ describe("/api/diagnostics", () => {
 			servers: [{ name: "private", status: "unavailable", reason: "authentication_failed" }],
 		})
 	})
-
 	it("reports the verified local speech runtime", async () => {
 		loadSettingsMock.mockResolvedValue({
 			llmBaseUrl: "http://llm/v1",
@@ -176,9 +164,7 @@ describe("/api/diagnostics", () => {
 			workspace: "/tmp/profile",
 			mcpServers: [],
 		})
-
 		const body = (await (await GET()).json()) as Record<string, unknown>
-
 		expect(body.audioTranscription).toEqual({
 			ok: true,
 			model: "whisper-small-multilingual",

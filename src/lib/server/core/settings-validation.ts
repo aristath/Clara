@@ -243,18 +243,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (isRecord(input.soulUpdate)) {
 		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }
 	}
-	if (isRecord(input.pipe)) {
-		const pipe: { enabled?: boolean; port?: number } = { enabled: input.pipe.enabled !== false }
-		if (
-			typeof input.pipe.port === "number" &&
-			Number.isInteger(input.pipe.port) &&
-			input.pipe.port > 0 &&
-			input.pipe.port < 65536
-		) {
-			pipe.port = input.pipe.port
-		}
-		result.pipe = pipe
-	}
+
 	if (isRecord(input.memoryStore)) {
 		// Retain legacy settings for editing; runtime operations require explicit Markdown selection.
 		const backend = input.memoryStore.backend

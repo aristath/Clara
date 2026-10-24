@@ -9,7 +9,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	if (Object.keys(body).length > 0) error(400, "cancellation body must be empty")
 	try {
 		const run = cancelAutomationRun(params.id, `user:${locals.userId}:web`)
-		return json(publicAutomationRun(run, locals.userId))
+		return json(publicAutomationRun(run))
 	} catch (cause) {
 		throwAutomationHttpError(cause)
 	}

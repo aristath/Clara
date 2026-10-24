@@ -1,9 +1,5 @@
 vi.mock("$lib/server/inner-voice/instructions", () => ({ installInnerRecipes: vi.fn() }))
 vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), stopInnerVoice: vi.fn() }))
-vi.mock("$lib/server/phone-contacts/recovery", () => ({
-	startPhoneContactRecovery: vi.fn(),
-	stopPhoneContactRecovery: vi.fn(),
-}))
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
@@ -22,9 +18,8 @@ const mocks = vi.hoisted(() => ({
 	stopSounds: vi.fn(),
 	stopBreathing: vi.fn(),
 	stopLighting: vi.fn(),
-	stopPipe: vi.fn(),
+	stopMobile: vi.fn(),
 	stopMail: vi.fn(),
-	stopMirror: vi.fn(),
 	stopMcp: vi.fn(),
 	stopPlayback: vi.fn(),
 	stopInput: vi.fn(),
@@ -69,12 +64,8 @@ vi.mock("$lib/server/integrations/breathing", () => ({
 	configureDefaultBreathing: vi.fn(),
 	shutdownBreathing: mocks.stopBreathing,
 }))
-vi.mock("$lib/server/edge", () => ({ startPipeEdge: vi.fn(), stopPipeEdge: mocks.stopPipe }))
+vi.mock("$lib/server/mobile", () => ({ startMobileAccess: vi.fn(), stopMobileAccess: mocks.stopMobile }))
 vi.mock("$lib/server/integrations/himalaya", () => ({ shutdownHimalaya: mocks.stopMail }))
-vi.mock("$lib/server/notifications/chat-mirror", () => ({
-	registerMobileNotificationMirror: vi.fn(),
-	unregisterMobileNotificationMirror: mocks.stopMirror,
-}))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(), shutdownPool: mocks.stopMcp }))
 vi.mock("$lib/server/integrations/playback-meter", () => ({ shutdownPlaybackMeter: mocks.stopPlayback }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ shutdownAudioPlayback: mocks.stopSpeech }))
@@ -98,7 +89,6 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	const close = stopBackgroundServices()
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")
 	expect(mocks.stopMcp).not.toHaveBeenCalled()
-	expect(mocks.stopMirror).not.toHaveBeenCalled()
 	for (const mock of [
 		mocks.stopPlaybooks,
 		mocks.stopQueue,
@@ -134,8 +124,3 @@ it("retains integrations until the automation dispatcher finishes its active eva
 	expect(stopped).toBe(true)
 	expect(mocks.stopMcp).toHaveBeenCalledOnce()
 })
-
-vi.mock("$lib/server/phone-notifications/recovery", () => ({
-	startPhoneNotificationRecovery: vi.fn(),
-	stopPhoneNotificationRecovery: vi.fn(),
-}))

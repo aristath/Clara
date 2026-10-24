@@ -1,6 +1,6 @@
-import { queueUserNotification } from "../notifications/system-channel"
+import { postUserNotification } from "../notifications/system-channel"
 import { llmString } from "../llm/strings"
-import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
+import { requiredStringArg, type BuiltinTool } from "./types"
 
 export const notificationTools: BuiltinTool[] = [
 	{
@@ -14,22 +14,20 @@ export const notificationTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						message: { type: "string", description: "" },
-						silent: { type: "boolean", description: "" },
 					},
 					required: ["message"],
 				},
 			},
 		},
-		execute: ({ message, silent }) => {
+		execute: ({ message }) => {
 			const text = requiredStringArg(message, "message").trim()
-			const result = queueUserNotification({
+			const result = postUserNotification({
 				message: text,
-				silent: optionalBooleanArg(silent, "silent") === true,
 			})
 			return {
 				ok: true,
 				text: llmString("tool_results.notification.sent"),
-				data: { notificationId: result.notificationId },
+				data: { messageId: result.messageId },
 			}
 		},
 	},

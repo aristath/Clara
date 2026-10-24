@@ -1,85 +1,59 @@
 # Clara for Android
 
-A native Kotlin/Compose companion for Clara Core. The phone provides consented
-Android context/actions, chat, and local recovery state; Core owns acknowledged
-data and reasoning. It connects through the authenticated v4 Cloudflare WebSocket
-Pipe. It has no alternate LAN or FCM transport.
+Clara’s Android app is a small wrapper for the server-hosted web UI. Open Connect in an authenticated desktop browser, generate a pairing QR code, and scan it with the Android app. The QR contains a public HTTPS origin and an expiring, single-use pairing authorization. The app keeps its signing key in Android Keystore and renews device-bound web sessions automatically.
 
-Read the [product contract](PRODUCT.md), [Android goals](../../docs/android-goals.md),
-and [implementation/evidence traceability](../../docs/android-goals-traceability.md).
-The full [documentation index](../../docs/README.md#android-companion) links every
-capability guide. [Pipe](../../docs/pipe.md) describes the actual transport trust boundary.
+The existing Cloudflare tunnel forwards to Core’s authenticated web proxy. No new tunnel is provisioned. See [the replacement contract](../../docs/android-replacement.md) for authentication and activation boundaries.
 
-## Build
+The app has one Gradle module, `:app`, and requests only Internet and camera access. All chats, settings, files, calendars, and other application screens come from Core. It does not collect phone data or run background providers. Selected uploads use Android’s file picker; downloads ask for an explicit destination.
 
-Use JDK 21 and Android SDK/platform 36. The main app's compile/minimum/target SDK
-are 36: this build requires Android 16. Point `JAVA_HOME` and `ANDROID_HOME` at
-your installed JDK/SDK, or use the ordinary local Android tooling configuration.
+Build with JDK 21 and Android SDK 36:
 
 ```sh
-cd apps/clara-app
-./gradlew :ui:assembleDebug
-./gradlew test lint
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Modules are `:core` (pure Kotlin/protocol), `:system` (Android integration), and
-`:ui` (Compose app), plus `:release-smoke` and `:health-fixture` acceptance helpers.
-Version name/code come from [ui/build.gradle.kts](ui/build.gradle.kts); use those
-values or the packaged artifact metadata instead of a copied version in a guide.
-
-## Pairing and use
-
-Start Core and its configured Cloudflare proxy/tunnel. Sign in on the web Connect
-surface and scan its current QR in Android. Pairing requires the exact v4 parser
-shape and single-use token. Opening the app starts foreground sync; leaving it
-uses bounded WorkManager catch-up unless explicit live mode is enabled.
-
-Phone access capabilities default off and remain independently consented.
-Notifications, contacts, calendar, context, Health Connect, and accessibility
-have different grants and review policies. A command accepted by Core is not an
-executed phone action. See [phone data architecture](../../docs/android-phone-data-architecture.md).
-
-Host chat listening uses Clara's host microphone through a focus lease. Android's
-assistant voice conversation uses on-device Android recognition/TTS. Recorded
-voice notes/meetings are uploaded for Core transcription. These microphone paths
-are separate; see [voice](../../docs/voice.md) and [voice notes](../../docs/android-voice-notes.md).
-
-## Device verification
-
-Use an explicitly selected API 36 emulator for instrumentation:
+Release packaging uses the existing external signing properties file, `~/.config/clara/android-release.properties`, or `CLARA_ANDROID_SIGNING_PROPERTIES`. Signing secrets and keystores stay outside this repository.
 
 ```sh
-ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
+./gradlew :app:assembleRelease
 ```
 
-Live gates such as `scripts/test-live-clara.sh`, `test-live-contacts.sh`,
-`test-live-notifications.sh`, `test-live-phone-context.sh`, `test-live-health-connect.sh`,
-and `test-live-accessibility.sh` exercise real Core through Cloudflare. They create
-fixture data and temporary pairings and can replace/reset the disposable emulator
-installation. Read the scripts and use an explicit serial; do not treat them as
-read-only probes on a personal phone. `test-upgrade-install.sh` verifies preservation
-across replacement installs.
+Pairing and revocation changes are source changes only until a future authorized deployment activates them. This implementation task does not change the live tunnel or install onto a personal phone.
 
-## Signed release
+## Local acceptance
 
-Release signing comes from `CLARA_ANDROID_SIGNING_PROPERTIES` or
-`~/.config/clara/android-release.properties`, with `storeFile`, `storePassword`
-(or `storePasswordFile`), `keyAlias`, and `keyPassword` (or `keyPasswordFile`).
-Keep signing material outside the checkout. Production certificate identity is
-pinned by the packaging/acceptance scripts.
+Use Node 24, JDK 21, SDK 36, and a disposable API 35+ emulator with a working
+WebView and DocumentsUI. From the repository root build Core's web assets with
+`npm run build`. In `apps/clara-app`, build and check the APKs:
 
 ```sh
-./scripts/package-release.sh
-ANDROID_SERIAL=emulator-5554 ./scripts/test-release-clara.sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
 ```
 
-Packaging builds a minified/non-debuggable signed APK, validates signing and
-16 KiB ZIP/native alignment, and writes `dist/` artifacts. It needs SDK build
-and command-line tools, `jq`, `unzip`, and `readelf`. See [PRODUCT.md](PRODUCT.md)
-for the full release gate.
+Create a dedicated fixture directory containing a blank 640×480 `camera-qr.png`.
+Start the disposable emulator with its back camera set to
+`-camera-back imagefile:/absolute/fixture/directory/camera-qr.png`, a dedicated ADB
+server port, and an explicit emulator port. The local fixture replaces that image
+with each fresh QR code; the scanner must decode it optically. The image places
+the QR toward the left to accommodate the emulator camera's rotated crop.
+Then, from the repository root:
 
-For an authorized physical-phone acceptance/install, use
-`scripts/test-phone-clara.sh` with exact `ANDROID_SERIAL` and
-`CLARA_EXPECTED_PHONE_MODEL`. It replaces in place and preserves app data; it is
-a real install/pairing/action/background-delivery test. Emulator results cannot
-close hardware/OEM/biometric acceptance. See [traceability](../../docs/android-goals-traceability.md).
+```sh
+ANDROID_HOME=/path/to/Android/Sdk python apps/clara-app/scripts/test-wrapper.py \
+  --serial emulator-5582 --adb-server-port 5039 \
+  --fixture-directory /absolute/fixture/directory
+```
+
+The runner rejects physical-device serials and checks the emulator property before
+installing. It uses isolated Core/TLS/proxy servers, private temporary user data,
+and mocked inference; results go in the fixture directory. Coverage includes
+optical pairing, profile isolation, process persistence, expiry renewal, recovery,
+selected uploads, HTTP/blob exports, logout, revocation, unpairing, browser history
+and activity recreation. Local browser tests also exercise the actual website,
+chat streaming and authenticated WebSocket revocation. No production server or
+tunnel is used. Debug fixture trust is absent from the release APK.
+
+If the emulator crashes before ADB starts, use an isolated compatible Linux
+userspace with `/dev/kvm`, host networking, a read-only SDK, and only the disposable
+AVD and fixture directory writable. Keep the explicit ADB server port and serial;
+no host SDK or personal-device changes are needed.

@@ -70,7 +70,7 @@ export function ensureAutomationSchema(db: DatabaseType): void {
 		  rule_revision INTEGER NOT NULL CHECK(rule_revision >= 1),
 		  device_pubkey TEXT,
 		  trigger_event_id TEXT NOT NULL,
-		  trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('time', 'calendar', 'todo', 'notification', 'location', 'activity', 'charging', 'connectivity', 'health', 'clara')),
+		  trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('time', 'calendar', 'todo', 'clara')),
 		  trigger_payload_json TEXT NOT NULL CHECK(json_valid(trigger_payload_json)),
 		  action_json TEXT NOT NULL CHECK(json_valid(action_json)),
 		  authority TEXT NOT NULL CHECK(authority IN ('observation', 'recommendation', 'preparation', 'confirmation', 'execution')),
@@ -104,7 +104,6 @@ export function mapRule(row: AutomationRuleRow): AutomationRule {
 		id: row.id,
 		name: row.name,
 		enabled: row.enabled === 1,
-		devicePubkey: row.device_pubkey,
 		trigger: JSON.parse(row.trigger_json) as Record<string, unknown>,
 		action: JSON.parse(row.action_json) as Record<string, unknown>,
 		authority: row.authority,
@@ -125,7 +124,6 @@ export function mapRun(row: AutomationRunRow): AutomationRun {
 		ruleId: row.rule_id,
 		ruleName: row.rule_name ?? "Automation",
 		ruleRevision: row.rule_revision ?? 1,
-		devicePubkey: row.device_pubkey,
 		triggerEventId: row.trigger_event_id,
 		triggerKind: row.trigger_kind,
 		triggerPayload: JSON.parse(row.trigger_payload_json) as Record<string, unknown>,
@@ -137,29 +135,4 @@ export function mapRun(row: AutomationRunRow): AutomationRun {
 		result: row.result_json ? (JSON.parse(row.result_json) as Record<string, unknown>) : null,
 		error: row.error,
 	}
-}
-
-export function ensureAutomationLocalExecutionSchema(db: DatabaseType): void {
-	ensureAutomationSchema(db)
-	db.exec(`
-		CREATE TABLE IF NOT EXISTS automation_local_grants (
-		  grant_id TEXT PRIMARY KEY,
-		  rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
-		  device_pubkey TEXT NOT NULL,
-		  rule_revision INTEGER NOT NULL CHECK(rule_revision >= 1),
-		  rule_name TEXT NOT NULL,
-		  trigger_json TEXT NOT NULL CHECK(json_valid(trigger_json)),
-		  action_json TEXT NOT NULL CHECK(json_valid(action_json)),
-		  authority TEXT NOT NULL CHECK(authority = 'execution'),
-		  cooldown_ms INTEGER NOT NULL,
-		  retention_days INTEGER NOT NULL,
-		  rule_digest TEXT NOT NULL,
-		  issued_at INTEGER NOT NULL,
-		  revoked_at INTEGER
-		);
-		CREATE INDEX IF NOT EXISTS idx_automation_local_grants_rule
-		  ON automation_local_grants(rule_id, rule_revision, revoked_at);
-		CREATE INDEX IF NOT EXISTS idx_automation_local_grants_device
-		  ON automation_local_grants(device_pubkey, revoked_at);
-	`)
 }

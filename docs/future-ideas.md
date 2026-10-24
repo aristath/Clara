@@ -222,10 +222,6 @@ needs device discovery, routing, presence signals, and a decision about where
 Clara's response belongs. [Home Assistant satellite actions](https://www.home-assistant.io/actions/assist_satellite.announce/)
 illustrate a building block for targeted room audio.
 
-Clara's [Android companion](../apps/clara-app/README.md) and
-[phone context](android-phone-context.md) offer another surface for continuity.
-Available observations should retain their actual time and uncertainty.
-
 Robotic movement and manipulation extend this direction further, but are a
 substantial additional undertaking in hardware, physical control, and reliable
 perception. They should not be treated as an automatic consequence of connecting

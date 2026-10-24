@@ -118,13 +118,6 @@ describe("profile identity workflow", () => {
 			user: "Edited Ari",
 			versions: { soul: 3, user: 2 },
 		})
-		const sync = (await (await ari.request.post("/api/sync", { data: { cursors: {} } })).json()) as {
-			entities: { identity: { snapshot: { content: string }[] } }
-		}
-		expect(sync.entities.identity.snapshot.map((row) => row.content).sort()).toEqual([
-			"Ari original soul",
-			"Edited Ari",
-		])
 		const { CLARA_DIR } = await import("$lib/server/core/paths")
 		expect(existsSync(join(CLARA_DIR, "app.sqlite"))).toBe(false)
 	})

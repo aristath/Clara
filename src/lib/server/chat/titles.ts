@@ -69,13 +69,11 @@ function cleanTitle(value: string): string {
 
 /**
  * Replace legacy placeholders and date stamps without touching explicit names.
- * This is synchronous so every web/API/phone listing immediately becomes useful,
+ * This is synchronous so every web/API listing immediately becomes useful,
  * even when the LLM is temporarily unavailable.
  */
 export function repairPendingChatTitles(store: TitleStore): number {
-	const sessions = store
-		.sessions()
-		.filter((session) => !session.history_error && session.name_source === "pending")
+	const sessions = store.sessions().filter((session) => !session.history_error && session.name_source === "pending")
 	let repaired = 0
 	for (const session of sessions) {
 		const firstUser = firstMessage(store, session.id, "user")

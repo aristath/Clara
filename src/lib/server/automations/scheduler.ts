@@ -1,5 +1,4 @@
 import { forAutomationUsers } from "./users"
-import { automationPhoneDatabase } from "./phone-store"
 import { errorMessage } from "@clara/shared"
 import { getTodoHandle, type TodoHandle, type TodoItem } from "$lib/server/todos/store"
 import {
@@ -16,7 +15,6 @@ import { automationRuleMatches, type AutomationEvent } from "./evaluator"
 import { enqueueAutomationEvent, hasAutomationEvent } from "./event-outbox"
 import { subscribeAutomationScheduleRefresh } from "./reschedule-signal"
 import { getAutomationStore, type AutomationRule, type AutomationStore } from "./store"
-import { activeAutomationLocalGrant } from "./local-grants"
 
 type SchedulerTimer = ReturnType<typeof setTimeout>
 
@@ -176,7 +174,6 @@ function collectSchedule(
 		try {
 			const rule = deps.store.getRule(meta.id)
 			if (!rule) continue
-			if (activeAutomationLocalGrant(deps.store, rule)) continue
 			const schedule =
 				rule.trigger.kind === "time"
 					? timeRuleSchedule(rule, now, deps.catchupMs)
@@ -266,7 +263,7 @@ function calendarRuleSchedule(
 		const startEpochMs = eventStartEpochMs(occurrence.at)
 		const epochMs = startEpochMs - leadMs
 		if (epochMs < 0) continue
-		const event = matchingCalendarEvent(rule, occurrence, deps.store, epochMs, startEpochMs, minutesBefore)
+		const event = matchingCalendarEvent(rule, occurrence, epochMs, startEpochMs, minutesBefore)
 		if (!event) continue
 		if (epochMs <= now && epochMs >= now - deps.catchupMs) {
 			const current = latestDueByItem.get(occurrence.itemId)
@@ -319,75 +316,36 @@ function todoDueEvent(
 	}
 }
 
-interface CalendarEventContext {
-	calendarId: string
-	devicePubkey?: string
-}
-
 function matchingCalendarEvent(
 	rule: AutomationRule,
 	occurrence: EventOccurrence,
-	store: AutomationStore,
 	epochMs: number,
 	startEpochMs: number,
 	minutesBefore: number,
 ): AutomationEvent | null {
-	for (const context of calendarEventContexts(rule, occurrence.itemId, store)) {
-		const event: AutomationEvent = {
-			id: `calendar-start:${rule.id}:${occurrence.itemId}:${startEpochMs}:${minutesBefore}`,
-			kind: "calendar",
-			occurredAt: epochMs,
-			targetRuleId: rule.id,
-			...(context.devicePubkey ? { devicePubkey: context.devicePubkey } : {}),
-			payload: {
-				event: "starting",
-				minutesBefore,
-				eventId: occurrence.itemId,
-				calendarId: context.calendarId,
-				title: occurrence.title,
-				description: occurrence.description,
-				allDay: occurrence.allDay,
-				at: occurrence.at,
-				seriesAt: occurrence.seriesAt,
-				duration: occurrence.duration,
-				location: typeof occurrence.metadata.location === "string" ? occurrence.metadata.location : null,
-				startsAt: startEpochMs,
-				scheduledFor: epochMs,
-				source: context.devicePubkey ? "android_calendar" : "core_scheduler",
-			},
-		}
-		if (automationRuleMatches(rule, event)) return event
+	const event: AutomationEvent = {
+		id: `calendar-start:${rule.id}:${occurrence.itemId}:${startEpochMs}:${minutesBefore}`,
+		kind: "calendar",
+		occurredAt: epochMs,
+		targetRuleId: rule.id,
+		payload: {
+			event: "starting",
+			minutesBefore,
+			eventId: occurrence.itemId,
+			calendarId: "clara",
+			title: occurrence.title,
+			description: occurrence.description,
+			allDay: occurrence.allDay,
+			at: occurrence.at,
+			seriesAt: occurrence.seriesAt,
+			duration: occurrence.duration,
+			location: typeof occurrence.metadata.location === "string" ? occurrence.metadata.location : null,
+			startsAt: startEpochMs,
+			scheduledFor: epochMs,
+			source: "core_scheduler",
+		},
 	}
-	return null
-}
-
-function calendarEventContexts(rule: AutomationRule, itemId: number, store: AutomationStore): CalendarEventContext[] {
-	const links = automationPhoneDatabase(store)
-		.prepare(
-			`SELECT l.device_pubkey, l.provider_calendar_id
-			 FROM phone_calendar_links l
-			 JOIN phone_calendars c
-			   ON c.device_pubkey = l.device_pubkey
-			  AND c.provider_calendar_id = l.provider_calendar_id
-			 WHERE l.entity_type = 'event' AND l.entity_id = ?
-			   AND l.state <> 'pending_delete' AND c.available = 1 AND c.selected = 1
-			 ORDER BY l.device_pubkey, l.provider_calendar_id`,
-		)
-		.all(itemId) as { device_pubkey: string; provider_calendar_id: string }[]
-	const calendarIds = Array.isArray(rule.trigger.calendarIds)
-		? rule.trigger.calendarIds.filter((value): value is string => typeof value === "string")
-		: []
-	const accepts = (calendarId: string) =>
-		calendarIds.length === 0 ||
-		calendarIds.some((candidate) => candidate.toLocaleLowerCase() === calendarId.toLocaleLowerCase())
-	const linkContexts = links
-		.filter((link) => !rule.devicePubkey || link.device_pubkey === rule.devicePubkey)
-		.filter((link) => accepts(link.provider_calendar_id))
-		.map((link) => ({ calendarId: link.provider_calendar_id, devicePubkey: link.device_pubkey }))
-	if (calendarIds.length > 0) return [...linkContexts, ...(accepts("clara") ? [{ calendarId: "clara" }] : [])]
-	return rule.devicePubkey && linkContexts.length
-		? [...linkContexts, { calendarId: "clara" }]
-		: [{ calendarId: "clara" }]
+	return automationRuleMatches(rule, event) ? event : null
 }
 
 function triggerLeadMinutes(rule: AutomationRule): number {

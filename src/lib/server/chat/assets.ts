@@ -52,24 +52,6 @@ export async function saveUploadedAsset(file: File, source: ImagePart["source"] 
 	return saveAssetBuffer(normalized.buffer, { filename: normalized.filename, mimeType: normalized.mimeType, source })
 }
 
-/** Phone upload path: normalize image bytes and use uploadId as the stable asset id. */
-export async function savePipeUploadedAsset(
-	buffer: Buffer,
-	opts: { uploadId: string; filename: string; mimeType: string },
-): Promise<Asset> {
-	const existing = mediaCatalog().get(opts.uploadId)
-	if (existing) return assetFromRecord(existing)
-	const mimeType = sniffMime(buffer)
-	if (!mimeType) throw new UnsupportedImageFormatError("The uploaded file is not a supported image")
-	const normalized = await normalizeImageForModel(buffer, opts.filename, mimeType)
-	return saveAssetBuffer(normalized.buffer, {
-		id: opts.uploadId,
-		filename: normalized.filename,
-		mimeType: normalized.mimeType,
-		source: "upload",
-	})
-}
-
 export async function saveAssetBuffer(
 	buffer: Buffer,
 	opts: { id?: string; filename: string; mimeType: string; source?: string | null; provenance?: MediaProvenance },

@@ -14,7 +14,7 @@ salted PIN hashes. The active request user is held in `AsyncLocalStorage` rather
 than one process-wide mutable selection.
 
 Sessions, queued messages, assets, preferences, notification history,
-automations, and phone records belong to the user's directory/database.
+and automations belong to the user's directory/database.
 Device settings live in `shared/settings.json`; see [device settings](device-settings.md).
 Versioned `SOUL`/`USER` contents live in each profile's `identity/` directory;
 see [identity](identity.md). Authentication and pairing use `shared/auth.json` and
@@ -40,7 +40,7 @@ same login contract. `POST /api/auth/logout` clears cookies. Authenticated
 clears browser cookies, not the profile or its stored content. These are client
 HTTP operations, not model tools to impersonate a different user.
 
-## Service and phone identity
+## Service and paired-device identity
 
 Trusted requests use `X-Clara-Service-Token` or a Bearer token from
 `~/.clara/shared/service-auth.json`, with optional `X-Clara-Service-User`.
@@ -48,9 +48,7 @@ An authenticated browser user takes precedence over that service-user header.
 Memory routes, `/api/chat/media`, and `/api/playbook-queue` additionally accept
 verified local internal requests. See [API authentication](api.md#authentication).
 
-Phone pairing binds an Ed25519 device key to a user. Pipe authentication derives
-the user/device scope; payload fields cannot impersonate another paired device.
-See [Pipe](pipe.md) for revocation and the transport's actual trust boundary.
+QR pairing binds a P-256 device key to the authenticated profile. Fresh signed challenges produce single-use browser handoffs; device cookies remain tied to that registry identity. Payload fields cannot choose a different profile. See [wrapper authentication](android-replacement.md).
 
 Private-chat locking adds a session boundary; see [chat](chat.md).
 Profile-scoped UI access does not sandbox host file/shell tools: their OS

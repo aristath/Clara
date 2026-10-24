@@ -187,10 +187,9 @@ function speechInputNote(parts: { type: string; source?: string }[]): string {
 function externalContextNote(contexts: ExternalContextPart[]): string {
 	if (contexts.length === 0) return ""
 	const serialized = JSON.stringify(
-		contexts.map(({ source, label, packageName, uri, mimeType, sizeBytes, text, capturedAt }) => ({
+		contexts.map(({ source, label, uri, mimeType, sizeBytes, text, capturedAt }) => ({
 			source,
 			label,
-			packageName,
 			uri,
 			mimeType,
 			sizeBytes,

@@ -25,7 +25,6 @@
 		"web:check": "npm run check -w @clara/web",
 		"web:preview": "npm run preview -w @clara/web",
 		"shared:check": "npm run check -w @clara/shared",
-		"pipe:check": "npm run check -w @clara/pipe",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:changed-coverage": "npm run test:coverage && node --input-type=module -e \"import('./scripts/check-changed-coverage.ts').then(m => { m.runChangedCoverageGate(); console.log('Changed executable TypeScript lines are covered.') })\"",

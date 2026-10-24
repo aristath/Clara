@@ -14,7 +14,7 @@ published SDK. [package.json](package.json) is the export map.
 
 Run `npm run shared:check` from the root, and `npm test -- packages/clara-shared`
 for focused tests. Root build/tests verify consumers; do not change a shared
-shape without checking server, web, and corresponding phone contracts.
+shape without checking server and web consumers, including the Android WebView.
 
 See [interfaces](../../docs/interfaces.md), [API](../../docs/api.md),
 and [documentation maintenance](../../docs/documentation.md).

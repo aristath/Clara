@@ -7,30 +7,23 @@ import { recoverFileChats } from ".//recovery"
 import { fixtureAllRows } from ".//file-test-support"
 import { queuedRecords } from ".//queue-store"
 import { allChatRunRecords } from ".//../observability/chat-run-history"
-import { chatStore } from ".//file-store"
+import { chatStore, FileChatStore } from ".//file-store"
 import { fixtureMessage, fixtureSession, fixtureSessionChange } from ".//file-test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-type SessionsHandle = ReturnType<typeof import("../core/user-db").createUserStateDb>
 import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import { ToolJobExecutor } from "../tools/jobs/executor"
-
 const mocks = vi.hoisted(() => ({
-	handle: null as unknown as SessionsHandle,
 	start: vi.fn(),
 	steerable: vi.fn(),
 	steer: vi.fn(),
 	active: new Set<string>(),
 	locked: new Set<string>(),
 }))
-vi.mock("../core/user-db", async () => {
-	const real = await vi.importActual<typeof import("../core/user-db")>("../core/user-db")
-	return { ...real, getUserStateHandle: () => mocks.handle }
-})
 vi.mock("./sessions", () => ({
 	getChatSession: (id: string) => chatStore().session(id),
 	chatSessionIsLocked: (id: string) => mocks.locked.has(id),
@@ -48,7 +41,10 @@ vi.mock("./runner", () => ({
 }))
 let diskDir: string | null = null
 let queue: typeof import("./message-queue")
-const runs: { run: ChatRun; finish: () => void }[] = []
+const runs: {
+	run: ChatRun
+	finish: () => void
+}[] = []
 beforeEach(async () => {
 	resetTestChatFiles(chatStore())
 	vi.resetModules()
@@ -57,8 +53,6 @@ beforeEach(async () => {
 	mocks.active.clear()
 	mocks.locked.clear()
 	runs.length = 0
-	const { createUserStateDb } = await import("../core/user-db")
-	mocks.handle = createUserStateDb(":memory:")
 	for (const id of ["a", "b"]) fixtureSession(chatStore(), id, id, 1, 1, null)
 	mocks.start.mockImplementation((input: { sessionId: string }) => {
 		const run = {
@@ -88,7 +82,6 @@ afterEach(async () => {
 		item.finish()
 	}
 	await new Promise((resolve) => setTimeout(resolve, 0))
-	mocks.handle.db.close()
 	if (diskDir) {
 		rmSync(diskDir, { recursive: true, force: true })
 		diskDir = null
@@ -100,7 +93,6 @@ function enqueue(text: string, requestId = text, sessionId = "a") {
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
 }
-
 it("acknowledges a retried steer only once even after the run finishes", () => {
 	const run = { id: "active" } as ChatRun
 	mocks.steerable.mockReturnValue(run)
@@ -117,14 +109,12 @@ it("acknowledges a retried steer only once even after the run finishes", () => {
 		/different message/,
 	)
 })
-
 it("leaves no receipt when there is no active run, allowing ordinary queue fallback", () => {
 	const input = { requestId: "idle", sessionId: "a", content: textContent("Next") }
 	expect(queue.trySteerChatMessage(input)).toBeNull()
 	expect(queue.listQueuedChatMessages("a")).toEqual([])
 	expect(queue.queueChatMessage(input).status).toBe("queued")
 })
-
 it("stores acknowledged messages durably with idempotency before any inference", () => {
 	const first = enqueue("first")
 	expect(enqueue("first").id).toBe(first.id)
@@ -133,7 +123,6 @@ it("stores acknowledged messages durably with idempotency before any inference",
 	expect(mocks.start).not.toHaveBeenCalled()
 	expect(() => enqueue("different", "first")).toThrow(/different message/)
 })
-
 it("reports current processing phases and stops exposing them after completion", async () => {
 	enqueue("phase visibility")
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
@@ -230,7 +219,6 @@ it("keeps failures retryable and does not let later messages overtake a failed h
 		count: 1,
 	})
 })
-
 it("preserves accepted actions across repeated failed-run retries, including actions added by a resumed run", async () => {
 	const item = enqueue("perform the actions")
 	await queue.processChatMessageQueue()
@@ -247,7 +235,7 @@ it("preserves accepted actions across repeated failed-run retries, including act
 			resources: [],
 			dependencies: [],
 		})
-		store.finish(job.id, "succeeded", { ok: true, text: "Completed", data: { large: "x".repeat(2_000_000) } })
+		store.finish(job.id, "succeeded", { ok: true, text: "Completed", data: { large: "x".repeat(2000000) } })
 		ids.push(job.id)
 		active.run.status = "error"
 		active.run.error = "model failed after the action"
@@ -262,7 +250,6 @@ it("preserves accepted actions across repeated failed-run retries, including act
 	}
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 })
-
 it("waits for accepted wait jobs even when the user retries an ordinary failed run", async () => {
 	const item = enqueue("wait for the action")
 	await queue.processChatMessageQueue()
@@ -298,7 +285,6 @@ it("runs dispatch under the requesting user's context", async () => {
 	})
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
-
 it("treats intentional cancellation as finished so later queued messages can run", async () => {
 	enqueue("cancel this")
 	enqueue("next")
@@ -309,22 +295,17 @@ it("treats intentional cancellation as finished so later queued messages can run
 	expect(mocks.start).toHaveBeenCalledTimes(2)
 	expect(JSON.stringify(mocks.start.mock.calls[1])).toContain("next")
 })
-
-it("recovers the file queue after reopening the ancillary state database", async () => {
-	const { createUserStateDb } = await import("../core/user-db")
-	mocks.handle.db.close()
+it("recovers the durable file queue after a cold store and worker restart", async () => {
 	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-recovery-"))
-	const path = join(diskDir, "sessions.sqlite")
-	mocks.handle = createUserStateDb(path)
 	recoverFileChats(chatStore())
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	const item = enqueue("restart recovery")
 	const id = fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("restart recovery")), 1)
 	fixtureRunRecord(chatStore(), "interrupted", "test", null, "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: id, run_id: "interrupted" })
-	mocks.handle.db.close()
-	mocks.handle = createUserStateDb(path)
-	recoverFileChats(chatStore())
+	recoverFileChats(new FileChatStore(chatStore().directory, chatStore().userId))
+	vi.resetModules()
+	queue = await import("./message-queue")
 	expect(
 		allChatRunRecords()
 			.filter((row) => row.id === "interrupted")
@@ -339,7 +320,6 @@ it("recovers the file queue after reopening the ancillary state database", async
 		count: 1,
 	})
 })
-
 it("waits for interrupted durable wait jobs and resumes from their result without replaying the user request", async () => {
 	const item = enqueue("send the email")
 	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send the email")), 1))
@@ -370,7 +350,6 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	expect(store.list()).toHaveLength(1)
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 })
-
 it("retains the recovery checkpoint if the resumed run is itself interrupted", async () => {
 	const item = enqueue("already accepted")
 	const store = getToolJobStore()
@@ -395,13 +374,8 @@ it("retains the recovery checkpoint if the resumed run is itself interrupted", a
 	)
 	expect(store.get(job.id)?.status).toBe("queued")
 })
-
 it("observes a pending external action across a disk restart without submitting it again", async () => {
-	const { createUserStateDb } = await import("../core/user-db")
-	mocks.handle.db.close()
 	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-job-recovery-"))
-	const path = join(diskDir, "sessions.sqlite")
-	mocks.handle = createUserStateDb(path)
 	recoverFileChats(chatStore())
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	const item = enqueue("send once")
@@ -433,8 +407,6 @@ it("observes a pending external action across a disk restart without submitting 
 	await first.tick()
 	await vi.waitFor(() => expect(firstStore.get(job.id)?.status).toBe("pending"))
 	await first.shutdown()
-	mocks.handle.db.close()
-	mocks.handle = createUserStateDb(path)
 	recoverFileChats(chatStore())
 	const secondStore = getToolJobStore()
 	const second = new ToolJobExecutor(secondStore, {
@@ -462,7 +434,6 @@ it("observes a pending external action across a disk restart without submitting 
 		await second.shutdown()
 	}
 })
-
 it("reports active work even when no user queue receipt is visible", async () => {
 	enqueue("background turn")
 	await queue.processChatMessageQueue()
@@ -475,7 +446,6 @@ it("reports active work even when no user queue receipt is visible", async () =>
 		pendingSteerIds: [],
 	})
 })
-
 it("retains pending steering until its delivery event and then clears it", async () => {
 	enqueue("original turn")
 	await queue.processChatMessageQueue()
@@ -499,7 +469,6 @@ it("retains pending steering until its delivery event and then clears it", async
 	run.status = "done"
 	expect(queue.getChatQueueState("a").run).toBeNull()
 })
-
 it("never dispatches discarded history after a crash before queue receipt cleanup", async () => {
 	const old = enqueue("Old instruction", "discarded-receipt")
 	chatStore().update("a", (chat) => {
@@ -514,16 +483,27 @@ it("never dispatches discarded history after a crash before queue receipt cleanu
 	enqueue("New instruction", "new-after-edit")
 	await queue.processChatMessageQueue()
 	expect(mocks.start).toHaveBeenCalledOnce()
-	expect((mocks.start.mock.calls[0][0] as { messages: { content: unknown }[] }).messages[0].content).toEqual(
-		textContent("New instruction"),
-	)
+	expect(
+		(
+			mocks.start.mock.calls[0][0] as {
+				messages: {
+					content: unknown
+				}[]
+			}
+		).messages[0].content,
+	).toEqual(textContent("New instruction"))
 })
-
 it("dispatches a healthy conversation when an unrelated transcript needs repair", async () => {
 	const { writeFileSync } = await import("node:fs")
 	enqueue("Healthy request", "healthy-receipt", "b")
 	writeFileSync(chatStore().path("a"), "damaged transcript")
 	await queue.processChatMessageQueue()
 	expect(mocks.start).toHaveBeenCalledOnce()
-	expect((mocks.start.mock.calls[0][0] as { sessionId: string }).sessionId).toBe("b")
+	expect(
+		(
+			mocks.start.mock.calls[0][0] as {
+				sessionId: string
+			}
+		).sessionId,
+	).toBe("b")
 })

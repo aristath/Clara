@@ -381,7 +381,7 @@ describe("chat/MessageRow", () => {
 		)
 	})
 
-	it("renders external phone context as a collapsed provenance disclosure", async () => {
+	it("renders uploaded file context as a collapsed provenance disclosure", async () => {
 		const message: LocalChatMessage = {
 			id: 9,
 			role: "user",
@@ -391,9 +391,8 @@ describe("chat/MessageRow", () => {
 					{ type: "text", text: "What am I looking at?" },
 					{
 						type: "external_context",
-						source: "android_assist",
+						source: "web_upload",
 						label: "Firefox",
-						packageName: "org.mozilla.firefox",
 						uri: "https://example.test",
 						text: "Visible page text",
 						capturedAt: 1234,
@@ -407,7 +406,7 @@ describe("chat/MessageRow", () => {
 		const disclosure = view.container.querySelector("details.external-context-details")
 		expect(disclosure).toBeTruthy()
 		expect(disclosure?.hasAttribute("open")).toBe(false)
-		expect(disclosure?.querySelector("summary")?.textContent).toBe("Screen context from Firefox")
+		expect(disclosure?.querySelector("summary")?.textContent).toBe("Attachment · Firefox")
 		expect(disclosure?.querySelector("pre")?.textContent).toBe("Visible page text")
 		expect(view.container.textContent).toContain("What am I looking at?")
 	})

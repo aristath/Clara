@@ -2,7 +2,6 @@ import { todoMatchesDisplaySearch } from "@clara/shared"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
-import { publishSyncAvailable } from "../sync/change-signal"
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { notifyWakeListeners } from "../automations/event-outbox"
 import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
@@ -114,9 +113,8 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 					recurrenceSeriesId: item.recurrenceSeriesId,
 					recurrenceParentId: item.recurrenceParentId,
 					recurrenceIndex: item.recurrenceIndex,
-					source: context?.devicePubkey ? "android" : "core",
+					source: "core",
 				},
-				...(context?.devicePubkey ? { devicePubkey: context.devicePubkey } : {}),
 				...(context?.automationLineage?.length ? { lineageRuleIds: context.automationLineage } : {}),
 			},
 			now,
@@ -145,7 +143,6 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 		}
 		for (const id of deletes) for (const dependency of get(id)?.dependencyIds ?? []) link(dependency, id, false)
 		files.commit([...changed.values()], deletes, events)
-		publishSyncAvailable(null, "todos")
 		requestAutomationScheduleRefresh()
 		queueMicrotask(notifyWakeListeners)
 	}

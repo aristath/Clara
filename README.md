@@ -1,9 +1,9 @@
 # Clara
 
 Clara is a self-hosted personal assistant with streaming chat, tools, semantic memory,
-calendar events, todos, governed automations, voice, images, email, and a native Android companion.
+calendar events, todos, governed automations, voice, images, email, and a thin Android web wrapper.
 One TypeScript runtime serves the Hono API and background services. A React web
-interface provides chat and administration; the Kotlin/Compose Android app connects through Clara Pipe.
+interface provides chat and administration; the Kotlin Android shell displays the same server-hosted UI through the existing tunnel.
 
 ## Start locally
 
@@ -45,7 +45,7 @@ Start with the [documentation index](docs/README.md).
 - [Chat](docs/chat.md), [tools](docs/tools.md), and [API](docs/api.md): execution and client contracts.
 - [Media library](docs/media-library.md): generated files, previews, rename, and deletion.
 - [Vocal sound library](docs/sound-library.md): label recordings, preview presets, and perform inline sound sequences.
-- [Android](apps/clara-app/README.md): native companion setup and capability guides.
+- [Android](apps/clara-app/README.md): QR-paired wrapper build and setup.
 
 Installations still converting SQLite job storage must follow the
 [tool-job cutover guide](docs/tool-job-storage.md) before starting file-backed runtime code.
@@ -65,7 +65,6 @@ Ogg Opus and their filenames simplified; the recorded performances are intact.
 npm run docs:check
 npm run check
 npm run shared:check
-npm run pipe:check
 npm run web:check
 npm run lint
 npm test

@@ -21,8 +21,7 @@ request; authenticated browser identity takes precedence.
 
 Memory routes, `/api/playbook-queue`, and `/api/chat/media` additionally admit verified loopback internal
 requests. That exception is based on the server's socket marker, not a caller's
-claim in a header. Paired phone traffic uses the Pipe's own device authentication.
-See [profiles](users.md) and [Pipe](pipe.md).
+claim in a header. Paired wrappers establish device-bound web cookies through expiring one-use handoffs. See [profiles](users.md) and [wrapper authentication](android-replacement.md).
 
 Errors are normally JSON `{message: ...}` with an HTTP status. Chat can also emit
 streamed errors after its response begins. Most request bodies have a 50 MiB
@@ -54,9 +53,7 @@ an active run on the same session yields 409.
 `POST /api/chat/steer` delivers an additional message to an active persistent run;
 it is distinct from queueing a future turn. Session creation, messages, reactions,
 archive/privacy, and unlock endpoints are listed in [the inventory](api-routes.md).
-The HTTP messages GET returns the transcript array; Pipe history retrieval also
-supports bounded pages. Use the [shared client](../packages/clara-shared/src/client.ts)
-and [Pipe contracts](../packages/clara-pipe/src/types.ts) for each transport's shape.
+The HTTP messages GET returns the transcript array. The [shared client](../packages/clara-shared/src/client.ts) defines the web request and response shapes.
 
 ## Web live delivery
 
@@ -136,8 +133,7 @@ with `?meta=1`.
 `POST /api/chat/attachments` accepts raw bytes, MIME in `Content-Type`, and a
 URI-encoded filename in `X-Clara-Filename`. Still images become user-owned
 assets; GIF/video/documents become workspace attachments under unique
-`@/Incoming/Web/` paths. Android transfers use resumable Pipe uploads into
-`Incoming/Android`. Media context is untrusted and video/GIF requires a compatible
+`@/Incoming/Web/` paths, including uploads selected in the Android wrapper. Media context is untrusted and video/GIF requires a compatible
 inference backend. Files listing, text read/write, raw bytes, and upload endpoints
 are in [the route inventory](api-routes.md#files).
 
@@ -164,7 +160,6 @@ ordering carries across folder navigation and refreshes.
   Neither is a public unauthenticated liveness endpoint. See [run logging](run-logging.md).
 - `/api/audio` owns host devices, microphone testing, voice status/focus,
   playback, breathing, and numeric meters. See [voice](voice.md), [breathing](breathing.md).
-- `/api/pipe` exposes pairing/status/device revocation; `/api/sync` exposes sync
-  projections. See [Pipe](pipe.md).
+- `/api/mobile` exposes QR pairing, device proof, browser handoff, status and profile-scoped device revocation. See [wrapper authentication](android-replacement.md).
 
 The [complete inventory](api-routes.md) is checked against source with `npm run docs:check`.
