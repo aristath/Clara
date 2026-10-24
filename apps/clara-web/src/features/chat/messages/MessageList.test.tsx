@@ -49,6 +49,58 @@ describe("chat/MessageList", () => {
 		view = null
 	})
 
+	it("reveals actions only for the selected message, supports keyboard selection, and cancels without editing", async () => {
+		const props = { ...listProps(history(4)), onResend: vi.fn() }
+		view = await renderUi(<MessageList {...props} />)
+		const toolbar = () => view!.container.querySelector('[aria-label="Message actions"]')
+		expect(toolbar()).toBeNull()
+		expect(view.container.querySelector('[aria-label="Edit and resend"]')).toBeNull()
+		const contents = view.container.querySelectorAll<HTMLElement>(".chat-message-content")
+		act(() => contents[0].click())
+		expect(toolbar()?.textContent).toBe("EditResendRevertCancel")
+		expect(props.onStartEdit).not.toHaveBeenCalled()
+		act(() => {
+			contents[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+		})
+		expect(view.container.querySelectorAll('[aria-label="Message actions"]')).toHaveLength(1)
+		expect(toolbar()?.closest(".chat-message")?.classList.contains("assistant")).toBe(true)
+		act(() =>
+			[...toolbar()!.querySelectorAll<HTMLButtonElement>("button")]
+				.find((button) => button.textContent === "Resend")!
+				.click(),
+		)
+		expect(props.onResend).toHaveBeenCalledWith(1)
+		act(() =>
+			[...toolbar()!.querySelectorAll<HTMLButtonElement>("button")]
+				.find((button) => button.textContent === "Cancel")!
+				.click(),
+		)
+		expect(toolbar()).toBeNull()
+		expect(props.onRevert).not.toHaveBeenCalled()
+	})
+
+	it("leaves links, disclosures, and text selection alone", async () => {
+		const props = listProps([
+			{ id: 1, role: "assistant", content: textContent("[Link](#example)\n\n<think>Private step</think>") },
+		])
+		view = await renderUi(<MessageList {...props} />)
+		act(() => view!.container.querySelector<HTMLAnchorElement>("a")!.click())
+		act(() => view!.container.querySelector<HTMLElement>("summary")!.click())
+		expect(view.container.querySelector('[aria-label="Message actions"]')).toBeNull()
+		const selection = window.getSelection()!
+		const range = document.createRange()
+		range.selectNodeContents(view.container.querySelector("p")!)
+		selection.addRange(range)
+		act(() => view!.container.querySelector<HTMLElement>(".chat-message-content")!.click())
+		expect(view.container.querySelector('[aria-label="Message actions"]')).toBeNull()
+		selection.removeAllRanges()
+		act(() => view!.container.querySelector<HTMLElement>(".chat-message-content")!.click())
+		const resend = [
+			...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="Message actions"] button'),
+		].find((button) => button.textContent === "Resend")!
+		expect(resend.disabled).toBe(true)
+	})
+
 	it("preserves original message order and edit and reaction targets", async () => {
 		const onStartEdit = vi.fn()
 		const onReact = vi.fn()
@@ -86,6 +138,7 @@ describe("chat/MessageList", () => {
 			expect.stringContaining("second"),
 			expect.stringContaining("current"),
 		])
+		act(() => view!.container.querySelector<HTMLElement>(".chat-message.user .chat-message-content")!.click())
 		view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit and resend"]')?.click()
 		view.container.querySelector<HTMLButtonElement>('button[aria-label="heart"]')?.click()
 		expect(onStartEdit).toHaveBeenCalledWith(0)
@@ -131,6 +184,7 @@ describe("chat/MessageList", () => {
 		expect(groups[1].textContent).toMatch(/tools_list.*Look up.*memory_query.*Save the record.*memory_record/s)
 		expect(view.container.querySelector(".markdown-content > p strong")?.textContent).toBe("correction")
 		expect(view.container.textContent).toContain("Correction saved.")
+		act(() => groups[1].querySelectorAll<HTMLElement>(".activity-steps > li")[1].click())
 		const nestedEdit = groups[1].querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!
 		act(() => {
 			nestedEdit.click()
@@ -331,6 +385,7 @@ describe("chat/MessageList", () => {
 	it("keeps edit and reaction targets tied to the original transcript after windowing", async () => {
 		const props = listProps(history(25))
 		view = await renderUi(<MessageList {...props} />)
+		act(() => view!.container.querySelector<HTMLElement>(".chat-message.assistant .chat-message-content")!.click())
 		act(() => {
 			view!.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click()
 			view!.container.querySelector<HTMLButtonElement>('[aria-label="heart"]')!.click()
@@ -342,6 +397,7 @@ describe("chat/MessageList", () => {
 				.find((button) => button.textContent?.trim() === "Load more")!
 				.click(),
 		)
+		act(() => view!.container.querySelector<HTMLElement>(".chat-message.user .chat-message-content")!.click())
 		act(() => view!.container.querySelector<HTMLButtonElement>('[aria-label="Edit and resend"]')!.click())
 		expect(props.onStartEdit).toHaveBeenLastCalledWith(6)
 	})

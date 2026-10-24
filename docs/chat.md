@@ -63,7 +63,14 @@ and steering the current turn are distinct operations.
 
 ## Correcting Clara's responses
 
-Completed assistant messages have an edit button. Thinking and response text use
+Click a saved message (or an expanded Thinking item) to reveal **Edit**, **Resend**,
+**Revert**, and **Cancel**. Links, playback controls, and disclosures keep their own
+behavior. **Resend** on your message sends it again; on Clara's message it regenerates
+the whole reply from the preceding user message, retaining that user message and
+its attachments. **Revert** removes the selected message and everything after it.
+History actions are unavailable while a reply or history change is in progress.
+
+**Edit** opens the inline editor. Thinking and response text use
 separate fields; **Save correction** updates the existing message without
 regenerating a reply or removing later messages. Tools, attachments, message IDs,
 timestamps, reactions and queued sends are preserved. Editing

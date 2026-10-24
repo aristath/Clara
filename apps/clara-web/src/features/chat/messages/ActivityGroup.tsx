@@ -1,3 +1,4 @@
+import { messageSelection } from "./MessageActions"
 import parseHtml from "html-react-parser"
 import type { ReactNode } from "react"
 import type { ToolResultPart } from "@clara/shared"
@@ -9,7 +10,11 @@ import type { ActivityGroup as Group } from "./activity-groups"
 export function ActivityGroup({
 	group,
 	renderMessageActions,
+	onSelectMessage,
+	canSelectMessage,
 }: {
+	onSelectMessage?: (owner: number) => void
+	canSelectMessage?: (owner: number) => boolean
 	group: Group
 	renderMessageActions: (owner: number) => ReactNode
 }) {
@@ -44,7 +49,12 @@ export function ActivityGroup({
 			</summary>
 			<ul className="activity-steps">
 				{group.entries.map((entry, index) => (
-					<li key={entry.key}>
+					<li
+						key={entry.key}
+						{...messageSelection(
+							canSelectMessage?.(entry.owner) ? () => onSelectMessage?.(entry.owner) : undefined,
+						)}
+					>
 						{entry.kind === "thinking" ? (
 							<>
 								<span className="activity-step-label">Thinking</span>

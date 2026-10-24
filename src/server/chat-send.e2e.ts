@@ -465,6 +465,11 @@ async function editableHistory() {
 	await page
 		.locator(".chat-message.user")
 		.filter({ hasText: "Selected revert point" })
+		.locator(".chat-message-content")
+		.click()
+	await page
+		.locator(".chat-message.user")
+		.filter({ hasText: "Selected revert point" })
 		.getByRole("button", { name: "Edit and resend" })
 		.click()
 	return sessionId
@@ -957,6 +962,7 @@ it("corrects completed assistant thinking and responses in place, survives reloa
 			.poll(() => other.locator(".chat-message.assistant").textContent())
 			.toContain("I saved a nonexistent file.")
 		const runCount = runs.length
+		await page.locator(".chat-message.assistant .chat-message-content").click()
 		await page.getByRole("button", { name: "Edit response and thinking" }).click()
 		await page.getByLabel("Edit thinking 1", { exact: true }).fill("Corrected assumption")
 		await page.getByLabel("Edit response 2", { exact: true }).fill("I have not saved a file.")

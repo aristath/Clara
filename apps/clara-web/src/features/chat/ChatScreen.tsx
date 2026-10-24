@@ -1082,11 +1082,12 @@ export function ChatScreen() {
 		}
 	}
 
-	async function saveEdit() {
+	async function saveEdit(index?: number) {
 		const sessionId = activeId
-		const original = messages.find((message) => message.id === editingMessageId)
+		const original =
+			index === undefined ? messages.find((message) => message.id === editingMessageId) : messages[index]
 		if (!sessionId || original?.id === undefined || activeRunning || historyEditRef.current) return
-		const text = editContent.trim()
+		const text = (index === undefined ? editContent : displayText(normalizeContent(original.content))).trim()
 		const originalContent = normalizeContent(original.content)
 		const attachments = originalContent.parts.filter(
 			(part): part is ChatAttachmentPart => part.type === "image" || part.type === "external_context",
@@ -1116,6 +1117,31 @@ export function ChatScreen() {
 			queueDrainRef.current()
 		} catch (error) {
 			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
+		} finally {
+			historyEditRef.current = false
+			setHistoryEditSessionId(null)
+		}
+	}
+
+	async function resendMessage(index: number) {
+		if (messages[index]?.role === "user") return saveEdit(index)
+		const sessionId = activeId
+		if (!sessionId || activeRunning || historyEditRef.current) return
+		const userIndex = messages.slice(0, index).findLastIndex((message) => message.role === "user")
+		const firstReply = messages[userIndex + 1]
+		if (userIndex < 0 || firstReply?.id === undefined) return
+		const agentId = activeSession?.agent_id
+		historyEditRef.current = true
+		setHistoryEditSessionId(sessionId)
+		try {
+			await replaceHistoryPrefix(sessionId, firstReply.id)
+			// Stored history already contains the original user message and attachments.
+			// Start the normal chat run without appending a duplicate prompt.
+			void reconnectActiveRun(sessionId, (signal) =>
+				clara.chat.start({ sessionId, messages: [], temperature, agentId }, signal),
+			)
+		} catch (error) {
+			notifications.show({ color: "red", title: "Resend failed", message: errorMessage(error) })
 		} finally {
 			historyEditRef.current = false
 			setHistoryEditSessionId(null)
@@ -1595,6 +1621,7 @@ export function ChatScreen() {
 				onStartEdit={startEdit}
 				onSaveEdit={() => void saveEdit()}
 				onSaveAssistantEdit={(edits) => void saveAssistantEdit(edits)}
+				onResend={(index) => void resendMessage(index)}
 				onRevert={(index) => void revertHere(index)}
 				onCancelEdit={cancelEdit}
 				onReact={(id, type) => void react(id, type)}

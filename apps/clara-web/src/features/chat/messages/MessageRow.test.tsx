@@ -15,7 +15,6 @@ function row(message: LocalChatMessage, overrides: Partial<Parameters<typeof Mes
 			editable={false}
 			editContent=""
 			onEditContentChange={() => undefined}
-			onStartEdit={() => undefined}
 			onSaveEdit={() => undefined}
 			onRevert={() => undefined}
 			onCancelEdit={() => undefined}

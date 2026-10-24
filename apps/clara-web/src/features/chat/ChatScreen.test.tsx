@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	settingsGet: vi.fn(),
 	sessionCreate: vi.fn(),
 	sessionMessages: vi.fn(),
+	start: vi.fn(),
 	enqueue: vi.fn(),
 	steer: vi.fn(),
 	queue: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("@/client", () => ({
 		health: { get: () => Promise.resolve({ llm: { models: [] } }) },
 		skills: { list: () => Promise.resolve([]) },
 		chat: {
+			start: mocks.start,
 			steer: mocks.steer,
 			enqueue: mocks.enqueue,
 			queue: mocks.queue,
@@ -956,6 +958,7 @@ describe("assistant corrections", () => {
 			return Promise.resolve({ ok: true, messages, reactions: {} })
 		})
 		await mount()
+		act(() => view.container.querySelector<HTMLElement>(".chat-message.assistant .chat-message-content")!.click())
 		act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click())
 		change("Edit thinking 1", "fixed")
 		change("Edit response 2", "correction")
@@ -984,6 +987,7 @@ describe("assistant corrections", () => {
 		mocks.sessionMessages.mockResolvedValue([stored(2, "assistant", "original")])
 		mocks.editAssistantMessage.mockRejectedValue(new ClaraApiError("Response changed", 409, ""))
 		await mount()
+		act(() => view.container.querySelector<HTMLElement>(".chat-message.assistant .chat-message-content")!.click())
 		act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click())
 		change("Edit response 1", "my correction")
 		saveCorrection()
@@ -1014,8 +1018,68 @@ describe("chat history actions", () => {
 		)
 	}
 	function editSelected() {
-		act(() => view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Edit and resend"]')[1].click())
+		act(() => view.container.querySelectorAll<HTMLElement>(".chat-message.user .chat-message-content")[1].click())
+		act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit and resend"]')!.click())
 	}
+	it("regenerates an assistant continuation from the original user message, without duplicating the prompt", async () => {
+		const rows = [...history().slice(0, 2), stored(3, "assistant", "Continuation"), stored(4, "user", "Later turn")]
+		mocks.sessionMessages.mockResolvedValue(rows)
+		mocks.replaceMessages.mockImplementation(() => {
+			mocks.sessionMessages.mockResolvedValue(rows.slice(0, 1))
+			return Promise.resolve({ ok: true, messages: rows.slice(0, 1), reactions: {} })
+		})
+		mocks.start.mockResolvedValue(null)
+		await mount()
+		act(() =>
+			view.container.querySelectorAll<HTMLElement>(".chat-message.assistant .chat-message-content")[1].click(),
+		)
+		click("Resend")
+		click("Resend")
+		await flush()
+		expect(mocks.replaceMessages).toHaveBeenCalledTimes(1)
+		expect(mocks.replaceMessages).toHaveBeenCalledWith(
+			"a",
+			rows.slice(0, 1).map(({ id, role, content }) => ({ id, role, content })),
+			4,
+			expect.any(AbortSignal),
+		)
+		expect(mocks.start).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ sessionId: "a", messages: [] }),
+			expect.any(AbortSignal),
+		)
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+		expect(view.container.textContent).toContain("Earlier question")
+		expect(view.container.textContent).not.toContain("Continuation")
+	})
+
+	it("does not regenerate after a stale history write", async () => {
+		mocks.sessionMessages.mockResolvedValue(history())
+		mocks.replaceMessages.mockRejectedValue(new ClaraApiError("Conversation changed", 409, ""))
+		await mount()
+		act(() => view.container.querySelector<HTMLElement>(".chat-message.assistant .chat-message-content")!.click())
+		click("Resend")
+		await flush()
+		expect(mocks.start).not.toHaveBeenCalled()
+		expect(view.container.textContent).toContain("Later answer")
+	})
+
+	it("resends the original user message directly from its action menu", async () => {
+		const rows = history()
+		mocks.sessionMessages.mockResolvedValue(rows)
+		mocks.replaceMessages.mockImplementation(() => {
+			mocks.sessionMessages.mockResolvedValue(rows.slice(0, 2))
+			return Promise.resolve({ ok: true, messages: rows.slice(0, 2), reactions: {} })
+		})
+		await mount()
+		act(() => view.container.querySelectorAll<HTMLElement>(".chat-message.user .chat-message-content")[1].click())
+		click("Resend")
+		await flush()
+		expect(mocks.enqueue).toHaveBeenCalledWith(
+			expect.objectContaining({ sessionId: "a", content: textContent("Selected question") }),
+		)
+		expect(mocks.start).not.toHaveBeenCalled()
+	})
+
 	it("removes the selected message, uses the canonical save response, and closes editing without another read", async () => {
 		const rows = history()
 		mocks.sessionMessages.mockResolvedValue(rows)
@@ -1066,10 +1130,9 @@ describe("chat history actions", () => {
 		})
 		await mount()
 		act(() =>
-			view.container
-				.querySelectorAll<HTMLButtonElement>('button[aria-label="Edit and resend"]')
-				[index / 2].click(),
+			view.container.querySelectorAll<HTMLElement>(".chat-message.user .chat-message-content")[index / 2].click(),
 		)
+		act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit and resend"]')!.click())
 		click("Revert")
 		await flush()
 		expect((mocks.replaceMessages.mock.calls[0][1] as { id: number }[]).map((row) => row.id)).toEqual(
@@ -1171,7 +1234,8 @@ it("ignores a pre-save history read that arrives after the canonical revert resp
 	]
 	mocks.sessionMessages.mockResolvedValue(rows)
 	await mount()
-	act(() => view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Edit and resend"]')[1].click())
+	act(() => view.container.querySelectorAll<HTMLElement>(".chat-message.user .chat-message-content")[1].click())
+	act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit and resend"]')!.click())
 	const stale = pending<typeof rows>()
 	mocks.sessionMessages.mockReturnValueOnce(stale.promise)
 	await act(async () => {

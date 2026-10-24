@@ -9,18 +9,21 @@ import {
 	type ReactionType,
 	type AssistantTextEdit,
 } from "@clara/shared"
-import { Check, Pencil, Undo2 } from "lucide-react"
-import { useMemo, type ReactElement } from "react"
-import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
+import { Check, Undo2 } from "lucide-react"
+import { useMemo, type ReactElement, type ReactNode } from "react"
+import { Button, Spinner, Text, Textarea } from "@/ui"
 import { ExternalContextParts } from "./ExternalContextParts"
 import { MessageProse } from "./MessageProse"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
 import { MessagePartView } from "./MessagePartView"
 import type { ActivityGroup, ProsePart } from "./activity-groups"
+import { messageSelection } from "./MessageActions"
 import { AssistantMessageEditor } from "./AssistantMessageEditor"
 
 export interface MessageRowProps {
+	onSelect?: () => void
+	actions?: ReactNode
 	displayParts?: ProsePart[]
 	renderActivity?: (group: ActivityGroup) => ReactElement
 	activityOnly?: boolean
@@ -35,7 +38,6 @@ export interface MessageRowProps {
 	editContent: string
 	reaction?: ReactionType
 	onEditContentChange: (value: string) => void
-	onStartEdit: () => void
 	onSaveEdit: () => void
 	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
 	onRevert: () => void
@@ -45,6 +47,8 @@ export interface MessageRowProps {
 
 /** A single chat message: a right-aligned user bubble, or Clara's plain reply. */
 export function MessageRow({
+	onSelect,
+	actions,
 	displayParts,
 	renderActivity,
 	activityOnly = false,
@@ -58,7 +62,6 @@ export function MessageRow({
 	editContent,
 	reaction,
 	onEditContentChange,
-	onStartEdit,
 	onSaveEdit,
 	onSaveAssistantEdit,
 	onRevert,
@@ -86,7 +89,6 @@ export function MessageRow({
 	}, [])
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
-	const userEditable = editable && message.role === "user"
 
 	if (message.role === "assistant" && editing && onSaveAssistantEdit) {
 		return (
@@ -142,37 +144,15 @@ export function MessageRow({
 
 	return (
 		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
-			{!activityOnly && (streaming || editable || queued || sending) ? (
+			{!activityOnly && (streaming || queued || sending) ? (
 				<div className="chat-message-meta">
 					{streaming ? <Spinner size="xs" /> : null}
 					{sending || queued ? (
 						<span className="chat-message-queued">{sending ? "sending" : "queued"}</span>
 					) : null}
-					{editable ? (
-						<IconButton
-							aria-label={message.role === "assistant" ? "Edit response and thinking" : "Edit and resend"}
-							size="sm"
-							variant="subtle"
-							onClick={onStartEdit}
-						>
-							<Pencil size={14} />
-						</IconButton>
-					) : null}
 				</div>
 			) : null}
-			<div
-				onClick={userEditable ? onStartEdit : undefined}
-				onKeyDown={
-					userEditable
-						? (event) => {
-								if (event.key === "Enter") onStartEdit()
-							}
-						: undefined
-				}
-				role={userEditable ? "button" : undefined}
-				tabIndex={userEditable ? 0 : undefined}
-				className="chat-message-content markdown-content"
-			>
+			<div {...messageSelection(onSelect)} className="chat-message-content markdown-content">
 				<MessageProse
 					parts={displayParts ?? visibleParts}
 					streaming={streaming}
@@ -183,6 +163,7 @@ export function MessageRow({
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">{sending || queued ? "Attachments pending" : "(empty)"}</Text>
 			) : null}
+			{actions}
 			{!activityOnly && message.role === "assistant" && message.id && !streaming ? (
 				<ReactionRow reaction={reaction} onReact={onReact} />
 			) : null}
