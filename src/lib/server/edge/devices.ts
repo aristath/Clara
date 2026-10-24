@@ -84,6 +84,11 @@ export function buildPairedDevicesStore(files: SecurityFiles) {
 				.sort((a, b) => a.created_at - b.created_at || a.id - b.id)
 				.map(toPairedDevice)
 		},
+		/** Server-only signing secret; never serialize this into an API response. */
+		deviceSessionSecret(id: number): string | null {
+			const device = files.readDevices().devices.find((device) => device.id === id && device.revoked === 0)
+			return device?.token ?? null
+		},
 		getDevice(id: number): PairedDevice | null {
 			const device = files.readDevices().devices.find((device) => device.id === id)
 			return device ? toPairedDevice(device) : null
