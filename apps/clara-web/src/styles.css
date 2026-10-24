@@ -298,6 +298,13 @@ pre code {
 	background: light-dark(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.04));
 }
 
+.chat-message-content[role="button"]:focus-visible,
+.activity-steps > li[role="button"]:focus-visible {
+	outline: 2px solid var(--mantine-primary-color-filled);
+	outline-offset: 3px;
+	border-radius: 6px;
+}
+
 .chat-message.editing {
 	gap: 0.65rem;
 }

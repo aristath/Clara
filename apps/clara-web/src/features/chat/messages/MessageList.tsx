@@ -1,12 +1,12 @@
 import { normalizeContent, type AssistantTextEdit, type LocalChatMessage, type ReactionType } from "@clara/shared"
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react"
-import { Button, IconButton, Text } from "@/ui"
+import { Button, Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
 import { MessageRow } from "./MessageRow"
 import { ActivityGroup } from "./ActivityGroup"
 import { groupMessageActivities } from "./activity-groups"
 import { ReactionRow } from "./ReactionRow"
-import { Pencil } from "lucide-react"
+import { MessageActions } from "./MessageActions"
 
 const PAGE_SIZE = 10
 const EMPTY_SENDING_KEYS = new Set<string>()
@@ -32,6 +32,7 @@ export interface MessageListProps {
 	onStartEdit: (index: number) => void
 	onSaveEdit: () => void
 	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
+	onResend?: (index: number) => void
 	onRevert: (index: number) => void
 	onCancelEdit: () => void
 	onReact: (messageId: number, type: ReactionType) => void
@@ -68,10 +69,18 @@ export function MessageList({
 	onStartEdit,
 	onSaveEdit,
 	onSaveAssistantEdit,
+	onResend,
 	onRevert,
 	onCancelEdit,
 	onReact,
 }: MessageListProps) {
+	const [selection, setSelection] = useState<{ sessionKey: string | null; id: number } | null>(null)
+	const selectedId = selection?.sessionKey === sessionKey ? selection?.id : null
+	if (
+		selection &&
+		(selection.sessionKey !== sessionKey || isRunning || !messages.some((message) => message.id === selection.id))
+	)
+		setSelection(null)
 	const [historyWindow, setHistoryWindow] = useState({ sessionKey, count: PAGE_SIZE })
 	// Reset only pagination on a session switch; keep the viewport's lifecycle intact.
 	if (historyWindow.sessionKey !== sessionKey) setHistoryWindow({ sessionKey, count: PAGE_SIZE })
@@ -118,22 +127,42 @@ export function MessageList({
 			editingIndex === null
 		)
 	}
+	function canSelect(message: LocalChatMessage) {
+		return message.id !== undefined && !isRunning && !historyEditBusy && editingIndex === null
+	}
+	function select(index: number) {
+		const message = messages[index]
+		if (message && canSelect(message)) setSelection({ sessionKey, id: message.id! })
+	}
+	function actions(index: number) {
+		const message = messages[index]
+		if (message?.id !== selectedId || editingIndex !== null) return null
+		return (
+			<MessageActions
+				assistant={message.role === "assistant"}
+				editable={canEdit(message)}
+				busy={historyEditBusy || isRunning}
+				resendable={
+					Boolean(onResend) &&
+					(message.role === "user" || messages.slice(0, index).some((row) => row.role === "user"))
+				}
+				onEdit={() => {
+					setSelection(null)
+					onStartEdit(index)
+				}}
+				onResend={() => onResend?.(index)}
+				onRevert={() => onRevert(index)}
+				onCancel={() => setSelection(null)}
+			/>
+		)
+	}
 	function sourceActions(owner: number) {
 		const source = projected.find((row) => row.index === owner)
 		if (!source?.activityOnly) return null
 		const { message, index } = source
 		return (
 			<div className="activity-message-actions">
-				{canEdit(message) ? (
-					<IconButton
-						aria-label="Edit response and thinking"
-						size="sm"
-						variant="subtle"
-						onClick={() => onStartEdit(index)}
-					>
-						<Pencil size={14} />
-					</IconButton>
-				) : null}
+				{actions(index)}
 				{message.id !== undefined && !isMessageStreaming(message, activeAssistantId) ? (
 					<ReactionRow reaction={reactions[message.id]} onReact={(type) => onReact(message.id!, type)} />
 				) : null}
@@ -177,7 +206,12 @@ export function MessageList({
 							displayParts={message.role === "assistant" ? parts : undefined}
 							activityOnly={activityOnly}
 							renderActivity={(group) => (
-								<ActivityGroup group={group} renderMessageActions={sourceActions} />
+								<ActivityGroup
+									group={group}
+									renderMessageActions={sourceActions}
+									onSelectMessage={(owner) => select(owner)}
+									canSelectMessage={(owner) => canSelect(messages[owner])}
+								/>
 							)}
 							streaming={isMessageStreaming(message, activeAssistantId)}
 							sending={message.clientKey !== undefined && sendingKeys.has(message.clientKey)}
@@ -187,11 +221,12 @@ export function MessageList({
 							}
 							editing={editingIndex === index}
 							historyEditBusy={historyEditBusy || isRunning}
-							editable={canEdit(message)}
+							editable={canSelect(message)}
+							onSelect={canSelect(message) ? () => select(index) : undefined}
+							actions={activityOnly ? null : actions(index)}
 							editContent={editContent}
 							reaction={message.id ? reactions[message.id] : undefined}
 							onEditContentChange={onEditContentChange}
-							onStartEdit={() => onStartEdit(index)}
 							onSaveEdit={onSaveEdit}
 							onSaveAssistantEdit={onSaveAssistantEdit}
 							onRevert={() => onRevert(index)}

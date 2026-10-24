@@ -119,6 +119,7 @@ it("groups saved continuations on desktop and mobile while keeping inspection, e
 			.click()
 		await expect.poll(() => page.getByRole("dialog").locator("code").textContent()).toContain('"query": "example"')
 		await page.keyboard.press("Escape")
+		expect(await page.getByRole("group", { name: "Message actions", exact: true }).count()).toBe(0)
 		const originalControls = groups.nth(1).locator(".activity-message-actions").first()
 		await originalControls.getByRole("button", { name: "heart", exact: true }).click()
 		await expect
@@ -130,6 +131,9 @@ it("groups saved continuations on desktop and mobile while keeping inspection, e
 					>,
 			)
 			.toMatchObject({ [sourceMessageId]: "heart" })
+		await groups.nth(1).getByText("Look up the existing record.", { exact: true }).click()
+		await expect.poll(() => originalControls.getByRole("button").allTextContents()).toContain("Resend")
+		await page.screenshot({ path: "/tmp/clara-message-actions.png", fullPage: true })
 		await originalControls.getByRole("button", { name: "Edit response and thinking", exact: true }).click()
 		await page.getByRole("textbox", { name: "Edit thinking 1", exact: true }).waitFor()
 		expect(await page.getByRole("textbox", { name: "Edit thinking 1", exact: true }).inputValue()).toBe(
