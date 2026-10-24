@@ -1,0 +1,15 @@
+[Unit]
+Description=Streaming Qwen3-TTS 1.7B on CPU
+After=clara-box.service network-online.target
+Requires=clara-box.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman exec --user %u --env HOME=%h --env QWEN_TTS_ROOT=%h/qwen3-tts-cpu --env QWEN_TTS_ENGINE=%h/qwen3-tts-cpu/engine/qwen_tts --env QWEN_TTS_CPU_THREADS=6 --env CUDA_VISIBLE_DEVICES= --env OMP_NUM_THREADS=1 --env OPENBLAS_NUM_THREADS=1 clara %h/qwen3-tts-cpu/.venv/bin/python %h/clara/scripts/clara-tts-cpu-server.py
+ExecStop=-/usr/bin/podman exec --user %u clara /usr/bin/pkill -TERM -f "^%h/qwen3-tts-cpu/.venv/bin/python %h/clara/scripts/clara-tts-cpu-server.py$"
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

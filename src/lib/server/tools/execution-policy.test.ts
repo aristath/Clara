@@ -107,7 +107,9 @@ it("keeps execution controls separate from provider business arguments and permi
 })
 
 it("serializes host resources across users while retaining independent account resources", () => {
-	expect(executionResources("generate_image", {}, "ari")).toEqual(executionResources("generate_speech", {}, "other"))
+	expect(executionResources("generate_speech", {}, "ari")).not.toEqual(
+		executionResources("generate_image", {}, "ari"),
+	)
 	expect(executionResources("mcp__firefox__click_by_uid", {}, "ari")).toEqual(
 		executionResources("mcp__firefox__navigate_page", {}, "other"),
 	)

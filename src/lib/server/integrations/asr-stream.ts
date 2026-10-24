@@ -17,7 +17,7 @@ export function openRecognitionStream(
 	signal?: AbortSignal,
 	onPartial?: (event: RecognitionEvent) => void,
 ) {
-	const base = process.env.ASR_BASE_URL ?? process.env.TTS_BASE_URL ?? "http://127.0.0.1:8893"
+	const base = process.env.ASR_BASE_URL ?? "http://127.0.0.1:8894"
 	const url = new URL(`${base.replace(/\/$/, "")}/v1/asr/stream`)
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
 	const socket = new WebSocket(url, { maxPayload: 2 * 1024 * 1024, handshakeTimeout: 10_000 })

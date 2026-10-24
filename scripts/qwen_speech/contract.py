@@ -1,4 +1,4 @@
-"""Validated Qwen controls shared by the model-free gateway and CUDA worker."""
+"""Validated CPU speech requests and portable JSON clone prompts."""
 
 import base64
 import io
@@ -13,7 +13,7 @@ import soundfile as sf
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ROOT = Path(os.environ.get("QWEN_TTS_ROOT", str(Path.home() / "qwen3-tts-cuda")))
+ROOT = Path(os.environ.get("QWEN_TTS_ROOT", str(Path.home() / "qwen3-tts-cpu")))
 MODEL_NAMES = {"custom": "CustomVoice", "design": "VoiceDesign", "clone": "Base"}
 LANGUAGES = [
     "Auto",
@@ -72,22 +72,6 @@ class ClonePrompt(BaseModel):
             raise ValueError("Each reference code frame must contain 16 codes")
         return self
 
-    def item(self):
-        import torch
-        from qwen_tts import VoiceClonePromptItem
-
-        return VoiceClonePromptItem(
-            ref_code=torch.tensor(self.ref_code, dtype=torch.long, device="cuda:0")
-            if self.ref_code
-            else None,
-            ref_spk_embedding=torch.tensor(
-                self.speaker_embedding, dtype=torch.float32, device="cuda:0"
-            ),
-            x_vector_only_mode=self.x_vector_only_mode,
-            icl_mode=not self.x_vector_only_mode,
-            ref_text=self.ref_text,
-        )
-
 
 class SpeechInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
@@ -97,23 +81,17 @@ class SpeechInput(BaseModel):
     voice: str = DEFAULT_VOICE
     instructions: str = Field(default="", max_length=1000)
     voice_description: str | None = Field(default=None, max_length=1000)
-    seed: int | None = Field(default=None, ge=0, le=4294967295)
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
     reference_audio: str | None = Field(default=None, max_length=14_000_000)
     reference_text: str | None = Field(default=None, max_length=2000)
     voice_clone_prompt: ClonePrompt | None = None
     x_vector_only_mode: bool = False
-    non_streaming_mode: bool = True
     do_sample: bool | None = None
     top_k: int | None = Field(default=None, ge=0)
     top_p: float | None = Field(default=None, gt=0, le=1)
     temperature: float | None = Field(default=None, gt=0)
     repetition_penalty: float | None = Field(default=None, gt=0)
-    subtalker_dosample: bool | None = None
-    subtalker_top_k: int | None = Field(default=None, ge=0)
-    subtalker_top_p: float | None = Field(default=None, gt=0, le=1)
-    subtalker_temperature: float | None = Field(default=None, gt=0)
     max_new_tokens: int = Field(default=2048, ge=2, le=8192)
-    eos_token_id: int | None = Field(default=None, ge=0, le=3071)
 
 
 def validate_input(data):

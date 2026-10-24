@@ -6,7 +6,6 @@ Does not start services or allocate GPU memory. Install/build the router first.
 
 import json
 import shutil
-import time
 from pathlib import Path
 
 
@@ -67,24 +66,11 @@ def main():
             ],
             "timeout_secs": timeout,
         }
-    speech_python = home / "qwen3-tts-cuda/.venv/bin/python"
-    if not speech_python.is_file():
-        raise RuntimeError("Run scripts/provision-qwen-tts.py first")
-    workers["speech"] = {
-        "command": [
-            str(speech_python),
-            str(repo / "scripts/qwen3-tts-worker.py"),
-        ],
-        "timeout_secs": 900,
-    }
     config = home / ".config/inference-router/media.json"
     content = json.dumps({"resident_model": "default", "workers": workers}, indent=2) + "\n"
-    if config.exists() and config.read_text() != content:
-        shutil.copy2(config, config.with_suffix(f".before-single-gpu-{time.time_ns()}.json"))
     config.write_text(content)
     units = home / ".config/systemd/user"
     for name in [
-        "clara-media.service",
         "clara-image.service",
         "clara-video.service.d/single-gpu.conf",
         "clara.service.d/single-gpu.conf",
@@ -92,10 +78,8 @@ def main():
         destination = units / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         source = repo / "systemd" / name
-        if destination.exists() and destination.read_bytes() != source.read_bytes():
-            shutil.copy2(destination, destination.with_suffix(f".before-{time.time_ns()}"))
         shutil.copy2(source, destination)
-    print("Configured image, video and speech workers; services have not been restarted.")
+    print("Configured image and video workers; services have not been restarted.")
 
 
 if __name__ == "__main__":

@@ -650,9 +650,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.home() / "qwen-image21-b60/int8-comfy")
     parser.add_argument("--port", type=int, default=1235)
+    parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
     service = ImageService(args.root)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(service))
+    server = ThreadingHTTPServer((args.host, args.port), handler_for(service))
 
     def stop(_signal, _frame):
         service.stopping = True

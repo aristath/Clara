@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit live qualification through Clara's router-backed speech gateway."""
+"""Explicit live qualification through Clara's CPU speech gateway."""
 
 import base64
 import json
@@ -10,13 +10,13 @@ import httpx
 
 
 def main():
-    base = os.environ.get("TTS_BASE_URL", "http://127.0.0.1:8893")
+    base = os.environ.get("TTS_BASE_URL", "http://127.0.0.1:8898")
     output = Path(os.environ.get("QWEN_TTS_CHECK_OUTPUT", "qwen-tts-qualification"))
     output.mkdir(parents=True, exist_ok=True)
     with httpx.Client(base_url=base, timeout=900) as client:
         info = client.get("/v1/voices").raise_for_status().json()
         assert (
-            info["device"] == "cuda:0"
+            info["device"] == "cpu"
             and info["default_mode"] == "custom"
             and info["default_voice"] == "Vivian"
         )
@@ -25,7 +25,7 @@ def main():
             response = client.post("/v1/audio/speech", json={"seed": 42, **data})
             response.raise_for_status()
             metadata = json.loads(response.headers["x-tts-metadata"])
-            assert metadata["device"] == "cuda:0" and "3090" in metadata["gpu"]
+            assert metadata["device"] == "cpu"
             assert response.content[:4] == b"RIFF"
             (output / f"{name}.wav").write_bytes(response.content)
             (output / f"{name}.json").write_text(json.dumps(metadata, indent=2) + "\n")

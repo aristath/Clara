@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { speechTools } from "./speech"
 import { createSpeechClonePrompt, generateSpeech, speechVoices } from "../integrations/tts"
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
 import { readFile, stat } from "node:fs/promises"
-import { playAudioAsset } from "../integrations/audio-output"
+import { playAudioStream } from "../integrations/audio-output"
 import { loadDeviceSettings } from "../core/settings"
 
 vi.mock("../integrations/tts", () => ({
@@ -13,9 +13,12 @@ vi.mock("../integrations/tts", () => ({
 }))
 vi.mock("../chat/assets", () => ({ getAsset: vi.fn(), getAssetPath: vi.fn(), saveAssetBuffer: vi.fn() }))
 vi.mock("node:fs/promises", () => ({ stat: vi.fn(), readFile: vi.fn() }))
-vi.mock("../integrations/audio-output", () => ({ playAudioAsset: vi.fn() }))
+vi.mock("../integrations/audio-output", () => ({ playAudioStream: vi.fn() }))
 vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({})) }))
 const speech = speechTools.find((tool) => tool.name === "generate_speech")!
+beforeEach(() => {
+	vi.mocked(playAudioStream).mockResolvedValue(undefined)
+})
 afterEach(() => vi.resetAllMocks())
 
 describe("speech tools", () => {
@@ -24,35 +27,24 @@ describe("speech tools", () => {
 		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "audio-1" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		await speech.execute({
 			text: "Hello",
-			non_streaming_mode: "False",
 			do_sample: false,
 			top_k: "0",
 			top_p: 0.8,
 			temperature: 0.7,
 			repetition_penalty: 1.1,
-			subtalker_dosample: false,
-			subtalker_top_k: 10,
-			subtalker_top_p: 0.9,
-			subtalker_temperature: 0.8,
 			max_new_tokens: 4096,
-			eos_token_id: 2150,
 		})
 		expect(generateSpeech).toHaveBeenCalledWith(
 			expect.objectContaining({
-				non_streaming_mode: false,
 				do_sample: false,
 				top_k: 0,
 				top_p: 0.8,
 				temperature: 0.7,
 				repetition_penalty: 1.1,
-				subtalker_dosample: false,
-				subtalker_top_k: 10,
-				subtalker_top_p: 0.9,
-				subtalker_temperature: 0.8,
 				max_new_tokens: 4096,
-				eos_token_id: 2150,
 			}),
 			undefined,
+			expect.any(Function),
 		)
 	})
 	it.each([
@@ -64,8 +56,6 @@ describe("speech tools", () => {
 		{ top_k: 1.5 },
 		{ max_new_tokens: 8193 },
 		{ max_new_tokens: 1 },
-		{ eos_token_id: 3072 },
-		{ subtalker_top_p: 2 },
 		{ do_sample: "unknown" },
 	])("rejects invalid generation controls before inference: %j", async (controls) => {
 		await expect(speech.execute({ text: "Hello", ...controls })).rejects.toThrow()
@@ -80,6 +70,7 @@ describe("speech tools", () => {
 		expect(generateSpeech).toHaveBeenCalledWith(
 			expect.objectContaining({ x_vector_only_mode: true, reference_audio: "cmVm" }),
 			undefined,
+			expect.any(Function),
 		)
 	})
 	it("creates an owned JSON prompt and loads it for reuse without resubmitting reference audio", async () => {
@@ -89,7 +80,7 @@ describe("speech tools", () => {
 		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "prompt-1" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const result = await speechTools[2].execute({ reference_path: "/ref.wav", reference_text: "Hello" })
 		expect(result).toMatchObject({ ok: true, data: { voice_clone_prompt: "prompt-1" } })
-		expect(playAudioAsset).not.toHaveBeenCalled()
+		expect(playAudioStream).not.toHaveBeenCalled()
 		vi.mocked(getAsset).mockReturnValue({ mimeType: "application/vnd.clara.voice-clone-prompt+json" } as ReturnType<
 			typeof getAsset
 		>)
@@ -100,6 +91,7 @@ describe("speech tools", () => {
 		expect(generateSpeech).toHaveBeenCalledWith(
 			expect.objectContaining({ voice_clone_prompt: { format: "clone" } }),
 			undefined,
+			expect.any(Function),
 		)
 		await expect(
 			speech.execute({
@@ -132,6 +124,7 @@ describe("speech tools", () => {
 			2,
 			expect.objectContaining({ input: "Two", voice: "Ryan" }),
 			undefined,
+			expect.any(Function),
 		)
 		expect(saveAssetBuffer).toHaveBeenCalledWith(
 			expect.anything(),
@@ -143,7 +136,10 @@ describe("speech tools", () => {
 	})
 	it("stores generated audio and carries its transcript to chat attachment delivery", async () => {
 		const bytes = Buffer.from("wav")
-		vi.mocked(generateSpeech).mockResolvedValue({ audio: bytes, metadata: {} })
+		vi.mocked(generateSpeech).mockImplementation(async (_input, _signal, receive) => {
+			await receive?.(Buffer.from([1, 0]))
+			return { audio: bytes, metadata: {} }
+		})
 		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "audio-1" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const signal = new AbortController().signal
 		const result = await speech.execute({ text: "Hello from Clara." }, { signal })
@@ -156,6 +152,7 @@ describe("speech tools", () => {
 				voice_description: undefined,
 			},
 			signal,
+			expect.any(Function),
 		)
 		expect(saveAssetBuffer).toHaveBeenCalledWith(bytes, {
 			filename: "clara-speech.wav",
@@ -179,12 +176,15 @@ describe("speech tools", () => {
 			ok: true,
 			attachments: [{ assetId: "audio-1", transcript: "Hello from Clara." }],
 		})
-		expect(playAudioAsset).toHaveBeenCalledWith("audio-1", signal)
+		expect(playAudioStream).toHaveBeenCalledWith(expect.anything(), signal)
 	})
 	it("retains the attachment when playback fails and does not regenerate", async () => {
-		vi.mocked(generateSpeech).mockResolvedValue({ audio: Buffer.from("wav"), metadata: {} })
+		vi.mocked(generateSpeech).mockImplementation(async (_input, _signal, receive) => {
+			await receive?.(Buffer.from([1, 0]))
+			return { audio: Buffer.from("wav"), metadata: {} }
+		})
 		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
-		vi.mocked(playAudioAsset).mockRejectedValue(new Error("Output disconnected"))
+		vi.mocked(playAudioStream).mockRejectedValue(new Error("Output disconnected"))
 		const result = await speech.execute({ text: "Hello" })
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "saved", transcript: "Hello" }] })
 		expect((result as { text: string }).text).toContain("Output disconnected")
@@ -195,7 +195,7 @@ describe("speech tools", () => {
 		vi.mocked(generateSpeech).mockResolvedValue({ audio: Buffer.from("wav"), metadata: {} })
 		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		await speech.execute({ text: "Hello" })
-		expect(playAudioAsset).not.toHaveBeenCalled()
+		expect(playAudioStream).not.toHaveBeenCalled()
 	})
 	it("lists the installed backend voices", async () => {
 		vi.mocked(speechVoices).mockResolvedValue({ voices: ["Serena"] })
@@ -224,6 +224,7 @@ describe("speech tools", () => {
 		expect(generateSpeech).toHaveBeenCalledWith(
 			expect.objectContaining({ mode: "clone", reference_audio: "cmVm", reference_text: "Reference" }),
 			undefined,
+			expect.any(Function),
 		)
 	})
 	it("does not synthesize after cancellation or retry after a storage failure", async () => {
@@ -246,5 +247,5 @@ it("saves narration without automatic playback for a strip child", async () => {
 		{ mediaGenerationOnly: true },
 	)
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "narration" }] })
-	expect(playAudioAsset).not.toHaveBeenCalled()
+	expect(playAudioStream).not.toHaveBeenCalled()
 })

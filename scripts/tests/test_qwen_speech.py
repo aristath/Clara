@@ -3,21 +3,16 @@
 import base64
 import io
 import sys
-import threading
-import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import soundfile as sf
-import torch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qwen_speech.contract import ClonePrompt, SpeechInput, effective_instruction, validate_input
-from qwen_speech.runtime import Cancelled, generation_guard
 
 
 class QwenSpeechTests(unittest.TestCase):
@@ -92,36 +87,17 @@ class QwenSpeechTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ClonePrompt.model_validate({**prompt.model_dump(), "ref_code": [[2048] * 16]})
 
-    def test_actual_decoder_receives_cancellation_and_reports_eos_or_length(self):
-        calls = []
-
-        def decoder(**kwargs):
-            calls.append(kwargs)
-            return SimpleNamespace(sequences=torch.tensor([[1, 2, 2150]]))
-
-        talker = SimpleNamespace(generate=decoder)
-        model = SimpleNamespace(
-            model=SimpleNamespace(
-                talker=talker,
-                config=SimpleNamespace(talker_config=SimpleNamespace(codec_eos_token_id=2150)),
-            )
-        )
-        event = threading.Event()
-        stop = Cancelled(event, time.monotonic() + 20)
-        captured = {}
-        with generation_guard(model, stop, captured):
-            talker.generate(max_new_tokens=3, temperature=0.7, top_k=20)
-            self.assertFalse(calls[0]["stopping_criteria"](torch.zeros((1, 1)), None).item())
-            event.set()
-            self.assertTrue(calls[0]["stopping_criteria"](torch.zeros((1, 1)), None).item())
-        self.assertIs(talker.generate, decoder)
-        self.assertEqual(captured["finish_reason"], "stop")
-        self.assertEqual(captured["generated_steps"], 3)
-        self.assertEqual(captured["generation_options"]["temperature"], 0.7)
-        talker.generate = lambda **kwargs: SimpleNamespace(sequences=torch.tensor([[1, 2, 3]]))
-        with generation_guard(model, stop, captured):
-            talker.generate(max_new_tokens=3)
-        self.assertEqual(captured["finish_reason"], "length")
+    def test_retired_decoder_controls_are_rejected(self):
+        for name in [
+            "non_streaming_mode",
+            "subtalker_dosample",
+            "subtalker_top_k",
+            "subtalker_top_p",
+            "subtalker_temperature",
+            "eos_token_id",
+        ]:
+            with self.subTest(name=name), self.assertRaises(ValidationError):
+                SpeechInput(input="Hello", **{name: 1})
 
 
 if __name__ == "__main__":
