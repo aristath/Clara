@@ -1,8 +1,8 @@
 # File-backed tool jobs and migration
 
-This is an operator reference for persistence and a one-time SQLite cutover.
+This is an operator reference for persistence and recovery.
 Clara observes and controls jobs through [the job tools](tool-jobs.md); routine
-tool use does not require editing these files or rerunning a migration.
+tool use does not require editing these files.
 
 Core owns `users/<user-id>/tool-jobs/` beneath the normal Clara data root.
 This includes generic jobs and their failure/resume delivery events, workflow
@@ -72,62 +72,3 @@ Startup preserves the established recovery policy: resumable coordinators resume
 started actions with unprovable external outcomes become `unknown`. Existing
 external handles remain the authority for polling and cancellation. A filesystem
 migration cannot provide exactly-once external execution across all crashes.
-
-## Migration commands
-
-Run with the deployment's installed dependencies and Node runtime:
-
-```sh
-node scripts/migrate-tool-jobs.mjs --root /path/to/clara-data --dry-run
-node scripts/migrate-tool-jobs.mjs --root /path/to/clara-data
-node scripts/migrate-tool-jobs.mjs --root /path/to/clara-data --verify
-```
-
-Discovery includes configured profiles and every user directory, including
-inactive/internal users. Each SQLite database and WAL is copied to a private
-temporary snapshot before SQLite opens it read-only. Sources are checked for
-changes during copying. Original databases, WAL/SHM files, tables, and rows are
-never modified by the migration. Keep them as backups.
-
-The migration preserves job IDs and call keys, source insertion order, timestamps,
-arguments/results, ownership, external references, delivery/cancellation state,
-event IDs/claims/retries, the event allocation high-water mark, iteration results,
-and comic records. Inconsistent associations are reported rather than discarded
-or converted into fabricated success.
-
-Every user's source and existing destination is preflighted before publishing
-any destination. Dry-run creates no destination files. Interrupted publication
-can resume over matching records; conflicting/newer records are not overwritten.
-Verification compares all payloads, metadata, counters, record inventory, and
-private file permissions before the completion guard is published.
-
-After completion, rerunning migration preserves the live destination. `--verify`
-is an exact comparison at cutover against the frozen SQLite source; ordinary
-file-backed updates make that comparison stale. Runtime job storage neither
-queries nor writes the old domain tables. Fresh users initialize files before
-their first shared state database is created; existing installations require the
-explicit migration.
-
-## Production cutover and rollback
-
-1. Run offline lifecycle, integration, interruption, and migration tests.
-   Rehearse all three commands on a consistent production backup.
-2. Preserve the deployed revision, effective service unit, and built app. Install
-   an owned `clara.service` startup condition and marker before pushing so the
-   boot updater cannot start the unmigrated build. The running Core stays active.
-3. Inspect active chats, tool jobs, and playbook work read-only. Wait for current
-   work to finish; do not cancel it, submit live prompts, or run generation probes.
-4. Stop Core and other writers. Preserve every user's SQLite/WAL/SHM source and
-   existing job tree, plus configured profile IDs. Record source hashes after
-   writers stop. Build the intended pushed revision in the Clara toolbox.
-5. With Core stopped, run dry-run, migration, and verification. Check that the
-   original source hashes remain unchanged. Keep the startup hold on any failure.
-6. Remove only this migration's startup hold and start Core. Perform one focused
-   verification of revision, health, migrated job/result/checkpoint contracts,
-   and the served app. Use offline fixtures for mutations and generation behavior.
-   Stop after that verification succeeds.
-
-Before new file-backed writes, the preserved old revision/build can use the
-untouched SQLite source for rollback. After new jobs, results, checkpoints, or
-delivery state are written, SQLite is stale: stop Core and reconcile newer state
-before an old-build rollback. Keep original tables and all cutover backups.

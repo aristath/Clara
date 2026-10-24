@@ -115,56 +115,19 @@ tool exchanges remain paired. The separate compact records never change this
 archive. Bounded file tools allow direct history retrieval within the owning
 user's chats directory and respect private-chat locks.
 
-## Operator migration
-
-These are one-time conversion instructions, not part of normal chat or model
-recall. The migration opens every user's legacy database read-only, includes
-public, archived, private and internal chats, preserves metadata/message IDs/receipts
-and reactions, and compares source records against parsed destination files. It is
-restartable without overwriting a conversation modified after migration. Existing
-SQLite records remain intact for safekeeping. Production migration requires chat writes to be quiesced for that boundary.
-
-The migration script is [scripts/migrate-chats.mjs](../scripts/migrate-chats.mjs).
-The migration script is qualified with Node 22.23 and Node 24.19. All user directories are included by default; `--user ID`
-restricts an inspection to one owner. `--root PATH` selects an alternate Clara data
-root for rehearsal. `--dry-run` validates conversion without writing chat files;
-`--verify` requires every destination file to exist and match the source.
-
-```sh
-node scripts/migrate-chats.mjs --dry-run
-node scripts/migrate-chats.mjs
-node scripts/migrate-chats.mjs --verify
-```
-
-## Runtime records and the archived database
+## Runtime records
 
 The complete transcript and per-conversation metadata are authoritative Markdown.
 Small runtime files under `.queue/` and `.runs/` hold send receipts and run lifecycle
 records. Direct file edits are read from the authoritative conversation files. Restart recovery retains nonempty partial
 assistant output, removes empty placeholders and marks unfinished runs interrupted.
 
-Migration copies unrelated per-user state into `.state.sqlite`, removes the chat
-schema from that copy, and leaves `.sessions.sqlite` untouched. Assets and generic tool jobs keep their independent stores. Retired phone records remain untouched archival data.
-Core refuses to start against an unmigrated legacy user database. Install the code,
-quiesce Core, run migration and exact verification, then start the new runtime.
-Migration includes private, archived and internal transcripts, reactions and review
-cursors, queues, run records and historical run events.
-
-## Removing remaining database chat records
+## Tool results and recovery
 
 Tool-result overflow is stored in private `chats/.results/<id>.json` files.
 Recovery manifests and consumed job-result versions are in `chats/.recovery/`.
 The generic execution ledger continues to own jobs and their full outputs.
 Core reads no chat-specific tool-result or checkpoint tables.
-
-For an install already migrated to Markdown, stop Core and run
-`node scripts/migrate-chat-records.mjs`, followed by the same command with
-`--verify`, before starting the new build. This exports all users' remaining
-result and checkpoint records from `.state.sqlite` read-only, preserving IDs,
-exact output, manifests and acknowledgement state. Existing files must match;
-nothing is overwritten. The export leaves `.state.sqlite` unchanged and never opens the archived
-`.sessions.sqlite`. A fresh full
-chat migration exports these records and omits their tables from the state copy.
 
 Chat recovery runs when the file store first opens, independently of SQLite.
 Compaction and embedding-index endpoints return HTTP 410 for older clients;

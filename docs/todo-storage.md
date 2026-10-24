@@ -1,10 +1,7 @@
-# Todo storage and migration
+# Todo storage
 
-Operator reference for todo storage, recovery, and one-time conversion from
-older installations. Clara should use the documented tools in
-[events and todos](events-todos.md). Normal use does not require running
-a migration or editing these files. The cutover procedure applies only when
-converting an installation that still uses the old store.
+Operator reference for todo file storage and recovery. Clara should use the documented tools in
+[events and todos](events-todos.md). Normal use does not require editing these files.
 
 Todos are device-wide shared records, independent of the signed-in user.
 Core owns `~/.clara/shared/todos/`:
@@ -65,56 +62,3 @@ directories or ambiguous recovery state never become an authoritative empty
 collection. An incomplete todo snapshot is omitted from phone sync, preserving
 the phone's last good todos while other entities continue syncing. Storage
 recovery does not start models or stop unrelated Core features.
-
-## Offline migration
-
-The explicit migration reads `~/.clara/todos.sqlite` read-only. Runtime todo
-storage never opens it, and refuses fresh initialization over an unmigrated
-legacy database. Keep the original database, its data, and backups untouched.
-
-Run with the deployment's Node runtime and installed dependencies:
-
-```sh
-node scripts/migrate-todos.mjs --root /path/to/clara-data --dry-run
-node scripts/migrate-todos.mjs --root /path/to/clara-data
-node scripts/migrate-todos.mjs --root /path/to/clara-data --verify
-```
-
-Dry-run creates no files. Verification compares actual task values, dependency
-and recurrence links, archive placement, the SQLite allocation sequence, every
-retained outbox entry (including retry/delivery state), replicas, unexpected
-records, and private permissions. A missing/malformed source is an error, not
-an empty installation. Verification is a cutover check against the frozen source;
-after normal runtime edits, differences from that source are expected.
-
-Incomplete migration is resumable. Existing destination values are preserved;
-conflicts must be resolved before Core is started. A completion receipt prevents
-later reruns from resurrecting tasks deleted after cutover. Migration never
-falls back to live SQLite or overwrites newer destination data.
-
-## Deployment procedure
-
-1. Rehearse dry-run, migration, and verification locally against a consistent
-   SQLite backup of production. Run local interruption and behavioral tests.
-2. Before pushing, install a Core startup hold that survives the boot updater:
-   a `clara.service` user-unit drop-in with
-   `ConditionPathExists=!%h/.clara-todos-migration` and its marker file.
-   Reloading the unit must leave the currently running service alone.
-3. Check actual running chats, jobs, queue work, and playbooks before stopping
-   Core. Do not interrupt active work. Leave model services alone.
-4. Stop only Core and ensure manual todo/outbox writers are stopped. Preserve
-   the previous revision, build, effective unit, a consistent private SQLite
-   backup, and any preexisting todo file tree.
-5. Build the intended pushed revision. Run migration dry-run, migration, and
-   verification while Core remains stopped. Confirm the original SQLite and
-   WAL contents are unchanged. Keep the startup hold if anything fails.
-6. Remove only the migration's own hold/drop-in, reload the unit, and start Core.
-   Perform one focused verification of revision/health, preserved task data,
-   active/archive pagination, sync, and the served todo interface. Use local
-   fixtures for destructive operations, recurrence, and automation execution.
-
-Before Core has accepted new writes, rollback can restore the preserved build
-and revision against the untouched SQLite source. After accepting file-backed
-writes, SQLite is stale: keep Core stopped and reconcile newer task and delivery
-state before considering an old-build rollback. Never reset files or replay old
-events blindly. Leave all backups in place after a successful cutover.

@@ -878,7 +878,7 @@ Clara records queue items and durable runs in server-owned `playbook-runtime/` f
 - Step records retain exact loop-instance IDs, timeout, retry/resume policy, idempotency and saved outputs.
 - Per-run events retain structural payloads, their original ordering and IDs. Direct saved-output references avoid scanning event history during recovery.
 
-See [playbook runtime storage](playbook-runtime-storage.md) for durability, migration and rollback.
+See [playbook runtime storage](playbook-runtime-storage.md) for durability and recovery.
 
 Run states are `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled`,
 and `interrupted`. The UI's live event stream and console output are distinct

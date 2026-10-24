@@ -138,31 +138,3 @@ settings](device-settings.md), including the normal defaults and recovery behavi
 `node scripts/run-soul-update.mjs --user <profile-id>` uses the same scoped pipeline.
 It changes real identity/reaction state and is not a read-only diagnostic.
 The reactions helper likewise requires `--user <profile-id>`.
-
-## Migration from SQLite
-
-Stop Core and any manual SOUL updates before conversion. Run with the same home
-and data ownership as Core:
-
-```sh
-node scripts/migrate-identities.mjs --dry-run
-node scripts/migrate-identities.mjs
-node scripts/migrate-identities.mjs --verify
-```
-
-`--root <directory>` selects a copy or temporary data root for rehearsal. The
-migration opens `app.sqlite` read-only, retains every version number, timestamp,
-and exact text (including duplicate revisions), copies the former shared SOUL
-history to every existing login profile, and copies each USER history to its owner.
-Profiles are discovered from the registry, user directories, and legacy identity
-keys; the configured main user is always included. Internal `clara` uses the main
-user's migrated SOUL and receives no separate SOUL or USER history.
-
-Each complete history is staged before publishing its directory. A repeated run
-preserves existing destination identities, including later edits. Verification
-compares every source revision exactly and allows additional newer revisions;
-it never repairs or overwrites destination files. The source records remain
-untouched for migration backup. Start the new Core after successful verification.
-Empty destinations or ones containing only private interrupted writes are recovered.
-Their previous directories are retained beside the completed history with an
-`.interrupted` suffix; numbered revisions and unrecognized files are never replaced.

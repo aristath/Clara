@@ -1,9 +1,7 @@
 # Playbook execution storage
 
-This is an operator reference for storage repair and an existing SQLite
-installation's one-time cutover. Clara creates, edits, and runs playbooks using
+This is an operator reference for storage and recovery. Clara creates, edits, and runs playbooks using
 the [authoring guide](playbooks.md); she does not need to manage these records.
-Do not run migration or deployment commands as part of ordinary playbook use.
 
 Core owns the device-wide queue and run history in `~/.clara/playbook-runtime/`.
 Definitions and artifacts remain in their existing playbook directories. Run logs
@@ -61,59 +59,3 @@ active metadata only, without completed-history scans or large input/output
 reads. Step recovery reads the exact saved output directly. Event reads enumerate
 ordered filenames and read only the requested page's payloads. Indexes are
 rebuildable; there is no growing global catalog or global event log.
-
-## Offline migration
-
-Use the deployment's supported Node runtime (Node 22.23 or Node 24), with installed
-dependencies. Stop Core and any other playbook writers for cutover:
-
-```sh
-node scripts/migrate-playbook-runtime.mjs --root /path/to/.clara --dry-run
-node scripts/migrate-playbook-runtime.mjs --root /path/to/.clara
-node scripts/migrate-playbook-runtime.mjs --root /path/to/.clara --verify
-```
-
-The CLI copies `app.sqlite` and its WAL after checking stable source signatures,
-then opens only the private copy read-only. Original SQLite files, tables,
-legacy settings rows and all existing settings/security files remain untouched.
-Preserve DB, WAL and SHM together in backups. Dry-run does not publish destination
-files. All retained histories, including deleted definitions/users, are retained.
-Orphan rows stop preflight with explicit diagnostics; missing historical outputs
-are reported without inventing data. The event sequence high-water survives even
-when the corresponding old events were removed previously.
-
-Preflight examines every existing destination before writes. Interrupted exact
-migrations can resume and missing copies can be filled. Conflicting/newer state
-is preserved and rejected. Completion is published only after all expected
-records/copies/counters verify. Verification is an exact cutover check; after
-runtime writes advance the files, replaying an old SQLite snapshot is rejected.
-There is no runtime SQLite fallback or dual writing.
-
-## Deployment and rollback
-
-1. Rehearse against a consistent production copy on the workstation using mocked
-   execution tests. Never submit production prompts, playbooks or GPU jobs.
-2. Preserve the previous revision, build, served web assets and effective service
-   unit. Install a task-specific service startup condition/marker before pushing
-   so boot-time auto-update cannot start an unmigrated build.
-3. Inspect actual chat queue state, file-backed tool jobs, and playbook queue/live
-   runs read-only. Wait for accepted current work to finish; do not abort it.
-4. Stop Core and confirm its process exited. Capture DB/WAL/SHM hashes **after**
-   shutdown (SQLite shutdown can checkpoint). Back up sources and any destination.
-5. Build the intended pushed revision with writers stopped. Run dry-run, migrate
-   and verify. Compare original source hashes before starting Core.
-6. Remove only this cutover's startup hold, reload units and start Core. Perform
-   one focused verification of revision, health, migrated data/read APIs and
-   served app. Do not submit a production execution test.
-
-Before the new Core writes files, rollback can restore the preserved build/revision
-and service configuration against unchanged SQLite. Preserve failed destination
-files rather than deleting them. Once file-backed execution has accepted or
-completed any work, SQLite is stale: stop writers, preserve both states and
-reconcile newer queue/run/checkpoint/event state before using an old build. There
-is no automatic reverse migration. Prefer a forward repair against the current
-files. Never reset files to the old SQLite snapshot or replay completed effects.
-
-The workstation rehearsal on 2026-10-15 retained 53 work items, 78 runs, 88 steps,
-434 events and 81 saved outputs, with next event ID 637685 and no inconsistencies.
-Final cutover counts may differ if Clara completes more work before shutdown.

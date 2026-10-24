@@ -35,13 +35,13 @@ current feature guide and inspect the actual operation's result.
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
-- [Shared status](status.md) — status file, recovery, and offline migration.
-- [Device settings](device-settings.md) — file storage, recovery, and offline migration.
+- [Shared status](status.md) — status file, recovery.
+- [Device settings](device-settings.md) — file storage, recovery.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
 - [Desktop access](desktop.md) — browser access to the existing GNOME desktop through RDP.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).
-- [Authentication storage and migration](authentication-storage.md).
+- [Authentication storage](authentication-storage.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
 - [Documentation maintenance](documentation.md) — required updates and drift checks.
 - [Future ideas](future-ideas.md) — exploratory directions for Clara as a friend and companion.
@@ -71,13 +71,13 @@ current feature guide and inspect the actual operation's result.
 
 - [Playbooks](playbooks.md) — authoring, editing, validating, and running Markdown and folder pipelines.
 - [Generation playbooks](generation-playbooks.md) — image/video inputs, household entities, identity seeds, home references, and styles.
-- [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery, migration and rollback.
+- [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery.
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
 
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.
-- [Event storage](event-storage.md) — per-event files, durable delivery, recovery, and offline migration.
-- [Todo storage](todo-storage.md) — per-task files, recovery, and offline migration.
-- [Automation storage and migration](automation-storage.md) — per-user records, recovery and cutover.
+- [Event storage](event-storage.md) — per-event files, durable delivery, recovery.
+- [Todo storage](todo-storage.md) — per-task files, recovery.
+- [Automation storage](automation-storage.md) — per-user records, recovery.
 - [Automations](automations.md) — rules, revisions, triggers, and runs.
 - [Memory](memory.md) — unified records, taxonomy, retrieval, editing, and transcript evidence.
 - [Markdown memory engine](markdown-memory-engine.md) — independent Go engine, indexes, maintenance, and taxonomy-aware retrieval.
@@ -92,7 +92,7 @@ current feature guide and inspect the actual operation's result.
 - [API reference](api.md) and [generated HTTP routes](api-routes.md).
 - [Tools](tools.md) and [generated tool catalog](tool-catalog.md).
 - [Case lighting](lighting.md) — native LED control and reusable animations, transitions and loops.
-- [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
+- [Tool-job storage](tool-job-storage.md) — per-job files and recovery.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Generate speech](qwen-tts.md) — examples, voice selection, expression controls, pauses and vocal sounds.
 - [Single GPU media](single-gpu-media.md) — router queues, CUDA workers, deployment and recovery.
@@ -104,7 +104,7 @@ current feature guide and inspect the actual operation's result.
 - [Comic strips](comic-strips.md) — durable story generation and JSON manifests.
 - [Videos](videos.md) — general video generation and Clara's visual animations.
 - [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
-- [Media metadata](media-metadata.md): file sidecars, recovery, and explicit migration/cutover.
+- [Media metadata](media-metadata.md): file sidecars, recovery.
 - [Breathing](breathing.md) — generated audio, presets, and playback.
 - [Himalaya](himalaya.md) — focused email operations, folders and Gmail tags.
 - [Cooking](cooking.md) — local Epicure vector models.

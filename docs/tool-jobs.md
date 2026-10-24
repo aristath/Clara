@@ -39,7 +39,7 @@ different arguments is rejected. Do not resubmit an accepted action to poll it.
 ## Persistence, recovery, and delivery
 
 The user's file-backed `tool-jobs/` directory owns the job ledger and durable
-failure/resume delivery state. See [storage and migration](tool-job-storage.md).
+failure/resume delivery state. See [storage](tool-job-storage.md).
 Jobs retain
 owner/session/run, call identity, arguments, resource/dependency keys, result,
 external operation references, timestamps, and delivery state. Statuses are

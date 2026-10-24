@@ -47,10 +47,6 @@ Start with the [documentation index](docs/README.md).
 - [Vocal sound library](docs/sound-library.md): label recordings, preview presets, and perform inline sound sequences.
 - [Android](apps/clara-app/README.md): QR-paired wrapper build and setup.
 
-Installations still converting SQLite job storage must follow the
-[tool-job cutover guide](docs/tool-job-storage.md) before starting file-backed runtime code.
-Already converted installations do not repeat migration on normal releases.
-
 ## Sound credits
 
 The vocal recordings in [`data/female-sounds`](data/female-sounds) come from

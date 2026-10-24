@@ -187,7 +187,7 @@ Assets live in `~/.clara/users/<user-id>/assets/` with authoritative per-asset
 ## Rolling context and conversation files
 
 Every conversation is a Markdown file under `~/.clara/users/<user-id>/chats/`.
-[The format and migration contract](markdown-chats.md) describe headers, metadata,
+[The format and storage contract](markdown-chats.md) describe headers, metadata,
 private/archived/internal conversations, streaming files and durable receipts.
 
 Capacity comes from provider/router metadata or a configured `contextSize` ceiling.
