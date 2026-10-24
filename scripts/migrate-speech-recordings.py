@@ -103,8 +103,11 @@ def speech_input(record):
     controls = {key: options.get(key, params.get(key)) for key in CONTROLS}
     controls["seed"] = generation.get("seed", params.get("seed"))
     seed = controls["seed"]
-    if type(seed) is not int or not 0 <= seed <= 2147483647:
+    if type(seed) is not int or not 0 <= seed <= 4294967295:
         raise ValueError("Original seed is missing or unsupported")
+    # CUDA generated unsigned 32-bit seeds; the native CPU contract uses 31 bits.
+    # Preserve the original in provenance and make its new replay seed stable.
+    controls["seed"] = seed & 0x7FFFFFFF
     return {
         "input": text,
         "mode": "custom",
@@ -171,7 +174,7 @@ def store_record(path, record):
     atomic(path, data)
 
 
-def publish(root, user, ids, tts_url):
+def publish(root, user, ids, tts_url, apply=True):
     plans = []
     for asset_id in ids:
         path = record_path(root, user, asset_id)
@@ -230,6 +233,13 @@ def publish(root, user, ids, tts_url):
         if count:
             chats.append((path, original, updated.encode(), count))
     # All validation and planning precede publication. Originals remain untouched.
+    if not apply:
+        return {
+            "validated": len(plans),
+            "chat_files": len(chats),
+            "audio_parts_to_update": sum(item[3] for item in chats),
+            "audio_files_deleted": 0,
+        }
     for path, before, record, recipe_bytes in plans:
         if regular(path) != before:
             raise ValueError("Asset metadata changed during planning")
@@ -360,7 +370,7 @@ def core_stopped(base_url):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["publish", "finalize"])
+    parser.add_argument("phase", choices=["check", "publish", "finalize"])
     parser.add_argument("--root", type=Path, default=Path.home() / ".clara")
     parser.add_argument("--user", required=True)
     parser.add_argument("--ids", nargs="+", required=True)
@@ -369,10 +379,12 @@ def main():
     args = parser.parse_args()
     if len(set(args.ids)) != len(args.ids):
         parser.error("Duplicate asset IDs")
-    if args.phase == "publish":
-        if not core_stopped(args.core_url):
+    if args.phase in {"check", "publish"}:
+        if args.phase == "publish" and not core_stopped(args.core_url):
             parser.error("Wait for idle work and stop clara.service before publishing")
-        result = publish(args.root, args.user, args.ids, args.tts_url.rstrip("/"))
+        result = publish(
+            args.root, args.user, args.ids, args.tts_url.rstrip("/"), apply=args.phase == "publish"
+        )
     else:
         result = finalize(args.root, args.user, args.ids, args.core_url.rstrip("/"))
     print(json.dumps(result), flush=True)

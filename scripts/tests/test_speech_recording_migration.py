@@ -110,6 +110,20 @@ class SpeechMigrationTests(unittest.TestCase):
         self.assertEqual(data["top_k"], 50)
         self.assertNotIn("subtalker_top_k", data)
 
+    def test_maps_legacy_unsigned_seeds_deterministically_without_changing_provenance(self):
+        generation = self.record["provenance"]["parameters"]["generation"]
+        generation["seed"] = 3396924021
+        self.assertEqual(migration.speech_input(self.record)["seed"], 1249440373)
+        self.assertEqual(generation["seed"], 3396924021)
+
+    def test_online_check_validates_everything_without_publishing(self):
+        result = migration.publish(self.root, "ari", [self.id], "http://tts", apply=False)
+        self.assertEqual(result["validated"], 1)
+        self.assertEqual(json.loads(self.meta.read_bytes()), self.record)
+        self.assertEqual(self.chat.read_text(), self.original_chat)
+        self.assertTrue(self.wav.exists())
+        self.assertFalse((self.assets / (self.id + ".speech.json")).exists())
+
     def test_publishes_same_id_preserving_metadata_and_original_audio_until_verification(self):
         result = self.publish()
         converted = json.loads(self.meta.read_bytes())
