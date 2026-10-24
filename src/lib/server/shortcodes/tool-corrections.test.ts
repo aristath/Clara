@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { inlineActionToolCorrection, inlineActionTools } from "./tool-corrections"
+import { inlineActionToolCorrection } from "./tool-corrections"
 import { recipeName, validateRecipe } from "./recipes"
 import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
 
@@ -48,10 +48,6 @@ it("generates complete correction syntax from recipe properties even with a cust
 	expect(calls[0].props).toEqual(
 		Object.fromEntries(Object.entries(recipe.props).map(([name, property]) => [name, property.default])),
 	)
-	expect(inlineActionTools([{ recipe, revision: "test" }])[0]).toMatchObject({
-		type: "function",
-		function: { name: "image", parameters: { type: "object", properties: {}, additionalProperties: true } },
-	})
 })
 
 it("explains bodyless elements and reserves the discovery entry point", () => {

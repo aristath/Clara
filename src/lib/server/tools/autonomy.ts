@@ -6,6 +6,14 @@ import { getChatRun } from "../chat/run-state"
 import { currentUserId } from "../core/users"
 import type { BuiltinTool } from "./types"
 
+/** Availability follows the actual session, never a model-selected profile or tool name. */
+export function autonomyRestAvailable(sessionId?: string): boolean {
+	if (!sessionId) return false
+	const session = chatStore().session(sessionId)
+	const meta = parseAutonomySessionMetadata(session?.meta)?.system
+	return !!meta && meta.ownerUserId === currentUserId() && session?.archived_at === null
+}
+
 export const autonomyTools: BuiltinTool[] = [
 	{
 		name: "autonomy_rest",

@@ -23,7 +23,7 @@ const settings: Settings = {
 }
 afterEach(() => rmSync(override, { force: true }))
 
-it("refreshes correction tools with enabled, permitted recipes on each generation", async () => {
+it("refreshes hidden corrections with enabled, permitted recipes on each generation", async () => {
 	const store = new ShortcodeStore()
 	const definition = {
 		description: "Set a status",
@@ -45,15 +45,13 @@ it("refreshes correction tools with enabled, permitted recipes on each generatio
 	try {
 		store.save("notice", definition)
 		const first = await prepareSystemContext(input)
-		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual([
-			"tools_list",
-			"notice",
-		])
+		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual(["tools_list"])
 		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="calm"')
 		const search = await exposure.execute("tools_list", { group: "inline-actions" })
 		const discovered =
 			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
-		expect(discovered?.tools[0].name).toBe("notice")
+		expect(discovered?.tools).toEqual([])
+		expect(JSON.stringify(exposure.visibleTools())).not.toContain("inline-actions")
 		store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
 		await prepareSystemContext(input)
 		expect(exposure.inlineActionCorrection!("notice")!.text).toContain('default="happy"')

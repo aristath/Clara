@@ -34,6 +34,7 @@ import { executeToolCalls } from "../chat/tool-execution"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
+import { appRoot } from "../core/app-root"
 
 const lease = {
 	handles: () => [],
@@ -84,6 +85,56 @@ afterEach(async () => {
 	await stopToolJobs()
 })
 describe("shortcode execution through real tools and persisted chat", () => {
+	it("redirects every available recipe name, including new elements, without advertising or executing it", async () => {
+		const input = context()
+		const snapshot = loadShortcodeSnapshot(
+			input.toolExposure.availableDefinitions!(),
+			new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
+			input.toolExposure.permissionScope,
+		)
+		const recipes = [
+			...snapshot.recipes,
+			{ recipe: validateRecipe("brand-new-element", definition), revision: "custom" },
+		]
+		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(
+			expect.arrayContaining(["inner-thought", "image", "brand-new-element"]),
+		)
+		input.toolExposure.setInlineActions!(recipes)
+		try {
+			for (const { recipe } of recipes) {
+				const result = await executeToolCalls({
+					...input,
+					toolCalls: [
+						{
+							index: 0,
+							id: recipe.name,
+							type: "function",
+							function: { name: recipe.name, arguments: "malformed arguments" },
+						},
+					],
+				})
+				expect(result[0].content).toContain(`Use the <${recipe.name}> inline element`)
+				expect(result[0].content).toContain("Nothing was executed")
+				input.toolExposure.completeStep!([recipe.name])
+			}
+			const listed = await input.toolExposure.execute("tools_list", {})
+			expect(JSON.stringify(listed)).not.toContain("inline-actions")
+			for (const { recipe } of recipes) {
+				expect(
+					input.toolExposure
+						.visibleTools()
+						.some((tool) => tool.type === "function" && tool.function.name === recipe.name),
+				).toBe(false)
+			}
+			expect(
+				getToolJobExecutor()
+					.store.list()
+					.filter((job) => job.owner.runId === input.run.id),
+			).toHaveLength(0)
+		} finally {
+			finishRun(input.run, "done")
+		}
+	})
 	it("starts a source-bound inner thought from streamed markup and returns it after the source file is reopened", async () => {
 		await runWithUserContext("user-1", async () => {
 			const input = context()
@@ -151,8 +202,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		const visible = input.toolExposure
 			.visibleTools()
 			.filter((t) => t.type === "function" && t.function.name === "set_status")
-		expect(visible).toHaveLength(1)
-		expect(visible[0]).toMatchObject({ function: { parameters: { properties: {} } } })
+		expect(visible).toHaveLength(0)
 		let call: ShortcodeInvocation | undefined
 		const parser = new ShortcodeParser(
 			[snapshot],

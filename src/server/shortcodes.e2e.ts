@@ -176,13 +176,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	const stream = await response.text()
 	expect(stream).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(1)
-	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
-		"tools_list",
-		"aside",
-		"presence",
-		"pulse",
-		"remember",
-	])
+	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
 	expect(system).toContain('default="Shortcode initial status"')
@@ -384,13 +378,7 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	for (const request of actual) {
 		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
 		expect(request.messages[0].content).not.toContain('"set_status"')
-		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
-			"tools_list",
-			"aside",
-			"presence",
-			"pulse",
-			"remember",
-		])
+		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tools_list")).toBe(true)
 	}
 	expect(actual[1].messages.some((m) => "name" in m && m.name === "shortcode_receipt")).toBe(true)
@@ -424,6 +412,11 @@ it("corrects a mistaken native call, then executes only the recovered inline ele
 	expect(await response.text()).not.toContain('"type":"error"')
 	const actual = requests.slice(before)
 	expect(actual).toHaveLength(2)
+	for (const request of actual) {
+		expect(request.tools?.map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual([
+			"tools_list",
+		])
+	}
 	const correction = actual[1].messages.find((m) => m.role === "tool" && m.tool_call_id === "mistaken-inline-call")
 	expect(correction?.content).toContain("Nothing was executed. Use the <pulse> inline element")
 	expect(correction?.content).toContain('default="Shortcode initial status"')

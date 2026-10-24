@@ -19,7 +19,6 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 	Events: "Manage calendar events",
 	Files: "Read and write files and list directories",
 	Images: "Generate, edit, attach and inspect images",
-	"Inline actions": "Syntax guidance for enabled inline elements",
 	"Inner voice": "Start and manage private thought sessions",
 	Lighting: "Control LEDs, colors and lighting animations",
 	Loops: "Run repeated operations and retrieve their results",

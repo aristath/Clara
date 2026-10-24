@@ -13,7 +13,7 @@ and MCP status to administration clients.
 
 ## Discovery and permissions
 
-A chat run initially exposes `tools_list` and a correction-only function for each enabled, valid inline element. Calling an element's name as a native tool returns generated element syntax without performing an action. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
+A chat run initially exposes only `tools_list`. Every enabled, valid inline element automatically has a hidden correction handler: calling its name as a native tool returns generated element syntax without performing an action. These handlers have no advertised schemas and are never listed by discovery. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
 
 `tools_list` has one optional `group` argument. Its description includes the live
 permitted group guide, and its schema enumerates those exact identifiers. Clara
@@ -27,7 +27,7 @@ Built-in categories supply logical groups such as `memory`, `images`, `phone`,
 reading. Other configured MCP sources default to `mcp:<server-name>`; optional
 MCP configuration `group` assigns a lowercase capability identifier such as
 `web`. The guide includes configured sources before connection and refreshes
-with permissions, contextual tools and enabled inline correction functions.
+with permissions and contextual tools.
 
 Listing a group loads **all** its permitted tool schemas for the next step; there
 is no keyword query, ranking or top-N cutoff. Only sources in that group are
@@ -41,7 +41,7 @@ A new group replaces pending candidates. Model invocation clears unused
 candidates at the completed-turn boundary. Invoked native tools remain exposed
 for the run, including after execution errors and context rollover. Planning
 reads and harness execution do not consume or retain candidates. A later run
-starts with discovery and current inline correction functions.
+starts with discovery only; hidden inline corrections follow the current recipe snapshot.
 
 For example, call `tools_list({"group":"documentation"})`, then call `read_doc`
 with `{"path":"playbooks.md"}` using its revealed schema. Prefer an enabled
