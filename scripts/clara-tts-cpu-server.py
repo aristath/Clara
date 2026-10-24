@@ -82,7 +82,7 @@ async def ensure_resident():
             },
         )
         try:
-            if await asyncio.wait_for(resident.stdout.readexactly(4), 90) != b"RDY1":
+            if await asyncio.wait_for(resident.stdout.readexactly(4), 90) != b"RDY2":
                 raise RuntimeError("Invalid resident engine handshake")
         except BaseException:
             await stop_resident()
@@ -127,6 +127,15 @@ async def resident_generate(data):
             process.stdin.write((json.dumps(request, separators=(",", ":")) + "\n").encode())
             await process.stdin.drain()
             async with asyncio.timeout(840):
+                actual_speaker, actual_language = struct.unpack(
+                    "<ii", await process.stdout.readexactly(8)
+                )
+                config = json.loads((ROOT / "models/CustomVoice/config.json").read_text())[
+                    "talker_config"
+                ]
+                expected_speaker = config["spk_id"][request["voice"]]
+                if actual_speaker != expected_speaker:
+                    raise RuntimeError("CPU speech selected a different speaker than requested")
                 while True:
                     length = struct.unpack("<I", await process.stdout.readexactly(4))[0]
                     if not length:
@@ -151,6 +160,8 @@ async def resident_generate(data):
                     "dtype": "int8",
                     "mode": data.mode,
                     "voice": values.get("voice", DEFAULT_VOICE),
+                    "speaker_id": actual_speaker,
+                    "language_id": actual_language,
                     "language": data.language,
                     "instructions": effective_instruction(data),
                     "seed": values["seed"],

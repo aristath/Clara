@@ -111,13 +111,18 @@ class ResidentSpeechTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name)
+        model = root / "models/CustomVoice"
+        model.mkdir(parents=True)
+        (model / "config.json").write_text(
+            json.dumps({"talker_config": {"spk_id": {"vivian": 3065}}})
+        )
         self.engine = root / "qwen-tts-resident"
         self.engine.write_text(
             "#!/usr/bin/python3\nimport sys,struct,json,time\n"
-            "out=sys.stdout.buffer\nout.write(b'RDY1');out.flush()\n"
+            "out=sys.stdout.buffer\nout.write(b'RDY2');out.flush()\n"
             "for line in sys.stdin:\n"
             " data=json.loads(line)\n"
-            " out.write(struct.pack('<I',4)+bytes([1,0,2,0]));out.flush()\n"
+            " out.write(struct.pack('<iiI',3065,2050,4)+bytes([1,0,2,0]));out.flush()\n"
             " time.sleep(.03 if data['input']!='wait' else 60)\n"
             " out.write(struct.pack('<III',0,2,0));out.flush()\n"
         )
@@ -152,6 +157,13 @@ class ResidentSpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first[-1]["metadata"]["seed"], 7)
         self.assertEqual(second[-1]["metadata"]["seed"], 8)
         self.assertIsNone(server.resident.returncode)
+
+    async def test_wrong_native_speaker_is_rejected_before_any_audio_is_delivered(self):
+        self.engine.write_text(self.engine.read_text().replace("3065,2050,4", "3061,2050,4"))
+        events = [json.loads(event) async for event in server.generate(SpeechInput(input="Hello"))]
+        self.assertEqual([event["type"] for event in events], ["error"])
+        self.assertIn("speaker", events[0]["error"])
+        self.assertIsNone(server.resident)
 
     async def test_stop_reaps_the_generator_before_the_next_request(self):
         stream = server.generate(SpeechInput(input="wait"))

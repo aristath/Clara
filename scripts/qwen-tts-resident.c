@@ -1,6 +1,7 @@
 /* Clara's serialized resident CustomVoice driver. No composer or HTTP defaults:
  * the validated request controls go directly to the same native generator as CLI.
- * stdout: RDY1, then length-prefixed s16le chunks; zero length + steps + status.
+ * stdout: RDY2, then per-request speaker/language ids and length-prefixed s16le
+ * chunks; zero length + steps + status.
  * stderr belongs to the service journal. Killing this child cancels generation.
  */
 #include "qwen_tts.h"
@@ -52,7 +53,7 @@ int main(int argc, char **argv) {
     ctx->stream = 1;
     ctx->stream_chunk_frames = 4;
     qwen_tts_set_audio_callback(ctx, audio, NULL);
-    if (fwrite("RDY1", 1, 4, stdout) != 4) return 1;
+    if (fwrite("RDY2", 1, 4, stdout) != 4) return 1;
     char *line = NULL;
     size_t capacity = 0;
     while (getline(&line, &capacity, stdin) > 0) {
@@ -63,7 +64,9 @@ int main(int argc, char **argv) {
         qwen_json_extract_string(line, "instructions", &instructions, NULL);
         int speaker = voice ? qwen_tts_resolve_speaker(ctx, voice) : -1;
         ctx->speaker_id = speaker;
-        qwen_tts_set_language(ctx, language ? language : "English");
+        /* set_language also chooses a default speaker (Ryan for English).
+         * Set only the language token, preserving the requested voice. */
+        ctx->language_id = qwen_tts_language_id(language ? language : "English");
         ctx->instruct = instructions;
         ctx->seed = (uint32_t)number(line, "seed");
         ctx->temperature = number(line, "temperature");
@@ -74,6 +77,7 @@ int main(int argc, char **argv) {
         float *samples = NULL;
         int count = 0;
         unsigned long long before = qwen_tts_frames_generated();
+        if (!word(ctx->speaker_id) || !word(ctx->language_id)) break;
         int status = !text || speaker < 0 ? -1 : qwen_tts_generate(ctx, text, &samples, &count);
         free(samples);
         if (!word(0) || !word(qwen_tts_frames_generated() - before) || !word(status)) break;
