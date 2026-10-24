@@ -1,19 +1,5 @@
-import type OpenAI from "openai"
 import type { ToolResult } from "../tools/types"
-import type { RecipeSnapshot, ShortcodeProperty, ShortcodeRecipe } from "./recipes"
-
-/** Model-facing names only. These never replace the harness's backend bindings. */
-export function inlineActionTools(recipes: readonly RecipeSnapshot[]): OpenAI.Chat.ChatCompletionTool[] {
-	return recipes.map(({ recipe }) => ({
-		type: "function",
-		function: {
-			name: recipe.name,
-			description: `<${recipe.name}> is an inline element: ${recipe.description} This name only returns instructions; it never performs the action. Emit the element in response text instead.`,
-			// Accept mistaken arguments too: the only result is corrective guidance.
-			parameters: { type: "object", properties: {}, additionalProperties: true },
-		},
-	}))
-}
+import type { ShortcodeProperty, ShortcodeRecipe } from "./recipes"
 
 export function inlineActionToolCorrection(recipe: ShortcodeRecipe): ToolResult {
 	const minimal = recipe.has_content ? `<${recipe.name}>your content</${recipe.name}>` : `<${recipe.name}/>`

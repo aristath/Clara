@@ -13,12 +13,23 @@ import type { ToolPermissionScope } from "../tools/permissions"
 import { callBuiltinTool } from "../tools/registry"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
+import { autonomySessionMetadata } from "../chat/internal-sessions"
+import { currentUserId } from "../core/users"
 const directories: string[] = []
 afterEach(() => {
 	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
+let scopeNumber = 0
 function scope(profile: "inner_thought" | "inner_autonomy"): ToolPermissionScope {
-	return { profile, settings: { toolPermissions: defaultToolPermissions() } }
+	const sessionId = `permissions-root-${profile}-${++scopeNumber}`
+	fixtureSession(chatStore(), sessionId)
+	chatStore().update(sessionId, (chat) => {
+		chat.metadata.meta.system =
+			profile === "inner_autonomy"
+				? autonomySessionMetadata("generic", currentUserId()).system
+				: { kind: "inner_thought", ownerUserId: "clara" }
+	})
+	return { profile, sessionId, settings: { toolPermissions: defaultToolPermissions() } }
 }
 function exposure(permissionScope: ToolPermissionScope) {
 	return createRunToolExposure({

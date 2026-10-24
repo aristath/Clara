@@ -28,9 +28,9 @@ Back up this directory with Clara's other data.
 
 ## If an element is called as a native tool
 
-Each enabled, valid element also has a model-facing native function with exactly
-the same name, available from the start of a chat generation. This is a correction
-only: calling `image(...)` returns an error explaining how to write `<image>`, with
+Each enabled, valid element automatically gets a hidden correction handler with
+exactly the same name. No tool schema or discovery listing advertises it. This is
+a correction only: calling `image(...)` returns an error explaining how to write `<image>`, with
 the active recipe's content form, property types, defaults, allowed values and
 attribute examples. Custom usage text is included too. Nothing is executed, no job
 is submitted, and the reply is not a completion receipt. Mistaken or malformed
@@ -43,9 +43,14 @@ generation. Disabled, invalid or unavailable definitions get no correction tool.
 
 If an element and a real tool share a name, such as `edit_image`, a model-authored
 native call gets the correction. An actual inline element still invokes its real
-backend through the ordinary permission checks and dispatcher. Correction schemas
+backend through the ordinary permission checks and dispatcher. Hidden correction handlers
 never replace that internal registry. Tool/playbook prompts have no correction
 functions because they cannot execute response elements.
+
+`<rest>` is available only in an unarchived autonomy session owned by the current
+profile. Normal chats, thought-specific sessions and delegated workers receive
+neither its inline instructions nor a native correction handler. Its backend still
+requires the current active scheduled cycle before saving a rest choice.
 
 ## Recipe format
 

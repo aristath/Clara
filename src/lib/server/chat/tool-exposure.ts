@@ -31,9 +31,10 @@ import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
 import { builtinGroup, mcpGroup, type ToolGroup } from "./tool-groups"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
+import { autonomyRestAvailable } from "../tools/autonomy"
 import { isShortcodeAllowed, normalizeToolPermissions } from "@clara/shared"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
-import { inlineActionTools, inlineActionToolCorrection } from "../shortcodes/tool-corrections"
+import { inlineActionToolCorrection } from "../shortcodes/tool-corrections"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 
@@ -145,23 +146,8 @@ export function createRunToolExposure(input: {
 			const prefix = `mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`.slice(0, 54)
 			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
 		})
-	const catalogue = (): ToolCatalogItem[] => [
-		...[...bindings.values()]
-			.filter((binding) => !inlineActions.has(binding.name))
-			.map((binding) => binding.catalog),
-		...inlineActionTools([...inlineActions.values()]).flatMap((tool) =>
-			tool.type === "function"
-				? [
-						{
-							name: tool.function.name,
-							description: tool.function.description ?? "",
-							category: "Inline actions",
-							source: "builtin" as const,
-						},
-					]
-				: [],
-		),
-	]
+	const catalogue = (): ToolCatalogItem[] =>
+		[...bindings.values()].filter((binding) => !inlineActions.has(binding.name)).map((binding) => binding.catalog)
 	const groups = (): ToolGroup[] => {
 		const result = new Map<string, ToolGroup>()
 		for (const tool of catalogue()) {
@@ -215,7 +201,6 @@ export function createRunToolExposure(input: {
 			syncMcpBindings()
 			return [
 				...createDiscoveryDefinitions(groups()),
-				...inlineActionTools([...inlineActions.values()]),
 				...[...bindings.values()]
 					.filter(
 						(binding) =>
@@ -373,9 +358,7 @@ export function createRunToolExposure(input: {
 					tools: matches.map((tool) => ({
 						...tool,
 						description: tool.description.slice(0, 500),
-						parent: inlineActions.has(tool.name)
-							? `inline:${tool.name}`
-							: bindings.get(tool.name)!.parentId,
+						parent: bindings.get(tool.name)!.parentId,
 					})),
 					unavailable_sources: unavailableSources,
 				})
@@ -433,7 +416,12 @@ function builtinBindings(
 	scope: ToolPermissionScope | undefined,
 	discoveryNames: ReadonlySet<string>,
 ): ResolvedToolBinding[] {
-	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope)
+	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope).filter(
+		(tool) =>
+			tool.type !== "function" ||
+			tool.function.name !== "autonomy_rest" ||
+			autonomyRestAvailable(context?.sessionId ?? scope?.sessionId),
+	)
 	const catalogByName = new Map(getBuiltinToolCatalog(context).map((item) => [item.name, item]))
 	return definitions.flatMap((definition) => {
 		if (definition.type !== "function") return []

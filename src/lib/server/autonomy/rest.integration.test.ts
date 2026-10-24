@@ -14,12 +14,64 @@ import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
 import { validateRecipe } from "../shortcodes/recipes"
 import { ShortcodeStore } from "../shortcodes/store"
 import { shortcodeInstructions } from "../shortcodes/instructions"
+import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
+import { appRoot } from "../core/app-root"
+import { join } from "node:path"
+import { autonomySessionMetadata } from "../chat/internal-sessions"
 
 afterEach(async () => {
 	await stopToolJobs()
 	vi.useRealTimers()
 })
 describe("rest through the existing recipe and real tool pipeline", () => {
+	it.each(["foreground", "inner_thought", "worker", "archived"] as const)(
+		"omits rest from %s instructions, discovery, corrections and available backends",
+		async (kind) => {
+			await runWithUserContext("clara", async () => {
+				const sessionId = `rest-availability-${kind}`
+				fixtureSession(chatStore(), sessionId)
+				chatStore().update(sessionId, (chat) => {
+					if (kind === "inner_thought") chat.metadata.meta.system = { kind, ownerUserId: "clara" }
+					if (kind === "worker")
+						chat.metadata.meta.system = {
+							kind,
+							ownerUserId: "clara",
+							jobId: "branch",
+							profile: "inner_autonomy",
+						}
+					if (kind === "archived") {
+						chat.metadata.meta.system = autonomySessionMetadata("generic", "clara").system
+						chat.metadata.archived_at = Date.now()
+					}
+				})
+				const tools = createRunToolExposure({
+					toolContext: { sessionId },
+					mcpServers: [],
+					mcpLease: {
+						handles: () => [],
+						states: () => [],
+						ensureConnected: () => Promise.resolve(null),
+						release: () => Promise.resolve(),
+					},
+				})
+				const snapshot = loadShortcodeSnapshot(
+					tools.availableDefinitions!(),
+					new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
+				)
+				tools.setInlineActions!(snapshot.recipes)
+				expect(snapshot.recipes.map(({ recipe }) => recipe.name)).not.toContain("rest")
+				expect(snapshot.instructions).not.toContain("<rest")
+				expect(tools.inlineActionCorrection!("rest")).toBeUndefined()
+				expect(
+					tools.availableDefinitions!().some(
+						(tool) => tool.type === "function" && tool.function.name === "autonomy_rest",
+					),
+				).toBe(false)
+				expect(await tools.execute("tools_list", {})).not.toContain('"id":"autonomy"')
+				await expect(tools.execute("autonomy_rest", {})).rejects.toThrow()
+			})
+		},
+	)
 	it.each(["generic", "user"] as const)(
 		"infers %s scope and returns a saved-choice receipt without continuing the model",
 		async (kind) => {
@@ -42,6 +94,10 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 					signal: run.abort.signal,
 				})
 				const snapshot = new ShortcodeStore().save("rest", restRecipe)
+				const available = loadShortcodeSnapshot(exposure.availableDefinitions!())
+				expect(available.recipes.map(({ recipe }) => recipe.name)).toContain("rest")
+				exposure.setInlineActions!(available.recipes)
+				expect(exposure.inlineActionCorrection!("rest")?.text).toContain("Minimal: <rest/>")
 				expect(shortcodeInstructions([snapshot])).toContain("Minimal: <rest/>")
 				let requestIndex = 0
 				try {
