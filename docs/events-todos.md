@@ -7,7 +7,7 @@ semantic memories, automation rules, or Android-only provider records.
 
 [events/store.ts](../src/lib/server/events/store.ts) owns per-event JSON files
 under `~/.clara/shared/events/`, grouped by stable numeric ID range.
-See [event storage and migration](event-storage.md) for the layout, recovery and cutover.
+See [event storage](event-storage.md) for the layout, recovery.
 An event has typed local date/time parts and an optional IANA time zone,
 all-day/timed semantics, optional recurrence, and metadata. Recurrence expansion
 uses the current JSON rule contract; do not pass a display-formatted timestamp
@@ -140,7 +140,7 @@ and `related=1` includes the referenced dependency graph separately. Partial
 read warnings are explicit. The UI loads the active graph on entry, fetches
 archived pages only on demand, and offers **Load more archived todos**.
 
-See [todo storage and migration](todo-storage.md) for recovery and cutover.
+See [todo storage](todo-storage.md) for recovery.
 
 ### Exact todo calls for Clara
 

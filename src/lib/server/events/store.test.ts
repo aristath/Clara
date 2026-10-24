@@ -1,9 +1,4 @@
-import Database from "better-sqlite3"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { migrateEvents } from "./migrate"
 import {
 	createEventStore,
 	datePartsToEpochMs,
@@ -178,35 +173,6 @@ describe("event store", () => {
 		} finally {
 			event.close()
 			vi.useRealTimers()
-		}
-	})
-
-	it("migrates a legacy event database without altering it; absent timestamps remain unknown", () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-event-revision-migration-"))
-		const path = join(dir, "events.sqlite")
-		try {
-			const legacy = new Database(path)
-			legacy.exec(`
-				CREATE TABLE event_items (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					title TEXT NOT NULL,
-					description TEXT NOT NULL DEFAULT '',
-					all_day INTEGER NOT NULL DEFAULT 0,
-					metadata JSON NOT NULL DEFAULT '{}',
-					at JSON NOT NULL,
-					duration TEXT NOT NULL DEFAULT 'PT0S',
-					recurrence JSON
-				);
-				INSERT INTO event_items(title, at) VALUES ('Legacy', '{"year":2026,"month":8,"day":26}');
-			`)
-			legacy.close()
-
-			migrateEvents(dir)
-			const migrated = createEventStore(join(dir, "shared", "events"))
-			expect(migrated.snapshotItems()[0]).toMatchObject({ title: "Legacy", createdAt: 0, updatedAt: 0 })
-			migrated.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 

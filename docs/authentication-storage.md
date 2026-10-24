@@ -1,8 +1,6 @@
-# Authentication storage and migration
+# Authentication storage
 
-Operator reference for persistence, recovery, and conversion of older
-installations. For current usage see [profiles and login](users.md).
-Do not run a migration as part of ordinary settings or login operations.
+Operator reference for persistence and recovery. For current usage see [profiles and login](users.md).
 
 Device-wide security state lives under `~/.clara/shared/`:
 
@@ -53,52 +51,3 @@ becoming an authorization bypass. Valid newer-backup/older-primary interruptions
 recover automatically. A fresh installation with no security records or guard
 initializes both records and the guard; partial initialization is retained for
 explicit recovery rather than guessed empty.
-
-## Offline migration
-
-Make a consistent source copy using SQLite's backup API, then rehearse:
-
-```sh
-node scripts/migrate-auth.mjs --root /path/to/copied/.clara --dry-run
-node scripts/migrate-auth.mjs --root /path/to/copied/.clara
-node scripts/migrate-auth.mjs --root /path/to/copied/.clara --verify
-```
-
-The command opens `app.sqlite` read-only and preserves valid `auth_secret`,
-`auth_attempts`, setting timestamps, complete device rows and the allocation
-sequence. Absent source state becomes explicit null/empty state; malformed source
-records fail without printing credentials. Neither SQLite rows nor tables are
-changed. Dry-run writes nothing and reports only record names, paths and status.
-
-Both destinations are preflighted before writes. An existing primary is preserved,
-including newer or damaged data. A backup-only interruption resumes only if the
-backup matches the source. Reruns can complete the other destination without
-replacing the first. Verification compares both copies of each record to the
-actual source values and checks 0600 permissions and the initialization guard.
-Verification is for cutover: later legitimate changes will differ from SQLite.
-
-## Deployment and rollback
-
-Follow [operations](operations.md#build-and-activate-an-authorized-release) and the
-[device-settings startup-hold procedure](device-settings.md#deployment-order),
-using `~/.clara-auth-migration` and `90-auth-migration.conf`. Establish the hold
-before pushing, so the boot updater cannot start new code before conversion.
-
-Let active work finish, stop Core and manual auth/pairing writers, and confirm Core
-has exited. Keep a private backup of the previous build/revision, effective unit,
-consistent `app.sqlite`, and existing security records/guard. Build the intended
-revision in the owner toolbox. Run dry-run, conversion and verification with Core
-stopped; compare SQLite/database-WAL hashes to confirm migration did not change them.
-Only then remove the hold, reload systemd and start Core. Leave model services alone.
-
-Perform one focused check of revision, service/health, a cookie already valid
-before conversion, public auth state, Connect/device API and UI, preserved pairing
-credentials, and served web artifact. Existing phone reconnects prove the live
-possession-proof path when a phone is connected. Test failure/lockout/revocation
-scenarios locally, not against real production access. No prompts/GPU jobs are needed.
-
-If conversion fails, retain the hold and original data while resolving that failure.
-A rollback must account for any newer JSON changes: old code reads retained SQLite
-state, so it can otherwise restore stale lockouts/revocations. Never replace the
-whole database over unrelated new work or update its security rows as part of this
-migration. Preserve current JSON state and prefer fixing forward after new writes.

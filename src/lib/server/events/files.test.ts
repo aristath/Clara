@@ -1,13 +1,10 @@
-import Database from "better-sqlite3"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createHash } from "node:crypto"
 import { createEventStore } from "./store"
 import { EventFileStore, outboxRelativePath } from "./file-store"
-import { eventRelativePath, parseState, readEventJson } from "./records"
-import { migrateEvents, readEventMigrationSource } from "./migrate"
+import { eventRelativePath } from "./records"
 
 const roots: string[] = []
 function root() {
@@ -29,70 +26,8 @@ function damage(path: string) {
 	writeFileSync(path, "broken")
 	writeFileSync(path + ".bak", "broken")
 }
-function legacy(path: string, wal = false) {
-	const db = new Database(join(path, "events.sqlite"))
-	if (wal) db.pragma("journal_mode=WAL")
-	db.exec(`CREATE TABLE event_items(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,description TEXT,all_day INTEGER,metadata TEXT,at TEXT,duration TEXT,recurrence TEXT,created_at INTEGER,updated_at INTEGER);
- CREATE TABLE automation_event_outbox(event_id TEXT PRIMARY KEY,event_json TEXT,created_at INTEGER,delivered_at INTEGER,attempts INTEGER,next_attempt_at INTEGER,last_error TEXT);`)
-	const insert = db.prepare("INSERT INTO event_items VALUES(?,?,?,?,?,?,?,?,?,?)")
-	insert.run(
-		123,
-		"Old annual birthday",
-		"Keep this",
-		1,
-		JSON.stringify({
-			custom: { nested: ["x"] },
-			recurrenceSet: { "@type": "RecurrenceSet", sourceIds: ["phone-1"] },
-		}),
-		JSON.stringify({ month: 5, day: 24 }),
-		"PT0S",
-		JSON.stringify({ "@type": "RecurrenceRule", frequency: "yearly" }),
-		10,
-		20,
-	)
-	insert.run(2000, "Deleted", "", 0, "{}", JSON.stringify({ year: 2026, month: 1, day: 1 }), "PT0S", null, 10, 20)
-	db.prepare("DELETE FROM event_items WHERE id=2000").run()
-	const event = {
-		id: "calendar:retained",
-		kind: "calendar",
-		occurredAt: 10,
-		payload: { event: "created", eventId: 123 },
-	}
-	db.prepare("INSERT INTO automation_event_outbox VALUES(?,?,?,?,?,?,?)").run(
-		event.id,
-		JSON.stringify(event),
-		10,
-		50,
-		2,
-		40,
-		"old failure",
-	)
-	const pending = { ...event, id: "calendar:pending" }
-	db.prepare("INSERT INTO automation_event_outbox VALUES(?,?,?,?,?,?,?)").run(
-		pending.id,
-		JSON.stringify(pending),
-		11,
-		null,
-		3,
-		70,
-		"retry me",
-	)
-	return db
-}
-function hashes(path: string) {
-	return Object.fromEntries(
-		["events.sqlite", "events.sqlite-wal", "events.sqlite-shm"]
-			.filter((name) => existsSync(join(path, name)))
-			.map((name) => [
-				name,
-				createHash("sha256")
-					.update(readFileSync(join(path, name)))
-					.digest("hex"),
-			]),
-	)
-}
 
-describe("event files, recovery and migration", () => {
+describe("event files and recovery", () => {
 	it("persists IDs and timestamps across reopen, retains arbitrary metadata and finds cross-year overlaps", () => {
 		const path = root()
 		const events = createEventStore(path)
@@ -246,64 +181,5 @@ describe("event files, recovery and migration", () => {
 		mkdirSync(join(path, "shared/events/items/0000"), { recursive: true })
 		writeFileSync(join(path, "shared/events/items/0000/1.json"), "broken")
 		expect(() => createEventStore(join(path, "shared/events")).queryItems({})).toThrow("incomplete")
-	})
-	it("dry-runs and verifies exact migration, including WAL, deleted-ID high-water and delivery states, without touching source files", () => {
-		const path = root()
-		const db = legacy(path, true)
-		try {
-			const before = hashes(path)
-			expect(migrateEvents(path, { dryRun: true })).toMatchObject({
-				status: "would-migrate",
-				events: 1,
-				outboxRecords: 2,
-			})
-			expect(existsSync(join(path, "shared/events"))).toBe(false)
-			expect(hashes(path)).toEqual(before)
-			const source = readEventMigrationSource(path)
-			expect(migrateEvents(path)).toMatchObject({ status: "migrated" })
-			expect(migrateEvents(path, { verify: true })).toMatchObject({ status: "verified" })
-			expect(hashes(path)).toEqual(before)
-			const events = createEventStore(join(path, "shared/events"))
-			expect(events.snapshotItems()).toEqual(source.items)
-			expect([...events.files.outboxRecords()].sort((a, b) => a.event.id.localeCompare(b.event.id))).toEqual(
-				source.events,
-			)
-			expect(events.createItem(input).id).toBe(2001)
-			events.deleteItem(123)
-			expect(migrateEvents(path)).toMatchObject({ status: "preserved-existing" })
-			expect(events.getItem(123)).toBeNull()
-			expect(() => migrateEvents(path, { verify: true })).toThrow()
-		} finally {
-			db.close()
-		}
-	})
-	it("resumes an interrupted migration without overwriting conflicting newer files", () => {
-		const path = root()
-		legacy(path).close()
-		const destination = join(path, "shared/events")
-		const source = readEventMigrationSource(path)
-		const fingerprint = createHash("sha256").update(JSON.stringify(source)).digest("hex")
-		mkdirSync(join(destination, "items/0000"), { recursive: true, mode: 0o700 })
-		writeFileSync(
-			join(destination, "state.json"),
-			JSON.stringify({
-				revision: 0,
-				nextId: source.nextId,
-				migrationFingerprint: fingerprint,
-				migrationComplete: false,
-			}),
-			{ mode: 0o600 },
-		)
-		writeFileSync(join(destination, eventRelativePath(123)) + ".bak", JSON.stringify(source.items[0]), {
-			mode: 0o600,
-		})
-		expect(migrateEvents(path).status).toBe("migrated")
-		expect(readEventJson(join(destination, "state.json"), parseState).nextId).toBe(2001)
-		rmSync(join(destination, "initialized"))
-		const newer = { ...source.items[0], title: "Newer", revision: 2 }
-		writeFileSync(join(destination, eventRelativePath(123)), JSON.stringify(newer))
-		expect(() => migrateEvents(path)).toThrow("differs")
-		expect(JSON.parse(readFileSync(join(destination, eventRelativePath(123)), "utf8"))).toEqual(newer)
-		expect(existsSync(join(destination, "initialized"))).toBe(false)
 	})
 })

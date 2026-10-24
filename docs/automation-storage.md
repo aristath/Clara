@@ -1,4 +1,4 @@
-# Automation storage and migration
+# Automation storage
 
 Core owns each user’s rules, immutable run snapshots, event outbox and action effects in `users/<user-id>/automations/`. The live engine uses JSON files with private permissions and recovery copies. Rules and actions are described in [automations](automations.md).
 
@@ -8,14 +8,4 @@ Before executing a Core action, an effect record captures its intent. A returned
 
 The dispatcher stops admitting events before shutdown, drains active evaluations, and keeps required integrations alive until those evaluations finish. Storage failures retain pending work for retry rather than reporting success.
 
-An offline migration for independent historical **Core** rules/runs/events remains available:
-
-```sh
-node scripts/migrate-automations.mjs --root /path/to/clara-data --dry-run
-node scripts/migrate-automations.mjs --root /path/to/clara-data
-node scripts/migrate-automations.mjs --root /path/to/clara-data --verify
-```
-
-It preflights every user, snapshots source SQLite files read-only, and refuses conflicting destination records. Original data is not deleted. It does not reinstate Android providers, phone commands, local execution grants or a native transport. These commands are operator actions, not ordinary startup work.
-
-[Storage tests](../src/lib/server/automations/files.test.ts), [recovery tests](../src/lib/server/automations/recovery.test.ts), and [migration tests](../src/lib/server/automations/migrate.test.ts) exercise local fixtures. Production migration or activation has not been performed for this replacement.
+[Storage tests](../src/lib/server/automations/files.test.ts) and [recovery tests](../src/lib/server/automations/recovery.test.ts) exercise local fixtures.

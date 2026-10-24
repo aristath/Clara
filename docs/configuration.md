@@ -18,9 +18,7 @@ Device settings in `~/.clara/shared/settings.json` include:
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
 - host microphone/output, autoplay, speech/breathing gains, and wake detector.
 
-See [device settings](device-settings.md) for atomic saves, backup recovery, and
-the explicit offline migration required for existing installations. SQLite's
-original records remain untouched as a backup.
+See [device settings](device-settings.md) for atomic saves and backup recovery.
 
 User preferences in `~/.clara/users/<user-id>/settings.json` include:
 
