@@ -1,7 +1,6 @@
 import type { AutomationStore } from "./store"
-import { canonicalJsonLoose } from "@clara/pipe"
-import type { AutomationEvent, AutomationEventObservation } from "./evaluator"
-
+import { canonicalJsonLoose } from "./canonical"
+import type { AutomationEvent } from "./evaluator"
 export interface AutomationEventOutboxEntry {
 	event: AutomationEvent
 	createdAt: number
@@ -9,41 +8,20 @@ export interface AutomationEventOutboxEntry {
 	nextAttemptAt: number
 	lastError: string | null
 }
-
 type WakeListener = () => void
-
 const wakeListeners = new Set<WakeListener>()
-const EVENT_KINDS = new Set([
-	"time",
-	"calendar",
-	"todo",
-	"notification",
-	"location",
-	"activity",
-	"charging",
-	"connectivity",
-	"health",
-	"clara",
-])
-const MAX_EVENT_BYTES = 256 * 1_024
+const EVENT_KINDS = new Set(["time", "calendar", "todo", "clara"])
+const MAX_EVENT_BYTES = 256 * 1024
 const MAX_EVENT_ID = 200
-const MAX_DEVICE_KEY = 1_024
 const MAX_LINEAGE_DEPTH = 8
-const MAX_OBSERVATION_SOURCE = 100
-const MAX_DELETION_CATEGORY = 100
-const MAX_OBSERVATION_RETENTION_DAYS = 3_650
-const MAX_ERROR = 1_000
-const MAX_ATTEMPTS = 1_000_000
-
+const MAX_ERROR = 1000
+const MAX_ATTEMPTS = 1000000
 export function ensureAutomationEventOutbox(store: AutomationStore): void {
 	store.files.ensure()
 }
 interface EventRecord extends AutomationEventOutboxEntry {
 	id: string
 	deliveredAt: number | null
-	devicePubkey: string | null
-	deletionCategory: string | null
-	recordType: string | null
 }
 const blocked = new WeakMap<AutomationStore, Map<string, number>>()
 function blockedEvents(store: AutomationStore) {
@@ -86,9 +64,6 @@ export function enqueueAutomationEvent(
 				attempts: 0,
 				nextAttemptAt: createdAt,
 				lastError: null,
-				devicePubkey: event.devicePubkey ?? null,
-				deletionCategory: event.observation?.deletionCategory ?? null,
-				recordType: event.payload.recordType ?? null,
 			},
 			["event"],
 		)
@@ -189,59 +164,10 @@ export function pruneAutomationEventOutbox(store: AutomationStore, before: numbe
 		return count
 	})
 }
-export function purgeAutomationEventObservations(
-	store: AutomationStore,
-	devicePubkey: string,
-	categories: ReadonlySet<string>,
-): number {
-	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid"),
-		normalized = [...categories].map((category) =>
-			boundedText(category, MAX_DELETION_CATEGORY, "automation_event_observation_deletion_invalid"),
-		)
-	if (normalized.length < 1 || normalized.length > 20 || new Set(normalized).size !== normalized.length)
-		throw new Error("automation_event_observation_deletion_invalid")
-	return purge(store, (row) => row.devicePubkey === device && normalized.includes(String(row.deletionCategory)))
-}
-export function purgeAutomationHealthObservations(
-	store: AutomationStore,
-	devicePubkey: string,
-	recordTypes: ReadonlySet<string>,
-): number {
-	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid"),
-		normalized = [...recordTypes].map((type) => boundedText(type, 100, "automation_health_record_type_invalid"))
-	if (normalized.length < 1 || normalized.length > 100 || new Set(normalized).size !== normalized.length)
-		throw new Error("automation_health_record_type_invalid")
-	return purge(
-		store,
-		(row) =>
-			row.devicePubkey === device &&
-			row.deletionCategory === "health" &&
-			normalized.includes(String(row.recordType)),
-	)
-}
-function purge(store: AutomationStore, matches: (row: Record<string, unknown>) => boolean) {
-	return store.atomic(() => {
-		let count = 0
-		for (const row of store.files.metadata("events"))
-			if (matches(row)) {
-				store.files.remove("events", row.id)
-				count++
-			}
-		return count
-	})
-}
-export function purgePhoneAutomationObservationsForDevice(store: AutomationStore, devicePubkey: string): number {
-	return purgeAutomationEventObservations(
-		store,
-		devicePubkey,
-		new Set(["notifications", "location", "activity", "device_state", "health"]),
-	)
-}
 export function subscribeAutomationEventWake(listener: WakeListener): () => void {
 	wakeListeners.add(listener)
 	return () => wakeListeners.delete(listener)
 }
-
 export function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 	if (!input || typeof input !== "object") throw new Error("automation_event_invalid")
 	const id = boundedText(input.id, MAX_EVENT_ID, "automation_event_id_invalid")
@@ -252,10 +178,6 @@ export function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 	if (!input.payload || typeof input.payload !== "object" || Array.isArray(input.payload)) {
 		throw new Error("automation_event_payload_invalid")
 	}
-	const devicePubkey =
-		input.devicePubkey === undefined
-			? undefined
-			: boundedText(input.devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid")
 	const targetRuleId =
 		input.targetRuleId === undefined
 			? undefined
@@ -269,63 +191,18 @@ export function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 	) {
 		throw new Error("automation_event_lineage_invalid")
 	}
-	const observation = normalizeObservation(input.observation)
-	if (observation && !devicePubkey) throw new Error("automation_event_observation_device_required")
 	return {
 		id,
 		kind: input.kind,
 		occurredAt: input.occurredAt,
 		payload: structuredClone(input.payload),
-		...(devicePubkey ? { devicePubkey } : {}),
 		...(targetRuleId ? { targetRuleId } : {}),
 		...(lineageRuleIds?.length ? { lineageRuleIds } : {}),
-		...(observation ? { observation } : {}),
 	}
 }
-
-function normalizeObservation(value: unknown): AutomationEventObservation | null {
-	if (value === undefined) return null
-	if (!value || typeof value !== "object" || Array.isArray(value)) {
-		throw new Error("automation_event_observation_invalid")
-	}
-	const raw = value as Record<string, unknown>
-	if (raw.schemaVersion !== 1) throw new Error("automation_event_observation_schema_invalid")
-	if (!Number.isSafeInteger(raw.observedAt) || (raw.observedAt as number) < 0) {
-		throw new Error("automation_event_observation_time_invalid")
-	}
-	if (
-		!Number.isSafeInteger(raw.retentionDays) ||
-		(raw.retentionDays as number) < 1 ||
-		(raw.retentionDays as number) > MAX_OBSERVATION_RETENTION_DAYS
-	) {
-		throw new Error("automation_event_observation_retention_invalid")
-	}
-	if (raw.sensitivity !== "standard" && raw.sensitivity !== "personal" && raw.sensitivity !== "sensitive") {
-		throw new Error("automation_event_observation_sensitivity_invalid")
-	}
-	if (raw.deletionPolicy !== "category_purge") {
-		throw new Error("automation_event_observation_deletion_invalid")
-	}
-	return {
-		schemaVersion: 1,
-		source: boundedText(raw.source, MAX_OBSERVATION_SOURCE, "automation_event_observation_source_invalid"),
-		sourceEventId: boundedText(raw.sourceEventId, MAX_EVENT_ID, "automation_event_observation_source_id_invalid"),
-		observedAt: raw.observedAt as number,
-		sensitivity: raw.sensitivity,
-		retentionDays: raw.retentionDays as number,
-		deletionPolicy: "category_purge",
-		deletionCategory: boundedText(
-			raw.deletionCategory,
-			MAX_DELETION_CATEGORY,
-			"automation_event_observation_deletion_invalid",
-		),
-	}
-}
-
 function retryDelayMs(attempts: number): number {
-	return Math.min(60 * 60_000, 1_000 * 2 ** Math.min(attempts - 1, 12))
+	return Math.min(60 * 60000, 1000 * 2 ** Math.min(attempts - 1, 12))
 }
-
 export function notifyWakeListeners(): void {
 	for (const listener of wakeListeners) {
 		try {
@@ -335,13 +212,11 @@ export function notifyWakeListeners(): void {
 		}
 	}
 }
-
 function boundedText(value: unknown, max: number, error: string): string {
 	const text = typeof value === "string" ? value.trim() : ""
 	if (!text || text.length > max || hasInvalidControl(text)) throw new Error(error)
 	return text
 }
-
 function hasInvalidControl(value: string): boolean {
 	for (const character of value) {
 		const code = character.charCodeAt(0)

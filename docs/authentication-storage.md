@@ -16,13 +16,9 @@ Device-wide security state lives under `~/.clara/shared/`:
   presence prevents lost security files from being mistaken for a fresh install.
 
 User profiles/PIN hashes remain in `users.json`; the trusted service token remains
-in `service-auth.json`. Box keys and phone keys are unchanged. Their runtime records are read and written only as JSON, including through
-Android acceptance helpers. Other
-app database domains remain operational and old security rows remain backups.
+in `service-auth.json`. The device registry stores paired web-wrapper identities and server-only session signing secrets. Existing source backups remain untouched.
 
-The existing browser/Pipe/API contracts, one-year cookie signatures, PIN policy,
-lockout duration, device views and revocation cleanup remain unchanged. Tokens
-stay out of web device listings and phone synchronization. Login attempts remain
+Desktop browser cookies, PIN policy and lockout behavior remain independent. Wrapper cookies last one hour and are validated against device revocation on every request. Server-only secrets stay out of device listings, QR payloads and browser JavaScript. Login attempts remain
 isolated by user; devices retain their original user binding.
 
 ## Publication and recovery

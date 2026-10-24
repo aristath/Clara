@@ -2,7 +2,7 @@ import { parseWorkerSessionMetadata } from "./internal-sessions.ts"
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 import { chatStore, type FileChatStore } from "./file-store.ts"
 import { currentUserId } from "../core/users.ts"
-import { isSystemNotificationsSession } from "../notifications/constants.ts"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
 
 interface PasswordVerifier {
 	algorithm: "scrypt"
@@ -92,7 +92,7 @@ export function publicSessionPrivacy(row: PrivacySessionRow, userId = currentUse
 }
 
 export function markSessionPrivate(sessionId: string, password: string, handle: FileChatStore = chatStore()): boolean {
-	if (isSystemNotificationsSession(sessionId)) return false
+	if (sessionId === SYSTEM_NOTIFICATIONS_SESSION_ID) return false
 	if (!password) throw new Error("Password is required")
 	const row = handle.session(sessionId)
 	if (!row) return false
@@ -122,7 +122,7 @@ export function unlockSession(
 	password: string,
 	handle: FileChatStore = chatStore(),
 ): "ok" | "invalid" | "not_found" {
-	if (isSystemNotificationsSession(sessionId)) return "not_found"
+	if (sessionId === SYSTEM_NOTIFICATIONS_SESSION_ID) return "not_found"
 	const row = handle.session(sessionId)
 	if (!row) return "not_found"
 	const privacy = parseSessionMetadata(row.meta).privacy
@@ -147,7 +147,7 @@ export function lockSession(sessionId: string, handle: FileChatStore = chatStore
 }
 
 export function makeSessionPublic(sessionId: string, handle: FileChatStore = chatStore()): boolean {
-	if (isSystemNotificationsSession(sessionId)) return false
+	if (sessionId === SYSTEM_NOTIFICATIONS_SESSION_ID) return false
 	const row = handle.session(sessionId)
 	if (!row) return false
 	if (sessionIsLocked(row)) throw new SessionLockedError()

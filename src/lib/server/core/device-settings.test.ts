@@ -126,7 +126,6 @@ describe("file device settings", () => {
 		{ autonomy: { generic: { enabled: "false" } } },
 		{ postRunHook: { playbookId: null } },
 		{ soulUpdate: { enabled: null } },
-		{ pipe: { enabled: "false" } },
 	])("recovers instead of caching malformed supplied fields: %j", async (invalid) => {
 		const original = await import("./device-settings")
 		const config = {

@@ -422,7 +422,7 @@ export function SettingsView() {
 								/>
 								<Select
 									label="Microphone"
-									description="Connected to Clara's computer. Used for listening tools; phone recordings use the phone microphone."
+									description="Connected to Clara's computer and used by listening tools."
 									searchable
 									value={draft.audioInputDevice || "default"}
 									onChange={(value) =>

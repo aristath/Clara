@@ -46,8 +46,9 @@ registry so revocation and re-pairing invalidate it. Explicit logout revokes tha
 wrapper's identity; ordinary expiry can renew through the native key.
 
 The remote proxy permits only authenticated wrapper requests or the narrowly
-scoped authentication bootstrap. Shared tunnel credentials are transport access,
-not profile identity. Credentials must not be added to navigation URLs.
+scoped authentication bootstrap. No shared tunnel credential is given to the wrapper. The QR carries only the origin
+and an expiring single-use authorization. Long-lived device keys never enter page
+JavaScript or navigation URLs.
 
 ## Local completion evidence
 
@@ -57,3 +58,28 @@ recovery on isolated servers and a selected disposable emulator. Verify the APK
 manifest/dependencies and absence of old phone capabilities. Run normal repository
 commit gates and the Android build/tests/lint; report production activation as
 unperformed. No push, deployment, live inference, or personal-phone installation.
+
+## Future activation
+
+After a separately authorized deployment, Core reads the existing
+`edge/cloudflare-proxy.json` under its data directory. The existing tunnel must
+continue targeting its loopback HTTP port (default `44444`); the proxy forwards
+the actual website, APIs, streamed responses and WebSockets. No Cloudflare
+provisioning or shared app secret is needed. Generate the new QR in the
+web UI's Connect page and install the new APK when authorized. Old companion
+clients and their QR protocol are unsupported.
+
+The paired profile is fixed for that device session. To change profiles, unpair
+and scan a QR generated for the desired profile. Desktop PIN login remains
+available independently. A one-hour cookie renews with the Keystore key;
+logout revokes the device, while Connect can revoke it remotely. Revocation
+closes open proxy streams and WebSockets within one second.
+
+Core notifications now appear as ordinary messages in the visible Notifications
+conversation. General Core automation remains available without phone triggers,
+phone actions or phone delivery queues. Personal records and uploaded media are
+not erased by this source cleanup.
+
+See [Android build and local acceptance](../apps/clara-app/README.md#local-acceptance)
+for the disposable-emulator procedure. Production acceptance and personal-phone
+verification remain unperformed until separately authorized.

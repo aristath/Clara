@@ -1,7 +1,6 @@
 import { join } from "node:path"
 import { currentUserId, DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
-import { publishSyncAvailable } from "../sync/change-signal"
 import { MediaCatalog, type MediaRecord } from "./media-records.ts"
 
 const catalogs = new Map<string, MediaCatalog>()
@@ -10,10 +9,7 @@ export function mediaCatalog(): MediaCatalog {
 	const directory = join(userDataDir(), "assets")
 	let catalog = catalogs.get(directory)
 	if (!catalog) {
-		const userId = currentUserId()
-		catalog = new MediaCatalog(directory, (external) =>
-			publishSyncAvailable(userId, "assets", external ? null : undefined),
-		)
+		catalog = new MediaCatalog(directory)
 		catalogs.set(directory, catalog)
 	}
 	return catalog

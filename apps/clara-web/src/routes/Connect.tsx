@@ -9,7 +9,7 @@ import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
 
 /**
- * Connect — the pipe pairing screen (M3, QR pairing M4).
+ * Connect — QR pairing and revocation for the Android web wrapper.
  *
  * Scan the QR with the Clara app to pair a phone — scanning IS the pairing
  * (the code carries a one-time token for THIS web session's user; no PIN,
@@ -22,22 +22,22 @@ export function Connect() {
 	const queryClient = useQueryClient()
 
 	const statusQuery = useQuery({
-		queryKey: queryKeys.pipe?.status ?? ["pipe", "status"],
-		queryFn: clara.pipe.status,
+		queryKey: queryKeys.mobile.status,
+		queryFn: clara.mobile.status,
 		enabled: true,
 	})
 	const qrQuery = useQuery({
-		queryKey: queryKeys.pipe?.qr ?? ["pipe", "qr"],
-		queryFn: clara.pipe.qr,
+		queryKey: queryKeys.mobile.qr,
+		queryFn: clara.mobile.qr,
 		enabled: statusQuery.data?.enabled === true,
 	})
 	const devicesQuery = useQuery({
-		queryKey: queryKeys.pipe?.devices ?? ["pipe", "devices"],
-		queryFn: clara.pipe.devices,
+		queryKey: queryKeys.mobile.devices,
+		queryFn: clara.mobile.devices,
 	})
 
 	const invalidate = () => {
-		void queryClient.invalidateQueries({ queryKey: ["pipe"] })
+		void queryClient.invalidateQueries({ queryKey: ["mobile"] })
 	}
 
 	const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
@@ -54,11 +54,11 @@ export function Connect() {
 	}, [qrQuery.data])
 
 	const revokeMutation = useMutation({
-		mutationFn: clara.pipe.revokeDevice,
+		mutationFn: clara.mobile.revokeDevice,
 		onSettled: invalidate,
 	})
 	const revokeAllMutation = useMutation({
-		mutationFn: clara.pipe.revokeAllDevices,
+		mutationFn: clara.mobile.revokeAllDevices,
 		onSettled: invalidate,
 	})
 
@@ -108,8 +108,8 @@ export function Connect() {
 							</Text>
 						</Stack>
 					) : (
-						<Alert color="yellow" title="Pipe edge is not running">
-							Enable it in Settings (device setting `pipe`) and restart Clara.
+						<Alert color="yellow" title="Remote web access is not running">
+							Configure the existing Cloudflare origin proxy and restart Clara after activation.
 						</Alert>
 					)}
 				</Stack>

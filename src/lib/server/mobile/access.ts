@@ -1,7 +1,7 @@
 import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from "node:crypto"
 import { getAppHandle } from "../core/app-store"
-import { consumePairingToken } from "../edge/pairing"
-import type { PairedDevice } from "../edge/devices"
+import { consumePairingToken } from "./pairing"
+import type { PairedDevice } from "./devices"
 import { error, type Cookies } from "../http-kit"
 
 export const DEVICE_COOKIE = "__Host-clara_device"

@@ -9,7 +9,7 @@ import { relativeRecord, type Collection } from "./files.ts"
 import { mapRule, mapRun, type AutomationRuleRow, type AutomationRunRow } from "./legacy-fixture.ts"
 
 type Row = Record<string, unknown>
-const tables = ["automation_rules", "automation_runs", "automation_event_outbox", "automation_local_grants"] as const
+const tables = ["automation_rules", "automation_runs", "automation_event_outbox"] as const
 function objectJson(text: unknown, label: string): Row {
 	if (typeof text !== "string") throw new Error(`Missing ${label}`)
 	const value = JSON.parse(text) as unknown
@@ -70,7 +70,7 @@ export function readAutomationMigrationSource(directory: string) {
 					has(table)
 						? sql
 								.prepare(
-									`SELECT * FROM ${table} ORDER BY ${table === "automation_event_outbox" ? "event_id" : table === "automation_local_grants" ? "grant_id" : "id"}`,
+									`SELECT * FROM ${table} ORDER BY ${table === "automation_event_outbox" ? "event_id" : "id"}`,
 								)
 								.all()
 						: [],
@@ -104,19 +104,11 @@ export function readAutomationMigrationSource(directory: string) {
 				runEvents.add(dedupe)
 				if (row.status === "pending_execution" && row.completed_at === null) {
 					const result = row.result_json ? objectJson(row.result_json, "run result") : null
-					if (!result?.commandId)
+					if (result?.approval)
 						warnings.push(
 							`Run ${String(row.id)} has an uncertain pre-cutover execution; preserved pending, never automatically replayed`,
 						)
 				}
-			}
-			for (const row of rows.automation_local_grants) {
-				if (!ruleIds.has(row.rule_id)) throw new Error(`Orphan local execution grant ${String(row.grant_id)}`)
-				objectJson(row.trigger_json, "grant trigger")
-				objectJson(row.action_json, "grant action")
-				time(row.issued_at, "grant issue")
-				time(row.revoked_at, "grant revocation", true)
-				if (typeof row.rule_digest !== "string" || !row.rule_digest) throw new Error("Missing grant digest")
 			}
 			for (const row of rows.automation_event_outbox) {
 				const event = objectJson(row.event_json, "event")
@@ -170,8 +162,7 @@ function plan(directory: string) {
 			"result",
 		])
 	for (const row of source.rows.automation_event_outbox) {
-		const event = objectJson(row.event_json, "event"),
-			observation = event.observation as Row | undefined
+		const event = objectJson(row.event_json, "event")
 		put(
 			"events",
 			row.event_id,
@@ -182,15 +173,10 @@ function plan(directory: string) {
 				attempts: row.attempts,
 				nextAttemptAt: row.next_attempt_at,
 				lastError: row.last_error,
-				devicePubkey: event.devicePubkey ?? null,
-				deletionCategory: observation?.deletionCategory ?? null,
-				recordType: (event.payload as Row).recordType ?? null,
 			},
 			["event"],
 		)
 	}
-	for (const row of source.rows.automation_local_grants)
-		put("grants", row.grant_id, row, ["trigger_json", "action_json"])
 	const fingerprint = digest(JSON.stringify(source.rows))
 	files.set("state.json", envelope({ nextRevision: 1, migrationFingerprint: fingerprint }, 0))
 	// Preflight every byte before publishing any record for any user. No newer destination is overwritten.
@@ -215,7 +201,7 @@ function verifyPlan(planned: ReturnType<typeof plan>, guard = true) {
 				throw new Error(`Automation migration mismatch at ${path + suffix}`)
 			if ((lstatSync(full).mode & 0o777) !== 0o600) throw new Error("Automation records must be private")
 		}
-	for (const kind of ["rules", "runs", "events", "grants", "effects", "pending"]) {
+	for (const kind of ["rules", "runs", "events", "effects", "pending"]) {
 		assertRealDirectory(join(planned.destination, kind))
 		if (!lstatSync(join(planned.destination, kind), { throwIfNoEntry: false })?.isDirectory())
 			throw new Error(`Missing automation ${kind} inventory`)
@@ -243,7 +229,7 @@ export function migrateAutomations(root: string, options: { dryRun?: boolean; ve
 				verifyPlan(item)
 				continue
 			}
-			for (const kind of ["rules", "runs", "events", "grants", "effects", "pending"])
+			for (const kind of ["rules", "runs", "events", "effects", "pending"])
 				mkdirSync(join(item.destination, kind), { recursive: true, mode: 0o700 })
 			for (const [path, value] of item.files) writeCopies(join(item.destination, path), value)
 			verifyPlan(item, false)
@@ -257,7 +243,6 @@ export function migrateAutomations(root: string, options: { dryRun?: boolean; ve
 			rules: item.source.rows.automation_rules.length,
 			runs: item.source.rows.automation_runs.length,
 			events: item.source.rows.automation_event_outbox.length,
-			grants: item.source.rows.automation_local_grants.length,
 			fingerprint: item.fingerprint,
 			warnings: item.source.warnings,
 		})),

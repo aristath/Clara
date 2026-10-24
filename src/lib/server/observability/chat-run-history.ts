@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { chatStore, chatsDirectory } from "../chat/file-store.ts"
 import { readChatRecord, writeChatRecord } from "../chat/file-records.ts"
 import { currentUserId } from "../core/users.ts"
-import { publishSyncAvailable } from "../sync/change-signal.ts"
 import type { RunViewEvent, RunViewRecord, RunViewStatus } from "./runs-view"
 
 export interface FileRunRecord extends RunViewRecord {
@@ -33,7 +32,6 @@ export function createChatRunRecord(input: { id: string; title: string; refId?: 
 		sequenceId: chatStore().nextMessageId(),
 	}
 	writeChatRecord(path(input.id), record)
-	publishSyncAvailable(currentUserId(), "runs")
 	return record
 }
 export function finishChatRunRecord(
@@ -45,7 +43,6 @@ export function finishChatRunRecord(
 	const record = readChatRecord<FileRunRecord>(path(id, userId))
 	if (!record) return
 	writeChatRecord(path(id, userId), { ...record, status, error: error ?? null, updatedAt: Date.now() })
-	publishSyncAvailable(userId, "runs")
 }
 export function allChatRunRecords(chatsRoot = chatsDirectory()): FileRunRecord[] {
 	const root = join(chatsRoot, ".runs")

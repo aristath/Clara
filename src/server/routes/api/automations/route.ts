@@ -8,13 +8,11 @@ export function GET({ url }: RequestEvent) {
 	if (!new Set(["active", "archived", "all"]).has(archived)) {
 		error(400, "archived must be active, archived, or all")
 	}
-	const deviceId = optionalPositiveInteger(url.searchParams.get("device_id"), "device_id")
 	try {
 		return json({
 			automations: queryAutomations({
 				query: url.searchParams.get("q") ?? undefined,
 				archived,
-				device_id: deviceId,
 			}),
 		})
 	} catch (cause) {
@@ -31,16 +29,9 @@ export async function POST({ request }: RequestEvent) {
 	}
 }
 
-function optionalPositiveInteger(value: string | null, field: string): number | undefined {
-	if (value === null) return undefined
-	const parsed = Number(value)
-	if (!Number.isSafeInteger(parsed) || parsed < 1) error(400, `${field} must be a positive integer`)
-	return parsed
-}
-
 export function throwAutomationHttpError(cause: unknown): never {
 	const message = errorMessage(cause, "Invalid automation")
-	if (message === "automation_not_found" || message === "phone_device_not_found") error(404, message)
+	if (message === "automation_not_found") error(404, message)
 	if (message === "automation_run_not_found") error(404, message)
 	if (
 		message === "automation_revision_conflict" ||

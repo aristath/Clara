@@ -26,11 +26,6 @@ import { soundTools } from "./sounds"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
 import { notificationTools } from "./notifications"
-import { phoneNotificationTools } from "./phone-notifications"
-import { phoneDeviceTools } from "./phone-device"
-import { phoneContactTools } from "./phone-contacts"
-import { phoneContextTools } from "./phone-context"
-import { phoneHealthTools } from "./phone-health"
 import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
 import { shellTools } from "./shell"
@@ -71,11 +66,6 @@ const tools: BuiltinTool[] = [
 	...todoTools,
 	...statusTools,
 	...notificationTools,
-	...phoneNotificationTools,
-	...phoneDeviceTools,
-	...phoneContactTools,
-	...phoneContextTools,
-	...phoneHealthTools,
 	...markdownMemoryTools,
 	...chatTools,
 	...chatFileTools,
@@ -147,49 +137,6 @@ const toolCategories: Record<string, string> = {
 	todo_query: "Todos",
 	set_status: "Status",
 	notify_user: "Notifications",
-	phone_notification_search: "Phone",
-	phone_notification_digest: "Phone",
-	phone_notification_remind: "Phone",
-	phone_notification_action: "Phone",
-	phone_notification_command_status: "Phone",
-	phone_device_list: "Phone",
-	phone_message_compose: "Phone",
-	phone_call_prepare: "Phone",
-	phone_call_place: "Phone",
-	phone_alarm_set: "Phone",
-	phone_timer_start: "Phone",
-	phone_flashlight_set: "Phone",
-	phone_volume_adjust: "Phone",
-	phone_media_control: "Phone",
-	phone_dnd_set: "Phone",
-	phone_app_open: "Phone",
-	phone_settings_open: "Phone",
-	phone_link_open: "Phone",
-	phone_email_compose: "Phone",
-	phone_contact_open: "Phone",
-	phone_document_open: "Phone",
-	phone_clipboard_read: "Phone",
-	phone_clipboard_write: "Phone",
-	phone_accessibility_run: "Phone",
-	phone_device_command_status: "Phone",
-	phone_contact_search: "Phone",
-	phone_contact_resolve: "Phone",
-	phone_contact_duplicate_candidates: "Phone",
-	phone_contact_create: "Phone",
-	phone_contact_edit: "Phone",
-	phone_contact_delete: "Phone",
-	phone_person_link: "Phone",
-	phone_location_current: "Phone",
-	phone_context_history: "Phone",
-	phone_device_context: "Phone",
-	phone_place_list: "Phone",
-	phone_place_save: "Phone",
-	phone_place_remove: "Phone",
-	phone_navigation_open: "Phone",
-	phone_health_access: "Phone",
-	phone_health_search: "Phone",
-	phone_health_summary: "Phone",
-	phone_health_record: "Phone",
 	memory_record: "Memory",
 	memory_query: "Memory",
 	memory_vocabulary: "Memory",

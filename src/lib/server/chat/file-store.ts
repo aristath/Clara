@@ -22,7 +22,7 @@ import { compactRecordPath, invalidateCompactRecords, pruneCompactRecords } from
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
-import { publishSyncAvailable } from "../sync/change-signal.ts"
+import { publishSessionChange } from "../audio/session-changes.ts"
 import {
 	parseMarkdownChat,
 	serializeMarkdownChat,
@@ -257,8 +257,7 @@ export class FileChatStore {
 				)
 			)
 				publishMessageFinalized(this, chat.metadata.id)
-			publishSyncAvailable(this.userId, "sessions")
-			publishSyncAvailable(this.userId, "messages")
+			publishSessionChange()
 		}
 	}
 
@@ -324,7 +323,7 @@ export class FileChatStore {
 		return next
 	}
 
-	/** Deleted legacy IDs must not be reused, especially by a phone carrying an older sync cursor. */
+	/** Deleted message IDs must not be reused by historical receipts or references. */
 	seedMessageSequence(highWater: number): void {
 		if (!Number.isSafeInteger(highWater) || highWater < 0) throw new Error("Invalid legacy message sequence")
 		this.root(true)
@@ -486,8 +485,7 @@ export class FileChatStore {
 		this.failures.delete(id)
 		if (this.liveEnabled) {
 			this.liveStore().delete(id)
-			publishSyncAvailable(this.userId, "sessions")
-			publishSyncAvailable(this.userId, "messages")
+			publishSessionChange()
 		}
 		return true
 	}

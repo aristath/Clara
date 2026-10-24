@@ -2,7 +2,7 @@
 
 Clara's clients expose one Core runtime with different interaction paths.
 See [architecture](architecture.md), [API](api.md), and the
-[Android companion guide](../apps/clara-app/README.md) for boundaries.
+[Android wrapper guide](../apps/clara-app/README.md) for boundaries.
 
 ## Standalone backend
 
@@ -31,9 +31,7 @@ history, skill/agent selection, owned attachments, and explicit privacy unlock.
 The web renders Markdown headings, lists, emphasis, links, and code, with
 collapsible reasoning and canonical tool disclosures. Streaming accumulates ordered
 content parts directly. Historical inline tool traces pass through a read-only
-[display adapter](../packages/clara-shared/src/display-content.ts); Android isolates
-its corresponding cache adapter in
-[DisplayContent.kt](../apps/clara-app/system/src/main/kotlin/clara/app/system/chat/DisplayContent.kt).
+[display adapter](../packages/clara-shared/src/display-content.ts).
 Persisted messages are not rewritten.
 The web transcript initially renders ten visible messages, with **Load more**
 revealing earlier groups of ten while preserving the reading position. This
@@ -60,11 +58,9 @@ foreground lease; browser/Android audio playback is independent of host output.
 
 [@clara/shared](../packages/clara-shared/README.md) owns TypeScript transport/client,
 content parts, NDJSON parsing, formatting, settings, and tool permission contracts.
-[@clara/pipe](../packages/clara-pipe/README.md) owns CLP1 framing, canonical JSON,
-changelog/sync client, and test vectors. Android implements the same wire contract
-in Kotlin, rather than executing these TypeScript packages.
+The Android shell loads the same web build at runtime and keeps only pairing, authentication, lifecycle and file handoffs natively.
 
 Updating a shared contract requires checking all consumers, including direct
-chat, queued web chat, and phone Pipe. Tests are in the
+chat, queued web chat, and the paired WebView. Tests are in the
 [development guide](development.md); a passing build alone does not prove an
 Android install or current deployed frontend bundle.

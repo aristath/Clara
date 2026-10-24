@@ -1,25 +1,20 @@
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureAllRows } from ".//file-test-support"
-
 import { chatStore } from ".//file-store"
 import { fixtureSession, fixtureMessage } from ".//file-test-support"
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 import { textContent, normalizeContent } from "@clara/shared"
-
 const mocks = vi.hoisted(() => ({
-	run: null as { status: string; assistantMessageId: number } | null,
+	run: null as {
+		status: string
+		assistantMessageId: number
+	} | null,
 	emit: vi.fn(),
 	activity: vi.fn(),
 	resume: vi.fn(),
-	handle: null as unknown as ReturnType<typeof import("../core/user-db").createUserStateDb>,
 }))
-vi.mock("../core/user-db", async () => {
-	const actual = await vi.importActual<typeof import("../core/user-db")>("../core/user-db")
-	mocks.handle = actual.createUserStateDb(":memory:")
-	return { ...actual, getUserStateHandle: () => mocks.handle }
-})
 vi.mock("./run-state", () => ({ getChatRun: () => mocks.run, emitRunParts: mocks.emit }))
 vi.mock("../core/users", async () => ({
 	...(await vi.importActual<typeof import("../core/users")>("../core/users")),
@@ -81,7 +76,6 @@ it("uses the existing stream for a current-row completion without asking clients
 	expect(mocks.emit).toHaveBeenCalledOnce()
 	expect(mocks.activity).not.toHaveBeenCalled()
 })
-
 it.each([false, true])(
 	"attributes delayed shortcode results and only requests an opted-in continuation (%s)",
 	async (continueOnResult) => {

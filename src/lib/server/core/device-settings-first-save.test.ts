@@ -2,7 +2,6 @@ import { existsSync, readFileSync, renameSync } from "node:fs"
 import { expect, it, vi } from "vitest"
 import { deviceSettingsPath } from "./device-settings"
 import { loadDeviceSettings } from "./settings"
-import { subscribeSyncAvailable, type SyncAvailableSignal } from "../sync/change-signal"
 
 vi.mock("node:fs", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("node:fs")>()
@@ -33,8 +32,7 @@ it("reconciles a first save published through the backup, reports the failure, a
 		({
 			request: new Request("http://test/api/settings/device", { method: "POST", body: JSON.stringify(body) }),
 		}) as Parameters<typeof POST>[0]
-	const signals: SyncAvailableSignal[] = []
-	const unsubscribe = subscribeSyncAvailable((signal) => signals.push(signal))
+
 	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	vi.mocked(renameSync).mockImplementation((from, to) => {
 		if (to === path) throw new Error("Simulated primary publication failure")
@@ -51,12 +49,9 @@ it("reconciles a first save published through the backup, reports the failure, a
 		expect(configureVoiceListener).toHaveBeenCalledOnce()
 		expect(reconcileMcpPool).toHaveBeenCalledOnce()
 		expect(vi.mocked(reconcileMcpPool).mock.calls[0][0]).toMatchObject(body.mcpServers)
-		expect(signals).toHaveLength(1)
-		expect(signals[0]).toMatchObject({ userId: null, entities: ["settings"] })
 	} finally {
 		vi.mocked(renameSync).mockImplementation(actual.renameSync)
 		warning.mockRestore()
-		unsubscribe()
 	}
 	const retry = await POST(request())
 	expect(retry.status).toBe(200)

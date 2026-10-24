@@ -18,10 +18,10 @@ describe("todo store", () => {
 					tags: ["calls", "health"],
 					dueAt: { year: 2026, month: 8, day: 31, hour: 9, timeZone: "Europe/Athens" },
 				},
-				{ devicePubkey: "phone-a", automationLineage: lineage },
+				{ automationLineage: lineage },
 			)
 			vi.setSystemTime(2_000)
-			todo.updateItem(item.id, { description: "Ask for Mary" }, { devicePubkey: "phone-a" })
+			todo.updateItem(item.id, { description: "Ask for Mary" }, {})
 			vi.setSystemTime(3_000)
 			todo.updateItem(item.id, { done: true })
 			vi.setSystemTime(4_000)
@@ -32,7 +32,6 @@ describe("todo store", () => {
 			expect(events[0]).toMatchObject({
 				kind: "todo",
 				occurredAt: 1_000,
-				devicePubkey: "phone-a",
 				lineageRuleIds: lineage,
 				payload: {
 					event: "created",
@@ -42,7 +41,7 @@ describe("todo store", () => {
 					priority: "high",
 					tags: ["calls", "health"],
 					dueAt: { year: 2026, month: 8, day: 31, hour: 9, timeZone: "Europe/Athens" },
-					source: "android",
+					source: "core",
 				},
 			})
 			expect(events[2]?.payload.done).toBe(true)

@@ -1,28 +1,13 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { testAppRoot } from "$lib/server/core/app-store/test-support"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import { type AutomationStore } from "$lib/server/automations/store"
-import { createAppStore, type AppHandle } from "$lib/server/core/app-store"
-import { createUserStateDb } from "$lib/server/core/user-db"
 import { addAutomation, archiveAutomation, automationHistory, changeAutomation, queryAutomations } from "./automations"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
-
 describe("automation tools", () => {
-	let app: AppHandle
-	let userDb: ReturnType<typeof createUserStateDb>
 	let store: AutomationStore
-
 	beforeEach(() => {
-		app = createAppStore(testAppRoot())
-		userDb = createUserStateDb(":memory:")
-		store = createAutomationStore(userDb.db)
+		store = createAutomationStore()
 	})
-
-	afterEach(() => {
-		app.close()
-		userDb.db.close()
-	})
-
 	it("creates, queries, changes, archives, and restores a global governed rule", () => {
 		const created = addAutomation(
 			{
@@ -33,26 +18,20 @@ describe("automation tools", () => {
 				},
 				action: { kind: "notify", title: "Morning review", body: "Review today's plan." },
 				authority: "confirmation",
-				device_id: null,
 				cooldown_minutes: 30,
 				retention_days: 365,
 			},
-			"user-1",
-			app,
 			store,
 		)
-
 		expect(created).toMatchObject({
 			name: "Morning review",
-			device_id: null,
 			authority: "confirmation",
 			cooldown_minutes: 30,
 			retention_days: 365,
 			revision: 1,
 			archived_at: null,
 		})
-		expect(queryAutomations({ query: "TODAY" }, "user-1", app, store)).toHaveLength(1)
-
+		expect(queryAutomations({ query: "TODAY" }, store)).toHaveLength(1)
 		const changed = changeAutomation(
 			{
 				id: created.id,
@@ -60,85 +39,23 @@ describe("automation tools", () => {
 				name: "Daily review",
 				enabled: false,
 			},
-			"user-1",
-			app,
 			store,
 		)
 		expect(changed).toMatchObject({ name: "Daily review", enabled: false, revision: 2 })
-		expect(() =>
-			changeAutomation({ id: created.id, expected_revision: 1, enabled: true }, "user-1", app, store),
-		).toThrow("automation_revision_conflict")
-
-		const archived = archiveAutomation({ id: created.id, expected_revision: changed.revision }, "user-1", app, store)
+		expect(() => changeAutomation({ id: created.id, expected_revision: 1, enabled: true }, store)).toThrow(
+			"automation_revision_conflict",
+		)
+		const archived = archiveAutomation({ id: created.id, expected_revision: changed.revision }, store)
 		expect(archived).toMatchObject({ revision: 3 })
 		expect(archived.archived_at).toEqual(expect.any(Number))
-		expect(queryAutomations({}, "user-1", app, store)).toEqual([])
-		expect(queryAutomations({ archived: "archived" }, "user-1", app, store)).toHaveLength(1)
-
+		expect(queryAutomations({}, store)).toEqual([])
+		expect(queryAutomations({ archived: "archived" }, store)).toHaveLength(1)
 		const restored = archiveAutomation(
 			{ id: created.id, expected_revision: archived.revision, restore: true },
-			"user-1",
-			app,
 			store,
 		)
 		expect(restored).toMatchObject({ revision: 4, archived_at: null, enabled: false })
 	})
-
-	it("binds phone triggers to a visible paired-device id without exposing its key", () => {
-		const deviceId = app.registerDevice("phone-public-key", "Nothing Phone", "user-1")!
-		const created = addAutomation(
-			{
-				name: "Work messages",
-				trigger: { kind: "notification", event: "posted", packageNames: ["com.example.chat"] },
-				action: { kind: "ask_clara", prompt: "Tell me whether this needs attention." },
-				authority: "recommendation",
-			},
-			"user-1",
-			app,
-			store,
-		)
-
-		expect(created.device_id).toBe(deviceId)
-		expect(created).not.toHaveProperty("devicePubkey")
-		expect(JSON.stringify(created)).not.toContain("phone-public-key")
-		expect(queryAutomations({ device_id: deviceId }, "user-1", app, store)).toHaveLength(1)
-	})
-
-	it("requires unambiguous phone scope and only detaches it explicitly when safe", () => {
-		const first = app.registerDevice("phone-a-key", "Phone A", "user-1")!
-		app.registerDevice("phone-b-key", "Phone B", "user-1")!
-		const args = {
-			name: "Charging",
-			trigger: { kind: "charging", state: "connected" },
-			action: { kind: "notify", title: "Charging", body: "Phone connected." },
-			authority: "confirmation",
-		}
-		expect(() => addAutomation(args, "user-1", app, store)).toThrow("phone_device_required")
-
-		const created = addAutomation({ ...args, device_id: first }, "user-1", app, store)
-		expect(() =>
-			changeAutomation(
-				{ id: created.id, expected_revision: created.revision, device_id: null },
-				"user-1",
-				app,
-				store,
-			),
-		).toThrow("automation_device_required")
-
-		const detached = changeAutomation(
-			{
-				id: created.id,
-				expected_revision: created.revision,
-				trigger: { kind: "clara", eventTypes: ["chat.completed"] },
-				device_id: null,
-			},
-			"user-1",
-			app,
-			store,
-		)
-		expect(detached.device_id).toBeNull()
-	})
-
 	it("returns bounded immutable run history", () => {
 		const created = addAutomation(
 			{
@@ -147,13 +64,10 @@ describe("automation tools", () => {
 				action: { kind: "record" },
 				authority: "observation",
 			},
-			"user-1",
-			app,
 			store,
 		)
-		const begun = store.beginRun(created.id, "chat:42", { sessionId: "42" }, 1_000)!
+		const begun = store.beginRun(created.id, "chat:42", { sessionId: "42" }, 1000)!
 		expect(begun.run.status).toBe("observed")
-
 		expect(automationHistory({ id: created.id, limit: 1 }, store)).toEqual([
 			expect.objectContaining({
 				id: begun.run.id,
@@ -161,45 +75,38 @@ describe("automation tools", () => {
 				trigger_kind: "clara",
 				authority: "observation",
 				status: "observed",
-				completed_at: 1_000,
+				completed_at: 1000,
 			}),
 		])
 		expect(() => automationHistory({ id: created.id, limit: 501 }, store)).toThrow("automation_run_limit_invalid")
 	})
-
-	it("normalizes nested trigger dates and phone command states before storing rules", () => {
-		app.registerDevice("phone-key", "Phone", "user-1")!
+	it("normalizes nested Core trigger dates and event kinds before storing rules", () => {
 		const created = addAutomation(
 			{
-				name: "Lights off",
+				name: "Daily check",
 				trigger: {
 					kind: "TIME",
 					at: { year: "2026", month: "10", day: "6", hour: "20", timeZone: "Europe/Athens" },
 				},
-				action: { kind: "PHONE_COMMAND", request: { kind: "FLASHLIGHT_SET", enabled: "False" } },
+				action: { kind: "NOTIFY", title: "Check", body: "Daily check" },
 				authority: "confirmation",
 			},
-			"user-1",
-			app,
 			store,
 		)
 		expect(created).toMatchObject({
 			trigger: { kind: "time", at: { year: 2026, month: 10, day: 6, hour: 20 } },
-			action: { kind: "phone_command", commandKind: "flashlight_set", payload: { enabled: false } },
+			action: { kind: "notify", title: "Check", body: "Daily check" },
 		})
 		const changed = changeAutomation(
 			{
 				id: created.id,
 				expected_revision: "1",
-				trigger: { kind: "charging", state: "CONNECTED", batteryPercent: "80" },
+				trigger: { kind: "calendar", event: "CREATED", query: "review" },
 			},
-			"user-1",
-			app,
 			store,
 		)
-		expect(changed).toMatchObject({ trigger: { kind: "charging", state: "connected", batteryPercent: 80 } })
+		expect(changed).toMatchObject({ trigger: { kind: "calendar", event: "created", query: "review" } })
 	})
-
 	it("registers and fully describes every automation tool", () => {
 		const names = new Set([
 			"automation_add",

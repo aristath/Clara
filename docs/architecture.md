@@ -14,9 +14,9 @@ services have separate process lifecycles.
   and closure of persistent connections before awaiting service cleanup.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
-  soul updates, notification mirror, and Pipe once per process. It also owns their
+  soul updates and remote web access once per process. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
-  then the notification mirror, MCP pool, and meters close. Integrations do not install
+  then remote web access, the MCP pool, and meters close. Integrations do not install
   process exit handlers. An active automation evaluation finishes its durable outcome
   before the dispatcher stops; later outbox entries remain pending. Speech cleanup waits
   for the playback child to close and escalates an unresponsive child to SIGKILL after two seconds.
@@ -41,15 +41,12 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering.
 - [automations](../src/lib/server/automations): user-store rules, triggers, durable
-  runs, decisions, scheduling, event dispatch, and offline phone grants.
+  runs, decisions, scheduling, and event dispatch.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
   taxonomy-aware retrieval, and context recall.
 - [soul](../src/lib/server/soul): reaction-driven daily identity review.
-- [edge](../src/lib/server/edge) and [sync](../src/lib/server/sync): device pairing,
-  Cloudflare proxy, Pipe operations, transfers, changelogs, and sync signals.
-- `phone-*` modules under [server](../src/lib/server): phone consent, observations,
-  commands, provider linkage, retention, and audit.
+- [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
 - [files](../src/lib/server/files): the shared Clara Files workspace.
 - [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
@@ -78,7 +75,7 @@ structured conversation projection and tool schemas remain outside Markdown.
 opens operational schema groups. Execution uses its exact selected binding.
 
 [run-state.ts](../src/lib/server/chat/run-state.ts) persists structured assistant
-parts and indexed stream events. Its typed subscription feeds Pipe directly;
+parts and indexed stream events;
 [run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
 HTTP NDJSON or the compatible plaintext format. Disconnecting a client detaches its stream;
 explicit cancellation stops the run. [Per-message compaction](chat-compaction.md)
@@ -89,11 +86,9 @@ in the conversation file. See [chat](chat.md).
 ## Clients and shared contracts
 
 - [apps/clara-web](../apps/clara-web): React, Mantine, React Query, React Router.
-- [apps/clara-app](../apps/clara-app): native Kotlin/Compose Android companion.
+- [apps/clara-app](../apps/clara-app): a Kotlin shell for the server-hosted web UI.
 - [packages/clara-shared](../packages/clara-shared): TypeScript content, client,
   stream, settings, formatting, and permission contracts.
-- [packages/clara-pipe](../packages/clara-pipe): CLP1 framing, canonical JSON,
-  sync contracts, and cross-language vectors. Pairing URLs use v4; framing remains CLP1.
 
 The web shell's bottom bar samples `/api/system/metrics` every two seconds. It shows
 compact coloured text for each discrete GPU's VRAM/load, integrated GPU
@@ -118,9 +113,7 @@ until a valid sample arrives. Linux hwmon supplies CPU package/core and DIMM
 temperatures (the hottest valid sensor in each category); GPU temperatures come
 from NVIDIA core telemetry or the device's DRM hwmon edge/core sensor. See [operations](operations.md#intel-gpu-telemetry).
 
-Android uses one Cloudflare WebSocket endpoint, disposable caches, and durable
-unacknowledged work. Read the actual transport trust boundary in [Pipe](pipe.md)
-and the [phone data architecture](android-phone-data-architecture.md).
+Android uses the existing Cloudflare origin for the actual website and its APIs. Browser access remains bound to the paired device. See [Android authentication](android-replacement.md).
 
 ## Auxiliary services
 

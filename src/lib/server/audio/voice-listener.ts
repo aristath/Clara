@@ -12,7 +12,7 @@ import { openRecognitionStream } from "../integrations/asr-stream"
 import { interruptVoiceReply, requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 
 import { focusedVoiceTarget } from "./voice-focus"
-import { subscribeSyncAvailable } from "../sync/change-signal"
+import { subscribeSessionChanges } from "./session-changes"
 import { openInputMeter } from "../integrations/input-meter"
 
 const FRAME = 2560 // 80ms, int16 mono 16kHz
@@ -126,8 +126,8 @@ export function configureVoiceListener(): Promise<void> {
 	configuration = configuration.catch(() => undefined).then(configure)
 	return configuration
 }
-subscribeSyncAvailable((signal) => {
-	if (signal.entities.includes("sessions")) void configureVoiceListener()
+subscribeSessionChanges(() => {
+	void configureVoiceListener()
 })
 
 async function configure(): Promise<void> {

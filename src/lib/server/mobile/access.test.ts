@@ -3,9 +3,9 @@ import { generateKeyPairSync, sign } from "node:crypto"
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { buildPairedDevicesStore } from "../edge/devices"
+import { buildPairedDevicesStore } from "./devices"
 import { SecurityFiles } from "../core/security-records"
-import { issuePairingToken } from "../edge/pairing"
+import { issuePairingToken } from "./pairing"
 import { createRequestCookies } from "../../../server/cookies"
 
 const state = vi.hoisted(() => ({ store: null as ReturnType<typeof buildPairedDevicesStore> | null }))
@@ -179,4 +179,20 @@ it("runs the browser handoff through the real HTTP routes and invalidates web ac
 	).toBe(200)
 	const after = await app.request("https://clara.example/api/auth/status", { headers: { Cookie: cookie } })
 	expect(await after.json()).toMatchObject({ authenticated: false })
+})
+
+it("rejects a paired identity whose profile is no longer available", async () => {
+	const { createApp } = await import("../../../server/app")
+	const keys = deviceKey()
+	const c = beginDeviceAuthentication({
+		publicKey: keyText(keys),
+		pairingToken: issuePairingToken("removed-profile").token,
+	})
+	const result = await createApp().request("https://clara.example/api/mobile/authenticate", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(response(keys, c)),
+	})
+	expect(result.status).toBe(401)
+	expect(state.store!.findDeviceByPubkey(keyText(keys))).toBeNull()
 })

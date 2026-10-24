@@ -23,7 +23,6 @@ export interface DeviceRecord {
 	label: string
 	user: string
 	token: string
-	last_endpoint: string | null
 	created_at: number
 	last_seen: number | null
 	revoked: number
@@ -86,7 +85,6 @@ export function parseDeviceRegistry(value: unknown): DeviceRegistry {
 			!device.pubkey ||
 			!device.user ||
 			!device.token ||
-			!(device.last_endpoint === null || typeof device.last_endpoint === "string") ||
 			!timestamp(device.created_at) ||
 			!nullableTime(device.last_seen) ||
 			![0, 1].includes(device.revoked as number) ||
