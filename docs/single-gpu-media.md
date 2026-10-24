@@ -1,7 +1,7 @@
 # Single GPU media handoffs
 
 On Clara's RTX 3090, the inference-router owns GPU scheduling for Qwen, images,
-MiniMax H3 video and Qwen speech. Every app must use router port 8080 for LLM
+MiniMax H3 video. Every app must use router port 8080 for LLM
 inference. Private backend ports are implementation details.
 
 A media request waits for active GPU inference and streaming responses to drain.
@@ -10,23 +10,24 @@ from other apps. CPU inference runs independently alongside media.
 The router stops the LLM process group, verifies that its workers exited, and
 runs one registered media worker. It kills/reaps the media process group before
 restoring the `default` LLM through its normal readiness check. Only then does
-it release the queued requests and return the media result. This also applies
-to speech. CPU ASR stays resident and available.
+it release the queued requests and return the media result. CPU speech and
+ASR run independently without unloading the LLM.
 
 The router alias editor has an optional **Fallback during media generation**
-selector. Clara's `default` alias uses `fast` as its fallback; `fast` and `subconcious`
-both resolve to the CPU model. New `default` requests use that model while media
-is draining, generating or restoring Qwen, then return to Qwen once GPU admission
-reopens. Each request stays on its chosen model through the end of its response.
+selector. When a CPU fallback is configured, new requests can use that model
+while media is draining, generating or restoring the GPU model. Each request
+stays on its chosen model through the end of its response.
 Only CPU-only GGUF models and aliases resolving to them can be selected. The
 fallback receives the full request, so its context and modality limits apply.
 There is no automatic truncation, retry or replay.
 
-The image/video HTTP services keep their existing durable job IDs, polling,
+The image service now listens directly on its existing public port 1234; the
+former media gateway proxy is retired. The image/video HTTP services keep their
+existing durable job IDs, polling,
 cancellation and output validation. They hold no GPU model. ComfyUI runs as a
 child in the router's process group, with no detached container or session.
-The speech gateway also holds no model; each Qwen request gets a disposable
-CUDA process. Shortcodes and Clara's media tools keep the same API.
+Qwen speech runs in a separate CPU service with streaming playback; see
+[the speech runtime](qwen-tts-runtime.md).
 
 `GET http://127.0.0.1:8080/api/gpu` reports the phase, queue counts and recovery
 error. Failed/cancelled media still triggers cleanup and Qwen restoration. If
@@ -76,8 +77,9 @@ in the router, with socket backpressure before buffering large prompt bodies.
 
 For cutover, stop/disable the old `clara-media-b60.service` and
 `qwen-image21-b60.service`, reload user systemd, restart inference-router, and
-enable/start `clara-image.service`, `clara-media.service` and `clara-video.service`.
+enable/start `clara-image.service` and `clara-video.service`. Speech uses
+`qwen3-tts-cpu.service`; the former `clara-media.service` is retired.
 The Core service drop-in removes the old idle-SYCL release call; GPU ownership
 now belongs entirely to the router. Restart Core after it finishes its active
-turn. Verify a real image, video and speech output while another client sends
-an LLM request during each job, then verify Qwen answers after restoration.
+turn. Verify a real image/video output while another client sends an LLM request,
+then verify the LLM answers after restoration. CPU speech needs no GPU handoff.

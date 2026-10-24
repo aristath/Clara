@@ -1,54 +1,75 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { generateSpeech, speechVoices } from "./tts"
-
 const fetchMock = vi.fn<typeof fetch>()
 const input = { input: "Hello", mode: "design", language: "English", instructions: "Warmly." } as const
+const metadata = { device: "cpu", sample_rate: 24000, finish_reason: "stop" }
+const audio = JSON.stringify({ type: "audio", pcm: Buffer.from([1, 0, 2, 0]).toString("base64") }) + "\n"
+const done = JSON.stringify({ type: "done", metadata }) + "\n"
+function setup(body = audio + done) {
+	vi.stubGlobal("fetch", fetchMock)
+	fetchMock.mockResolvedValue(new Response(body, { headers: { "content-type": "application/x-ndjson" } }))
+}
 afterEach(() => {
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 	vi.resetAllMocks()
 })
-const setup = () => vi.stubGlobal("fetch", fetchMock)
-describe("Qwen speech integration", () => {
-	it("submits once, passes cancellation and accepts only a WAV result", async () => {
+describe("CPU streaming speech", () => {
+	it("submits once, streams PCM and assembles a valid final WAV", async () => {
 		setup()
-		const wav = Buffer.alloc(44)
-		wav.write("RIFF")
-		wav.write("WAVE", 8)
-		fetchMock.mockResolvedValue(
-			new Response(wav, {
-				headers: { "content-type": "audio/wav", "x-tts-metadata": JSON.stringify({ finish_reason: "stop" }) },
-			}),
-		)
+		const received = vi.fn(() => Promise.resolve())
 		const signal = new AbortController().signal
-		expect(await generateSpeech(input, signal)).toEqual({ audio: wav, metadata: { finish_reason: "stop" } })
+		const result = await generateSpeech(input, signal, received)
+		expect(received).toHaveBeenCalledWith(Buffer.from([1, 0, 2, 0]))
+		expect(result.audio.toString("ascii", 0, 4)).toBe("RIFF")
+		expect(result.audio.readUInt32LE(40)).toBe(4)
+		expect(result.audio.subarray(44)).toEqual(Buffer.from([1, 0, 2, 0]))
+		expect(result.metadata).toEqual(metadata)
 		expect(fetchMock).toHaveBeenCalledTimes(1)
-		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8893/v1/audio/speech")
+		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8898/v1/audio/speech/stream")
 		expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual(input)
-		expect(fetchMock.mock.calls[0][1]!.signal).toBeInstanceOf(AbortSignal)
+	})
+	it("delivers audio before the completion event arrives, across split network frames", async () => {
+		let controller!: ReadableStreamDefaultController<Uint8Array>
+		const stream = new ReadableStream<Uint8Array>({
+			start(c) {
+				controller = c
+			},
+		})
+		vi.stubGlobal("fetch", fetchMock)
+		fetchMock.mockResolvedValue(new Response(stream, { headers: { "content-type": "application/x-ndjson" } }))
+		const received = vi.fn(() => Promise.resolve())
+		const pending = generateSpeech(input, undefined, received)
+		controller.enqueue(new TextEncoder().encode(audio.slice(0, 8)))
+		controller.enqueue(new TextEncoder().encode(audio.slice(8)))
+		await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1))
+		controller.enqueue(new TextEncoder().encode(done))
+		controller.close()
+		expect((await pending).metadata).toEqual(metadata)
 	})
 	it.each([
-		new Response("busy", { status: 409 }),
-		new Response("not wav", { headers: { "content-type": "audio/wav" } }),
-		new Response("json", { headers: { "content-type": "application/json" } }),
-	])("rejects failures without retrying", async (response) => {
-		setup()
-		fetchMock.mockResolvedValue(response)
+		audio,
+		done,
+		audio + '{"type":"error","error":"decoder failed"}\n',
+		audio + done + audio,
+		'{"type":"audio","pcm":"!!!"}\n',
+	])("rejects incomplete, failed or malformed streams without retrying", async (body) => {
+		setup(body)
 		await expect(generateSpeech(input)).rejects.toThrow()
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 	})
-	it("honors an already cancelled request and invalid timeout before submission", async () => {
+	it("checks cancellation and timeout configuration before submitting", async () => {
 		setup()
 		await expect(generateSpeech(input, AbortSignal.abort())).rejects.toThrow()
 		vi.stubEnv("TTS_TIMEOUT_MS", "invalid")
 		await expect(generateSpeech(input)).rejects.toThrow("TTS_TIMEOUT_MS")
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
-	it("fetches voice metadata from the configured backend", async () => {
+	it("reads capabilities from the configured CPU backend", async () => {
 		setup()
-		vi.stubEnv("TTS_BASE_URL", "http://tts:8893/")
-		fetchMock.mockResolvedValue(Response.json({ modes: ["design", "custom", "clone"] }))
-		expect(await speechVoices()).toEqual({ modes: ["design", "custom", "clone"] })
-		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8893/v1/voices")
+		vi.stubEnv("TTS_BASE_URL", "http://tts:8898/")
+		fetchMock.mockResolvedValue(Response.json({ device: "cpu", streaming: true }))
+		expect(await speechVoices()).toEqual({ device: "cpu", streaming: true })
+		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8898/v1/voices")
 	})
 })

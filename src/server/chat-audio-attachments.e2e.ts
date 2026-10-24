@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { PassThrough } from "node:stream"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
@@ -8,7 +9,7 @@ import { parseChatStreamLine, type AudioPart, type MessageContent } from "@clara
 
 // Real tools, asset storage, persistence, streaming, authenticated delivery and browser UI.
 // Speech inference, host hardware playback and the chat model are stubbed.
-const hostPlayback = vi.fn((_assetId: string, _signal?: AbortSignal) => Promise.resolve())
+const hostPlayback = vi.fn((_source: unknown, _signal?: AbortSignal) => Promise.resolve())
 const wav = Buffer.alloc(48044)
 wav.write("RIFF", 0)
 wav.writeUInt32LE(wav.length - 8, 4)
@@ -98,6 +99,7 @@ beforeAll(async () => {
 	vi.doMock("$lib/server/integrations/audio-output", () => ({
 		applySpeechVolume: vi.fn().mockResolvedValue(undefined),
 		playAudioAsset: hostPlayback,
+		playAudioStream: hostPlayback,
 		stopAudioPlayback: vi.fn(),
 		testAudioOutput: vi.fn(() => Promise.resolve()),
 		audioOutputs: () =>
@@ -120,7 +122,10 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
 	vi.doMock("$lib/server/integrations/tts", () => ({
-		generateSpeech: () => Promise.resolve({ audio: wav, metadata: {} }),
+		generateSpeech: async (_input: unknown, _signal?: AbortSignal, receive?: (pcm: Buffer) => Promise<void>) => {
+			await receive?.(wav.subarray(44))
+			return { audio: wav, metadata: {} }
+		},
 		speechVoices: () => Promise.resolve({ emotions: ["amusement"] }),
 	}))
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
@@ -471,7 +476,7 @@ describe("automatic audio attachments", () => {
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
 		expect(hostPlayback).toHaveBeenCalledTimes(1)
-		expect(hostPlayback.mock.calls[0][0]).toBe(audios(stored)[0].assetId)
+		expect(hostPlayback.mock.calls[0][0]).toBeInstanceOf(PassThrough)
 		const audio = page.locator("audio")
 		await audio.waitFor({ state: "visible" })
 		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
