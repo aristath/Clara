@@ -78,9 +78,13 @@ establish voice identity, delivery or continuity. See [usage](qwen-tts.md).
 `python3 scripts/migrate-speech-recordings.py` converts explicitly approved owned
 CustomVoice WAV asset IDs using their saved text, actual seed and supported
 controls. Older CUDA decoder controls are omitted; regenerated delivery can differ
-from the original performance. Recordings without speech provenance are refused.
+from the original performance. Unsigned 32-bit CUDA seeds are mapped to the native
+31-bit range, with the original seed retained in provenance. Recordings without
+speech provenance are refused.
 
-After idle checks, stop `clara.service` and run `publish --user USER --ids ID ...`.
+Run `check --user USER --ids ID ...` first to validate the complete plan online,
+without changing any files. After idle checks, stop `clara.service` and run
+`publish --user USER --ids ID ...`.
 This validates every candidate and current checkpoint, writes recipes, preserves
 asset IDs and catalogue details, and updates only matching AUDIO part metadata in
 chat Markdown. Other conversation bytes stay unchanged. No WAV is deleted here.
