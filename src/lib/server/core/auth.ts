@@ -1,3 +1,4 @@
+import { authenticatedDevice, DEVICE_COOKIE } from "../mobile/access"
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import type { Cookies } from "$lib/server/http-kit"
 import type { UserProfileDetails } from "$lib/types/user"
@@ -72,6 +73,10 @@ export async function loginWithPin(rawUserId: string, rawPin: unknown, now = Dat
 }
 
 export async function authenticatedUserIdFromCookies(cookies: Cookies, now = Date.now()): Promise<string | null> {
+	if (cookies.get(DEVICE_COOKIE)) {
+		const device = authenticatedDevice(cookies, now)
+		return device && (await getProfileRecord(device.user)) ? device.user : null
+	}
 	const cookie = cookies.get(AUTH_COOKIE_NAME)
 	if (!cookie) return null
 	const session = parseSessionCookie(cookie)

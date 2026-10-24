@@ -109,6 +109,9 @@ function apiRoutePath(modulePath: string): string {
 function isPublicApiRoute(pathname: string): boolean {
 	return (
 		pathname === "/api/auth/status" ||
+		pathname === "/api/mobile/challenge" ||
+		pathname === "/api/mobile/authenticate" ||
+		pathname === "/api/mobile/session" ||
 		pathname === "/api/auth/login" ||
 		pathname === "/api/auth/logout" ||
 		pathname === "/api/users/active"
