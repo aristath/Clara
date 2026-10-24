@@ -46,6 +46,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	const [folder, setFolder] = useState<string | null>(null)
 	const [performer, setPerformer] = useState<string | null>(null)
 	const [onlyUnavailable, setOnlyUnavailable] = useState(false)
+	const [onlyUnused, setOnlyUnused] = useState(false)
 	const [notice, setNotice] = useState("")
 	const [failed, setFailed] = useState(false)
 	const [saving, setSaving] = useState(false)
@@ -84,6 +85,24 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 			renderRequest.current?.abort()
 		}
 	}, [active])
+	const usedSoundNames = useMemo(() => {
+		const names = new Set<string>()
+		for (const preset of draft?.presets ?? []) {
+			// Scan every preset, including private/nested ones, and every random alternative.
+			// Parse one token at a time so an unfinished draft cannot hide its other references.
+			for (const token of preset.sequence.trim().split(/\s+/)) {
+				try {
+					for (const step of parseSoundSequence(token)) {
+						if (step.type === "sound") names.add(step.name)
+						else if (step.type === "oneOf") for (const name of step.names) names.add(name)
+					}
+				} catch {
+					// Pauses and incomplete tokens do not reference recordings.
+				}
+			}
+		}
+		return names
+	}, [draft?.presets])
 	const visible = useMemo(
 		() =>
 			(draft?.recordings ?? []).filter(
@@ -91,9 +110,10 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 					(!folder || item.folder === folder) &&
 					(!performer || item.performer === performer) &&
 					(!onlyUnavailable || !item.enabled) &&
+					(!onlyUnused || !usedSoundNames.has(item.name)) &&
 					`${item.file} ${item.name} ${item.description}`.toLowerCase().includes(search.toLowerCase()),
 			),
-		[draft, folder, performer, onlyUnavailable, search],
+		[draft, folder, performer, onlyUnavailable, onlyUnused, usedSoundNames, search],
 	)
 	const selected = draft?.recordings.find((item) => item.id === selection) ?? null
 	const preset = draft?.presets[presetIndex] ?? null
@@ -463,6 +483,15 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 								checked={onlyUnavailable}
 								onChange={(event) => setOnlyUnavailable(event.currentTarget.checked)}
 							/>
+							<Checkbox
+								label="Only unused in presets"
+								description="Not referenced by any preset, including random choices and unsaved edits."
+								checked={onlyUnused}
+								onChange={(event) => setOnlyUnused(event.currentTarget.checked)}
+							/>
+							<Text size="xs" c="dimmed" aria-live="polite">
+								{visible.length} of {draft.recordings.length} recordings
+							</Text>
 							<div className="sound-list" aria-label="Recordings">
 								{visible.map((item) => (
 									<button
