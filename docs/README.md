@@ -141,3 +141,5 @@ current feature guide and inspect the actual operation's result.
 
 The generated inventories track code changes. Human guides still need review
 when behavior, ownership, defaults, authority, or recovery changes.
+
+- [Android web wrapper replacement](android-replacement.md)
