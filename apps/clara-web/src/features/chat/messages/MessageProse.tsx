@@ -1,6 +1,7 @@
 import { clientId, reasoningSegments, type MessagePart } from "@clara/shared"
-import parseHtml, { Element } from "html-react-parser"
+import parseHtml, { Element, domToReact } from "html-react-parser"
 import { Fragment, useState, type ReactElement } from "react"
+import { ChatMediaPreview, chatMediaId } from "./ChatMediaPreview"
 import { renderMarkdown } from "../markdown"
 import type { ActivityGroup, ProsePart } from "./activity-groups"
 
@@ -40,7 +41,26 @@ export function MessageProse({
 	function render(text: string) {
 		return parseHtml(renderMarkdown(text), {
 			replace(node) {
-				if (node instanceof Element) return slots.get(node.attribs["data-clara-part"])
+				if (!(node instanceof Element)) return
+				const existing = slots.get(node.attribs["data-clara-part"])
+				if (existing) return existing
+				// Unwrap a linked image so its enclosing anchor cannot navigate away.
+				const image =
+					node.name === "img"
+						? node
+						: node.name === "a" &&
+							  node.children.length === 1 &&
+							  node.children[0] instanceof Element &&
+							  node.children[0].name === "img"
+							? node.children[0]
+							: null
+				const id = image?.attribs.src ? chatMediaId(image.attribs.src) : null
+				if (id && image)
+					return (
+						<ChatMediaPreview assetId={id} filename={image.attribs.alt || "image"}>
+							{domToReact([image])}
+						</ChatMediaPreview>
+					)
 			},
 		})
 	}

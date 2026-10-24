@@ -509,6 +509,26 @@ pre code {
 	margin-top: 0.65rem;
 }
 
+.chat-media-preview {
+	display: inline-block;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	line-height: 0;
+	cursor: zoom-in;
+	vertical-align: middle;
+}
+.chat-media-preview:focus-visible {
+	outline: 2px solid var(--mantine-primary-color-filled);
+	outline-offset: 3px;
+	border-radius: 7px;
+}
+.chat-media-preview video {
+	pointer-events: none;
+}
+
 .message-images img {
 	width: 100%;
 	aspect-ratio: 4 / 3;

@@ -314,10 +314,14 @@ describe("automatic image attachments", () => {
 			expect(Buffer.from(await asset.arrayBuffer())).toEqual(png)
 			expect((await fetch(`${baseURL}/api/assets/${image.assetId}`)).status).toBe(401)
 		}
-		expect(await page.getByRole("link", { name: "Open generated.png" }).getAttribute("target")).toBe("_blank")
-		expect(await page.getByRole("link", { name: "Download generated.png" }).getAttribute("download")).toBe(
-			"generated.png",
-		)
+		const tabs = context.pages().length
+		await page.getByRole("button", { name: "Preview generated.png", exact: true }).click()
+		await page.getByRole("dialog").getByRole("img", { name: "generated.png", exact: true }).waitFor()
+		expect(context.pages()).toHaveLength(tabs)
+		expect(
+			await page.getByRole("dialog").getByRole("link", { name: "Download", exact: true }).getAttribute("href"),
+		).toContain("download=1")
+		await page.getByRole("button", { name: "Close preview" }).click()
 		finishModelTurn()
 		await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
 		await page.reload()

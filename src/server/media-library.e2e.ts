@@ -623,4 +623,113 @@ describe("media library", () => {
 			})
 		}
 	})
+	it("uses the library dialogs from chat for image metadata, edits, video playback, and confirmed deletion", async () => {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+		const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
+		const fixture = await runWithUserContext("ari", async () => {
+			const asset = await saveAssetBuffer(
+				Buffer.from(
+					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+					"base64",
+				),
+				{
+					filename: "chat-gallery.png",
+					mimeType: "image/png",
+					source: "tool",
+					provenance: {
+						tool: "generate_image",
+						prompt: "A garden in watercolour.",
+						parameters: { prompt: "A garden." },
+					},
+				},
+			)
+			const chat = createChatSession("Media viewer fixture")
+			appendChatMessage(chat.id, "assistant", {
+				version: 2,
+				parts: [
+					{ type: "text", text: "Here is the gallery.\n\n" },
+					{
+						type: "image",
+						assetId: asset.id,
+						filename: asset.filename,
+						mimeType: asset.mimeType,
+						alt: "Gallery image",
+					},
+					{
+						type: "video",
+						assetId: video.id,
+						filename: video.filename,
+						mimeType: video.mimeType,
+						alt: "Gallery video",
+					},
+					{ type: "text", text: `\n\n![Markdown gallery](${asset.url})` },
+				],
+			})
+			return { asset, chat }
+		})
+		expect(
+			(
+				await context.request.patch(`/api/media/${fixture.asset.id}`, {
+					data: { description: "Garden description", people: ["Clara"], tags: ["gallery"] },
+				})
+			).ok(),
+		).toBe(true)
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), fixture.chat.id)
+		await page.goto(`${baseURL}/app/chat`)
+		const chatUrl = page.url(),
+			tabs = context.pages().length
+		await page.getByRole("button", { name: "Preview chat-gallery.png", exact: true }).click()
+		let dialog = page
+			.getByRole("dialog")
+			.filter({ has: page.getByRole("heading", { name: "chat-gallery.png", exact: true }) })
+		await dialog.getByText("Garden description", { exact: true }).waitFor()
+		await dialog.getByText("Clara", { exact: true }).waitFor()
+		await dialog.getByText("gallery", { exact: true }).waitFor()
+		await dialog.getByText("A garden.", { exact: true }).waitFor()
+		await dialog.getByRole("button", { name: "Prompt sent to generator" }).click()
+		await dialog.getByText("A garden in watercolour.", { exact: true }).waitFor()
+		expect(await dialog.getByRole("link", { name: "Download", exact: true }).getAttribute("href")).toBe(
+			`${fixture.asset.url}?download=1`,
+		)
+		await dialog.getByRole("img", { name: "chat-gallery.png", exact: true }).click()
+		expect(await page.getByRole("group", { name: "Message actions", exact: true }).count()).toBe(0)
+		expect(page.url()).toBe(chatUrl)
+		expect(context.pages()).toHaveLength(tabs)
+		await page.screenshot({ path: "/tmp/clara-chat-media-preview.png", fullPage: true })
+		await page.setViewportSize({ width: 390, height: 844 })
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+		await page.screenshot({ path: "/tmp/clara-chat-media-preview-mobile.png", fullPage: true })
+		await page.setViewportSize({ width: 1280, height: 900 })
+		await dialog.getByRole("button", { name: "Edit details", exact: true }).click()
+		await page.getByLabel("Filename", { exact: true }).fill("chat-gallery-renamed.png")
+		await page.getByLabel("Description", { exact: true }).fill("Edited from chat")
+		await page.getByRole("button", { name: "Save details", exact: true }).click()
+		dialog = page
+			.getByRole("dialog")
+			.filter({ has: page.getByRole("heading", { name: "chat-gallery-renamed.png", exact: true }) })
+		await dialog.getByText("Edited from chat", { exact: true }).waitFor()
+		await page.getByRole("button", { name: "Close preview" }).click()
+		await page.getByRole("button", { name: "Preview clip.mp4", exact: true }).click()
+		const videoDialog = page.getByRole("dialog")
+		await expect
+			.poll(() => videoDialog.locator("video").evaluate((element: HTMLVideoElement) => element.readyState))
+			.toBeGreaterThanOrEqual(1)
+		expect(
+			await videoDialog
+				.locator("video")
+				.evaluate((element: HTMLVideoElement) => ({ controls: element.controls, duration: element.duration })),
+		).toEqual({ controls: true, duration: 1 })
+		await page.getByRole("button", { name: "Close preview" }).click()
+		await page.getByRole("button", { name: "Preview Markdown gallery", exact: true }).click()
+		await page.getByRole("dialog").getByText("Edited from chat", { exact: true }).waitFor()
+		await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
+		await page.getByRole("button", { name: "Cancel", exact: true }).click()
+		expect((await context.request.get(fixture.asset.url)).ok()).toBe(true)
+		await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
+		await page.getByRole("button", { name: "Delete file", exact: true }).click()
+		await expect.poll(() => page.getByRole("dialog").count()).toBe(0)
+		expect((await context.request.get(fixture.asset.url)).status()).toBe(404)
+		expect(page.url()).toBe(chatUrl)
+	})
 })

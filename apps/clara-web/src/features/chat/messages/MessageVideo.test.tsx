@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { MessageVideo } from "./MessageVideo"
 
-it("renders the owned video URL with native playback controls and a download link", () => {
+it("renders an owned video thumbnail that opens the library viewer", () => {
 	const markup = renderToStaticMarkup(
 		<MessageVideo
 			part={{
@@ -20,7 +20,8 @@ it("renders the owned video URL with native playback controls and a download lin
 	container.innerHTML = markup
 	const video = container.querySelector("video")!
 	expect(video.getAttribute("src")).toBe("/api/assets/video-1")
-	expect(video.hasAttribute("controls")).toBe(true)
+	expect(video.hasAttribute("controls")).toBe(false)
 	expect(video.hasAttribute("playsinline")).toBe(true)
-	expect(container.querySelector("a")!.getAttribute("download")).toBe("video.mp4")
+	expect(video.closest("button")?.getAttribute("aria-label")).toBe("Preview video.mp4")
+	expect(container.querySelector("a")).toBeNull()
 })

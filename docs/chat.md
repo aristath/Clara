@@ -182,6 +182,12 @@ Provider repetition/rate-limit recovery is configurable in [configuration](confi
 
 ## Multipart messages and assets
 
+Image and video thumbnails open the same media viewer as the library, without
+leaving chat. Local asset images embedded in Markdown use it too. The viewer loads
+the file's metadata and generation prompts and provides download, edit details,
+and delete actions, with the same permissions and confirmation as the library.
+Video playback controls live inside the viewer.
+
 `MessageContent` has a version and an ordered `parts` array. Versions 1–3 support
 text, owned image/audio assets, tool calls/results, and explicitly untrusted
 external context. The concrete union is in [types.ts](../packages/clara-shared/src/types.ts).

@@ -105,3 +105,23 @@ it("retains an inline control's state and DOM node when streaming appends to its
 	expect(button.textContent).toBe("Count 1")
 	expect(view.container.querySelector("p")?.textContent).toBe("Before Count 1 after more")
 })
+
+it("opens local Markdown images with the media viewer, including linked images, while preserving external images", async () => {
+	view = await renderUi(
+		<MessageProse
+			streaming={false}
+			renderPart={control}
+			parts={[
+				text(
+					"Before ![local](/api/assets/one) after.\n\n[![linked](/api/media/shared%3Aphoto)](/api/assets/two)\n\n![remote](https://example.com/a.png)",
+				),
+			]}
+		/>,
+	)
+	expect(
+		[...view.container.querySelectorAll(".chat-media-preview")].map((button) => button.getAttribute("aria-label")),
+	).toEqual(["Preview local", "Preview linked"])
+	expect(view.container.querySelector("a")).toBeNull()
+	expect(view.container.querySelector('img[alt="remote"]')?.closest("button")).toBeNull()
+	expect(view.container.querySelector("p")?.textContent).toBe("Before  after.")
+})
