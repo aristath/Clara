@@ -72,3 +72,23 @@ to first audio separately from full generation time, cancel a stream and prove
 its worker exits, and verify speech does not change GPU admission or unload the
 chat model. Listen to natural and directed takes: transcription alone cannot
 establish voice identity, delivery or continuity. See [usage](qwen-tts.md).
+
+## Migrating existing generated speech
+
+`python3 scripts/migrate-speech-recordings.py` converts explicitly approved owned
+CustomVoice WAV asset IDs using their saved text, actual seed and supported
+controls. Older CUDA decoder controls are omitted; regenerated delivery can differ
+from the original performance. Recordings without speech provenance are refused.
+
+After idle checks, stop `clara.service` and run `publish --user USER --ids ID ...`.
+This validates every candidate and current checkpoint, writes recipes, preserves
+asset IDs and catalogue details, and updates only matching AUDIO part metadata in
+chat Markdown. Other conversation bytes stay unchanged. No WAV is deleted here.
+Existing catalogue recovery records are updated without creating new backups.
+
+Start Core, then run `finalize --user USER --ids ID ...`. Each migrated ID must
+resolve through Core and finish a complete CPU replay before its original WAV is
+removed. Audio is checked as a stream without saving it. The sidecar records the
+verified recipe hash before deletion, allowing interrupted cleanup to resume.
+Changed originals, checkpoint mismatches, failed or truncated replays halt deletion.
+The utility does not modify SOUL, memories, breathing presets or unrelated media.
