@@ -2,14 +2,12 @@ import type { ChatBrain } from "./chat-brain.ts"
 import type { ShortcodeReceipt } from "./shortcodes.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
-
 export interface TextPart {
 	type: "text"
 	text: string
 	/** Spoken input remains text; this records its transcription provenance. */
 	source?: "speech"
 }
-
 export interface ImagePart {
 	type: "image"
 	assetId: string
@@ -22,7 +20,6 @@ export interface ImagePart {
 	sizeBytes?: number | null
 	source?: "upload" | "camera" | "generated" | "tool"
 }
-
 export interface AudioPart {
 	type: "audio"
 	assetId: string
@@ -33,11 +30,9 @@ export interface AudioPart {
 	sizeBytes?: number | null
 	source?: "generated" | "tool"
 }
-
 export interface VideoPart extends Omit<ImagePart, "type"> {
 	type: "video"
 }
-
 export interface ToolCallPart {
 	/** Original inline expression, fixed recipe version, and deterministic recovery notes. */
 	shortcode?: {
@@ -54,7 +49,6 @@ export interface ToolCallPart {
 	name: string
 	args: unknown
 }
-
 export interface ToolResultPart {
 	/** Runtime-owned origin and outcome; not a second assistant action. */
 	shortcode?: ShortcodeReceipt
@@ -65,14 +59,12 @@ export interface ToolResultPart {
 	result: string
 	isError?: boolean
 }
-
 export interface ExternalContextPart {
 	type: "external_context"
-	/** Stable producer identifier, for example android_assist. */
+	/** Stable producer identifier, for example web_upload. */
 	source: string
 	/** User-facing provenance label, for example "Firefox". */
 	label: string
-	packageName?: string
 	uri?: string
 	mimeType?: string
 	sizeBytes?: number | null
@@ -81,9 +73,7 @@ export interface ExternalContextPart {
 	/** External context is never allowed to promote itself to trusted input. */
 	untrusted: true
 }
-
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
-
 export type MessagePart =
 	| TextPart
 	| ImagePart
@@ -92,22 +82,20 @@ export type MessagePart =
 	| ToolCallPart
 	| ToolResultPart
 	| ExternalContextPart
-
 // version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
 	version: 1 | 2 | 3
 	parts: MessagePart[]
 }
-
 export interface ChatMessage {
 	role: MessageRole
 	content: MessageContent
 	id?: number
 }
-
-export type LocalChatMessage = ChatMessage & { clientKey?: string }
-
+export type LocalChatMessage = ChatMessage & {
+	clientKey?: string
+}
 export interface Asset {
 	id: string
 	filename: string
@@ -125,12 +113,10 @@ export interface Asset {
 	origin?: "clara-subconscious"
 	readOnly?: boolean
 }
-
 export interface MediaLibraryDetails extends Asset {
 	requestedPrompt: string | null
 	generationPrompt: string | null
 }
-
 /** Editable library metadata, independent of generation provenance. */
 export interface MediaUpdate {
 	filename?: string
@@ -138,7 +124,6 @@ export interface MediaUpdate {
 	people?: string[]
 	tags?: string[]
 }
-
 export type MediaKind = "image" | "audio" | "video" | "other"
 export interface MediaLibraryOptions {
 	/** Exact labels, case-insensitive; every requested label must match. */
@@ -161,14 +146,11 @@ export interface MediaLibraryPage {
 	total: number
 	sizeBytes: number
 }
-
 export interface ClaraStatus {
 	text: string
 	updatedAt: number
 }
-
 export type VoiceListeningMode = "disabled" | "wake" | "always-on"
-
 /** Ephemeral microphone state, separate from chat messages and saved drafts. */
 export interface VoiceListenerStatus {
 	phase: "disabled" | "starting" | "listening" | "recording" | "transcribing" | "paused" | "error"
@@ -181,7 +163,6 @@ export interface VoiceListenerStatus {
 	utteranceId: string | null
 	wakeDetected: boolean
 }
-
 export interface SessionRow {
 	history_error?: string
 	id: string
@@ -200,9 +181,7 @@ export interface SessionRow {
 	private: boolean
 	locked: boolean
 }
-
 export type Session = SessionRow
-
 export interface Message {
 	id: number
 	/** Idempotent send receipt, when this message came through the chat queue. */
@@ -212,21 +191,18 @@ export interface Message {
 	content: MessageContent
 	created_at: number
 }
-
 /** Canonical history returned by a committed replacement; no follow-up read is required. */
 export interface ChatHistoryReplacement {
 	ok: true
 	messages: Message[]
 	reactions: Record<number, ReactionType>
 }
-
 /** Change only one text part, retaining tool/media parts and checking for concurrent edits. */
 export interface AssistantTextEdit {
 	partIndex: number
 	expectedText: string
 	text: string
 }
-
 export interface AgentConfig {
 	id: string
 	name: string
@@ -234,11 +210,9 @@ export interface AgentConfig {
 	temperature?: number
 	skills: string[]
 }
-
 export interface ResolvedAgent extends AgentConfig {
 	systemPrompt: string
 }
-
 export interface SkillRecord {
 	id: string
 	name: string
@@ -249,30 +223,25 @@ export interface SkillRecord {
 	hasCore?: boolean
 	hasOverlay?: boolean
 }
-
 export interface SkillInput {
 	name: string
 	description: string
 	content: string
 	disabled?: boolean
 }
-
 export interface UserProfile {
 	id: string
 	label: string
 }
-
 export interface UserProfileDetails extends UserProfile {
 	pinConfigured: boolean
 }
-
 export interface AuthStatus {
 	canInspectSubconscious?: boolean
 	authenticated: boolean
 	activeUserId: string | null
 	users: UserProfile[]
 }
-
 export interface Identity {
 	soul: string
 	soulDefinition?: SoulDefinition
@@ -280,29 +249,23 @@ export interface Identity {
 	versions?: Record<IdentityTarget, number>
 	nextVersions?: Record<IdentityTarget, number>
 }
-
 export interface IdentityEdit {
 	soul?: string | SoulDefinition
 	user?: string
 	expectedVersions: Partial<Record<IdentityTarget, number>>
 }
-
 export type IdentityTarget = "soul" | "user"
-
 export interface IdentityVersion {
 	version: number
 	content: string
 	updatedAt: number
 	soulDefinition?: SoulDefinition
 }
-
 export type SoulMode = "chat" | "subconscious" | "autonomy"
-
 export interface SoulDefinition {
 	modules: Record<string, string>
 	compositions: Record<SoulMode, string[]>
 }
-
 /** Structured wall-clock date for a calendar event. Month is 1-based. */
 export interface EventDateParts {
 	year: number
@@ -314,7 +277,6 @@ export interface EventDateParts {
 	/** IANA time-zone identifier for this wall-clock time, for example Europe/Athens. */
 	timeZone?: string
 }
-
 export interface CalendarEvent {
 	id: number
 	title: string
@@ -325,7 +287,6 @@ export interface CalendarEvent {
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null
 }
-
 export interface CalendarEventInput {
 	title: string
 	description?: string
@@ -335,9 +296,7 @@ export interface CalendarEventInput {
 	metadata?: Record<string, unknown>
 	recurrence?: Record<string, unknown> | null
 }
-
 export type TodoPriority = "low" | "normal" | "high" | "urgent"
-
 export interface TodoItem {
 	id: number
 	title: string
@@ -358,7 +317,6 @@ export interface TodoItem {
 	recurrenceParentId: number | null
 	recurrenceIndex: number
 }
-
 export interface TodoItemInput {
 	title: string
 	description?: string
@@ -372,9 +330,7 @@ export interface TodoItemInput {
 	archived?: boolean
 	recurrence?: Record<string, unknown> | null
 }
-
 export type AutomationAuthority = "observation" | "recommendation" | "preparation" | "confirmation" | "execution"
-
 export interface AutomationDateParts {
 	year: number
 	month: number
@@ -384,15 +340,17 @@ export interface AutomationDateParts {
 	second?: number
 	timeZone: string
 }
-
 export type AutomationTrigger =
-	| { kind: "time"; at: AutomationDateParts; recurrence?: Record<string, unknown> | null }
+	| {
+			kind: "time"
+			at: AutomationDateParts
+			recurrence?: Record<string, unknown> | null
+	  }
 	| {
 			kind: "calendar"
 			event: "created" | "updated" | "deleted" | "starting"
 			minutesBefore?: number
 			query?: string
-			calendarIds?: string[]
 	  }
 	| {
 			kind: "todo"
@@ -402,55 +360,40 @@ export type AutomationTrigger =
 			tags?: string[]
 	  }
 	| {
-			kind: "notification"
-			event: "posted" | "updated" | "removed"
-			packageNames?: string[]
-			channelIds?: string[]
-			categories?: string[]
-			query?: string
+			kind: "clara"
+			eventTypes: string[]
 	  }
-	| { kind: "location"; transition: "enter" | "exit" | "dwell"; placeId: string }
-	| {
-			kind: "activity"
-			transition: "enter" | "exit"
-			activities: ("stationary" | "walking" | "running" | "cycling" | "driving")[]
-	  }
-	| { kind: "charging"; state: "connected" | "disconnected"; batteryPercent?: number }
-	| {
-			kind: "connectivity"
-			state: "online" | "offline"
-			networkTypes?: ("wifi" | "cellular" | "ethernet" | "vpn" | "other")[]
-	  }
-	| { kind: "health"; event: "created" | "updated"; recordTypes: string[] }
-	| { kind: "clara"; eventTypes: string[] }
-
 export type AutomationActionInput =
-	| { kind: "record" }
-	| { kind: "notify"; title: string; body: string; destination?: string }
-	| { kind: "todo_create"; title: string; description?: string; tags?: string[] }
-	| { kind: "ask_clara"; prompt: string }
-	| { kind: "phone_command"; request: Record<string, unknown> & { kind: string } }
-
-export type AutomationAction =
-	| Exclude<AutomationActionInput, { kind: "phone_command" }>
-	| { kind: "phone_command"; commandKind: string; payload: Record<string, unknown> }
-
+	| {
+			kind: "record"
+	  }
+	| {
+			kind: "notify"
+			title: string
+			body: string
+	  }
+	| {
+			kind: "todo_create"
+			title: string
+			description?: string
+			tags?: string[]
+	  }
+	| {
+			kind: "ask_clara"
+			prompt: string
+	  }
+export type AutomationAction = AutomationActionInput
 export interface AutomationRuleInput {
 	name: string
 	trigger: AutomationTrigger
 	action: AutomationActionInput
 	authority: AutomationAuthority
-	device_id?: number | null
 	enabled?: boolean
 	cooldown_minutes?: number
 	retention_days?: number
 }
-
 export interface AutomationRule extends Omit<AutomationRuleInput, "action"> {
 	id: string
-	device_id: number | null
-	device_scoped: boolean
-	device_available: boolean
 	action: AutomationAction
 	enabled: boolean
 	cooldown_minutes: number
@@ -462,15 +405,11 @@ export interface AutomationRule extends Omit<AutomationRuleInput, "action"> {
 	archived_at: number | null
 	last_fired_at: number | null
 }
-
 export interface AutomationRun {
 	id: string
 	rule_id: string
 	rule_name: string
 	rule_revision: number
-	device_id: number | null
-	device_scoped: boolean
-	device_available: boolean
 	trigger_event_id: string
 	trigger_kind: AutomationTrigger["kind"]
 	authority: AutomationAuthority
@@ -490,7 +429,6 @@ export interface AutomationRun {
 	result: Record<string, unknown> | null
 	error: string | null
 }
-
 /** A Core-owned calendar projection. Todos remain todos; this only gives every
  * dated item a common, read-only shape for calendar surfaces. */
 export interface CalendarEntry {
@@ -513,18 +451,14 @@ export interface CalendarEntry {
 	priority: TodoPriority | null
 	tags: string[]
 }
-
 export interface AutonomyMomentSettings {
 	enabled: boolean
 	intervalMs: number
 	minIdleMs: number
 }
-
 export type AutonomySettings = Record<"generic" | "user", AutonomyMomentSettings>
-
 export const MCP_SERVER_TITLE_MAX_LENGTH = 120
 export const MCP_SERVER_DESCRIPTION_MAX_LENGTH = 500
-
 export interface MCPServerConfig {
 	/** Optional tools_list capability group; defaults to the source group. */
 	group?: string
@@ -538,26 +472,21 @@ export interface MCPServerConfig {
 	url?: string
 	headers?: Record<string, string>
 }
-
 export type ToolPermissionProfileId = "chat" | "playbooks" | "inner_thought" | "inner_autonomy"
 export type ToolPermissionValue = "allow" | "deny"
-
 export interface ToolPermissionProfileOption {
 	id: ToolPermissionProfileId
 	label: string
 	description: string
 }
-
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
 	shortcodes?: Record<string, ToolPermissionValue>
 }
-
 export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
 }
-
 export interface ToolIntentGuardSettings {
 	enabled: boolean
 	preTurnPhrases: string[]
@@ -565,7 +494,6 @@ export interface ToolIntentGuardSettings {
 	preTurnNotice: string
 	postTurnNotice: string
 }
-
 export interface ToolCatalogItem {
 	name: string
 	description: string
@@ -574,9 +502,11 @@ export interface ToolCatalogItem {
 	source: "builtin" | "mcp"
 	serverName?: string
 }
-
 export interface ToolCatalogResponse {
-	shortcodes?: { name: string; description: string }[]
+	shortcodes?: {
+		name: string
+		description: string
+	}[]
 	profiles: ToolPermissionProfileOption[]
 	tools: ToolCatalogItem[]
 	mcp?: {
@@ -584,11 +514,9 @@ export interface ToolCatalogResponse {
 		error?: string
 	}
 }
-
 export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
-
 export interface DeviceSettings {
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
 	contextSize?: number
@@ -598,8 +526,14 @@ export interface DeviceSettings {
 		limit?: number
 		minScore?: number
 		maxChars?: number
-		user?: { limit?: number; minScore?: number }
-		assistant?: { limit?: number; minScore?: number }
+		user?: {
+			limit?: number
+			minScore?: number
+		}
+		assistant?: {
+			limit?: number
+			minScore?: number
+		}
 		timeoutMs?: number
 	}
 	/** Router alias/model used for private inner thinking. */
@@ -639,14 +573,13 @@ export interface DeviceSettings {
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
-	postRunHook?: { playbookId: string }
+	postRunHook?: {
+		playbookId: string
+	}
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
-	soulUpdate?: { enabled?: boolean }
-	/**
-	 * Pipe edge (phone connectivity). Absent = enabled, default port 4100.
-	 * Only an explicit `enabled: false` disables it (soulUpdate pattern).
-	 */
-	pipe?: { enabled?: boolean; port?: number }
+	soulUpdate?: {
+		enabled?: boolean
+	}
 	memoryStore?: {
 		/** Explicit Markdown selection is required. mem0 is retained only to read old settings. No automatic migration. */
 		backend?: "mem0" | "markdown"
@@ -670,20 +603,14 @@ export interface DeviceSettings {
 		}
 	}
 }
-
-/**
- * Pipe edge status (web Connect screen, M3). `pubkey` is the box's
- * Ed25519 identity (base64) — what a paired device pins from the QR.
- */
-export interface PipeStatus {
+/** Availability of the existing tunnel's authenticated web origin. */
+export interface MobileAccessStatus {
 	enabled: boolean
+	host: string | null
 	port: number | null
-	rungs: string[]
-	pubkey: string | null
 }
-
-/** A paired pipe device (token is never exposed over the web API). */
-export interface PipeDevice {
+/** A paired web-wrapper device (token is never exposed over the web API). */
+export interface MobileDevice {
 	id: number
 	label: string
 	user: string
@@ -692,15 +619,12 @@ export interface PipeDevice {
 	lastSeen: number | null
 	revoked: boolean
 }
-
 export interface UserPreferences {
 	workspace: string
 	/** Owned breathing WAV filename or sfx:NAME; empty disables idle breathing. */
 	defaultBreathingPreset?: string
 }
-
 export interface Settings extends DeviceSettings, UserPreferences {}
-
 export interface ModelTemplateDocument {
 	model: string
 	template: string
@@ -710,27 +634,37 @@ export interface ModelTemplateDocument {
 	original: string | null
 	supported: boolean
 }
-
 export interface ModelTemplateInventory {
-	models: { id: string; name: string; supported: boolean }[]
+	models: {
+		id: string
+		name: string
+		supported: boolean
+	}[]
 	document: ModelTemplateDocument | null
 }
-
 export type StepOutputType = "text" | "json"
 export type StepType = "prompt" | "magi" | "shell" | "tool" | "orchestrator"
 export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
-
 export type StepConfig =
-	| { prompt: string; outputType?: StepOutputType }
-	| { command: string; cwd?: string; outputType?: StepOutputType }
-	| { tool: string; args?: Record<string, unknown>; outputType?: StepOutputType }
-
+	| {
+			prompt: string
+			outputType?: StepOutputType
+	  }
+	| {
+			command: string
+			cwd?: string
+			outputType?: StepOutputType
+	  }
+	| {
+			tool: string
+			args?: Record<string, unknown>
+			outputType?: StepOutputType
+	  }
 export interface PlaybookSchedulePolicy {
 	staleAfterSeconds?: number
 	runWhen?: "idle" | "immediate"
 	priority?: number
 }
-
 export interface PlaybookStepBase {
 	id: string
 	label?: string
@@ -739,19 +673,16 @@ export interface PlaybookStepBase {
 	resumePolicy?: StepResumePolicy
 	idempotencyKey?: string
 }
-
 export interface PlaybookInlineStep extends PlaybookStepBase {
 	type: "prompt" | "magi" | "shell" | "tool"
 	config: StepConfig
 }
-
 export interface PlaybookConditionStep extends PlaybookStepBase {
 	type: "condition"
 	question: string
 	yes: PlaybookStep[]
 	no: PlaybookStep[]
 }
-
 export interface PlaybookLoopStep extends PlaybookStepBase {
 	type: "loop"
 	stepId?: string
@@ -760,7 +691,6 @@ export interface PlaybookLoopStep extends PlaybookStepBase {
 	concurrency?: number
 	body: PlaybookStep[]
 }
-
 export interface PlaybookUntilStep extends PlaybookStepBase {
 	type: "until"
 	condition?: string
@@ -770,19 +700,16 @@ export interface PlaybookUntilStep extends PlaybookStepBase {
 	maxIterations: number
 	body: PlaybookStep[]
 }
-
 export type PlaybookStep =
 	| PlaybookInlineStep
 	| PlaybookConditionStep
 	| PlaybookLoopStep
 	| PlaybookUntilStep
 	| PlaybookOrchestratorStep
-
 export interface PlaybookOrchestratorStep extends PlaybookStepBase {
 	type: "orchestrator"
 	file: string
 }
-
 export interface PlaybookDefinition {
 	id: string
 	name: string
@@ -808,7 +735,6 @@ export interface PlaybookDefinition {
 	format?: "markdown" | "folder"
 	invalid?: false
 }
-
 /** One editable file inside a folder-based playbook. */
 export interface PlaybookFileInfo {
 	/** Basename, e.g. "extract.md". */
@@ -821,7 +747,6 @@ export interface PlaybookFileInfo {
 	source: "user" | "core"
 	size: number
 }
-
 /** Contents of a single folder-playbook file. */
 export interface PlaybookFileContent {
 	name: string
@@ -829,7 +754,6 @@ export interface PlaybookFileContent {
 	language: string
 	source: "user" | "core"
 }
-
 /**
  * Partial update to a folder playbook's playbook.json metadata. Only provided fields are
  * changed; a `null` value deletes the key (unknown keys are preserved).
@@ -846,55 +770,90 @@ export interface PlaybookMetaPatch {
 	timeout?: number | null
 	schedulePolicy?: PlaybookSchedulePolicy | null
 }
-
 export type InvalidPlaybookDefinition = Omit<PlaybookDefinition, "invalid"> & {
 	invalid: true
 	error: string
 	source: "core" | "user"
 }
-
 export type PlaybookDefinitionEntry = PlaybookDefinition | InvalidPlaybookDefinition
-
-export type PlaybookPayload = PlaybookDefinitionEntry & { markdown: string }
-
+export type PlaybookPayload = PlaybookDefinitionEntry & {
+	markdown: string
+}
 export interface DefinitionLintResult {
 	ok: boolean
 	errors: string[]
 	warnings: string[]
 }
-
 interface ExecutionEventScope {
 	loopPath?: string
 }
-
 export type ExecutionEvent =
-	| ({ type: "node:start"; id: string; label: string; summary?: string } & ExecutionEventScope)
-	| ({ type: "node:waiting"; id: string; label: string; reason: string } & ExecutionEventScope)
-	| ({ type: "node:token"; id: string; text: string; replace?: boolean } & ExecutionEventScope)
-	| ({ type: "node:complete"; id: string; label: string; output: string } & ExecutionEventScope)
-	| ({ type: "node:skip"; id: string; label: string } & ExecutionEventScope)
-	| ({ type: "node:warn"; id: string; label: string; warning: string } & ExecutionEventScope)
-	| ({ type: "node:error"; id: string; label: string; error: string } & ExecutionEventScope)
-	| ({ type: "magi:output"; id: string; label: string; output: string } & ExecutionEventScope)
-	| { type: "done" }
-	| { type: "cancelled" }
-
+	| ({
+			type: "node:start"
+			id: string
+			label: string
+			summary?: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:waiting"
+			id: string
+			label: string
+			reason: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:token"
+			id: string
+			text: string
+			replace?: boolean
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:complete"
+			id: string
+			label: string
+			output: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:skip"
+			id: string
+			label: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:warn"
+			id: string
+			label: string
+			warning: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "node:error"
+			id: string
+			label: string
+			error: string
+	  } & ExecutionEventScope)
+	| ({
+			type: "magi:output"
+			id: string
+			label: string
+			output: string
+	  } & ExecutionEventScope)
+	| {
+			type: "done"
+	  }
+	| {
+			type: "cancelled"
+	  }
 export interface PromptStepConfig {
 	prompt: string
 	outputType?: "text" | "json"
 }
-
 export interface ConditionStepConfig {
 	question: string
 }
-
 export interface LoopStepConfig {
 	stepId?: string
 	itemsFrom?: string
 	parseAs: "lines" | "json-array"
 	concurrency?: number
 }
-
 export interface UntilStepConfig {
 	condition?: string
 	stopStepId?: string
@@ -902,20 +861,17 @@ export interface UntilStepConfig {
 	stopEquals?: string | number | boolean | null
 	maxIterations: number
 }
-
 export interface ShellStepConfig {
 	command: string
 	cwd?: string
 	timeout?: number
 	outputType?: "text" | "json"
 }
-
 export interface ToolStepConfig {
 	tool: string
 	args?: Record<string, unknown>
 	outputType?: "text" | "json"
 }
-
 export interface ExecutionStepBase {
 	id: string
 	label: string
@@ -923,26 +879,46 @@ export interface ExecutionStepBase {
 	resumePolicy?: "auto" | "idempotent" | "non_resumable"
 	idempotencyKey?: string
 }
-
 export interface OrchestratorStepConfig {
 	file: string
 }
-
 export type ExecutionStep =
-	| (ExecutionStepBase & { type: "prompt"; config: PromptStepConfig })
+	| (ExecutionStepBase & {
+			type: "prompt"
+			config: PromptStepConfig
+	  })
 	| (ExecutionStepBase & {
 			type: "condition"
 			config: ConditionStepConfig
 			yes: ExecutionStep[]
 			no: ExecutionStep[]
 	  })
-	| (ExecutionStepBase & { type: "loop"; config: LoopStepConfig; body: ExecutionStep[] })
-	| (ExecutionStepBase & { type: "until"; config: UntilStepConfig; body: ExecutionStep[] })
-	| (ExecutionStepBase & { type: "magi"; config: PromptStepConfig })
-	| (ExecutionStepBase & { type: "shell"; config: ShellStepConfig })
-	| (ExecutionStepBase & { type: "tool"; config: ToolStepConfig })
-	| (ExecutionStepBase & { type: "orchestrator"; config: OrchestratorStepConfig })
-
+	| (ExecutionStepBase & {
+			type: "loop"
+			config: LoopStepConfig
+			body: ExecutionStep[]
+	  })
+	| (ExecutionStepBase & {
+			type: "until"
+			config: UntilStepConfig
+			body: ExecutionStep[]
+	  })
+	| (ExecutionStepBase & {
+			type: "magi"
+			config: PromptStepConfig
+	  })
+	| (ExecutionStepBase & {
+			type: "shell"
+			config: ShellStepConfig
+	  })
+	| (ExecutionStepBase & {
+			type: "tool"
+			config: ToolStepConfig
+	  })
+	| (ExecutionStepBase & {
+			type: "orchestrator"
+			config: OrchestratorStepConfig
+	  })
 export interface ExecutionTarget {
 	id: string
 	name: string
@@ -951,22 +927,26 @@ export interface ExecutionTarget {
 	playbookDir?: string
 	steps: ExecutionStep[]
 }
-
 export type PlaybookRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
-
 export type PlaybookLiveStreamEvent =
 	| ExecutionEvent
-	| { type: "error"; error: string }
-	| { type: "live-stream:truncated"; dropped: number }
-	| { type: "live-stream:reset" }
-
+	| {
+			type: "error"
+			error: string
+	  }
+	| {
+			type: "live-stream:truncated"
+			dropped: number
+	  }
+	| {
+			type: "live-stream:reset"
+	  }
 export interface PlaybookRunViewState {
 	status: PlaybookRunStatus
 	error: string
 	log: string[]
 	liveOutput: string
 }
-
 export interface PlaybookRunViewEffect {
 	magiOutput?: {
 		stepId: string
@@ -975,7 +955,6 @@ export interface PlaybookRunViewEffect {
 		timestamp: string
 	}
 }
-
 export interface ChatContextUsage {
 	model?: string
 	requestIndex?: number
@@ -983,24 +962,40 @@ export interface ChatContextUsage {
 	completionTokens?: number
 	totalTokens: number
 }
-
 export type ChatStreamEvent = (
-	| { type: "text"; text: string }
-	| { type: "notice"; text: string }
+	| {
+			type: "text"
+			text: string
+	  }
+	| {
+			type: "notice"
+			text: string
+	  }
 	| ToolCallPart
 	| ToolResultPart
 	| ImagePart
 	| AudioPart
 	| VideoPart
-	| { type: "context"; usage: ChatContextUsage }
-	| { type: "error"; error: string }
+	| {
+			type: "context"
+			usage: ChatContextUsage
+	  }
+	| {
+			type: "error"
+			error: string
+	  }
 	// A queued steer message was delivered to the running turn. The run's assistant
 	// message was split: `assistantMessageId` is the fresh row that subsequent text
 	// events stream into, and `deliveredIds` are the persisted user message ids that
 	// triggered the split.
-	| { type: "steer"; deliveredIds: number[]; assistantMessageId: number }
-) & { eventIndex?: number }
-
+	| {
+			type: "steer"
+			deliveredIds: number[]
+			assistantMessageId: number
+	  }
+) & {
+	eventIndex?: number
+}
 /** Public playbook values; the runtime JSON-encodes string arrays for its string environment. */
 export type PlaybookInputValue =
 	| string
@@ -1008,9 +1003,10 @@ export type PlaybookInputValue =
 	| boolean
 	| null
 	| PlaybookInputValue[]
-	| { [key: string]: PlaybookInputValue }
+	| {
+			[key: string]: PlaybookInputValue
+	  }
 export type PlaybookInputs = Record<string, PlaybookInputValue>
-
 export interface WorkItemSnapshot {
 	id: string
 	scheduleId: string
@@ -1032,7 +1028,6 @@ export interface WorkItemSnapshot {
 	ageMs?: number
 	eligibleInMs?: number
 }
-
 export interface RunListItem {
 	id: string
 	kind: "chat" | "playbook"
@@ -1046,7 +1041,6 @@ export interface RunListItem {
 	error?: string | null
 	summary?: string | null
 }
-
 export interface RunViewEvent {
 	id: number
 	runId?: string
@@ -1054,7 +1048,6 @@ export interface RunViewEvent {
 	payload: unknown
 	createdAt: number
 }
-
 export interface RunDetail {
 	reasoningEffort?: string | null
 	run: RunListItem
@@ -1063,7 +1056,6 @@ export interface RunDetail {
 	steps?: unknown[]
 	events: RunViewEvent[]
 }
-
 export interface HealthResponse {
 	llm?: {
 		ok?: boolean
@@ -1073,7 +1065,6 @@ export interface HealthResponse {
 	}
 	[key: string]: unknown
 }
-
 export interface DiagnosticsResponse {
 	now: number
 	uptimeSeconds: number
@@ -1082,7 +1073,9 @@ export interface DiagnosticsResponse {
 		defaultModel?: string | null
 		contextSize?: number
 		workspace?: string
-		postRunHook?: { playbookId?: string | null } | null
+		postRunHook?: {
+			playbookId?: string | null
+		} | null
 		memoryContext?: DeviceSettings["memoryContext"] | null
 	}
 	llm?: {
@@ -1100,16 +1093,26 @@ export interface DiagnosticsResponse {
 		count?: number
 		invalid?: number
 		error?: string
-		errors?: { id: string; error: string }[]
+		errors?: {
+			id: string
+			error: string
+		}[]
 	}
 	memory?: {
 		context?: DeviceSettings["memoryContext"]
-		reviewPlaybook?: { id?: string; enabled?: boolean; schedule?: string | null } | null
+		reviewPlaybook?: {
+			id?: string
+			enabled?: boolean
+			schedule?: string | null
+		} | null
 	}
 	mcp?: {
 		ok?: boolean
 		configured?: number
-		connected?: { name: string; tools: number }[]
+		connected?: {
+			name: string
+			tools: number
+		}[]
 		error?: string
 	}
 	disk?: {
@@ -1122,14 +1125,12 @@ export interface DiagnosticsResponse {
 		error?: string
 	}
 }
-
 export interface ActivityEnvelope {
 	seq: number
 	ts: string
 	type: string
 	event: Record<string, unknown>
 }
-
 export interface WorkspaceFileEntry {
 	name: string
 	path: string
@@ -1140,13 +1141,11 @@ export interface WorkspaceFileEntry {
 	textLike: boolean
 	image: boolean
 }
-
 export interface WorkspaceFileList {
 	path: string
 	parentPath: string | null
 	entries: WorkspaceFileEntry[]
 }
-
 export interface WorkspaceFileContent {
 	path: string
 	name: string
@@ -1160,18 +1159,42 @@ export interface WorkspaceFileContent {
 	truncated: boolean
 	readOnly: boolean
 }
-
 export type WorkspaceFileAction =
-	| { action: "mkdir"; path: string }
-	| { action: "file"; path: string; content?: string }
-	| { action: "rename"; path: string; nextPath: string }
-	| { action: "delete"; path: string }
-
+	| {
+			action: "mkdir"
+			path: string
+	  }
+	| {
+			action: "file"
+			path: string
+			content?: string
+	  }
+	| {
+			action: "rename"
+			path: string
+			nextPath: string
+	  }
+	| {
+			action: "delete"
+			path: string
+	  }
 export type MemoryValue =
-	| { type: "text"; text: string }
-	| { type: "number"; number: number }
-	| { type: "boolean"; boolean: boolean }
-	| { type: "reference"; ref: string }
+	| {
+			type: "text"
+			text: string
+	  }
+	| {
+			type: "number"
+			number: number
+	  }
+	| {
+			type: "boolean"
+			boolean: boolean
+	  }
+	| {
+			type: "reference"
+			ref: string
+	  }
 	| {
 			type: "time"
 			time: {
@@ -1183,15 +1206,15 @@ export type MemoryValue =
 				description?: string
 			}
 	  }
-	| { type: "list"; items: MemoryValue[] }
-
+	| {
+			type: "list"
+			items: MemoryValue[]
+	  }
 export type MemoryTaxonomies = Record<string, MemoryValue[]>
-
 export interface MemoryOriginalAccount {
 	text: string
 	source?: Record<string, unknown>
 }
-
 export interface MemoryRecord {
 	hash?: string
 	id: string
@@ -1213,16 +1236,20 @@ export interface MemoryRecord {
 	similarity?: number | null
 	score?: number | null
 }
-
 export interface MemoryConfiguration {
-	collections: { normal: string }
+	collections: {
+		normal: string
+	}
 	defaults: {
 		scope: string
 		collection: string
-		embedding: { model: string; baseUrl: string; dimensions: number }
+		embedding: {
+			model: string
+			baseUrl: string
+			dimensions: number
+		}
 	}
 }
-
 export interface MemoryStats {
 	totalMemories: number
 	recentMemories: number
@@ -1242,24 +1269,25 @@ export interface MemoryStats {
 		memoryUsage?: number
 		heapUsed?: number
 		heapTotal?: number
-		uptime?: { seconds: number; days: number; hours: number }
+		uptime?: {
+			seconds: number
+			days: number
+			hours: number
+		}
 	}
 	config?: Record<string, unknown>
 }
-
 export interface MemoryListResult {
 	items: MemoryRecord[]
 	total: number
 	source: string
 }
-
 export interface MemoryListOptions {
 	query?: string
 	filters?: Record<string, string | string[] | undefined>
 	limit?: number
 	offset?: number
 }
-
 export interface MemoryInput {
 	title?: string
 	kind?: string
@@ -1269,7 +1297,6 @@ export interface MemoryInput {
 	tags?: string[]
 	metadata?: Record<string, unknown>
 }
-
 export interface MemoryUpdateInput {
 	expectedHash: string
 	title?: string
@@ -1280,22 +1307,35 @@ export interface MemoryUpdateInput {
 	tags?: string[]
 	metadata?: Record<string, unknown>
 }
-
 export function textContent(text: string): MessageContent {
 	return { version: 1, parts: text ? [{ type: "text", text }] : [] }
 }
-
 export function normalizeContent(value: unknown): MessageContent {
 	if (typeof value === "string") return parseStoredContent(value)
-	if (value && typeof value === "object" && Array.isArray((value as { parts?: unknown }).parts)) {
-		const parts = normalizeParts((value as { parts: unknown[] }).parts)
+	if (
+		value &&
+		typeof value === "object" &&
+		Array.isArray(
+			(
+				value as {
+					parts?: unknown
+				}
+			).parts,
+		)
+	) {
+		const parts = normalizeParts(
+			(
+				value as {
+					parts: unknown[]
+				}
+			).parts,
+		)
 		const hasExternalContext = parts.some((p) => p.type === "external_context")
 		const hasToolParts = parts.some((p) => p.type === "tool_call" || p.type === "tool_result")
 		return { version: hasExternalContext ? 3 : hasToolParts ? 2 : 1, parts }
 	}
 	return textContent("")
 }
-
 export function parseStoredContent(value: string): MessageContent {
 	const trimmed = value.trim()
 	if (trimmed.startsWith("{")) {
@@ -1307,23 +1347,19 @@ export function parseStoredContent(value: string): MessageContent {
 	}
 	return textContent(value)
 }
-
 export function serializeContent(content: MessageContent | string): string {
 	if (typeof content === "string") return JSON.stringify(textContent(content))
 	return JSON.stringify(normalizeContent(content))
 }
-
 export function contentText(content: MessageContent): string {
 	return content.parts
 		.filter((part): part is TextPart => part.type === "text")
 		.map((part) => part.text)
 		.join("")
 }
-
 export function messageHasContent(content: MessageContent): boolean {
 	return content.parts.some((part) => part.type !== "text" || part.text.trim().length > 0)
 }
-
 export function displayText(content: MessageContent): string {
 	const parts = content.parts
 		// Structured tool and external-context parts have dedicated disclosures in the UI.
@@ -1336,7 +1372,6 @@ export function displayText(content: MessageContent): string {
 		})
 	return parts.join("\n").trim()
 }
-
 function normalizeParts(parts: unknown[]): MessagePart[] {
 	const normalized: MessagePart[] = []
 	for (const part of parts) {
@@ -1377,7 +1412,6 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				type: "external_context",
 				source: raw.source,
 				label: typeof raw.label === "string" && raw.label.trim() ? raw.label : "External context",
-				packageName: typeof raw.packageName === "string" ? raw.packageName : undefined,
 				uri: typeof raw.uri === "string" ? raw.uri : undefined,
 				...(typeof raw.mimeType === "string" ? { mimeType: raw.mimeType } : {}),
 				...(typeof raw.sizeBytes === "number" && Number.isFinite(raw.sizeBytes)
@@ -1427,7 +1461,6 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 	}
 	return normalized
 }
-
 function isImageSource(value: unknown): value is ImagePart["source"] {
 	return value === "upload" || value === "camera" || value === "generated" || value === "tool"
 }
@@ -1437,7 +1470,6 @@ export interface SystemMemoryMetric {
 	totalBytes: number | null
 	loadPercent: number | null
 }
-
 export interface SystemGpuMetric {
 	id: string
 	name: string
@@ -1450,7 +1482,6 @@ export interface SystemGpuMetric {
 	/** Diagnostic reason when device load is unavailable. */
 	loadError?: string | null
 }
-
 export interface SystemMetrics {
 	sampledAt: number
 	/** An admitted subconscious inference request is in progress, including prefill. */
@@ -1462,7 +1493,6 @@ export interface SystemMetrics {
 	ram: SystemMemoryMetric
 	gpus: SystemGpuMetric[]
 }
-
 export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
 	if (!value || typeof value !== "object") return undefined
 	const raw = value as Record<string, unknown>
@@ -1477,7 +1507,6 @@ export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
 		...(raw.continue_on_result === true ? { continue_on_result: true } : {}),
 	}
 }
-
 export function normalizeShortcodeReceipt(value: unknown): ShortcodeReceipt | undefined {
 	if (!value || typeof value !== "object") return undefined
 	const raw = value as Record<string, unknown>

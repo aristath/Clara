@@ -4,7 +4,6 @@ import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { mediaCatalog } from "./media-catalog"
-import { resetSyncAvailableForTests, subscribeSyncAvailable, type SyncAvailableSignal } from "../sync/change-signal"
 
 const fixture = vi.hoisted(() => ({ root: "" }))
 vi.mock("../core/users", async (original) => {
@@ -13,17 +12,13 @@ vi.mock("../core/users", async (original) => {
 })
 beforeEach(() => {
 	fixture.root = mkdtempSync(join(tmpdir(), "media-sync-"))
-	resetSyncAvailableForTests()
 })
 afterEach(() => {
 	for (const user of ["alice", "bob"]) runWithUserContext(user, () => mediaCatalog().close())
 	rmSync(fixture.root, { recursive: true, force: true })
-	resetSyncAvailableForTests()
 })
 
-it("signals owned create, update and deletion without SQLite triggers or cross-user visibility", async () => {
-	const signals: SyncAvailableSignal[] = []
-	const unsubscribe = subscribeSyncAvailable((signal) => signals.push(signal))
+it("keeps media creation, updates and deletion private to each account", async () => {
 	const alice = runWithUserContext("alice", () => mediaCatalog())
 	alice.create({
 		id: "same-id",
@@ -42,14 +37,13 @@ it("signals owned create, update and deletion without SQLite triggers or cross-u
 		provenance: null,
 	})
 	await Promise.resolve()
-	expect(signals).toMatchObject([{ userId: "alice", entities: ["assets"] }])
+
 	expect(runWithUserContext("bob", () => mediaCatalog().get("same-id"))).toBeNull()
 	alice.update("same-id", { description: "New", tags: ["identity-seed"] })
+	expect(alice.get("same-id")).toMatchObject({ description: "New", tags: ["identity-seed"] })
 	await Promise.resolve()
-	expect(signals).toHaveLength(2)
+
 	alice.delete("same-id")
+	expect(alice.get("same-id")).toBeNull()
 	await Promise.resolve()
-	expect(signals).toHaveLength(3)
-	expect(signals.every((signal) => signal.userId === "alice")).toBe(true)
-	unsubscribe()
 })

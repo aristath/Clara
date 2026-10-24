@@ -23,7 +23,6 @@ import { CLARA_SCOPE_ID, USERS_DIR } from "./paths.ts"
 import { currentUserId, DEFAULT_USER_ID, requireUserId } from "./users.ts"
 import { appRoot } from "./app-root.ts"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
-import { publishSyncAvailable } from "../sync/change-signal.ts"
 import { readSoulRevision, soulRevisionPath, writeSoulRevision } from "./soul-files.ts"
 
 export type { Identity, IdentityTarget, IdentityVersion }
@@ -195,7 +194,6 @@ export function saveIdentity(
 		if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new IdentityConflictError()
 		throw error
 	}
-	publishSyncAvailable(requireUserId(userId), "identity")
 	return revision
 }
 
@@ -262,7 +260,6 @@ export function saveSoulDefinition(
 			throw new IdentityConflictError()
 		throw error
 	}
-	publishSyncAvailable(requireUserId(userId), "identity")
 	return revision
 }
 

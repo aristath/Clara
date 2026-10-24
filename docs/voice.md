@@ -3,8 +3,7 @@
 `generate_speech` runs Qwen3-TTS locally on the NVIDIA RTX 3090. Successful
 speech is stored as a WAV asset and attached automatically to the assistant's
 message. Web users can play, pause and download it and reveal its transcript.
-Android downloads through the authenticated, hash-verified Clara pipe and uses
-the existing shared audio player. Cached clips remain playable offline.
+The Android wrapper uses these same web playback and download controls.
 
 Speech generation is available in every chat. Clara decides whether to call
 `generate_speech` based on the conversation context and her instructions,
@@ -12,7 +11,6 @@ including SOUL. There is no per-chat TTS toggle; previously saved TTS preference
 are ignored. The model still receives the chat's `listening_mode` in its context. The app
 does not generate audio automatically after a response. Generated clips still
 attach to chat and playback follows the shared output device and auto-play preference.
-Android's separate phone voice conversation uses Android TextToSpeech.
 
 **Wake word** in Chat settings selects **Disabled**, **Enabled**, or **Always-on**.
 Enabled waits for the configured CPU wake phrase, then streams the utterance to
@@ -28,7 +26,7 @@ other clients' heartbeats cannot take it over. Foreground presence expires after
 survive restarts; capture requires an open client. Private chats must be unlocked;
 locking, archiving or deleting the destination stops capture. Archiving resets
 its listening mode to Disabled. Capture pauses during host playback or an explicit recording to
-avoid feeding Clara's own speech into the chat. Manual phone capture is separate.
+avoid feeding Clara's own speech into the chat.
 
 Utterances are bounded to 120 seconds and silence-only results are not sent.
 Always-on buffers up to eight seconds of capture while a final transcript drains.
@@ -61,8 +59,7 @@ Settings → Runtime → Clara's voice includes a **Microphone** selector for th
 host's physical input sources. It stores a stable source name, excludes speaker
 monitors, and supports System default or an explicit source such as Jabra.
 Refresh devices after connecting hardware. An explicit disconnected or muted
-source fails without switching to another input. Android Runtime settings expose
-the same host selector; uploaded phone recordings still use the phone microphone.
+source fails without switching to another input. The Android wrapper exposes the same host selector in the web settings.
 
 **Test microphone** in web settings records five seconds using the draft
 selection, saves an authenticated audio attachment and shows Qwen's transcript.
@@ -106,10 +103,7 @@ in which case the saved audio should be retried through `transcribe_audio`.
 A `no_speech` result is a valid silent recording, not text to send as a user message.
 These tools operate on Clara's host/files, not a remote phone microphone.
 
-Existing verified phone voice-note and meeting uploads also use Qwen when
-`CLARA_ASR_BACKEND=qwen` is configured. Their private, revision/options-bound
-cache, six-hour meeting limit, resumable 15-minute parts and upload hashes are
-preserved. Explicit Whisper development configuration remains available by
+Explicitly selected audio files can be transcribed through the host/file tools. Their private hash-bound cache and bounded long-form chunk recovery remain available. Explicit Whisper development configuration remains available by
 omitting that environment variable; it is never used as an automatic fallback.
 
 On `clara.local`, run:

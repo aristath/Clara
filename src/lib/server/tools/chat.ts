@@ -21,7 +21,6 @@ export const chatTools: BuiltinTool[] = [
 					properties: {
 						title: { type: "string", description: "" },
 						message: { type: "string", description: "" },
-						silent: { type: "boolean", default: false, description: "" },
 					},
 					required: ["title", "message"],
 				},
@@ -35,12 +34,11 @@ export const chatTools: BuiltinTool[] = [
 			const data = startConversation({
 				title,
 				message,
-				silent: optionalBooleanArg(args.silent, "silent") ?? false,
 				invocationId: ctx?.invocationId,
 			})
 			return {
 				ok: true,
-				text: "Chat created with your opening message. Notification queued; phone delivery and reading are not confirmed.",
+				text: "Chat saved with your opening message and available in the web UI.",
 				data,
 			}
 		},

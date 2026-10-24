@@ -29,9 +29,9 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
   results and ownership metadata live together in `users/<user-id>/chats/.results/`.
   [Result files](../src/lib/server/chat/tool-result-files.ts).
 - `run-logs/<run-id>/`: detailed artifacts created when the run logger is used.
-- `edge/`: certificates, Cloudflare proxy config, staged uploads, transcription
-  caches, and TLS diagnostics. [Edge paths](../src/lib/server/edge/identity.ts).
-- `Incoming/Web/` and `Incoming/Android/`: published non-image attachments in Clara Files.
+- `edge/cloudflare-proxy.json`: the existing tunnel origin service configuration.
+- `audio-transcripts/`: private host transcription cache.
+- `Incoming/Web/`: published non-image attachments in Clara Files.
 
 Events, todos and automation rules have separate owners. Legacy SQLite backups do not own migrated runtime state.
 
@@ -46,30 +46,13 @@ See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 metadata: titles, privacy, archive state, reactions, receipts and structured
 content. `.live/` persists streaming output; `.queue/` and `.runs/` persist accepted
 sends and run state. `.results/` holds exact tool-result overflow, and `.recovery/`
-holds checkpoint manifests and consumed job versions. `.sync/` contains hashes and phone revision/delete cursors,
-without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
+holds checkpoint manifests and consumed job versions. See [Markdown chats](markdown-chats.md).
 
-Automation rules, runs, event delivery and historical phone execution grants live
+Automation rules, runs, event delivery live
 in `users/<user-id>/automations/`. [Automation storage and migration](automation-storage.md).
 The legacy automation tables remain untouched backups.
 
-`users/<user-id>/.state.sqlite` uses WAL for independent phone services:
-
-- device-scoped phone calendar links, context, health,
-  commands and audit.
-
-The migration copies this independent state from the legacy database and removes
-its chat schema. The original `.sessions.sqlite` remains untouched for safekeeping;
-Core does not use it after cutover. `users/clara/` holds generic autonomy history,
-and normal users each have user-autonomy history.
-
-Captured Android notifications, lifecycle history, notification actions and retention
-preferences live in `users/<user-id>/phone-notifications/`. [Incoming notification storage and migration](android-notifications.md#core-storage-and-migration).
-Original notification SQL tables remain untouched backups.
-
-Phone contacts, collection preferences, import staging, people and person links live
-in `users/<user-id>/phone-contacts/`. [Phone contact storage and migration](phone-contact-storage.md).
-Legacy contact SQL rows remain untouched backups.
+Existing retired phone directories and SQLite backups remain untouched archival data; the wrapper does not initialize, read or synchronize them.
 
 Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/user/` as immutable Markdown revisions. See [identity](identity.md).
 
@@ -77,7 +60,7 @@ Generic tool jobs, arguments, results, failure/resume delivery events, and job-o
 workflow/comic checkpoints live in `users/<user-id>/tool-jobs/`. The original SQL
 tables remain untouched backups. See [job storage and migration](tool-job-storage.md).
 
-Outgoing notification queues and per-device acknowledgments live in `users/<user-id>/notifications/` as per-notification JSON records. The old notification tables are retained untouched as backups. See [notification storage and migration](notification-storage.md).
+User notices are ordinary messages in the Notifications conversation, with deduplication metadata saved atomically in that chat. See [notifications](notifications.md).
 
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `working-memory/<conversation-ID-hash>.md`, `himalaya/results/`, and bounded
@@ -99,8 +82,7 @@ See [memory](memory.md) and [engine maintenance](markdown-memory-engine.md).
 
 The Rust URL summarizer owns `~/.clara-url-summarizer/content.sqlite` and its
 config/binaries. ASR/TTS/image/breathing environments and models live outside
-`.clara`; their provisioners own them. Android provider originals stay on the
-phone; approved copies and linkage belong to the Core user store.
+`.clara`; their provisioners own them. The Android wrapper accesses only explicitly selected upload/download destinations.
 
 ## Backup and recovery
 

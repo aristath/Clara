@@ -12,7 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SecurityFiles, securityInitializedPath, parseAuthRecord, parseDeviceRegistry } from "./security-records"
-import { buildPairedDevicesStore } from "../edge/devices"
+import { buildPairedDevicesStore } from "../mobile/devices"
 import { writeAtomicFile } from "../files/atomic.ts"
 
 vi.mock("../files/atomic.ts", async (importOriginal) => {
@@ -70,17 +70,15 @@ describe("file authentication and paired-device state", () => {
 			a = devices.registerDevice("a", "A", "ari")!,
 			b = devices.registerDevice("b", "B", "dafni")!
 		const oldToken = files.readDevices().devices[0].token
-		devices.setLastEndpoint("a", "192.0.2.1")
 		devices.touchLastSeen("a")
 		expect(devices.listDevices("ari")).toHaveLength(1)
-		expect(devices.getDevice(a)?.lastEndpoint).toBe("192.0.2.1")
 		expect(devices.getDevice(a)?.lastSeen).toBeTypeOf("number")
 		expect(JSON.stringify(devices.listDevices())).not.toContain(oldToken)
 		devices.revokeDeviceByPubkey("a")
-		expect(devices.findDeviceByToken(oldToken)).toBeNull()
+		expect(devices.deviceSessionSecret(a)).not.toBe(oldToken)
 		expect(devices.repairDevice("a", "Updated", "ari")).toBe(true)
 		expect(devices.getDevice(a)?.label).toBe("Updated")
-		expect(devices.findDeviceByToken(oldToken)).toBeNull()
+		expect(devices.deviceSessionSecret(a)).not.toBe(oldToken)
 		files.updateDevices((record) => {
 			record.devices = record.devices.filter((device) => device.id !== b)
 		})

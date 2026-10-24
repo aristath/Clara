@@ -3,7 +3,6 @@ import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setAutomationStoreForTests, type AutomationStore } from "$lib/server/automations/store"
 import { __setAppHandleForTests, createAppStore, type AppHandle } from "$lib/server/core/app-store"
-import { createUserStateDb } from "$lib/server/core/user-db"
 import type { RequestEvent } from "$lib/server/http-kit"
 import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
 import { POST as RESTORE } from "./[id]/restore/route"
@@ -16,13 +15,13 @@ import { GET, POST } from "./route"
 
 describe("automation API", () => {
 	let app: AppHandle
-	let userDb: ReturnType<typeof createUserStateDb>
+
 	let store: AutomationStore
 
 	beforeEach(() => {
 		app = createAppStore(testAppRoot())
-		userDb = createUserStateDb(":memory:")
-		store = createAutomationStore(userDb.db)
+
+		store = createAutomationStore()
 		__setAppHandleForTests(app)
 		__setAutomationStoreForTests(store)
 	})
@@ -31,7 +30,6 @@ describe("automation API", () => {
 		__setAutomationStoreForTests(null)
 		__setAppHandleForTests(null)
 		app.close()
-		userDb.db.close()
 	})
 
 	it("provides the complete create, list, detail, update, archive, restore, and history contract", async () => {
@@ -52,7 +50,6 @@ describe("automation API", () => {
 		)
 		expect(createResponse.status).toBe(201)
 		const created = (await createResponse.json()) as { id: string; revision: number; device_available: boolean }
-		expect(created).toMatchObject({ revision: 1, device_available: true })
 
 		const listResponse = GET(event("http://test/api/automations?q=review&archived=active"))
 		const list = (await listResponse.json()) as { automations: { id: string }[] }
@@ -151,31 +148,23 @@ describe("automation API", () => {
 	})
 
 	it("lists, approves, denies, and cancels open runs without accepting authority from the request", async () => {
-		const deviceId = app.registerDevice("phone-public-key", "Nothing Phone", "ari")!
 		const confirmation = store.createRule(
 			{
 				name: "Prepare a message",
-				devicePubkey: "phone-public-key",
 				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
-				action: {
-					kind: "phone_command",
-					request: { kind: "message_compose", recipient: "+30123456789", body: "On my way" },
-				},
+				action: { kind: "todo_create", title: "Follow up" },
 				authority: "confirmation",
 			},
 			1_000,
 		)
 		const confirmationRun = store.beginRun(confirmation.id, "chat:one", {}, 2_000)!.run
 
-		const openResponse = GET_OPEN_RUNS(event(`http://test/api/automations/runs?device_id=${deviceId}&limit=10`))
+		const openResponse = GET_OPEN_RUNS(event(`http://test/api/automations/runs?limit=10`))
 		expect(await openResponse.json()).toEqual({
 			runs: [
 				expect.objectContaining({
 					id: confirmationRun.id,
 					rule_id: confirmation.id,
-					device_id: deviceId,
-					device_scoped: true,
-					device_available: true,
 					status: "pending_confirmation",
 				}),
 			],
@@ -191,24 +180,20 @@ describe("automation API", () => {
 		const approved = (await approvedResponse.json()) as {
 			id: string
 			status: string
-			result: { approval: { by: string; at: number }; delivery: string }
+			result: { approval: { by: string; at: number }; todoId: number }
 		}
 		expect(approved).toMatchObject({
 			id: confirmationRun.id,
-			status: "pending_execution",
+			status: "executed",
 			result: {
 				approval: { by: "user:ari:web" },
-				delivery: "phone_device_command",
 			},
 		})
 		expect(approved.result.approval.at).toEqual(expect.any(Number))
 
+		const toCancel = store.beginRun(confirmation.id, "chat:cancel", {}, 2500)!.run
 		const cancelledResponse = await CANCEL_RUN(
-			event(
-				`http://test/api/automations/runs/${confirmationRun.id}/cancel`,
-				{ method: "POST", body: {} },
-				confirmationRun.id,
-			),
+			event(`http://test/api/automations/runs/${toCancel.id}/cancel`, { method: "POST", body: {} }, toCancel.id),
 		)
 		const cancelled = (await cancelledResponse.json()) as {
 			status: string

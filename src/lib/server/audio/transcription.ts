@@ -2,24 +2,12 @@ import { availableParallelism } from "node:os"
 import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { createReadStream } from "node:fs"
-import {
-	access,
-	chmod,
-	mkdir,
-	mkdtemp,
-	readFile,
-	readdir,
-	realpath,
-	rename,
-	rm,
-	stat,
-	writeFile,
-} from "node:fs/promises"
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { constants } from "node:fs"
-import { isAbsolute, join, relative } from "node:path"
+import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { recognizeWav, recognitionStatus, type RecognitionOptions } from "../integrations/asr"
-import { edgeDir } from "../edge/identity"
+import { CLARA_DIR } from "../core/paths"
 import { inspectWorkspaceFile } from "../files/workspace"
 
 const VOICE_NOTE_MAX_AUDIO_BYTES = 64 * 1024 * 1024
@@ -122,32 +110,6 @@ export async function transcribeWorkspaceAudio(
 		throw new AudioTranscriptionError("audio_not_found")
 	})
 	return transcribeAudioInput(input, audioSha256, options)
-}
-
-/** Transcribe only a server-created pipe staging file, before it is published into Clara Files. */
-export async function transcribePipeUploadAudio(
-	stagedPath: string,
-	mimeType: string,
-	audioSha256: string,
-	options: {
-		config?: AudioTranscriptionConfig
-		runtime?: AudioTranscriptionRuntime
-		signal?: AbortSignal
-		profile?: AudioTranscriptionProfile
-		recognition?: RecognitionOptions
-	} = {},
-): Promise<AudioTranscript> {
-	const uploadsRoot = await realpath(join(edgeDir(), "uploads")).catch(() => {
-		throw new AudioTranscriptionError("audio_not_found")
-	})
-	const absolutePath = await realpath(stagedPath).catch(() => {
-		throw new AudioTranscriptionError("audio_not_found")
-	})
-	const child = relative(uploadsRoot, absolutePath)
-	if (!child || child.startsWith("..") || isAbsolute(child)) throw new AudioTranscriptionError("audio_not_found")
-	const info = await stat(absolutePath).catch(() => null)
-	if (!info?.isFile()) throw new AudioTranscriptionError("audio_not_found")
-	return transcribeAudioInput({ absolutePath, sizeBytes: info.size, mimeType }, audioSha256, options)
 }
 
 /** An owned chat recording follows the same bounded, private transcription path. */
@@ -654,7 +616,7 @@ async function transcriptCachePath(
 	modelSha256: string,
 	profile: AudioTranscriptionProfile,
 ): Promise<string> {
-	const directory = join(edgeDir(), "audio-transcripts")
+	const directory = join(CLARA_DIR, "audio-transcripts")
 	await mkdir(directory, { recursive: true, mode: 0o700 })
 	await chmod(directory, 0o700)
 	const suffix = profile === "voice_note" ? "" : `-${profile}`

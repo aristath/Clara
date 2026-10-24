@@ -1,10 +1,9 @@
-import { createNotificationStore } from "../notifications/store"
 import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
 import { createEventStore } from "../events/store"
-import { queueUserNotification } from "../notifications/system-channel"
+import { postUserNotification } from "../notifications/system-channel"
 import { ensureHeartbeatFile } from "./heartbeat"
 import { createMemoryStore } from "../memory/factory"
 
@@ -76,9 +75,9 @@ describe("autonomy scheduler", () => {
 
 	it("wakes generic autonomy without sampling memories or replaying sent notifications", async () => {
 		const sessionsHandle = testChatFiles()
-		queueUserNotification(
+		postUserNotification(
 			{ message: "An old notification that should not become a wake-up agenda", now: 1000 },
-			createNotificationStore(":memory:", { chats: sessionsHandle }),
+			sessionsHandle,
 		)
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("continued"))
 
@@ -118,10 +117,7 @@ describe("autonomy scheduler", () => {
 	it("does not treat an already-sent notification as a reason to run user autonomy", async () => {
 		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn()
-		queueUserNotification(
-			{ message: "Already sent", now: 1000 },
-			createNotificationStore(":memory:", { chats: sessionsHandle }),
-		)
+		postUserNotification({ message: "Already sent", now: 1000 }, sessionsHandle)
 
 		const result = await runAutonomyTick({
 			kind: "user",
@@ -169,10 +165,7 @@ describe("autonomy scheduler", () => {
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
 		for (let index = 1; index <= 6; index += 1) {
-			queueUserNotification(
-				{ message: `Notice ${index}`, now: now - (7 - index) * 60_000 },
-				createNotificationStore(":memory:", { chats: sessionsHandle }),
-			)
+			postUserNotification({ message: `Notice ${index}`, now: now - (7 - index) * 60_000 }, sessionsHandle)
 		}
 
 		await runAutonomyTick({

@@ -52,7 +52,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		},
 	)
 	const closeSockets = attachAppWebSockets(server)
-	startBackgroundServices()
+	startBackgroundServices(port)
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {
@@ -87,6 +87,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 }
 
 export function requestBodySizeLimit(request: Request): number {
+	if (new URL(request.url).pathname.startsWith("/api/mobile/")) return 4096
 	return new URL(request.url).pathname === "/api/chat/attachments"
 		? Number.POSITIVE_INFINITY
 		: DEFAULT_BODY_SIZE_LIMIT_BYTES

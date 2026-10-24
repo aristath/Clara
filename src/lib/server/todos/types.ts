@@ -74,6 +74,5 @@ export interface TodoQuery {
 /** Trusted mutation provenance supplied by Core integrations, never decoded
  * from user-editable todo metadata. */
 export interface TodoMutationContext {
-	devicePubkey?: string
 	automationLineage?: string[]
 }

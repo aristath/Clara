@@ -1,13 +1,5 @@
 import type { ExternalContextPart, MessagePart } from "@clara/shared"
 
-const ATTACHMENT_SOURCES = new Set([
-	"web_upload",
-	"android_share",
-	"android_screen_recording",
-	"android_voice_note",
-	"android_meeting_recording",
-])
-
 function isExternalContext(part: MessagePart): part is ExternalContextPart {
 	return part.type === "external_context"
 }
@@ -22,7 +14,6 @@ export function ExternalContextParts({ parts }: { parts: MessagePart[] }) {
 				<details className="external-context-details" key={`${context.source}:${context.capturedAt}:${index}`}>
 					<summary>{contextSummary(context)}</summary>
 					<div className="external-context-meta">
-						{context.packageName ? <span>{context.packageName}</span> : null}
 						{context.uri ? <span>{context.uri}</span> : null}
 						{context.mimeType ? (
 							<span>
@@ -39,8 +30,7 @@ export function ExternalContextParts({ parts }: { parts: MessagePart[] }) {
 }
 
 function contextSummary(context: ExternalContextPart): string {
-	if (ATTACHMENT_SOURCES.has(context.source)) return `Attachment · ${context.label}`
-	if (context.source === "android_assist") return `Screen context from ${context.label}`
+	if (context.source === "web_upload") return `Attachment · ${context.label}`
 	return `Context · ${context.label}`
 }
 

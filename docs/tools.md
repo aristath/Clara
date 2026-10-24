@@ -22,7 +22,7 @@ listing groups. Calling `tools_list({})` returns that guide without connecting
 sources, loading schemas, or changing existing candidates. Unknown groups return
 `unknown_group` and the valid guide; malformed arguments are rejected.
 
-Built-in categories supply logical groups such as `memory`, `images`, `phone`,
+Built-in categories supply logical groups such as `memory`, `images`,
 `documentation`, and `events`. SearXNG and Firefox share `web` with Core URL
 reading. Other configured MCP sources default to `mcp:<server-name>`; optional
 MCP configuration `group` assigns a lowercase capability identifier such as
@@ -87,9 +87,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Models: `call_subconcious` to start a full private thought from a foreground conversation. Mechanical identity-image selection uses `select_identity_references`. See [subconscious model](subconcious.md).
 - Email: the focused Himalaya command set and reply/tag helpers.
   See [Himalaya](himalaya.md).
-- Phone: approved notification/contact/context/health reads and durable reviewed
-  device commands. The [Android guides](README.md#android-companion) describe each boundary.
-- Notifications/status/identity: durable alerts, visible assistant status, and
+- Notifications/status/identity: messages in the web Notifications conversation, visible assistant status, and
   reviewed identity proposals. See [notifications](notifications.md) and [identity](identity.md).
 
 Path-like strings support `@/` and `~/` after JSON parsing. This includes nested

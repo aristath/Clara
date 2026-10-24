@@ -31,57 +31,41 @@ import { clara } from "../../client"
 import { formatDateTime } from "../../format"
 import { queryKeys } from "../../query-keys"
 import "./automations.css"
-
 type ArchiveFilter = "active" | "archived" | "all"
 type TriggerKind = AutomationTrigger["kind"]
 type ActionKind = AutomationActionInput["kind"]
-
 interface EditorState {
 	id: string | null
 	revision: number | null
 	name: string
 	enabled: boolean
 	authority: AutomationAuthority
-	deviceId: string | null
 	trigger: AutomationTrigger
 	recurrenceJson: string
 	actionKind: ActionKind
-	action: Exclude<AutomationActionInput, { kind: "phone_command" }>
-	phoneCommand: string
+	action: AutomationActionInput
 	cooldownMinutes: number
 	retentionDays: number
 }
-
-const AUTHORITIES: { value: AutomationAuthority; label: string }[] = [
+const AUTHORITIES: {
+	value: AutomationAuthority
+	label: string
+}[] = [
 	{ value: "observation", label: "Observe only" },
 	{ value: "recommendation", label: "Recommend" },
 	{ value: "preparation", label: "Prepare" },
 	{ value: "confirmation", label: "Ask before acting" },
 	{ value: "execution", label: "Execute when authorized" },
 ]
-
-const TRIGGERS: { value: TriggerKind; label: string }[] = [
+const TRIGGERS: {
+	value: TriggerKind
+	label: string
+}[] = [
 	{ value: "time", label: "Time" },
 	{ value: "calendar", label: "Calendar" },
 	{ value: "todo", label: "Todo" },
-	{ value: "notification", label: "Phone notification" },
-	{ value: "location", label: "Location" },
-	{ value: "activity", label: "Activity" },
-	{ value: "charging", label: "Charging" },
-	{ value: "connectivity", label: "Connectivity" },
-	{ value: "health", label: "Health Connect" },
 	{ value: "clara", label: "Clara event" },
 ]
-
-const PHONE_TRIGGER_KINDS = new Set<TriggerKind>([
-	"notification",
-	"location",
-	"activity",
-	"charging",
-	"connectivity",
-	"health",
-])
-
 export function AutomationRulesPanel() {
 	const queryClient = useQueryClient()
 	const [archiveFilter, setArchiveFilter] = useState<ArchiveFilter>("active")
@@ -91,13 +75,9 @@ export function AutomationRulesPanel() {
 		queryKey: queryKeys.automations.list(archiveFilter),
 		queryFn: () => clara.automations.list({ archived: archiveFilter }),
 	})
-	const devicesQuery = useQuery({ queryKey: queryKeys.pipe.devices, queryFn: () => clara.pipe.devices() })
-	const devices = (devicesQuery.data?.devices ?? []).filter((device) => !device.revoked)
-
 	async function refresh() {
 		await queryClient.invalidateQueries({ queryKey: queryKeys.automations.all })
 	}
-
 	const saveMutation = useMutation({
 		mutationFn: (state: EditorState) => {
 			const input = editorStateToInput(state)
@@ -112,7 +92,6 @@ export function AutomationRulesPanel() {
 		},
 		onError: (error) => setNotice(errorText(error)),
 	})
-
 	const archiveMutation = useMutation({
 		mutationFn: (rule: AutomationRule) =>
 			rule.archived_at === null
@@ -124,14 +103,12 @@ export function AutomationRulesPanel() {
 		},
 		onError: (error) => setNotice(errorText(error)),
 	})
-
 	const toggleMutation = useMutation({
 		mutationFn: (rule: AutomationRule) =>
 			clara.automations.update(rule.id, rule.revision, { enabled: !rule.enabled }),
 		onSuccess: refresh,
 		onError: (error) => setNotice(errorText(error)),
 	})
-
 	return (
 		<section className="automation-rules" aria-labelledby="automation-rules-title">
 			<Group justify="space-between" align="flex-start" gap="sm">
@@ -199,7 +176,6 @@ export function AutomationRulesPanel() {
 				{editor ? (
 					<AutomationEditor
 						state={editor}
-						devices={devices.map((device) => ({ value: String(device.id), label: device.label }))}
 						busy={saveMutation.isPending}
 						onChange={setEditor}
 						onCancel={() => setEditor(null)}
@@ -210,7 +186,6 @@ export function AutomationRulesPanel() {
 		</section>
 	)
 }
-
 function AutomationRuleRow({
 	rule,
 	busy,
@@ -236,9 +211,6 @@ function AutomationRuleRow({
 			<button type="button" className="automation-rule-main" onClick={onEdit}>
 				<span className="automation-rule-name">{rule.name}</span>
 				<span className="automation-rule-summary">{automationSummary(rule)}</span>
-				{rule.device_scoped && !rule.device_available ? (
-					<span className="automation-rule-warning">Paired phone is no longer available</span>
-				) : null}
 			</button>
 			<Badge size="sm" variant="light" color={authorityColor(rule.authority)}>
 				{authorityLabel(rule.authority)}
@@ -271,7 +243,6 @@ function AutomationRuleRow({
 		</div>
 	)
 }
-
 function AutomationHistory({ rule }: { rule: AutomationRule }) {
 	const queryClient = useQueryClient()
 	const [notice, setNotice] = useState("")
@@ -367,7 +338,6 @@ function AutomationHistory({ rule }: { rule: AutomationRule }) {
 		</div>
 	)
 }
-
 function runPreview(run: AutomationRun): string {
 	const preview = run.result?.preview
 	if (!preview || typeof preview !== "object" || Array.isArray(preview)) return ""
@@ -375,32 +345,24 @@ function runPreview(run: AutomationRun): string {
 	if (value.kind === "notify") return [value.title, value.body].filter(isText).join(": ")
 	if (value.kind === "todo_create") return isText(value.title) ? `Create todo “${value.title}”` : "Create todo"
 	if (value.kind === "ask_clara") return isText(value.prompt) ? `Ask Clara: ${value.prompt}` : "Ask Clara"
-	if (value.kind === "phone_command") {
-		return isText(value.commandKind) ? `Run ${value.commandKind.replaceAll("_", " ")} on the phone` : "Phone action"
-	}
 	return ""
 }
-
 function isText(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0
 }
-
 function AutomationEditor({
 	state,
-	devices,
 	busy,
 	onChange,
 	onCancel,
 	onSave,
 }: {
 	state: EditorState
-	devices: { value: string; label: string }[]
 	busy: boolean
 	onChange: (state: EditorState) => void
 	onCancel: () => void
 	onSave: () => void
 }) {
-	const needsPhone = PHONE_TRIGGER_KINDS.has(state.trigger.kind) || actionKind(state) === "phone_command"
 	const actionOptions = useMemo(() => actionOptionsForAuthority(state.authority), [state.authority])
 	function patch(value: Partial<EditorState>) {
 		onChange({ ...state, ...value })
@@ -409,15 +371,11 @@ function AutomationEditor({
 		const options = actionOptionsForAuthority(authority)
 		const currentKind = actionKind(state)
 		if (options.some((option) => option.value === currentKind)) patch({ authority })
-		else if (options[0].value === "phone_command")
-			patch({ authority, actionKind: "phone_command", phoneCommand: defaultPhoneCommand() })
-		else patch({ authority, actionKind: options[0].value, action: newAction(options[0].value), phoneCommand: "" })
+		else patch({ authority, actionKind: options[0].value, action: newAction(options[0].value) })
 	}
 	function setActionKind(kind: ActionKind) {
-		if (kind === "phone_command") patch({ actionKind: kind, phoneCommand: defaultPhoneCommand() })
-		else patch({ actionKind: kind, action: newAction(kind), phoneCommand: "" })
+		patch({ actionKind: kind, action: newAction(kind) })
 	}
-
 	return (
 		<Stack gap="md">
 			<TextInput
@@ -467,29 +425,18 @@ function AutomationEditor({
 			/>
 			<ActionFields state={state} onChange={patch} />
 
-			{needsPhone ? (
-				<Select
-					label="Phone"
-					required
-					placeholder={devices.length ? "Choose a paired phone" : "No paired phone available"}
-					data={devices}
-					value={state.deviceId}
-					onChange={(value) => patch({ deviceId: value })}
-				/>
-			) : null}
-
 			<Group grow align="flex-start">
 				<NumberInput
 					label="Cooldown (minutes)"
 					min={0}
-					max={43_200}
+					max={43200}
 					value={state.cooldownMinutes}
 					onChange={(value) => patch({ cooldownMinutes: numeric(value, 0) })}
 				/>
 				<NumberInput
 					label="History retention (days)"
 					min={1}
-					max={3_650}
+					max={3650}
 					value={state.retentionDays}
 					onChange={(value) => patch({ retentionDays: numeric(value, 90) })}
 				/>
@@ -505,7 +452,6 @@ function AutomationEditor({
 		</Stack>
 	)
 }
-
 function TriggerFields({
 	trigger,
 	recurrenceJson,
@@ -559,13 +505,11 @@ function TriggerFields({
 				event={trigger.event}
 				minutesBefore={trigger.minutesBefore}
 				query={trigger.query ?? ""}
-				extras={join(trigger.calendarIds)}
 				onEvent={(event) =>
 					update({ event, minutesBefore: event === "starting" ? (trigger.minutesBefore ?? 0) : undefined })
 				}
 				onMinutes={(minutesBefore) => update({ minutesBefore })}
 				onQuery={(query) => update({ query })}
-				onExtras={(value) => update({ calendarIds: optionalSplit(value) })}
 			/>
 		)
 	if (trigger.kind === "todo")
@@ -584,124 +528,6 @@ function TriggerFields({
 				onExtras={(value) => update({ tags: optionalSplit(value) })}
 			/>
 		)
-	if (trigger.kind === "notification")
-		return (
-			<Stack gap="sm">
-				<Select
-					label="Notification event"
-					data={["posted", "updated", "removed"]}
-					value={trigger.event}
-					onChange={(event) => event && update({ event })}
-				/>
-				<TextInput
-					label="Applications"
-					description="Comma-separated Android package names"
-					value={join(trigger.packageNames)}
-					onChange={(event) => update({ packageNames: optionalSplit(event.currentTarget.value) })}
-				/>
-				<TextInput
-					label="Channels"
-					value={join(trigger.channelIds)}
-					onChange={(event) => update({ channelIds: optionalSplit(event.currentTarget.value) })}
-				/>
-				<TextInput
-					label="Categories"
-					value={join(trigger.categories)}
-					onChange={(event) => update({ categories: optionalSplit(event.currentTarget.value) })}
-				/>
-				<TextInput
-					label="Contains"
-					value={trigger.query ?? ""}
-					onChange={(event) => update({ query: event.currentTarget.value })}
-				/>
-			</Stack>
-		)
-	if (trigger.kind === "location")
-		return (
-			<Group grow align="flex-start">
-				<Select
-					label="Transition"
-					data={["enter", "exit", "dwell"]}
-					value={trigger.transition}
-					onChange={(transition) => transition && update({ transition })}
-				/>
-				<TextInput
-					label="Saved place ID"
-					required
-					value={trigger.placeId}
-					onChange={(event) => update({ placeId: event.currentTarget.value })}
-				/>
-			</Group>
-		)
-	if (trigger.kind === "activity")
-		return (
-			<Stack gap="sm">
-				<Select
-					label="Transition"
-					data={["enter", "exit"]}
-					value={trigger.transition}
-					onChange={(transition) => transition && update({ transition })}
-				/>
-				<TextInput
-					label="Activities"
-					description="stationary, walking, running, cycling, driving"
-					value={join(trigger.activities)}
-					onChange={(event) => update({ activities: split(event.currentTarget.value) })}
-				/>
-			</Stack>
-		)
-	if (trigger.kind === "charging")
-		return (
-			<Group grow align="flex-start">
-				<Select
-					label="State"
-					data={["connected", "disconnected"]}
-					value={trigger.state}
-					onChange={(state) => state && update({ state })}
-				/>
-				<NumberInput
-					label="Battery threshold (optional)"
-					min={0}
-					max={100}
-					value={trigger.batteryPercent ?? ""}
-					onChange={(value) => update({ batteryPercent: value === "" ? undefined : numeric(value, 0) })}
-				/>
-			</Group>
-		)
-	if (trigger.kind === "connectivity")
-		return (
-			<Stack gap="sm">
-				<Select
-					label="State"
-					data={["online", "offline"]}
-					value={trigger.state}
-					onChange={(state) => state && update({ state })}
-				/>
-				<TextInput
-					label="Network types"
-					description="wifi, cellular, ethernet, vpn, other"
-					value={join(trigger.networkTypes)}
-					onChange={(event) => update({ networkTypes: optionalSplit(event.currentTarget.value) })}
-				/>
-			</Stack>
-		)
-	if (trigger.kind === "health")
-		return (
-			<Stack gap="sm">
-				<Select
-					label="Record event"
-					data={["created", "updated"]}
-					value={trigger.event}
-					onChange={(event) => event && update({ event })}
-				/>
-				<TextInput
-					label="Health Connect record types"
-					required
-					value={join(trigger.recordTypes)}
-					onChange={(event) => update({ recordTypes: split(event.currentTarget.value) })}
-				/>
-			</Stack>
-		)
 	return (
 		<TextInput
 			label="Clara event types"
@@ -712,7 +538,6 @@ function TriggerFields({
 		/>
 	)
 }
-
 function EventTriggerFields({
 	kind,
 	event,
@@ -728,11 +553,11 @@ function EventTriggerFields({
 	event: string
 	minutesBefore?: number
 	query: string
-	extras: string
+	extras?: string
 	onEvent: (event: string) => void
 	onMinutes: (value: number | undefined) => void
 	onQuery: (value: string) => void
-	onExtras: (value: string) => void
+	onExtras?: (value: string) => void
 }) {
 	const events =
 		kind === "calendar"
@@ -751,7 +576,7 @@ function EventTriggerFields({
 				<NumberInput
 					label="Minutes before"
 					min={0}
-					max={43_200}
+					max={43200}
 					value={minutesBefore ?? 0}
 					onChange={(value) => onMinutes(numeric(value, 0))}
 				/>
@@ -761,28 +586,18 @@ function EventTriggerFields({
 				value={query}
 				onChange={(event) => onQuery(event.currentTarget.value)}
 			/>
-			<TextInput
-				label={kind === "calendar" ? "Calendar IDs" : "Tags"}
-				description="Comma-separated"
-				value={extras}
-				onChange={(event) => onExtras(event.currentTarget.value)}
-			/>
+			{kind === "todo" ? (
+				<TextInput
+					label="Tags"
+					description="Comma-separated"
+					value={extras}
+					onChange={(event) => onExtras?.(event.currentTarget.value)}
+				/>
+			) : null}
 		</Stack>
 	)
 }
-
 function ActionFields({ state, onChange }: { state: EditorState; onChange: (patch: Partial<EditorState>) => void }) {
-	if (actionKind(state) === "phone_command")
-		return (
-			<Textarea
-				label="Validated phone command (JSON)"
-				description="The command is validated and constrained by the selected authority before it can be saved."
-				autosize
-				minRows={5}
-				value={state.phoneCommand}
-				onChange={(event) => onChange({ phoneCommand: event.currentTarget.value })}
-			/>
-		)
 	const action = state.action
 	const update = (patch: Record<string, unknown>) => onChange({ action: { ...action, ...patch } })
 	if (action.kind === "record")
@@ -805,11 +620,6 @@ function ActionFields({ state, onChange }: { state: EditorState; onChange: (patc
 					required
 					value={action.body}
 					onChange={(event) => update({ body: event.currentTarget.value })}
-				/>
-				<TextInput
-					label="Destination (optional)"
-					value={action.destination ?? ""}
-					onChange={(event) => update({ destination: event.currentTarget.value })}
 				/>
 			</Stack>
 		)
@@ -846,83 +656,57 @@ function ActionFields({ state, onChange }: { state: EditorState; onChange: (patc
 		/>
 	)
 }
-
 export function automationSummary(rule: AutomationRule): string {
 	return `${triggerSummary(rule.trigger)} → ${actionSummary(rule.action)}`
 }
-
 function triggerSummary(trigger: AutomationTrigger): string {
 	if (trigger.kind === "time") return `${dateValue(trigger.at)} ${timeValue(trigger.at) || "all day"}`
 	if (trigger.kind === "calendar") return `calendar ${trigger.event}`
 	if (trigger.kind === "todo") return `todo ${trigger.event}`
-	if (trigger.kind === "notification") return `notification ${trigger.event}`
-	if (trigger.kind === "location") return `${trigger.transition} place`
-	if (trigger.kind === "activity") return `${trigger.transition} ${trigger.activities.join(" or ")}`
-	if (trigger.kind === "charging") return `charging ${trigger.state}`
-	if (trigger.kind === "connectivity") return `network ${trigger.state}`
-	if (trigger.kind === "health") return `health ${trigger.event}`
 	return trigger.eventTypes.join(" or ")
 }
-
 function actionSummary(action: AutomationAction): string {
 	if (action.kind === "record") return "record"
 	if (action.kind === "notify") return "notify"
 	if (action.kind === "todo_create") return "create todo"
-	if (action.kind === "ask_clara") return "ask Clara"
-	return action.commandKind.replaceAll("_", " ")
+	return "ask Clara"
 }
-
 export function editorStateToInput(state: EditorState): AutomationRuleInput {
 	const name = state.name.trim()
 	if (!name) throw new Error("Name is required")
-	const needsPhone = PHONE_TRIGGER_KINDS.has(state.trigger.kind) || actionKind(state) === "phone_command"
-	const deviceId = state.deviceId ? Number(state.deviceId) : null
-	if (needsPhone && (!Number.isSafeInteger(deviceId) || deviceId === null || deviceId < 1))
-		throw new Error("Choose a paired phone")
 	const trigger =
 		state.trigger.kind === "time"
 			? { ...state.trigger, recurrence: parseOptionalJson(state.recurrenceJson) }
 			: state.trigger
-	let action: AutomationActionInput = state.action
-	if (actionKind(state) === "phone_command") {
-		const request = parseJsonObject(state.phoneCommand, "Phone command")
-		if (typeof request.kind !== "string" || !request.kind) throw new Error("Phone command kind is required")
-		action = { kind: "phone_command", request: request as Record<string, unknown> & { kind: string } }
-	}
+	const action: AutomationActionInput = state.action
 	return {
 		name,
 		enabled: state.enabled,
 		authority: state.authority,
 		trigger,
 		action,
-		device_id: needsPhone ? deviceId : null,
 		cooldown_minutes: Math.floor(state.cooldownMinutes),
 		retention_days: Math.floor(state.retentionDays),
 	}
 }
-
 export function editorFromRule(rule: AutomationRule): EditorState {
-	const phone = rule.action.kind === "phone_command" ? storedPhoneCommand(rule.action) : ""
 	return {
 		id: rule.id,
 		revision: rule.revision,
 		name: rule.name,
 		enabled: rule.enabled,
 		authority: rule.authority,
-		deviceId: rule.device_id === null ? null : String(rule.device_id),
 		trigger: structuredClone(rule.trigger),
 		recurrenceJson:
 			rule.trigger.kind === "time" && rule.trigger.recurrence
 				? JSON.stringify(rule.trigger.recurrence, null, 2)
 				: "",
 		actionKind: rule.action.kind,
-		action: rule.action.kind === "phone_command" ? newAction("notify") : structuredClone(rule.action),
-		phoneCommand: phone,
+		action: structuredClone(rule.action),
 		cooldownMinutes: rule.cooldown_minutes,
 		retentionDays: rule.retention_days,
 	}
 }
-
 function newEditor(): EditorState {
 	return {
 		id: null,
@@ -930,17 +714,14 @@ function newEditor(): EditorState {
 		name: "",
 		enabled: true,
 		authority: "confirmation",
-		deviceId: null,
 		trigger: newTrigger("time"),
 		recurrenceJson: "",
 		actionKind: "notify",
 		action: newAction("notify"),
-		phoneCommand: "",
 		cooldownMinutes: 0,
 		retentionDays: 90,
 	}
 }
-
 function newTrigger(kind: TriggerKind): AutomationTrigger {
 	if (kind === "time") {
 		const now = new Date()
@@ -958,29 +739,21 @@ function newTrigger(kind: TriggerKind): AutomationTrigger {
 	}
 	if (kind === "calendar") return { kind, event: "starting", minutesBefore: 0 }
 	if (kind === "todo") return { kind, event: "due", minutesBefore: 0 }
-	if (kind === "notification") return { kind, event: "posted" }
-	if (kind === "location") return { kind, transition: "enter", placeId: "" }
-	if (kind === "activity") return { kind, transition: "enter", activities: ["walking"] }
-	if (kind === "charging") return { kind, state: "connected" }
-	if (kind === "connectivity") return { kind, state: "online" }
-	if (kind === "health") return { kind, event: "created", recordTypes: [] }
 	return { kind, eventTypes: [] }
 }
-
-function newAction(kind: Exclude<ActionKind, "phone_command">): EditorState["action"] {
+function newAction(kind: ActionKind): EditorState["action"] {
 	if (kind === "record") return { kind }
 	if (kind === "notify") return { kind, title: "", body: "" }
 	if (kind === "todo_create") return { kind, title: "" }
 	return { kind, prompt: "" }
 }
-
 function actionKind(state: EditorState): ActionKind {
 	return state.actionKind
 }
-function defaultPhoneCommand(): string {
-	return JSON.stringify({ kind: "flashlight_set", enabled: true }, null, 2)
-}
-function actionOptionsForAuthority(authority: AutomationAuthority): { value: ActionKind; label: string }[] {
+function actionOptionsForAuthority(authority: AutomationAuthority): {
+	value: ActionKind
+	label: string
+}[] {
 	if (authority === "observation") return [{ value: "record", label: "Record only" }]
 	if (authority === "recommendation")
 		return [
@@ -991,7 +764,6 @@ function actionOptionsForAuthority(authority: AutomationAuthority): { value: Act
 		{ value: "notify", label: "Notify" },
 		{ value: "todo_create", label: "Create todo" },
 		{ value: "ask_clara", label: "Ask Clara" },
-		{ value: "phone_command", label: "Phone action" },
 	]
 }
 function authorityLabel(value: AutomationAuthority): string {
@@ -1019,11 +791,19 @@ function dateValue(at: { year: number; month: number; day: number }): string {
 function timeValue(at: { hour?: number; minute?: number }): string {
 	return at.hour === undefined ? "" : `${pad(at.hour)}:${pad(at.minute ?? 0)}`
 }
-function parseDate(value: string): Partial<{ year: number; month: number; day: number }> {
+function parseDate(value: string): Partial<{
+	year: number
+	month: number
+	day: number
+}> {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
 	return match ? { year: +match[1], month: +match[2], day: +match[3] } : {}
 }
-function parseTime(value: string): { hour?: number; minute?: number; second?: number } {
+function parseTime(value: string): {
+	hour?: number
+	minute?: number
+	second?: number
+} {
 	const match = /^(\d{2}):(\d{2})$/.exec(value)
 	return match ? { hour: +match[1], minute: +match[2] } : { hour: undefined, minute: undefined, second: undefined }
 }
@@ -1063,23 +843,6 @@ function parseJsonObject(value: string, label: string): Record<string, unknown> 
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
 		throw new Error(`${label} must be a JSON object`)
 	return parsed as Record<string, unknown>
-}
-function storedPhoneCommand(action: Extract<AutomationAction, { kind: "phone_command" }>): string {
-	return JSON.stringify(
-		{ kind: action.commandKind, ...(camelize(action.payload) as Record<string, unknown>) },
-		null,
-		2,
-	)
-}
-function camelize(value: unknown): unknown {
-	if (Array.isArray(value)) return value.map(camelize)
-	if (!value || typeof value !== "object") return value
-	return Object.fromEntries(
-		Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-			key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()),
-			camelize(item),
-		]),
-	)
 }
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error)

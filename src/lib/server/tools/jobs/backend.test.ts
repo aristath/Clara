@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import type { ToolJob } from "./store"
 const mocks = vi.hoisted(() => ({
 	status: vi.fn(),
@@ -10,10 +10,6 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock("../../integrations/videogen", () => ({ videoJobStatus: mocks.video, cancelVideo: mocks.cancel }))
 vi.mock("../videos", () => ({ completeVideo: mocks.completeVideo, videoTools: [] }))
-vi.mock("../../phone-device/commands", () => ({
-	phoneDeviceCommandStatus: mocks.status,
-	cancelPhoneDeviceCommand: mocks.cancel,
-}))
 vi.mock("../../integrations/himalaya", () => ({
 	himalayaProcessStatus: mocks.process,
 	himalayaProcessCancel: mocks.cancel,
@@ -98,54 +94,17 @@ it("waits for every accepted batch item and retains partial successes and failur
 	})
 })
 it("keeps an accepted action pending when observation temporarily fails", async () => {
-	mocks.status.mockImplementation(() => {
+	mocks.process.mockImplementation(() => {
 		throw new Error("database temporarily busy")
 	})
-	expect(await pollExternalJobs(job([{ kind: "phone", id: "command" }]), signal)).toBeNull()
+	expect(await pollExternalJobs(job([{ kind: "himalaya", id: "command" }]), signal)).toBeNull()
 })
 it("reports missing external handles as uncertain instead of retrying the action", async () => {
-	mocks.status.mockReturnValue(null)
-	expect(await pollExternalJobs(job([{ kind: "phone", id: "command" }]), signal)).toMatchObject({
+	mocks.process.mockImplementation(() => {
+		throw new Error("unknown process")
+	})
+	expect(await pollExternalJobs(job([{ kind: "himalaya", id: "command" }]), signal)).toMatchObject({
 		ok: false,
 		data: { outcomeUnknown: true },
 	})
-})
-
-// Use temporary file stores and the mocked transports above; no phone receives a command.
-import { testPhoneNotificationStore } from "../../phone-notifications/test-support"
-import { closeIncomingNotificationFiles } from "../../phone-notifications/files"
-import { __setPhoneNotificationStoreForTests } from "../../phone-notifications/persistence"
-import { upsertPhoneNotification } from "../../phone-notifications/store"
-import { queuePhoneNotificationCommand } from "../../phone-notifications/commands"
-import { cancelExternalJobs } from "./backend"
-afterEach(() => {
-	closeIncomingNotificationFiles()
-	__setPhoneNotificationStoreForTests(null)
-})
-it("polls and cancels file-backed notification actions without reporting queued work as executed", async () => {
-	const store = testPhoneNotificationStore(),
-		id = "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
-		device = "device-a-public-key"
-	upsertPhoneNotification(
-		{
-			id,
-			lifecycle: "posted",
-			packageName: "org.example.chat",
-			appName: "Chat",
-			clearable: true,
-			postedAt: 1000,
-			observedAt: 1100,
-		},
-		device,
-		store,
-	)
-	const command = queuePhoneNotificationCommand({ notificationId: id, action: "dismiss" }, Date.now(), store),
-		pending = job([{ kind: "phone_notification", id: command.id }])
-	expect(await pollExternalJobs(pending, signal)).toBeNull()
-	await cancelExternalJobs(pending)
-	expect(await pollExternalJobs(pending, signal)).toMatchObject({
-		ok: false,
-		data: { command: { id: command.id, status: "denied", completed_by: "core:tool_job_cancel" } },
-	})
-	expect(store.command(command.id)?.result_json).toContain("Cancelled before execution.")
 })

@@ -31,7 +31,7 @@ pre-commit:
       run: npm run docs:check
     - name: typecheck
       glob: "*.{ts,tsx,mts,cts,json}"
-      run: npm run check && npm run shared:check && npm run pipe:check
+      run: npm run check && npm run shared:check
     - name: build
       glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
       run: npm run build

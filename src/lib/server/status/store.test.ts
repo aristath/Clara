@@ -42,45 +42,39 @@ it("starts empty without SQLite, persists Unicode privately and shares status ac
 	expect(fs.readFileSync(join(root, "app.sqlite"), "utf8")).toBe("not a database")
 })
 
-it("publishes global activity and status sync only after publication", async () => {
+it("publishes global activity only after publication", async () => {
 	const store = await import("./store")
 	const activity = await import("../observability/activity")
-	const signal = await import("../sync/change-signal")
-	const events: unknown[] = [],
-		signals: unknown[] = []
+	const events: unknown[] = []
 	const off = activity.subscribeActivity((event) => events.push(event))
-	const offSync = signal.subscribeSyncAvailable((event) => signals.push(event))
 	store.setClaraStatus("Saved", 1)
 	await Promise.resolve()
 	expect(events).toMatchObject([{ type: "status.updated", event: { status: { text: "Saved", updatedAt: 1 } } }])
-	expect(signals).toMatchObject([{ userId: null, entities: ["status"] }])
 	events.length = 0
-	signals.length = 0
 	vi.mocked(fs.fsyncSync).mockImplementationOnce(() => {
 		throw new Error("Disk unavailable")
 	})
 	expect(() => store.setClaraStatus("Unpublished", 2)).toThrow("Disk unavailable")
 	await Promise.resolve()
 	expect(events).toEqual([])
-	expect(signals).toEqual([])
 	expect(store.readClaraStatus().text).toBe("Saved")
 	off()
-	offSync()
 })
 
-it("announces externally edited records once on reads, without assigning a phone origin", async () => {
+it("announces externally edited records once on reads", async () => {
 	const store = await import("./store")
-	const signal = await import("../sync/change-signal")
 	store.setClaraStatus("First", 1)
 	await Promise.resolve()
-	const signals: unknown[] = []
-	const off = signal.subscribeSyncAvailable((event) => signals.push(event))
+	const activity = await import("../observability/activity")
+	const events: unknown[] = []
+	const off = activity.subscribeActivity((event) => events.push(event))
 	const external = { text: "External edit", updatedAt: 2 }
 	fs.writeFileSync(path(), JSON.stringify(external))
-	signal.runWithSyncMutationOrigin("phone", () => expect(store.readClaraStatus()).toEqual(external))
+	expect(store.readClaraStatus()).toEqual(external)
 	store.readClaraStatus()
 	await Promise.resolve()
-	expect(signals).toMatchObject([{ userId: null, entities: ["status"], origin: null }])
+	expect(events).toMatchObject([{ type: "status.updated", event: { status: external } }])
+	expect(events).toHaveLength(1)
 	off()
 })
 
@@ -155,10 +149,9 @@ it("does not follow symlinked status files or directories", async () => {
 	expect(JSON.parse(fs.readFileSync(outside, "utf8"))).toEqual({ text: "Outside", updatedAt: 1 })
 })
 
-it("keeps the status API and tool contracts and exposes file updates through phone synchronization", async () => {
+it("keeps the status API and tool contracts", async () => {
 	const { GET, POST } = await import("../../../server/routes/api/status/route")
 	const { statusTools } = await import("../tools/status")
-	const { computeUserSync } = await import("../sync/changelog")
 	const response = await POST({
 		request: new Request("http://test/api/status", {
 			method: "POST",
@@ -172,10 +165,8 @@ it("keeps the status API and tool contracts and exposes file updates through pho
 		data: { status: { text: "Tool status" } },
 	})
 	const current = (await GET().json()) as { status: { text: string; updatedAt: number } }
-	const sync = await computeUserSync({})
-	expect(sync.entities.status).toMatchObject({
-		snapshot: [{ id: "status", text: "Tool status", updated_at: current.status.updatedAt }],
-	})
+	expect(current.status.text).toBe("Tool status")
+	expect(current.status.updatedAt).toBeTypeOf("number")
 	await expect(
 		POST({
 			request: new Request("http://test/api/status", { method: "POST", body: JSON.stringify({ text: 1 }) }),

@@ -34,8 +34,8 @@ import type {
 	MemoryUpdateInput,
 	Message,
 	MessageContent,
-	PipeDevice,
-	PipeStatus,
+	MobileDevice,
+	MobileAccessStatus,
 	RunListItem,
 	RunDetail,
 	ReactionType,
@@ -356,11 +356,10 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		automations: {
-			list: (opts?: { query?: string; archived?: "active" | "archived" | "all"; deviceId?: number }) => {
+			list: (opts?: { query?: string; archived?: "active" | "archived" | "all" }) => {
 				const search = new URLSearchParams()
 				if (opts?.query) search.set("q", opts.query)
 				if (opts?.archived) search.set("archived", opts.archived)
-				if (opts?.deviceId !== undefined) search.set("device_id", String(opts.deviceId))
 				const query = search.size > 0 ? `?${search.toString()}` : ""
 				return request<{ automations: AutomationRule[] }>(`/api/automations${query}`)
 			},
@@ -386,9 +385,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ runs: AutomationRun[] }>(
 					`/api/automations/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`,
 				),
-			openRuns: (opts?: { deviceId?: number; limit?: number }) => {
+			openRuns: (opts?: { limit?: number }) => {
 				const search = new URLSearchParams()
-				if (opts?.deviceId !== undefined) search.set("device_id", String(opts.deviceId))
 				if (opts?.limit !== undefined) search.set("limit", String(opts.limit))
 				const query = search.size > 0 ? `?${search.toString()}` : ""
 				return request<{ runs: AutomationRun[] }>(`/api/automations/runs${query}`)
@@ -401,13 +399,13 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<AutomationRun>(`/api/automations/runs/${encodeURIComponent(id)}/cancel`, jsonInit("POST", {})),
 		},
 
-		pipe: {
-			status: () => request<PipeStatus>("/api/pipe/status"),
-			qr: () => request<{ payload: string }>("/api/pipe/qr"),
-			devices: () => request<{ devices: PipeDevice[] }>("/api/pipe/devices"),
+		mobile: {
+			status: () => request<MobileAccessStatus>("/api/mobile/status"),
+			qr: () => request<{ payload: string }>("/api/mobile/qr"),
+			devices: () => request<{ devices: MobileDevice[] }>("/api/mobile/devices"),
 			revokeDevice: (id: number) =>
-				request<{ ok: true; id: number }>(`/api/pipe/devices/${id}/revoke`, jsonInit("POST", {})),
-			revokeAllDevices: () => request<{ revoked: number }>("/api/pipe/devices", jsonInit("POST", {})),
+				request<{ ok: true; id: number }>(`/api/mobile/devices/${id}/revoke`, jsonInit("POST", {})),
+			revokeAllDevices: () => request<{ revoked: number }>("/api/mobile/devices", jsonInit("POST", {})),
 		},
 
 		identity: {

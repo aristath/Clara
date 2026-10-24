@@ -12,7 +12,7 @@ without interactive stdin or a graphical-session dependency. It requires the
 toolbox service, wants Postgres/auxiliary services, and starts at the user manager's
 default target. It explicitly signals and waits for the container process during
 shutdown so a replacement cannot leave an orphan on port 3000. The server drains
-its queue, tool-job supervision, host audio, Pipe, and HTTP resources on SIGTERM;
+its queue, tool-job supervision, host audio, mobile web access, and HTTP resources on SIGTERM;
 shutdown has a 25-second deadline inside the unit's 30-second stop timeout.
 
 This is the headless service template supplied by this branch. Existing desktop
@@ -131,7 +131,7 @@ curl --fail --max-time 5 http://127.0.0.1:8894/v1/asr
 
 An empty app/model port during an active boot updater is different from a crashed
 service. Check jobs, effective unit/drop-ins, process argv, and logs before acting.
-Use authenticated `/api/health`, `/api/diagnostics`, `/api/pipe/status`, and provider
+Use authenticated `/api/health`, `/api/diagnostics`, `/api/mobile/status`, and provider
 health/model metadata to distinguish process liveness from dependency readiness.
 Login with the normal client or load the service credential inside a local probe;
 do not copy tokens into command arguments or documentation. Router control and
@@ -191,7 +191,7 @@ to 25 seconds for the old Node process to exit. It then sends SIGKILL if needed
 and waits up to five more seconds. An already stopped process succeeds; a signal
 or verification failure stops the command block before Core is enabled. The Core
 unit no longer opens a desktop window. Open `/app/overview` in a browser; Android continues to
-connect through the same API/Pipe endpoints and stored device identities.
+load the server-hosted web UI through device-bound browser authentication.
 
 ## Backup and restoration
 
@@ -204,6 +204,5 @@ Do not reset a profile, regenerate box keys, purge uploads, or change memory sco
 as a generic repair.
 
 After restoration, verify database integrity, queued/interrupted work, login,
-asset access, memory scope, Pipe pairing, and model/device readiness. A durable
-phone command or notification stays pending until its own acknowledgement; an
+asset access, memory scope, wrapper pairing, and model/device readiness. A durable Core action remains pending until its own outcome is recorded; an
 HTTP 202 or live heartbeat does not prove completion.

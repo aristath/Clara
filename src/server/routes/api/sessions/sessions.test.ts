@@ -1,26 +1,11 @@
 import { fixtureSession, fixtureSessionChange } from "../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-
-vi.mock("$lib/server/core/user-db", async () => {
-	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createUserStateDb(":memory:")
-	return {
-		createUserStateDb: real.createUserStateDb,
-		db: handle.db,
-		stmts: handle.stmts,
-		getUserStateHandle: () => handle,
-	}
-})
-
 let files: ReturnType<typeof chatStore>
-
 beforeAll(() => {
 	files = chatStore()
 })
-
 const { GET, POST } = await import("./route")
-
 beforeEach(() => {
 	files.delete("active-1")
 	files.delete("archived-1")
@@ -30,17 +15,14 @@ beforeEach(() => {
 	fixtureSession(files, "system_notifications", "system_notifications", 1000, 3000, null)
 	fixtureSessionChange(files, "archived-1", { archived_at: 3000, updated_at: 3000 })
 })
-
 afterEach(() => {
 	vi.useRealTimers()
 })
-
 function makeEvent(url: string) {
 	return {
 		url: new URL(url),
 	} as unknown as Parameters<typeof GET>[0]
 }
-
 function makeCreateEvent(body: unknown) {
 	return {
 		request: new Request("http://test/api/sessions", {
@@ -50,25 +32,29 @@ function makeCreateEvent(body: unknown) {
 		}),
 	} as unknown as Parameters<typeof POST>[0]
 }
-
 describe("sessions list route", () => {
 	it("lists active sessions by default", async () => {
 		const res = await GET(makeEvent("http://test/api/sessions"))
-		const rows = (await res.json()) as { id: string }[]
-		expect(rows.map((row) => row.id)).toEqual(["active-1"])
+		const rows = (await res.json()) as {
+			id: string
+		}[]
+		expect(rows.map((row) => row.id)).toEqual(["system_notifications", "active-1"])
 	})
-
 	it("lists archived sessions when requested", async () => {
 		fixtureSessionChange(files, "system_notifications", { archived_at: 3000, updated_at: 3000 })
 		const res = await GET(makeEvent("http://test/api/sessions?archived=1"))
-		const rows = (await res.json()) as { id: string }[]
-		expect(rows.map((row) => row.id)).toEqual(["archived-1"])
+		const rows = (await res.json()) as {
+			id: string
+		}[]
+		expect(rows.map((row) => row.id)).toEqual(["archived-1", "system_notifications"])
 	})
-
 	it("creates an unnamed session ready to be titled from its opening conversation", async () => {
 		const res = await POST(makeCreateEvent({}))
-		const session = (await res.json()) as { id: string; name: string; name_source: string }
-
+		const session = (await res.json()) as {
+			id: string
+			name: string
+			name_source: string
+		}
 		expect(session.name).toBe("New chat")
 		expect(session.name_source).toBe("pending")
 		files.delete(session.id)

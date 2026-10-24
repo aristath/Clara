@@ -14,7 +14,6 @@ import {
 } from "$lib/types/chat"
 import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
 import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError, parseSessionMetadata } from "./privacy"
-import { isSystemNotificationsSession } from "../notifications/constants"
 import { isInternalSessionMetadata, isAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings } from "./voice-settings"
 import type { AssistantTextEdit, VoiceListeningMode } from "@clara/shared"
@@ -55,12 +54,7 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 	repairPendingChatTitles(store)
 	return store
 		.sessions()
-		.filter(
-			(row) =>
-				!isSystemNotificationsSession(row.id) &&
-				!isInternalSessionMetadata(row.meta) &&
-				Boolean(row.archived_at) === archived,
-		)
+		.filter((row) => !isInternalSessionMetadata(row.meta) && Boolean(row.archived_at) === archived)
 		.sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id))
 		.map(publicChatSession)
 }
@@ -122,7 +116,6 @@ export function createChatSession(name: unknown): SessionRow {
 	return store.session(id)!
 }
 export function getChatSession(id: string): SessionRow | null {
-	if (isSystemNotificationsSession(id)) return null
 	const session = chatStore().session(id)
 	return session && !isAutonomySessionMetadata(session.meta) ? session : null
 }
@@ -323,7 +316,6 @@ export function appendChatMessage(
 	role: MessageRole,
 	content: unknown,
 ): { id: number; created_at: number } | null {
-	if (isSystemNotificationsSession(sessionId)) return null
 	const message = chatStore().appendMessage(sessionId, role, content)
 	if (!message) return null
 	if (role === "user") assignFallbackChatTitle(chatStore(), sessionId, content)

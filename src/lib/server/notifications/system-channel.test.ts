@@ -1,88 +1,67 @@
-import { createNotificationStore } from "./store"
-import { fixtureRows } from "../chat/file-test-support"
-import { testChatFiles } from "../chat/file-test-support"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { displayText, parseStoredContent } from "$lib/types/chat"
-import { SYSTEM_NOTIFICATIONS_SESSION_ID, loadRecentNotifications, queueUserNotification } from "./system-channel"
+import { beforeEach, expect, it } from "vitest"
+import { FileChatStore, chatStore } from "../chat/file-store"
+import { resetTestChatFiles } from "../chat/file-test-support"
+import { listChatSessions, getChatSession } from "../chat/sessions"
+import { displayText, textContent } from "$lib/types/chat"
+import { postUserNotification, loadRecentNotifications, SYSTEM_NOTIFICATIONS_SESSION_ID } from "./system-channel"
 
-describe("system notification channel", () => {
-	let handle: ReturnType<typeof createNotificationStore>
-	let files: ReturnType<typeof testChatFiles>
+beforeEach(() => resetTestChatFiles(chatStore()))
 
-	beforeEach(() => {
-		files = testChatFiles()
-		handle = createNotificationStore(":memory:", { chats: files })
-	})
-
-	afterEach(() => {
-		handle.close()
-	})
-
-	it("creates one system session and records each queued notification", () => {
-		const first = queueUserNotification({ message: "First notice", now: 100 }, handle, files)
-		const second = queueUserNotification({ message: "Second notice", silent: true, now: 200 }, handle, files)
-
-		expect(first.notificationId).toBeGreaterThan(0)
-		expect(second.notificationId).toBeGreaterThan(first.notificationId)
-		expect(
-			files.list().map((c) => ({
-				id: c.metadata.id,
-				name: c.metadata.name,
-				created_at: c.metadata.created_at,
-				updated_at: c.metadata.updated_at,
-			})),
-		).toEqual([
-			{
-				id: SYSTEM_NOTIFICATIONS_SESSION_ID,
-				name: SYSTEM_NOTIFICATIONS_SESSION_ID,
-				created_at: 100,
-				updated_at: 200,
-			},
-		])
-		const messages = fixtureRows(files, SYSTEM_NOTIFICATIONS_SESSION_ID) as {
-			role: string
-			content: string
-			created_at: number
-		}[]
-		expect(
-			messages.map((message) => ({
-				role: message.role,
-				text: displayText(parseStoredContent(message.content)),
-				created_at: message.created_at,
-			})),
-		).toEqual([
-			{ role: "assistant", text: "First notice", created_at: 100 },
-			{ role: "assistant", text: "Second notice", created_at: 200 },
-		])
-		expect(
-			handle.files.snapshot(true).items.map(({ body, silent, created_at }) => ({ body, silent, created_at })),
-		).toEqual([
-			{ body: "First notice", silent: 0, created_at: 100 },
-			{ body: "Second notice", silent: 1, created_at: 200 },
-		])
-	})
-
-	it("returns only the five newest notifications in chronological order", () => {
-		for (let index = 1; index <= 6; index += 1) {
-			queueUserNotification({ message: `Notice ${index}`, now: index * 100 }, handle, files)
-		}
-
-		expect(loadRecentNotifications(files)).toEqual([
-			{ text: "Notice 2", createdAt: 200 },
-			{ text: "Notice 3", createdAt: 300 },
-			{ text: "Notice 4", createdAt: 400 },
-			{ text: "Notice 5", createdAt: 500 },
-			{ text: "Notice 6", createdAt: 600 },
-		])
-	})
-
-	it("does not leave a session or message behind when queueing fails", () => {
-		vi.spyOn(handle, "enqueue").mockImplementation(() => {
-			throw new Error("queue failed")
+it("posts a visible ordinary web conversation without a phone delivery queue", () => {
+	const result = postUserNotification({ message: "A note from Clara", now: 1000 })
+	const session = getChatSession(SYSTEM_NOTIFICATIONS_SESSION_ID)
+	expect(session).toMatchObject({ name: "Notifications", archived_at: null })
+	expect(listChatSessions(false).map((row) => row.id)).toContain(SYSTEM_NOTIFICATIONS_SESSION_ID)
+	const messages = chatStore().messages(SYSTEM_NOTIFICATIONS_SESSION_ID)
+	expect(messages).toHaveLength(1)
+	expect(messages[0]).toMatchObject({ id: result.messageId, role: "assistant", state: "final", created_at: 1000 })
+	expect(displayText(messages[0].content)).toBe("A note from Clara")
+})
+it("keeps idempotency and history together across a cold file-store reopen", () => {
+	const first = postUserNotification({ message: "Review the calendar", dedupeKey: "automation:one", now: 1000 })
+	const cold = new FileChatStore(chatStore().directory)
+	const replay = postUserNotification(
+		{ message: "Review the calendar", dedupeKey: "automation:one", now: 2000 },
+		cold,
+	)
+	expect(replay).toEqual(first)
+	expect(cold.messages(SYSTEM_NOTIFICATIONS_SESSION_ID)).toHaveLength(1)
+	expect(() =>
+		postUserNotification({ message: "Conflicting text", dedupeKey: "automation:one", now: 2000 }, cold),
+	).toThrow("idempotency conflict")
+})
+it("retains the latest five assistant notifications and excludes user replies", () => {
+	for (let index = 0; index < 7; index++) postUserNotification({ message: `Note ${index}`, now: 1000 + index })
+	chatStore().update(SYSTEM_NOTIFICATIONS_SESSION_ID, (chat) => {
+		chat.messages.push({
+			id: chatStore().nextMessageId(),
+			session_id: SYSTEM_NOTIFICATIONS_SESSION_ID,
+			role: "user",
+			content: textContent("My reply"),
+			created_at: 2000,
+			state: "final",
+			kind: "raw",
+			finalized_at: 2000,
 		})
-
-		expect(() => queueUserNotification({ message: "Never sent", now: 100 }, handle, files)).toThrow("queue failed")
-		expect(files.list()).toEqual([])
-		expect(files.messages(SYSTEM_NOTIFICATIONS_SESSION_ID)).toEqual([])
 	})
+	expect(loadRecentNotifications().map((item) => item.text)).toEqual([
+		"Note 2",
+		"Note 3",
+		"Note 4",
+		"Note 5",
+		"Note 6",
+	])
+})
+it("recreates a deleted Notifications conversation through the normal Core file model", () => {
+	postUserNotification({ message: "First", now: 1000 })
+	chatStore().delete(SYSTEM_NOTIFICATIONS_SESSION_ID)
+	postUserNotification({ message: "Second", now: 2000 })
+	expect(loadRecentNotifications()).toEqual([{ text: "Second", createdAt: 2000 }])
+})
+it("does not mix another profile's notification history", () => {
+	postUserNotification({ message: "Ari's note", now: 1000 })
+	const other = chatStore("other-profile")
+	postUserNotification({ message: "Other note", now: 1000 }, other)
+	expect(loadRecentNotifications().map((item) => item.text)).toEqual(["Ari's note"])
+	expect(loadRecentNotifications(other).map((item) => item.text)).toEqual(["Other note"])
 })

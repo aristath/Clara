@@ -97,40 +97,6 @@ describe("image tools", () => {
 		expect(names).not.toContain("resolve_memory")
 		expect(names).not.toContain("recolor_image")
 		expect(names).toContain("set_status")
-		expect(names).toContain("phone_notification_search")
-		expect(names).toContain("phone_notification_action")
-		expect(names).toContain("phone_notification_command_status")
-		expect(names).toContain("phone_device_list")
-		expect(names).toContain("phone_message_compose")
-		expect(names).toContain("phone_call_prepare")
-		expect(names).toContain("phone_call_place")
-		expect(names).toContain("phone_alarm_set")
-		expect(names).toContain("phone_timer_start")
-		expect(names).toContain("phone_flashlight_set")
-		expect(names).toContain("phone_volume_adjust")
-		expect(names).toContain("phone_media_control")
-		expect(names).toContain("phone_dnd_set")
-		expect(names).toContain("phone_app_open")
-		expect(names).toContain("phone_settings_open")
-		expect(names).toContain("phone_link_open")
-		expect(names).toContain("phone_email_compose")
-		expect(names).toContain("phone_contact_open")
-		expect(names).toContain("phone_document_open")
-		expect(names).toContain("phone_clipboard_read")
-		expect(names).toContain("phone_clipboard_write")
-		expect(names).toContain("phone_accessibility_run")
-		expect(names).toContain("phone_device_command_status")
-		expect(names).toContain("phone_contact_search")
-		expect(names).toContain("phone_contact_resolve")
-		expect(names).toContain("phone_contact_duplicate_candidates")
-		expect(names).toContain("phone_contact_create")
-		expect(names).toContain("phone_contact_edit")
-		expect(names).toContain("phone_contact_delete")
-		expect(names).toContain("phone_person_link")
-		expect(names).toContain("phone_health_access")
-		expect(names).toContain("phone_health_search")
-		expect(names).toContain("phone_health_summary")
-		expect(names).toContain("phone_health_record")
 	})
 
 	it("exposes read_url as the only built-in URL reader", () => {
@@ -161,56 +127,6 @@ describe("image tools", () => {
 			}
 		}
 		expect(getBuiltinToolCatalog().filter((item) => item.category === "Cooking")).toHaveLength(13)
-	})
-
-	it("fully describes Android communication tools and their arguments", () => {
-		const names = new Set([
-			"phone_device_list",
-			"phone_message_compose",
-			"phone_call_prepare",
-			"phone_call_place",
-			"phone_alarm_set",
-			"phone_timer_start",
-			"phone_flashlight_set",
-			"phone_volume_adjust",
-			"phone_media_control",
-			"phone_dnd_set",
-			"phone_app_open",
-			"phone_settings_open",
-			"phone_link_open",
-			"phone_email_compose",
-			"phone_contact_open",
-			"phone_clipboard_read",
-			"phone_clipboard_write",
-			"phone_accessibility_run",
-			"phone_device_command_status",
-			"phone_notification_action",
-			"phone_notification_command_status",
-			"phone_location_current",
-			"phone_context_history",
-			"phone_device_context",
-			"phone_place_list",
-			"phone_place_save",
-			"phone_place_remove",
-			"phone_navigation_open",
-			"phone_health_access",
-			"phone_health_search",
-			"phone_health_summary",
-			"phone_health_record",
-		])
-		const definitions = getBuiltinToolDefinitions().flatMap((tool) =>
-			tool.type === "function" && names.has(tool.function.name) ? [tool.function] : [],
-		)
-
-		expect(definitions).toHaveLength(names.size)
-		for (const definition of definitions) {
-			expect(definition.description?.trim()).toBeTruthy()
-			for (const property of Object.values(definition.parameters?.properties ?? {}) as {
-				description?: string
-			}[]) {
-				expect(property.description?.trim()).toBeTruthy()
-			}
-		}
 	})
 })
 

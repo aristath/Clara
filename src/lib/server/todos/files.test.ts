@@ -325,7 +325,7 @@ describe("file todo automation outbox", () => {
 			evaluate,
 			now: () => now,
 			onError: () => undefined,
-			reconcileCommands: () => ({ expired: 0, settled: 0 }),
+			recoverRuns: () => undefined,
 		})
 		try {
 			await dispatcher.start()

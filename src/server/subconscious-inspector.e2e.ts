@@ -368,8 +368,6 @@ it("keeps private sessions absent from ordinary listings, search, sync, context 
 	)
 	expect(matches.some((m) => m.sessionId === "thought-garden")).toBe(false)
 
-	const sync = await primary.request.post("/api/sync", { data: { cursors: {} } })
-	expect(await sync.text()).not.toContain("Reflection on the garden")
 	const child = await primary.request.get("/api/subconscious/sessions/worker")
 	expect(((await child.json()) as SubconsciousDetail).session.kind).toBe("worker")
 	const otherPage = await other.newPage()

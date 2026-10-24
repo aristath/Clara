@@ -6,37 +6,27 @@ import {
 } from "../../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { markSessionPrivate } from "$lib/server/chat/privacy"
-import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest"
+import { describe, it, expect, beforeAll, beforeEach } from "vitest"
 import { errorStatus, type ChatHistoryReplacement } from "@clara/shared"
-
-vi.mock("$lib/server/core/user-db", async () => {
-	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createUserStateDb(":memory:")
-	return {
-		createUserStateDb: real.createUserStateDb,
-		db: handle.db,
-		stmts: handle.stmts,
-		getUserStateHandle: () => handle,
-	}
-})
-
 let files: ReturnType<typeof chatStore>
-
 beforeAll(() => {
 	files = chatStore()
 })
-
 const { DELETE, GET, POST, PUT, PATCH } = await import("./route")
-
 it("returns the send receipt even after a queued turn finishes", async () => {
 	const response = await POST(makeEvent({ role: "user", content: "receipt request" }))
-	const message = (await response.json()) as { id: number }
+	const message = (await response.json()) as {
+		id: number
+	}
 	files.updateMessage(SESSION_ID, message.id, (m) => {
 		m.request_id = "completed-receipt"
 	})
 	try {
 		const result = await GET(makeEvent())
-		const saved = (await result.json()) as { id: number; request_id?: string }[]
+		const saved = (await result.json()) as {
+			id: number
+			request_id?: string
+		}[]
 		expect(saved.find((row) => row.id === message.id)?.request_id).toBe("completed-receipt")
 	} finally {
 		files.updateMessage(SESSION_ID, message.id, (m) => {
@@ -44,14 +34,11 @@ it("returns the send receipt even after a queued turn finishes", async () => {
 		})
 	}
 })
-
 const SESSION_ID = "sess-1"
-
 beforeEach(() => {
 	files.delete(SESSION_ID)
 	fixtureSession(files, SESSION_ID, "Test", 1000, 1000, null)
 })
-
 function makeEvent(body?: unknown, id = SESSION_ID) {
 	return {
 		params: { id } as Record<string, string>,
@@ -62,66 +49,49 @@ function makeEvent(body?: unknown, id = SESSION_ID) {
 		}),
 	} as unknown as Parameters<typeof POST>[0]
 }
-
-function expectSyncStatus(run: () => unknown, status: number): void {
-	try {
-		run()
-		throw new Error("expected route to reject")
-	} catch (error) {
-		expect(errorStatus(error)).toBe(status)
-	}
-}
-
 describe("messages route — bumps session.updated_at", () => {
-	it("rejects every normal transcript operation for the system notification session", async () => {
-		fixtureSession(files, "system_notifications", "system_notifications", 1, 1, null)
-		const read = makeEvent(undefined, "system_notifications")
-		const append = makeEvent({ role: "assistant", content: "forbidden" }, "system_notifications")
-		const replace = makeEvent({ messages: [] }, "system_notifications")
-
-		expectSyncStatus(() => GET(read), 404)
-		await expect(POST(append)).rejects.toMatchObject({ status: 404 })
-		await expect(PUT(replace)).rejects.toMatchObject({ status: 404 })
-		await expect(PATCH(makeEvent({ messageId: 1, edits: [] }, "system_notifications"))).rejects.toMatchObject({
-			status: 404,
-		})
-		expectSyncStatus(() => DELETE(read), 404)
-		expect(fixtureRows(files, "system_notifications")).toEqual([])
+	it("allows a user reply in the Notifications conversation", async () => {
+		fixtureSession(files, "system_notifications", "Notifications", 1, 1, null)
+		const append = makeEvent({ role: "user", content: "Thanks" }, "system_notifications")
+		expect((await POST(append)).status).toBe(200)
+		const read = await GET(makeEvent(undefined, "system_notifications"))
+		expect(await read.json()).toMatchObject([
+			{ role: "user", content: { parts: [{ type: "text", text: "Thanks" }] } },
+		])
 		files.delete("system_notifications")
 	})
 	it("names a new chat from its first message instead of leaving a placeholder", async () => {
 		fixtureSessionChange(files, SESSION_ID, { name: "New chat", updated_at: 1000 })
 		fixtureSessionChange(files, SESSION_ID, { name_source: "pending" })
-
 		await POST(makeEvent({ role: "user", content: "Compare solar panel quotes for the house" }))
-
 		expect(files.session(SESSION_ID)).toMatchObject({
 			name: "Compare solar panel quotes for the house",
 			name_source: "fallback",
 		})
 	})
-
 	it("POST /messages bumps updated_at on the session", async () => {
 		await POST(makeEvent({ role: "user", content: "hi" }))
-		const row = files.session(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as {
+			updated_at: number
+		}
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
-
 	it("PUT /messages bumps updated_at on the session", async () => {
 		await PUT(makeEvent({ messages: [{ role: "user", content: "a" }] }))
-		const row = files.session(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as {
+			updated_at: number
+		}
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
-
 	it("DELETE /messages deletes all messages and bumps updated_at on the session", async () => {
 		await POST(makeEvent({ role: "user", content: "hi" }))
 		await DELETE(makeEvent())
-
 		expect(fixtureRows(files, SESSION_ID)).toEqual([])
-		const row = files.session(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as {
+			updated_at: number
+		}
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
-
 	it("GET exposes finalized and durable in-progress raw messages but not empty placeholders", async () => {
 		const raw = fixtureMessage(files, SESSION_ID, "user", "visible", 1001)
 		const summary = fixtureMessage(files, SESSION_ID, "assistant", "hidden summary", 1002)
@@ -130,13 +100,13 @@ describe("messages route — bumps session.updated_at", () => {
 		})
 		const unfinished = fixtureMessage(files, SESSION_ID, "assistant", "unfinished", 1003, "streaming")
 		fixtureMessage(files, SESSION_ID, "assistant", '{"version":1,"parts":[]}', 1004, "streaming")
-
 		const response = await GET(makeEvent())
-		const messages = (await response.json()) as { id: number; content: unknown }[]
-
+		const messages = (await response.json()) as {
+			id: number
+			content: unknown
+		}[]
 		expect(messages.map((message) => message.id)).toEqual([raw, unfinished])
 	})
-
 	it.each(["PUT", "DELETE"] as const)(
 		"%s changes the file transcript without retaining legacy summaries",
 		async (method) => {
@@ -149,14 +119,14 @@ describe("messages route — bumps session.updated_at", () => {
 			expect(files.read(SESSION_ID)?.messages.some((m) => m.kind === "summary")).toBe(false)
 		},
 	)
-
 	it("GET /messages does not modify updated_at", async () => {
 		await GET(makeEvent())
-		const row = files.session(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as {
+			updated_at: number
+		}
 		expect(row.updated_at).toBe(1000)
 	})
 })
-
 describe("assistant response corrections", () => {
 	it("rejects corrections to locked conversations", async () => {
 		const messageId = fixtureMessage(files, SESSION_ID, "assistant", "private response", 1001)
@@ -221,7 +191,6 @@ describe("assistant response corrections", () => {
 		}
 	})
 })
-
 describe("messages route — validates replacement payloads", () => {
 	it("rejects invalid roles during PUT replacement", async () => {
 		try {
@@ -231,7 +200,6 @@ describe("messages route — validates replacement payloads", () => {
 			expect(errorStatus(err)).toBe(400)
 		}
 	})
-
 	it("rejects missing content during PUT replacement", async () => {
 		try {
 			await PUT(makeEvent({ messages: [{ role: "user" }] }))
@@ -241,7 +209,6 @@ describe("messages route — validates replacement payloads", () => {
 		}
 	})
 })
-
 it("returns canonical retained rows and reactions from the successful write, including newer background content", async () => {
 	const first = fixtureMessage(files, SESSION_ID, "user", "Retained", 1001)
 	const answer = fixtureMessage(files, SESSION_ID, "assistant", "Older content", 1002)

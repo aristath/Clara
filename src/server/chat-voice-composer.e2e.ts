@@ -158,13 +158,6 @@ it("shows wake detection and live text inside the composer, preserves drafts, an
 	})
 	expect(geometry.inside).toBe(true)
 	expect(geometry.right).toBeLessThanOrEqual(geometry.width)
-	const { dispatchPipeRpc } = await import("$lib/server/edge/rpc")
-	expect(
-		await dispatchPipeRpc("ari", "audio.voiceStatus", { sessionId: voiceSessionId, clientId: "phone-client" }),
-	).toMatchObject({
-		ok: true,
-		result: { phase: "recording", partial: "Open my calendar", clientId: "phone-client", wakeDetected: true },
-	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { submitVoiceCommand } = await import("$lib/server/audio/voice-command")
 	runWithUserContext("ari", () => submitVoiceCommand(voiceSessionId, "Open my calendar"))
@@ -195,17 +188,8 @@ it("clicks the microphone label to pause and resume without changing the listeni
 	const saved = await context.request.get(`${baseURL}/api/sessions/${voiceSessionId}`)
 	const savedSession = (await saved.json()) as { listening_mode: string }
 	expect(savedSession.listening_mode).toBe("wake")
-	const { dispatchPipeRpc } = await import("$lib/server/edge/rpc")
 	const { focusedVoiceChat } = await import("$lib/server/audio/voice-focus")
 	const selected = focusedVoiceChat()!
-	expect(
-		await dispatchPipeRpc("ari", "audio.voiceFocus", {
-			sessionId: voiceSessionId,
-			clientId: "other-client",
-			sequence: 1,
-			paused: false,
-		}),
-	).toMatchObject({ ok: true, result: { accepted: false } })
 	expect(focusedVoiceChat()).toMatchObject({ clientId: selected.clientId, paused: true })
 	expect(await composer.inputValue()).toBe("Do not send this draft")
 	await page.reload()

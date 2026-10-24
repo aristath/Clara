@@ -1,18 +1,13 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { createUserStateDb } from "$lib/server/core/user-db"
 import { createEventStore, type EventHandle } from "$lib/server/events/store"
 import { createTodoStore, type TodoHandle } from "$lib/server/todos/store"
-import { linkClaraEventToPhoneCalendar } from "$lib/server/phone-calendar/sync"
-import { configurePhoneCalendars } from "$lib/server/phone-calendar/store"
 import { type AutomationStore } from "./store"
 import { createAutomationScheduler, type AutomationScheduler } from "./scheduler"
 import type { AutomationEvent } from "./evaluator"
-import { claimAutomationLocalExecution } from "./local-grants"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
-let db: DatabaseType
+
 let store: AutomationStore
 let todos: TodoHandle
 let calendar: EventHandle
@@ -22,8 +17,8 @@ let events: AutomationEvent[]
 describe("automation time scheduler", () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
-		db = createUserStateDb(":memory:").db
-		store = createAutomationStore(db)
+
+		store = createAutomationStore()
 		todos = createTodoStore(":memory:")
 		calendar = createEventStore(":memory:")
 		events = []
@@ -31,7 +26,7 @@ describe("automation time scheduler", () => {
 
 	afterEach(() => {
 		scheduler?.stop()
-		db.close()
+
 		todos.close()
 		calendar.close()
 		vi.useRealTimers()
@@ -77,34 +72,6 @@ describe("automation time scheduler", () => {
 				},
 			},
 		])
-	})
-
-	it("does not schedule a time rule while Android owns its current revision", async () => {
-		const now = Date.UTC(2026, 7, 28, 9)
-		vi.setSystemTime(now)
-		const delegated = store.createRule({
-			id: RULE_ID,
-			name: "Phone-owned reminder",
-			devicePubkey: "phone-a",
-			trigger: {
-				kind: "time",
-				at: { year: 2026, month: 8, day: 28, hour: 9, minute: 0, second: 10, timeZone: "UTC" },
-			},
-			action: { kind: "notify", title: "Time", body: "Locally delivered" },
-			authority: "execution",
-		})
-		claimAutomationLocalExecution(
-			{ id: delegated.id, expected_revision: delegated.revision },
-			"phone-a",
-			store,
-			now,
-			"55555555-5555-4555-8555-555555555555",
-		)
-		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
-		await scheduler.start()
-		vi.setSystemTime(now + 10_000)
-		await scheduler.scanNow()
-		expect(events).toEqual([])
 	})
 
 	it("catches up only the latest missed recurrence and preserves local time across DST", async () => {
@@ -203,7 +170,7 @@ describe("automation time scheduler", () => {
 		})
 	})
 
-	it("emits only the latest missed recurring calendar start with provider and device scope", async () => {
+	it("emits only the latest missed recurring calendar start from Clara’s own calendar", async () => {
 		const now = Date.UTC(2026, 2, 29, 5, 45)
 		vi.setSystemTime(now)
 		const item = calendar.createItem({
@@ -213,42 +180,14 @@ describe("automation time scheduler", () => {
 			at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
 		})
-		configurePhoneCalendars(
-			"phone-a",
-			[
-				{
-					provider_calendar_id: "10",
-					account_name: "ari@example.com",
-					account_type: "com.google",
-					owner_account: "ari@example.com",
-					display_name: "Work",
-					color: null,
-					access_level: 700,
-					is_primary: true,
-					time_zone: "Europe/Athens",
-					writable: true,
-					selected: true,
-				},
-			],
-			1_000,
-			db,
-		)
-		linkClaraEventToPhoneCalendar(
-			{ devicePubkey: "phone-a", providerCalendarId: "10", eventId: item.id },
-			1_000,
-			db,
-			calendar,
-		)
 		store.createRule({
 			id: RULE_ID,
 			name: "Dentist starting",
-			devicePubkey: "phone-a",
 			trigger: {
 				kind: "calendar",
 				event: "starting",
 				minutesBefore: 15,
 				query: "dentist",
-				calendarIds: ["10"],
 			},
 			action: { kind: "record" },
 			authority: "observation",
@@ -262,17 +201,16 @@ describe("automation time scheduler", () => {
 			kind: "calendar",
 			occurredAt: now,
 			targetRuleId: RULE_ID,
-			devicePubkey: "phone-a",
 			payload: {
 				event: "starting",
 				minutesBefore: 15,
 				eventId: item.id,
-				calendarId: "10",
+				calendarId: "clara",
 				title: "Dentist appointment",
 				location: "Athens clinic",
 				startsAt: Date.UTC(2026, 2, 29, 6),
 				scheduledFor: now,
-				source: "android_calendar",
+				source: "core_scheduler",
 			},
 		})
 	})

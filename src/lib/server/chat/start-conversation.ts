@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from "node:crypto"
 import { textContent } from "$lib/types/chat"
 import { currentUserId, DEFAULT_USER_ID, isReservedUserId, runWithUserContext } from "../core/users"
-import { getNotificationStore } from "../notifications/store"
 import { chatStore } from "./file-store"
 
-/** Save the opening message atomically, then use the existing per-user delivery queue. */
-export function startConversation(input: { title: string; message: string; silent: boolean; invocationId?: string }) {
+/** Save an assistant-first conversation atomically for the web UI. */
+export function startConversation(input: { title: string; message: string; invocationId?: string }) {
 	const sourceUserId = currentUserId()
 	const userId = isReservedUserId(sourceUserId) ? DEFAULT_USER_ID : sourceUserId
 	if (isReservedUserId(userId)) throw new Error("A user account is required to receive a new chat")
@@ -48,16 +47,6 @@ export function startConversation(input: { title: string; message: string; silen
 			files.write(chat, true)
 		}
 		if (chat.metadata.meta.initiated_by_clara !== true) throw new Error("Conversation ID is already in use")
-		const notificationId = getNotificationStore().enqueue({
-			dedupeKey: `chat-start:${id}`,
-			kind: "chat",
-			title: input.title,
-			body: input.message,
-			destination: "CHAT",
-			entityId: id,
-			silent: input.silent,
-			createdAt: chat.metadata.created_at,
-		})
-		return { user_id: userId, session_id: id, notification_id: notificationId }
+		return { user_id: userId, session_id: id }
 	})
 }

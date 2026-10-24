@@ -20,7 +20,6 @@ import {
 	getAssetProvenance,
 	reuseOrSaveImage,
 	saveAssetBuffer,
-	savePipeUploadedAsset,
 } from "./assets"
 import { imageTools } from "../tools/images"
 import type { ToolResult } from "../tools/types"
@@ -189,7 +188,7 @@ it("a failed import releases its pending state so a later import can succeed", a
 	expect(await readFile(asUser(() => getAssetLocalPath(asset.id)))).toEqual(png)
 })
 
-it("creators still preserve separate event IDs and caller-supplied phone upload IDs", async () => {
+it("creators preserve separate generated IDs and explicit stable asset IDs", async () => {
 	const upload = await original()
 	const generated = await asUser(() =>
 		saveAssetBuffer(png, {
@@ -199,11 +198,16 @@ it("creators still preserve separate event IDs and caller-supplied phone upload 
 			provenance: { tool: "generate_image", backend_job_id: "backend-2" },
 		}),
 	)
-	const phone = await asUser(() =>
-		savePipeUploadedAsset(png, { uploadId: "phone-transfer-id", filename: "phone.png", mimeType: "image/png" }),
+	const explicit = await asUser(() =>
+		saveAssetBuffer(png, {
+			id: "stable-upload-id",
+			filename: "selected.png",
+			mimeType: "image/png",
+			source: "upload",
+		}),
 	)
-	expect(new Set([upload.id, generated.id, phone.id]).size).toBe(3)
-	expect(phone.id).toBe("phone-transfer-id")
+	expect(new Set([upload.id, generated.id, explicit.id]).size).toBe(3)
+	expect(explicit.id).toBe("stable-upload-id")
 	expect(asUser(() => getAssetProvenance(generated.id))?.backend_job_id).toBe("backend-2")
 	expect(count()).toBe(3)
 })

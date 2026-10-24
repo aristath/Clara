@@ -135,14 +135,3 @@ it("rejects cross-profile writes and uploads and keeps identity revisions read-o
 	await expect.poll(() => page.locator(".file-editor-pane .cm-content").getAttribute("contenteditable")).toBe("false")
 	await page.close()
 })
-
-it("applies the same ownership rules to paired-phone file reads", async () => {
-	const { dispatchPipeRpc } = await import("$lib/server/edge/rpc")
-	const listing = await dispatchPipeRpc("eleni", "files.list", { path: "users" })
-	expect(listing).toMatchObject({ ok: true, result: { entries: [{ name: "eleni" }] } })
-	expect(
-		await dispatchPipeRpc("eleni", "files.read", { path: "users/ari/memories/clara_memories/records/one.md" }),
-	).toMatchObject({
-		ok: false,
-	})
-})

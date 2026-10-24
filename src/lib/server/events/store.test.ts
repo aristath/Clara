@@ -29,19 +29,18 @@ describe("event store", () => {
 					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
 					duration: "PT1H",
 				},
-				{ calendarId: "work", devicePubkey: "phone-a", automationLineage: lineage },
+				{ calendarId: "work", automationLineage: lineage },
 			)
 			vi.setSystemTime(2_000)
-			event.updateItem(item.id, { title: "Dental cleaning" }, { calendarId: "work", devicePubkey: "phone-a" })
+			event.updateItem(item.id, { title: "Dental cleaning" }, { calendarId: "work" })
 			vi.setSystemTime(3_000)
-			event.deleteItem(item.id, { calendarId: "work", devicePubkey: "phone-a" })
+			event.deleteItem(item.id, { calendarId: "work" })
 
 			const events = event.outbox.pending(3_000).map((entry) => entry.event)
 			expect(events.map((entry) => entry.payload.event)).toEqual(["created", "updated", "deleted"])
 			expect(events[0]).toMatchObject({
 				kind: "calendar",
 				occurredAt: 1_000,
-				devicePubkey: "phone-a",
 				lineageRuleIds: lineage,
 				payload: {
 					event: "created",
@@ -52,7 +51,7 @@ describe("event store", () => {
 					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
 					duration: "PT1H",
 					location: "Athens clinic",
-					source: "android",
+					source: "core",
 				},
 			})
 			expect(events[2]?.payload.title).toBe("Dental cleaning")

@@ -15,11 +15,11 @@ Each lane uses durable conversation history rather than an isolated prompt per
 tick. There is one active global `generic` autonomy session in Clara's reserved
 global store and one `user` autonomy session in each user's store. A scheduled
 tick appends a normal user message to that session and starts the same
-persistent chat path used by the web and phone clients. Clara therefore receives
+persistent chat path used by the web UI and Android wrapper. Clara therefore receives
 the prior turns, tool calls, and tool results in their original serial order.
 
 The sessions are marked as internal metadata and excluded from ordinary chat
-lists, memory review, phone transcript sync, completion
+lists, memory review, completion
 notifications, and chat-run history. That visibility boundary does not create a
 second execution system. Internal autonomy turns remain eligible for chat search
 and embeddings within their owning user store; generic autonomy is in the
@@ -162,27 +162,21 @@ conversation, I can discover and call `create_chat`. It need not be urgent:
 ```json
 {
   "title": "An idea I wanted to share",
-  "message": "I came across something that reminded me of our discussion. What do you think?",
-  "silent": true
+  "message": "I came across something that reminded me of our discussion. What do you think?"
 }
 ```
 
 This creates a normal visible conversation with my supplied message as the first
-assistant message. The user can reply there normally. It queues a notification
-that opens that chat, so I do not also call `notify_user` for the same opening.
-`silent` defaults to false; true requests a quiet notification. A completed
-receipt means the chat was saved and the notification queued, not that a phone
-received it or the user read it. Phone delivery follows the normal notification
-permissions, connection, and acknowledgement rules.
+assistant message. The user can reply there normally in the web UI. Do not also call `notify_user` for the same opening. A completed receipt confirms that the chat was saved, not that it was read.
 
 The recipient is automatic: generic autonomy uses the configured default user
 (`CLARA_USER_ID` / `CLARA_DEFAULT_USER`, otherwise `ari`); a user's autonomy or
 foreground chat uses that same user. I do not supply IDs. The result identifies
-the recipient, chat, and notification. Only my opening message is shared; my
+the recipient and saved chat. Only my opening message is shared; my
 private autonomy history stays in its own session. No second model run starts
 until the user replies. Each new call starts a separate chat; I do not repeat a
 successful call to check delivery. Recovery of the same runtime invocation reuses
-the saved chat and notification instead of creating duplicates.
+the saved chat instead of creating duplicates.
 
 The editable `HEARTBEAT.md` prompt can describe when I want to start conversations.
 The supplied default includes this guidance; existing custom files are preserved.

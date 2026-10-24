@@ -4,9 +4,7 @@ import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { userSettingsPath } from "./users.ts"
 import { defaultWorkspace } from "./workspace.ts"
-import { DeviceSettingsPublishedError, readDeviceSettingsRecord, writeDeviceSettingsRecord } from "./device-settings.ts"
-import { currentUserId } from "./users.ts"
-import { publishSyncAvailable } from "$lib/server/sync/change-signal"
+import { readDeviceSettingsRecord, writeDeviceSettingsRecord } from "./device-settings.ts"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	DEFAULT_REASONING_LEVELS,
@@ -82,38 +80,32 @@ async function loadUserPreferences(): Promise<UserPreferences> {
 
 export function saveDeviceSettings(settings: DeviceSettings): void {
 	const existing = loadDeviceSettings()
-	try {
-		writeDeviceSettingsRecord(
-			deviceSettingsFrom({
-				...settings,
-				// Older clients cannot unset the selected backend by omitting this new field.
-				memoryStore:
-					settings.memoryStore === undefined
-						? existing.memoryStore
-						: {
-								...settings.memoryStore,
-								...(settings.memoryStore.backend === undefined &&
-								existing.memoryStore?.backend !== undefined
-									? { backend: existing.memoryStore.backend }
-									: {}),
-							},
-				reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
-				defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
-				speechVolume: settings.speechVolume ?? existing.speechVolume,
-				breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
-				innerVoiceModel: settings.innerVoiceModel ?? existing.innerVoiceModel,
-				contextSize: settings.contextSize ?? existing.contextSize,
-				memoryContext: settings.memoryContext ?? existing.memoryContext,
-				chatCompaction: settings.chatCompaction ?? existing.chatCompaction,
-				presenceContextMessages: settings.presenceContextMessages ?? existing.presenceContextMessages,
-				toolIntentGuard: settings.toolIntentGuard ?? existing.toolIntentGuard,
-			}),
-		)
-	} catch (error) {
-		if (error instanceof DeviceSettingsPublishedError) publishSyncAvailable(null, "settings")
-		throw error
-	}
-	publishSyncAvailable(null, "settings")
+	writeDeviceSettingsRecord(
+		deviceSettingsFrom({
+			...settings,
+			// Older clients cannot unset the selected backend by omitting this new field.
+			memoryStore:
+				settings.memoryStore === undefined
+					? existing.memoryStore
+					: {
+							...settings.memoryStore,
+							...(settings.memoryStore.backend === undefined &&
+							existing.memoryStore?.backend !== undefined
+								? { backend: existing.memoryStore.backend }
+								: {}),
+						},
+			reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
+			defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
+			speechVolume: settings.speechVolume ?? existing.speechVolume,
+			breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
+			innerVoiceModel: settings.innerVoiceModel ?? existing.innerVoiceModel,
+			contextSize: settings.contextSize ?? existing.contextSize,
+			memoryContext: settings.memoryContext ?? existing.memoryContext,
+			chatCompaction: settings.chatCompaction ?? existing.chatCompaction,
+			presenceContextMessages: settings.presenceContextMessages ?? existing.presenceContextMessages,
+			toolIntentGuard: settings.toolIntentGuard ?? existing.toolIntentGuard,
+		}),
+	)
 }
 
 export async function saveUserPreferences(preferences: UserPreferences): Promise<void> {
@@ -131,7 +123,6 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 			2,
 		),
 	)
-	publishSyncAvailable(currentUserId(), "settings")
 }
 
 async function loadJson(path: string): Promise<Record<string, unknown>> {

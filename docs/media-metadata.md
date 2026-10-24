@@ -95,7 +95,7 @@ or resets newer metadata. Runtime does not read SQLite as a fallback.
 5. Only after verification succeeds, remove the hold/drop-in, reload the user
    manager, and start `clara.service`. Perform one focused check of the revision,
    service/health, authenticated library filtering/details, an existing attachment,
-   phone sync, and served web artifact. No prompts or GPU jobs are needed. Stop
+   paired browser access, and served web artifact. No prompts or GPU jobs are needed. Stop
    deployment work once these checks pass.
 
 If conversion fails, keep the startup hold and original SQLite sources intact.

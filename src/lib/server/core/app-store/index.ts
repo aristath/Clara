@@ -1,7 +1,7 @@
 import { join } from "node:path"
 import { securityFiles } from "../security-records.ts"
 import { CLARA_DIR } from "../paths.ts"
-import { buildPairedDevicesStore } from "../../edge/devices.ts"
+import { buildPairedDevicesStore } from "../../mobile/devices.ts"
 import { playbookFiles, closePlaybookFiles } from "../../playbooks/runtime-files/files.ts"
 import { buildPlaybookFileStore } from "../../playbooks/runtime-files/store.ts"
 export type {

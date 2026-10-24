@@ -134,7 +134,7 @@ describe("private audio transcription", () => {
 		})
 		expect(second).toEqual(first)
 		expect(calls).toEqual([config.ffprobePath, config.ffmpegPath, config.whisperCliPath])
-		const cacheDirectory = join(root, "edge", "audio-transcripts")
+		const cacheDirectory = join(root, "audio-transcripts")
 		const cacheFiles = readdirSync(cacheDirectory)
 		expect(cacheFiles).toHaveLength(1)
 		expect(statSync(cacheDirectory).mode & 0o777).toBe(0o700)
@@ -234,7 +234,7 @@ describe("private audio transcription", () => {
 			["-ss", "900.000", "-t", "900.000"],
 			["-ss", "1800.000", "-t", "900.000"],
 		])
-		expect(readdirSync(join(root, "edge", "audio-transcripts"))).toEqual([
+		expect(readdirSync(join(root, "audio-transcripts"))).toEqual([
 			`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json`,
 		])
 	})
@@ -297,7 +297,7 @@ describe("private audio transcription", () => {
 		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).rejects.toMatchObject({
 			reason: "transcription_timeout",
 		})
-		const cacheRoot = join(root, "edge", "audio-transcripts")
+		const cacheRoot = join(root, "audio-transcripts")
 		expect(readdirSync(cacheRoot)).toContain(`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json.parts`)
 
 		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).resolves.toMatchObject({
@@ -373,16 +373,6 @@ describe("private audio transcription", () => {
 		controller.abort()
 
 		await expect(pending).rejects.toMatchObject({ reason: "transcription_cancelled" })
-	})
-
-	it("refuses pipe staging paths outside Clara's private upload area", async () => {
-		const { root, module, config } = await fixture()
-		mkdirSync(join(root, "edge", "uploads"), { recursive: true })
-		writeFileSync(join(root, "voice.m4a"), Buffer.alloc(4_096, 9))
-
-		await expect(
-			module.transcribePipeUploadAudio(join(root, "voice.m4a"), "audio/mp4", "f".repeat(64), { config }),
-		).rejects.toMatchObject({ reason: "audio_not_found" })
 	})
 
 	it("rechecks a changed model and reports integrity failure through health", async () => {
