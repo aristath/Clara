@@ -1,12 +1,17 @@
 import { join } from "node:path"
-import { PassThrough } from "node:stream"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { appRoot } from "../core/app-root"
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
-import { generateSpeech, createSpeechClonePrompt, speechVoices, type SpeechInput } from "../integrations/tts"
-import { playAudioStream } from "../integrations/audio-output"
+import {
+	prepareSpeech,
+	speechAudio,
+	createSpeechClonePrompt,
+	speechVoices,
+	type SpeechInput,
+} from "../integrations/tts"
+import { verifySpeechRecipe, playSpeechRecipe } from "../integrations/speech-replay"
 import { loadDeviceSettings } from "../core/settings"
-import { llmString } from "../llm/strings"
 import {
 	optionalBooleanArg,
 	optionalStringArg,
@@ -95,7 +100,7 @@ export const speechTools: BuiltinTool[] = [
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
-			const reference = await cloneReferenceInput(args)
+			const reference = await cloneReferenceInput(args, ctx?.signal)
 			const bytes = await createSpeechClonePrompt(reference, ctx?.signal)
 			const asset = await saveAssetBuffer(bytes, {
 				filename: "clara-clone-prompt.json",
@@ -165,7 +170,7 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 			if (bytes.length > 1024 * 1024) throw new Error("Clone prompt exceeds 1 MiB")
 			input.voice_clone_prompt = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>
 		} else {
-			Object.assign(input, await cloneReferenceInput(args))
+			Object.assign(input, await cloneReferenceInput(args, ctx?.signal))
 		}
 	} else if (
 		referencePath !== undefined ||
@@ -174,79 +179,57 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 		xVectorOnly !== undefined
 	)
 		throw new Error("Reference audio, prompt and x_vector_only_mode require clone mode")
-	const filename = stringArgOr(args.filename, "filename", "clara-speech.wav")
-	if (!filename.toLowerCase().endsWith(".wav") || filename.includes("/") || filename.includes("\\"))
-		throw new Error("filename must be a WAV filename without a path")
+	const filename = stringArgOr(args.filename, "filename", "clara-speech.json")
+	if (!filename.toLowerCase().endsWith(".json") || filename.includes("/") || filename.includes("\\"))
+		throw new Error("filename must be a JSON recipe filename without a path")
 	const autoPlay = !ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false
-	const stream = new PassThrough({ highWaterMark: 32 * 1024 * 1024 })
-	let playing: Promise<void> | undefined
-	let playbackError: string | undefined
-	const receive = autoPlay
-		? (pcm: Buffer) => {
-				if (playbackError) return Promise.resolve()
-				playing ??= playAudioStream(stream, ctx?.signal).catch((error: unknown) => {
-					playbackError = error instanceof Error ? error.message : String(error)
-					stream.destroy()
-				})
-				if (!stream.destroyed) stream.write(pcm)
-				return Promise.resolve()
-			}
-		: undefined
-	let result: Awaited<ReturnType<typeof generateSpeech>>
-	try {
-		result = await generateSpeech(input, ctx?.signal, receive)
-	} catch (error) {
-		if (playing && !ctx?.signal?.aborted)
-			throw new Error("Speech failed after streamed playback began. Do not automatically repeat the passage.", {
-				cause: error,
-			})
-		throw error
-	} finally {
-		stream.end()
-		await playing
+	// Resolve every default and actual seed before saving. Reference audio/clone
+	// codes are embedded in the recipe so later edits/removals cannot change it.
+	const recipe = await prepareSpeech(input, ctx?.signal)
+	const asset = await saveAssetBuffer(Buffer.from(JSON.stringify(recipe)), {
+		filename,
+		mimeType: SPEECH_RECIPE_MIME,
+		source: "tool",
+		provenance: {
+			tool: "generate_speech",
+			prompt: text,
+			job_id: ctx?.parentJobId ?? null,
+			session_id: ctx?.sessionId ?? null,
+			parameters: { ...args, ...recipe.input, identity: recipe.identity },
+		},
+	})
+	let metadata: Record<string, unknown> = {}
+	let playback = "Speech recipe saved. Automatic playback is disabled; Play regenerates and streams it."
+	let ok = true
+	if (autoPlay) {
+		try {
+			metadata = await playSpeechRecipe(recipe, ctx?.signal)
+			playback = "Speech streamed on Clara."
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			if (ctx?.signal?.aborted) throw error
+			ok = message === "Playback stopped"
+			playback = ok
+				? "Speech stopped. Recipe saved for replay."
+				: `Speech playback failed: ${message}. Recipe saved; use Play to retry deliberately. Do not automatically repeat the passage.`
+		}
 	}
-	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
-	try {
-		asset = await saveAssetBuffer(result.audio, {
-			filename,
-			mimeType: "audio/wav",
-			source: "tool",
-			provenance: {
-				tool: "generate_speech",
-				prompt: text,
-				job_id: ctx?.parentJobId ?? null,
-				session_id: ctx?.sessionId ?? null,
-				parameters: {
-					...args,
-					...controls,
-					mode,
-					language: input.language,
-					instructions: instructions ?? null,
-					generation: result.metadata,
-				},
-			},
-		})
-	} catch (error) {
-		throw new Error(
-			"Speech completed but its audio could not be stored. Do not generate a duplicate automatically.",
-			{ cause: error },
-		)
-	}
-	let playback = "Automatic playback is disabled."
-	if (autoPlay)
-		playback = playbackError
-			? `Audio is saved and attached, but playback failed: ${playbackError}. Do not regenerate it; use Play on Clara to retry playback.`
-			: "Streamed on Clara's selected audio output while speech was generated."
 	return {
-		ok: true,
-		text: `${llmString("tool_results.speech.generated", { asset_id: asset.id })} ${playback}${result.metadata.finish_reason === "length" ? " The token budget was reached; this clip may be incomplete. Increase max_new_tokens for a deliberate retry." : ""}`,
-		data: { asset_id: asset.id, ...result.metadata },
+		ok,
+		text: `${playback}${metadata.finish_reason === "length" ? " The token budget was reached; this passage may be incomplete." : ""}`,
+		data: {
+			asset_id: asset.id,
+			speech_recipe: true,
+			played: autoPlay && ok && Object.keys(metadata).length > 0,
+			...metadata,
+		},
 		attachments: [{ assetId: asset.id, transcript: text }],
 	}
 }
 
 async function cloneReferenceInput(
 	args: Record<string, unknown>,
+	signal?: AbortSignal,
 ): Promise<Pick<SpeechInput, "reference_audio" | "reference_text" | "x_vector_only_mode">> {
 	const path = requiredStringArg(args.reference_path, "reference_path")
 	const xVectorOnly = optionalBooleanArg(args.x_vector_only_mode, "x_vector_only_mode")
@@ -258,7 +241,35 @@ async function cloneReferenceInput(
 	const info = await stat(path)
 	if (!info.isFile() || info.size > 10 * 1024 * 1024)
 		throw new Error("Reference must be a local audio file at most 10 MiB")
-	const bytes = await readFile(path)
+	let bytes = await readFile(path)
+	// A designed voice can still be reused as a clone reference. Materialize
+	// only a bounded in-memory reference, never a permanent recording.
+	if (path.endsWith(".json")) {
+		const recipe = JSON.parse(bytes.toString("utf8")) as import("../integrations/tts").SpeechRecipe
+		if (recipe.format !== "clara-speech-v1") throw new Error("Reference JSON is not a speech recipe")
+		await verifySpeechRecipe(recipe, signal)
+		const chunks: Buffer[] = []
+		let size = 0
+		for await (const pcm of speechAudio(recipe.input, signal)) {
+			size += pcm.length
+			if (size > 24000 * 2 * 30) throw new Error("Clone reference must be at most 30 seconds")
+			chunks.push(pcm)
+		}
+		const header = Buffer.alloc(44)
+		header.write("RIFF")
+		header.writeUInt32LE(size + 36, 4)
+		header.write("WAVEfmt ", 8)
+		header.writeUInt32LE(16, 16)
+		header.writeUInt16LE(1, 20)
+		header.writeUInt16LE(1, 22)
+		header.writeUInt32LE(24000, 24)
+		header.writeUInt32LE(48000, 28)
+		header.writeUInt16LE(2, 32)
+		header.writeUInt16LE(16, 34)
+		header.write("data", 36)
+		header.writeUInt32LE(size, 40)
+		bytes = Buffer.concat([header, ...chunks])
+	}
 	if (bytes.length > 10 * 1024 * 1024) throw new Error("Reference audio exceeds 10 MiB")
 	return {
 		reference_audio: bytes.toString("base64"),
@@ -292,8 +303,8 @@ async function executeSpeechBatch(args: Record<string, unknown>, ctx?: ToolConte
 			entry[key] = values[values.length === 1 ? 0 : index]
 		}
 		if (!Array.isArray(args.filename)) {
-			const base = stringArgOr(args.filename, "filename", "clara-speech.wav")
-			entry.filename = base.replace(/\.wav$/i, `-${index + 1}.wav`)
+			const base = stringArgOr(args.filename, "filename", "clara-speech.json")
+			entry.filename = base.replace(/\.json$/i, `-${index + 1}.json`)
 		}
 		return entry
 	})
@@ -304,6 +315,7 @@ async function executeSpeechBatch(args: Record<string, unknown>, ctx?: ToolConte
 			const result = await executeSpeech(entry, ctx)
 			attachments.push(...(result.attachments ?? []))
 			messages.push(result.text)
+			if (!result.ok) return { ok: false, text: messages.join("\n"), attachments }
 		} catch (error) {
 			if (!attachments.length) throw error
 			messages.push(

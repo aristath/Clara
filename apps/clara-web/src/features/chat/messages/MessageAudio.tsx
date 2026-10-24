@@ -3,6 +3,8 @@ import { Button, Text } from "@mantine/core"
 import { useEffect, useRef, useState } from "react"
 import { clara } from "../../../client"
 import { registerPlaybackAudio } from "../playback-level"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
+import { SpeechPlayer } from "./SpeechPlayer"
 
 export function MessageAudio({ part }: { part: AudioPart }) {
 	const url = `/api/assets/${encodeURIComponent(part.assetId)}`
@@ -25,7 +27,11 @@ export function MessageAudio({ part }: { part: AudioPart }) {
 	}
 	return (
 		<div className="chat-message-audio">
-			<audio ref={player} controls preload="metadata" aria-label={`Play ${part.filename}`} src={url} />
+			{part.mimeType === SPEECH_RECIPE_MIME ? (
+				<SpeechPlayer assetId={part.assetId} />
+			) : (
+				<audio ref={player} controls preload="metadata" aria-label={`Play ${part.filename}`} src={url} />
+			)}
 			<Text size="xs" c="dimmed">
 				Player above uses this device. Play on Clara uses the output selected in Settings.
 			</Text>
@@ -46,7 +52,7 @@ export function MessageAudio({ part }: { part: AudioPart }) {
 			)}
 			<div>
 				<a href={url} download={part.filename}>
-					{part.filename}
+					{part.mimeType === SPEECH_RECIPE_MIME ? "Download speech recipe" : part.filename}
 				</a>
 			</div>
 			{part.transcript && (

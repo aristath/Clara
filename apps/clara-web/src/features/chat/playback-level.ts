@@ -9,6 +9,15 @@ interface BrowserMeter {
 let context: AudioContext | null = null
 const graphs = new WeakMap<HTMLMediaElement, BrowserMeter>()
 const players = new Set<HTMLMediaElement>()
+const streaming = new Set<{ analyser: AnalyserNode; samples: Float32Array<ArrayBuffer> }>()
+
+export function registerStreamingAudio(analyser: AnalyserNode): () => void {
+	const entry = { analyser, samples: new Float32Array(analyser.fftSize) }
+	streaming.add(entry)
+	return () => {
+		streaming.delete(entry)
+	}
+}
 
 /** Called by attachment players; audio stays on the browser's normal destination. */
 export function registerPlaybackAudio(player: HTMLMediaElement): () => void {
@@ -61,6 +70,10 @@ export function registerPlaybackAudio(player: HTMLMediaElement): () => void {
 
 function browserPeak(): number {
 	let peak = 0
+	for (const entry of streaming) {
+		entry.analyser.getFloatTimeDomainData(entry.samples)
+		for (const sample of entry.samples) peak = Math.max(peak, Math.abs(sample))
+	}
 	for (const player of players) {
 		if (player.paused || player.ended || player.muted || player.volume === 0) continue
 		const graph = graphs.get(player)

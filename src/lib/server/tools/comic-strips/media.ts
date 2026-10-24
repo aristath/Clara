@@ -8,6 +8,7 @@ import { getAsset, getAssetLocalPath, getAssetWithSha256, saveAssetBuffer } from
 import type { ComicPlan, ComicReference, ComicScene } from "./spec"
 import type { ComicTask, ComicManifestScene, ComicRecord } from "./store"
 import { extractComicFrame } from "./frames"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 
 const exec = promisify(execFile)
 export async function inspectComicAsset(id: string, kind: "picture" | "animation" | "narration") {
@@ -17,6 +18,8 @@ export async function inspectComicAsset(id: string, kind: "picture" | "animation
 	const path = getAssetLocalPath(id)
 	if (!(await stat(path)).isFile()) throw new Error(`Asset ${id} has no media file`)
 	if (kind === "picture") return { asset_id: id }
+	// A narration recipe streams at playback; duration is known at EOF.
+	if (kind === "narration" && asset.mimeType === SPEECH_RECIPE_MIME) return { asset_id: id }
 	const { stdout } = await exec(
 		process.env.MEDIA_FFPROBE ?? "ffprobe",
 		["-v", "error", "-show_streams", "-show_format", "-of", "json", getAssetLocalPath(id)],

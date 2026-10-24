@@ -2,8 +2,10 @@
 """Explicit live qualification through Clara's CPU speech gateway."""
 
 import base64
+import io
 import json
 import os
+import wave
 from pathlib import Path
 
 import httpx
@@ -22,15 +24,31 @@ def main():
         )
 
         def generate(name, **data):
-            response = client.post("/v1/audio/speech", json={"seed": 42, **data})
-            response.raise_for_status()
-            metadata = json.loads(response.headers["x-tts-metadata"])
-            assert metadata["device"] == "cpu"
-            assert response.content[:4] == b"RIFF"
-            (output / f"{name}.wav").write_bytes(response.content)
+            pcm = bytearray()
+            metadata = None
+            with client.stream(
+                "POST", "/v1/audio/speech/stream", json={"seed": 42, **data}
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    event = json.loads(line)
+                    if event["type"] == "audio":
+                        pcm.extend(base64.b64decode(event["pcm"]))
+                    elif event["type"] == "done":
+                        metadata = event["metadata"]
+                    else:
+                        raise RuntimeError(event.get("error", "Speech failed"))
+            assert metadata and metadata["device"] == "cpu" and pcm
+            # Explicit listening qualification only; production never writes these files.
+            output_audio = io.BytesIO()
+            with wave.open(output_audio, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                wav.writeframes(pcm)
+            audio = output_audio.getvalue()
+            (output / f"{name}.wav").write_bytes(audio)
             (output / f"{name}.json").write_text(json.dumps(metadata, indent=2) + "\n")
             print(name, json.dumps(metadata), flush=True)
-            return response.content, metadata
+            return audio, metadata
 
         reference, _ = generate(
             "natural", input="Hello. I am Clara. It is lovely to hear from you again."

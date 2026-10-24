@@ -24,7 +24,8 @@
 		"./tool-intent-guard": "./src/tool-intent-guard.ts",
 		"./tool-permissions": "./src/tool-permissions.ts",
 		"./tool-trace": "./src/tool-trace.ts",
-		"./types": "./src/types.ts"
+		"./types": "./src/types.ts",
+		"./speech": "./src/speech.ts"
 	},
 	"scripts": {
 		"check": "tsc -p tsconfig.json --noEmit"

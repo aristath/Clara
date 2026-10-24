@@ -10,6 +10,7 @@ import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { error } from "../http-kit"
 import { notifySpeechPlayback } from "./audio-playback-events"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 
 const exec = promisify(execFile)
 interface SpeechPlayback {
@@ -63,7 +64,7 @@ async function playFile(
 	path: string,
 	device: string,
 	signal?: AbortSignal,
-	stream?: AsyncIterable<Uint8Array>,
+	stream?: AsyncIterable<Uint8Array> | ((signal: AbortSignal) => AsyncIterable<Uint8Array>),
 ): Promise<void> {
 	signal?.throwIfAborted()
 	if (shuttingDown) error(503, "Clara is shutting down")
@@ -74,6 +75,7 @@ async function playFile(
 	})
 	const playback: SpeechPlayback = { userId: currentUserId(), controller: new AbortController(), done, finish }
 	const playbackSignal = signal ? AbortSignal.any([signal, playback.controller.signal]) : playback.controller.signal
+	const streamController = new AbortController()
 	active = playback
 	try {
 		await notifySpeechPlayback(true)
@@ -119,9 +121,24 @@ async function playFile(
 		try {
 			if (stream) {
 				if (!child?.stdin) throw new Error("Streaming player has no input")
-				await Promise.all([playing, pipeline(Readable.from(stream), child.stdin, { signal: playbackSignal })])
+				const streamSignal = AbortSignal.any([playbackSignal, streamController.signal])
+				await Promise.all([
+					playing,
+					pipeline(
+						Readable.from(typeof stream === "function" ? stream(streamSignal) : stream, {
+							objectMode: false,
+							highWaterMark: 16384,
+						}),
+						child.stdin,
+						{
+							signal: playbackSignal,
+						},
+					),
+				])
 			} else await playing
 		} finally {
+			// Closing playback also cancels its generation, including a blocked prebuffer.
+			streamController.abort()
 			// execFile rejects immediately on abort, before the OS child closes.
 			// Keep the speech reservation and breathing pause until it has exited.
 			if (child?.exitCode === null && child.signalCode === null) {
@@ -152,7 +169,10 @@ export async function playAudioFile(path: string, signal?: AbortSignal): Promise
 }
 
 /** Live 24 kHz mono PCM shares exactly the same output, gain, stop and listening gate as saved clips. */
-export async function playAudioStream(stream: AsyncIterable<Uint8Array>, signal?: AbortSignal): Promise<void> {
+export async function playAudioStream(
+	stream: AsyncIterable<Uint8Array> | ((signal: AbortSignal) => AsyncIterable<Uint8Array>),
+	signal?: AbortSignal,
+): Promise<void> {
 	await playFile("", loadDeviceSettings().audioOutputDevice ?? "", signal, stream)
 }
 
@@ -181,6 +201,11 @@ export async function playAudioAsset(assetId: string, signal?: AbortSignal): Pro
 	const asset = getAsset(assetId)
 	const path = getAssetPath(assetId)
 	if (!asset || !path) error(404, "Audio attachment not found")
+	if (asset.mimeType === SPEECH_RECIPE_MIME) {
+		const { readSpeechRecipe, playSpeechRecipe } = await import("./speech-replay")
+		await playSpeechRecipe(await readSpeechRecipe(assetId), signal)
+		return
+	}
 	if (!asset.mimeType.startsWith("audio/")) error(415, "Attachment is not audio")
 	if ((await stat(path)).size > 10 * 1024 * 1024) error(413, "Audio exceeds the 10 MiB playback limit")
 	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)

@@ -3,7 +3,6 @@
 
 import asyncio
 import base64
-import io
 import json
 import os
 import re
@@ -11,12 +10,12 @@ import secrets
 import struct
 import tempfile
 import time
-import wave
-from contextlib import aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, suppress
 from pathlib import Path
 
+from anyio import CancelScope
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from qwen_speech.contract import (
     DEFAULT_DESCRIPTION,
@@ -38,23 +37,185 @@ RATE = 24000
 MAX_BYTES = 32 * 1024 * 1024
 gate = asyncio.Lock()
 running = None
+resident = None
 
 
 async def terminate(process):
-    if process.returncode is None:
-        process.terminate()
+    # Starlette disconnect cancellation remains active through finally blocks.
+    # Shield process reaping so admission cannot reopen on a half-dead worker.
+    with CancelScope(shield=True):
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), 2)
+            except TimeoutError:
+                process.kill()
+                await process.wait()
+
+
+async def stop_resident():
+    global resident
+    if resident is not None:
+        process = resident
+        resident = None
+        await terminate(process)
+
+
+async def ensure_resident():
+    global resident
+    if resident is None or resident.returncode is not None:
+        resident = await asyncio.create_subprocess_exec(
+            "setpriv",
+            "--pdeathsig",
+            "SIGKILL",
+            str(ROOT / "qwen-tts-resident"),
+            str(ROOT / "models/CustomVoice"),
+            str(THREADS),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            env={
+                **os.environ,
+                "OPENBLAS_NUM_THREADS": "1",
+                "OMP_NUM_THREADS": "1",
+                "CUDA_VISIBLE_DEVICES": "",
+            },
+        )
         try:
-            await asyncio.wait_for(process.wait(), 2)
-        except TimeoutError:
-            process.kill()
-            await process.wait()
+            if await asyncio.wait_for(resident.stdout.readexactly(4), 90) != b"RDY1":
+                raise RuntimeError("Invalid resident engine handshake")
+        except BaseException:
+            await stop_resident()
+            raise
+    return resident
+
+
+def prepared_input(data):
+    validate_input(data)
+    values = data.model_dump(exclude_none=True)
+    values.update(
+        seed=data.seed if data.seed is not None else secrets.randbelow(2**31),
+        do_sample=data.do_sample is not False,
+        temperature=data.temperature if data.temperature is not None else 0.9,
+        top_k=data.top_k if data.top_k is not None else 50,
+        top_p=data.top_p if data.top_p is not None else 1.0,
+        repetition_penalty=data.repetition_penalty if data.repetition_penalty is not None else 1.05,
+    )
+    # Pydantic defaults are not necessarily valid explicit fields in another mode.
+    if data.mode != "custom":
+        values.pop("voice", None)
+    if data.mode != "clone" or data.voice_clone_prompt is not None:
+        values.pop("x_vector_only_mode", None)
+    if data.mode == "design" and data.voice_description is None:
+        values["voice_description"] = DEFAULT_DESCRIPTION
+    return values
+
+
+async def resident_generate(data):
+    global running
+    async with gate:
+        started = time.monotonic()
+        values = prepared_input(data)
+        process = await ensure_resident()
+        running = process
+        size, first_audio = 0, None
+        completed = False
+        try:
+            request = {**values, "voice": values.get("voice", DEFAULT_VOICE).lower()}
+            if not values["do_sample"]:
+                request["temperature"] = 0
+            process.stdin.write((json.dumps(request, separators=(",", ":")) + "\n").encode())
+            await process.stdin.drain()
+            async with asyncio.timeout(840):
+                while True:
+                    length = struct.unpack("<I", await process.stdout.readexactly(4))[0]
+                    if not length:
+                        steps, status = struct.unpack("<Ii", await process.stdout.readexactly(8))
+                        if status or not size or size % 2:
+                            raise RuntimeError("Resident speech failed")
+                        break
+                    if length > 16384 or size + length > MAX_BYTES:
+                        raise RuntimeError("Invalid resident speech frame")
+                    chunk = await process.stdout.readexactly(length)
+                    size += length
+                    if first_audio is None:
+                        first_audio = time.monotonic() - started
+                    yield event("audio", pcm=base64.b64encode(chunk).decode())
+            completed = True
+            yield event(
+                "done",
+                metadata={
+                    **speech_identity(data),
+                    "device": "cpu",
+                    "backend": "qwen3-tts-c",
+                    "dtype": "int8",
+                    "mode": data.mode,
+                    "voice": values.get("voice", DEFAULT_VOICE),
+                    "language": data.language,
+                    "instructions": effective_instruction(data),
+                    "seed": values["seed"],
+                    "threads": THREADS,
+                    "generation_options": {
+                        key: values[key]
+                        for key in [
+                            "do_sample",
+                            "temperature",
+                            "top_k",
+                            "top_p",
+                            "repetition_penalty",
+                            "max_new_tokens",
+                        ]
+                    },
+                    "sample_rate": RATE,
+                    "duration": size / 2 / RATE,
+                    "seconds": time.monotonic() - started,
+                    "first_audio_seconds": first_audio,
+                    "generated_steps": steps,
+                    "finish_reason": "length" if steps >= data.max_new_tokens else "stop",
+                },
+            )
+        except (GeneratorExit, asyncio.CancelledError):
+            raise
+        except Exception as error:
+            yield event("error", error=str(error))
+        finally:
+            if not completed:
+                await stop_resident()
+            running = None
+
+
+def speech_identity(data):
+    manifest = model_manifest()[MODEL_NAMES[data.mode]]
+    return {
+        "model": manifest["repo"],
+        "revision": manifest["revision"],
+        "engine_revision": "ef339be58a778b062e1c14382347964552eae007",
+        "driver_revision": 1,
+        "backend": "qwen3-tts-c",
+        "device": "cpu",
+        "dtype": "int8",
+        "threads": THREADS,
+    }
+
+
+async def generate(data):
+    if data.mode == "custom":
+        async with aclosing(resident_generate(data)) as events:
+            async for item in events:
+                yield item
+    else:
+        async with aclosing(disposable_generate(data)) as events:
+            async for item in events:
+                yield item
 
 
 @asynccontextmanager
 async def lifespan(_app):
     if not ENGINE.is_file() or not 1 <= THREADS <= (os.cpu_count() or 1):
         raise RuntimeError("Provision the CPU TTS engine and configure a valid thread count")
+    await ensure_resident()
     yield
+    await stop_resident()
     if running is not None:
         await terminate(running)
 
@@ -151,9 +312,11 @@ def event(kind, **values):
     return (json.dumps({"type": kind, **values}) + "\n").encode()
 
 
-async def generate(data):
+async def disposable_generate(data):
     global running
     async with gate:
+        # Rare checkpoints do not occupy RAM beside the resident ordinary voice.
+        await stop_resident()
         started = time.monotonic()
         seed = data.seed if data.seed is not None else secrets.randbelow(2**31)
         with tempfile.TemporaryDirectory(prefix="clara-tts-") as temporary:
@@ -226,6 +389,7 @@ async def generate(data):
                 finally:
                     await terminate(process)
                     running = None
+                    await ensure_resident()
 
 
 @app.get("/health")
@@ -236,6 +400,9 @@ def health():
         "backend": "qwen3-tts-c",
         "streaming": True,
         "busy": gate.locked(),
+        "resident_pid": resident.pid
+        if resident is not None and resident.returncode is None
+        else None,
     }
 
 
@@ -275,29 +442,9 @@ async def stream(data: SpeechInput):
     )
 
 
-@app.post("/v1/audio/speech")
-async def speech(data: SpeechInput, request: Request):
-    validate_input(data)
-    pcm = bytearray()
-    metadata = None
-    async with aclosing(generate(data)) as stream:
-        async for line in stream:
-            if await request.is_disconnected():
-                raise HTTPException(499, "Speech cancelled")
-            item = json.loads(line)
-            if item["type"] == "audio":
-                pcm.extend(base64.b64decode(item["pcm"]))
-            elif item["type"] == "error":
-                raise HTTPException(502, item["error"])
-            else:
-                metadata = item["metadata"]
-    output = io.BytesIO()
-    with wave.open(output, "wb") as wav:
-        wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        wav.writeframes(pcm)
-    return Response(
-        output.getvalue(), media_type="audio/wav", headers={"X-TTS-Metadata": json.dumps(metadata)}
-    )
+@app.post("/v1/audio/speech/prepare")
+def prepare(data: SpeechInput):
+    return {"input": prepared_input(data), "identity": speech_identity(data)}
 
 
 class CloneReference(BaseModel):
@@ -317,6 +464,7 @@ async def clone_prompt(values: CloneReference, request: Request):
     # Extract reference codes once using the official SDK, exclusively on CPU.
     # A subprocess releases its model and memory before returning the prompt.
     async with gate:
+        await stop_resident()
         process = await asyncio.create_subprocess_exec(
             os.environ.get("QWEN_TTS_PYTHON", str(ROOT / ".venv/bin/python")),
             str(Path(__file__).with_name("qwen3-tts-worker.py")),
@@ -352,6 +500,7 @@ async def clone_prompt(values: CloneReference, request: Request):
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
             running = None
+            await ensure_resident()
 
 
 if __name__ == "__main__":
