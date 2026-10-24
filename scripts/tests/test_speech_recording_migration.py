@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -243,6 +244,31 @@ class ReplayReceiptTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 self.replay(events)
+
+
+class ShutdownGuardTests(unittest.TestCase):
+    def test_accepts_stopped_or_failed_units_only_with_no_process_and_a_closed_port(self):
+        for state in ["inactive", "failed"]:
+            result = subprocess.CompletedProcess([], 0, f"ActiveState={state}\nMainPID=0\n")
+            with (
+                patch.object(migration.subprocess, "run", return_value=result),
+                patch.object(
+                    migration.socket, "create_connection", side_effect=ConnectionRefusedError
+                ),
+            ):
+                self.assertTrue(migration.core_stopped("http://127.0.0.1:3000"))
+
+    def test_rejects_live_processes_and_stray_listeners(self):
+        for state, pid in [("active", "12"), ("activating", "0"), ("failed", "12")]:
+            result = subprocess.CompletedProcess([], 0, f"ActiveState={state}\nMainPID={pid}\n")
+            with patch.object(migration.subprocess, "run", return_value=result):
+                self.assertFalse(migration.core_stopped("http://127.0.0.1:3000"))
+        result = subprocess.CompletedProcess([], 0, "ActiveState=failed\nMainPID=0\n")
+        with (
+            patch.object(migration.subprocess, "run", return_value=result),
+            patch.object(migration.socket, "create_connection"),
+        ):
+            self.assertFalse(migration.core_stopped("http://127.0.0.1:3000"))
 
 
 if __name__ == "__main__":

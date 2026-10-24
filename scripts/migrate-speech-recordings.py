@@ -7,10 +7,12 @@ import hashlib
 import json
 import os
 import re
+import socket
 import subprocess
 import tempfile
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 MIME = "audio/vnd.clara.speech+json"
 CONTROLS = {
@@ -334,6 +336,28 @@ def finalize(root, user, ids, base_url):
     }
 
 
+def core_stopped(base_url):
+    state = subprocess.run(
+        ["systemctl", "--user", "show", "clara.service", "-p", "ActiveState", "-p", "MainPID"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    fields = dict(line.split("=", 1) for line in state.stdout.splitlines() if "=" in line)
+    if (
+        state.returncode
+        or fields.get("ActiveState") not in {"inactive", "failed"}
+        or fields.get("MainPID") != "0"
+    ):
+        return False
+    target = urlparse(base_url)
+    try:
+        with socket.create_connection((target.hostname, target.port or 3000), timeout=1):
+            return False
+    except ConnectionRefusedError:
+        return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["publish", "finalize"])
@@ -346,13 +370,7 @@ def main():
     if len(set(args.ids)) != len(args.ids):
         parser.error("Duplicate asset IDs")
     if args.phase == "publish":
-        state = subprocess.run(
-            ["systemctl", "--user", "is-active", "clara.service"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if state.stdout.strip() != "inactive":
+        if not core_stopped(args.core_url):
             parser.error("Wait for idle work and stop clara.service before publishing")
         result = publish(args.root, args.user, args.ids, args.tts_url.rstrip("/"))
     else:
