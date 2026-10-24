@@ -32,15 +32,13 @@ npm run docs:check
 
 [scripts/docs.mjs](../scripts/docs.mjs) statically reads exported HTTP handlers,
 registry imports/categories, native tool declarations, contextual definitions,
-Himalaya's manifest, model-facing description keys, and Pipe operation declarations. It generates
-[api-routes.md](api-routes.md), [tool-catalog.md](tool-catalog.md), and
-[pipe-methods.md](pipe-methods.md).
+Himalaya’s manifest and model-facing description keys. It generates [api-routes.md](api-routes.md) and [tool-catalog.md](tool-catalog.md).
 It does not initialize Clara, open databases, connect MCPs, or call inference.
 
 The checker verifies generated inventory parity, local Markdown links/anchors,
 closed code fences, and navigation coverage for every Markdown document under
 `docs/`, plus root entry points, the Android product/README, the URL summarizer
-README, shared-package READMEs, and the Pipe spec. The pre-commit hook runs it when relevant files change.
+README and the shared-package README. The pre-commit hook runs it when relevant files change.
 A new dynamically constructed tool shape must extend the extractor deliberately;
 missing categories/descriptions fail rather than silently becoming an invented schema.
 
@@ -70,8 +68,7 @@ are separate artifacts; don't overwrite them to tidy documentation.
 - Runtime/developer/operator: architecture, storage, development, configuration, operations.
 - Conversation: chat, queue, agents, skills, identity, LLM strings, path expansion.
 - Personal data: events/todos, automations, memory, notifications, autonomy, heartbeat.
-- Integrations: tools/catalog, API/routes, Pipe, URL summarizer, images, voice, breathing, email, cooking.
-- Android: product contract/goals, traceability, permissions, assistant, providers,
-  commands, attachments/capture/recording/folders, and phone data architecture.
+- Integrations: tools/catalog, API/routes, remote web access, URL summarizer, images, voice, breathing, email, cooking.
+- Android: wrapper product contract, QR authentication, browser lifecycle, files, reduced permissions and local emulator acceptance.
 
 The index is the complete navigation map; adding an unlinked document fails the checker.

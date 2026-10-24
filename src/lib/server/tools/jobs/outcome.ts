@@ -85,12 +85,6 @@ export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 	if (["generate_video", "generate_clara_animation"].includes(job.name) && typeof data?.video_job_id === "string")
 		return [{ kind: "video", id: data.video_job_id }]
 	if (workflowNames.has(job.name) && data?.workflow_id === job.id) return [{ kind: "workflow", id: job.id }]
-	const command = object(data?.command)
-	if (["phone_device_command_status", "phone_notification_command_status"].includes(job.name)) return []
-	if (job.name === "phone_notification_action" && typeof command?.id === "string")
-		return [{ kind: "phone_notification", id: command.id }]
-	if (job.name.startsWith("phone_") && typeof command?.id === "string" && command.status !== "executed")
-		return [{ kind: "phone", id: command.id }]
 	if (job.name.startsWith("himalaya_") && data?.running === true && typeof data.processId === "string")
 		return [{ kind: "himalaya", id: data.processId }]
 	if (job.name === "mcp__sentinel__ai_research_run" && typeof data?.request_id === "string")

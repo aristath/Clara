@@ -29,7 +29,6 @@ import {
 	getAssetWithSha256,
 	listAssets,
 	saveAssetBuffer,
-	savePipeUploadedAsset,
 } from "./assets"
 import { deleteMedia, getMediaDetails, getMediaLibraryDetails, listMedia, updateMedia } from "./media-library"
 
@@ -181,8 +180,8 @@ it("includes animations, audio and comic expressions without relying on filename
 it("prefers an owned record over a shared id collision, including cached image reads", async () => {
 	await runWithUserContext("user-1", async () => {
 		await getAssetDataUrl(expressionId)
-		await savePipeUploadedAsset(png, {
-			uploadId: expressionId,
+		await saveAssetBuffer(png, {
+			id: expressionId,
 			filename: "owned-collision.png",
 			mimeType: "image/png",
 		})

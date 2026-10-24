@@ -1,8 +1,10 @@
+import { DEVICE_COOKIE } from "$lib/server/mobile/access"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { loginWithPin, setAuthCookies } from "$lib/server/core/auth"
 import { readJsonObjectBody } from "$lib/server/http"
 
 export async function POST({ cookies, request }: RequestEvent) {
+	if (cookies.get(DEVICE_COOKIE)) error(403, "Unpair this device and scan a new QR code to switch profiles")
 	const body = await readJsonObjectBody(request)
 	if (typeof body.userId !== "string") error(400, "userId is required")
 

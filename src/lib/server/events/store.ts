@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
-import { publishSyncAvailable } from "../sync/change-signal"
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { notifyWakeListeners } from "../automations/event-outbox"
 import { EventFileStore } from "./file-store"
@@ -63,7 +62,6 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 	})
 	const get = (id: number) => files.get(id)
 	function changed(): void {
-		publishSyncAvailable(null, "events")
 		requestAutomationScheduleRefresh()
 		queueMicrotask(notifyWakeListeners)
 	}
@@ -88,9 +86,8 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 					at: item.at,
 					duration: item.duration,
 					location: typeof item.metadata.location === "string" ? item.metadata.location : null,
-					source: context?.devicePubkey ? "android" : "core",
+					source: "core",
 				},
-				...(context?.devicePubkey ? { devicePubkey: context.devicePubkey } : {}),
 				...(context?.automationLineage?.length ? { lineageRuleIds: context.automationLineage } : {}),
 			},
 			now,

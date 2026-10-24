@@ -67,7 +67,6 @@ const fieldTypes = {
 	autonomy: { generic: autonomyFields, user: autonomyFields },
 	postRunHook: { playbookId: "string" },
 	soulUpdate: { enabled: "boolean" },
-	pipe: { enabled: "boolean", port: "number" },
 	memoryStore: {
 		backend: "string",
 		mem0: {

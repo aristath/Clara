@@ -5,7 +5,6 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSy
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { createUserStateDb } from "../core/user-db"
 import {
 	cleanupExpiredToolResults,
 	materializeToolResult,
@@ -14,7 +13,6 @@ import {
 	storedToolResultResponse,
 	toolResultRecords,
 } from "./tool-result-files"
-
 const roots: string[] = []
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -36,7 +34,13 @@ describe("file-owned tool results", () => {
 		expect(second.file?.id).toBe(first.file?.id)
 		expect(toolResultRecords(root)).toHaveLength(1)
 		expect(first.contextResult).toContain(`read_tool_result(result_id="${first.file!.id}"`)
-		expect((JSON.parse(readFileSync(first.file!.path, "utf8")) as { content: string }).content).toBe(input.result)
+		expect(
+			(
+				JSON.parse(readFileSync(first.file!.path, "utf8")) as {
+					content: string
+				}
+			).content,
+		).toBe(input.result)
 		expect((await readStoredToolResult(first.file!.id, "s1", undefined, root)).text).toBe(input.result)
 		await expect(readStoredToolResult(first.file!.id, "another", undefined, root)).rejects.toThrow("not available")
 	})
@@ -56,8 +60,7 @@ describe("file-owned tool results", () => {
 		chatStore().update("s1", (chat) => {
 			chat.metadata.archived_at = 1
 		})
-		const { db } = createUserStateDb(":memory:")
-		try {
+		{
 			const store = testJobStore()
 			const job = store.create({
 				name: "unfinished",
@@ -72,9 +75,6 @@ describe("file-owned tool results", () => {
 			store.finish(job.id, "succeeded", { ok: true, text: "Done" })
 			expect(cleanupExpiredToolResults(root, store, now)).toBe(1)
 			expect(toolResultRecords(root)).toEqual([])
-			expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
-		} finally {
-			db.close()
 		}
 	})
 	it("does not remove unregistered files or fresh output", () => {

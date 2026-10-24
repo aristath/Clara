@@ -14,7 +14,7 @@ import {
 	type RecordCopy,
 } from "../files/records.ts"
 export { RecordStorageError as AutomationStorageError } from "../files/records.ts"
-export type Collection = "rules" | "runs" | "events" | "grants" | "effects"
+export type Collection = "rules" | "runs" | "events" | "effects"
 export type AutomationMeta = Record<string, unknown> & { id: string; _bodyKeys?: string[]; _deleted?: boolean }
 interface Operation {
 	revision: number
@@ -32,7 +32,7 @@ export const relativeRecord = (kind: Collection, id: string) => {
 	return `${kind}/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}`
 }
 const validPath = (path: string) =>
-	/^(rules|runs|events|grants|effects)\/[a-f0-9]{2}\/[a-f0-9]{2}\/[a-f0-9]{64}\/(meta|body)\.json$/.test(path)
+	/^(rules|runs|events|effects)\/[a-f0-9]{2}\/[a-f0-9]{2}\/[a-f0-9]{64}\/(meta|body)\.json$/.test(path)
 const registryKey = Symbol.for("clara.automation-files")
 const shared = globalThis as typeof globalThis & { [registryKey]?: Map<string, AutomationFiles> }
 const registry = (shared[registryKey] ??= new Map<string, AutomationFiles>())
@@ -75,7 +75,7 @@ function operation(value: unknown): Operation {
 			throw new RecordStorageError("Invalid automation operation revision")
 	return op
 }
-const kinds: Collection[] = ["rules", "runs", "events", "grants", "effects"]
+const kinds: Collection[] = ["rules", "runs", "events", "effects"]
 export class AutomationFiles {
 	readonly root: string
 	private legacy?: string
@@ -241,11 +241,9 @@ export class AutomationFiles {
 					? meta.completedAt === null
 					: kind === "events"
 						? meta.deliveredAt === null
-						: kind === "grants"
-							? meta.revoked_at === null
-							: kind === "rules"
-								? meta.archivedAt === null && meta.enabled === true
-								: true
+						: kind === "rules"
+							? meta.archivedAt === null && meta.enabled === true
+							: true
 			if (isActive) active.set(meta.id, structuredClone(meta))
 			else active.delete(meta.id)
 		}
@@ -305,11 +303,9 @@ export class AutomationFiles {
 						? meta.completedAt === null
 						: kind === "events"
 							? meta.deliveredAt === null
-							: kind === "grants"
-								? meta.revoked_at === null
-								: kind === "rules"
-									? meta.archivedAt === null && meta.enabled === true
-									: true)
+							: kind === "rules"
+								? meta.archivedAt === null && meta.enabled === true
+								: true)
 				)
 					map.set(meta.id, meta)
 				else map.delete(meta.id)

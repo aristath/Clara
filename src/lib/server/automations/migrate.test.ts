@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { ensureAutomationLocalExecutionSchema } from "./legacy-fixture"
+import { ensureAutomationSchema } from "./legacy-fixture"
 import { migrateAutomations, readAutomationMigrationSource } from "./migrate"
 import { closeAutomationFiles, relativeRecord } from "./files"
 import { createAutomationStore } from "./store"
@@ -16,7 +16,7 @@ beforeEach(() => {
 	mkdirSync(dir, { recursive: true })
 	db = new Database(join(dir, ".state.sqlite"))
 	db.pragma("journal_mode=WAL")
-	ensureAutomationLocalExecutionSchema(db)
+	ensureAutomationSchema(db)
 	db.prepare("INSERT INTO automation_rules VALUES(?,?,1,NULL,?,?,?,0,90,'user',1000,2000,7,NULL,2000)").run(
 		id,
 		"Exact name",
@@ -60,7 +60,6 @@ it("migrates a live WAL snapshot exactly, preserves originals, and supports dry-
 		rules: 1,
 		runs: 1,
 		events: 1,
-		grants: 0,
 	})
 	expect(existsSync(join(dir, "automations"))).toBe(false)
 	migrateAutomations(root)
@@ -105,35 +104,6 @@ it("reports corrupt event identity before creating destination files", () => {
 	db.prepare("UPDATE automation_event_outbox SET event_id='wrong'").run()
 	expect(() => readAutomationMigrationSource(dir)).toThrow("identity mismatch")
 	expect(existsSync(join(dir, "automations"))).toBe(false)
-})
-
-it("preserves historical revoked grant snapshots and digests independently of the current rule", () => {
-	db.prepare("INSERT INTO automation_local_grants VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
-		"33333333-3333-4333-8333-333333333333",
-		id,
-		"phone",
-		3,
-		"Historical granted name",
-		'{"kind":"charging","state":"connected"}',
-		'{"kind":"phone_command","commandKind":"flashlight_set","payload":{"enabled":true}}',
-		"execution",
-		4000,
-		30,
-		"original-digest",
-		1400,
-		1800,
-	)
-	migrateAutomations(root)
-	const store = createAutomationStore(join(dir, "automations"))
-	expect(store.files.read("grants", "33333333-3333-4333-8333-333333333333")).toMatchObject({
-		rule_revision: 3,
-		rule_name: "Historical granted name",
-		rule_digest: "original-digest",
-		issued_at: 1400,
-		revoked_at: 1800,
-		cooldown_ms: 4000,
-		trigger_json: '{"kind":"charging","state":"connected"}',
-	})
 })
 it("rejects missing frozen snapshots without substituting the current rule", () => {
 	db.exec(

@@ -2,14 +2,11 @@ import { json, error, type RequestEvent } from "$lib/server/http-kit"
 import { openAutomationRuns } from "$lib/server/tools/automations"
 import { throwAutomationHttpError } from "../route"
 
-export function GET({ url, locals }: RequestEvent) {
-	const deviceId = optionalPositiveInteger(url.searchParams.get("device_id"), "device_id")
+export function GET({ url }: RequestEvent) {
 	const limit = optionalPositiveInteger(url.searchParams.get("limit"), "limit") ?? 100
 	if (limit > 500) error(400, "limit must be from 1 through 500")
 	try {
-		return json({
-			runs: openAutomationRuns({ device_id: deviceId, limit }, locals.userId),
-		})
+		return json({ runs: openAutomationRuns({ limit }) })
 	} catch (cause) {
 		throwAutomationHttpError(cause)
 	}

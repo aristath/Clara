@@ -1,20 +1,13 @@
 import { getToolJobStore } from "./jobs/runtime-store"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { createUserStateDb } from "../core/user-db"
+import { beforeEach, expect, it, vi } from "vitest"
 import { ToolJobStore } from "./jobs/store"
 import { ComicStore } from "./comic-strips/store"
 import { comicStripTools, validateComicRequest } from "./comic-strips"
-
 const state = vi.hoisted(() => ({
-	handle: null as unknown as ReturnType<typeof createUserStateDb>,
 	jobs: null as unknown as ToolJobStore,
 	dispatch: vi.fn(),
-}))
-vi.mock("../core/user-db", async (original) => ({
-	...(await original<typeof import("../core/user-db")>()),
-	getUserStateHandle: () => state.handle,
 }))
 vi.mock("../core/users", async (original) => ({
 	...(await original<typeof import("../core/users")>()),
@@ -27,13 +20,11 @@ vi.mock("./jobs/service", () => ({
 	dispatchToolJob: state.dispatch,
 }))
 beforeEach(() => {
-	state.handle = createUserStateDb(":memory:")
 	resetTestChatFiles(chatStore())
 	fixtureSession(chatStore(), "chat", "Chat", 1, 1, null)
 	state.jobs = getToolJobStore()
 	state.dispatch.mockReset().mockResolvedValue({ ok: true, text: "Queued" })
 })
-afterEach(() => state.handle.db.close())
 function job() {
 	return state.jobs.create({
 		name: "generate_comic_strip",

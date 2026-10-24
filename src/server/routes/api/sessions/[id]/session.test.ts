@@ -1,12 +1,10 @@
 import { fixtureSession, fixtureSessionChange, fixtureMessage } from "../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { errorStatus } from "@clara/shared"
 import { createRunToolExposure } from "$lib/server/chat/tool-exposure"
 import { toolResultToText } from "$lib/server/tools/types"
 import { sessionAdvancedToolsEnabled } from "$lib/server/chat/advanced-tools"
 import { assertToolAllowed } from "$lib/server/tools/permissions"
-
 const voice = vi.hoisted(() => ({
 	settings: {
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1, userId: "user-1", mode: "wake" },
@@ -25,27 +23,12 @@ vi.mock("$lib/server/core/users", async (original) => ({
 	currentUserId: () => voice.user,
 }))
 vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: voice.configure }))
-vi.mock("$lib/server/core/user-db", async () => {
-	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createUserStateDb(":memory:")
-	return {
-		createUserStateDb: real.createUserStateDb,
-		db: handle.db,
-		stmts: handle.stmts,
-		getUserStateHandle: () => handle,
-	}
-})
-
 let files: ReturnType<typeof chatStore>
-
 beforeAll(() => {
 	files = chatStore()
 })
-
 const { DELETE, GET, PUT } = await import("./route")
-
 const SESSION_ID = "sess-1"
-
 beforeEach(() => {
 	voice.settings.wakeWord = {
 		enabled: false,
@@ -60,7 +43,6 @@ beforeEach(() => {
 	files.delete(SESSION_ID)
 	fixtureSession(files, SESSION_ID, "Test", 1000, 1000, null)
 })
-
 function makeEvent(body: unknown, id = SESSION_ID) {
 	return {
 		params: { id } as Record<string, string>,
@@ -71,17 +53,16 @@ function makeEvent(body: unknown, id = SESSION_ID) {
 		}),
 	} as unknown as Parameters<typeof PUT>[0]
 }
-
-function expectSyncStatus(run: () => unknown, status: number): void {
-	try {
-		run()
-		throw new Error("expected route to reject")
-	} catch (error) {
-		expect(errorStatus(error)).toBe(status)
-	}
-}
-
 describe("session route", () => {
+	it("exposes Notifications as a normal web conversation", async () => {
+		fixtureSession(files, "system_notifications", "Notifications", 1, 1, null)
+		const event = makeEvent({ name: "Notices" }, "system_notifications")
+		expect((await GET(event)).status).toBe(200)
+		expect((await PUT(event)).status).toBe(200)
+		expect(files.session("system_notifications")).toMatchObject({ name: "Notices" })
+		expect((await DELETE(event)).status).toBe(200)
+		expect(files.session("system_notifications")).toBeNull()
+	})
 	it("persists a brain per chat without changing other metadata or starting voice work", async () => {
 		fixtureSessionChange(files, SESSION_ID, { meta: { custom: "preserved" } })
 		fixtureSession(files, "brain-other", "Other", 1000, 1000, null)
@@ -106,7 +87,6 @@ describe("session route", () => {
 	it.each(["subconcious", "", 1, null, true, {}, []])("rejects an invalid chat brain: %j", async (chat_brain) => {
 		await expect(PUT(makeEvent({ chat_brain }))).rejects.toMatchObject({ status: 400 })
 	})
-
 	it("persists a per-chat effort without changing other metadata or sessions", async () => {
 		fixtureSessionChange(files, SESSION_ID, {
 			meta: JSON.parse(JSON.stringify({ custom: "preserved" })),
@@ -115,7 +95,15 @@ describe("session route", () => {
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: null })
 		await PUT(makeEvent({ reasoning_effort: "low" }))
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "low" })
-		expect(JSON.parse((files.session(SESSION_ID) as { meta: string }).meta)).toEqual({
+		expect(
+			JSON.parse(
+				(
+					files.session(SESSION_ID) as {
+						meta: string
+					}
+				).meta,
+			),
+		).toEqual({
 			custom: "preserved",
 			reasoning_effort: "low",
 		})
@@ -128,18 +116,15 @@ describe("session route", () => {
 		await PUT(makeEvent({ reasoning_effort: null }))
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: null })
 	})
-
 	it("persists off and allows switching back to a reasoning level", async () => {
 		await PUT(makeEvent({ reasoning_effort: "off" }))
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "off" })
 		await PUT(makeEvent({ reasoning_effort: "low" }))
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "low" })
 	})
-
 	it.each(["high", "", 1, [], {}])("rejects an effort outside configured levels: %j", async (effort) => {
 		await expect(PUT(makeEvent({ reasoning_effort: effort }))).rejects.toMatchObject({ status: 400 })
 	})
-
 	it("defaults advanced tools off and persists the choice only for the selected session", async () => {
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: false })
 		fixtureSessionChange(files, SESSION_ID, {
@@ -157,7 +142,15 @@ describe("session route", () => {
 			})
 			await PUT(makeEvent({ advanced_tools_enabled: false }))
 			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: false })
-			expect(JSON.parse((files.session(SESSION_ID) as { meta: string }).meta)).toEqual({
+			expect(
+				JSON.parse(
+					(
+						files.session(SESSION_ID) as {
+							meta: string
+						}
+					).meta,
+				),
+			).toEqual({
 				custom: "preserved",
 				advanced_tools_enabled: false,
 			})
@@ -165,11 +158,9 @@ describe("session route", () => {
 			files.delete("advanced-other")
 		}
 	})
-
 	it.each(["true", 1, null])("rejects malformed advanced tools preference: %j", async (value) => {
 		await expect(PUT(makeEvent({ advanced_tools_enabled: value }))).rejects.toMatchObject({ status: 400 })
 	})
-
 	it("hides disabled capabilities and revokes revealed tools when switched off, including workers", async () => {
 		const scope = { profile: "chat" as const, settings: {}, sessionId: SESSION_ID }
 		const exposure = createRunToolExposure({
@@ -189,7 +180,9 @@ describe("session route", () => {
 						await exposure.execute("tools_list", { group: query === "run_shell" ? "shell" : "files" }),
 					),
 				) as {
-					tools: { name: string }[]
+					tools: {
+						name: string
+					}[]
 				}
 			).tools.map((tool) => tool.name)
 		expect(await search("run_shell")).toEqual([])
@@ -235,64 +228,70 @@ describe("session route", () => {
 			files.delete("advanced-worker")
 		}
 	})
-
-	it("does not expose or mutate the system notification session", async () => {
-		fixtureSession(files, "system_notifications", "system_notifications", 1, 1, null)
-		const event = makeEvent({ name: "changed" }, "system_notifications")
-
-		expectSyncStatus(() => GET(event), 404)
-		await expect(PUT(event)).rejects.toMatchObject({ status: 404 })
-		expectSyncStatus(() => DELETE(event), 404)
-		expect(files.session("system_notifications")).toMatchObject({ name: "system_notifications" })
-		files.delete("system_notifications")
-	})
 	it("accepts string and null agent_id values", async () => {
 		await PUT(makeEvent({ agent_id: "magi" }))
-		expect((files.session(SESSION_ID) as { agent_id: string | null }).agent_id).toBe("magi")
-
+		expect(
+			(
+				files.session(SESSION_ID) as {
+					agent_id: string | null
+				}
+			).agent_id,
+		).toBe("magi")
 		await PUT(makeEvent({ agent_id: null }))
-		expect((files.session(SESSION_ID) as { agent_id: string | null }).agent_id).toBeNull()
+		expect(
+			(
+				files.session(SESSION_ID) as {
+					agent_id: string | null
+				}
+			).agent_id,
+		).toBeNull()
 	})
-
 	it("rejects non-string agent_id values with a 400", async () => {
 		await expect(PUT(makeEvent({ agent_id: 123 }))).rejects.toMatchObject({ status: 400 })
 	})
-
 	it("rejects non-string name values with a 400", async () => {
 		await expect(PUT(makeEvent({ name: { bad: true } }))).rejects.toMatchObject({ status: 400 })
 	})
-
 	it("trims renamed sessions before saving", async () => {
 		const response = await PUT(makeEvent({ name: "  Portfolio review  " }))
-		const session = (await response.json()) as { name: string }
-
+		const session = (await response.json()) as {
+			name: string
+		}
 		expect(session.name).toBe("Portfolio review")
 		expect(files.session(SESSION_ID)).toMatchObject({ name: "Portfolio review", name_source: "manual" })
 	})
-
 	it("resets blank session names from the conversation instead of a date", async () => {
 		fixtureMessage(files, SESSION_ID, "user", "Plan the kitchen renovation budget and timeline", 1001)
-
 		const response = await PUT(makeEvent({ name: "   " }))
-		const session = (await response.json()) as { name: string; name_source: string }
-
+		const session = (await response.json()) as {
+			name: string
+			name_source: string
+		}
 		expect(session.name).toBe("Plan the kitchen renovation budget and timeline")
 		expect(session.name_source).toBe("fallback")
 	})
-
 	it("archives and unarchives a session", async () => {
 		await PUT(makeEvent({ archived: true }))
-		expect((files.session(SESSION_ID) as { archived_at: number | null }).archived_at).toBeGreaterThan(1000)
-
+		expect(
+			(
+				files.session(SESSION_ID) as {
+					archived_at: number | null
+				}
+			).archived_at,
+		).toBeGreaterThan(1000)
 		await PUT(makeEvent({ archived: false }))
-		expect((files.session(SESSION_ID) as { archived_at: number | null }).archived_at).toBeNull()
+		expect(
+			(
+				files.session(SESSION_ID) as {
+					archived_at: number | null
+				}
+			).archived_at,
+		).toBeNull()
 	})
-
 	it("rejects non-boolean archive values with a 400", async () => {
 		await expect(PUT(makeEvent({ archived: "yes" }))).rejects.toMatchObject({ status: 400 })
 	})
 })
-
 it("ignores the former TTS preference while preserving metadata and listening controls", async () => {
 	fixtureSessionChange(files, SESSION_ID, {
 		meta: JSON.parse(JSON.stringify({ custom: { kept: true }, tts_enabled: false })),
@@ -302,7 +301,15 @@ it("ignores the former TTS preference while preserving metadata and listening co
 	const restored: unknown = await (await GET(makeEvent({}))).json()
 	expect(restored).toMatchObject({ listening_mode: "wake" })
 	expect(restored).not.toHaveProperty("tts_enabled")
-	expect(JSON.parse((files.session(SESSION_ID) as { meta: string }).meta)).toEqual({
+	expect(
+		JSON.parse(
+			(
+				files.session(SESSION_ID) as {
+					meta: string
+				}
+			).meta,
+		),
+	).toEqual({
 		custom: { kept: true },
 		tts_enabled: false,
 		listening_mode: "wake",
@@ -352,7 +359,6 @@ it.each([{ listening_mode: "other" }, { listening_mode: true }, { listening_mode
 		await expect(PUT(makeEvent(body))).rejects.toMatchObject({ status: 400 })
 	},
 )
-
 it("requires unlocking before changing voice controls and hides private chat voice preferences", async () => {
 	const { markSessionPrivate, unlockSession } = await import("$lib/server/chat/privacy")
 	await PUT(makeEvent({ listening_mode: "wake" }))
@@ -367,7 +373,6 @@ it("requires unlocking before changing voice controls and hides private chat voi
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
 })
-
 it("rolls back the old chat's listening change if enabling the new chat fails", async () => {
 	fixtureSession(files, "switch-failure", "Second", 1000, 1000, null)
 	await PUT(makeEvent({ listening_mode: "wake" }))

@@ -1,25 +1,19 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import { beforeEach, describe, expect, it } from "vitest"
 import { type AutomationStore, type AutomationTriggerInput } from "./store"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 const SECOND_RULE_ID = "22222222-2222-4222-8222-222222222222"
-const PLACE_ID = "33333333-3333-4333-8333-333333333333"
-const DEVICE = "automation-phone-device-key"
-let db: DatabaseType
+
 let store: AutomationStore
 
-function notificationRule(overrides: Record<string, unknown> = {}) {
+function coreRule(overrides: Record<string, unknown> = {}) {
 	return {
 		id: RULE_ID,
 		name: "Messages from family",
-		devicePubkey: DEVICE,
 		trigger: {
-			kind: "notification" as const,
-			event: "posted" as const,
-			packageNames: ["com.example.messages"],
+			kind: "calendar" as const,
+			event: "created" as const,
 			query: "family",
 		},
 		action: { kind: "notify" as const, title: "Family message", body: "A family message arrived." },
@@ -30,11 +24,8 @@ function notificationRule(overrides: Record<string, unknown> = {}) {
 
 describe("user-defined automation store", () => {
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
-		store = createAutomationStore(db)
+		store = createAutomationStore()
 	})
-
-	afterEach(() => db.close())
 
 	it("stores a normalized recurring time rule and rejects stale concurrent edits", () => {
 		const created = store.createRule(
@@ -58,7 +49,6 @@ describe("user-defined automation store", () => {
 			id: RULE_ID,
 			name: "Morning review",
 			enabled: true,
-			devicePubkey: null,
 			authority: "recommendation",
 			cooldownMs: 60_000,
 			retentionDays: 365,
@@ -82,33 +72,16 @@ describe("user-defined automation store", () => {
 
 	it("accepts every committed trigger family with bounded typed filters", () => {
 		const triggers: AutomationTriggerInput[] = [
-			{ kind: "calendar", event: "starting", minutesBefore: 15, query: "dentist", calendarIds: ["work"] },
+			{ kind: "calendar", event: "starting", minutesBefore: 15, query: "dentist" },
 			{ kind: "todo", event: "due", minutesBefore: 30, todoId: 9, tags: ["calls"] },
-			{ kind: "notification", event: "updated", packageNames: ["com.example.app"], channelIds: ["orders"] },
-			{ kind: "location", transition: "enter", placeId: PLACE_ID },
-			{ kind: "activity", transition: "enter", activities: ["walking", "cycling"] },
-			{ kind: "charging", state: "connected", batteryPercent: 40 },
-			{ kind: "connectivity", state: "online", networkTypes: ["wifi", "ethernet"] },
-			{ kind: "health", event: "created", recordTypes: ["steps", "heart_rate"] },
 			{ kind: "clara", eventTypes: ["chat.finished", "todo.created"] },
 		]
 
 		triggers.forEach((trigger, index) => {
-			const devicePubkey = [
-				"notification",
-				"location",
-				"activity",
-				"charging",
-				"connectivity",
-				"health",
-			].includes(trigger.kind)
-				? DEVICE
-				: null
 			const rule = store.createRule(
 				{
 					id: `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000001`,
 					name: `Rule ${index}`,
-					devicePubkey,
 					trigger,
 					action: { kind: "record" },
 					authority: "observation",
@@ -121,60 +94,10 @@ describe("user-defined automation store", () => {
 		expect(store.listRules({ archived: false })).toHaveLength(triggers.length)
 	})
 
-	it("requires device scope for phone data and refuses authority escalation", () => {
-		expect(() => store.createRule({ ...notificationRule(), devicePubkey: null })).toThrow(
-			"automation_device_required",
-		)
-		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				action: { kind: "record" },
-				authority: "execution",
-			}),
-		).toThrow("automation_record_authority_invalid")
-		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				action: { kind: "phone_command", request: { kind: "message_compose", recipient: "+30123456789" } },
-				authority: "execution",
-			}),
-		).toThrow("automation_phone_command_requires_confirmation")
-		for (const request of [
-			{ kind: "alarm_set" as const, hour: 7, minutes: 30 },
-			{ kind: "timer_start" as const, seconds: 300 },
-		]) {
-			expect(() =>
-				store.createRule({
-					...notificationRule(),
-					action: { kind: "phone_command", request },
-					authority: "execution",
-				}),
-			).toThrow("automation_phone_command_requires_confirmation")
-		}
-		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				action: { kind: "phone_command", request: { kind: "flashlight_set", enabled: true } },
-				authority: "recommendation",
-			}),
-		).toThrow("automation_recommendation_action_invalid")
-
-		const safe = store.createRule({
-			...notificationRule(),
-			action: { kind: "phone_command", request: { kind: "flashlight_set", enabled: true } },
-			authority: "execution",
-		})
-		expect(safe.action).toEqual({
-			kind: "phone_command",
-			commandKind: "flashlight_set",
-			payload: { enabled: true },
-		})
-	})
-
 	it("deduplicates trigger events, applies cooldown, and completes pending work once", () => {
 		const rule = store.createRule(
 			{
-				...notificationRule(),
+				...coreRule(),
 				action: { kind: "notify", title: "Order", body: "An order changed." },
 				authority: "confirmation",
 				cooldownMs: 10_000,
@@ -203,7 +126,7 @@ describe("user-defined automation store", () => {
 	})
 
 	it("settles recommendations and audits preparation or confirmation approval before execution", () => {
-		const recommendedRule = store.createRule(notificationRule(), 1_000)
+		const recommendedRule = store.createRule(coreRule(), 1_000)
 		const recommended = store.beginRun(recommendedRule.id, "notification:recommended", {}, 2_000)!.run
 		expect(recommended).toMatchObject({
 			status: "recommended",
@@ -222,7 +145,7 @@ describe("user-defined automation store", () => {
 
 		const preparedRule = store.createRule(
 			{
-				...notificationRule(),
+				...coreRule(),
 				id: SECOND_RULE_ID,
 				authority: "preparation",
 			},
@@ -233,7 +156,7 @@ describe("user-defined automation store", () => {
 			status: "prepared",
 			result: { preview: "Family message" },
 		})
-		expect(store.listOpenRuns({ devicePubkey: DEVICE })).toHaveLength(1)
+		expect(store.listOpenRuns({})).toHaveLength(1)
 		const approved = store.approveRun(prepared.id, "user:user-1:web", 5_000)
 		expect(approved).toMatchObject({
 			status: "pending_execution",
@@ -252,7 +175,7 @@ describe("user-defined automation store", () => {
 	})
 
 	it("archives and restores rules without erasing their authority or audit history", () => {
-		const rule = store.createRule(notificationRule(), 1_000)
+		const rule = store.createRule(coreRule(), 1_000)
 		const run = store.beginRun(rule.id, "notification:event:1", {}, 2_000)!.run
 		const archived = store.archiveRule(rule.id, 1, 3_000)
 		expect(archived).toMatchObject({ enabled: true, revision: 2, archivedAt: 3_000 })
@@ -266,8 +189,8 @@ describe("user-defined automation store", () => {
 	})
 
 	it("prunes completed audit rows using each rule retention while preserving pending confirmation", () => {
-		const short = store.createRule({ ...notificationRule(), retentionDays: 1 }, 1_000)
-		const long = store.createRule({ ...notificationRule(), id: SECOND_RULE_ID, retentionDays: 30 }, 1_000)
+		const short = store.createRule({ ...coreRule(), retentionDays: 1 }, 1_000)
+		const long = store.createRule({ ...coreRule(), id: SECOND_RULE_ID, retentionDays: 30 }, 1_000)
 		const shortDone = store.beginRun(short.id, "short:done", {}, 2_000)!.run
 		const longDone = store.beginRun(long.id, "long:done", {}, 2_000)!.run
 		store.completeRun(shortDone.id, "recommended", null, null, 2_100)
@@ -305,27 +228,23 @@ describe("user-defined automation store", () => {
 				authority: "observation",
 			}),
 		).toThrow("automation_time_invalid")
+		for (const kind of ["notification", "health", "charging", "location", "activity", "connectivity"]) {
+			expect(() => store.createRule({ ...coreRule(), trigger: { kind } as never })).toThrow(
+				"automation_trigger_kind_invalid",
+			)
+		}
+		expect(() => store.createRule({ ...coreRule(), action: { kind: "phone_command" } as never })).toThrow(
+			"automation_action_kind_invalid",
+		)
+		expect(() => store.createRule({ ...coreRule(), action: { kind: "record" }, authority: "execution" })).toThrow(
+			"automation_record_authority_invalid",
+		)
 		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				trigger: { kind: "notification", event: "posted", packageNames: ["not a package"] },
-			}),
-		).toThrow("automation_notification_package_invalid")
-		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				trigger: { kind: "health", event: "created", recordTypes: ["diagnosis"] },
-			}),
-		).toThrow("automation_health_record_type_invalid")
-		expect(() =>
-			store.createRule({
-				...notificationRule(),
-				trigger: { kind: "charging", state: "connected", secret: true } as never,
-			}),
+			store.createRule({ ...coreRule(), trigger: { kind: "calendar", event: "created", secret: true } as never }),
 		).toThrow("automation_trigger_field_invalid")
 	})
 	it("retains approval details when a delayed review save annotates the same run", () => {
-		store.createRule({ ...notificationRule(), authority: "confirmation" }, 1000)
+		store.createRule({ ...coreRule(), authority: "confirmation" }, 1000)
 		const begun = store.beginRun(RULE_ID, "review-race", {}, 2000)!
 		store.approveRun(begun.run.id, "user:user-1:web", 2100)
 		store.annotateRun(begun.run.id, { preview: { kind: "notify" }, reviewNotificationId: 1 })

@@ -2,8 +2,6 @@ import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
 import { installSoundRecipe } from "$lib/server/shortcodes/sounds"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
-import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$lib/server/phone-notifications/recovery"
-import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
@@ -14,14 +12,11 @@ import { lightingController } from "$lib/server/lighting/controller"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
-import { startPipeEdge, stopPipeEdge } from "$lib/server/edge"
+import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
-import {
-	registerMobileNotificationMirror,
-	unregisterMobileNotificationMirror,
-} from "$lib/server/notifications/chat-mirror"
+
 import { startAutomationScheduler, stopAutomationScheduler } from "$lib/server/automations/scheduler"
 import { startAutomationEventDispatcher, stopAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 import { startClaraAutomationEventBridge, stopClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
@@ -35,7 +30,7 @@ import { ensurePlaybookQueueStarted, stopPlaybookQueue } from "$lib/server/playb
 
 let started = false
 
-export function startBackgroundServices(): void {
+export function startBackgroundServices(corePort = Number(process.env.PORT) || 3000): void {
 	if (started) return
 	installInnerRecipes()
 	installSoundRecipe()
@@ -49,8 +44,6 @@ export function startBackgroundServices(): void {
 		console.error("Failed to configure default breathing:", errorMessage(err)),
 	)
 	startClaraAutomationEventBridge()
-	startPhoneContactRecovery()
-	startPhoneNotificationRecovery()
 
 	try {
 		const settings = loadDeviceSettings()
@@ -68,8 +61,7 @@ export function startBackgroundServices(): void {
 	void ensurePlaybookQueueStarted().catch((err: unknown) =>
 		console.error("Failed to start task queue:", errorMessage(err)),
 	)
-	registerMobileNotificationMirror()
-	startPipeEdge()
+	startMobileAccess(corePort)
 }
 
 /** All process-owned services are stopped here; integrations never exit the process. */
@@ -90,8 +82,6 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
-		stopPhoneContactRecovery,
-		stopPhoneNotificationRecovery,
 		stopSoulUpdate,
 		stopActivityHeartbeat,
 		stopAutonomy,
@@ -105,12 +95,12 @@ export async function stopBackgroundServices(): Promise<void> {
 		shutdownSoundPlayback,
 		shutdownBreathing,
 		() => lightingController.shutdown(),
-		stopPipeEdge,
+		stopMobileAccess,
 		shutdownHimalaya,
 	].map(attempt)
 	const results = await Promise.allSettled([...quiescing, ...workers])
 	const integrations = await Promise.allSettled(
-		[unregisterMobileNotificationMirror, shutdownPool, shutdownPlaybackMeter, shutdownInputMeter].map(attempt),
+		[shutdownPool, shutdownPlaybackMeter, shutdownInputMeter].map(attempt),
 	)
 	const errors = [...results, ...integrations].filter((result) => result.status === "rejected")
 	if (errors.length)

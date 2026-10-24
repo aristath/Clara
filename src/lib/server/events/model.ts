@@ -65,7 +65,6 @@ export interface EventItemInput {
  * metadata, which remains user-editable calendar content. */
 export interface EventMutationContext {
 	calendarId?: string
-	devicePubkey?: string
 	automationLineage?: string[]
 }
 

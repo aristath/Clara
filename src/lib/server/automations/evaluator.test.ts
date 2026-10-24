@@ -1,7 +1,5 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import { beforeEach, describe, expect, it } from "vitest"
 import { type AutomationRuleInput, type AutomationStore } from "./store"
 import {
 	approveAndExecuteAutomationRun,
@@ -12,16 +10,10 @@ import {
 	type AutomationActionDependencies,
 	type AutomationEvent,
 } from "./evaluator"
-import { claimAutomationLocalExecution } from "./local-grants"
 
-const DEVICE = "phone-device-a"
-const OTHER_DEVICE = "phone-device-b"
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 const SECOND_RULE_ID = "22222222-2222-4222-8222-222222222222"
-const PLACE_ID = "33333333-3333-4333-8333-333333333333"
-const COMMAND_ID = "44444444-4444-4444-8444-444444444444"
 
-let db: DatabaseType
 let store: AutomationStore
 let notificationId: number
 let todoId: number
@@ -29,8 +21,6 @@ let notices: Parameters<AutomationActionDependencies["notify"]>[0][]
 let todos: Parameters<AutomationActionDependencies["createTodo"]>[0][]
 let todoContexts: Parameters<AutomationActionDependencies["createTodo"]>[1][]
 let questions: Parameters<AutomationActionDependencies["askClara"]>[0][]
-let phoneCommands: Parameters<AutomationActionDependencies["queuePhoneCommand"]>[0][]
-let cancelledPhoneCommands: string[]
 let deps: AutomationActionDependencies
 
 function rule(input: Partial<AutomationRuleInput> = {}): AutomationRuleInput {
@@ -56,16 +46,14 @@ function event(input: Partial<AutomationEvent> = {}): AutomationEvent {
 
 describe("governed automation evaluator", () => {
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
-		store = createAutomationStore(db)
+		store = createAutomationStore()
 		notificationId = 40
 		todoId = 90
 		notices = []
 		todos = []
 		todoContexts = []
 		questions = []
-		phoneCommands = []
-		cancelledPhoneCommands = []
+
 		deps = {
 			store,
 			now: () => 20_000,
@@ -82,23 +70,8 @@ describe("governed automation evaluator", () => {
 				questions.push(input)
 				return Promise.resolve("Clara's bounded answer")
 			},
-			queuePhoneCommand: (input) => {
-				phoneCommands.push(input)
-				return {
-					id: COMMAND_ID,
-					status: "pending_execution",
-					confirmation_policy: "preauthorized",
-					expires_at: 3_620_000,
-				}
-			},
-			cancelPhoneCommand: (id) => {
-				cancelledPhoneCommands.push(id)
-				return true
-			},
 		}
 	})
-
-	afterEach(() => db.close())
 
 	it("matches every trigger family and enforces their typed filters", async () => {
 		const cases: { trigger: AutomationRuleInput["trigger"]; event: AutomationEvent }[] = [
@@ -108,7 +81,6 @@ describe("governed automation evaluator", () => {
 					event: "starting",
 					minutesBefore: 15,
 					query: "DENTIST",
-					calendarIds: ["work"],
 				},
 				event: event({
 					kind: "calendar",
@@ -123,67 +95,6 @@ describe("governed automation evaluator", () => {
 				}),
 			},
 			{
-				trigger: {
-					kind: "notification",
-					event: "posted",
-					packageNames: ["com.example.messages"],
-					channelIds: ["family"],
-					categories: ["message"],
-					query: "arrived",
-				},
-				event: event({
-					kind: "notification",
-					devicePubkey: DEVICE,
-					payload: {
-						event: "posted",
-						packageName: "COM.EXAMPLE.MESSAGES",
-						channelId: "FAMILY",
-						category: "MESSAGE",
-						text: "I arrived safely",
-					},
-				}),
-			},
-			{
-				trigger: { kind: "location", transition: "enter", placeId: PLACE_ID },
-				event: event({
-					kind: "location",
-					devicePubkey: DEVICE,
-					payload: { transition: "enter", placeId: PLACE_ID },
-				}),
-			},
-			{
-				trigger: { kind: "activity", transition: "enter", activities: ["walking", "cycling"] },
-				event: event({
-					kind: "activity",
-					devicePubkey: DEVICE,
-					payload: { transition: "enter", activity: "CYCLING" },
-				}),
-			},
-			{
-				trigger: { kind: "charging", state: "connected", batteryPercent: 40 },
-				event: event({
-					kind: "charging",
-					devicePubkey: DEVICE,
-					payload: { state: "connected", batteryPercent: 22 },
-				}),
-			},
-			{
-				trigger: { kind: "connectivity", state: "online", networkTypes: ["wifi"] },
-				event: event({
-					kind: "connectivity",
-					devicePubkey: DEVICE,
-					payload: { state: "online", networkType: "WIFI" },
-				}),
-			},
-			{
-				trigger: { kind: "health", event: "created", recordTypes: ["steps"] },
-				event: event({
-					kind: "health",
-					devicePubkey: DEVICE,
-					payload: { event: "created", recordType: "STEPS" },
-				}),
-			},
-			{
 				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
 				event: event(),
 			},
@@ -195,16 +106,6 @@ describe("governed automation evaluator", () => {
 				rule({
 					id,
 					trigger: item.trigger,
-					devicePubkey: [
-						"notification",
-						"location",
-						"activity",
-						"charging",
-						"connectivity",
-						"health",
-					].includes(item.trigger.kind)
-						? DEVICE
-						: null,
 				}),
 				1_000 + index,
 			)
@@ -213,32 +114,7 @@ describe("governed automation evaluator", () => {
 		}
 	})
 
-	it("leaves an actively delegated device rule exclusively to Android", async () => {
-		const delegated = store.createRule(
-			rule({
-				devicePubkey: DEVICE,
-				trigger: { kind: "charging", state: "connected" },
-				action: { kind: "notify", title: "Connected", body: "Charging" },
-			}),
-			10_000,
-		)
-		claimAutomationLocalExecution(
-			{ id: delegated.id, expected_revision: delegated.revision },
-			DEVICE,
-			store,
-			11_000,
-			"55555555-5555-4555-8555-555555555555",
-		)
-
-		const evaluated = await evaluateAutomationEvent(
-			event({ kind: "charging", devicePubkey: DEVICE, payload: { state: "connected" } }),
-			deps,
-		)
-		expect(evaluated).toEqual({ eventId: "event-1", matchedRuleIds: [], runs: [] })
-		expect(notices).toEqual([])
-	})
-
-	it("targets time events to one rule and prevents replays, cross-device events, and lineage cycles", async () => {
+	it("targets time events to one rule and prevents replays, lineage cycles", async () => {
 		store.createRule(
 			rule({
 				trigger: {
@@ -265,22 +141,6 @@ describe("governed automation evaluator", () => {
 		expect(replay.runs[0]).toMatchObject({ id: first.runs[0]?.id })
 		expect(notices).toHaveLength(1)
 
-		store.createRule(
-			rule({
-				id: "44444444-4444-4444-8444-444444444444",
-				devicePubkey: DEVICE,
-				trigger: { kind: "notification", event: "posted" },
-			}),
-			1_000,
-		)
-		expect(
-			(
-				await evaluateAutomationEvent(
-					event({ kind: "notification", devicePubkey: OTHER_DEVICE, payload: { event: "posted" } }),
-					deps,
-				)
-			).matchedRuleIds,
-		).toEqual([])
 		expect(
 			(await evaluateAutomationEvent(event({ id: "targeted-clara", targetRuleId: SECOND_RULE_ID }), deps))
 				.matchedRuleIds,
@@ -311,10 +171,8 @@ describe("governed automation evaluator", () => {
 		expect(questions[0]?.event.payload.message).toBe("Chat finished")
 		expect(notices).toHaveLength(1)
 		expect(notices[0]).toMatchObject({
-			kind: "proactive",
 			title: "Ask safely",
 			body: "Clara's bounded answer",
-			destination: "AUTOMATION",
 		})
 		expect(recommended.runs.find((run) => run.ruleId === SECOND_RULE_ID)).toMatchObject({
 			status: "recommended",
@@ -376,39 +234,6 @@ describe("governed automation evaluator", () => {
 		)
 	})
 
-	it("queues one attributed phone command and leaves the automation pending until its result", async () => {
-		store.createRule(
-			rule({
-				devicePubkey: DEVICE,
-				action: { kind: "phone_command", request: { kind: "flashlight_set", enabled: true } },
-				authority: "execution",
-			}),
-			1_000,
-		)
-		const run = (await evaluateAutomationEvent(event(), deps)).runs[0]
-		expect(run).toMatchObject({
-			devicePubkey: DEVICE,
-			status: "pending_execution",
-			result: {
-				delivery: "phone_device_command",
-				commandId: COMMAND_ID,
-				commandKind: "flashlight_set",
-				commandStatus: "pending_execution",
-				confirmationPolicy: "preauthorized",
-				commandExpiresAt: 3_620_000,
-			},
-		})
-		expect(phoneCommands).toEqual([
-			expect.objectContaining({
-				devicePubkey: DEVICE,
-				kind: "flashlight_set",
-				payload: { enabled: true },
-				runId: run?.id,
-				ruleId: RULE_ID,
-			}),
-		])
-	})
-
 	it("denies open runs with an auditable actor and never performs their action", async () => {
 		store.createRule(rule({ authority: "preparation" }), 1_000)
 		const run = (await evaluateAutomationEvent(event(), deps)).runs[0]
@@ -421,12 +246,11 @@ describe("governed automation evaluator", () => {
 		})
 	})
 
-	it("cancels a pending phone execution before Android can acknowledge it", async () => {
+	it("cancels a prepared Core action before approval", async () => {
 		store.createRule(
 			rule({
-				devicePubkey: DEVICE,
-				action: { kind: "phone_command", request: { kind: "flashlight_set", enabled: true } },
-				authority: "execution",
+				action: { kind: "todo_create", title: "Do not create" },
+				authority: "preparation",
 			}),
 			1_000,
 		)
@@ -438,28 +262,22 @@ describe("governed automation evaluator", () => {
 			completedAt: 20_000,
 			result: { cancellation: { by: "user:user-1:web", at: 20_000 } },
 		})
-		expect(cancelledPhoneCommands).toEqual([COMMAND_ID])
+		expect(todos).toEqual([])
 	})
 
-	it("settles action failures and sends a device-scoped problem notice", async () => {
+	it("settles action failures and posts a problem notice", async () => {
 		store.createRule(
 			rule({
-				devicePubkey: DEVICE,
-				trigger: { kind: "notification", event: "posted" },
+				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
 				action: { kind: "todo_create", title: "Broken" },
 			}),
 			1_000,
 		)
 		deps.createTodo = () => Promise.reject(new Error("database unavailable"))
-		const result = await evaluateAutomationEvent(
-			event({ kind: "notification", devicePubkey: DEVICE, payload: { event: "posted" } }),
-			deps,
-		)
+		const result = await evaluateAutomationEvent(event(), deps)
 		expect(result.runs[0]).toMatchObject({ status: "failed", error: "database unavailable" })
 		expect(notices).toHaveLength(1)
 		expect(notices[0]).toMatchObject({
-			kind: "problem",
-			devicePubkey: DEVICE,
 			title: "Automation failed",
 			body: "Automation: database unavailable",
 		})

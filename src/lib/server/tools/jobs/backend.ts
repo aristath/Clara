@@ -1,4 +1,3 @@
-import { persistIncomingNotifications } from "../../phone-notifications/files"
 import { loadSettings } from "../../core/settings"
 import { expandSettings } from "../../core/workspace"
 import { acquireMcpPool } from "../../integrations/mcp-pool"
@@ -8,20 +7,11 @@ import { assertToolAllowed } from "../permissions"
 import { listSkills } from "../../instructions/skills"
 import { runSubAgent } from "../../chat/context"
 import { himalayaProcessStatus, himalayaProcessCancel } from "../../integrations/himalaya"
-import { phoneDeviceCommandStatus, cancelPhoneDeviceCommand } from "../../phone-device/commands"
-import {
-	phoneNotificationCommandStatus,
-	expirePhoneNotificationCommands,
-	cancelPhoneNotificationCommand,
-} from "../../phone-notifications/commands"
+
 import { object, normalizeOutcome } from "./outcome"
 import type { ToolJob } from "./store"
 import { toolResultToText, type ToolResult } from "../types"
 import { errorMessage, reasoningOptions } from "@clara/shared"
-import { currentUserId } from "../../core/users"
-import { getAppHandle } from "../../core/app-store"
-import { resolvePhoneDevice } from "../phone-device"
-import { phoneContextObservation } from "../../phone-context/store"
 import { workflowNames } from "../workflows/spec"
 import { videoJobStatus, cancelVideo } from "../../integrations/videogen"
 import { completeVideo } from "../videos"
@@ -140,19 +130,11 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 				if (result.data?.running === true) return null
 				return result
 			}
-			let status: Record<string, unknown> | null
-			if (external.kind === "phone") status = phoneDeviceCommandStatus(external.id)
-			else if (external.kind === "phone_notification") {
-				await persistIncomingNotifications(() =>
-					expirePhoneNotificationCommands(Date.now(), undefined, undefined, external.id),
-				)
-				status = phoneNotificationCommandStatus(external.id)
-			} else
-				status = object(
-					JSON.parse(
-						toolResultToText(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
-					),
-				)
+			const status = object(
+				JSON.parse(
+					toolResultToText(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
+				),
+			)
 			if (!status) {
 				unknown = true
 				outcomes.push({ id: external.id, status: "unknown" })
@@ -187,16 +169,7 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 	const failures = outcomes.filter(
 		(item) => !["executed", "done", "completed", "succeeded"].includes(String(item.status)),
 	)
-	let refreshedLocation: Record<string, unknown> = {}
-	if (job.name === "phone_location_current" && !failures.length && typeof outcomes[0]?.observation_id === "string") {
-		const device = resolvePhoneDevice(Number(job.result?.data?.device_id), currentUserId(), getAppHandle())
-		const observation = phoneContextObservation(outcomes[0].observation_id, device.pubkey)
-		if (observation?.kind === "location")
-			refreshedLocation = {
-				fresh: true,
-				location: { ...observation, content_boundary: "untrusted_external_data" },
-			}
-	}
+
 	return {
 		ok: !failures.length,
 		text: failures.length
@@ -204,7 +177,6 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 			: "External tool execution completed.",
 		data: {
 			...job.result?.data,
-			...refreshedLocation,
 			outcomes,
 			external: job.external,
 			...(unknown ? { outcomeUnknown: true } : {}),
@@ -222,9 +194,5 @@ export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 		else if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
 		else if (external.kind === "sentinel_run")
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
-		else if (external.kind === "phone") cancelPhoneDeviceCommand(external.id, "core:tool_job_cancel")
-		else {
-			await persistIncomingNotifications(() => cancelPhoneNotificationCommand(external.id))
-		}
 	}
 }

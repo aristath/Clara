@@ -116,7 +116,6 @@ export class MediaPublishedError extends Error {
 /** One process owns writes. Synchronous read/modify/replace serializes each patch without an await gap. */
 export class MediaCatalog {
 	readonly directory: string
-	private readonly changed: (external: boolean) => void
 	private records = new Map<string, MediaRecord>()
 	private signatures = new Map<string, string>()
 	private warnings = new Set<string>()
@@ -124,9 +123,8 @@ export class MediaCatalog {
 	private dirty = true
 	private watcher?: FSWatcher
 
-	constructor(directory: string, changed: (external: boolean) => void = () => undefined) {
+	constructor(directory: string) {
 		this.directory = directory
-		this.changed = changed
 	}
 
 	path(id: string): string {
@@ -213,7 +211,6 @@ export class MediaCatalog {
 				this.watcher = watch(this.directory, (_event, name) => {
 					if (!name || /\.meta\.json(?:\.bak)?$/.test(name)) {
 						this.dirty = true
-						this.changed(true)
 					}
 				})
 				this.watcher.unref()
@@ -329,7 +326,6 @@ export class MediaCatalog {
 		this.signatures.delete(record.id)
 		this.warnings.delete(record.id)
 		this.dirty = true
-		this.changed(false)
 	}
 
 	close(): void {

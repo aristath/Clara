@@ -16,7 +16,6 @@ Device settings in `~/.clara/shared/settings.json` include:
 - Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
-- Pipe enablement/port; and
 - host microphone/output, autoplay, speech/breathing gains, and wake detector.
 
 See [device settings](device-settings.md) for atomic saves, backup recovery, and
@@ -29,9 +28,7 @@ User preferences in `~/.clara/users/<user-id>/settings.json` include:
 - `defaultBreathingPreset` (empty means Off).
 
 `GET /api/settings` returns effective settings. Save each half through
-`POST /api/settings/device` or `POST /api/settings/user-preferences`. Android
-receives a redacted safe projection and saves it through the governed Pipe
-settings operations. Passwords/API keys are not part of that mobile projection.
+`POST /api/settings/device` or `POST /api/settings/user-preferences`. The Android wrapper uses this same authenticated web interface.
 Context and recall fields submitted to the user-preferences route are rejected with a scope error. These POST routes save their respective settings objects, not general merge
 patches. Read the effective settings first, preserve the full relevant half, and
 change only the intended fields. Most omitted fields normalize to defaults;
@@ -159,7 +156,7 @@ Shared overlays under `~/.clara/agents` and `~/.clara/skills` replace core resou
 with the same ID. [Path expansion](path-expansion.md) always maps `@/` to the
 shared `.clara` root, independently of `workspace`.
 
-## Media, audio, and phone transport
+## Media, audio, and remote access
 
 - [Images](images.md): `IMAGEGEN_BASE_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_TIMEOUT_MS`.
 - [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, `ASR_BASE_URL`, host devices,
@@ -167,7 +164,7 @@ shared `.clara` root, independently of `workspace`.
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
 - [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
 - [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.
-- [Pipe](pipe.md): loopback listeners, Cloudflare proxy file, and pairing credentials.
+- [Android web access](android-replacement.md): the existing Cloudflare origin, loopback proxy, QR pairing and device cookies.
 
 These are external runtime dependencies; enabling a setting is not evidence that
 an adapter, model, microphone, or paired phone is ready. Inspect health/diagnostics

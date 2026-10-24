@@ -17,7 +17,6 @@ vi.mock("node:fs", async (original) => {
 })
 
 let directory: string, catalog: MediaCatalog
-const changed = vi.fn()
 const record = (id = "image"): MediaRecord => ({
 	id,
 	storageKey: `${id}.png`,
@@ -43,9 +42,8 @@ beforeEach(async () => {
 	vi.mocked(fs.readFileSync).mockImplementation(actual.readFileSync)
 	vi.mocked(fs.fsyncSync).mockImplementation(actual.fsyncSync)
 	vi.mocked(fs.watch).mockImplementation(actual.watch)
-	changed.mockClear()
 	directory = fs.mkdtempSync(join(tmpdir(), "clara-media-records-"))
-	catalog = new MediaCatalog(directory, changed)
+	catalog = new MediaCatalog(directory)
 })
 afterEach(async () => {
 	catalog.close()
@@ -57,7 +55,6 @@ afterEach(async () => {
 it("persists private complete records, isolates returned objects, and retains missing-media entries after restart", () => {
 	catalog.create(record())
 	expect(catalog.get("image")).toEqual(record())
-	expect(changed).toHaveBeenCalledOnce()
 	const copy = catalog.get("image")!
 	copy.tags.push("changed")
 	expect(catalog.get("image")!.tags).toEqual(["identity-seed"])
@@ -115,13 +112,12 @@ it("refreshes external edits, new entries and removals even when filesystem watc
 	expect(catalog.list().map((item) => item.id)).toEqual(["image"])
 })
 
-it("publishes a notification for external sidecar changes", async () => {
+it("invalidates cached records when an external sidecar changes", async () => {
 	catalog.create(record())
 	catalog.list()
 	await new Promise((resolve) => setTimeout(resolve, 20))
-	changed.mockClear()
 	fs.writeFileSync(catalog.path("image"), JSON.stringify({ ...record(), description: "Edited externally" }))
-	await vi.waitFor(() => expect(changed).toHaveBeenCalled())
+	await vi.waitFor(() => expect(catalog.list()[0].description).toBe("Edited externally"))
 	expect(catalog.list()[0].description).toBe("Edited externally")
 })
 
@@ -174,7 +170,6 @@ it("reports publication correctly if the directory flush fails after replacement
 	})
 	expect(() => catalog.update("image", { description: "Applied" })).toThrow(MediaPublishedError)
 	expect(catalog.get("image")?.description).toBe("Applied")
-	expect(changed).toHaveBeenCalledTimes(2)
 })
 
 it("keeps a newly published record recoverable when its final directory flush fails", async () => {

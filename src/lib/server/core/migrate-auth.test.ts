@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { migrateAuth } from "./migrate-auth"
 import { SecurityFiles, parseDeviceRegistry } from "./security-records"
-import { buildPairedDevicesStore } from "../edge/devices"
+import { buildPairedDevicesStore } from "../mobile/devices"
 
 let root: string, db: Database.Database
 beforeEach(() => {
@@ -80,7 +80,7 @@ it("rehearses exact read-only migration, verification, private files and reruns"
 	expect(hash()).toBe(before)
 	expect(db.prepare("SELECT content FROM unrelated").get()).toEqual({ content: "retain" })
 	const devices = buildPairedDevicesStore(new SecurityFiles(root))
-	expect(devices.findDeviceByToken("original-token")).toBeNull()
+	expect(devices.deviceSessionSecret(7)).toBeNull()
 	expect(devices.registerDevice("new-key", "New", "user-2")).toBe(51)
 })
 it("preserves legitimate missing initial values without minting credentials during migration", () => {

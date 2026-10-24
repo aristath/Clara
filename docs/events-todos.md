@@ -187,25 +187,17 @@ its keyword tokens across task fields. Results contain `data.items`,
 `data.next_cursor`, and `data.warnings`; keep filters and limit when continuing
 with `cursor`. This is a cursor, not a numeric offset or a memory-query page.
 
-## Combined calendar and phone providers
+## Combined calendar
 
 `GET /api/calendar` combines event occurrences and dated todo projections.
 A todo appears as `todo:<id>` but remains a todo; completing it changes the original
 record. Undated todos do not appear. CRUD uses `/api/events` and `/api/todos`,
 not a duplicate mutable calendar store. See [the API inventory](api-routes.md).
 
-[Android calendar linkage](android-calendar-linkage.md) distinguishes imported
-`device_only` events from bidirectionally `linked` Clara events. Provider IDs own
-linkage identity; titles/times do not. Purging imported provider data preserves
-linked Clara events and never deletes Android originals. Dated todos are not
-copied into Android's CalendarProvider.
-
 Time/calendar/todo [automations](automations.md) consume stable event identities.
-Android reminders use local scheduling and explicit opt-in, independently of a
-permanent Core connection. See [Android product goals](android-goals.md).
 Saving an event or task creates its record; it does not establish that a
 notification was scheduled or delivered. Configure the appropriate automation
-or phone reminder settings and inspect that action's outcome when a reminder
+settings and inspect that action's outcome when a reminder
 is requested.
 
 HTTP event/todo objects use camelCase (`allDay`, `dueAt`, `dependencyIds`), while

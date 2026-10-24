@@ -1,4 +1,3 @@
-import { recoverAutomationPhoneCleanups, recoverAutomationDeviceRevocations } from "./phone-cleanup"
 import { forAutomationUsers } from "./users"
 import { runWithUserContext } from "../core/users"
 import type { TodoOutbox } from "../todos/outbox"
@@ -22,7 +21,6 @@ import {
 	pruneAutomationEventOutbox,
 	subscribeAutomationEventWake,
 } from "./event-outbox"
-import { reconcileAutomationPhoneCommandRuns } from "./phone-command-runs"
 
 type DispatcherTimer = ReturnType<typeof setTimeout>
 
@@ -39,9 +37,7 @@ export interface AutomationEventDispatcherDependencies {
 	pollMs: number
 	retentionMs: number
 	onError: (message: string) => void
-	reconcileCommands: (
-		now: number,
-	) => { expired: number; settled: number } | Promise<{ expired: number; settled: number }>
+	recoverRuns: () => void | Promise<void>
 }
 
 export interface AutomationEventDispatcher {
@@ -66,7 +62,7 @@ export function createAutomationEventDispatcher(
 		pruneAt = 0
 	let timer: DispatcherTimer | null = null,
 		unsubscribe: (() => void) | null = null,
-		reconciling: Promise<unknown> | null = null
+		recovering: Promise<unknown> | null = null
 	const entries = new Map<string, Promise<void>>()
 	const sourcesInProgress = new Set<string>()
 	const tasks = new Set<Promise<unknown>>()
@@ -112,16 +108,16 @@ export function createAutomationEventDispatcher(
 		try {
 			sources = deps.sources()
 			const now = validTime(deps.now())
-			if (!reconciling) {
-				reconciling = track(
+			if (!recovering) {
+				recovering = track(
 					Promise.resolve()
-						.then(() => deps.reconcileCommands(now))
+						.then(() => deps.recoverRuns())
 						.catch((error) => deps.onError(`Automation recovery deferred: ${errorMessage(error)}`))
 						.finally(() => {
-							reconciling = null
+							recovering = null
 						}),
 				)
-				started.push(reconciling)
+				started.push(recovering)
 			}
 
 			for (const source of sources) {
@@ -267,23 +263,10 @@ function dispatcherDependencies(
 		pollMs: positiveDuration(input.pollMs ?? DEFAULT_POLL_MS),
 		retentionMs: positiveDuration(input.retentionMs ?? DEFAULT_RETENTION_MS),
 		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),
-		reconcileCommands:
-			input.reconcileCommands ??
-			(async (now) => {
-				const all = await Promise.all(
-					forAutomationUsers(async (store) => {
-						recoverAutomationPhoneCleanups(store)
-						recoverAutomationDeviceRevocations(store)
-						await resumeIncompleteAutomationRuns(store)
-						if (!store.files.metadata("runs", true).some((row) => row.status === "pending_execution"))
-							return { expired: 0, settled: 0 }
-						return reconcileAutomationPhoneCommandRuns(now, store)
-					}),
-				)
-				return {
-					expired: all.reduce((sum, row) => sum + row.expired, 0),
-					settled: all.reduce((sum, row) => sum + row.settled, 0),
-				}
+		recoverRuns:
+			input.recoverRuns ??
+			(async () => {
+				await Promise.all(forAutomationUsers((store) => resumeIncompleteAutomationRuns(store)))
 			}),
 	}
 }

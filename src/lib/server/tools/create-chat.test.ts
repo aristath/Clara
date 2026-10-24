@@ -7,36 +7,25 @@ import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { appendChatMessage, createChatSession, listChatSessions, loadChatMessages } from "../chat/sessions"
 import { resolveRunMessages } from "../chat/context"
-import { getNotificationStore } from "../notifications/store"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { textContent } from "$lib/types/chat"
 
 const tool = chatTools.find((tool) => tool.name === "create_chat")!
-const opening = { title: "Something interesting", message: "Would you like to discuss this?", silent: true }
+const opening = { title: "Something interesting", message: "Would you like to discuss this?" }
 
 describe("create_chat", () => {
-	it("creates a visible, durable assistant-first chat and queues a notification that opens it", async () => {
+	it("creates a visible, durable assistant-first chat visible in the web UI", async () => {
 		await runWithUserContext("proactive-user", async () => {
 			const result = await tool.execute(opening, { invocationId: "opening" })
 			expect(result).toMatchObject({ ok: true, data: { user_id: "proactive-user" } })
 			if (typeof result === "string") throw new Error("Expected receipt")
 			const id = result.data!.session_id as string
-			expect(result.text).toContain("Notification queued")
+			expect(result.text).toContain("Chat saved")
 			expect(listChatSessions(false)).toContainEqual(expect.objectContaining({ id, name: opening.title }))
 			const files = chatStore()
 			const reopened = new FileChatStore(files.directory, files.userId, false)
 			expect(reopened.messages(id)).toMatchObject([
 				{ role: "assistant", content: textContent(opening.message), state: "final" },
-			])
-			expect(getNotificationStore().pending("phone")).toMatchObject([
-				{
-					id: result.data!.notification_id,
-					destination: "CHAT",
-					entity_id: id,
-					title: opening.title,
-					body: opening.message,
-					silent: 1,
-				},
 			])
 			appendChatMessage(id, "user", "Yes, tell me more.")
 			expect(loadChatMessages(id).map((message) => message.role)).toEqual(["assistant", "user"])
@@ -54,50 +43,41 @@ describe("create_chat", () => {
 			expect(result.data!.user_id).toBe(DEFAULT_USER_ID)
 			expect(currentUserId()).toBe(GLOBAL_PLAYBOOK_USER_ID)
 			expect(chatStore().session(id)).toBeNull()
-			expect(getNotificationStore().pending("phone")).toHaveLength(0)
 			runWithUserContext(DEFAULT_USER_ID, () => {
 				expect(chatStore().messages(id)).toMatchObject([{ content: textContent(opening.message) }])
 				expect(JSON.stringify(chatStore().read(id))).not.toContain("Private thoughts")
-				expect(getNotificationStore().pending("phone")).toContainEqual(
-					expect.objectContaining({ entity_id: id }),
-				)
 			})
 		})
 	})
 
 	it("keeps another user's conversation and notification in that user's account", async () => {
 		await runWithUserContext("proactive-other", async () => {
-			const result = await tool.execute({ ...opening, silent: undefined }, { invocationId: "same-id" })
+			const result = await tool.execute(opening, { invocationId: "same-id" })
 			if (typeof result === "string") throw new Error("Expected receipt")
 			const id = result.data!.session_id as string
 			expect(result.data!.user_id).toBe("proactive-other")
-			expect(getNotificationStore().pending("other-phone")).toMatchObject([{ entity_id: id, silent: 0 }])
 			runWithUserContext(DEFAULT_USER_ID, () => expect(chatStore().session(id)).toBeNull())
 		})
 	})
 
-	it("recovers a queue failure without duplicating the chat, opener or acknowledged notification", async () => {
+	it("retries a committed write after a lost receipt without duplicating the chat or opener", async () => {
 		await runWithUserContext("proactive-retry", async () => {
-			const notifications = getNotificationStore()
-			const enqueue = vi.spyOn(notifications, "enqueue").mockImplementationOnce(() => {
-				throw new Error("temporary queue failure")
+			const files = chatStore(),
+				write = files.write.bind(files)
+			const spy = vi.spyOn(files, "write").mockImplementationOnce((...args) => {
+				write(...args)
+				throw new Error("lost receipt")
 			})
 			try {
-				expect(() => tool.execute(opening, { invocationId: "recover" })).toThrow("temporary queue failure")
+				expect(() => tool.execute(opening, { invocationId: "recover" })).toThrow("lost receipt")
 				const [saved] = listChatSessions(false)
-				expect(loadChatMessages(saved.id)).toHaveLength(1)
 				const retry = await tool.execute(opening, { invocationId: "recover" })
-				if (typeof retry === "string") throw new Error("Expected receipt")
-				expect(retry.data!.session_id).toBe(saved.id)
-				notifications.acknowledge("phone", [retry.data!.notification_id as number])
-				const again = await tool.execute(opening, { invocationId: "recover" })
-				expect(again).toEqual(retry)
+				expect(retry).toMatchObject({ ok: true, data: { session_id: saved.id } })
+				expect(await tool.execute(opening, { invocationId: "recover" })).toEqual(retry)
 				expect(listChatSessions(false)).toHaveLength(1)
-				expect(loadChatMessages(saved.id)).toHaveLength(1)
-				expect(notifications.pending("phone")).toHaveLength(0)
-				expect(notifications.pending("second-phone")).toHaveLength(1)
+				expect(new FileChatStore(files.directory, files.userId, false).messages(saved.id)).toHaveLength(1)
 			} finally {
-				enqueue.mockRestore()
+				spy.mockRestore()
 			}
 		})
 	})
@@ -114,7 +94,6 @@ describe("create_chat", () => {
 			chatStore().write(chat, true)
 			expect(() => tool.execute(opening, { invocationId: "collision" })).toThrow("already in use")
 			expect(chatStore().session(id)?.name).toBe("Unrelated")
-			expect(getNotificationStore().pending("phone")).toHaveLength(0)
 		})
 	})
 

@@ -1,7 +1,7 @@
 import { currentUserId, runWithUserContext } from "../core/users"
 import { getChatSession, updateChatSession } from "../chat/sessions"
 import { chatVoiceSettings } from "../chat/voice-settings"
-import { publishSyncAvailable } from "../sync/change-signal"
+import { publishSessionChange } from "./session-changes"
 
 export const VOICE_FOCUS_TTL_MS = 15_000
 let focus: { userId: string; clientId: string; sessionId: string; paused: boolean; expiresAt: number } | null = null
@@ -30,7 +30,7 @@ export function setVoiceFocus(
 		if (!owned) return false
 		clearTimeout(expiry)
 		focus = null
-		publishSyncAvailable(null, "sessions")
+		publishSessionChange()
 		return true
 	}
 	const session = getChatSession(sessionId)
@@ -50,10 +50,10 @@ export function setVoiceFocus(
 	clearTimeout(expiry)
 	expiry = setTimeout(() => {
 		focus = null
-		publishSyncAvailable(null, "sessions")
+		publishSessionChange()
 	}, VOICE_FOCUS_TTL_MS)
 	expiry.unref()
-	publishSyncAvailable(null, "sessions")
+	publishSessionChange()
 	return true
 }
 

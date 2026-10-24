@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const queueUserNotification = vi.fn(() => ({ notificationId: 42, messageId: 7 }))
+const postUserNotification = vi.fn(() => ({ messageId: 7 }))
 
-vi.mock("../notifications/system-channel", () => ({ queueUserNotification }))
+vi.mock("../notifications/system-channel", () => ({ postUserNotification }))
 
 const { notificationTools } = await import("./notifications")
 
 describe("notify_user", () => {
 	beforeEach(() => {
-		queueUserNotification.mockClear()
+		postUserNotification.mockClear()
 	})
 
-	it("queues the message for paired devices through the system notification service", async () => {
-		const result = await notificationTools[0].execute({ message: "  Bring an umbrella.  ", silent: true }, {})
+	it("posts the message in the web Notifications conversation", async () => {
+		const result = await notificationTools[0].execute({ message: "  Bring an umbrella.  " }, {})
 
-		expect(queueUserNotification).toHaveBeenCalledWith({ message: "Bring an umbrella.", silent: true })
+		expect(postUserNotification).toHaveBeenCalledWith({ message: "Bring an umbrella." })
 		if (typeof result === "string") throw new Error("expected structured tool result")
-		expect(result).toMatchObject({ ok: true, data: { notificationId: 42 } })
-		expect(result.text).toContain("paired devices")
+		expect(result).toMatchObject({ ok: true, data: { messageId: 7 } })
+		expect(result.text).toContain("Notifications")
 		expect(result.text).not.toContain("Telegram")
 	})
 })

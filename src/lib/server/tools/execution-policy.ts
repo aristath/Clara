@@ -73,7 +73,6 @@ export function executionResources(name: string, args: Record<string, unknown>, 
 	if (resource === "browser") return ["host:firefox"]
 	if (resource === "sentinel" || resource === "wallet") return [`server:${resource}`]
 	if (resource === "mail") return [`${userId}:mail:${resourceValue(args.account)}`]
-	if (resource === "phone") return [`${userId}:phone:${resourceValue(args.device_id)}`]
 	return [`${userId}:${resource}`]
 }
 function resourceValue(value: unknown): string {

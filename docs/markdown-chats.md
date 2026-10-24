@@ -140,18 +140,15 @@ node scripts/migrate-chats.mjs --verify
 
 The complete transcript and per-conversation metadata are authoritative Markdown.
 Small runtime files under `.queue/` and `.runs/` hold send receipts and run lifecycle
-records. `.sync/` holds hashes and revision/delete cursors required by the existing
-phone protocol; it contains no duplicate message bodies and is not used for recall.
-Direct file edits are reconciled by sync. Restart recovery retains nonempty partial
+records. Direct file edits are read from the authoritative conversation files. Restart recovery retains nonempty partial
 assistant output, removes empty placeholders and marks unfinished runs interrupted.
 
 Migration copies unrelated per-user state into `.state.sqlite`, removes the chat
-schema from that copy, and leaves `.sessions.sqlite` untouched. Assets, phone
-commands and generic tool jobs continue to use their existing independent stores.
+schema from that copy, and leaves `.sessions.sqlite` untouched. Assets and generic tool jobs keep their independent stores. Retired phone records remain untouched archival data.
 Core refuses to start against an unmigrated legacy user database. Install the code,
 quiesce Core, run migration and exact verification, then start the new runtime.
 Migration includes private, archived and internal transcripts, reactions and review
-cursors, queues, run records, historical run events and existing phone cursors.
+cursors, queues, run records and historical run events.
 
 ## Removing remaining database chat records
 

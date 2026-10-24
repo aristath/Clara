@@ -101,7 +101,7 @@ describe("users API", () => {
 		await expect(
 			activeRoute.POST({
 				request: request({ userId: "" }),
-				cookies: { set: vi.fn() },
+				cookies: { get: vi.fn(), set: vi.fn() },
 			} as unknown as Parameters<typeof activeRoute.POST>[0]),
 		).rejects.toMatchObject({ status: 400 })
 

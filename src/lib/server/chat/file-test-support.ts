@@ -98,6 +98,6 @@ export function resetTestChatFiles(files: FileChatStore): void {
 	closeJobFiles(jobs)
 	rmSync(jobs, { recursive: true, force: true })
 	for (const chat of files.list()) files.delete(chat.metadata.id)
-	for (const name of [".runs", ".queue", ".sync", ".live", ".message-sequence"])
+	for (const name of [".runs", ".queue", ".live", ".message-sequence"])
 		rmSync(join(files.directory, name), { recursive: true, force: true })
 }

@@ -1,7 +1,7 @@
 # Development and verification
 
 Run root npm commands from the Clara checkout. The project uses npm workspaces:
-`apps/clara-web`, `packages/clara-shared`, and `packages/clara-pipe`. Android and
+`apps/clara-web`, `packages/clara-shared`. Android and
 Rust have their own build systems.
 
 ## Requirements
@@ -45,7 +45,7 @@ web preview on port 4174 and still needs the backend on 3000.
 
 - `npm run docs:check`: local links/anchors, fences, navigation, generated API/tool inventories.
 - `npm run check` / `check:strict`: Core TypeScript; strict also rejects unused locals/parameters.
-- `npm run shared:check`, `pipe:check`, `web:check`: workspace type checks.
+- `npm run shared:check`, `web:check`: workspace type checks.
 - `npm run lint`: ESLint. `npm run format:check`: repository Prettier check.
 - `npm test`: TypeScript/web/workspace Vitest unit tests.
 - `npm run test:coverage`: V8 coverage. `test:changed-coverage` also checks changed executable TS lines.
@@ -66,13 +66,11 @@ For Markdown-only changes, run documentation/format checks; runtime changes need
 the applicable full gate. Do not run repository-wide fixing formatters merely to
 format one document, because they also modify other languages and files.
 
-## Android and Pipe
+## Android wrapper
 
 See [the Android README](../apps/clara-app/README.md) for JDK 21, SDK/API 36,
-Gradle modules, signing, packaging, upgrade checks, and phone acceptance.
-The shared wire contract is [SPEC.md](../packages/clara-pipe/SPEC.md). Change wire
-semantics deliberately and verify both language implementations against the same
-vectors. Regenerate vectors only when intentionally changing that contract.
+the single app module, signing, packaging, and disposable-emulator acceptance.
+Pairing and tunnel forwarding are owned by [mobile access](../src/lib/server/mobile). No native synchronization protocol remains.
 
 ## Maintenance helpers
 

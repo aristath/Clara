@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-	<string name="accessibility_service_label">Clara device control</string>
-	<string name="accessibility_service_description">Operate only the apps and exact steps you review in Clara. Every workflow is visible and can be stopped immediately.</string>
-</resources>
