@@ -253,7 +253,8 @@ of ordinary tags and generator settings. Missing markers on older assets read as
 false; no old asset is automatically classified or regenerated.
 
 Use the **NSFW** switch in a preview (saved immediately) or **Edit details**
-(saved with the form). The library displays an NSFW badge and offers **All
+(saved with the form). Library cards omit filenames and NSFW badges; filenames remain available in
+previews, edit forms and accessible control labels. The library offers **All
 content / Non-NSFW / NSFW** filtering. NSFW library images have a strong blur. Opening an NSFW preview keeps it concealed
 until **Reveal** is clicked; video playback is not mounted before reveal. Downloads
 are disabled on NSFW library cards and enabled in the modal only after reveal.

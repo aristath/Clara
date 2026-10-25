@@ -279,9 +279,6 @@ export function MediaLibrary() {
 										)}
 									</button>
 									<div className="min-w-0">
-										<Text size="sm" fw={700} lineClamp={1} title={asset.filename}>
-											{asset.filename}
-										</Text>
 										<Text size="xs" c="dimmed" lineClamp={1}>
 											{formatFileSize(asset.sizeBytes)}
 											{asset.width && asset.height ? ` · ${asset.width} × ${asset.height}` : ""}

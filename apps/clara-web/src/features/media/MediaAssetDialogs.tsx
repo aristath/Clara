@@ -188,7 +188,7 @@ function AssetDialogs({
 			>
 				{preview && (
 					<Stack gap="md">
-						{(preview.origin !== undefined || preview.nsfw === true) && <MediaOrigin asset={preview} />}
+						{preview.origin && <MediaOrigin asset={preview} />}
 						{concealed ? (
 							<div className="nsfw-preview">
 								{mediaKind(preview) === "image" ? (
@@ -488,20 +488,13 @@ export function downloadUrl(asset: Asset) {
 
 export function MediaOrigin({ asset }: { asset: Asset }) {
 	return (
-		<Group gap={4}>
-			{asset.nsfw && (
-				<Badge size="xs" color="red" variant="light">
-					NSFW
-				</Badge>
-			)}
-			<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
-				{asset.origin === "clara-subconscious"
-					? "Clara · subconscious"
-					: asset.source === "tool"
-						? "tool output"
-						: (asset.source ?? "file")}
-			</Badge>
-		</Group>
+		<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
+			{asset.origin === "clara-subconscious"
+				? "Clara · subconscious"
+				: asset.source === "tool"
+					? "tool output"
+					: (asset.source ?? "file")}
+		</Badge>
 	)
 }
 
