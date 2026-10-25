@@ -245,3 +245,6 @@ Implementation: [library](../src/lib/server/chat/media-library.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
 [web view](../apps/clara-web/src/routes/MediaLibrary.tsx), and
 [media tools](../src/lib/server/tools/media.ts).
+
+Library cards omit filenames; filenames remain available in previews, edit forms
+and accessible control labels.
