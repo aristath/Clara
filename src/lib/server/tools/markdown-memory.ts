@@ -125,7 +125,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					text: "Memory records read.",
 					data: {
 						...result,
-						items: result.items.map((document) => ({
+						items: result.items.map(({ requested_id: _requested, ...document }) => ({
 							...document,
 							record: { ...document.record, body: memoryText(document.record) },
 							original_accounts: originalAccounts(document.record.body ?? "", document.record.sources),

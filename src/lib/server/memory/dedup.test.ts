@@ -287,3 +287,20 @@ describe("Memory deterministic dedup helpers", () => {
 		)
 	})
 })
+
+it("stores Markdown captures before comparison instead of applying the old similarity threshold", async () => {
+	const store = new (await import("./markdown")).MarkdownMemoryStore({
+		llmBaseUrl: "unused",
+		llmApiKey: "",
+		defaultModel: "",
+		workspace: "/tmp",
+		mcpServers: [],
+		memoryStore: { backend: "markdown", mem0: { collectionName: "queued-dedup-route" } },
+	})
+	const search = vi.spyOn(store, "searchSimilar")
+	const text = "A memory with\nits exact formatting and feelings."
+	const result = await dedupStoreMemoryRecord(store, text)
+	expect(result).toMatchObject({ action: "stored", status: "stored", candidateCount: 0 })
+	expect(search).not.toHaveBeenCalled()
+	expect((await store.get(result.stored!.id))?.content).toBe(text)
+})

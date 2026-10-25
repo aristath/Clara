@@ -41,6 +41,13 @@ const RECENT_CHAT_BUSY_MS = 10 * 60 * 1000
 const activeWork = new Map<string, AgentWork>()
 const idleWaiters = new Set<() => void>()
 let workSeq = 0
+const workListeners = new Set<() => void>()
+export function onAgentWorkChange(listener: () => void): () => void {
+	workListeners.add(listener)
+	return () => {
+		workListeners.delete(listener)
+	}
+}
 
 function abortError(): Error {
 	const err = new Error("Agent idle wait aborted")
@@ -49,6 +56,7 @@ function abortError(): Error {
 }
 
 function notifyAgentStateChanged() {
+	for (const listener of workListeners) listener()
 	const waiters = [...idleWaiters]
 	idleWaiters.clear()
 	for (const wake of waiters) wake()

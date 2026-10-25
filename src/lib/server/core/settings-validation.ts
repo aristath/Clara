@@ -241,6 +241,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	}
 
 	if (isRecord(input.memoryStore)) {
+		const memoryStore = input.memoryStore
 		// Retain legacy settings for editing; runtime operations require explicit Markdown selection.
 		const backend = input.memoryStore.backend
 		if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
@@ -268,7 +269,15 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
 		if (typeof raw.duplicateThreshold === "number")
 			mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
-		result.memoryStore = { ...(backend === undefined ? {} : { backend }), mem0 }
+		result.memoryStore = {
+			...(backend === undefined ? {} : { backend }),
+			mem0,
+			...Object.fromEntries(
+				["splittingPrompt", "consolidationPrompt"].flatMap((key) =>
+					memoryStore[key] === undefined ? [] : [[key, asString(memoryStore[key], `memoryStore.${key}`)]],
+				),
+			),
+		}
 	}
 	return result
 }

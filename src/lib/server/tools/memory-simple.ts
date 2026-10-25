@@ -128,14 +128,16 @@ export const simpleMemoryTools: BuiltinTool[] = [
 		const documents = result.items.length
 			? await engine.run("get-many", { ids: result.items.map((item) => item.id) }, { signal: ctx?.signal })
 			: { items: [] }
-		const byId = new Map(documents.items.map((document) => [document.record.id, document]))
+		const byId = new Map(documents.items.map((document) => [document.requested_id ?? document.record.id, document]))
 		rememberRevisions(
 			ctx,
 			documents.items.map((document) => ({ id: document.record.id, hash: document.hash })),
 		)
+		const seen = new Set<string>()
 		const memories = result.items.flatMap((item) => {
 			const document = byId.get(item.id)
-			if (!document) return []
+			if (!document || seen.has(document.record.id)) return []
+			seen.add(document.record.id)
 			return [{ id: document.record.id, text: memoryText(document.record) }]
 		})
 		return {

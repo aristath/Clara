@@ -11,6 +11,8 @@ import {
 	Text,
 	TextInput,
 	Title,
+	Textarea,
+	Button,
 } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import type { Settings } from "@clara/shared"
@@ -23,6 +25,8 @@ export function memorySettingsDraft(settings: Settings) {
 	const config = settings.memoryStore?.mem0 ?? {}
 	return {
 		memoryBackend: settings.memoryStore?.backend,
+		memorySplittingPrompt: settings.memoryStore?.splittingPrompt,
+		memoryConsolidationPrompt: settings.memoryStore?.consolidationPrompt,
 		memoryScope: config.userId ?? "",
 		memoryCollection: config.collectionName ?? "",
 		embeddingModel: config.embeddingModel ?? "",
@@ -51,9 +55,20 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 	} as const
 	const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter((key) => draft[key] !== before[key])
 	const dimensionsChanged = draft.embeddingDimensions !== before.embeddingDimensions
-	if (!changed.length && !dimensionsChanged && draft.memoryBackend === before.memoryBackend)
+	const promptFields = {
+		memorySplittingPrompt: "splittingPrompt",
+		memoryConsolidationPrompt: "consolidationPrompt",
+	} as const
+	const promptsChanged = (Object.keys(promptFields) as (keyof typeof promptFields)[]).filter(
+		(key) => draft[key] !== before[key],
+	)
+	if (!changed.length && !dimensionsChanged && !promptsChanged.length && draft.memoryBackend === before.memoryBackend)
 		return settings.memoryStore
 	const store = { ...settings.memoryStore }
+	for (const key of promptsChanged) {
+		if (draft[key]?.trim()) store[promptFields[key]] = draft[key]
+		else delete store[promptFields[key]]
+	}
 	if (draft.memoryBackend !== before.memoryBackend) store.backend = draft.memoryBackend
 	if (changed.length || dimensionsChanged) {
 		store.mem0 = { ...store.mem0 }
@@ -160,6 +175,33 @@ export function MemorySettings({
 							Loading storage locations…
 						</Text>
 					)}
+				</Stack>
+			</Card>
+			<Card className="panel settings-card">
+				<Stack gap="sm">
+					<Title order={2}>Memory processing</Title>
+					<Text size="sm" c="dimmed">
+						After five idle minutes, new memories are split into standalone memories and then consolidated
+						against their closest match. The main model uses xhigh reasoning. Existing memories are not
+						scanned for a historical cleanup.
+					</Text>
+					{(["splitting", "consolidation"] as const).map((stage) => {
+						const key = stage === "splitting" ? "memorySplittingPrompt" : "memoryConsolidationPrompt"
+						return (
+							<Stack key={stage} gap="xs">
+								<Textarea
+									label={stage === "splitting" ? "Splitting prompt" : "Consolidation prompt"}
+									autosize
+									minRows={10}
+									value={draft[key] ?? effective?.[`${stage}Prompt`] ?? ""}
+									onChange={(event) => onChange({ [key]: event.currentTarget.value })}
+								/>
+								<Button variant="subtle" onClick={() => onChange({ [key]: undefined })}>
+									Use default {stage} prompt
+								</Button>
+							</Stack>
+						)
+					})}
 				</Stack>
 			</Card>
 			<SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
