@@ -1,5 +1,6 @@
-import { Button, Group, Slider, Text } from "@mantine/core"
-import { useEffect, useRef, useState } from "react"
+import { ActionIcon, Group, Slider, Text, Tooltip } from "@mantine/core"
+import { MonitorPlay, Square, Volume2, VolumeX } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { bufferedPcm } from "@clara/shared/speech"
 import { apiUrl } from "../../../client"
 import { registerStreamingAudio } from "../playback-level"
@@ -51,7 +52,17 @@ async function* readPcm(response: Response, signal: AbortSignal) {
 }
 
 /** Deliberate playback only. No metadata preload, whole-clip download or saved audio. */
-export function SpeechPlayer({ assetId, sessionId }: { assetId: string; sessionId?: string }) {
+export function SpeechPlayer({
+	assetId,
+	sessionId,
+	claraControl,
+	transcriptControl,
+}: {
+	assetId: string
+	sessionId?: string
+	claraControl?: ReactNode
+	transcriptControl?: ReactNode
+}) {
 	const [playing, setPlaying] = useState(false)
 	const [error, setError] = useState("")
 	const [volume, setVolume] = useState(1)
@@ -124,29 +135,40 @@ export function SpeechPlayer({ assetId, sessionId }: { assetId: string; sessionI
 	}
 	return (
 		<div>
-			<Group>
-				<Button
-					size="xs"
-					variant="light"
-					onClick={() => {
-						if (playing) controller.current?.abort()
-						else void play()
-					}}
-				>
-					{playing ? "Stop on this device" : "Play on this device"}
-				</Button>
-				<Slider
-					aria-label="Speech volume"
-					min={0}
-					max={1}
-					step={0.05}
-					value={volume}
-					onChange={(value) => {
-						setVolume(value)
-						if (gain.current) gain.current.gain.value = value
-					}}
-					w={100}
-				/>
+			<Group gap={6} wrap="nowrap" className="speech-controls">
+				<Tooltip label={playing ? "Stop on this device" : "Play on this device"}>
+					<ActionIcon
+						size={32}
+						variant={playing ? "light" : "subtle"}
+						aria-label={playing ? "Stop on this device" : "Play on this device"}
+						onClick={() => {
+							if (playing) controller.current?.abort()
+							else void play()
+						}}
+					>
+						{playing ? <Square size={17} /> : <MonitorPlay size={17} />}
+					</ActionIcon>
+				</Tooltip>
+				{claraControl}
+				<Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
+					{volume === 0 ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+					<Slider
+						thumbLabel="Speech volume"
+						min={0}
+						max={1}
+						step={0.05}
+						value={volume}
+						onChange={(value) => {
+							setVolume(value)
+							if (gain.current) gain.current.gain.value = value
+						}}
+						w={88}
+						size="xs"
+						thumbSize={12}
+						label={(value) => `${Math.round(value * 100)}%`}
+					/>
+				</Group>
+				{transcriptControl}
 			</Group>
 			{error && (
 				<Text role="alert" c="red" size="sm">
