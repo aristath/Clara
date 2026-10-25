@@ -5,7 +5,7 @@ import { readJsonObjectBody } from "$lib/server/http"
 import { loadSettings } from "$lib/server/core/settings"
 import { lookupMessageMemories, recallDecision } from "$lib/server/memory/recall"
 
-/** Reads the same candidates and policy as a new chat message; never saves a test conversation. */
+/** Rank every memory and indicate how the current automatic-recall policy would select it. */
 export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (typeof body.text !== "string" || !body.text.trim()) error(400, "Enter a message to test")
@@ -20,9 +20,17 @@ export async function POST({ request }: RequestEvent) {
 	return json({
 		...lookup,
 		elapsedMs: Math.round(performance.now() - start),
-		candidates: matches.map((hit) => {
+		candidates: matches.map((hit, index) => {
 			const memory = { id: hit.id, content: hit.content, title: hit.title, score: hit.relevance ?? null }
-			return { ...memory, reason: recallDecision(memory, lookup.minScore, seen) }
+			const reason =
+				lookup.status === "disabled"
+					? "disabled"
+					: lookup.status === "continuation"
+						? "continuation"
+						: index >= lookup.limit
+							? "outside_limit"
+							: recallDecision(memory, lookup.minScore, seen)
+			return { ...memory, reason }
 		}),
 	} satisfies MemoryRecallPreview)
 }

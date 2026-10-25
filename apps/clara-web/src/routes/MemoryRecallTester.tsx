@@ -104,7 +104,10 @@ export function MemoryRecallTester({
 											: `${included.length} ${included.length === 1 ? "memory" : "memories"} would be recalled`}
 							</Text>
 							<Text size="sm" c="dimmed">
-								Up to {result.limit} candidates · minimum similarity {result.minScore.toFixed(3)} ·{" "}
+								Showing all {result.candidates.length} memories, highest score first.
+							</Text>
+							<Text size="sm" c="dimmed">
+								Automatic recall: top {result.limit} · minimum similarity {result.minScore.toFixed(3)} ·{" "}
 								{(result.elapsedMs / 1000).toFixed(2)} s
 							</Text>
 						</div>
@@ -142,14 +145,27 @@ export function MemoryRecallTester({
 											? "Would be recalled"
 											: candidate.reason === "below_threshold"
 												? "Below threshold"
-												: candidate.reason === "duplicate"
-													? "Duplicate"
-													: candidate.reason === "empty"
-														? "Empty memory"
-														: "No similarity score"}
+												: candidate.reason === "outside_limit"
+													? `Outside top ${result.limit}`
+													: candidate.reason === "disabled"
+														? "Automatic recall off"
+														: candidate.reason === "continuation"
+															? "Continuation message"
+															: candidate.reason === "duplicate"
+																? "Duplicate"
+																: candidate.reason === "empty"
+																	? "Empty memory"
+																	: "No similarity score"}
 									</Badge>
+									{candidate.reason === "outside_limit" &&
+										candidate.score !== null &&
+										candidate.score < result.minScore && (
+											<Badge variant="light" color="gray">
+												Below threshold
+											</Badge>
+										)}
 									<Text size="sm" c="dimmed">
-										{candidate.score === null ? "—" : candidate.score.toFixed(3)}
+										#{index + 1} · {candidate.score === null ? "—" : candidate.score.toFixed(3)}
 									</Text>
 								</Group>
 								{candidate.title && (
@@ -157,7 +173,7 @@ export function MemoryRecallTester({
 										{candidate.title}
 									</Text>
 								)}
-								<Text size="sm" lineClamp={4} className="memory-prose">
+								<Text size="sm" className="memory-prose">
 									{candidate.content}
 								</Text>
 								<Group gap={6}>

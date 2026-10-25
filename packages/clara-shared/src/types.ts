@@ -1253,7 +1253,15 @@ export interface MemoryRecallPreview {
 		content: string
 		title?: string
 		score: number | null
-		reason: "included" | "below_threshold" | "duplicate" | "empty" | "no_score"
+		reason:
+			| "included"
+			| "below_threshold"
+			| "duplicate"
+			| "empty"
+			| "no_score"
+			| "outside_limit"
+			| "disabled"
+			| "continuation"
 	}[]
 }
 export interface MemoryConfiguration {

@@ -462,9 +462,11 @@ the list. Unsaved drafts require a choice before closing or changing memories;
 conflicts retain the draft and let you inspect the latest saved text.
 
 **Test recall** accepts either your message or Clara's reply. It runs the same
-visible-text extraction, semantic retrieval, role-specific candidate limit,
-threshold and duplicate selection as automatic recall. The response includes the
-full candidate texts, scores, inclusion reasons and elapsed time. Open any match
+visible-text extraction, semantic retrieval, role-specific
+policy as automatic recall. It shows every memory in descending similarity order,
+including results below the threshold and outside the configured top-N limit.
+Badges distinguish automatic selection from the full ranked catalogue. The response
+includes full texts, scores, inclusion reasons and elapsed time. Open any match
 to edit it, including memories outside the current browse page. Saving refreshes
 the active trial without clearing the test message. A semantic failure is shown
 as a failure, rather than substituting lexical results. Zero similarity remains
@@ -473,7 +475,8 @@ a numeric score even when the native engine omits it from JSON.
 The authenticated `POST /api/memory/recall-preview` accepts `text` and optional
 `role` (`user`, the default, or `assistant`). It does not save a message, create a
 memory or call the main model. Normal embedding/index caches can update during
-the lookup. Disabled recall and continuation messages skip the search. The trial
+the lookup. The tester still ranks all memories when automatic recall is disabled or the
+message would be treated as a continuation, and labels that distinction. The trial
 is for a message in isolation: duplicate
 memories evoked by other messages, and the final context-window fit can affect
 what is ultimately included in a live conversation.
