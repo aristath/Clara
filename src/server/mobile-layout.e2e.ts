@@ -196,3 +196,60 @@ it("shows persisted and live Clara status in the topbar across reloads", async (
 	await page.reload({ waitUntil: "domcontentloaded" })
 	await expect.poll(() => status.textContent()).toBe("Thinking now")
 })
+
+it("keeps long chat titles inside the active and archived sidebar lists", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { createChatSession, updateChatSession } = await import("$lib/server/chat/sessions")
+	const titles = [
+		"A long conversation title with several words and memories ".repeat(4).trim(),
+		`https://example.com/${"a".repeat(180)}`,
+		"Αναμνήσεις💜".repeat(18),
+	]
+	runWithUserContext("ari", () => {
+		for (const archived of [false, true])
+			for (const title of titles) {
+				const chat = createChatSession(title)
+				if (archived) updateChatSession(chat.id, { archived: true })
+			}
+	})
+	for (const width of [360, 390, 1280]) {
+		await page.setViewportSize({ width, height: 844 })
+		await page.goto(`${baseURL}/app/overview`)
+		await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+		const drawer = page.locator(".nav-drawer-body")
+		for (const scope of ["Active", "Archived"]) {
+			await drawer.getByRole("button", { name: scope, exact: true }).click()
+			await expect.poll(() => drawer.locator(".session-row").count()).toBe(titles.length)
+			const layout = await drawer.evaluate((element) => {
+				const list = element.querySelector<HTMLElement>(".recents-list")!
+				const listBounds = list.getBoundingClientRect()
+				return {
+					drawerFits: element.scrollWidth <= element.clientWidth + 1,
+					listFits: list.scrollWidth <= list.clientWidth + 1,
+					rows: [...list.querySelectorAll<HTMLElement>(".session-row")].map((row) => {
+						const main = row.querySelector<HTMLElement>(".session-row-main")!
+						const title = main.firstElementChild as HTMLElement
+						const actions = row.querySelector<HTMLElement>('button[aria-label="Session actions"]')!
+						const actionBounds = actions.getBoundingClientRect()
+						return {
+							clipped: title.scrollWidth > title.clientWidth,
+							singleLine:
+								title.getBoundingClientRect().height <=
+								parseFloat(getComputedStyle(title).lineHeight) + 1,
+							actionsFit:
+								actionBounds.width > 15 &&
+								actionBounds.left >= listBounds.left &&
+								actionBounds.right <= listBounds.right + 1,
+						}
+					}),
+				}
+			})
+			expect(layout, `${scope} chats at ${width}px`).toEqual({
+				drawerFits: true,
+				listFits: true,
+				rows: titles.map(() => ({ clipped: true, singleLine: true, actionsFit: true })),
+			})
+		}
+		await page.screenshot({ path: `/tmp/clara-sidebar-titles-${width}.png` })
+	}
+})
