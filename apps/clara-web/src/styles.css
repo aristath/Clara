@@ -984,92 +984,6 @@ pre code {
 	opacity: 0;
 }
 
-.memory-workbench {
-	height: calc(100vh - 88px);
-	min-height: 34rem;
-}
-
-.memory-filter-bar {
-	display: grid;
-	grid-template-columns: minmax(14rem, 1.4fr) repeat(6, minmax(7rem, 1fr)) auto auto;
-	gap: 0.5rem;
-}
-
-.memory-layout {
-	display: grid;
-	grid-template-columns: minmax(20rem, 0.8fr) minmax(24rem, 1fr) minmax(20rem, 0.75fr);
-	gap: 1rem;
-	min-height: 0;
-	flex: 1;
-}
-
-.memory-list-panel,
-.memory-detail-panel,
-.memory-create-panel {
-	min-height: 0;
-	overflow: hidden;
-}
-
-.memory-list-panel {
-	display: grid;
-	grid-template-rows: auto minmax(0, 1fr) auto;
-	padding: 0;
-}
-
-.memory-list-head,
-.memory-pager {
-	padding: 0.65rem 0.8rem;
-	border-bottom: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
-}
-
-.memory-pager {
-	border-top: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
-	border-bottom: 0;
-}
-
-.memory-list-scroll {
-	min-height: 0;
-}
-
-.memory-row-button {
-	width: 100%;
-	display: grid;
-	gap: 0.45rem;
-	padding: 0.75rem;
-	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
-	border-radius: 7px;
-	background: light-dark(rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.03));
-	color: inherit;
-	cursor: pointer;
-	text-align: left;
-}
-
-.memory-row-button:hover,
-.memory-row-button.active {
-	border-color: light-dark(rgba(70, 70, 70, 0.48), rgba(185, 185, 185, 0.42));
-	background: light-dark(rgba(230, 230, 230, 0.72), rgba(80, 80, 80, 0.28));
-}
-
-.memory-detail-panel,
-.memory-create-panel {
-	padding: 0;
-}
-
-.memory-fact {
-	min-width: 0;
-	padding: 0.65rem;
-	border: 1px solid light-dark(rgba(22, 22, 22, 0.1), rgba(225, 225, 225, 0.08));
-	border-radius: 7px;
-	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.025));
-}
-
-.memory-create-panel form {
-	height: 100%;
-	min-height: 0;
-	padding: 1rem;
-	overflow: auto;
-}
-
 .mono-textarea textarea {
 	font-family: var(--mantine-font-family-monospace);
 	font-size: 0.875rem;
@@ -1530,25 +1444,6 @@ pre code {
 
 	.file-preview-panel {
 		min-height: 38rem;
-	}
-
-	.memory-workbench {
-		height: auto;
-		min-height: 0;
-	}
-
-	.memory-filter-bar,
-	.memory-layout {
-		grid-template-columns: 1fr;
-	}
-
-	.memory-list-panel {
-		min-height: 26rem;
-	}
-
-	.memory-detail-panel,
-	.memory-create-panel {
-		min-height: 34rem;
 	}
 
 	.skills-workbench {

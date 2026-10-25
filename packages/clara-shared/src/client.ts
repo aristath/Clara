@@ -29,6 +29,7 @@ import type {
 	MemoryListOptions,
 	MemoryListResult,
 	MemoryRecord,
+	MemoryRecallPreview,
 	MemoryStats,
 	MemoryConfiguration,
 	MemoryUpdateInput,
@@ -823,6 +824,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		memory: {
+			preview: (text: string, role: "user" | "assistant" = "user") =>
+				request<MemoryRecallPreview>("/api/memory/recall-preview", jsonInit("POST", { text, role })),
 			configuration: () => request<MemoryConfiguration>("/api/memory/configuration"),
 			stats: () => request<MemoryStats>("/api/memory/stats"),
 			list: (options: MemoryListOptions = {}) => {

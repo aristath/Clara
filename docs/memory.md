@@ -433,3 +433,31 @@ autonomy seeds use standalone text, with optional categories included in recall.
 The UI provides original accounts and source-message access, optional category
 labels and explicit evidence editing. Native dates, references and multi-valued
 taxonomies survive an API/UI metadata round trip.
+
+## Manage memories on a phone
+
+**Memory → Browse** keeps search, filters and paging beside a compact list. Tap a
+memory to open its editor; on a phone it fills the screen. The memory text is
+first. Optional titles, labels, metadata and original accounts expand separately.
+Save and navigation controls stay at the bottom, including when the keyboard is
+open. Previous/next and **Save and next** follow the opened page's order, so
+saving a record does not move your next target. Closing returns to your place in
+the list. Unsaved drafts require a choice before closing or changing memories;
+conflicts retain the draft and let you inspect the latest saved text.
+
+**Test recall** accepts either your message or Clara's reply. It runs the same
+visible-text extraction, semantic retrieval, role-specific candidate limit,
+threshold and duplicate selection as automatic recall. The response includes the
+full candidate texts, scores, inclusion reasons and elapsed time. Open any match
+to edit it, including memories outside the current browse page. Saving refreshes
+the active trial without clearing the test message. A semantic failure is shown
+as a failure, rather than substituting lexical results. Zero similarity remains
+a numeric score even when the native engine omits it from JSON.
+
+The authenticated `POST /api/memory/recall-preview` accepts `text` and optional
+`role` (`user`, the default, or `assistant`). It does not save a message, create a
+memory or call the main model. Normal embedding/index caches can update during
+the lookup. Disabled recall and continuation messages skip the search. The trial
+is for a message in isolation: existing conversation associations, duplicate
+memories already present in a chat, and the final context-window fit can affect
+what is ultimately included in a live conversation.

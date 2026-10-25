@@ -10,12 +10,11 @@ import {
 } from "../chat/related-memories"
 import { runWithUserContext } from "../core/users"
 import { loadSettings } from "../core/settings"
-import { createMemoryStore } from "./factory"
+import { lookupMessageMemories, recallDecision, type RecallSearch } from "./recall"
 import { normalizeMem0Config } from "./mem0/config"
-import { markdownMemoryEnabled, markdownMemoryEngine, requireMarkdownMemory } from "./markdown-config"
+import { markdownMemoryEnabled, markdownMemoryEngine } from "./markdown-config"
 import { memoryText } from "./records"
 import { isContinuation } from "../chat/continuation"
-import type { MemorySearchMatch } from "./store"
 
 const active = new Map<string, Promise<void>>()
 const scheduled = new Set<Promise<void>>()
@@ -28,10 +27,7 @@ function scope(settings: Settings): string {
 interface RecallOptions {
 	files?: FileChatStore
 	now?: () => number
-	search?: (
-		text: string,
-		options: { limit: number; timeoutMs: number; requireSemantic: boolean },
-	) => Promise<MemorySearchMatch[]>
+	search?: RecallSearch
 }
 
 /** Drain only explicitly registered messages. Concurrent foreground/background callers join one lookup. */
@@ -68,7 +64,6 @@ export async function recallPendingMemories(
 			if (!message) return
 			const source = recallSource(message)
 			const policy = config[message.role]
-			const text = recallText(message)
 			let next: MemoryAssociation = {
 				source,
 				scope: scope(settings),
@@ -77,23 +72,12 @@ export async function recallPendingMemories(
 				items: [],
 			}
 			try {
-				if (config.enabled && policy.limit > 0 && text && !isContinuation(text)) {
-					requireMarkdownMemory(settings)
-					const hits = await (
-						options.search ?? ((text, opts) => createMemoryStore(settings).search(text, opts))
-					)(text, {
-						limit: policy.limit,
-						timeoutMs: config.timeoutMs,
-						requireSemantic: true,
-					})
-					next.items = hits
-						.slice(0, policy.limit)
-						.flatMap((hit) =>
-							typeof hit.relevance === "number" && Number.isFinite(hit.relevance)
-								? [{ id: hit.id, score: hit.relevance }]
-								: [],
-						)
-				}
+				const lookup = await lookupMessageMemories(settings, message, options.search)
+				next.items = lookup.matches.flatMap((hit) =>
+					typeof hit.relevance === "number" && Number.isFinite(hit.relevance)
+						? [{ id: hit.id, score: hit.relevance }]
+						: [],
+				)
 			} catch {
 				next = { source, scope: scope(settings), status: "failed", items: [], retryAt: now() + RETRY_MS }
 			}
@@ -167,9 +151,12 @@ export async function loadRecollections(
 				message.id,
 				entry.items.flatMap((item) => {
 					const current = byId.get(item.id)
-					if (!current || item.score < (entry.minScore ?? 1) || seen.has(current.id)) return []
-					if (current.content.trim()) seen.add(current.id)
-					return current.content.trim() ? [{ ...item, id: current.id, content: current.content }] : []
+					if (
+						!current ||
+						recallDecision({ ...current, score: item.score }, entry.minScore ?? 1, seen) !== "included"
+					)
+						return []
+					return [{ ...item, id: current.id, content: current.content }]
 				}),
 			)
 		}
