@@ -6,7 +6,7 @@ tool github.com/aristath/go-md-memory-engine/cmd/memory
 
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
-	github.com/aristath/go-md-memory-engine v0.0.0-20261020102511-e7287153fd7d // indirect
+	github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve/v2 v2.6.1 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect

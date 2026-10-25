@@ -23,7 +23,7 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/memory/context", () => ({
-		recallPendingMemories: () => Promise.resolve(),
+		prepareChatRecall: () => Promise.resolve(),
 		loadRecollections: () => Promise.resolve(new Map()),
 	}))
 	vi.doMock("$lib/server/memory/vocabulary-context", () => ({

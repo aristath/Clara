@@ -25,8 +25,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("../memory/context", () => ({
+	prepareChatRecall: () => Promise.resolve(),
 	loadRecollections: vi.fn(() => Promise.resolve(new Map())),
-	recallPendingMemories: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock("../events/context", () => ({

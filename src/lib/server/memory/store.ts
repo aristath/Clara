@@ -147,6 +147,7 @@ export interface MemoryIdQueryOptions {
 }
 
 export interface MemorySearchOptions {
+	vectors?: string[]
 	/** Automatic recall must not interpret lexical fallback scores as semantic relevance. */
 	requireSemantic?: boolean
 	limit?: number

@@ -1,3 +1,4 @@
+import { standaloneMemory } from "./user-history"
 import { memoryOperation } from "./consolidation-ledger"
 import { spawn } from "node:child_process"
 import { join } from "node:path"
@@ -103,6 +104,7 @@ export interface EngineResults {
 }
 export interface EngineRecall extends EnginePage {
 	text: string
+	vectors?: string[]
 	mode?: "lexical" | "semantic" | "hybrid"
 	filter?: EngineQuery
 	min_similarity?: number
@@ -129,6 +131,8 @@ export interface EngineCommands {
 	delete: [{ id: string; expected_hash: string }, EngineReceipt]
 	query: [EngineQuery, EngineResults]
 	search: [EngineRecall, EngineResults]
+	"search-many": [{ queries: EngineRecall[] }, { results: EngineResults[]; documents: EngineDocument[] }]
+	embed: [{ ids: string[] }, { results: EngineResults[]; documents: EngineDocument[] }]
 	taxonomies: [undefined, EngineVocabulary]
 	entries: [
 		{ name: string; search?: string } & EnginePage,
@@ -210,7 +214,39 @@ export class MarkdownMemoryEngine {
 			command === "create" && !(input as MarkdownRecord).id
 				? { ...(input as MarkdownRecord), id: memoryId() }
 				: input
-		const payload = value === undefined ? undefined : JSON.stringify(value)
+		let payload = value === undefined ? undefined : JSON.stringify(value)
+		if (command === "search" || command === "search-many" || command === "embed") {
+			const ids =
+				command === "embed"
+					? (input as { ids: string[] }).ids
+					: (
+							await this.raw(
+								"query",
+								{
+									...(command === "search" ? (input as EngineRecall).filter : {}),
+									limit: Number.MAX_SAFE_INTEGER,
+									offset: 0,
+								},
+								options,
+							)
+						).items.map((hit) => hit.id)
+			const docs = await this.raw("get-many", { ids }, options)
+			const bodies = Object.fromEntries(
+				docs.items.map((doc) => [
+					doc.record.id,
+					{ hash: doc.hash, text: standaloneMemory(doc.record.body ?? "")?.text ?? doc.record.body ?? "" },
+				]),
+			)
+			payload = JSON.stringify({
+				queries:
+					command === "search"
+						? [input]
+						: command === "search-many"
+							? (input as { queries: EngineRecall[] }).queries
+							: [],
+				bodies,
+			})
+		}
 		assertRealDirectory(this.root)
 		const args = ["-root", this.root]
 		// Do not inherit embedding environment defaults into deterministic operations.
@@ -220,7 +256,12 @@ export class MarkdownMemoryEngine {
 			MEMORY_EMBEDDING_MODEL: "",
 			MEMORY_EMBEDDING_API_KEY: "",
 		}
-		if (this.embedding && command === "search" && (input as EngineRecall).mode !== "lexical") {
+		if (
+			this.embedding &&
+			((command === "search" && (input as EngineRecall).mode !== "lexical") ||
+				command === "search-many" ||
+				command === "embed")
+		) {
 			const e = this.embedding
 			args.push("-embedding-base", e.baseUrl, "-embedding-model", e.model)
 			for (const [flag, value] of [
@@ -233,7 +274,7 @@ export class MarkdownMemoryEngine {
 			}
 			env.MEMORY_EMBEDDING_API_KEY = e.apiKey ?? ""
 		}
-		args.push(command)
+		args.push(command === "search" ? "search-many" : command)
 		const binary = join(appRoot(), ".bin", "memory")
 		return new Promise((resolve, reject) => {
 			const child = spawn(binary, args, { env, stdio: ["pipe", "pipe", "pipe"] })
@@ -282,7 +323,8 @@ export class MarkdownMemoryEngine {
 						}
 						return reject(new MemoryEngineError(result.message, result.error, result.diagnostics))
 					}
-					resolve(JSON.parse(Buffer.concat(stdout).toString("utf8")) as EngineCommands[C][1])
+					const parsed = JSON.parse(Buffer.concat(stdout).toString("utf8")) as { results?: unknown[] }
+					resolve((command === "search" ? parsed.results?.[0] : parsed) as EngineCommands[C][1])
 				} catch {
 					reject(new Error(`Memory engine returned invalid JSON (exit ${code})`))
 				}

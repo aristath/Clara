@@ -288,8 +288,8 @@ before compaction. Reasoning, tool payloads, external-context payloads and exist
 recollections are excluded. Runtime autonomy wake-up prompts and worker control
 prompts do not trigger user-side recall; Clara’s own visible responses remain
 eligible. Short nonempty text is eligible; empty text is skipped.
-User-message associations are ready before Clara's response; Clara-message
-associations become available on the next model call, including continuations.
+User-message recollections are ready before Clara's response; Clara-message
+recollections become available on the next model call, including continuations.
 Retrieval alone never starts another response or creates a new memory.
 
 The configured count is the top N **retrieved candidates**. The relevance threshold
@@ -305,29 +305,44 @@ leave together. A memory too large to fit beside required instructions and the
 current message is omitted whole, with its message/memory IDs reported in the
 context inspector. Other fitting candidates can still be included.
 
-The chat Markdown metadata's `related_memories` map records associations keyed by
-triggering message ID: source-content hash, status (`pending`, `complete` or
-`failed`), collection scope, the threshold used, and the top-N candidate IDs/scores (including
-below-threshold candidates, which are not injected). A complete empty list is a real
-no-match result. A failed lookup is eligible for retry after five minutes when the
-chat next does recall work; it is never treated as a permanent no-match result.
-Concurrent callers share work. New finalizations trigger lookup; reopening or
-restarting reconstructs recorded associations without searching historical messages.
-There is no archive-wide backfill. Edits invalidate changed associations; deletion
-removes them; results finishing against obsolete message text are discarded.
+The chat's `<conversation-id>.embeddings.json` sidecar caches each selected
+message as `[model/config fingerprint, visible-text hash, Base64 float32 vectors]`.
+It does not store matches, memory IDs or memory bodies. Unchanged messages reuse
+these vectors; edits, model/endpoint/dimension changes, and chunking changes
+invalidate them. Deleted messages and chats remove their derived entries. Corrupt
+or missing caches rebuild automatically, and in-flight results are checked against
+the current message before publication.
 
-References are resolved to current memory text on each model request, so corrections
-are reflected and deleted memories disappear. A collection-scope change does not
-reinterpret old references in the new collection. Associations do not duplicate
-memory bodies or modify message text, and never enter message compaction inputs.
+Opening a chat prepares recall in the background and shows "Preparing memories".
+Each model request reconstructs recall for the original visible wording of the
+messages selected by the rolling context window. The engine searches the current
+catalogue in one batch, returning matching documents from the same snapshot.
+Recent triggers take duplicate priority; existing role limits, relevance thresholds
+and context fitting still apply. Finalized replies prepare the next context too.
+Updates, deletions, splits and merges are reflected without repairing historical
+chat references. There is no arbitrary total-memory count cutoff.
+
+Short messages have one vector. Long messages use overlapping chunks of up to
+2,000 Unicode characters, preferring paragraph boundaries; the strongest chunk
+match determines relevance. Standalone memory text, titles and labels are embedded;
+verbatim original accounts remain evidence and are excluded from semantic content.
+The pipeline prepares a memory's vectors before removing its pending state.
+Cold chat reconstruction has a shared 60-second deadline (or a longer configured
+recall timeout); individual embedding requests retain their configured timeouts. The catalogue
+batch shares the reconstruction deadline and checkpoints completed vector batches. Failures remain retryable and prevent an answer with silently missing
+recollections. Partially prepared message vectors survive for the retry.
+
+Run `node scripts/remove-chat-memory-associations.mjs CLARA_DIR` to preview the
+one-time obsolete-header cleanup, then add `--apply`. It preserves message-body
+bytes and all other metadata, timestamps and IDs, without creating backups.
 
 Shared device settings apply across foreground chats and private thinking. They use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
 `.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Legacy top-level
 `limit`, `minScore`, and `maxChars` remain readable for older clients but do not
 control contextual recall; absent role settings use the new defaults.
 Turning recall off removes automatic recollections from requests while preserving
-stored associations. Explicit memory tools and taxonomy discovery remain available.
-An unavailable embedding service defers automatic recall; lexical fallback scores
+reusable message vectors. Explicit memory tools and taxonomy discovery remain available.
+An unavailable embedding service reports recall failure; lexical fallback scores
 are never interpreted as semantic relevance.
 
 Date-based event context remains a separate Events block. Use event tools for
@@ -459,6 +474,6 @@ The authenticated `POST /api/memory/recall-preview` accepts `text` and optional
 `role` (`user`, the default, or `assistant`). It does not save a message, create a
 memory or call the main model. Normal embedding/index caches can update during
 the lookup. Disabled recall and continuation messages skip the search. The trial
-is for a message in isolation: existing conversation associations, duplicate
-memories already present in a chat, and the final context-window fit can affect
+is for a message in isolation: duplicate
+memories evoked by other messages, and the final context-window fit can affect
 what is ultimately included in a live conversation.

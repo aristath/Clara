@@ -226,10 +226,10 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const files = chatStore("ari"),
 		chat = files.read(session.id)!
-	expect(Object.keys(chat.metadata.meta.related_memories as object)).toHaveLength(4)
+	expect(chat.metadata.meta).not.toHaveProperty("related_memories")
 	for (const message of chat.messages) expect(JSON.stringify(message.content)).not.toContain("Saved ")
 	const file = readFileSync(files.path(session.id), "utf8")
-	expect(file).toContain('"related_memories"')
+	expect(file).not.toContain('"related_memories"')
 	expect(file).not.toContain("Saved pasta memory")
 	const before = embeddingInputs.length
 	await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
@@ -276,6 +276,7 @@ it("makes Clara's finalized recollection available during a tool continuation wi
 	expect(wire[noteAt + 1]).toMatchObject({ role: "system", name: "recalled_memory" })
 	expect(wire[noteAt + 1].content).toContain("<clara_recollection>")
 	expect(wire[noteAt + 1].content).toContain(records.get("basil"))
+	// The same wording occurs in two different chats; each has its own sidecar.
 	expect(embeddingInputs.filter((text) => text === "Basil is lovely.")).toHaveLength(2)
 })
 

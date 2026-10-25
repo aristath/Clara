@@ -51,11 +51,11 @@ conversation IDs. Archived and private conversations use the same format.
 JSON front matter between `---` lines holds the title, title source, creation and
 update timestamps, agent, archive timestamp, and conversation metadata. Existing
 privacy password verifiers retain their values; passwords are
-never written to the file. `meta.related_memories` records per-message automatic
-recall associations, keyed by message ID. Entries hold source hashes, lookup state,
-collection scope and memory IDs/scores, never copied memory bodies. These references
-are materialized beside the triggering message only in model context. They stay
-outside conversation text and per-message compaction. See [memory](memory.md#automatic-recall-and-chat-search).
+never written to the file. Automatic recall does not store memory references in
+chat metadata. The accompanying `<conversation-id>.embeddings.json` caches
+message vectors as `[model/config fingerprint, visible-text hash, Base64 float32
+vectors]`, keyed by message ID. It contains no matched memory IDs or memory text.
+It never enters model or compaction input. See [memory](memory.md#automatic-recall-and-chat-search).
 
 Entries use `=== CHAT DIVIDER:` headers with a speaker, UTC ISO timestamp, entry
 type and stable ID. An entry ID is `<message-id>.<part-index>.<segment-index>`;

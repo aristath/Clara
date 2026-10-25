@@ -14,7 +14,7 @@ import { markdownMemoryEngine } from "../memory/markdown-config"
 import { memoryText } from "../memory/records"
 import { originalAccounts } from "../memory/user-history"
 import { MarkdownMemoryStore } from "../memory/markdown"
-import { recallPendingMemories, loadRecollections } from "../memory/context"
+import { loadRecollections } from "../memory/context"
 import { callBuiltinTool } from "../tools/registry"
 import { stopToolJobs } from "../tools/jobs/service"
 import * as settingsModule from "../core/settings"
@@ -197,7 +197,6 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		})
 		expect((await other.run("query", {})).items).toEqual([])
 		const user = files.appendMessage(run.sessionId, "user", "What does Aristeidis like to eat?")!
-		await recallPendingMemories(run.sessionId, config)
 		const recollections = await loadRecollections(run.sessionId, config)
 		expect(recollections.get(user.id)).toHaveLength(2)
 		expect(embedInputs.some((t) => t.includes("salmon"))).toBe(true)

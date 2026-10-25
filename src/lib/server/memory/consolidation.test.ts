@@ -1,23 +1,52 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { createMemoryRecord, memoryText } from "./records"
 import { originalAccounts } from "./user-history"
-import { consolidatePair } from "./consolidation"
+import type { Settings } from "@clara/shared"
+import * as memoryConfig from "./markdown-config"
+import { consolidatePair, processMemoryCapture } from "./consolidation"
 import { readConsolidation, readMemoryAlias } from "./consolidation-ledger"
 import { parseConsolidationDecision, type ConsolidationAction, type MemoryJudge } from "./consolidation-judge"
 
+import { createServer, type Server } from "node:http"
+let embeddings: Server,
+	baseUrl: string,
+	failPreparation = false
+beforeEach(async () => {
+	failPreparation = false
+	embeddings = createServer((req, res) => {
+		let body = ""
+		req.on("data", (b: Buffer) => {
+			body += b.toString()
+		})
+		req.on("end", () => {
+			if (failPreparation) {
+				res.writeHead(503)
+				res.end("{}")
+				return
+			}
+			const { input } = JSON.parse(body) as { input: string[] }
+			res.setHeader("Content-Type", "application/json")
+			res.end(JSON.stringify({ data: input.map((_, index) => ({ index, embedding: [1, 0] })) }))
+		})
+	})
+	await new Promise<void>((r) => embeddings.listen(0, "127.0.0.1", r))
+	baseUrl = `http://127.0.0.1:${(embeddings.address() as { port: number }).port}/v1`
+})
 const directories: string[] = []
-afterEach(() => {
+afterEach(async () => {
+	embeddings.closeAllConnections()
+	await new Promise<void>((r) => embeddings.close(() => r()))
 	vi.restoreAllMocks()
 	for (const p of directories.splice(0)) rmSync(p, { recursive: true, force: true })
 })
 function engine(managed = true) {
 	const root = mkdtempSync(join(tmpdir(), "clara-consolidation-test-"))
 	directories.push(root)
-	return new MarkdownMemoryEngine(root, undefined, managed ? "test" : undefined)
+	return new MarkdownMemoryEngine(root, { baseUrl, model: "test", dimensions: 2 }, managed ? "test" : undefined)
 }
 async function pair() {
 	const e = engine()
@@ -367,4 +396,20 @@ it("does not leave a provisional job after a rejected create", async () => {
 	).rejects.toThrow()
 	expect(readConsolidation(e.root).pending.invalid).toBeUndefined()
 	expect((await e.run("stats", undefined)).records).toBe(0)
+})
+
+it("retains a merged memory as pending if embedding preparation fails, then finalizes on retry", async () => {
+	const { e, old, incoming } = await pair()
+	failPreparation = true
+	await expect(
+		consolidatePair(e, incoming.record.id, old, incoming, () =>
+			Promise.resolve({ action: "KEEP_NEW", reason: "More complete" }),
+		),
+	).rejects.toThrow()
+	expect(readConsolidation(e.root).pending[incoming.record.id]?.stage).toBe("unconsolidated")
+	expect(memoryText((await e.run("get", { id: old.record.id })).record)).toContain("still misses")
+	failPreparation = false
+	vi.spyOn(memoryConfig, "markdownMemoryEngine").mockReturnValue(e)
+	await processMemoryCapture({} as Settings, incoming.record.id)
+	expect(readConsolidation(e.root).pending[incoming.record.id]).toBeUndefined()
 })
