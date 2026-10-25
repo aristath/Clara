@@ -14,6 +14,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 	Context: "Run subagents and load skills",
 	"Conversation memory": "Read and write persistent notes for this conversation",
 	Cooking: "Explore ingredients, dishes, pairings and recipes",
+	Display: "Choose the dedicated phone screen, reach out, and read acknowledgement or availability",
 	Documentation: "List and read Clara's documentation",
 	Email: "Read, search, organize and compose email",
 	Events: "Manage calendar events",

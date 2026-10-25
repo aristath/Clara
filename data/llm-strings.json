@@ -860,6 +860,23 @@
 		"tools.memory_read.parameters.id.description": "Memory ID from a result; omit for the single memory just saved.",
 		"tools.memory_update.parameters.id.description": "Memory ID from a result.",
 		"tools.memory_update.parameters.text.description": "The corrected complete memory text, preserving useful detail and uncertainty.",
-		"tools.memory_delete.parameters.id.description": "Memory ID from a result."
+		"tools.memory_delete.parameters.id.description": "Memory ID from a result.",
+		"tools.display_set.description": "Choose my outward expression on my dedicated phone screen. Face, my chosen image/video, a message or rest. This is public expression; do not copy private presence logs or thought transcripts. Only accessible saved image/video asset IDs are accepted. Read phone-display.md.",
+		"tools.display_status.description": "Read phone connection, current chosen display, user availability and latest attention acknowledgement. No private thought content is read.",
+		"tools.display_attention.description": "Reach out through the dedicated phone with an intentional short message, light and optional vibration/chime. Quiet mode suppresses cues. The receipt confirms display/cue completion, not that the person noticed. Read display_status for acknowledgement; do not repeatedly request attention.",
+		"tools.generate_speech.parameters.output.description": "Optional playback destination: clara (default selected computer audio output) or phone (dedicated phone speaker). Existing autoplay preferences apply. Quiet on the phone prevents playback. Replay settings stay in the chat message.",
+		"tools.display_set.parameters.mode.description": "face (default), media with asset_id, text or rest. Rest dims the screen until a tap or a later choice.",
+		"tools.display_set.parameters.expression.description": "Face expression: calm, happy, curious, thoughtful, playful or sleepy. Default calm; this is a chosen outward expression, not a private state log.",
+		"tools.display_set.parameters.text.description": "Optional words to display. Plain text, deliberately chosen for the person nearby. Empty by default.",
+		"tools.display_set.parameters.asset_id.description": "Accessible saved image/video ID for media mode.",
+		"tools.display_set.parameters.brightness.description": "Optional brightness 0–1. Omit to preserve it. A tap wakes a resting screen.",
+		"tools.display_set.parameters.loop.description": "Loop a chosen video, default true.",
+		"tools.display_attention.parameters.message.description": "Optional chosen outward message, not a private transcript.",
+		"tools.display_attention.parameters.light.description": "Use the small indicator light, default true.",
+		"tools.display_attention.parameters.vibrate.description": "Use a brief gentle vibration, default false.",
+		"tools.display_attention.parameters.sound.description": "Play a short gentle chime, default false. Set speak=true for words.",
+		"tools.display_attention.parameters.speak.description": "Also speak this message through the dedicated phone, default false. This is an intentional outward channel in chat or self-directed time, never an automatic narration of private thoughts. Quiet suppresses it.",
+		"tools.display_attention.parameters.instructions.description": "Optional speech delivery instructions when speak=true.",
+		"tools.display_attention.parameters.chat_id.description": "Optional session_id from create_chat. Only active public primary-profile chats are accepted. A physical Open on Clara tap requests opening that chat in the desktop browser; no user message is fabricated."
 	}
 }

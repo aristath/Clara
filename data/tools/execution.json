@@ -980,5 +980,16 @@
 	"memory_delete": {
 		"mode": "wait",
 		"waitOnly": true
+	},
+	"display_set": {
+		"mode": "wait",
+		"resource": "display"
+	},
+	"display_attention": {
+		"mode": "wait",
+		"resource": "display"
+	},
+	"display_status": {
+		"mode": "wait"
 	}
 }

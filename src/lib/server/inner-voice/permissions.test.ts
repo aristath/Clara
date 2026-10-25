@@ -176,3 +176,27 @@ it("allows shipped media internals but rejects denied dependencies, changed exec
 	appendFileSync(join(directory, "playbook.js"), "\n// changed\n")
 	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).toThrow("differs")
 })
+
+it("keeps outward phone actions out of private directed thoughts and delegated workers", () => {
+	const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
+	for (const profile of ["inner_thought", "inner_autonomy"] as const) {
+		const s = scope(profile),
+			tools = exposure(s)
+		const names = loadShortcodeSnapshot(tools.availableDefinitions!(), recipes, s).recipes.map((r) => r.recipe.name)
+		for (const name of ["display", "attention"]) expect(names.includes(name)).toBe(profile === "inner_autonomy")
+		for (const name of ["display_set", "display_attention"])
+			expect(isToolAllowed(s.settings, profile, name)).toBe(profile === "inner_autonomy")
+		expect(isToolAllowed(s.settings, profile, "display_status")).toBe(true)
+		const workerId = `display-worker-${profile}`
+		fixtureSession(chatStore(), workerId)
+		chatStore().update(workerId, (chat) => {
+			chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
+		})
+		s.sessionId = workerId
+		const worker = exposure(s)
+		const workerNames = loadShortcodeSnapshot(worker.availableDefinitions!(), recipes, s).recipes.map(
+			(r) => r.recipe.name,
+		)
+		for (const name of ["display", "attention"]) expect(workerNames).not.toContain(name)
+	}
+})

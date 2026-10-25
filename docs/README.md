@@ -38,6 +38,7 @@ current feature guide and inspect the actual operation's result.
 - [Shared status](status.md) — status file, recovery.
 - [Device settings](device-settings.md) — file storage, recovery.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
+- [Phone display](phone-display.md) — chosen outward expression, media, speech and attention on the dedicated Linux phone.
 - [Desktop access](desktop.md) — browser access to the existing GNOME desktop through RDP.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).

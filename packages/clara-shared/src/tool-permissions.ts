@@ -69,6 +69,8 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 				"autonomy_rest",
 				"create_chat",
 				"notify_user",
+				"display_set",
+				"display_attention",
 				"generate_image",
 				"edit_image",
 				"generate_comic_strip",
@@ -81,7 +83,14 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 		default: "allow",
 		tools,
 		...(isInnerProfile(profile)
-			? { shortcodes: { speak: "deny", ...(profile === "inner_thought" ? { image: "deny", rest: "deny" } : {}) } }
+			? {
+					shortcodes: {
+						speak: "deny",
+						...(profile === "inner_thought"
+							? { image: "deny", rest: "deny", display: "deny", attention: "deny" }
+							: {}),
+					},
+				}
 			: {}),
 	}
 }
