@@ -486,6 +486,30 @@ describe("automatic audio attachments", () => {
 		expect(typeof hostPlayback.mock.calls[0][0]).toBe("function")
 		const play = page.getByRole("button", { name: "Play on this device", exact: true })
 		await play.waitFor({ state: "visible" })
+		const controls = page.locator(".speech-controls")
+		const viewport = page.viewportSize()!
+		for (const width of [viewport.width, 360]) {
+			await page.setViewportSize({ width, height: viewport.height })
+			const layout = await controls.evaluate((element) => {
+				const row = element.getBoundingClientRect()
+				const buttons = [...element.querySelectorAll("button")].map((button) => button.getBoundingClientRect())
+				return {
+					text: element.textContent?.trim(),
+					height: row.height,
+					inside: buttons.every((button) => button.left >= 0 && button.right <= window.innerWidth),
+					oneLine: buttons.every((button) => Math.abs(button.top - row.top) < 1),
+				}
+			})
+			expect(layout).toMatchObject({ text: "", inside: true, oneLine: true })
+			expect(layout.height).toBeLessThanOrEqual(36)
+			await controls.screenshot({ path: `/tmp/clara-speech-compact-${width}.png` })
+		}
+		await page.setViewportSize(viewport)
+		const volume = page.getByRole("slider", { name: "Speech volume", exact: true })
+		await volume.press("Home")
+		expect(await volume.getAttribute("aria-valuenow")).toBe("0")
+		await volume.press("End")
+		expect(await volume.getAttribute("aria-valuenow")).toBe("1")
 		// Rendering/preloading a descriptor does not invoke inference.
 		let regenerations = 0
 		page.on("request", (request) => {
@@ -536,8 +560,12 @@ describe("automatic audio attachments", () => {
 			).status,
 		).toBe(401)
 
-		await page.getByText("Transcript", { exact: true }).click()
+		await page.getByRole("button", { name: "Show transcript", exact: true }).click()
 		await page.getByText("Hello from Clara.", { exact: true }).waitFor({ state: "visible" })
+		await page.getByRole("button", { name: "Hide transcript", exact: true }).click()
+		expect(
+			await page.getByRole("button", { name: "Show transcript", exact: true }).getAttribute("aria-expanded"),
+		).toBe("false")
 		finishModelTurn()
 		await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
 		await page.reload()
