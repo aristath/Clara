@@ -22,15 +22,15 @@ Media mode requires an accessible saved image/video ID from generation or `media
 
 ```xml
 <attention>I have something to share when you have a moment.</attention>
-<attention vibrate="true" sound="true">Something needs attention.</attention>
+<attention sound="false">A visual message without a sound.</attention>
 <attention speak="true" instructions="Warm and conversational.">Good morning, John.</attention>
 ```
 
-The body is the exact outward message. `light` defaults to true; `vibrate`, `sound`, and `speak` default to false. Vibration and the chime are brief. `instructions` optionally controls spoken delivery; speech uses the default English custom voice (Vivian), streamed from the CPU speech service. Do not copy private material just because it is available to me.
+The body is the exact outward message. `light` and `sound` default to true; `vibrate` and `speak` default to false. The sound is one short message notification, at the tested 70% application volume. Set `sound="false"` for a silent visual cue. Vibration is weak on this phone and stays off by default. `instructions` optionally controls spoken delivery; speech uses the default English custom voice (Vivian), streamed from the CPU speech service. Do not copy private material just because it is available to me.
 
 `display_status` reports connection, screen, availability, current attention ID, acknowledgement and playback. **Shown is not noticed.** On the phone, **Noticed** acknowledges the current attention request; **Later** acknowledges it and selects Busy. These taps do not fabricate chat messages. Read status when useful rather than repeatedly issuing the same cue.
 
-Availability is selected on the phone: Available, Busy or Quiet. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, chime and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. The phone also has brightness, voice volume and Stop controls.
+Availability is selected on the phone: Available, Busy or Quiet. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, notification sound and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. The phone also has brightness, voice volume and Stop controls.
 
 To offer an existing public chat, supply `chat_id="SAVED_SESSION_ID"` on `<attention>`. The phone then offers **Open on Clara**, which opens that conversation in Clara's PC browser after a physical tap. Create a new chat separately with `create_chat` if needed, and pass the returned session ID. Only an active, public conversation in the main profile is accepted; private thinking sessions cannot be opened this way. Only the most recent offered link is active. Opening confirms a browser launch request, not delivery or reading.
 

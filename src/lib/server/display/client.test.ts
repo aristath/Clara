@@ -81,6 +81,14 @@ describe("physical display boundaries", () => {
 		})
 		expect(h.authorization).toBe(`Bearer ${state.token}`)
 	})
+	it("uses a message notification by default and keeps vibration off", async () => {
+		await attention({ message: "Hello" })
+		const body = JSON.parse(fetcher.mock.calls[0][1]!.body as string) as Record<string, unknown>
+		expect(body).toMatchObject({ sound: true, vibrate: false })
+		fetcher.mockClear()
+		await attention({ message: "Hello", sound: false })
+		expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string)).toMatchObject({ sound: false })
+	})
 	it("validates speech controls before delivering attention, and Quiet never synthesizes", async () => {
 		await expect(attention({ speak: "true" })).rejects.toThrow()
 		expect(fetcher).not.toHaveBeenCalled()

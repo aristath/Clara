@@ -516,24 +516,21 @@ class Display:
                 except Exception as error:
                     errors.append("Haptics: " + str(error))
             if command["sound"]:
-                tone = Gst.parse_launch(
-                    "audiotestsrc wave=sine freq=660 num-buffers=12 samplesperbuffer=240 "
-                    "! audio/x-raw,rate=24000 ! audioconvert ! volume volume=0.12 "
-                    f'! pulsesink device="{self.speaker}"'
+                sound = next(
+                    (
+                        path
+                        for path in (
+                            Path("/usr/share/sounds/phosh/stereo/message-new-instant.oga"),
+                            Path("/usr/share/sounds/freedesktop/stereo/message-new-instant.oga"),
+                        )
+                        if path.is_file()
+                    ),
+                    None,
                 )
-                bus = tone.get_bus()
-                bus.add_signal_watch()
-
-                def finish_tone(bus, message):
-                    if message.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR):
-                        if message.type == Gst.MessageType.ERROR:
-                            errors.append("Chime: " + message.parse_error()[0].message)
-                            self.persist()
-                        tone.set_state(Gst.State.NULL)
-                        bus.remove_signal_watch()
-
-                bus.connect("message", finish_tone)
-                tone.set_state(Gst.State.PLAYING)
+                if sound is None:
+                    errors.append("Message shown; notification sound is not installed")
+                else:
+                    self.play_notification(sound, errors)
         self.state["attention"].update(
             cues_suppressed=quiet, cue_errors=errors, displayed=self.state["mode"] != "rest"
         )
@@ -542,6 +539,27 @@ class Display:
         if errors:
             raise ValueError("Message shown; " + "; ".join(errors))
         return self.snapshot()
+
+    def play_notification(self, sound, errors):
+        tone = Gst.ElementFactory.make("playbin")
+        sink = Gst.ElementFactory.make("pulsesink")
+        sink.set_property("device", self.speaker)
+        tone.set_property("audio-sink", sink)
+        tone.set_property("uri", sound.as_uri())
+        tone.set_property("volume", 0.7)
+        bus = tone.get_bus()
+        bus.add_signal_watch()
+
+        def finish_tone(bus, message):
+            if message.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR):
+                if message.type == Gst.MessageType.ERROR:
+                    errors.append("Notification: " + message.parse_error()[0].message)
+                    self.persist()
+                tone.set_state(Gst.State.NULL)
+                bus.remove_signal_watch()
+
+        bus.connect("message", finish_tone)
+        tone.set_state(Gst.State.PLAYING)
 
     def open_conversation(self):
         notice = self.state.get("attention")

@@ -1,5 +1,5 @@
 {
-	"description": "Reach out through my phone. Choose words to display and optional light, vibration or chime. Quiet mode suppresses cues. A completion receipt does not mean noticed; display_status reads acknowledgement.",
+	"description": "Reach out through my phone. Choose words to display, with light and a message notification by default. Quiet mode suppresses cues. A completion receipt does not mean noticed; display_status reads acknowledgement.",
 	"has_content": true,
 	"show_content": false,
 	"continue_on_result": false,
@@ -16,8 +16,8 @@
 		},
 		"sound": {
 			"type": "boolean",
-			"default": false,
-			"description": "Play a short gentle chime, default false. Set speak=true for words."
+			"default": true,
+			"description": "Play a short message notification, default true. Set false for silence. Set speak=true for words."
 		},
 		"speak": {
 			"type": "boolean",
@@ -47,5 +47,5 @@
 		"instructions": "$props.instructions",
 		"chat_id": "$props.chat_id"
 	},
-	"usage": "Use <attention>I have something I would like to show you.</attention>. Optional speak=\"true\" says these words through the phone; instructions=\"warm and conversational\" directs delivery. light defaults to true; vibrate=\"true\" or sound=\"true\" adds a brief cue. Quiet suppresses cues and speech. For a conversation, call create_chat with your actual opening message, then pass its returned session_id as chat_id here. A physical Open on Clara tap opens that public chat, never your private thinking. A receipt confirms the action, not that it was noticed; display_status reads acknowledgement. Do not keep repeating cues. Read phone-display.md."
+	"usage": "Use <attention>I have something I would like to show you.</attention>. Optional speak=\"true\" says these words through the phone; instructions=\"warm and conversational\" directs delivery. light and sound default to true; sound=\"false\" silences the notification. Vibration stays off by default. Quiet suppresses cues and speech. For a conversation, call create_chat with your actual opening message, then pass its returned session_id as chat_id here. A physical Open on Clara tap opens that public chat, never your private thinking. A receipt confirms the action, not that it was noticed; display_status reads acknowledgement. Do not keep repeating cues. Read phone-display.md."
 }

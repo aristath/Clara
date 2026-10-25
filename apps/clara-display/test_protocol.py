@@ -40,7 +40,7 @@ class ProtocolTests(unittest.TestCase):
         ]:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 attention_command(value)
-        self.assertFalse(attention_command({})["sound"])
+        self.assertTrue(attention_command({})["sound"])
 
     def test_streaming_is_bounded_and_supports_both_framings(self):
         data = b"x" * 100000

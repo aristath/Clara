@@ -12,7 +12,7 @@ python3 scripts/provision-clara-display.py --host USER@CLARA_HOST --user PHONE_U
 
 The default USB addresses are phone `172.16.42.1` and Core `172.16.42.2`. The workstation needs SSH; Clara needs Python, `sshpass` and `pexpect` for phone administration. The password is prompted once, sent over SSH stdin and never saved. `--password-stdin` accepts it from a secret provider; do not put passwords in argv. `--skip-packages` skips APK installation when dependencies already exist.
 
-The phone needs Python GI/GTK3/GStreamer, Cairo, evdev, `gst-plugins-good-gtk`, H.264 decoding and PulseAudio support. Installation temporarily proxies APK traffic through Clara's USB interface; the proxy closes when installation completes. The installer does not alter models, SOUL or chats and creates no backups.
+The phone needs Python GI/GTK3/GStreamer, Cairo, evdev, `gst-plugins-good-gtk`, `sound-theme-freedesktop`, H.264 decoding and PulseAudio support. Installation temporarily proxies APK traffic through Clara's USB interface; the proxy closes when installation completes. The installer does not alter models, SOUL or chats and creates no backups.
 
 Files:
 
