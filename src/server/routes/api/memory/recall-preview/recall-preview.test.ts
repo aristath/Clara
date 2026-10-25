@@ -2,8 +2,8 @@ import { afterEach, expect, it, vi } from "vitest"
 import type { MemoryRecallPreview, Settings } from "@clara/shared"
 import * as settings from "$lib/server/core/settings"
 import * as embeddings from "$lib/server/embeddings"
-import * as factory from "$lib/server/memory/factory"
-import type { MemoryStore } from "$lib/server/memory/store"
+import * as configurationModule from "$lib/server/memory/markdown-config"
+import type { MarkdownMemoryEngine, EngineDocument, EngineResults } from "$lib/server/memory/markdown-engine"
 import { POST } from "./route"
 
 const configuration = {
@@ -18,13 +18,22 @@ const configuration = {
 function setup() {
 	vi.spyOn(embeddings, "embedTextBatch").mockResolvedValue([Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0))])
 	vi.spyOn(settings, "loadSettings").mockResolvedValue(configuration)
-	const search = vi.fn<MemoryStore["search"]>().mockResolvedValue([
-		{ id: "a", content: "A matching complete memory.", relevance: 0.9, similarity: 0.9 },
-		{ id: "b", content: "A lower ranked memory.", relevance: 0.5, similarity: 0.5 },
-		{ id: "a", content: "A matching complete memory.", relevance: 0.85, similarity: 0.85 },
-		{ id: "extra", content: "No backfill beyond the configured candidates.", relevance: 0.95, similarity: 0.95 },
-	])
-	vi.spyOn(factory, "createMemoryStore").mockReturnValue({ search } as unknown as MemoryStore)
+	const items = [
+		{ id: "low", score: 0.2 },
+		{ id: "a", score: 0.9 },
+		{ id: "extra", score: 0.95 },
+		{ id: "b", score: 0.8 },
+		{ id: "c", score: 0.7 },
+	]
+	const search = vi.fn().mockResolvedValue({
+		results: [{ mode: "semantic", items } as EngineResults],
+		documents: items.map(
+			(hit) => ({ record: { id: hit.id, body: `Complete memory ${hit.id}.` } }) as EngineDocument,
+		),
+	})
+	vi.spyOn(configurationModule, "markdownMemoryEngine").mockReturnValue({
+		run: search,
+	} as unknown as MarkdownMemoryEngine)
 	return search
 }
 const request = (body: unknown) =>
@@ -36,40 +45,84 @@ const request = (body: unknown) =>
 		}),
 	} as Parameters<typeof POST>[0])
 afterEach(() => vi.restoreAllMocks())
-it("uses the automatic lookup options and thresholds, including duplicate suppression and no backfill", async () => {
+
+it("ranks every result, including above-threshold memories beyond the configured limit", async () => {
 	const search = setup()
 	const result = (await (await request({ text: "A message about my garden." })).json()) as MemoryRecallPreview
 	expect(search).toHaveBeenCalledWith(
-		"A message about my garden.",
+		"search-many",
 		expect.objectContaining({
-			limit: 3,
-			timeoutMs: 1800,
-			requireSemantic: true,
+			queries: [
+				expect.objectContaining({
+					text: "A message about my garden.",
+					mode: "semantic",
+					limit: Number.MAX_SAFE_INTEGER,
+				}),
+			],
 		}),
+		{ timeoutMs: 1800 },
 	)
-	expect(result.candidates.map((c) => c.reason)).toEqual(["included", "below_threshold", "duplicate"])
-	expect(result.candidates.map((c) => c.id)).toEqual(["a", "b", "a"])
+	expect(result.candidates.map((c) => c.id)).toEqual(["extra", "a", "b", "c", "low"])
+	expect(result.candidates.map((c) => c.reason)).toEqual([
+		"included",
+		"included",
+		"included",
+		"outside_limit",
+		"outside_limit",
+	])
+	expect(result.candidates[3].score).toBeGreaterThan(result.minScore)
 	expect(result).toMatchObject({ role: "user", status: "ready", limit: 3, minScore: 0.6 })
 })
-it("extracts only visible Clara words and uses her own recall limits", async () => {
+it("uses Clara's policy to annotate the whole ranked catalogue and strips reasoning", async () => {
 	const search = setup()
 	const result = (await (
 		await request({ text: "<think>private reasoning</think>\nThe visible reply.", role: "assistant" })
 	).json()) as MemoryRecallPreview
-	expect(search.mock.calls[0][0]).toBe("The visible reply.")
-	expect(search.mock.calls[0][1]).toMatchObject({ limit: 1 })
-	expect(result.candidates).toHaveLength(1)
+	expect(search).toHaveBeenCalledWith(
+		"search-many",
+		expect.objectContaining({
+			queries: [expect.objectContaining({ text: "The visible reply.", limit: Number.MAX_SAFE_INTEGER })],
+		}),
+		expect.anything(),
+	)
+	expect(result.candidates).toHaveLength(5)
+	expect(result.candidates.filter((c) => c.reason === "included")).toHaveLength(1)
+	expect(result.limit).toBe(1)
 	expect(result.minScore).toBe(0.8)
 })
+it("marks a candidate below threshold even inside the top-N window", async () => {
+	setup()
+	vi.mocked(settings.loadSettings).mockResolvedValue({
+		...configuration,
+		memoryContext: { ...configuration.memoryContext, user: { limit: 3, minScore: 0.85 } },
+	})
+	const result = (await (await request({ text: "A message" })).json()) as MemoryRecallPreview
+	expect(result.candidates[2].reason).toBe("below_threshold")
+	expect(result.candidates).toHaveLength(5)
+})
 it.each([{ enabled: false }, { user: { limit: 0, minScore: 0.6 } }])(
-	"does not retrieve when recall is disabled: %j",
+	"still shows all scores when automatic recall is off: %j",
 	async (memoryContext) => {
 		const search = setup()
 		vi.mocked(settings.loadSettings).mockResolvedValue({ ...configuration, memoryContext })
-		expect(((await (await request({ text: "A message" })).json()) as MemoryRecallPreview).status).toBe("disabled")
-		expect(search).not.toHaveBeenCalled()
+		const result = (await (await request({ text: "A message" })).json()) as MemoryRecallPreview
+		expect(search).toHaveBeenCalled()
+		expect(result.status).toBe("disabled")
+		expect(result.candidates).toHaveLength(5)
+		expect(result.candidates.every((c) => c.reason === "disabled")).toBe(true)
 	},
 )
+it("has no hidden 100-result cap", async () => {
+	const search = setup()
+	const items = Array.from({ length: 150 }, (_, i) => ({ id: String(i), score: 1 - i / 150 }))
+	search.mockResolvedValue({
+		results: [{ mode: "semantic", items }],
+		documents: items.map((hit) => ({ record: { id: hit.id, body: `Memory ${hit.id}.` } })),
+	})
+	const result = (await (await request({ text: "A message" })).json()) as MemoryRecallPreview
+	expect(result.candidates).toHaveLength(150)
+	expect(result.candidates.at(-1)?.id).toBe("149")
+})
 it("surfaces a semantic outage rather than presenting lexical matches as automatic recall", async () => {
 	setup().mockRejectedValue(new Error("Semantic memory recall unavailable"))
 	await expect(request({ text: "A message" })).rejects.toThrow("Semantic memory recall unavailable")

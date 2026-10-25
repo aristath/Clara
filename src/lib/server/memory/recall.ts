@@ -4,20 +4,12 @@ import type { FileChatMessage } from "../chat/markdown"
 import { isContinuation } from "../chat/continuation"
 import { embeddingConfigFromSettings } from "../embeddings"
 import { messageChunks, encodeMessageVectors, embedMessageChunks } from "../chat/message-embeddings"
-import { createMemoryStore } from "./factory"
-import { requireMarkdownMemory } from "./markdown-config"
+import { markdownMemoryEngine, requireMarkdownMemory } from "./markdown-config"
+import { memoryText } from "./records"
 import type { MemorySearchMatch } from "./store"
 
-export type RecallSearch = (
-	text: string,
-	options: { limit: number; timeoutMs: number; requireSemantic: boolean },
-) => Promise<MemorySearchMatch[]>
-/** Shared by automatic recall and the read-only message tester. */
-export async function lookupMessageMemories(
-	settings: Settings,
-	message: Pick<FileChatMessage, "role" | "content">,
-	search?: RecallSearch,
-) {
+/** The tester ranks the whole catalogue; automatic recall uses its own bounded batch. */
+export async function lookupMessageMemories(settings: Settings, message: Pick<FileChatMessage, "role" | "content">) {
 	const config = memoryContextFromSettings(settings)
 	const policy = config[message.role]
 	const text = recallText(message)
@@ -30,22 +22,42 @@ export async function lookupMessageMemories(
 					? "continuation"
 					: "ready"
 	let matches: MemorySearchMatch[] = []
-	if (status === "ready") {
+	if (text) {
 		requireMarkdownMemory(settings)
 		const configEmbedding = embeddingConfigFromSettings(settings)
-		const vectors = search
-			? undefined
-			: encodeMessageVectors(
-					await embedMessageChunks(messageChunks(text), configEmbedding),
-					configEmbedding.dimensions ?? 768,
-				)
-		matches = await (
-			search ?? ((text, options) => createMemoryStore(settings).search(text, { ...options, vectors }))
-		)(text, {
-			limit: policy.limit,
-			timeoutMs: config.timeoutMs,
-			requireSemantic: true,
-		})
+		const vectors = encodeMessageVectors(
+			await embedMessageChunks(messageChunks(text), configEmbedding),
+			configEmbedding.dimensions ?? 768,
+		)
+		const result = await markdownMemoryEngine(settings).run(
+			"search-many",
+			{
+				queries: [{ text, vectors, mode: "semantic", limit: Number.MAX_SAFE_INTEGER }],
+			},
+			{ timeoutMs: config.timeoutMs },
+		)
+		const ranked = result.results[0]
+		if (ranked.mode !== "semantic" || ranked.degraded?.length) throw new Error("Semantic memory recall unavailable")
+		const docs = new Map(result.documents.map((doc) => [doc.record.id, doc]))
+		matches = ranked.items
+			.flatMap((hit) => {
+				const doc = docs.get(hit.id)
+				return doc
+					? [
+							{
+								id: doc.record.id,
+								content: memoryText(doc.record),
+								title: doc.record.title,
+								relevance: hit.score ?? 0,
+								similarity: hit.score ?? 0,
+							},
+						]
+					: []
+			})
+			.sort(
+				(a, b) =>
+					(b.relevance ?? -Infinity) - (a.relevance ?? -Infinity) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+			)
 	}
 	return {
 		status,
@@ -54,7 +66,7 @@ export async function lookupMessageMemories(
 		enabled: config.enabled,
 		...policy,
 		timeoutMs: config.timeoutMs,
-		matches: matches.slice(0, policy.limit),
+		matches,
 	}
 }
 

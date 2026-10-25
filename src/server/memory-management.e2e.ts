@@ -212,7 +212,13 @@ it("tests actual embedding recall, edits from a match, and refreshes results wit
 	const result = (await (await response).json()) as MemoryRecallPreview
 	expect(result.candidates.find((c) => c.id === "garden")?.reason).toBe("included")
 	expect(result.candidates.filter((c) => c.reason === "included")).toHaveLength(1)
-	expect(result.candidates.some((c) => c.score === 0 && c.reason === "below_threshold")).toBe(true)
+	expect(result.candidates).toHaveLength(30)
+	expect(result.candidates.some((c) => c.score === 0 && c.reason === "outside_limit")).toBe(true)
+	expect(result.candidates.map((c) => c.score)).toEqual(
+		result.candidates.map((c) => c.score).sort((a, b) => (b ?? -Infinity) - (a ?? -Infinity)),
+	)
+	await expect.poll(() => page.locator(".memory-recall-result").count()).toBe(30)
+	await page.getByText("Showing all 30 memories, highest score first.", { exact: true }).waitFor()
 	await page.getByText("1 memory would be recalled", { exact: true }).waitFor()
 	await page.screenshot({ path: "/tmp/clara-memories-phone-recall.png", fullPage: true })
 	await page.locator(".memory-recall-result").filter({ hasText: "BLUE CUPBOARD" }).click()
