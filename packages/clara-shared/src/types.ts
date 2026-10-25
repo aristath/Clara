@@ -97,6 +97,8 @@ export interface ChatMessage {
 	id?: number
 }
 export type LocalChatMessage = ChatMessage & {
+	/** Version of a completed public reply awaiting a viewport read receipt. */
+	read_token?: string
 	clientKey?: string
 }
 export interface Asset {
@@ -170,6 +172,8 @@ export interface VoiceListenerStatus {
 	wakeDetected: boolean
 }
 export interface SessionRow {
+	/** True when this profile has unseen completed public replies. */
+	unread?: boolean
 	history_error?: string
 	id: string
 	name: string
@@ -189,6 +193,8 @@ export interface SessionRow {
 }
 export type Session = SessionRow
 export interface Message {
+	/** Present only for an unread, completed public reply. */
+	read_token?: string
 	id: number
 	/** Idempotent send receipt, when this message came through the chat queue. */
 	request_id?: string

@@ -456,6 +456,7 @@ it("starts a new thought from the visible button without a user turn, preserves 
 	)
 	const before = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
 		id: number
+		read_token?: string
 		role: string
 		content: MessageContent
 	}[]
@@ -502,7 +503,9 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		expect(request.messages.filter((message) => message.role === "user" && !("name" in message))).toHaveLength(1)
 		expect(requests.length).toBe(requestCount + 1)
 		const after = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as typeof before
-		expect(after.slice(0, before.length)).toEqual(before)
+		// Reading the reply clears transport metadata without changing its saved content or tool receipts.
+		const canonical = (messages: typeof before) => messages.map(({ read_token: _token, ...message }) => message)
+		expect(canonical(after.slice(0, before.length))).toEqual(canonical(before))
 		expect(after.filter((message) => message.role === "user")).toHaveLength(1)
 		expect(
 			after.flatMap((message) => message.content.parts).filter((part) => part.type === "tool_call"),
@@ -515,7 +518,9 @@ it("starts a new thought from the visible button without a user turn, preserves 
 		expect(
 			requests.at(-1)?.messages.find((message) => message.role === "assistant" && "reasoning" in message),
 		).toHaveProperty("reasoning", "A new seasonal question")
-		expect(await (await api(`/api/sessions/${sessionId}/messages`)).json()).toEqual(after)
+		expect(canonical((await (await api(`/api/sessions/${sessionId}/messages`)).json()) as typeof before)).toEqual(
+			canonical(after),
+		)
 		await page.setViewportSize({ width: 360, height: 844 })
 		modelOutput = "A further thought."
 		await page.getByRole("button", { name: "New thought", exact: true }).click()

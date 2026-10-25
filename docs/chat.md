@@ -61,6 +61,29 @@ immediately, and delivers it at the next active-run step boundary. The `steer`
 event lists delivered IDs and the new assistant message row. Queueing a later turn
 and steering the current turn are distinct operations.
 
+## Unread replies
+
+Active and Archived chat lists show an unread dot for unseen, completed public
+responses. Thoughts and tool activity do not create unread replies. Existing
+history starts read when the feature is introduced; new output is tracked from
+its canonical publication onward, including delayed media and public updates to
+a completed response.
+
+Read receipts are per profile and conversation, stored separately under
+`users/<profile>/chats/.read-state/` without rewriting or reordering transcripts.
+Each reply version is acknowledged separately through
+`POST /api/sessions/:id/read` with `{messages: [{id, token}]}`. The token comes from
+the message API's `read_token` field. Stale tokens cannot clear newer output, and
+reading one reply does not clear other offscreen replies. Deleted messages are
+removed from unread state; deleting a chat removes its receipt record.
+
+A receipt is sent only when the completed response's end is visible in the chat
+viewport, the document is visible and focused, and no modal or navigation drawer
+covers it. Loading older history applies the same rule. State synchronizes through
+the existing activity stream and authoritative query refreshes. Locked chats hide
+unread status and reject receipts until unlocked. Read tracking never marks output
+seen merely because a message fetch, background tab, or sidebar is open.
+
 ## Correcting Clara's responses
 
 Click a saved message (or an expanded Thinking item) to reveal **Edit**, **Resend**,

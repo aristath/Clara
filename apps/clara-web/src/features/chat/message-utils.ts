@@ -3,6 +3,7 @@ import { normalizeContent, textContent, type LocalChatMessage, type Message } fr
 export function messageFromRow(message: Message): LocalChatMessage {
 	return {
 		id: message.id,
+		...(message.read_token ? { read_token: message.read_token } : {}),
 		...(message.request_id ? { clientKey: message.request_id } : {}),
 		role: message.role,
 		content: normalizeContent(message.content),

@@ -199,7 +199,7 @@ it("shows persisted and live Clara status in the topbar across reloads", async (
 
 it("keeps long chat titles inside the active and archived sidebar lists", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { createChatSession, updateChatSession } = await import("$lib/server/chat/sessions")
+	const { createChatSession, updateChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
 	const titles = [
 		"A long conversation title with several words and memories ".repeat(4).trim(),
 		`https://example.com/${"a".repeat(180)}`,
@@ -209,6 +209,7 @@ it("keeps long chat titles inside the active and archived sidebar lists", async 
 		for (const archived of [false, true])
 			for (const title of titles) {
 				const chat = createChatSession(title)
+				appendChatMessage(chat.id, "assistant", "Unread layout fixture")
 				if (archived) updateChatSession(chat.id, { archived: true })
 			}
 	})
@@ -228,7 +229,7 @@ it("keeps long chat titles inside the active and archived sidebar lists", async 
 					listFits: list.scrollWidth <= list.clientWidth + 1,
 					rows: [...list.querySelectorAll<HTMLElement>(".session-row")].map((row) => {
 						const main = row.querySelector<HTMLElement>(".session-row-main")!
-						const title = main.firstElementChild as HTMLElement
+						const title = main.querySelector<HTMLElement>(".session-row-title")!
 						const actions = row.querySelector<HTMLElement>('button[aria-label="Session actions"]')!
 						const actionBounds = actions.getBoundingClientRect()
 						return {

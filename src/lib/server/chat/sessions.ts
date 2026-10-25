@@ -1,3 +1,4 @@
+import { pendingReadTokens, publicReplyToken } from "./read-state"
 import { resolveChatBrain, type ChatBrain } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { clearQueueRecords, discardQueuedHistory, queuedRecords } from "./queue-store"
@@ -38,6 +39,7 @@ export interface SessionRow {
 	reasoning_effort?: string | null
 	chat_brain?: ChatBrain
 	history_error?: string
+	unread?: boolean
 }
 
 export interface StoredChatMessage {
@@ -77,7 +79,17 @@ export function publicChatSession(session: SessionRow): SessionRow {
 		chat_brain: resolveChatBrain(parseSessionMetadata(session.meta).chat_brain),
 		private: privacy.private,
 		locked: privacy.locked,
+		unread: !privacy.locked && !session.history_error && hasUnreadReplies(session.id),
 		...(session.history_error ? { history_error: session.history_error } : {}),
+	}
+}
+
+function hasUnreadReplies(id: string): boolean {
+	try {
+		return Object.keys(pendingReadTokens(chatStore().directory, id)).length > 0
+	} catch {
+		console.warn("Chat read state unavailable")
+		return false
 	}
 }
 
@@ -203,9 +215,20 @@ export function deleteChatSession(id: string): boolean {
 	return removed
 }
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
+	let pending: Record<string, string> = {}
+	try {
+		pending = pendingReadTokens(chatStore().directory, sessionId)
+	} catch {
+		console.warn("Chat read state unavailable")
+	}
 	return chatStore()
 		.messages(sessionId, { includeStreaming: true })
 		.filter((message) => messageHasContent(message.content))
+		.map((message) =>
+			pending[message.id] && pending[message.id] === publicReplyToken(message)
+				? { ...message, read_token: pending[message.id] }
+				: message,
+		)
 }
 export function replaceChatMessages(
 	sessionId: string,
