@@ -281,7 +281,7 @@ export class ShortcodeParser {
 				offset: this.offset,
 				...(/<clara_[a-z0-9_-]*(?:[\s/>]|$)/i.test(content)
 					? { error: "Runtime observations cannot be used as an inline action body. Write a fresh action." }
-					: snapshot.recipe.has_content && !content.trim()
+					: (snapshot.recipe.content_required ?? snapshot.recipe.has_content) && !content.trim()
 						? { error: "Content is missing; supply the text inside the element. No content was invented." }
 						: {}),
 			}

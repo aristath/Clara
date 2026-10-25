@@ -8,8 +8,8 @@ export function shortcodeInstructions(snapshots: readonly RecipeSnapshot[]): str
 		}
 		lines.push(
 			`\n<${r.name}> — ${r.description}`,
-			`Minimal: ${r.has_content ? `<${r.name}>your content</${r.name}>` : `<${r.name}/>`}`,
-			`Content: ${r.has_content ? "text inside the element" : "none"}. Display: ${r.show_content ? `content remains visible${r.hide_content_prop ? ` unless ${r.hide_content_prop}=true` : ""}` : "content is hidden; results may be attached"}.`,
+			`Minimal: ${(r.content_required ?? r.has_content) ? `<${r.name}>your content</${r.name}>` : `<${r.name}/>`}`,
+			`Content: ${r.has_content ? (r.content_required === false ? "optional text inside the element" : "text inside the element") : "none"}. Display: ${r.show_content ? `content remains visible${r.hide_content_prop ? ` unless ${r.hide_content_prop}=true` : ""}` : "content is hidden; results may be attached"}.`,
 		)
 		for (const [name, p] of Object.entries(r.props))
 			lines.push(

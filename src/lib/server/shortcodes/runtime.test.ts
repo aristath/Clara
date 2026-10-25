@@ -1,3 +1,4 @@
+import displayRecipe from "../../../../data/shortcodes/display.json"
 import presenceRecipe from "../../../../data/shortcodes/presence.json"
 import innerThoughtRecipe from "../../../../data/shortcodes/inner-thought.json"
 import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
@@ -113,7 +114,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 						},
 					],
 				})
-				expect(result[0].content).toContain(`Use the <${recipe.name}> inline element`)
+				expect(result[0].content).toContain(`The <${recipe.name}> inline element is available`)
 				expect(result[0].content).toContain("Nothing was executed")
 				input.toolExposure.completeStep!([recipe.name])
 			}
@@ -566,4 +567,47 @@ it("identifies unchanged results across new call IDs and timestamps, while chang
 	} finally {
 		finishRun(input.run, "done")
 	}
+})
+
+it("recovers the incident's native call as a real inline action with its selected asset intact", async () => {
+	const input = context()
+	const snapshot = { recipe: validateRecipe("display", displayRecipe), revision: "display-test" }
+	input.toolExposure.setInlineActions!([snapshot])
+	const dispatch = vi.spyOn(input.toolExposure, "dispatch").mockResolvedValue({
+		ok: true,
+		text: "Phone display updated.",
+		data: { mode: "media", asset_id: "saved-image" },
+	})
+	const wrong = 'display mode="media" asset_id="saved-image"/'
+	const correction = await executeToolCalls({
+		...input,
+		toolCalls: [{ index: 0, id: "mistaken-display", type: "function", function: { name: wrong, arguments: "{}" } }],
+	})
+	expect(dispatch).not.toHaveBeenCalled()
+	expect(correction[0].content).toContain('Write: <display mode="media" asset_id="saved-image"/>')
+	const example = input.toolExposure.inlineActionCorrection!(wrong)!.text.split("\nWrite: ")[1]
+	const calls: ShortcodeInvocation[] = []
+	const parser = new ShortcodeParser(
+		[snapshot],
+		() => undefined,
+		(call) => calls.push(call),
+	)
+	for (const char of example) parser.push(char)
+	parser.finish()
+	expect(calls[0].error).toBeUndefined()
+	const outcome = await executeShortcode(calls[0], input)
+	expect(dispatch).toHaveBeenCalledTimes(1)
+	expect(dispatch.mock.calls[0].slice(0, 2)).toEqual([
+		"display_set",
+		{ text: "", mode: "media", expression: "calm", asset_id: "saved-image" },
+	])
+	expect(
+		outcome.messages.some(
+			(message) =>
+				typeof message.content === "string" &&
+				message.content.includes('"status":"completed"') &&
+				message.content.includes('"name":"display"'),
+		),
+	).toBe(true)
+	finishRun(input.run, "done")
 })

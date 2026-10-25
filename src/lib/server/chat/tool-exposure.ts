@@ -33,7 +33,7 @@ import { WORKING_MEMORY_TOOLS } from "./working-memory"
 import { autonomyRestAvailable } from "../tools/autonomy"
 import { isShortcodeAllowed, normalizeToolPermissions } from "@clara/shared"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
-import { inlineActionToolCorrection } from "../shortcodes/tool-corrections"
+import { inlineActionToolCorrection, inlineActionToolName } from "../shortcodes/tool-corrections"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 
@@ -178,8 +178,9 @@ export function createRunToolExposure(input: {
 			)
 		},
 		inlineActionCorrection: (name) => {
-			const snapshot = inlineActions.get(name)
-			return snapshot ? inlineActionToolCorrection(snapshot.recipe) : undefined
+			const element = inlineActionToolName(name)
+			const snapshot = element ? inlineActions.get(element) : undefined
+			return snapshot ? inlineActionToolCorrection(snapshot.recipe, name) : undefined
 		},
 		availableDefinitions: () => {
 			syncMcpBindings()

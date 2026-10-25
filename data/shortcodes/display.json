@@ -1,6 +1,7 @@
 {
 	"description": "Choose my outward expression on my dedicated phone screen: a face, chosen image/video, words or rest. This is an expression for someone nearby, not my private presence log.",
 	"has_content": true,
+	"content_required": false,
 	"show_content": false,
 	"continue_on_result": false,
 	"props": {
