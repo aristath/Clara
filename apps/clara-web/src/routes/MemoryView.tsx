@@ -75,6 +75,35 @@ export function MemoryView() {
 		setOffset(next)
 		if (list.current) list.current.scrollTop = 0
 	}
+	function pagination(position: "top" | "bottom") {
+		return (
+			<nav aria-label={`Memory pages, ${position}`} className={`memory-pager memory-pager-${position}`}>
+				<Group justify="space-between" wrap="nowrap">
+					<Button
+						variant="default"
+						size="sm"
+						leftSection={<ChevronLeft size={17} />}
+						disabled={offset === 0 || memories.isFetching}
+						onClick={() => turnPage(Math.max(0, offset - pageSize))}
+					>
+						Previous
+					</Button>
+					<Text size="sm" c="dimmed">
+						{page} / {maxPage}
+					</Text>
+					<Button
+						variant="default"
+						size="sm"
+						rightSection={<ChevronRight size={17} />}
+						disabled={offset + pageSize >= total || memories.isFetching}
+						onClick={() => turnPage(offset + pageSize)}
+					>
+						Next
+					</Button>
+				</Group>
+			</nav>
+		)
+	}
 	return (
 		<div className="memory-workbench">
 			<Group justify="space-between" wrap="nowrap" gap="xs" className="memory-toolbar">
@@ -180,6 +209,7 @@ export function MemoryView() {
 							</ActionIcon>
 						</Group>
 					</Group>
+					{pagination("top")}
 					<div className="memory-browse-scroll" ref={list} aria-busy={memories.isFetching}>
 						{memories.isLoading ? (
 							<LoadingPane label="Loading memories" />
@@ -218,29 +248,7 @@ export function MemoryView() {
 							</div>
 						)}
 					</div>
-					<Group justify="space-between" wrap="nowrap" className="memory-pager">
-						<Button
-							variant="default"
-							size="sm"
-							leftSection={<ChevronLeft size={17} />}
-							disabled={offset === 0 || memories.isFetching}
-							onClick={() => turnPage(Math.max(0, offset - pageSize))}
-						>
-							Previous
-						</Button>
-						<Text size="sm" c="dimmed">
-							{page} / {maxPage}
-						</Text>
-						<Button
-							variant="default"
-							size="sm"
-							rightSection={<ChevronRight size={17} />}
-							disabled={offset + pageSize >= total || memories.isFetching}
-							onClick={() => turnPage(offset + pageSize)}
-						>
-							Next
-						</Button>
-					</Group>
+					{pagination("bottom")}
 				</Tabs.Panel>
 				<Tabs.Panel value="recall" className="memory-recall">
 					<MemoryRecallTester active={tab === "recall"} onOpen={open} />
@@ -332,11 +340,11 @@ function MemoryRow({ memory, onOpen }: { memory: MemoryRecord; onOpen: () => voi
 	return (
 		<button type="button" className="memory-row-button" onClick={onOpen}>
 			{memory.title && (
-				<Text fw={600} size="sm" lineClamp={1}>
+				<Text fw={600} size="sm" className="memory-prose">
 					{memory.title}
 				</Text>
 			)}
-			<Text size="sm" lineClamp={memory.title ? 2 : 3} className="memory-prose">
+			<Text size="sm" className="memory-prose">
 				{memory.content}
 			</Text>
 			{labels.length > 0 && (

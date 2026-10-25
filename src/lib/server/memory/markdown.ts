@@ -58,7 +58,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 		query.text = options.query?.trim()
 		query.limit = clampInt(options.limit, 1, 100, 25)
 		query.offset = clampInt(options.offset, 0, Number.MAX_SAFE_INTEGER, 0)
-		query.sort = [{ field: "updated_at", desc: true }]
+		query.sort = [{ field: "created_at", desc: true }]
 		const result = await this.engine.run("query", query)
 		const documents = await this.documents(result.items.map((hit) => hit.id))
 		return { items: documents.map(publicRecord), total: result.total, source: this.backend }
