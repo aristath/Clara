@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import { normalizeContent, textContent, type LocalChatMessage, type MessagePart } from "@clara/shared"
-import { act, useState } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, useState, type ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { renderUi, type RenderResult } from "@/test/render"
+import { renderUi as renderBase, type RenderResult } from "@/test/render"
 import { MessageList, type MessageListProps } from "./MessageList"
+
+function renderUi(ui: ReactNode) {
+	return renderBase(
+		<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+			{ui}
+		</QueryClientProvider>,
+	)
+}
 
 function listProps(messages: LocalChatMessage[]): MessageListProps {
 	return {

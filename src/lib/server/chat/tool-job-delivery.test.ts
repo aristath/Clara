@@ -37,6 +37,7 @@ beforeEach(() => {
 	mocks.run = null
 	fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	messageId = fixtureMessage(chatStore(), "a", "assistant", JSON.stringify(textContent("older step")), 1)
+	mocks.activity.mockClear()
 })
 function job(): ToolJobMetadata {
 	return {

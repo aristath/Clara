@@ -1,17 +1,27 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { queryKeys } from "./query-keys"
 import { live } from "./live-client"
 
 /** Reconcile authoritative snapshots whenever delivery resumes or replay is unavailable. */
 export function LiveRecovery() {
 	const queryClient = useQueryClient()
-	useEffect(
-		() =>
-			live.subscribeReset(() => {
-				void queryClient.invalidateQueries()
-			}),
-		[queryClient],
-	)
+	useEffect(() => {
+		const unsubscribe = live.subscribeActivity((event) => {
+			if (event.type !== "chat.read-state.updated") return
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+			if (typeof event.event.sessionId === "string")
+				void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(event.event.sessionId) })
+		})
+		const reset = live.subscribeReset(() => {
+			void queryClient.invalidateQueries()
+		})
+		return () => {
+			unsubscribe()
+			reset()
+		}
+	}, [queryClient])
+
 	return null
 }
 export function LiveConnectionStatus() {

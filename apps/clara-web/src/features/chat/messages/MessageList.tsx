@@ -1,3 +1,4 @@
+import { useReadReceipts } from "../use-read-receipts"
 import { normalizeContent, type AssistantTextEdit, type LocalChatMessage, type ReactionType } from "@clara/shared"
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react"
 import { Button, Text } from "@/ui"
@@ -86,6 +87,7 @@ export function MessageList({
 	if (historyWindow.sessionKey !== sessionKey) setHistoryWindow({ sessionKey, count: PAGE_SIZE })
 	const visibleCount = historyWindow.sessionKey === sessionKey ? historyWindow.count : PAGE_SIZE
 	const scrollRef = useRef<HTMLDivElement | null>(null)
+	useReadReceipts(sessionKey, messages, scrollRef, editingIndex !== null || historyEditBusy, visibleCount)
 	const pendingScroll = useRef<{ sessionKey: string | null; height: number; top: number } | null>(null)
 	useImperativeHandle(viewportRef, () => scrollRef.current!, [])
 	const { rendered, hasEarlier } = useMemo(() => {

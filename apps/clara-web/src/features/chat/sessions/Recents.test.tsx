@@ -70,7 +70,7 @@ describe("chat/Recents", () => {
 
 	it.each(["Active", "Archived"])("lists %s chats by title only", async (scope) => {
 		list.mockResolvedValue([
-			{ ...session("a", "Alpha"), latest_message: "Last action preview" },
+			{ ...session("a", "Alpha"), latest_message: "Last action preview", unread: true },
 			session("b", "Beta"),
 		])
 		await mount()
@@ -84,6 +84,7 @@ describe("chat/Recents", () => {
 			expect(list).toHaveBeenCalledWith(true)
 		}
 		expect(view?.container.textContent).toContain("Alpha")
+		expect(view!.container.querySelectorAll('[aria-label="Unread replies"]')).toHaveLength(1)
 		expect(view?.container.textContent).toContain("Beta")
 		expect([...view!.container.querySelectorAll(".session-row-main")].map((row) => row.textContent)).toEqual([
 			"Alpha",

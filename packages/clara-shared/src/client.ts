@@ -516,6 +516,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			messages: (id: string, signal?: AbortSignal) =>
 				request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`, signal ? { signal } : undefined),
+			markRead: (id: string, messages: { id: number; token: string }[], signal?: AbortSignal) =>
+				request<{ session: SessionRow; read: { id: number; token: string }[] }>(
+					`/api/sessions/${encodeURIComponent(id)}/read`,
+					jsonInit("POST", { messages }, signal),
+				),
+
 			queueCompaction: (id: string, signal?: AbortSignal) =>
 				request<{ queued: boolean }>(`/api/sessions/${encodeURIComponent(id)}/compaction`, {
 					...jsonInit("POST", {}),

@@ -1,3 +1,4 @@
+import { useId } from "react"
 import type { SessionRow as Session } from "@clara/shared"
 import { Archive, ArchiveRestore, Lock, LockOpen, MoreVertical, Pencil, Shield, Trash2 } from "lucide-react"
 import { IconButton, Menu, Text } from "@/ui"
@@ -32,6 +33,7 @@ export function SessionRow({
 	onUnlock,
 	onLock,
 }: SessionRowProps) {
+	const unreadId = useId()
 	const privacyItems = !session.private
 		? [{ key: "private", label: "Make private", icon: <Shield size={15} />, onClick: onMakePrivate }]
 		: session.locked
@@ -46,12 +48,18 @@ export function SessionRow({
 				type="button"
 				className="session-row-main"
 				title={session.name}
+				aria-describedby={session.unread ? unreadId : undefined}
 				onClick={onSelect}
 				disabled={disabled}
 			>
-				<Text size="sm" weight={600} className="session-row-title">
-					{session.name}
-				</Text>
+				<span className="session-row-label">
+					<Text span size="sm" weight={600} className="session-row-title">
+						{session.name}
+					</Text>
+					{session.unread ? (
+						<span id={unreadId} className="session-unread" role="img" aria-label="Unread replies" />
+					) : null}
+				</span>
 			</button>
 			<Menu
 				trigger={

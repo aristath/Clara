@@ -1034,7 +1034,10 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 		)
 	}
 	expect(await page.getByRole("button", { name: "Load more", exact: true }).count()).toBe(0)
-	expect(await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()).toEqual(history)
+	// Viewing replies changes read metadata, never the canonical transcript.
+	const after = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+	const canonical = (messages: Message[]) => messages.map(({ read_token: _token, ...message }) => message)
+	expect(canonical(after)).toEqual(canonical(history))
 	await page.screenshot({ path: "/tmp/clara-chat-window-desktop.png" })
 	await page.reload()
 	await expect.poll(() => rows.count()).toBe(10)

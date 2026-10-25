@@ -163,6 +163,14 @@ export function MessageRow({
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">{sending || queued ? "Attachments pending" : "(empty)"}</Text>
 			) : null}
+			{!activityOnly && !streaming && message.id !== undefined && message.read_token ? (
+				<span
+					className="chat-read-marker"
+					aria-hidden="true"
+					data-read-message-id={message.id}
+					data-read-token={message.read_token}
+				/>
+			) : null}
 			{actions}
 			{!activityOnly && message.role === "assistant" && message.id && !streaming ? (
 				<ReactionRow reaction={reaction} onReact={onReact} />

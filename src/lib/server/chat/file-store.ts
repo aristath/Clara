@@ -1,3 +1,5 @@
+import { isInternalSessionMetadata } from "./internal-sessions.ts"
+import { recordReplyChanges, removeReadState } from "./read-state.ts"
 import { pruneRelatedMemories, registerMemoryRecall, recallSource } from "./related-memories.ts"
 import { recoverFileChats } from "./recovery.ts"
 import { assertChatDirectory } from "./file-records.ts"
@@ -248,6 +250,18 @@ export class FileChatStore {
 			} catch {
 				console.warn("Could not clean derived chat view; stale records are excluded by source hash")
 			}
+			try {
+				if (!isInternalSessionMetadata(JSON.stringify(chat.metadata.meta)))
+					recordReplyChanges(
+						this.directory,
+						chat.metadata.id,
+						previousMessages ?? [],
+						chat.messages,
+						this.userId,
+					)
+			} catch {
+				console.warn("Could not update chat read state; conversation output was saved")
+			}
 			const finalized = new Set(
 				previousMessages?.filter((message) => message.state === "final").map((message) => message.id),
 			)
@@ -484,6 +498,7 @@ export class FileChatStore {
 		this.summaries.delete(id)
 		this.failures.delete(id)
 		if (this.liveEnabled) {
+			removeReadState(this.directory, id)
 			this.liveStore().delete(id)
 			publishSessionChange()
 		}
