@@ -146,7 +146,7 @@ export async function attention(args: Record<string, unknown>, signal?: AbortSig
 			message,
 			light: args.light ?? true,
 			vibrate: args.vibrate ?? false,
-			sound: args.sound ?? false,
+			sound: args.sound ?? true,
 			...(link ? { link_id: link } : {}),
 		}),
 		signal,

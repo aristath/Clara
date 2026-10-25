@@ -68,7 +68,7 @@ def attention_command(value):
         "link_id",
     }:
         raise ValueError("Unknown attention property")
-    result = {"message": "", "light": True, "vibrate": False, "sound": False, **value}
+    result = {"message": "", "light": True, "vibrate": False, "sound": True, **value}
     if not isinstance(result["message"], str) or len(result["message"].encode()) > 16384:
         raise ValueError("Attention message must fit in 16 KiB")
     if any(type(result[key]) is not bool for key in ("light", "vibrate", "sound")):

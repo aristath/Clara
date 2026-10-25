@@ -117,7 +117,8 @@ if payload["packages"]:
             + url
             + " https_proxy="
             + url
-            + " apk --no-interactive add --no-cache py3-cairo py3-evdev gst-plugins-good-gtk grim",
+            + " apk --no-interactive add --no-cache py3-cairo py3-evdev "
+            "gst-plugins-good-gtk grim sound-theme-freedesktop",
             root=True,
         )
     finally:
