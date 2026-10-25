@@ -6,6 +6,8 @@ import type { MediaLibraryOptions } from "@clara/shared"
 export const GET: RequestHandler = async ({ url }) => {
 	const kind = url.searchParams.get("kind") ?? "all"
 	const source = url.searchParams.get("source") ?? "all"
+	const nsfw = url.searchParams.get("nsfw")
+	if (nsfw !== null && nsfw !== "true" && nsfw !== "false") error(400, "Invalid NSFW filter")
 	const search = url.searchParams.get("search") ?? ""
 	if (!["all", "image", "audio", "video", "other"].includes(kind)) error(400, "Invalid media type")
 	if (!["all", "generated", "uploaded"].includes(source)) error(400, "Invalid media source")
@@ -20,6 +22,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	}
 	return json(
 		await listMedia({
+			nsfw: nsfw === null ? undefined : nsfw === "true",
 			kind: kind as MediaLibraryOptions["kind"],
 			source: source as MediaLibraryOptions["source"],
 			search,

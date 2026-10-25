@@ -15,6 +15,7 @@ import {
 	getAssetLocalPath,
 	readImageDimensions,
 	saveAssetFile,
+	inheritedMediaNsfw,
 	sniffMime,
 	type MediaProvenance,
 } from "../chat/assets"
@@ -137,8 +138,21 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 		throw new Error(`Video job ${job.id} completed with invalid output metadata; do not generate a duplicate`)
 	try {
 		const provenance = await videoProvenance(job, origin)
-		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4", provenance)
-		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png", provenance)
+		const args = provenance.parameters ?? {}
+		const nsfw = inheritedMediaNsfw(
+			args.nsfw,
+			[
+				args.start_frame,
+				args.end_frame,
+				args.reference_image,
+				...(Array.isArray(args.reference_images) ? (args.reference_images as unknown[]) : []),
+				...(Array.isArray(args.reference_videos) ? (args.reference_videos as unknown[]) : []),
+			]
+				.filter((value): value is string => typeof value === "string")
+				.flatMap((value) => [value, expandPath(value)]),
+		)
+		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4", provenance, nsfw)
+		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png", provenance, nsfw)
 		return {
 			ok: true,
 			text: llmString("tool_results.video.generated", { id: job.id, url: asset.url }),
@@ -147,6 +161,7 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 				...result,
 				video_job_id: job.id,
 				asset_id: asset.id,
+				nsfw,
 				url: asset.url,
 				thumbnail_asset_id: thumbnail.id,
 				thumbnail_url: thumbnail.url,
@@ -212,6 +227,7 @@ async function generate(
 				throw new Error("Invalid identity recipe hash")
 			return requiredStringArg(identity.description, "identity.description")
 		})
+		optionalBooleanArg(args.nsfw, "nsfw")
 		const prompt = [...descriptions, requiredStringArg(args.prompt, "prompt")].join("\n\n")
 		if (prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		const seed = number(settings.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
@@ -353,6 +369,7 @@ async function generate(
 }
 
 const generationProperties = {
+	nsfw: { type: "boolean", description: "" },
 	model: { type: "string", enum: Object.keys(VIDEO_MODELS), description: "" },
 	start_frame: { type: "string", description: "" },
 	end_frame: { type: "string", description: "" },

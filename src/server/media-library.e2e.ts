@@ -600,6 +600,27 @@ describe("media library", () => {
 			expect(await page.getByLabel(`Edit details for ${shared.filename}`, { exact: true }).count()).toBe(0)
 			await page.getByLabel(`Preview ${shared.filename}`, { exact: true }).click()
 			const dialog = page.getByRole("dialog")
+			const classified = page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/media/${shared.id}`) && response.request().method() === "PATCH",
+			)
+			await dialog.getByRole("switch", { name: "NSFW", exact: true }).check()
+			expect(((await (await classified).json()) as Asset).nsfw).toBe(true)
+			expect(
+				(
+					(await (
+						await context.request.get(`/api/media?nsfw=true&search=${shared.filename}`)
+					).json()) as MediaLibraryPage
+				).total,
+			).toBe(1)
+			expect(
+				(
+					(await (
+						await context.request.get(`/api/media?nsfw=false&search=${shared.filename}`)
+					).json()) as MediaLibraryPage
+				).total,
+			).toBe(0)
+			expect((await other.request.patch(`/api/media/${shared.id}`, { data: { nsfw: false } })).status()).toBe(404)
 			await dialog.getByText("Clara’s prompt", { exact: true }).waitFor()
 			await dialog.getByText("A quiet garden.", { exact: true }).waitFor()
 			expect(await dialog.getByRole("button", { name: "Edit details", exact: true }).count()).toBe(0)
@@ -732,4 +753,50 @@ describe("media library", () => {
 		expect((await context.request.get(fixture.asset.url)).status()).toBe(404)
 		expect(page.url()).toBe(chatUrl)
 	})
+})
+
+it("edits NSFW classification in both modals and filters saved markers", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { saveAssetBuffer, deleteAsset } = await import("$lib/server/chat/assets")
+	const asset = await runWithUserContext("ari", () =>
+		saveAssetBuffer(
+			Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+				"base64",
+			),
+			{ filename: "nsfw-control.png", mimeType: "image/png" },
+		),
+	)
+	try {
+		await page.reload()
+		await search(asset.filename)
+		await page.getByLabel(`Edit details for ${asset.filename}`, { exact: true }).click()
+		await page.getByRole("switch", { name: "NSFW", exact: true }).check()
+		await page.getByRole("button", { name: "Save details", exact: true }).click()
+		await expect
+			.poll(
+				async () => ((await (await context.request.get(`/api/media/${asset.id}?meta=1`)).json()) as Asset).nsfw,
+			)
+			.toBe(true)
+		await page.reload()
+		await search(asset.filename)
+		await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).click()
+		const dialog = page.getByRole("dialog")
+		await expect.poll(() => dialog.getByRole("switch", { name: "NSFW", exact: true }).isChecked()).toBe(true)
+		await dialog.screenshot({ path: "/tmp/clara-nsfw-modal.png" })
+		const updated = page.waitForResponse(
+			(response) => response.url().endsWith(`/api/media/${asset.id}`) && response.request().method() === "PATCH",
+		)
+		await dialog.getByRole("switch", { name: "NSFW", exact: true }).uncheck()
+		expect(((await (await updated).json()) as Asset).nsfw).toBe(false)
+		await page.getByRole("button", { name: "Close preview", exact: true }).click()
+		await page.getByRole("combobox", { name: "NSFW filter", exact: true }).click()
+		await page.getByRole("option", { name: "NSFW", exact: true }).click()
+		await expect.poll(() => page.getByLabel(`Preview ${asset.filename}`, { exact: true }).count()).toBe(0)
+		await page.getByRole("combobox", { name: "NSFW filter", exact: true }).click()
+		await page.getByRole("option", { name: "Non-NSFW", exact: true }).click()
+		await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).waitFor()
+	} finally {
+		await runWithUserContext("ari", () => deleteAsset(asset.id))
+	}
 })

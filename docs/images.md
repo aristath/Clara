@@ -139,3 +139,5 @@ Source: [tools](../src/lib/server/tools/images.ts),
 [recipe reader](../src/lib/server/integrations/image-recipes.ts),
 [image service](../scripts/clara-image-service.py), and
 [Krea workflow](../scripts/clara_krea.py).
+
+Use `nsfw: true` (or inline `nsfw="true"`) to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).

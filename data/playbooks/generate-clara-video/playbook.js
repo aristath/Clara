@@ -24,6 +24,7 @@ if (request.model === "wan-remix" && !startFrame) {
 	const receipt = JSON.parse(
 		await runPlaybook("generate-clara-image", {
 			...request.start_frame_options,
+			...(request.args.nsfw === undefined ? {} : { nsfw: request.args.nsfw }),
 			prompt: request.start_frame_prompt,
 			entities: JSON.stringify(request.entities),
 		}),

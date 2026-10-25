@@ -127,3 +127,5 @@ dimensions, duration, frame count and complete decoding are checked before
 success. See [single GPU handoffs](single-gpu-media.md) for router ownership and
 provisioning. The logical resource key `host:gpu-b60` remains a compatibility lock;
 actual placement is CUDA on the RTX 3090.
+
+Use `nsfw: true` (or inline `nsfw="true"`) to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).

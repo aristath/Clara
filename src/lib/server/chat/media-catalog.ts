@@ -36,7 +36,7 @@ function includesClaraExpressions(): boolean {
 	return currentUserId() === DEFAULT_USER_ID && currentUserId() !== GLOBAL_PLAYBOOK_USER_ID
 }
 
-/** Read visibility only. Mutations always use the current profile's own catalog. */
+/** Read visibility. The library permits only an NSFW patch on shared expressions. */
 export function visibleMediaRecord(id: string): VisibleMediaRecord | null {
 	const owned = mediaCatalog().get(id)
 	if (owned) return { record: owned, owner: currentUserId(), shared: false }

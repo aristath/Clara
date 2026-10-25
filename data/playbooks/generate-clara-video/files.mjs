@@ -50,7 +50,7 @@ switch (process.env.OPERATION) {
 				if (!process.env[key].trim() || !Number.isFinite(value)) throw new Error(`Invalid ${key}`)
 				args[key] = value
 			}
-		for (const key of ["include_audio", "include_reference_video_audio", "tiled_vae"])
+		for (const key of ["include_audio", "include_reference_video_audio", "tiled_vae", "nsfw"])
 			if (process.env[key] !== undefined) {
 				if (!["true", "false"].includes(process.env[key])) throw new Error(`${key} must be true or false`)
 				args[key] = process.env[key] === "true"

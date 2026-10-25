@@ -45,11 +45,19 @@ export function MediaLibrary() {
 	const [search, setSearch] = useState("")
 	const [debouncedSearch] = useDebouncedValue(search, 200)
 	const [kind, setKind] = useState<MediaKind | "all">("all")
+	const [nsfw, setNsfw] = useState("all")
 	const [source, setSource] = useState<MediaLibraryOptions["source"]>("all")
 	const [page, setPage] = useState(1)
 	const [selection, setSelection] = useState<MediaSelection | null>(null)
 	const [copiedId, setCopiedId] = useState<string | null>(null)
-	const options = { search: debouncedSearch, kind, source, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }
+	const options = {
+		search: debouncedSearch,
+		kind,
+		source,
+		nsfw: nsfw === "all" ? undefined : nsfw === "true",
+		limit: PAGE_SIZE,
+		offset: (page - 1) * PAGE_SIZE,
+	}
 	const assetsQuery = useQuery({
 		queryKey: [...queryKeys.assets, "library", options],
 		queryFn: () => clara.media.list(options),
@@ -179,6 +187,20 @@ export function MediaLibrary() {
 					}}
 				/>
 				<Select
+					aria-label="NSFW filter"
+					value={nsfw}
+					allowDeselect={false}
+					data={[
+						{ value: "all", label: "All content" },
+						{ value: "false", label: "Non-NSFW" },
+						{ value: "true", label: "NSFW" },
+					]}
+					onChange={(value) => {
+						setNsfw(value ?? "all")
+						setPage(1)
+					}}
+				/>
+				<Select
 					aria-label="Media source"
 					data={[
 						{ value: "all", label: "All sources" },
@@ -210,12 +232,12 @@ export function MediaLibrary() {
 					<div className="empty-state">
 						<Images size={32} />
 						<Text fw={700}>
-							{search || kind !== "all" || source !== "all"
+							{search || kind !== "all" || source !== "all" || nsfw !== "all"
 								? "No matching files"
 								: "Your media library is empty"}
 						</Text>
 						<Text c="dimmed" size="sm">
-							{search || kind !== "all" || source !== "all"
+							{search || kind !== "all" || source !== "all" || nsfw !== "all"
 								? "Try another search or filter."
 								: "Files saved by Clara will appear here."}
 						</Text>

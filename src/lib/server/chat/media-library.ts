@@ -1,6 +1,7 @@
 import { join } from "node:path"
+import { runWithUserContext } from "../core/users"
 import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
+import { mediaCatalog, visibleMediaRecord, visibleMediaRecords } from "./media-catalog"
 import { requestedMediaPrompt } from "./media-records"
 import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { loadSettings, saveUserPreferences } from "../core/settings"
@@ -64,6 +65,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	}
 	const matches = (asset: Asset): boolean => {
 		if (asset.mimeType === SPEECH_RECIPE_MIME) return false
+		if (options.nsfw !== undefined && (asset.nsfw ?? false) !== options.nsfw) return false
 		const assetTags = new Set((asset.tags ?? []).map(filenameSearch))
 		const assetPeople = new Set((asset.people ?? []).map(filenameSearch))
 		return (
@@ -175,6 +177,10 @@ export function validMediaUpdate(value: unknown): MediaUpdate {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected media metadata")
 	const body = value as Record<string, unknown>
 	const update: MediaUpdate = {}
+	if (Object.hasOwn(body, "nsfw")) {
+		if (typeof body.nsfw !== "boolean") throw new Error("nsfw must be a boolean")
+		update.nsfw = body.nsfw
+	}
 	if (Object.hasOwn(body, "filename")) update.filename = validAssetFilename(body.filename)
 	if (Object.hasOwn(body, "description")) {
 		if (typeof body.description !== "string") throw new Error("description must be a string")
@@ -185,13 +191,21 @@ export function validMediaUpdate(value: unknown): MediaUpdate {
 		if (body[field] === undefined) throw new Error(`${field} must be an array of nonempty strings`)
 		update[field] = mediaLabels(body[field], field)
 	}
-	if (!Object.keys(update).length) throw new Error("Provide filename, description, people or tags")
+	if (!Object.keys(update).length) throw new Error("Provide filename, description, people, tags or nsfw")
 	return update
 }
 
 export async function updateMedia(id: string, value: unknown): Promise<Asset | null> {
 	const update = validMediaUpdate(value)
 	if (!id.startsWith(PRESET_PREFIX)) {
+		const visible = visibleMediaRecord(id)
+		if (!visible) return null
+		// The primary profile can classify a shared expression, without other write access.
+		if (visible.shared) {
+			if (Object.keys(update).length !== 1 || update.nsfw === undefined) return null
+			const record = runWithUserContext(visible.owner, () => mediaCatalog().update(id, update))
+			return record ? assetFromVisibleRecord({ ...visible, record }) : null
+		}
 		const record = mediaCatalog().update(id, update)
 		return record ? assetFromRecord(record) : null
 	}

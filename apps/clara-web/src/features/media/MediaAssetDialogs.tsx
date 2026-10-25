@@ -9,6 +9,7 @@ import {
 	Modal,
 	Pill,
 	Stack,
+	Switch,
 	Text,
 	TextInput,
 	Textarea,
@@ -88,6 +89,7 @@ function AssetDialogs({
 	const [filename, setFilename] = useState(asset.filename)
 	const [description, setDescription] = useState(asset.description ?? "")
 	const [people, setPeople] = useState<string[]>(asset.people ?? [])
+	const [nsfw, setNsfw] = useState(asset.nsfw ?? false)
 	const [tags, setTags] = useState<string[]>(asset.tags ?? [])
 	const [tagDraft, setTagDraft] = useState("")
 	const tagInputRef = useRef<HTMLInputElement>(null)
@@ -106,17 +108,33 @@ function AssetDialogs({
 			description,
 			people,
 			tags,
+			nsfw,
 		}: {
 			asset: Asset
 			name: string
 			description: string
 			people: string[]
 			tags: string[]
-		}) => clara.media.update(asset.id, { filename: name, description, people, tags }),
+			nsfw: boolean
+		}) => clara.media.update(asset.id, { filename: name, description, people, tags, nsfw }),
 		onSuccess: async (asset) => {
 			closeEditing()
 			setPreview((current) => (current?.id === asset.id ? asset : current))
 			onSaved?.(asset)
+			await refresh()
+		},
+	})
+	const nsfwMutation = useMutation({
+		onMutate: ({ nsfw }: { id: string; nsfw: boolean }) => {
+			const previous = preview
+			setPreview((current) => (current ? { ...current, nsfw } : null))
+			return previous
+		},
+		onError: (_error, _variables, previous) => setPreview(previous ?? null),
+		mutationFn: ({ id, nsfw }: { id: string; nsfw: boolean }) => clara.media.update(id, { nsfw }),
+		onSuccess: async (updated) => {
+			setPreview((current) => (current?.id === updated.id ? updated : current))
+			onSaved?.(updated)
 			await refresh()
 		},
 	})
@@ -137,6 +155,7 @@ function AssetDialogs({
 		setDescription(asset.description ?? "")
 		setPeople(asset.people ?? [])
 		setTags(asset.tags ?? [])
+		setNsfw(asset.nsfw ?? false)
 		setTagDraft("")
 	}
 	function remove(asset: Asset) {
@@ -165,8 +184,23 @@ function AssetDialogs({
 			>
 				{preview && (
 					<Stack gap="md">
-						{preview.origin && <MediaOrigin asset={preview} />}
+						{(preview.origin !== undefined || preview.nsfw === true) && <MediaOrigin asset={preview} />}
 						<MediaPreview asset={preview} />
+						{["image", "video"].includes(mediaKind(preview)) && (
+							<Switch
+								label="NSFW"
+								checked={preview.nsfw ?? false}
+								disabled={nsfwMutation.isPending}
+								onChange={(event) =>
+									nsfwMutation.mutate({ id: preview.id, nsfw: event.currentTarget.checked })
+								}
+							/>
+						)}
+						{nsfwMutation.isError && (
+							<Text role="alert" c="red" size="sm">
+								{errorMessage(nsfwMutation.error)}
+							</Text>
+						)}
 						<Text size="xs" c="dimmed">
 							{preview.mimeType} · {formatFileSize(preview.sizeBytes)}
 							{preview.createdAt ? ` · ${new Date(preview.createdAt).toLocaleString()}` : ""}
@@ -252,6 +286,7 @@ function AssetDialogs({
 								name: filename,
 								description,
 								people,
+								nsfw,
 								tags: [...new Set([...tags, ...(tagDraft.trim() ? [tagDraft.trim()] : [])])],
 							})
 					}}
@@ -273,6 +308,13 @@ function AssetDialogs({
 							minRows={4}
 							maxRows={12}
 						/>
+						{editing && ["image", "video"].includes(mediaKind(editing)) && (
+							<Switch
+								label="NSFW"
+								checked={nsfw}
+								onChange={(event) => setNsfw(event.currentTarget.checked)}
+							/>
+						)}
 						<TagsInput
 							label="People"
 							description="Type a person or character name and press Enter."
@@ -414,13 +456,20 @@ export function downloadUrl(asset: Asset) {
 
 export function MediaOrigin({ asset }: { asset: Asset }) {
 	return (
-		<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
-			{asset.origin === "clara-subconscious"
-				? "Clara · subconscious"
-				: asset.source === "tool"
-					? "tool output"
-					: (asset.source ?? "file")}
-		</Badge>
+		<Group gap={4}>
+			{asset.nsfw && (
+				<Badge size="xs" color="red" variant="light">
+					NSFW
+				</Badge>
+			)}
+			<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
+				{asset.origin === "clara-subconscious"
+					? "Clara · subconscious"
+					: asset.source === "tool"
+						? "tool output"
+						: (asset.source ?? "file")}
+			</Badge>
+		</Group>
 	)
 }
 

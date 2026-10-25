@@ -103,7 +103,7 @@ describe("image tools", () => {
 		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const signal = new AbortController().signal
 		const result = await tool("generate_image").execute(
-			{ prompt: "a teapot" },
+			{ prompt: "a teapot", nsfw: true },
 			{ signal, parentJobId: "tool-job", sessionId: "chat" },
 		)
 		expect(generateImage).toHaveBeenCalledWith(
@@ -126,7 +126,7 @@ describe("image tools", () => {
 		)
 		expect(saveAssetBuffer).toHaveBeenCalledWith(
 			buffer,
-			expect.objectContaining({ filename: "generated.png", mimeType: "image/png", source: "tool" }),
+			expect.objectContaining({ filename: "generated.png", mimeType: "image/png", source: "tool", nsfw: true }),
 		)
 		expect(vi.mocked(saveAssetBuffer).mock.calls[0][1].provenance).toMatchObject({
 			tool: "generate_image",

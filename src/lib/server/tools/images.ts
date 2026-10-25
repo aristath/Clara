@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path"
 import { expandPath } from "../core/workspace"
 import {
 	getAsset,
+	inheritedMediaNsfw,
 	getAssetLocalPath,
 	readImageDimensions,
 	reuseOrSaveImage,
@@ -26,6 +27,7 @@ import {
 
 const MAX_IMAGE_REFERENCES = 10
 const generationProperties = {
+	nsfw: { type: "boolean", description: "" },
 	explicit: { type: "boolean", description: "" },
 	model: { type: "string", enum: Object.keys(IMAGE_MODELS), description: "" },
 	style: { type: "string", description: "" },
@@ -143,6 +145,7 @@ async function createImage(
 	if (paths.length > model.references)
 		throw new Error(`${modelId} supports at most ${model.references} reference images`)
 	if (edit && !paths.length) throw new Error("edit_image requires input_path or reference_paths")
+	const nsfw = inheritedMediaNsfw(args.nsfw, [referenceImage ?? "", ...paths.map((path) => expandPath(path))])
 	const references: Buffer[] = []
 	let defaults = { width: modelDefaults.width, height: modelDefaults.height }
 	for (const suppliedPath of paths) {
@@ -206,6 +209,7 @@ async function createImage(
 		asset = await saveAssetBuffer(result.buffer, {
 			filename,
 			mimeType: "image/png",
+			nsfw,
 			source: "tool",
 			provenance: {
 				tool: edit ? "edit_image" : "generate_image",
@@ -254,7 +258,7 @@ async function createImage(
 			job_id: result.jobId,
 		}),
 		attachments: [{ assetId: asset.id, alt }],
-		data: { asset_id: asset.id, url: asset.url, image_job_id: result.jobId },
+		data: { asset_id: asset.id, url: asset.url, image_job_id: result.jobId, nsfw },
 	}
 }
 

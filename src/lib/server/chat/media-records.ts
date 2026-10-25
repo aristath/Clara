@@ -56,6 +56,7 @@ export interface MediaRecord {
 	people: string[]
 	tags: string[]
 	provenance: MediaProvenance | null
+	nsfw?: boolean
 	deleted?: boolean
 	[key: string]: unknown
 }
@@ -87,6 +88,7 @@ export function parseMediaRecord(text: string, id: string): MediaRecord {
 		!(value.source === null || typeof value.source === "string") ||
 		![value.people, value.tags].every((v) => Array.isArray(v) && v.every((label) => typeof label === "string")) ||
 		!(value.provenance === null || (typeof value.provenance === "object" && !Array.isArray(value.provenance))) ||
+		!(value.nsfw === undefined || typeof value.nsfw === "boolean") ||
 		!(value.deleted === undefined || typeof value.deleted === "boolean")
 	)
 		throw new Error(`Invalid media metadata for ${id}`)

@@ -291,12 +291,18 @@ it("publishes completed video and preview as user-owned assets", async () => {
 		attachments: [{ assetId: "video.mp4" }],
 		data: { asset_id: "video.mp4", url: "/api/assets/video.mp4", thumbnail_asset_id: "video-preview.png" },
 	})
-	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4", {
-		tool: "generate_video",
-		prompt: null,
-		backend_job_id: "finished",
-		parameters: null,
-	})
+	expect(saveAssetFile).toHaveBeenCalledWith(
+		"/output/video.mp4",
+		"video.mp4",
+		"video/mp4",
+		{
+			tool: "generate_video",
+			prompt: null,
+			backend_job_id: "finished",
+			parameters: null,
+		},
+		false,
+	)
 })
 it("preserves cancellation and uncertain outcomes without inventing attachments", async () => {
 	expect(await completeVideo({ id: "x", status: "running" })).toBeNull()
@@ -406,4 +412,27 @@ it("accepts a one-frame WAN preview at native sixteen-pixel dimensions", async (
 		height: 752,
 		duration_seconds: 1 / 16,
 	})
+})
+
+it.each([true, false])("saves the same NSFW marker on a completed video and its preview: %s", async (nsfw) => {
+	vi.mocked(saveAssetFile).mockImplementation((_path, filename, mimeType) =>
+		Promise.resolve({ id: filename, filename, mimeType, sizeBytes: 1, url: `/api/assets/${filename}` }),
+	)
+	await completeVideo(
+		{
+			id: "classified",
+			status: "succeeded",
+			result: {
+				video_path: "/output/video.mp4",
+				thumbnail_path: "/output/frame.png",
+				report_path: "/output/report.json",
+				width: 640,
+				height: 480,
+				duration_seconds: 4,
+			},
+		},
+		{ tool: "generate_video", parameters: { nsfw } },
+	)
+	expect(vi.mocked(saveAssetFile).mock.calls).toHaveLength(2)
+	for (const call of vi.mocked(saveAssetFile).mock.calls) expect(call[4]).toBe(nsfw)
 })

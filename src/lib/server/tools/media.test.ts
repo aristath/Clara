@@ -13,7 +13,7 @@ vi.mock("../core/users", async (original) => {
 import { mediaCatalog } from "../chat/media-catalog"
 import { MediaCatalog } from "../chat/media-records"
 import { runWithUserContext } from "../core/users"
-import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
+import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset, inheritedMediaNsfw } from "../chat/assets"
 import { mediaTools } from "./media"
 import { toolResultToText, type ToolResult } from "./types"
 import { resultContextBudget } from "./result-context"
@@ -291,7 +291,7 @@ it("saves free-text descriptions and person names persistently without changing 
 	const description = "Clara by an olive tree.\nSketchlike linework, soft colors. <script>literal text</script>"
 	expect(
 		(await call("media_update", { id: asset.id, description, people: [" Clara ", "Aristath", "Clara"] })).data,
-	).toEqual({ id: asset.id, description, people: ["Clara", "Aristath"], tags: [] })
+	).toEqual({ id: asset.id, description, people: ["Clara", "Aristath"], tags: [], nsfw: false })
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description,
 		people: ["Clara", "Aristath"],
@@ -598,4 +598,52 @@ it("retains case-insensitive MIME kind filtering from the SQLite library", async
 	)
 	expect((await call("media_list", { kind: "image" })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
 	expect((await call("media_list", { kind: "other" })).data).toMatchObject({ total: 0, items: [] })
+})
+
+it("persists NSFW classification separately from tags, filters it, and validates patches atomically", async () => {
+	const asset = await save("marked.png")
+	await call("media_update", { id: asset.id, nsfw: true })
+	await call("media_update", { id: asset.id, tags: ["portrait"] })
+	expect((await call("media_get", { id: asset.id, fields: ["nsfw", "tags"] })).data).toEqual({
+		nsfw: true,
+		tags: ["portrait"],
+	})
+	expect((await call("media_list", { nsfw: true })).data).toMatchObject({ total: 1 })
+	expect((await call("media_list", { nsfw: false })).data).toMatchObject({ total: 0 })
+	await expect(call("media_update", { id: asset.id, nsfw: "false", description: "must not save" })).rejects.toThrow(
+		"boolean",
+	)
+	runWithUserContext("alice", () => {
+		expect(inheritedMediaNsfw(undefined, [asset.id])).toBe(true)
+		expect(inheritedMediaNsfw(undefined, [getAssetPath(asset.id)!])).toBe(true)
+		expect(inheritedMediaNsfw(false, [asset.id])).toBe(false)
+		const catalog = new MediaCatalog(join(state.root, "alice/assets"))
+		try {
+			expect(catalog.get(asset.id)?.nsfw).toBe(true)
+		} finally {
+			catalog.close()
+		}
+	})
+	expect((await call("media_update", { id: asset.id, nsfw: false }, "bob")).ok).toBe(false)
+	await call("media_update", { id: asset.id, nsfw: false })
+	expect((await call("media_list", { nsfw: false })).data).toMatchObject({ total: 1 })
+})
+it("lets the primary profile classify only visible Clara expressions without other write access", async () => {
+	const expression = await runWithUserContext("clara", () =>
+		saveAssetBuffer(Buffer.from("png"), {
+			filename: "expression.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: { tool: "generate_image" },
+		}),
+	)
+	expect((await call("media_update", { id: expression.id, nsfw: true }, "ari")).data).toMatchObject({ nsfw: true })
+	expect((await call("media_update", { id: expression.id, nsfw: false, description: "forbidden" }, "ari")).ok).toBe(
+		false,
+	)
+	expect((await call("media_update", { id: expression.id, nsfw: false }, "bob")).ok).toBe(false)
+	expect((await call("media_get", { id: expression.id, fields: ["nsfw", "description"] }, "clara")).data).toEqual({
+		nsfw: true,
+		description: "",
+	})
 })

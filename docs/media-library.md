@@ -10,7 +10,7 @@ The primary profile also sees Clara's generated creative outputs, labelled
 **Clara · subconscious**. Images, edited images, animation/video, generated audio,
 and comic strips remain owned by Clara's private profile; the library reads them
 without copying or moving them. Shared items support preview, download, and links.
-Only their owner can edit or delete them. Other profiles do not gain this access.
+Only their owner can edit or delete them, with one exception: the primary profile can change their NSFW marker. Other profiles do not gain this access.
 Uploaded references, inspected/attached images, documents, voice-clone inputs,
 private conversations, and arbitrary internal files are not shared through this view.
 Existing generated assets with generator provenance appear automatically too.
@@ -245,3 +245,32 @@ Implementation: [library](../src/lib/server/chat/media-library.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
 [web view](../apps/clara-web/src/routes/MediaLibrary.tsx), and
 [media tools](../src/lib/server/tools/media.ts).
+
+## NSFW classification
+
+Images and videos can carry a separate boolean `nsfw` marker. It is independent
+of ordinary tags and generator settings. Missing markers on older assets read as
+false; no old asset is automatically classified or regenerated.
+
+Use the **NSFW** switch in a preview (saved immediately) or **Edit details**
+(saved with the form). The library displays an NSFW badge and offers **All
+content / Non-NSFW / NSFW** filtering. This is a label and filter; previews stay
+available normally. The primary profile may change only this marker on shared
+Clara subconscious creative outputs; other metadata, ownership and deletion
+permissions stay restricted to the owner.
+
+Clara can create marked outputs using `<image nsfw="true">…</image>`,
+`<edit_image nsfw="true" reference_image="ASSET_ID">…</edit_image>` or
+`<video nsfw="true">…</video>`. Native image, editing, video and animation tools
+accept the same boolean, as do the image/video playbooks. Use true for intimate
+or sexually explicit media. This records her classification; it does not enable
+anatomy adapters or alter the generation prompt. The existing image `explicit`
+option continues to control Krea anatomy adapters independently.
+
+Omitting nsfw inherits a marked source when editing or animating saved media;
+otherwise it defaults to false. Pass false to deliberately override inheritance.
+Generated video previews carry the video's marker too. Clara can correct an
+existing asset with `media_update({"id":"ASSET_ID","nsfw":true})` (or false),
+and filter with `media_list({"nsfw":true,"fields":["id","filename","nsfw"]})`.
+Omitted metadata fields are preserved. `media_get` and media lists can return
+`nsfw` as a selected field. Read the result before claiming a change succeeded.

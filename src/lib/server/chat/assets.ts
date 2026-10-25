@@ -54,7 +54,14 @@ export async function saveUploadedAsset(file: File, source: ImagePart["source"] 
 
 export async function saveAssetBuffer(
 	buffer: Buffer,
-	opts: { id?: string; filename: string; mimeType: string; source?: string | null; provenance?: MediaProvenance },
+	opts: {
+		id?: string
+		filename: string
+		mimeType: string
+		source?: string | null
+		provenance?: MediaProvenance
+		nsfw?: boolean
+	},
 ): Promise<Asset> {
 	assertRealDirectory(assetDir())
 	await mkdir(assetDir(), { recursive: true })
@@ -81,6 +88,7 @@ export async function saveAssetBuffer(
 		description: "",
 		people: [],
 		tags: [],
+		nsfw: opts.nsfw ?? false,
 		provenance: opts.provenance ?? null,
 	}
 	let created = false
@@ -179,6 +187,7 @@ export async function saveAssetFile(
 	filename: string,
 	mimeType: string,
 	provenance?: MediaProvenance,
+	nsfw = false,
 ): Promise<Asset> {
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
@@ -218,6 +227,7 @@ export async function saveAssetFile(
 			description: "",
 			people: [],
 			tags: [],
+			nsfw,
 			provenance: provenance ?? null,
 		})
 	} catch (error) {
@@ -319,6 +329,7 @@ export function assetFromRecord(row: MediaRecord): Asset {
 		description: row.description ?? "",
 		people: row.people,
 		tags: row.tags,
+		nsfw: row.nsfw ?? false,
 	}
 }
 
@@ -508,4 +519,18 @@ function readJpegDimensions(buffer: Buffer): { width: number | null; height: num
 		offset += 2 + length
 	}
 	return { width: null, height: null }
+}
+
+/** A saved source classification follows derived media unless deliberately overridden. */
+export function inheritedMediaNsfw(value: unknown, sources: string[] = []): boolean {
+	if (value !== undefined && typeof value !== "boolean") throw new Error("nsfw must be a boolean")
+	if (typeof value === "boolean") return value
+	if (!sources.some(Boolean)) return false
+	return visibleMediaRecords().some(
+		({ record, owner }) =>
+			record.nsfw === true &&
+			sources.some(
+				(source) => source === record.id || source === join(userDataDir(owner), "assets", record.storageKey),
+			),
+	)
 }

@@ -41,6 +41,7 @@ const mediaFields = [
 	"description",
 	"people",
 	"tags",
+	"nsfw",
 	"path",
 	"url",
 	"width",
@@ -105,6 +106,7 @@ export const mediaTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
+						nsfw: { type: "boolean", description: "" },
 						search: { type: "string", description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
 						people: { type: "array", items: { type: "string" }, description: "" },
@@ -137,6 +139,7 @@ export const mediaTools: BuiltinTool[] = [
 			const limit = pagination(args.limit, "limit", ranked ? 10 : 48, 100)
 			const offset = pagination(args.offset, "offset", 0, Number.MAX_SAFE_INTEGER)
 			const page = await listMedia({
+				nsfw: optionalBooleanArg(args.nsfw, "nsfw"),
 				search: optionalStringArg(args.search, "search"),
 				tags,
 				people,
@@ -238,6 +241,7 @@ export const mediaTools: BuiltinTool[] = [
 					additionalProperties: false,
 					properties: {
 						id: { type: "string", description: "" },
+						nsfw: { type: "boolean", description: "" },
 						description: { type: "string", description: "" },
 						people: { type: "array", items: { type: "string" }, description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
@@ -250,6 +254,7 @@ export const mediaTools: BuiltinTool[] = [
 			ctx?.signal?.throwIfAborted()
 			const id = requiredStringArg(args.id, "id")
 			const metadata = {
+				...(Object.hasOwn(args, "nsfw") ? { nsfw: args.nsfw } : {}),
 				...(Object.hasOwn(args, "description") ? { description: args.description } : {}),
 				...(Object.hasOwn(args, "people") ? { people: args.people } : {}),
 				...(Object.hasOwn(args, "tags") ? { tags: args.tags } : {}),
@@ -261,6 +266,7 @@ export const mediaTools: BuiltinTool[] = [
 				text: `Updated metadata for ${asset.filename}.`,
 				data: {
 					id: asset.id,
+					nsfw: asset.nsfw ?? false,
 					description: asset.description ?? "",
 					people: asset.people ?? [],
 					tags: asset.tags ?? [],

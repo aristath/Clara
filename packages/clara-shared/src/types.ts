@@ -112,6 +112,7 @@ export interface Asset {
 	description?: string
 	people?: string[]
 	tags?: string[]
+	nsfw?: boolean
 	/** Clara-owned creative output included in the primary profile's library. */
 	origin?: "clara-subconscious"
 	readOnly?: boolean
@@ -126,11 +127,13 @@ export interface MediaUpdate {
 	description?: string
 	people?: string[]
 	tags?: string[]
+	nsfw?: boolean
 }
 export type MediaKind = "image" | "audio" | "video" | "other"
 export interface MediaLibraryOptions {
 	/** Exact labels, case-insensitive; every requested label must match. */
 	tags?: string[]
+	nsfw?: boolean
 	people?: string[]
 	/** Optional preferences ranked by distinct matching tags, rather than required filters. */
 	keywords?: string[]

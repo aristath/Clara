@@ -31,7 +31,7 @@ switch (process.env.OPERATION) {
 				args[key] = value
 			}
 		if (process.env.reference_paths !== undefined) args.reference_paths = JSON.parse(process.env.reference_paths)
-		for (const key of ["transparent_background", "explicit"])
+		for (const key of ["transparent_background", "explicit", "nsfw"])
 			if (process.env[key] !== undefined) {
 				if (!["true", "false"].includes(process.env[key])) throw new Error(`${key} must be true or false`)
 				args[key] = process.env[key] === "true"
