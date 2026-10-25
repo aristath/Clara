@@ -20,10 +20,12 @@ class ProtocolTests(unittest.TestCase):
             {"brightness": float("nan")},
             {"brightness": True},
             {"loop": 1},
+            {"loop": False},
         ]:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 display_command(value)
         self.assertEqual(display_command({})["expression"], "calm")
+        self.assertNotIn("loop", display_command({}))
         self.assertTrue(
             display_command(
                 {"mode": "media", "mime": "video/mp4", "asset_id": "saved", "nsfw": True}

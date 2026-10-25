@@ -77,6 +77,9 @@ export async function displayStatus(signal?: AbortSignal): Promise<DisplayStatus
 	}
 }
 export async function setDisplay(args: Record<string, unknown>, signal?: AbortSignal) {
+	const allowed = ["mode", "expression", "text", "asset_id", "brightness"]
+	for (const name of Object.keys(args))
+		if (!allowed.includes(name)) throw new Error(`Unknown display property: ${name}`)
 	const mode = args.mode ?? (args.asset_id ? "media" : "face")
 	if (typeof mode !== "string" || !["face", "media", "text", "rest", "gallery"].includes(mode))
 		throw new Error("mode must be face, media, text, rest or gallery")
@@ -92,12 +95,10 @@ export async function setDisplay(args: Record<string, unknown>, signal?: AbortSi
 			args.brightness > 1)
 	)
 		throw new Error("brightness must be between 0 and 1")
-	if (args.loop !== undefined && typeof args.loop !== "boolean") throw new Error("loop must be a boolean")
 	const command: Record<string, unknown> = {
 		mode,
 		expression,
 		text: args.text ?? "",
-		loop: args.loop ?? true,
 		...(args.brightness === undefined ? {} : { brightness: args.brightness }),
 	}
 	if (mode !== "media")

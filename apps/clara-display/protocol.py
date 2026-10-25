@@ -27,16 +27,16 @@ def atomic_json(path, value):
 def display_command(value):
     if not isinstance(value, dict):
         raise ValueError("Expected a display object")
-    allowed = {"mode", "expression", "text", "brightness", "loop", "mime", "nsfw", "asset_id"}
+    allowed = {"mode", "expression", "text", "brightness", "mime", "nsfw", "asset_id"}
     if set(value) - allowed:
         raise ValueError("Unknown display property")
-    result = {"mode": "face", "expression": "calm", "text": "", "loop": True, **value}
+    result = {"mode": "face", "expression": "calm", "text": "", **value}
     if result["mode"] not in MODES or result["expression"] not in EXPRESSIONS:
         raise ValueError("Unknown display mode or expression")
     if not isinstance(result["text"], str) or len(result["text"].encode()) > 16384:
         raise ValueError("Display text must fit in 16 KiB")
-    if type(result["loop"]) is not bool or type(result.get("nsfw", False)) is not bool:
-        raise ValueError("loop and nsfw must be booleans")
+    if type(result.get("nsfw", False)) is not bool:
+        raise ValueError("nsfw must be a boolean")
     brightness = result.get("brightness")
     if "brightness" in result and (
         type(brightness) not in (int, float)

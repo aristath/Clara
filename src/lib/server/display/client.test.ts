@@ -63,7 +63,7 @@ describe("physical display boundaries", () => {
 	it("rejects unsafe config URLs and invalid commands before sending", async () => {
 		state.config.url = "http://user:pass@phone"
 		await expect(displayConfiguration()).rejects.toThrow("URL")
-		for (const input of [{ mode: "shell" }, { brightness: NaN }, { loop: "false" }, { expression: "invented" }])
+		for (const input of [{ mode: "shell" }, { brightness: NaN }, { loop: false }, { expression: "invented" }])
 			await expect(setDisplay(input)).rejects.toThrow()
 		expect(fetcher).not.toHaveBeenCalled()
 	})
@@ -73,7 +73,10 @@ describe("physical display boundaries", () => {
 		vi.mocked(getAsset).mockReturnValue({ id: "saved", mimeType: "image/png", nsfw: true } as ReturnType<
 			typeof getAsset
 		>)
-		await setDisplay({ mode: "media", asset_id: "saved", nsfw: false })
+		await expect(setDisplay({ mode: "media", asset_id: "saved", nsfw: false })).rejects.toThrow(
+			"Unknown display property",
+		)
+		await setDisplay({ mode: "media", asset_id: "saved" })
 		const init = fetcher.mock.calls[0][1]!
 		const h = init.headers as Record<string, string>
 		expect(JSON.parse(Buffer.from(h["x-clara-display"], "base64").toString())).toMatchObject({
@@ -81,6 +84,7 @@ describe("physical display boundaries", () => {
 			asset_id: "saved",
 		})
 		expect(h.authorization).toBe(`Bearer ${state.token}`)
+		expect(JSON.parse(Buffer.from(h["x-clara-display"], "base64").toString())).not.toHaveProperty("loop")
 	})
 	it("uses a message notification by default and keeps vibration off", async () => {
 		await attention({ message: "Hello" })

@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,6 +23,30 @@ class GalleryTests(unittest.TestCase):
             self.assertGreaterEqual(x + pw * scale, w)
             self.assertGreaterEqual(y + ph * scale, h)
             self.assertNotEqual((scale, x, y), cover_geometry(w, h, pw, ph, 1))
+
+    def test_motion_explores_both_axes_and_zoom_varies_smoothly_without_borders(self):
+        positions = []
+        zooms = []
+        for i in range(2001):
+            phase = i * 0.05
+            scale, x, y = cover_geometry(1920, 1080, 2000, 2000, phase)
+            positions.append((-x / (2000 * scale - 1920), -y / (2000 * scale - 1080)))
+            zooms.append(scale / (1920 / 2000))
+            self.assertLessEqual(x, 1e-8)
+            self.assertLessEqual(y, 1e-8)
+            self.assertGreaterEqual(x + 2000 * scale, 1920 - 1e-8)
+            self.assertGreaterEqual(y + 2000 * scale, 1080 - 1e-8)
+        for axis in (0, 1):
+            self.assertLess(min(p[axis] for p in positions), 0.001)
+            self.assertGreater(max(p[axis] for p in positions), 0.999)
+        directions = {(b[0] > a[0], b[1] > a[1]) for a, b in pairwise(positions)}
+        self.assertEqual(directions, {(False, False), (False, True), (True, False), (True, True)})
+        self.assertGreater(max(zooms) - min(zooms), 0.099)
+        self.assertTrue(all(1.08 - 1e-8 <= z <= 1.18 + 1e-8 for z in zooms))
+        for phase in [0, 1, 10, 100]:
+            a = cover_geometry(1920, 1080, 2000, 2000, phase)
+            b = cover_geometry(1920, 1080, 2000, 2000, phase + 1e-5)
+            self.assertLess(max(abs(x - y) for x, y in zip(a, b, strict=True)), 0.02)
 
     def test_keeps_only_current_images_and_refreshes_without_redownloading(self):
         data = b"synthetic image bytes"

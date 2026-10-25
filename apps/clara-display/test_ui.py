@@ -7,9 +7,10 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 try:
-    from main import Display, GdkPixbuf, handler_type
+    from main import Display, GdkPixbuf, Gst, handler_type
 except ImportError:
     Display = None
 
@@ -67,7 +68,7 @@ class NativeTests(unittest.TestCase):
         self.app.touch()
         self.assertEqual(self.app.state["mode"], "gallery")
 
-    def test_no_persistent_buttons_and_manual_content_expires_to_gallery(self):
+    def test_no_persistent_buttons_and_chosen_display_stays_until_replaced(self):
         def children(widget):
             yield widget
             if hasattr(widget, "get_children"):
@@ -79,11 +80,37 @@ class NativeTests(unittest.TestCase):
                 widget.__class__.__name__.endswith("Button") for widget in children(self.app.window)
             )
         )
-        self.app.apply({"mode": "text", "expression": "calm", "text": "temporary"})
-        self.app.override_until = 1
-        self.app.tick()
+        self.app.apply({"mode": "text", "expression": "calm", "text": "chosen words"})
+        with patch("main.time.monotonic", return_value=10**9):
+            self.app.tick()
+        self.assertEqual(self.app.state["mode"], "text")
+        self.assertTrue(self.app.caption.get_visible())
+        path = self.directory / "chosen.png"
+        image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 40, 40)
+        image.fill(0x88AA99FF)
+        image.savev(str(path), "png", [], [])
+        self.app.apply(
+            {"mode": "media", "mime": "image/png", "asset_id": "chosen", "text": ""}, path
+        )
+        with patch("main.time.monotonic", return_value=10**9):
+            self.app.tick()
+        self.assertEqual(self.app.state["mode"], "media")
+        self.assertEqual(self.app.state["asset_id"], "chosen")
+        self.assertIsNotNone(self.app.pixbuf)
+        self.app.apply({"mode": "gallery", "text": ""})
         self.assertEqual(self.app.state["mode"], "gallery")
         self.assertFalse(self.app.caption.get_visible())
+
+    def test_video_always_seeks_back_to_start_at_eos(self):
+        video = MagicMock()
+        self.app.video = video
+        message = MagicMock(type=Gst.MessageType.EOS)
+        self.app.video_message(video.get_bus(), message)
+        video.seek_simple.assert_called_once_with(
+            Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0
+        )
+        video.set_state.assert_not_called()
+        self.app.video = None
 
     def test_attention_overlay_expires_without_claiming_acknowledgement(self):
         self.app.cue({"message": "Temporary", "sound": False, "vibrate": False, "light": False})

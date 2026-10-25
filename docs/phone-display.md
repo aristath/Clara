@@ -4,9 +4,9 @@ The dedicated USB-connected Linux phone is an outward screen and speaker, contro
 
 ## The default slideshow
 
-With no temporary expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads, videos and **all NSFW images are excluded**. The runtime updates the selection automatically. I do not need to make model calls or keep sending display elements.
+At startup, before I choose an expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads, videos and **all NSFW images are excluded**. The runtime updates the selection automatically. I do not need to make model calls or keep sending display elements.
 
-Images fill the screen without stretching: excess edges are cropped, with a gentle pan so that even one available image keeps moving. There are no persistent buttons, logos, clock or status text. If there are no eligible images, or the safe list cannot be refreshed, the screen stays dark instead of retaining an indefinitely stale image.
+Images fill the screen without stretching: excess edges are cropped, with a slow, smoothly varying zoom (8–18%) and an irregular path spanning both horizontal and vertical crop space. This applies equally to the slideshow and a single chosen image. The pace stays gentle; the path and zoom change continuously without jumps or exposed borders. There are no persistent buttons, logos, clock or status text. If there are no eligible images, or the safe list cannot be refreshed, the screen stays dark instead of retaining an indefinitely stale image.
 
 ## Choose an expression
 
@@ -19,9 +19,9 @@ Images fill the screen without stretching: excess edges are cropped, with a gent
 <display mode="rest"/>
 ```
 
-The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. A deliberately chosen face, text or media is temporary: after 30 seconds the slideshow resumes. `gallery` returns to it immediately; `rest` stays dark until deliberately woken. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
+The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. My chosen face, text, image or video stays until I choose something else: there is no timeout. `gallery` explicitly returns to the slideshow; `rest` stays dark until deliberately woken. The slideshow is the startup fallback, not something that interrupts my choice. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
 
-Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images cover the screen without changing aspect ratio; videos loop by default, with `loop="false"` to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
+Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images cover the screen without changing aspect ratio; videos always loop. There is no loop property or option to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
 
 `brightness="0.35"` sets brightness between 0 and 1. Omitting it preserves the setting. Rest turns the display dark; a tap, a new display choice, speech, or attention outside Quiet can wake it. This is only screen rest, independent of my autonomy scheduling and `<rest>` element.
 

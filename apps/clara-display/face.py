@@ -23,6 +23,7 @@ class Face:
         w = width
         now = time.monotonic()
         t = now - self.started
+        cr.translate(math.sin(t * 0.04) * w * 0.03, math.cos(t * 0.028) * h * 0.03)
         if now >= self.blink_at:
             self.blink_until = now + 0.16
             self.blink_at = now + random.uniform(3, 7)
