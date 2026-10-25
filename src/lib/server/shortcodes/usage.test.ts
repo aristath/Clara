@@ -81,3 +81,57 @@ it.each([true, false])("passes explicit=%s as a boolean without changing the sel
 		inputs: { prompt: "A garden", explicit, style: "retroanime" },
 	})
 })
+
+it.each([
+	["display", "<display/>", { mode: "face", text: "" }],
+	["display", '<display mode="media" asset_id="saved-image"/>', { mode: "media", asset_id: "saved-image", text: "" }],
+	["display", '<display mode="rest"/>', { mode: "rest", text: "" }],
+	["display", '<display mode="gallery"/>', { mode: "gallery", text: "" }],
+	["display", '<display expression="happy">Hello.</display>', { expression: "happy", text: "Hello." }],
+	["attention", "<attention/>", { message: "" }],
+	["attention", "<attention>Hello.</attention>", { message: "Hello." }],
+] as const)("accepts the shipped optional-body example %s: %s", (name, text, args) => {
+	const r = recipe(name)
+	for (let boundary = 0; boundary <= text.length; boundary++) {
+		const calls: ShortcodeInvocation[] = []
+		const parser = new ShortcodeParser(
+			[{ recipe: r, revision: "test" }],
+			() => undefined,
+			(call) => calls.push(call),
+		)
+		parser.push(text.slice(0, boundary))
+		parser.push(text.slice(boundary))
+		parser.finish()
+		expect(calls).toHaveLength(1)
+		expect(calls[0].error).toBeUndefined()
+		expect(targetInvocation(r, calls[0].props, calls[0].content).args).toMatchObject(args)
+	}
+})
+
+it("keeps required content and invalid content declarations guarded", () => {
+	expect(() =>
+		validateRecipe("test", {
+			description: "test",
+			has_content: false,
+			content_required: true,
+			tool_call: "set_status",
+		}),
+	).toThrow("has_content")
+	expect(() =>
+		validateRecipe("test", {
+			description: "test",
+			has_content: true,
+			content_required: "false",
+			tool_call: "set_status",
+		}),
+	).toThrow("boolean")
+	const calls: ShortcodeInvocation[] = []
+	const parser = new ShortcodeParser(
+		[{ recipe: recipe("image"), revision: "test" }],
+		() => undefined,
+		(call) => calls.push(call),
+	)
+	parser.push("<image/>")
+	parser.finish()
+	expect(calls[0].error).toContain("Content is missing")
+})

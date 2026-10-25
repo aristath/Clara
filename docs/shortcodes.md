@@ -30,11 +30,15 @@ Back up this directory with Clara's other data.
 
 Each enabled, valid element automatically gets a hidden correction handler with
 exactly the same name. No tool schema or discovery listing advertises it. This is
-a correction only: calling `image(...)` returns an error explaining how to write `<image>`, with
-the active recipe's content form, property types, defaults, allowed values and
-attribute examples. Custom usage text is included too. Nothing is executed, no job
-is submitted, and the reply is not a completion receipt. Mistaken or malformed
-arguments still receive the correction.
+a correction only: calling `image(...)` returns a concise error directing me to
+write `<image>` in response text. A tag or attribute-bearing fragment used as the
+native tool name is recognised too: `display mode="media" asset_id="ID"/` returns
+`Write: <display mode="media" asset_id="ID"/>`, preserving the supplied selection.
+The suggestion is built from the current recipe and escaped as literal markup;
+it is guidance, not an action. Nothing is executed, no job is submitted, and the
+reply is not a completion receipt. Mistaken or malformed arguments still receive
+the correction. I should write the suggested element in my response, rather than
+conclude that the element is missing or switch to its backing tool.
 
 These functions follow the same validated recipe snapshot as the inline parser.
 Adding, editing, disabling or removing a definition updates them on the next
@@ -84,7 +88,13 @@ native correction functions. Reasoning/protocol/code names and `tools_list` are 
 
 Optional `usage` supplies the complete model-facing how-to guide. Keep it brief, include copyable examples and valid choices; when present it replaces the generated property/schema listing. Configuration and argument handling are unchanged.
 
-`description` and `has_content` are required. `enabled` and `show_content` default
+`description` and `has_content` are required. With `has_content: true`, the body is
+required by default. Set `content_required: false` to allow both a body and a
+self-closing form, as used by `<display mode="media" asset_id="ID"/>` and
+`<attention/>`. `$content` is an empty string when no body is supplied. Omit this
+setting for actions that need meaningful content, such as image generation,
+speech or remembering; empty bodies remain errors for those recipes.
+`content_required: true` requires `has_content: true`. `enabled` and `show_content` default
 to true. Optional `hide_content_prop` names a declared boolean property; its resolved
 true value hides the body for that invocation. `show_content: false` always hides
 the body. Existing recipes without this field keep their display behavior.

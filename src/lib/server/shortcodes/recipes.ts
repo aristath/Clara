@@ -14,6 +14,7 @@ export interface ShortcodeRecipe {
 	usage?: string
 	enabled: boolean
 	has_content: boolean
+	content_required?: boolean
 	show_content: boolean
 	hide_content_prop?: string
 	continue_on_result: boolean
@@ -73,6 +74,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		"usage",
 		"enabled",
 		"has_content",
+		"content_required",
 		"show_content",
 		"hide_content_prop",
 		"continue_on_result",
@@ -88,9 +90,11 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		throw new Error("description must explain what the shortcode does")
 	if (value.usage !== undefined && (typeof value.usage !== "string" || !value.usage.trim()))
 		throw new Error("usage must be nonempty how-to text")
-	for (const key of ["enabled", "has_content", "show_content", "continue_on_result"])
+	for (const key of ["enabled", "has_content", "content_required", "show_content", "continue_on_result"])
 		if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error(`${key} must be boolean`)
 	if (typeof value.has_content !== "boolean") throw new Error("has_content must be true or false")
+	if (value.content_required === true && !value.has_content)
+		throw new Error("content_required=true requires has_content=true")
 	if ((typeof value.tool_call === "string") === (typeof value.playbook === "string"))
 		throw new Error("Specify exactly one tool_call or playbook")
 	const target = value.tool_call ?? value.playbook
@@ -150,6 +154,7 @@ export function validateRecipe(name: string, value: unknown): ShortcodeRecipe {
 		...(typeof value.usage === "string" ? { usage: value.usage } : {}),
 		enabled: value.enabled !== false,
 		has_content: value.has_content,
+		...(typeof value.content_required === "boolean" ? { content_required: value.content_required } : {}),
 		show_content: value.show_content !== false,
 		...(typeof value.hide_content_prop === "string" ? { hide_content_prop: value.hide_content_prop } : {}),
 		continue_on_result: value.continue_on_result === true,

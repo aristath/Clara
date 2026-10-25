@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
+import { createRunToolExposure } from "./tool-exposure"
+import { validateRecipe } from "../shortcodes/recipes"
 import { executeToolCalls } from "./tool-execution"
 import type { ToolExposure } from "./tool-exposure"
 import type { ToolResult } from "../tools/types"
@@ -43,6 +45,52 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
+	it("corrects the exact malformed display call from the chat without executing or advertising it", async () => {
+		const toolExposure = createRunToolExposure({
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+		})
+		toolExposure.setInlineActions!([
+			{
+				revision: "test",
+				recipe: validateRecipe("display", {
+					description: "Choose an outward display",
+					has_content: true,
+					content_required: false,
+					tool_call: "display_set",
+					props: {
+						mode: { type: "string", default: "face" },
+						asset_id: { type: "string", default: null, omit_if_default: true },
+					},
+				}),
+			},
+		])
+		const execute = vi.spyOn(toolExposure, "execute").mockRejectedValue(new Error("Must not execute"))
+		const dispatch = vi.spyOn(toolExposure, "dispatch").mockRejectedValue(new Error("Must not dispatch"))
+		const call = toolCall('display mode="media" asset_id="1af617ee-001b-47cc-9993-825a6bdcb0ba"/')
+		call.function!.arguments = "{broken JSON"
+		const messages = await executeToolCalls({
+			run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [call],
+			workspace: "/tmp",
+			toolExposure,
+		})
+		expect(messages[0].content).toContain(
+			'Write: <display mode="media" asset_id="1af617ee-001b-47cc-9993-825a6bdcb0ba"/>',
+		)
+		expect(messages[0].content).toContain("Nothing was executed")
+		expect(execute).not.toHaveBeenCalled()
+		expect(dispatch).not.toHaveBeenCalled()
+		expect(toolExposure.visibleTools()).toHaveLength(1)
+		expect(toolExposure.inlineActionCorrection!("display_set")).toBeUndefined()
+	})
+
 	it.each(["{broken JSON", '{"_execution":{"mode":"async"},"unrecognized":"value"}'])(
 		"returns inline syntax without parsing or dispatching mistaken arguments %s",
 		async (args) => {

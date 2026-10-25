@@ -1,6 +1,7 @@
 {
 	"description": "Reach out through my phone. Choose words to display, with light and a message notification by default. Quiet mode suppresses cues. A completion receipt does not mean noticed; display_status reads acknowledgement.",
 	"has_content": true,
+	"content_required": false,
 	"show_content": false,
 	"continue_on_result": false,
 	"props": {
