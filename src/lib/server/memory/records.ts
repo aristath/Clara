@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto"
+import { consolidatedOperation } from "./consolidation-ledger"
+import { digest, publicationDigest } from "./record-digest"
 import { join } from "node:path"
 import { constants, openSync, closeSync, fsyncSync } from "node:fs"
 import type { FileChatStore } from "../chat/file-store"
@@ -7,7 +8,7 @@ import { resolveContextSources, validateContextSources } from "./source-context"
 import { memoryBody, standaloneMemory, replaceMemoryText, validateStandalone, originalAccounts } from "./user-history"
 import type { OriginalAccount } from "./accounts"
 import { memoryId } from "./identity"
-import { MemoryEngineError, type MarkdownMemoryEngine, type MarkdownRecord, type MemoryValue } from "./markdown-engine"
+import { MemoryEngineError, type MarkdownMemoryEngine, type MarkdownRecord } from "./markdown-engine"
 
 export interface MemoryEvidence {
 	source_messages?: SourceSelection[]
@@ -25,60 +26,6 @@ export function memoryTypes(record: MarkdownRecord): string[] {
 /** Compact recall and UI content; complete originals remain available through record reads. */
 export function memoryText(record: MarkdownRecord): string {
 	return standaloneMemory(record.body ?? "")?.text ?? record.body ?? ""
-}
-
-function digest(value: unknown): string {
-	const canonical = (v: unknown): unknown => {
-		if (Array.isArray(v)) return v.map(canonical)
-		if (v && typeof v === "object")
-			return Object.fromEntries(
-				Object.entries(v)
-					.filter(([, x]) => x !== undefined)
-					.sort(([a], [b]) => a.localeCompare(b))
-					.map(([k, x]) => [k, canonical(x)]),
-			)
-		return v
-	}
-	return createHash("sha256")
-		.update(JSON.stringify(canonical(value)))
-		.digest("hex")
-}
-
-function publicationDigest(record: MarkdownRecord): string {
-	const { format: _format, created_at: _created, updated_at: _updated, ...fields } = record
-	const extra = { ...fields.extra }
-	delete extra.publication_sha256
-	// Account for the engine's normalization when checking an identical retry.
-	const value = (input: MemoryValue): unknown => {
-		if (input.type === "text") {
-			// The engine omits text when its normalized value is empty.
-			const text = input.text?.trim() ?? ""
-			return { type: "text", ...(text ? { text } : {}) }
-		}
-		if (input.type === "list")
-			return { type: "list", ...(input.items?.length ? { items: input.items.map(value) } : {}) }
-		if (input.type === "time")
-			return {
-				type: "time",
-				time: Object.fromEntries(Object.entries(input.time).filter(([, v]) => v !== false && v !== "")),
-			}
-		return input
-	}
-	const normalized = { ...fields, extra } as Record<string, unknown>
-	if (fields.taxonomies)
-		normalized.taxonomies = Object.fromEntries(
-			Object.entries(fields.taxonomies).map(([name, entries]) => {
-				const values = entries.map(value)
-				return [name.trim(), [...new Map(values.map((v) => [digest(v), v])).values()]]
-			}),
-		)
-	if (!Object.keys(fields.taxonomies ?? {}).length) delete normalized.taxonomies
-	if (fields.links?.length)
-		normalized.links = fields.links.map((link) => ({ ...link, relation: link.relation.trim() }))
-	for (const key of ["title", "kind", "body"]) if (!normalized[key]) delete normalized[key]
-	for (const key of ["links", "sources"])
-		if (!(normalized[key] as unknown[] | undefined)?.length) delete normalized[key]
-	return digest(normalized)
 }
 
 /** One deterministic publication path for the tool and ordinary storage adapter. */
@@ -113,7 +60,8 @@ export async function createMemoryRecord(
 			throw error
 		}
 		if (
-			saved.record.extra?.operation_sha256 !== inputDigest ||
+			(saved.record.extra?.operation_sha256 !== inputDigest &&
+				consolidatedOperation(engine.root, id) !== inputDigest) ||
 			saved.record.extra?.publication_sha256 !== publicationDigest(saved.record)
 		)
 			throw new Error("Memory operation already exists with different or edited content")
@@ -126,7 +74,7 @@ export async function createMemoryRecord(
 				closeSync(fd)
 			}
 		}
-		return { id, path: saved.path, hash: saved.hash, replayed: true }
+		return { id: saved.record.id, path: saved.path, hash: saved.hash, replayed: true }
 	}
 	const previous = await replay()
 	if (previous) return previous

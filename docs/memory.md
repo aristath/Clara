@@ -117,7 +117,7 @@ Optional fields are `id`, `kind`, `taxonomies`,
 `links`, `sources`, and `extra`. Prefer generated IDs. `kind` is an optional native
 record field; `memory_type` is an optional taxonomy, not a required two-value enum.
 No memory category is added automatically. Creation returns an ID/path/hash
-receipt and does not perform semantic deduplication.
+receipt. New captures enter [background consolidation](memory-consolidation.md); Clara does not manage that pipeline.
 
 Typed taxonomy values use `{"type":"text","text":"..."}`,
 `{"type":"number","number":3}`, `{"type":"boolean","boolean":true}`,
@@ -217,7 +217,7 @@ Automatic recall controls recollections placed beside individual messages in mod
 It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
 Embedding settings apply to semantic/hybrid retrieval in the unified collection;
 writes, lexical searches and taxonomy queries do not need embeddings. The page
-has no vector-database, history, inference, or deduplication controls. Existing
+has no vector-database or history controls. The consolidation prompt is editable in the same Memory settings page. Existing
 configuration keys remain readable for compatibility and are not reconstructed
 by the form.
 
@@ -232,7 +232,7 @@ The model-facing interface is `memory_record`, `memory_query`,
 backend and wait for completion; asynchronous overrides are rejected. See
 [the tool reference](tools.md#memory-tools).
 
-Creation saves a new record directly without semantic deduplication. Explicit
+Creation saves a new record durably and queues background consolidation. Explicit
 patches and deletes require the hash of the version Clara read. Generic writes
 use the shared memory service, which also supports optional original accounts and
 checks access to selected chat references.
@@ -242,8 +242,9 @@ returned page count from the total matching count and place navigation metadata
 before candidates. Continue with `query.offset=next_offset`, keeping mode, filters and limit unchanged. Null ends the listing; earlier offsets revisit
 previous pages. Complete records are read separately by selected IDs.
 
-Shared storage APIs and internal callers use the same adapter, including their
-explicit deduplication policy where requested.
+Shared storage APIs and internal callers use the same adapter. The compatibility
+`dedup-store` route stores Markdown captures immediately and delegates comparison
+to the background pipeline, rather than dropping them by a similarity threshold.
 
 The HTTP interfaces are `GET`/`POST /api/memory/memories` for list/create and
 `GET`/`PATCH`/`DELETE /api/memory/memories/<id>` for a specific record, plus

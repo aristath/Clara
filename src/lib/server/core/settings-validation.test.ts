@@ -513,3 +513,24 @@ describe("settings scope enforcement", () => {
 		).toBe("cpu-reflection")
 	})
 })
+
+it.each(["splittingPrompt", "consolidationPrompt"] as const)("validates the optional memory %s", (field) => {
+	expect(
+		validateDeviceSettings({
+			mcpServers: [],
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			memoryStore: { backend: "markdown", [field]: "Custom instruction" },
+		}).memoryStore?.[field],
+	).toBe("Custom instruction")
+	expect(() =>
+		validateDeviceSettings({
+			mcpServers: [],
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			memoryStore: { backend: "markdown", [field]: 17 },
+		}),
+	).toThrow(`memoryStore.${field}`)
+})

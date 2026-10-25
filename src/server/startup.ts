@@ -1,3 +1,4 @@
+import { startMemoryConsolidation, stopMemoryConsolidation } from "$lib/server/memory/consolidation-service"
 import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
 import { installSoundRecipe } from "$lib/server/shortcodes/sounds"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
@@ -39,6 +40,7 @@ export function startBackgroundServices(corePort = Number(process.env.PORT) || 3
 	startChatMessageQueue()
 	startChatCompaction()
 	startMemoryRecall()
+	startMemoryConsolidation()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
@@ -79,6 +81,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopChatMessageQueue,
 		stopChatCompaction,
 		stopMemoryRecall,
+		stopMemoryConsolidation,
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,

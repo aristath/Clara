@@ -38,6 +38,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
 		vi.spyOn(clara.memory, "configuration").mockResolvedValue({
 			collections: { normal: "/data/ordinary/records" },
+			consolidationPrompt: "Default comparison instruction.",
 			defaults: {
 				scope: "inherited-user",
 				collection: "inherited-collection",
@@ -84,6 +85,11 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		expect(selector.value).toBe(backend === "markdown" ? "markdown" : "")
 		expect([...selector.options].some((option) => option.value === "mem0")).toBe(false)
 		expect(view.container.textContent?.includes("Memory storage is unavailable")).toBe(backend !== "markdown")
+		const promptLabel = [...view.container.querySelectorAll("label")].find(
+			(l) => l.textContent === "Consolidation prompt",
+		)!
+		const prompt = document.getElementById(promptLabel.htmlFor) as HTMLTextAreaElement
+		expect(prompt.value).toBe("Default comparison instruction.")
 		const saveButton = [...view.container.querySelectorAll("button")].find(
 			(button) => button.textContent === "Save",
 		)!
@@ -116,6 +122,26 @@ it.each([undefined, "mem0", "markdown"] as const)(
 				vectorStoreConfig: { host: "old-host", custom: "preserved" },
 			},
 		})
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input events
+		const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!
+		act(() => {
+			setter.call(prompt, "Preserve every feeling and uncertainty.")
+			prompt.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		editWorkspace(view.container, "/tmp/prompt-edit")
+		act(() => saveButton.click())
+		await settle()
+		expect(save.mock.calls.at(-1)?.[0].memoryStore?.consolidationPrompt).toBe(
+			"Preserve every feeling and uncertainty.",
+		)
+		const reset = [...view.container.querySelectorAll("button")].find(
+			(b) => b.textContent === "Use default consolidation prompt",
+		)!
+		act(() => reset.click())
+		editWorkspace(view.container, "/tmp/prompt-reset")
+		act(() => saveButton.click())
+		await settle()
+		expect(save.mock.calls.at(-1)?.[0].memoryStore).not.toHaveProperty("consolidationPrompt")
 	},
 )
 

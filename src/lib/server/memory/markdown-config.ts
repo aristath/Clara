@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { error } from "../http-kit"
 import { llmString } from "../llm/strings"
 import type { Settings } from "$lib/types/settings"
-import { userDataDir, sanitizeUserId } from "../core/users"
+import { userDataDir, sanitizeUserId, currentUserId } from "../core/users"
 import { normalizeMem0Config } from "./mem0/config"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { DEFAULT_EMBEDDING_BASE_URL } from "../embeddings"
@@ -20,13 +20,17 @@ export function markdownMemoryEngine(settings: Settings): MarkdownMemoryEngine {
 	requireMarkdownMemory(settings)
 	const config = normalizeMem0Config(settings)
 	const root = markdownMemoryRoot(config)
-	return new MarkdownMemoryEngine(root, {
-		baseUrl: config.embeddingBaseUrl ?? DEFAULT_EMBEDDING_BASE_URL,
-		model: config.embeddingModel,
-		apiKey: config.embeddingApiKey,
-		dimensions: config.embeddingDims,
-		batchSize: 1,
-	})
+	return new MarkdownMemoryEngine(
+		root,
+		{
+			baseUrl: config.embeddingBaseUrl ?? DEFAULT_EMBEDDING_BASE_URL,
+			model: config.embeddingModel,
+			apiKey: config.embeddingApiKey,
+			dimensions: config.embeddingDims,
+			batchSize: 1,
+		},
+		currentUserId,
+	)
 }
 
 /** Resolve locations without creating directories or starting the engine. */

@@ -93,3 +93,16 @@ describe("Markdown memory settings serialization", () => {
 		).toThrow("collection name")
 	})
 })
+
+it.each(["splitting", "consolidation"] as const)("saves and resets the %s prompt independently", (stage) => {
+	const field = `${stage}Prompt` as const
+	const draftField = stage === "splitting" ? "memorySplittingPrompt" : "memoryConsolidationPrompt"
+	const source = settings({ backend: "markdown", mem0: { embeddingModel: "keep" } })
+	const saved = memoryStoreFromDraft({ ...memorySettingsDraft(source), [draftField]: "My instruction." }, source)
+	expect(saved).toEqual({ ...source.memoryStore, [field]: "My instruction." })
+	const custom = settings(saved)
+	for (const reset of [undefined, ""])
+		expect(memoryStoreFromDraft({ ...memorySettingsDraft(custom), [draftField]: reset }, custom)).toEqual(
+			source.memoryStore,
+		)
+})

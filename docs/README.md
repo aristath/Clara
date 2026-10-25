@@ -82,6 +82,7 @@ current feature guide and inspect the actual operation's result.
 - [Automation storage](automation-storage.md) — per-user records, recovery.
 - [Automations](automations.md) — rules, revisions, triggers, and runs.
 - [Memory](memory.md) — unified records, taxonomy, retrieval, editing, and transcript evidence.
+- [Memory consolidation](memory-consolidation.md) — background comparison, evidence preservation and the editable judge prompt.
 - [Markdown memory engine](markdown-memory-engine.md) — independent Go engine, indexes, maintenance, and taxonomy-aware retrieval.
 - [User-history memories](user-history.md) — unified capture, standalone memories and original testimony.
 - [Notifications](notifications.md) — messages in the web UI.

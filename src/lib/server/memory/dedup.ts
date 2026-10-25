@@ -121,6 +121,19 @@ export async function dedupStoreMemoryRecord(
 		dedupFilters?: MemoryMetadataFilters
 	} = {},
 ): Promise<MemoryDedupResult> {
+	if (store.backend === "markdown") {
+		if (!content.trim()) throw new Error("Memory content is required")
+		const stored = await store.store({ content, tags: opts.tags, metadata: opts.metadata })
+		return {
+			action: "stored",
+			status: "stored",
+			query: deriveMemoryDedupQuery(content),
+			candidateCount: 0,
+			stored,
+			candidates: [],
+			reason: "Stored durably; the background consolidation pipeline handles duplicates.",
+		}
+	}
 	const memory = compactWhitespace(content)
 	if (!memory) throw new Error("Memory content is required")
 	const query = deriveMemoryDedupQuery(memory)

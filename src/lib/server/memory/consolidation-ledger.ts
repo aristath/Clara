@@ -1,0 +1,238 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { readChatRecord, writeChatRecord } from "../chat/file-records"
+import { digest, publicationDigest } from "./record-digest"
+import type { EngineDocument, MarkdownRecord, MarkdownMemoryEngine, EngineCommands } from "./markdown-engine"
+
+export interface PendingCapture {
+	stage?: "provisional" | "unconsolidated"
+	owner: string
+	retryAt: number
+	error?: string
+}
+interface Alias {
+	target: string
+	operation?: string
+	created_at?: string
+	updated_at?: string
+}
+export interface ConsolidationTransaction {
+	writes: { record: MarkdownRecord & { id: string }; before?: string }[]
+	retire: { id: string; hash: string; target: string; operation?: string; created_at?: string; updated_at?: string }[]
+	capture: string
+	pending?: Record<string, PendingCapture | null>
+}
+interface Ledger {
+	version: 1
+	pending: Record<string, PendingCapture>
+	transaction?: ConsolidationTransaction
+}
+const path = (root: string) => join(root, ".consolidation.json")
+const locks = new Map<string, Promise<unknown>>()
+export async function memoryLock<T>(root: string, work: () => T | Promise<T>): Promise<T> {
+	const previous = locks.get(root) ?? Promise.resolve()
+	const current = previous.catch(() => undefined).then(work)
+	locks.set(root, current)
+	try {
+		return await current
+	} finally {
+		if (locks.get(root) === current) locks.delete(root)
+	}
+}
+export function readConsolidation(root: string): Ledger {
+	if (!existsSync(path(root)))
+		return {
+			version: 1,
+			pending: Object.create(null) as Record<string, PendingCapture>,
+		}
+	const value = readChatRecord<Ledger>(path(root))
+	if (value?.version !== 1 || !value.pending) throw new Error("Invalid memory consolidation ledger")
+	return {
+		...value,
+		pending: Object.assign(Object.create(null) as Record<string, PendingCapture>, value.pending),
+	}
+}
+export function writeConsolidation(root: string, ledger: Ledger): void {
+	writeChatRecord(path(root), ledger)
+}
+function aliasPath(root: string, id: string): string {
+	const hash = digest(id)
+	return join(root, ".aliases", hash.slice(0, 2), hash + ".json")
+}
+export function readMemoryAlias(root: string, id: string): Alias | undefined {
+	const file = aliasPath(root, id)
+	if (!existsSync(file)) return
+	const alias = readChatRecord<Alias>(file)
+	if (!alias || typeof alias.target !== "string" || !alias.target) throw new Error("Invalid memory reference")
+	return alias
+}
+export function resolveMemoryId(root: string, id: string): string {
+	const start = id,
+		first = readMemoryAlias(root, id)
+	let alias = first
+	const seen = new Set<string>()
+	while (alias) {
+		if (seen.has(id)) throw new Error("Circular memory reference")
+		seen.add(id)
+		id = alias.target
+		alias = readMemoryAlias(root, id)
+	}
+	// Compress only a visited chain; normal reads never load a collection-wide map.
+	if (first && first.target !== id) writeChatRecord(aliasPath(root, start), { ...first, target: id })
+	return id
+}
+export function consolidatedOperation(root: string, id: string): string | undefined {
+	return readMemoryAlias(root, id)?.operation
+}
+
+async function find(engine: MarkdownMemoryEngine, id: string): Promise<EngineDocument | undefined> {
+	try {
+		return await engine.raw("get", { id })
+	} catch (error) {
+		if (error && typeof error === "object" && "code" in error && error.code === "not_found") return
+		throw error
+	}
+}
+/** Finish the flushed write-ahead plan before exposing a half-completed replacement. */
+export async function recoverConsolidation(
+	engine: MarkdownMemoryEngine,
+	ledger = readConsolidation(engine.root),
+): Promise<void> {
+	const tx = ledger.transaction
+	if (!tx) return
+	for (const write of tx.writes) {
+		const current = await find(engine, write.record.id)
+		if (current && publicationDigest(current.record) === publicationDigest(write.record)) continue
+		if (write.before) {
+			if (current?.hash !== write.before)
+				throw new Error("Memory changed during consolidation recovery; records retained")
+			await engine.raw("update", { record: write.record, expected_hash: write.before })
+		} else {
+			if (current) throw new Error("Consolidated memory identity conflict; records retained")
+			await engine.raw("create", write.record)
+		}
+	}
+	for (const retired of tx.retire) {
+		const current = await find(engine, retired.id)
+		if (current) {
+			if (current.hash !== retired.hash)
+				throw new Error("Memory changed during consolidation retirement; record retained")
+			await engine.raw("delete", { id: retired.id, expected_hash: retired.hash })
+		}
+		writeChatRecord(aliasPath(engine.root, retired.id), {
+			target: retired.target,
+			...(retired.operation ? { operation: retired.operation } : {}),
+			created_at: retired.created_at,
+			updated_at: retired.updated_at,
+		})
+	}
+	for (const [id, job] of Object.entries(tx.pending ?? {})) {
+		if (job) ledger.pending[id] = job
+		else delete ledger.pending[id]
+	}
+	delete ledger.transaction
+	writeConsolidation(engine.root, ledger)
+}
+export async function commitConsolidation(engine: MarkdownMemoryEngine, tx: ConsolidationTransaction): Promise<void> {
+	await memoryLock(engine.root, async () => {
+		await recoverConsolidation(engine)
+		const ledger = readConsolidation(engine.root)
+		if (!ledger.pending[tx.capture]) throw new Error("Capture is no longer pending")
+		for (const old of tx.retire)
+			if ((await engine.raw("get", { id: old.id })).hash !== old.hash)
+				throw new Error("Memory changed; compare it again")
+		for (const write of tx.writes) {
+			const current = await find(engine, write.record.id)
+			if (write.before ? current?.hash !== write.before : !!current)
+				throw new Error("Memory changed; compare it again")
+		}
+		ledger.transaction = tx
+		writeConsolidation(engine.root, ledger)
+		await recoverConsolidation(engine, ledger)
+	})
+}
+
+export async function memoryOperation<C extends keyof EngineCommands>(
+	engine: MarkdownMemoryEngine,
+	command: C,
+	input: EngineCommands[C][0],
+	options: { signal?: AbortSignal; timeoutMs?: number },
+	owner?: string,
+): Promise<EngineCommands[C][1]> {
+	return memoryLock(engine.root, async () => {
+		options.signal?.throwIfAborted()
+		await recoverConsolidation(engine)
+		let value = input
+		if (command === "create" && owner) {
+			const record = input as MarkdownRecord
+			if (record.id) {
+				const ledger = readConsolidation(engine.root)
+				if (!readMemoryAlias(engine.root, record.id)) {
+					if (!ledger.pending[record.id] && !(await find(engine, record.id)))
+						ledger.pending[record.id] = { owner, stage: "provisional", retryAt: 0 }
+					writeConsolidation(engine.root, ledger)
+				}
+			}
+		}
+		if (value && typeof value === "object") {
+			const object = value
+			if (
+				command === "create" &&
+				"id" in object &&
+				typeof object.id === "string" &&
+				resolveMemoryId(engine.root, object.id) !== object.id
+			)
+				throw new Error("A retired memory ID cannot be recreated")
+			if (command !== "create" && "id" in object && typeof object.id === "string")
+				value = { ...value, id: resolveMemoryId(engine.root, object.id) }
+			if (
+				"record" in object &&
+				object.record &&
+				typeof object.record === "object" &&
+				"id" in object.record &&
+				typeof object.record.id === "string"
+			)
+				value = { ...value, record: { ...object.record, id: resolveMemoryId(engine.root, object.record.id) } }
+			if (command === "get-many") {
+				const { ids } = input as EngineCommands["get-many"][0]
+				const targets = ids.map((id) => resolveMemoryId(engine.root, id))
+				if (targets.every((id, index) => id === ids[index])) return engine.raw("get-many", { ids }, options)
+				const result = await engine.raw("get-many", { ids: [...new Set(targets)] }, options)
+				const byId = new Map(result.items.map((doc) => [doc.record.id, doc]))
+				return {
+					...result,
+					items: ids.flatMap((id, index) => {
+						const doc = byId.get(targets[index])
+						return doc ? [{ ...doc, ...(id !== targets[index] ? { requested_id: id } : {}) }] : []
+					}),
+					missing: ids.filter((_, index) => !byId.has(targets[index])),
+				}
+			}
+			if (command === "query" && "ids" in object && Array.isArray(object.ids))
+				value = { ...value, ids: object.ids.map((id) => resolveMemoryId(engine.root, id)) }
+		}
+		let result: EngineCommands[C][1]
+		try {
+			result = await engine.raw(command, value, options)
+		} catch (error) {
+			if (command === "create" && owner) {
+				const id = (value as MarkdownRecord).id!
+				if (!(await find(engine, id))) {
+					const ledger = readConsolidation(engine.root)
+					delete ledger.pending[id]
+					writeConsolidation(engine.root, ledger)
+				}
+			}
+			throw error
+		}
+		if (command === "delete") {
+			const ledger = readConsolidation(engine.root)
+			const id = (value as { id: string }).id
+			if (ledger.pending[id]) {
+				delete ledger.pending[id]
+				writeConsolidation(engine.root, ledger)
+			}
+		}
+		return result
+	})
+}

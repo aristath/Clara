@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
@@ -22,6 +22,12 @@ import {
 	logoutDevice,
 	redeemWebHandoff,
 } from "./access"
+
+// Loading every HTTP route is suite setup, not part of the handoff’s five-second deadline.
+let createApp: typeof import("../../../server/app").createApp
+beforeAll(async () => {
+	;({ createApp } = await import("../../../server/app"))
+}, 30_000)
 
 let directory: string
 const now = 10_000
@@ -144,7 +150,6 @@ describe("paired web access", () => {
 })
 
 it("runs the browser handoff through the real HTTP routes and invalidates web access on logout", async () => {
-	const { createApp } = await import("../../../server/app")
 	const app = createApp(),
 		keys = deviceKey()
 	const post = (path: string, body: unknown) =>
@@ -182,7 +187,6 @@ it("runs the browser handoff through the real HTTP routes and invalidates web ac
 })
 
 it("rejects a paired identity whose profile is no longer available", async () => {
-	const { createApp } = await import("../../../server/app")
 	const keys = deviceKey()
 	const c = beginDeviceAuthentication({
 		publicKey: keyText(keys),

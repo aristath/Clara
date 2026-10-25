@@ -1,3 +1,4 @@
+import { memoryOperation } from "./consolidation-ledger"
 import { spawn } from "node:child_process"
 import { join } from "node:path"
 import { memoryId } from "./identity"
@@ -28,6 +29,7 @@ export interface EngineDiagnostic {
 	message: string
 }
 export interface EngineDocument {
+	requested_id?: string
 	record: MarkdownRecord & { id: string; created_at: string; updated_at: string }
 	path: string
 	hash: string
@@ -118,7 +120,7 @@ interface GraphResult {
 	next_offset?: number
 	diagnostics?: EngineDiagnostic[]
 }
-interface EngineCommands {
+export interface EngineCommands {
 	create: [MarkdownRecord, EngineReceipt]
 	get: [{ id: string }, EngineDocument]
 	"get-many": [{ ids: string[] }, { items: EngineDocument[]; missing?: string[]; diagnostics?: EngineDiagnostic[] }]
@@ -176,9 +178,29 @@ export class MarkdownMemoryEngine {
 	constructor(
 		readonly root: string,
 		private readonly embedding?: EngineEmbedding,
+		private readonly captureOwner?: string | (() => string),
 	) {}
 
 	async run<C extends keyof EngineCommands>(
+		command: C,
+		input: EngineCommands[C][0],
+		options: { signal?: AbortSignal; timeoutMs?: number } = {},
+	): Promise<EngineCommands[C][1]> {
+		const value =
+			command === "create" && !(input as MarkdownRecord).id
+				? { ...(input as MarkdownRecord), id: memoryId() }
+				: input
+		return memoryOperation(
+			this,
+			command,
+			value,
+			options,
+			typeof this.captureOwner === "function" ? this.captureOwner() : this.captureOwner,
+		)
+	}
+
+	/** Internal subprocess boundary; consolidation holds the collection lock around mutations. */
+	async raw<C extends keyof EngineCommands>(
 		command: C,
 		input: EngineCommands[C][0],
 		options: { signal?: AbortSignal; timeoutMs?: number } = {},

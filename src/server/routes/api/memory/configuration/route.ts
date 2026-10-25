@@ -1,3 +1,4 @@
+import { llmString } from "$lib/server/llm/strings"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS } from "$lib/server/embeddings"
 import { json } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
@@ -11,6 +12,8 @@ export async function GET() {
 	const config = normalizeMem0Config(settings)
 	const defaults = normalizeMem0Config({ ...settings, memoryStore: undefined })
 	return json({
+		splittingPrompt: llmString("memory.splitting"),
+		consolidationPrompt: llmString("memory.consolidation.judge"),
 		collections: {
 			normal: markdownMemoryRoot(config),
 		},

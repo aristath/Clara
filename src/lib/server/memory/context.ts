@@ -155,16 +155,21 @@ export async function loadRecollections(
 			{ ids },
 			{ timeoutMs: memoryContextFromSettings(settings).timeoutMs },
 		)
-		const byId = new Map(documents.items.map((doc) => [doc.record.id, memoryText(doc.record)]))
+		const byId = new Map(
+			documents.items.map((doc) => [
+				doc.requested_id ?? doc.record.id,
+				{ id: doc.record.id, content: memoryText(doc.record) },
+			]),
+		)
 		const seen = new Set<string>()
 		for (const { message, entry } of [...valid].reverse()) {
 			result.set(
 				message.id,
 				entry.items.flatMap((item) => {
-					if (item.score < (entry.minScore ?? 1) || seen.has(item.id)) return []
-					const content = byId.get(item.id)
-					if (content?.trim()) seen.add(item.id)
-					return content?.trim() ? [{ ...item, content }] : []
+					const current = byId.get(item.id)
+					if (!current || item.score < (entry.minScore ?? 1) || seen.has(current.id)) return []
+					if (current.content.trim()) seen.add(current.id)
+					return current.content.trim() ? [{ ...item, id: current.id, content: current.content }] : []
 				}),
 			)
 		}
