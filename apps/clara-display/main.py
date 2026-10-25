@@ -12,6 +12,7 @@ import signal
 import socket
 import tempfile
 import threading
+import time
 import urllib.request
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gst", "1.0")
 from face import Face  # noqa: E402
+from gallery import Gallery, cover_geometry  # noqa: E402
 from gi.repository import Gdk, GdkPixbuf, GLib, Gst, Gtk, Pango  # noqa: E402
 from protocol import atomic_json, attention_command, body_chunks, display_command  # noqa: E402
 
@@ -139,7 +141,7 @@ class Display:
         self.state_file = self.directory / "state.json"
         self.state = {
             "online": True,
-            "mode": "face",
+            "mode": "gallery",
             "expression": "calm",
             "text": "",
             "brightness": 0.35,
@@ -152,6 +154,16 @@ class Display:
             self.state.update(saved)
         except (OSError, ValueError):
             pass
+        if self.state["mode"] != "rest":
+            self.state.update(mode="gallery", text="")
+        self.gallery_frames = []
+        self.gallery_index = 0
+        self.next_slide = time.monotonic() + 10
+        self.override_until = 0
+        self.attention_until = 0
+        self.hint_until = 0
+        self.long_pressed = False
+        self.closed = threading.Event()
         self.state["online"] = True
         self.state["audio_playing"] = False
         self.state.pop("error", None)
@@ -174,88 +186,59 @@ class Display:
         css = Gtk.CssProvider()
         css.load_from_data(
             b"window { background: #211f2e; color: #eee5ed; } "
-            b"button { border-radius: 22px; padding: 10px 16px; background: #363044; "
-            b"color: #eee5ed; border: none; box-shadow:none; } "
             b"label.caption { font: 28px 'DejaVu Serif'; } "
-            b"scale trough { background:#494055; min-height:5px; } "
-            b"scale highlight { background:#aa8fbd; }"
+            b"label.notice { background:rgba(16,14,22,0.8); padding:12px; "
+            b"border-radius:12px; color:#eee5ed; }"
         )
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        root.set_border_width(24)
+        root = Gtk.EventBox()
+        root.set_above_child(True)
+        root.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+            | Gdk.EventMask.TOUCH_MASK
+        )
+        root.connect("button-release-event", self.touch)
         self.window.add(root)
+        self.press = Gtk.GestureLongPress.new(root)
+        self.press.connect("pressed", self.long_press)
+        overlay = Gtk.Overlay()
+        root.add(overlay)
         self.stage = Gtk.Stack()
         self.stage.set_hexpand(True)
         self.stage.set_vexpand(True)
-        root.pack_start(self.stage, True, True, 0)
+        overlay.add(self.stage)
         self.canvas = Gtk.DrawingArea()
         self.canvas.connect("draw", self.draw)
-        self.canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        self.canvas.connect("button-press-event", self.touch)
         self.stage.add_named(self.canvas, "canvas")
         self.video_box = Gtk.Box()
         self.stage.add_named(self.video_box, "video")
         self.caption = Gtk.Label()
         self.caption.get_style_context().add_class("caption")
+        self.caption.get_style_context().add_class("notice")
         self.caption.set_line_wrap(True)
         self.caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.caption.set_max_width_chars(32)
         self.caption.set_justify(Gtk.Justification.CENTER)
-        root.pack_start(self.caption, False, False, 6)
-        self.attention_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.caption.set_halign(Gtk.Align.CENTER)
+        self.caption.set_valign(Gtk.Align.END)
+        self.caption.set_margin_bottom(24)
+        overlay.add_overlay(self.caption)
+        overlay.set_overlay_pass_through(self.caption, True)
+        self.attention_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.attention_box.set_halign(Gtk.Align.CENTER)
+        self.attention_box.set_valign(Gtk.Align.START)
+        self.attention_box.set_margin_top(24)
         self.attention_label = Gtk.Label()
+        self.attention_label.get_style_context().add_class("notice")
         self.attention_label.set_line_wrap(True)
         self.attention_label.set_max_width_chars(36)
         self.attention_label.set_justify(Gtk.Justification.CENTER)
-        self.attention_box.pack_start(self.attention_label, False, False, 0)
-        actions = Gtk.Box(spacing=10)
-        actions.set_halign(Gtk.Align.CENTER)
-        for label, response in [("Noticed", "acknowledged"), ("Later", "later")]:
-            button = Gtk.Button(label=label)
-            button.connect("clicked", lambda _button, choice=response: self.acknowledge(choice))
-            actions.add(button)
-        self.open_chat = Gtk.Button(label="Open on Clara")
-        self.open_chat.connect("clicked", lambda *_: self.open_conversation())
-        actions.add(self.open_chat)
-        self.attention_box.pack_start(actions, False, False, 0)
-        root.pack_start(self.attention_box, False, False, 6)
-        footer = Gtk.Box(spacing=10)
-        self.availability = Gtk.Button()
-        self.availability.connect("clicked", self.cycle_availability)
-        footer.pack_start(self.availability, False, False, 0)
-        self.brightness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.05, 1, 0.05)
-        self.brightness.set_hexpand(True)
-        self.brightness.set_draw_value(False)
-        self.brightness.set_value(max(0.05, self.state["brightness"]))
-        self.brightness.connect(
-            "value-changed", lambda scale: self.set_brightness(scale.get_value())
-        )
-        settings = Gtk.MenuButton(label="•••")
-        popover = Gtk.Popover.new(settings)
-        settings.set_popover(popover)
-        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        controls.set_border_width(16)
-        controls.pack_start(Gtk.Label(label="Brightness"), False, False, 0)
-        controls.pack_start(self.brightness, False, False, 0)
-        controls.pack_start(Gtk.Label(label="Voice volume"), False, False, 0)
-        volume = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.05)
-        volume.set_size_request(220, -1)
-        volume.set_draw_value(False)
-        volume.set_value(self.volume)
-        volume.connect("value-changed", self.set_volume)
-        controls.pack_start(volume, False, False, 0)
-        rest = Gtk.Button(label="Rest screen")
-        rest.connect("clicked", lambda *_: self.apply(display_command({"mode": "rest"})))
-        controls.pack_start(rest, False, False, 0)
-        popover.add(controls)
-        controls.show_all()
-        footer.pack_start(settings, True, False, 0)
-        stop = Gtk.Button(label="Stop")
-        stop.connect("clicked", lambda *_: self.stop_audio())
-        footer.pack_start(stop, False, False, 0)
-        root.pack_start(footer, False, False, 0)
+        self.attention_box.add(self.attention_label)
+        overlay.add_overlay(self.attention_box)
+        overlay.set_overlay_pass_through(self.attention_box, True)
         self.window.show_all()
         self.window.fullscreen()
         self.refresh_labels()
@@ -272,7 +255,9 @@ class Display:
             self.pixbuf = None
             self.render()
         self.window.present()
-        GLib.timeout_add(42, self.tick)
+        GLib.timeout_add(100, self.tick)
+        if "core_url" in config:
+            threading.Thread(target=self.gallery_loop, daemon=True).start()
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
 
     def snapshot(self):
@@ -305,6 +290,9 @@ class Display:
         self.state.pop("error", None)
         previous_mode = self.state["mode"]
         self.state.update(command)
+        self.override_until = (
+            time.monotonic() + 30 if command["mode"] in ("face", "media", "text") else 0
+        )
         self.state["revision"] = uuid4().hex
         self.media = media
         self.pixbuf = None
@@ -337,6 +325,9 @@ class Display:
         self.window.get_child().set_opacity(0.0 if mode == "rest" else 1.0)
         self.hardware_brightness(0 if mode == "rest" else self.state["brightness"])
         self.stage.set_visible_child_name("canvas")
+        if mode == "gallery":
+            self.next_slide = time.monotonic() + 10
+            self.load_gallery_frame()
         if mode == "media" and self.media:
             if self.state["mime"].startswith("image/"):
                 self.pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
@@ -384,45 +375,107 @@ class Display:
     def draw(self, area, cr):
         mode = self.state["mode"]
         self.face.draw(area, cr, self.state["expression"], mode != "face", self.level)
-        if self.pixbuf is not None and mode == "media":
+        if mode == "gallery" and self.pixbuf is None:
+            cr.set_source_rgb(0, 0, 0)
+            cr.paint()
+        if self.pixbuf is not None and mode in ("media", "gallery"):
             w, h = area.get_allocated_width(), area.get_allocated_height()
             pw, ph = self.pixbuf.get_width(), self.pixbuf.get_height()
-            scale = min(w / pw, h / ph)
-            cr.translate((w - pw * scale) / 2, (h - ph * scale) / 2)
+            scale, x, y = cover_geometry(w, h, pw, ph, time.monotonic() * 0.04)
+            cr.translate(x, y)
             cr.scale(scale, scale)
             Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
             cr.paint()
         return False
 
+    def gallery_loop(self):
+        gallery = Gallery(self.config, self.directory)
+        while not self.closed.is_set():
+            try:
+                frames, error = gallery.sync(), None
+            except Exception as cause:
+                # Fail closed rather than showing an indefinitely stale cache.
+                frames, error = [], str(cause)
+            GLib.idle_add(self.update_gallery, frames, error)
+            self.closed.wait(10)
+
+    def update_gallery(self, frames, error=None):
+        if self.closed.is_set():
+            return False
+        current = self.state.get("gallery_current_id")
+        self.gallery_frames = frames
+        self.state["gallery_ids"] = [frame["id"] for frame in frames]
+        self.state["gallery_error"] = error
+        if not any(frame["id"] == current for frame in frames):
+            self.next_slide = time.monotonic() + 10
+        self.gallery_index = next(
+            (i for i, frame in enumerate(frames) if frame["id"] == current), 0
+        )
+        if self.state["mode"] == "gallery":
+            self.load_gallery_frame()
+        return False
+
+    def load_gallery_frame(self):
+        for field in ("asset_id", "mime"):
+            self.state.pop(field, None)
+        if not self.gallery_frames:
+            self.pixbuf = None
+            self.state["gallery_current_id"] = None
+            return
+        frame = self.gallery_frames[self.gallery_index]
+        try:
+            self.pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                str(frame["path"]), 1920, 1920, True
+            )
+            self.state["gallery_current_id"] = frame["id"]
+        except Exception as error:
+            self.pixbuf = None
+            self.state["gallery_error"] = str(error)
+            self.state["gallery_current_id"] = None
+
     def tick(self):
+        if self.closed.is_set():
+            return False
+        now = time.monotonic()
         self.level *= 0.8
-        if self.state["mode"] == "face" and self.window.is_active():
+        if self.override_until and now >= self.override_until:
+            self.override_until = 0
+            self.state.update(mode="gallery", text="")
+            self.pixbuf = None
+            self.render()
+            self.persist()
+        if self.state["mode"] == "gallery" and now >= self.next_slide:
+            self.next_slide = now + 10
+            if self.gallery_frames:
+                self.gallery_index = (self.gallery_index + 1) % len(self.gallery_frames)
+                self.load_gallery_frame()
+        self.refresh_labels()
+        if self.state["mode"] in ("face", "media", "gallery") and self.window.is_active():
             self.canvas.queue_draw()
         return True
 
+    def long_press(self, *_args):
+        self.long_pressed = True
+        self.cycle_availability()
+
     def touch(self, *_args):
+        if self.long_pressed:
+            self.long_pressed = False
+            return True
         if self.state["mode"] == "rest" or self.state["brightness"] < 0.05:
-            if self.state["mode"] == "rest":
-                self.state["mode"] = "face"
-            self.state["brightness"] = 0.35
+            self.state.update(mode="gallery", brightness=0.35, text="")
             self.render()
             self.persist()
+        else:
+            if self.audio:
+                self.stop_audio()
+            notice = self.state.get("attention")
+            if notice and not notice.get("acknowledged"):
+                if notice.get("link_id") and time.monotonic() < self.attention_until:
+                    self.open_conversation()
+                else:
+                    self.acknowledge("acknowledged")
         return True
-
-    def set_volume(self, scale):
-        self.volume = scale.get_value()
-        if self.audio:
-            self.audio.pipeline.get_by_name("level").set_property("volume", self.volume)
-        if self.video:
-            self.video.set_property(
-                "volume", 0 if self.state["availability"] == "quiet" else self.volume
-            )
-        self.persist()
-
-    def set_brightness(self, value):
-        self.state["brightness"] = value
-        self.hardware_brightness(value)
-        self.persist()
 
     def hardware_brightness(self, value):
         path = Path("/sys/class/backlight/backlight")
@@ -431,13 +484,20 @@ class Display:
             (path / "brightness").write_text(str(round(maximum * value)))
 
     def refresh_labels(self):
-        self.availability.set_label(self.state["availability"].capitalize())
+        now = time.monotonic()
+        self.caption.set_visible(bool(self.caption.get_text()) and self.state["mode"] != "rest")
         notice = self.state.get("attention")
         active = bool(notice and not notice.get("acknowledged"))
-        self.attention_box.set_visible(active and self.state["mode"] != "rest")
-        self.open_chat.set_visible(bool(notice and notice.get("link_id")))
+        visible = active and now < self.attention_until and self.state["mode"] != "rest"
         if notice:
-            self.attention_label.set_text(notice["message"])
+            notice["displayed"] = bool(visible)
+        hint = now < self.hint_until
+        self.attention_box.set_visible((visible or hint) and self.state["mode"] != "rest")
+        if hint:
+            self.attention_label.set_text(self.state["availability"].capitalize())
+        elif notice:
+            suffix = " · tap to open on Clara" if notice.get("link_id") else " · tap to acknowledge"
+            self.attention_label.set_text(notice["message"] + suffix)
 
     def acknowledge(self, response):
         if self.state.get("attention"):
@@ -456,10 +516,12 @@ class Display:
                 self.video.set_property("volume", 0)
         elif self.video:
             self.video.set_property("volume", self.volume)
+        self.hint_until = time.monotonic() + 3
         self.refresh_labels()
         self.persist()
 
     def cue(self, command):
+        self.attention_until = time.monotonic() + 15
         self.state["attention"] = {
             "id": uuid4().hex,
             "message": command["message"],
@@ -468,7 +530,7 @@ class Display:
         }
         quiet = self.state["availability"] == "quiet"
         if self.state["mode"] == "rest" and not quiet:
-            self.state.update(mode="face", brightness=0.35)
+            self.state.update(mode="gallery", brightness=0.35)
             self.render()
         errors = []
         if not quiet:
@@ -595,7 +657,7 @@ class Display:
         if self.audio is not None:
             raise ValueError("Phone audio is already playing")
         if self.state["mode"] == "rest":
-            self.state.update(mode="face", brightness=0.35)
+            self.state.update(mode="gallery", brightness=0.35)
             self.render()
         self.audio = Audio(self)
         self.state["audio_playing"] = True
@@ -616,6 +678,7 @@ class Display:
             self.level = 0
 
     def quit(self):
+        self.closed.set()
         self.stop_audio()
         if self.video:
             self.video.set_state(Gst.State.NULL)

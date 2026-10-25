@@ -110,6 +110,7 @@ function isPublicApiRoute(pathname: string): boolean {
 	return (
 		pathname === "/api/auth/status" ||
 		pathname === "/api/display/open" ||
+		pathname === "/api/display/gallery" ||
 		pathname === "/api/mobile/challenge" ||
 		pathname === "/api/mobile/authenticate" ||
 		pathname === "/api/mobile/session" ||

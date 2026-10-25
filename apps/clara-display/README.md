@@ -20,14 +20,14 @@ Files:
 - Phone `~/.config/clara-display/device.json`: token, listen address, Core callback URL, mode 600.
 - Phone `~/.local/share/clara-display`: native source.
 - Phone `~/.config/systemd/user/clara-display.service`: user unit, enabled at login.
-- Phone `~/.local/state/clara-display`: one current state JSON and optional `current-media`; no history.
+- Phone `~/.local/state/clara-display`: one current state JSON, optional `current-media`, and `gallery/` with at most the current five safe images; no history.
 - `/etc/udev/rules.d/99-clara-display.rules`: group-video write access only to backlight and white indicator brightness.
 
 The service restarts on failure. Inspect `systemctl --user status clara-display` and `journalctl --user -u clara-display`; these logs do not include request content or tokens. Phosh must be logged in with `wayland-0`; this installation disables automatic screen idle/lock where those settings are writable. A display permanently powered on should have sensible brightness and ventilation.
 
 ## API and boundaries
 
-The phone API listens only on its USB IP, port 8789. All routes require `Authorization: Bearer TOKEN` and return no-store JSON. `GET /status`; `POST /display`, `/attention`, `/audio`. No arbitrary command, filesystem, URL-fetch or acknowledgement endpoint is exposed. Media bytes come from Core's ownership-aware asset resolver. Cues respect locally selected Quiet mode.
+The phone API listens only on its USB IP, port 8789. All routes require `Authorization: Bearer TOKEN` and return no-store JSON. `GET /status`; `POST /display`, `/attention`, `/audio`. The phone pulls `/api/display/gallery` from Core using its dedicated token; only the current five safe generated images and their exact bytes are accessible through this route. No arbitrary command, filesystem, URL-fetch or acknowledgement endpoint is exposed. Media bytes come from Core's ownership-aware asset resolver. Cues respect locally selected Quiet mode.
 
 Core `/api/display` is an authenticated operator API (`GET` status; `POST` with action `display` or `attention`). `/api/display/open` accepts only the dedicated device token and the most recently approved opaque link ID. It launches a fixed local chat URL through `xdg-open` (flatpak-spawn host bridge under Toolbox); the service needs access to the user's desktop session. Private, archived or system sessions are rejected. The phone never receives the conversation contents.
 
@@ -41,3 +41,5 @@ ruff check apps/clara-display scripts/provision-clara-display.py
 ```
 
 Hardware checks should use synthetic media and brief speech/cues. Never inspect private thought content to test the display. A healthy service alone does not establish rendering/playback: check its status, screen and completion receipts.
+
+The default is a full-screen slideshow, cycling the five latest generated images every 10 seconds with cover cropping and a subtle pan. Temporary faces, text and manually selected media expire after 30 seconds; attention overlays disappear after 15 seconds. No control buttons remain on screen. Tap to acknowledge a visible notice/open its public chat, stop speech or wake the screen; long press cycles availability. Rest stays dark. Offline or an empty safe list yields a dark screen, without retaining stale images indefinitely.
