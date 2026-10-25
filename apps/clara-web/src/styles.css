@@ -1573,3 +1573,33 @@ pre code {
 		grid-template-columns: 1fr;
 	}
 }
+
+/* NSFW media stays concealed until explicitly revealed in its preview dialog. */
+.artifact-preview[data-nsfw="true"],
+.nsfw-preview {
+	overflow: hidden;
+	border-radius: 7px;
+}
+.nsfw-blurred {
+	filter: blur(32px);
+	transform: scale(1.15);
+	pointer-events: none;
+	user-select: none;
+}
+.nsfw-preview {
+	position: relative;
+	isolation: isolate;
+}
+.nsfw-placeholder {
+	display: grid;
+	place-items: center;
+	min-height: 14rem;
+}
+.nsfw-reveal-overlay {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0, 0, 0, 0.12);
+}

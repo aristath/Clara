@@ -254,8 +254,10 @@ false; no old asset is automatically classified or regenerated.
 
 Use the **NSFW** switch in a preview (saved immediately) or **Edit details**
 (saved with the form). The library displays an NSFW badge and offers **All
-content / Non-NSFW / NSFW** filtering. This is a label and filter; previews stay
-available normally. The primary profile may change only this marker on shared
+content / Non-NSFW / NSFW** filtering. NSFW library images have a strong blur. Opening an NSFW preview keeps it concealed
+until **Reveal** is clicked; video playback is not mounted before reveal. Downloads
+are disabled on NSFW library cards and enabled in the modal only after reveal.
+Closing the modal resets the reveal choice. The primary profile may change only this marker on shared
 Clara subconscious creative outputs; other metadata, ownership and deletion
 permissions stay restricted to the owner.
 

@@ -252,12 +252,14 @@ export function MediaLibrary() {
 									<button
 										type="button"
 										className={`artifact-preview media-preview-${mediaKind(asset)}`}
+										data-nsfw={asset.nsfw === true || undefined}
 										aria-label={`Preview ${asset.filename}`}
 										onClick={() => setSelection({ id: asset.id, asset, action: "preview" })}
 									>
 										{mediaKind(asset) === "image" ? (
 											<Image
 												src={asset.url}
+												className={asset.nsfw ? "nsfw-blurred" : undefined}
 												alt={asset.filename}
 												fit="cover"
 												radius={7}
@@ -303,8 +305,9 @@ export function MediaLibrary() {
 													aria-label={`Download ${asset.filename}`}
 													size="sm"
 													variant="subtle"
-													component="a"
-													href={downloadUrl(asset)}
+													component={asset.nsfw ? "button" : "a"}
+													disabled={asset.nsfw === true}
+													href={asset.nsfw ? undefined : downloadUrl(asset)}
 												>
 													<Download size={14} />
 												</ActionIcon>

@@ -780,9 +780,29 @@ it("edits NSFW classification in both modals and filters saved markers", async (
 			.toBe(true)
 		await page.reload()
 		await search(asset.filename)
+		const thumbnail = page.getByLabel(`Preview ${asset.filename}`, { exact: true }).locator("img")
+		expect(await thumbnail.evaluate((image) => getComputedStyle(image).filter)).toBe("blur(32px)")
+		expect(await page.getByRole("button", { name: `Download ${asset.filename}`, exact: true }).isDisabled()).toBe(
+			true,
+		)
 		await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).click()
 		const dialog = page.getByRole("dialog")
 		await expect.poll(() => dialog.getByRole("switch", { name: "NSFW", exact: true }).isChecked()).toBe(true)
+		expect(await dialog.getByRole("button", { name: "Download", exact: true }).isDisabled()).toBe(true)
+		expect(await dialog.getByRole("link", { name: "Download", exact: true }).count()).toBe(0)
+		expect(await dialog.locator("img").evaluate((image) => getComputedStyle(image).filter)).toBe("blur(32px)")
+		await dialog.screenshot({ path: "/tmp/clara-nsfw-concealed.png" })
+		await dialog.getByRole("button", { name: "Reveal NSFW media", exact: true }).click()
+		expect(await dialog.locator("img").evaluate((image) => getComputedStyle(image).filter)).toBe("none")
+		expect(await dialog.getByRole("link", { name: "Download", exact: true }).getAttribute("href")).toContain(
+			"?download=1",
+		)
+		expect(await thumbnail.evaluate((image) => getComputedStyle(image).filter)).toBe("blur(32px)")
+		await dialog.screenshot({ path: "/tmp/clara-nsfw-revealed.png" })
+		await page.getByRole("button", { name: "Close preview", exact: true }).click()
+		await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).click()
+		expect(await dialog.getByRole("button", { name: "Download", exact: true }).isDisabled()).toBe(true)
+		await dialog.getByRole("button", { name: "Reveal NSFW media", exact: true }).waitFor()
 		await dialog.screenshot({ path: "/tmp/clara-nsfw-modal.png" })
 		const updated = page.waitForResponse(
 			(response) => response.url().endsWith(`/api/media/${asset.id}`) && response.request().method() === "PATCH",
@@ -798,5 +818,32 @@ it("edits NSFW classification in both modals and filters saved markers", async (
 		await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).waitFor()
 	} finally {
 		await runWithUserContext("ari", () => deleteAsset(asset.id))
+	}
+})
+
+it("requires a fresh reveal before loading or downloading an NSFW video", async () => {
+	expect((await context.request.patch(`/api/media/${video.id}`, { data: { nsfw: true } })).ok()).toBe(true)
+	try {
+		await page.reload()
+		await search(video.filename)
+		expect(await page.getByRole("button", { name: `Download ${video.filename}`, exact: true }).isDisabled()).toBe(
+			true,
+		)
+		await page.getByLabel(`Preview ${video.filename}`, { exact: true }).click()
+		const dialog = page.getByRole("dialog")
+		expect(await dialog.locator("video").count()).toBe(0)
+		expect(await dialog.getByRole("button", { name: "Download", exact: true }).isDisabled()).toBe(true)
+		await dialog.getByRole("button", { name: "Reveal NSFW media", exact: true }).click()
+		await dialog.locator("video").waitFor()
+		expect(await dialog.getByRole("link", { name: "Download", exact: true }).getAttribute("href")).toContain(
+			"?download=1",
+		)
+		await page.getByRole("button", { name: "Close preview", exact: true }).click()
+		await page.getByLabel(`Preview ${video.filename}`, { exact: true }).click()
+		expect(await dialog.locator("video").count()).toBe(0)
+		expect(await dialog.getByRole("button", { name: "Download", exact: true }).isDisabled()).toBe(true)
+		await page.getByRole("button", { name: "Close preview", exact: true }).click()
+	} finally {
+		await context.request.patch(`/api/media/${video.id}`, { data: { nsfw: false } })
 	}
 })

@@ -16,7 +16,7 @@ import {
 	TagsInput,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { BookOpen, Download, File, FileText, Film, Images, Music2, Pencil, Trash2 } from "lucide-react"
+import { BookOpen, Download, Eye, File, FileText, Film, Images, Music2, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { formatFileSize, type Asset, type MediaKind } from "@clara/shared"
 import { clara } from "@/client"
@@ -84,7 +84,9 @@ function AssetDialogs({
 	onDeleted,
 }: DialogProps & { asset: Asset; initialAction: MediaAction }) {
 	const queryClient = useQueryClient()
+	const [revealed, setRevealed] = useState(false)
 	const [preview, setPreview] = useState<Asset | null>(initialAction === "preview" ? asset : null)
+	const concealed = preview?.nsfw === true && !revealed
 	const [editing, setEditing] = useState<Asset | null>(initialAction === "edit" ? asset : null)
 	const [filename, setFilename] = useState(asset.filename)
 	const [description, setDescription] = useState(asset.description ?? "")
@@ -118,6 +120,7 @@ function AssetDialogs({
 			nsfw: boolean
 		}) => clara.media.update(asset.id, { filename: name, description, people, tags, nsfw }),
 		onSuccess: async (asset) => {
+			setRevealed(false)
 			closeEditing()
 			setPreview((current) => (current?.id === asset.id ? asset : current))
 			onSaved?.(asset)
@@ -127,6 +130,7 @@ function AssetDialogs({
 	const nsfwMutation = useMutation({
 		onMutate: ({ nsfw }: { id: string; nsfw: boolean }) => {
 			const previous = preview
+			if (nsfw) setRevealed(false)
 			setPreview((current) => (current ? { ...current, nsfw } : null))
 			return previous
 		},
@@ -185,7 +189,34 @@ function AssetDialogs({
 				{preview && (
 					<Stack gap="md">
 						{(preview.origin !== undefined || preview.nsfw === true) && <MediaOrigin asset={preview} />}
-						<MediaPreview asset={preview} />
+						{concealed ? (
+							<div className="nsfw-preview">
+								{mediaKind(preview) === "image" ? (
+									<Image
+										src={preview.url}
+										alt=""
+										aria-hidden="true"
+										fit="contain"
+										className="media-full-image nsfw-blurred"
+									/>
+								) : (
+									<div className="nsfw-placeholder">
+										<MediaIcon asset={preview} size={64} />
+									</div>
+								)}
+								<div className="nsfw-reveal-overlay">
+									<Button
+										leftSection={<Eye size={16} />}
+										aria-label="Reveal NSFW media"
+										onClick={() => setRevealed(true)}
+									>
+										Reveal
+									</Button>
+								</div>
+							</div>
+						) : (
+							<MediaPreview asset={preview} />
+						)}
 						{["image", "video"].includes(mediaKind(preview)) && (
 							<Switch
 								label="NSFW"
@@ -237,8 +268,9 @@ function AssetDialogs({
 						<MediaPrompts key={preview.id} asset={preview} />
 						<Group justify="space-between">
 							<Button
-								component="a"
-								href={downloadUrl(preview)}
+								component={concealed ? "button" : "a"}
+								disabled={concealed}
+								href={concealed ? undefined : downloadUrl(preview)}
 								leftSection={<Download size={16} />}
 								variant="light"
 							>
