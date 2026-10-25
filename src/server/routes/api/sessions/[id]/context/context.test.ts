@@ -5,8 +5,10 @@ import { markSessionPrivate, unlockSession } from "$lib/server/chat/privacy"
 import { saveContextSnapshot } from "$lib/server/chat/context-snapshot"
 import { runWithUserContext } from "$lib/server/core/users"
 import { previewChatContext } from "$lib/server/chat/context-preview"
-import { GET } from "./route"
+import { prepareChatRecall } from "$lib/server/memory/context"
+import { GET, POST } from "./route"
 
+vi.mock("$lib/server/memory/context", () => ({ prepareChatRecall: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("$lib/server/chat/context-preview", () => ({ previewChatContext: vi.fn() }))
 const id = "inspect-context"
 const snapshot = {
@@ -71,4 +73,21 @@ it.each(["?source=bad", "?source=preview&temperature=-1", "?temperature=no"])(
 it("rejects missing and system-only sessions", async () => {
 	await expect(GET(event())).rejects.toMatchObject({ status: 404 })
 	await expect(GET(event("", "system_notifications"))).rejects.toMatchObject({ status: 404 })
+})
+
+it("prepares recall without returning the private model request", async () => {
+	fixtureSession(chatStore(), id)
+	const response = await POST(event())
+	expect(await response.json()).toEqual({ ok: true })
+	expect(response.headers.get("cache-control")).toBe("no-store")
+	expect(prepareChatRecall).toHaveBeenCalledWith(id)
+})
+it("does not prepare a locked or another profile's chat", async () => {
+	fixtureSession(chatStore(), id)
+	markSessionPrivate(id, "password")
+	await expect(POST(event())).rejects.toMatchObject({ status: 423 })
+	expect(prepareChatRecall).not.toHaveBeenCalled()
+	await runWithUserContext("other-recall-profile", async () => {
+		await expect(POST(event())).rejects.toMatchObject({ status: 404 })
+	})
 })

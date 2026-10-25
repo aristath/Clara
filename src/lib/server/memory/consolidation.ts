@@ -198,7 +198,10 @@ export async function consolidatePair(
 	await commitConsolidation(engine, {
 		capture,
 		writes,
-		pending: Object.fromEntries([existing.record.id, incoming.record.id].map((id) => [id, null])),
+		pending: {
+			...Object.fromEntries([existing.record.id, incoming.record.id].map((id) => [id, null])),
+			[merged.id]: { ...readConsolidation(engine.root).pending[capture], stage: "unconsolidated", retryAt: 0 },
+		},
 		retire: retiring.map((d) => ({
 			id: d.record.id,
 			hash: d.hash,
@@ -210,6 +213,7 @@ export async function consolidatePair(
 				: {}),
 		})),
 	})
+	await finishCapture(engine, merged.id, undefined, signal)
 	return decision
 }
 
@@ -225,7 +229,7 @@ export async function processMemoryCapture(
 	if (!pending[capture]) return
 	const target = resolveMemoryId(engine.root, capture)
 	if (target !== capture) {
-		await finishCapture(engine, capture)
+		await finishCapture(engine, capture, undefined, signal)
 		return
 	}
 	let incoming: EngineDocument
@@ -233,7 +237,7 @@ export async function processMemoryCapture(
 		incoming = await engine.run("get", { id: capture }, { signal })
 	} catch (error) {
 		if (error && typeof error === "object" && "code" in error && error.code === "not_found") {
-			await finishCapture(engine, capture)
+			await finishCapture(engine, capture, undefined, signal)
 			return
 		}
 		throw error
@@ -248,7 +252,7 @@ export async function processMemoryCapture(
 		)
 		.map((hit) => hit.id)
 	if (!eligible.length) {
-		await finishCapture(engine, capture, incoming.hash)
+		await finishCapture(engine, capture, incoming.hash, signal)
 		return
 	}
 	beforeRequest()
@@ -267,14 +271,20 @@ export async function processMemoryCapture(
 			await consolidatePair(engine, capture, old, incoming, judge, signal)
 		}
 	}
-	await finishCapture(engine, capture, incoming.hash)
+	await finishCapture(engine, capture, incoming.hash, signal)
 }
-async function finishCapture(engine: MarkdownMemoryEngine, capture: string, expectedHash?: string) {
+async function finishCapture(
+	engine: MarkdownMemoryEngine,
+	capture: string,
+	expectedHash?: string,
+	signal?: AbortSignal,
+) {
 	await memoryLock(engine.root, async () => {
 		const ledger = readConsolidation(engine.root)
 		if (!ledger.pending[capture]) return
 		if (expectedHash && (await engine.raw("get", { id: capture })).hash !== expectedHash)
 			throw new Error("Memory changed; process it again")
+		await engine.raw("embed", { ids: [capture] }, { signal })
 		delete ledger.pending[capture]
 		writeConsolidation(engine.root, ledger)
 	})

@@ -18,6 +18,7 @@ import { SessionProvider, useSessions } from "./session-context"
 const mocks = vi.hoisted(() => ({
 	sessionsList: vi.fn(),
 	sessionContext: vi.fn(),
+	sessionPrepare: vi.fn(),
 	sessionUpdate: vi.fn(),
 	settingsGet: vi.fn(),
 	sessionCreate: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("@/client", () => ({
 	clara: {
 		audio: { focusVoice: () => Promise.resolve({ accepted: true }) },
 		sessions: {
+			prepareRecall: mocks.sessionPrepare,
 			list: mocks.sessionsList,
 			context: mocks.sessionContext,
 			update: mocks.sessionUpdate,
@@ -177,6 +179,7 @@ function text() {
 
 beforeEach(() => {
 	vi.resetAllMocks()
+	mocks.sessionPrepare.mockResolvedValue({ ok: true })
 	window.localStorage.clear()
 	mocks.sessionsList.mockResolvedValue([session("a")])
 	mocks.settingsGet.mockResolvedValue({ defaultModel: "" })
@@ -1320,4 +1323,15 @@ it("switches the selected chat brain without sending a message or modifying glob
 	expect(mocks.enqueue).not.toHaveBeenCalled()
 	expect(mocks.steer).not.toHaveBeenCalled()
 	expect(mocks.read).not.toHaveBeenCalled()
+})
+
+it("shows preparation while reopening a chat without sending a new message", async () => {
+	const preparation = pending<{ ok: boolean }>()
+	mocks.sessionPrepare.mockReturnValue(preparation.promise)
+	await mount()
+	expect(view.container.textContent).toContain("Preparing memories")
+	expect(mocks.enqueue).not.toHaveBeenCalled()
+	act(() => preparation.resolve({ ok: true }))
+	await flush()
+	expect(view.container.textContent).not.toContain("Preparing memories")
 })

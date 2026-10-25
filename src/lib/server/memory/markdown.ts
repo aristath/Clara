@@ -72,6 +72,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 			"search",
 			{
 				text,
+				vectors: options.vectors,
 				mode: "semantic",
 				filter,
 				limit: clampInt(options.limit, 1, 100, 5),

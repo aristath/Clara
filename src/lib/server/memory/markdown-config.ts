@@ -1,3 +1,4 @@
+import { memoryContextFromSettings } from "@clara/shared"
 import { join } from "node:path"
 import { error } from "../http-kit"
 import { llmString } from "../llm/strings"
@@ -28,6 +29,7 @@ export function markdownMemoryEngine(settings: Settings): MarkdownMemoryEngine {
 			apiKey: config.embeddingApiKey,
 			dimensions: config.embeddingDims,
 			batchSize: 1,
+			timeoutSeconds: Math.max(1, Math.ceil(memoryContextFromSettings(settings).timeoutMs / 1000)),
 		},
 		currentUserId,
 	)

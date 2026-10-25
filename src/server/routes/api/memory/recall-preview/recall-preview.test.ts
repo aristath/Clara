@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import type { MemoryRecallPreview, Settings } from "@clara/shared"
 import * as settings from "$lib/server/core/settings"
+import * as embeddings from "$lib/server/embeddings"
 import * as factory from "$lib/server/memory/factory"
 import type { MemoryStore } from "$lib/server/memory/store"
 import { POST } from "./route"
@@ -15,6 +16,7 @@ const configuration = {
 	},
 } as Settings
 function setup() {
+	vi.spyOn(embeddings, "embedTextBatch").mockResolvedValue([Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0))])
 	vi.spyOn(settings, "loadSettings").mockResolvedValue(configuration)
 	const search = vi.fn<MemoryStore["search"]>().mockResolvedValue([
 		{ id: "a", content: "A matching complete memory.", relevance: 0.9, similarity: 0.9 },
@@ -37,11 +39,14 @@ afterEach(() => vi.restoreAllMocks())
 it("uses the automatic lookup options and thresholds, including duplicate suppression and no backfill", async () => {
 	const search = setup()
 	const result = (await (await request({ text: "A message about my garden." })).json()) as MemoryRecallPreview
-	expect(search).toHaveBeenCalledWith("A message about my garden.", {
-		limit: 3,
-		timeoutMs: 1800,
-		requireSemantic: true,
-	})
+	expect(search).toHaveBeenCalledWith(
+		"A message about my garden.",
+		expect.objectContaining({
+			limit: 3,
+			timeoutMs: 1800,
+			requireSemantic: true,
+		}),
+	)
 	expect(result.candidates.map((c) => c.reason)).toEqual(["included", "below_threshold", "duplicate"])
 	expect(result.candidates.map((c) => c.id)).toEqual(["a", "b", "a"])
 	expect(result).toMatchObject({ role: "user", status: "ready", limit: 3, minScore: 0.6 })

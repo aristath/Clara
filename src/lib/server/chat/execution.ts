@@ -1,6 +1,6 @@
 import { isRuntimeObservation } from "@clara/shared"
 import { projectSystemContext } from "./system-context"
-import { recallPendingMemories, loadRecollections } from "../memory/context"
+import { loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
 import { executeShortcode } from "../shortcodes/runtime"
 import { ReadProgress, recoveryText } from "./loop-recovery"
@@ -297,7 +297,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				activeContextWindow,
 				reserved,
 			)
-			if (run.sessionId) await recallPendingMemories(run.sessionId, settings)
 			const recollectionIds = new Set(
 				currentMessages.flatMap((message) => {
 					const reference = messageReference(message)
@@ -305,7 +304,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}),
 			)
 			const recollections = run.sessionId
-				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds)
+				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, { signal })
 				: context.recollections
 			const projected = projectSystemContext(contextFrame, currentMessages, {
 				tools,

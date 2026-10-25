@@ -4,6 +4,7 @@ import { SessionLockedError } from "$lib/server/chat/privacy"
 import { chatStore } from "$lib/server/chat/file-store"
 import { readContextSnapshot } from "$lib/server/chat/context-snapshot"
 import { previewChatContext } from "$lib/server/chat/context-preview"
+import { prepareChatRecall } from "$lib/server/memory/context"
 import { ContextTemplateError } from "$lib/server/chat/context-template"
 
 export const GET: RequestHandler = async ({ params, request, url }) => {
@@ -24,6 +25,18 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 		return json({ snapshot }, { headers: { "Cache-Control": "no-store" } })
 	} catch (cause) {
 		if (cause instanceof ContextTemplateError) error(503, cause.message)
+		if (cause instanceof SessionLockedError) error(423, cause.message)
+		throw cause
+	}
+}
+
+/** Prepares current recall without sending a message or returning private prompt contents. */
+export const POST: RequestHandler = async ({ params }) => {
+	try {
+		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
+		await prepareChatRecall(params.id)
+		return json({ ok: true }, { headers: { "Cache-Control": "no-store" } })
+	} catch (cause) {
 		if (cause instanceof SessionLockedError) error(423, cause.message)
 		throw cause
 	}

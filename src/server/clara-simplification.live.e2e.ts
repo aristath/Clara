@@ -37,7 +37,7 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 		}))
 		// Automatic recall is independently tested. This run exercises explicit model capture and verification.
 		vi.doMock("$lib/server/memory/context", () => ({
-			recallPendingMemories: () => Promise.resolve(),
+			prepareChatRecall: () => Promise.resolve(),
 			loadRecollections: () => Promise.resolve(new Map()),
 		}))
 		// Preserve real inference and capture emitted markup separately from its rendered projection.

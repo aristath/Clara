@@ -31,7 +31,7 @@ import {
 	parseSlashCommand,
 	isInnerProfile,
 } from "@clara/shared"
-import { recallPendingMemories, loadRecollections } from "../memory/context"
+import { loadRecollections } from "../memory/context"
 import type { Recollection } from "./related-memories"
 import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
@@ -55,7 +55,7 @@ export interface ChatContextInput {
 	maxTokens?: number
 	newThoughtMessageId?: number
 	signal: AbortSignal
-	/** Context inspection must never initiate retrieval. */
+	/** Whether to prepare recall when assembling the context (default true). */
 	retrieveMemories?: boolean
 }
 
@@ -103,7 +103,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	}
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
-	if (input.sessionId && input.retrieveMemories) await recallPendingMemories(input.sessionId, settings)
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
 	const request = sourceMessages.findLast(
 		(message) => message.role === "user" && !isContinuation(contentText(normalizeContent(message.content))),
@@ -257,9 +256,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				return ref ? [ref.messageId] : []
 			}),
 		)
-		const recollections = input.sessionId
-			? await loadRecollections(input.sessionId, settings, chatStore(), messageIds)
-			: new Map<number, Recollection[]>()
+		const recollections =
+			input.sessionId && input.retrieveMemories !== false
+				? await loadRecollections(input.sessionId, settings, chatStore(), messageIds, { signal: input.signal })
+				: new Map<number, Recollection[]>()
 		const selected = projectSystemContext(contextFrame, combined, { ...selectionOptions, recollections })
 		initialOmissions = selected.omittedMessages
 		const initialFrame = contextFrame

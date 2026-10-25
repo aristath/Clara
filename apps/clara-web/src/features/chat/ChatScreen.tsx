@@ -304,6 +304,20 @@ export function ChatScreen() {
 		refetchInterval: hasPendingJobs ? 5000 : false,
 	})
 
+	const recallPreparation = useQuery({
+		queryKey: ["chat-recall-preparation", activeId],
+		queryFn: ({ signal }) => clara.sessions.prepareRecall(activeId!, signal),
+		enabled: Boolean(
+			activeId &&
+			messagesQuery.isSuccess &&
+			!activeSession?.locked &&
+			!activeSession?.history_error &&
+			!activeRunning,
+		),
+		retry: false,
+		refetchOnWindowFocus: false,
+	})
+
 	useEffect(() => {
 		if (!activeId || activeSession?.locked || !serverQueueQuery.data) return
 		for (const item of serverQueueQuery.data.messages) {
@@ -1628,6 +1642,24 @@ export function ChatScreen() {
 			/>
 
 			<div className="composer-area">
+				{recallPreparation.isFetching && (
+					<div role="status" className="chat-recall-status">
+						<Spinner size="xs" />
+						<Text size="sm" tone="dimmed">
+							Preparing memories…
+						</Text>
+					</div>
+				)}
+				{recallPreparation.isError && !activeRunning && (
+					<div role="status" className="chat-recall-status">
+						<Text size="sm" tone="danger">
+							Memories could not be prepared.
+						</Text>
+						<button type="button" onClick={() => void recallPreparation.refetch()}>
+							Retry
+						</button>
+					</div>
+				)}
 				{commandPanel || slashSuggestions.length > 0 ? (
 					commandPanel ? (
 						<SlashPanel

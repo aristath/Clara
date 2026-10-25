@@ -32,7 +32,7 @@ beforeAll(async () => {
 	mkdirSync(join(directory, "tasks"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/memory/context", () => ({
-		recallPendingMemories: () => Promise.resolve(),
+		prepareChatRecall: () => Promise.resolve(),
 		loadRecollections: () => Promise.resolve(new Map()),
 	}))
 	vi.doMock("$lib/server/core/paths", () => ({

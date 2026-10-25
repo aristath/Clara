@@ -487,3 +487,11 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+.chat-recall-status {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.4rem 0.75rem;
+	flex-shrink: 0;
+}

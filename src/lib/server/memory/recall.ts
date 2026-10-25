@@ -2,6 +2,8 @@ import { memoryContextFromSettings, type Settings, type MemoryRecallPreview } fr
 import { recallText } from "../chat/related-memories"
 import type { FileChatMessage } from "../chat/markdown"
 import { isContinuation } from "../chat/continuation"
+import { embeddingConfigFromSettings } from "../embeddings"
+import { messageChunks, encodeMessageVectors, embedMessageChunks } from "../chat/message-embeddings"
 import { createMemoryStore } from "./factory"
 import { requireMarkdownMemory } from "./markdown-config"
 import type { MemorySearchMatch } from "./store"
@@ -30,7 +32,16 @@ export async function lookupMessageMemories(
 	let matches: MemorySearchMatch[] = []
 	if (status === "ready") {
 		requireMarkdownMemory(settings)
-		matches = await (search ?? ((text, options) => createMemoryStore(settings).search(text, options)))(text, {
+		const configEmbedding = embeddingConfigFromSettings(settings)
+		const vectors = search
+			? undefined
+			: encodeMessageVectors(
+					await embedMessageChunks(messageChunks(text), configEmbedding),
+					configEmbedding.dimensions ?? 768,
+				)
+		matches = await (
+			search ?? ((text, options) => createMemoryStore(settings).search(text, { ...options, vectors }))
+		)(text, {
 			limit: policy.limit,
 			timeoutMs: config.timeoutMs,
 			requireSemantic: true,

@@ -485,6 +485,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		sessions: {
+			prepareRecall: (id: string, signal?: AbortSignal) =>
+				request<{ ok: boolean }>(`/api/sessions/${encodeURIComponent(id)}/context`, {
+					...jsonInit("POST", {}),
+					signal,
+				}),
 			context: (id: string, source: "sent" | "preview" = "sent", temperature?: number, signal?: AbortSignal) =>
 				request<{ snapshot: import("./chat-context").ChatContextSnapshot | null }>(
 					`/api/sessions/${encodeURIComponent(id)}/context?source=${source}${temperature === undefined ? "" : `&temperature=${temperature}`}`,

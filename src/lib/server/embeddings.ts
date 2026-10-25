@@ -7,6 +7,7 @@ export const DEFAULT_EMBEDDING_DIMS = 768
 const DEFAULT_EMBEDDING_TIMEOUT_MS = 30_000
 
 export interface EmbeddingConfig {
+	signal?: AbortSignal
 	baseUrl?: string
 	apiKey?: string
 	model: string
@@ -114,7 +115,7 @@ async function requestEmbeddings(
 				method: "POST",
 				headers,
 				body: JSON.stringify(body),
-				signal,
+				signal: config.signal ? AbortSignal.any([signal, config.signal]) : signal,
 			}),
 	)
 	const responseText = await response.text()
