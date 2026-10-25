@@ -6,6 +6,7 @@ import base64
 import hmac
 import json
 import logging
+import math
 import os
 import shutil
 import signal
@@ -159,7 +160,6 @@ class Display:
         self.gallery_frames = []
         self.gallery_index = 0
         self.next_slide = time.monotonic() + 10
-        self.override_until = 0
         self.attention_until = 0
         self.hint_until = 0
         self.long_pressed = False
@@ -167,6 +167,7 @@ class Display:
         self.state["online"] = True
         self.state["audio_playing"] = False
         self.state.pop("error", None)
+        self.state.pop("loop", None)
         self.media = None
         self.pixbuf = None
         self.video = None
@@ -290,9 +291,6 @@ class Display:
         self.state.pop("error", None)
         previous_mode = self.state["mode"]
         self.state.update(command)
-        self.override_until = (
-            time.monotonic() + 30 if command["mode"] in ("face", "media", "text") else 0
-        )
         self.state["revision"] = uuid4().hex
         self.media = media
         self.pixbuf = None
@@ -365,12 +363,7 @@ class Display:
             self.state["error"] = message.parse_error()[0].message
             self.ready.set()
         elif message.type == Gst.MessageType.EOS and self.video:
-            if self.state.get("loop", True):
-                self.video.seek_simple(
-                    Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0
-                )
-            else:
-                self.video.set_state(Gst.State.PAUSED)
+            self.video.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
 
     def draw(self, area, cr):
         mode = self.state["mode"]
@@ -438,17 +431,18 @@ class Display:
             return False
         now = time.monotonic()
         self.level *= 0.8
-        if self.override_until and now >= self.override_until:
-            self.override_until = 0
-            self.state.update(mode="gallery", text="")
-            self.pixbuf = None
-            self.render()
-            self.persist()
         if self.state["mode"] == "gallery" and now >= self.next_slide:
             self.next_slide = now + 10
             if self.gallery_frames:
                 self.gallery_index = (self.gallery_index + 1) % len(self.gallery_frames)
                 self.load_gallery_frame()
+        # Keep deliberately chosen words moving as well as artwork.
+        dx = round(24 * math.sin(now * 0.04))
+        dy = round(20 * math.cos(now * 0.028))
+        for label in (self.caption,):
+            label.set_margin_start(32 + dx)
+            label.set_margin_end(32 - dx)
+        self.caption.set_margin_bottom(40 + dy)
         self.refresh_labels()
         if self.state["mode"] in ("face", "media", "gallery") and self.window.is_active():
             self.canvas.queue_draw()

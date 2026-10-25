@@ -37,7 +37,6 @@ export const displayTools: BuiltinTool[] = [
 						text: property("string"),
 						asset_id: property("string"),
 						brightness: { type: "number", minimum: 0, maximum: 1, description: "" },
-						loop: property("boolean"),
 					},
 				},
 			},

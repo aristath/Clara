@@ -13,14 +13,17 @@ from pathlib import Path
 
 
 def cover_geometry(width, height, image_width, image_height, phase=0):
-    """Preserve aspect ratio, fill every edge, and gently pan even a one-image set."""
-    scale = max(width / image_width, height / image_height) * 1.05
-    overflow_x = image_width * scale - width
-    overflow_y = image_height * scale - height
+    """Smoothly wander across both crop axes, with an 8-18% breathing zoom."""
+    zoom = 1.13 + 0.05 * math.sin(phase * 0.9)
+    scale = max(width / image_width, height / image_height) * zoom
+    # Incommensurate, gently modulated curves avoid a repeated oval/straight path.
+    # Each axis traverses its whole available crop range without exposing an edge.
+    horizontal = 0.5 + 0.5 * math.sin(phase + 0.5 * math.sin(phase * 0.27))
+    vertical = 0.5 + 0.5 * math.cos(phase * math.sqrt(0.5) + 0.5 * math.sin(phase * 0.31 + 1.7))
     return (
         scale,
-        -overflow_x * (0.5 + math.sin(phase) * 0.45),
-        -overflow_y * (0.5 + math.cos(phase * 0.7) * 0.45),
+        -(image_width * scale - width) * horizontal,
+        -(image_height * scale - height) * vertical,
     )
 
 
