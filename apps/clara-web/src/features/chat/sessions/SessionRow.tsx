@@ -46,9 +46,6 @@ export function SessionRow({
 				<Text size="sm" weight={600} lineClamp={1}>
 					{session.name}
 				</Text>
-				<Text size="xs" tone="dimmed" lineClamp={1}>
-					{session.locked ? "Locked" : (session.latest_message ?? "empty")}
-				</Text>
 			</button>
 			<Menu
 				trigger={

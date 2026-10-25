@@ -68,10 +68,27 @@ describe("chat/Recents", () => {
 		return onAfterSelect
 	}
 
-	it("lists the recent chats", async () => {
+	it.each(["Active", "Archived"])("lists %s chats by title only", async (scope) => {
+		list.mockResolvedValue([
+			{ ...session("a", "Alpha"), latest_message: "Last action preview" },
+			session("b", "Beta"),
+		])
 		await mount()
+		if (scope === "Archived") {
+			act(() =>
+				[...view!.container.querySelectorAll<HTMLButtonElement>("button")]
+					.find((button) => button.textContent === "Archived")!
+					.click(),
+			)
+			await flush()
+			expect(list).toHaveBeenCalledWith(true)
+		}
 		expect(view?.container.textContent).toContain("Alpha")
 		expect(view?.container.textContent).toContain("Beta")
+		expect([...view!.container.querySelectorAll(".session-row-main")].map((row) => row.textContent)).toEqual([
+			"Alpha",
+			"Beta",
+		])
 	})
 
 	it("opens a chat: navigates to /chat and closes the drawer", async () => {
