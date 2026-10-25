@@ -1,12 +1,25 @@
 import { Button, Card, Modal, Stack, Text } from "@mantine/core"
+import { useMediaQuery } from "@mantine/hooks"
 import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { displayText, type MemoryRecord } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 
-export function MemoryEvidence({ memory }: { memory: MemoryRecord }) {
+export function MemoryEvidence({
+	memory,
+	onOpenChange,
+}: {
+	memory: MemoryRecord
+	onOpenChange?: (open: boolean) => void
+}) {
+	const mobile = useMediaQuery("(max-width: 48em)")
 	const [selected, setSelected] = useState<{ sessionId: string; messageId: number } | null>(null)
+	useEffect(() => () => onOpenChange?.(false), [onOpenChange])
+	function closeSource() {
+		setSelected(null)
+		onOpenChange?.(false)
+	}
 	const messages = useQuery({
 		queryKey: ["memory-source", selected?.sessionId],
 		queryFn: () => clara.sessions.messages(selected!.sessionId),
@@ -24,13 +37,9 @@ export function MemoryEvidence({ memory }: { memory: MemoryRecord }) {
 			),
 		).values(),
 	]
-	if (!accounts.length && !references.length) return null
+	if (!accounts.length && !references.length && !selected) return null
 	return (
 		<Stack gap="sm">
-			<Text fw={600}>Original accounts and sources</Text>
-			<Text size="sm" c="dimmed">
-				These provide context for the standalone memory above.
-			</Text>
 			{accounts.map((account, index) => (
 				<Card key={index} withBorder padding="sm">
 					<Text size="xs" c="dimmed">
@@ -48,9 +57,10 @@ export function MemoryEvidence({ memory }: { memory: MemoryRecord }) {
 					variant="subtle"
 					size="xs"
 					justify="flex-start"
-					onClick={() =>
+					onClick={() => {
+						onOpenChange?.(true)
 						setSelected({ sessionId: source.session_id as string, messageId: source.message_id as number })
-					}
+					}}
 				>
 					View {source.role === "assistant" ? "assistant" : "user"} message #{String(source.message_id)}
 					{source.kind === "context" ? " (supporting context)" : ""}
@@ -58,7 +68,16 @@ export function MemoryEvidence({ memory }: { memory: MemoryRecord }) {
 			))}
 			<Modal
 				opened={Boolean(selected)}
-				onClose={() => setSelected(null)}
+				zIndex={230}
+				fullScreen={mobile}
+				onKeyDown={(event) => {
+					event.stopPropagation()
+					if (event.key === "Escape") {
+						event.preventDefault()
+						closeSource()
+					}
+				}}
+				onClose={closeSource}
 				title={`Source message #${selected?.messageId ?? ""}`}
 				size="lg"
 			>

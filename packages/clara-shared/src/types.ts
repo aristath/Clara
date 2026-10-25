@@ -1242,6 +1242,23 @@ export interface MemoryRecord {
 	similarity?: number | null
 	score?: number | null
 }
+export interface MemoryRecallPreview {
+	text: string
+	role: "user" | "assistant"
+	status: "ready" | "disabled" | "no_text" | "continuation"
+	enabled: boolean
+	limit: number
+	minScore: number
+	timeoutMs: number
+	elapsedMs: number
+	candidates: {
+		id: string
+		content: string
+		title?: string
+		score: number | null
+		reason: "included" | "below_threshold" | "duplicate" | "empty" | "no_score"
+	}[]
+}
 export interface MemoryConfiguration {
 	splittingPrompt?: string
 	consolidationPrompt?: string

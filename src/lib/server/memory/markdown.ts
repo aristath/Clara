@@ -94,11 +94,9 @@ export class MarkdownMemoryStore implements MemoryStore {
 				? [
 						{
 							...publicRecord(document),
-							relevance: hit.score ?? null,
-							similarity:
-								results.mode === "semantic" && typeof hit.score === "number"
-									? Math.max(0, Math.min(1, hit.score))
-									: null,
+							// Native JSON omits a float score of zero. Semantic hits still have a valid zero similarity.
+							relevance: hit.score ?? (results.mode === "semantic" ? 0 : null),
+							similarity: results.mode === "semantic" ? Math.max(0, Math.min(1, hit.score ?? 0)) : null,
 						},
 					]
 				: []
