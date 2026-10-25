@@ -35,6 +35,7 @@ import { playbookTools } from "./playbooks"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
 import { loopTools } from "./loops"
+import { displayTools } from "./display"
 import { lightingTools } from "./lighting"
 import { type BuiltinTool, type ToolContext, type ToolResult } from "./types"
 import { DEFAULT_REASONING_LEVELS, LOCAL_DATETIME_FORMAT } from "@clara/shared"
@@ -53,6 +54,7 @@ const tools: BuiltinTool[] = [
 	...presenceTools,
 	...loopTools,
 	...lightingTools,
+	...displayTools,
 	...toolJobTools,
 	...filesystemTools,
 	...documentationTools,
@@ -178,6 +180,9 @@ const toolCategories: Record<string, string> = {
 	stop_sfx: "Voice",
 	led_status: "Lighting",
 	control_lighting: "Lighting",
+	display_set: "Display",
+	display_attention: "Display",
+	display_status: "Display",
 	led_set: "Lighting",
 	led_animations: "Lighting",
 	led_animation_save: "Lighting",

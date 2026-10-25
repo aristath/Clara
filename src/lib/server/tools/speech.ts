@@ -11,6 +11,7 @@ import {
 	speechVoices,
 	type SpeechInput,
 } from "../integrations/tts"
+import { playSpeechOnDisplay } from "../display/client"
 import { playSpeech } from "../integrations/speech-replay"
 import { loadDeviceSettings } from "../core/settings"
 import {
@@ -55,6 +56,7 @@ export const speechTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						text: stringOrBatch(),
+						output: { type: "string", enum: ["clara", "phone"], description: "" },
 						mode: { type: "string", enum: ["custom", "design", "clone"], description: "" },
 						language: stringOrBatch(),
 						voice: stringOrBatch(),
@@ -130,6 +132,8 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 	const allowed = definition.function.parameters!.properties as Record<string, unknown>
 	for (const key of Object.keys(args)) if (!(key in allowed)) throw new Error(`Unsupported speech parameter: ${key}`)
 	if (Array.isArray(args.text)) return executeSpeechBatch(args, ctx)
+	const output = stringArgOr(args.output, "output", "clara")
+	if (!["clara", "phone"].includes(output)) throw new Error("output must be clara or phone")
 	const controls = speechGenerationOptions(args)
 	const text = requiredStringArg(args.text, "text")
 	if (text.length > 2000) throw new Error("Speech text must be at most 2000 characters; split longer passages")
@@ -227,8 +231,8 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 	let ok = true
 	if (autoPlay) {
 		try {
-			metadata = await playSpeech(speech, ctx?.signal, controls)
-			playback = "Speech streamed on Clara."
+			metadata = await (output === "phone" ? playSpeechOnDisplay : playSpeech)(speech, ctx?.signal, controls)
+			playback = output === "phone" ? "Speech streamed on the phone." : "Speech streamed on Clara."
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			if (ctx?.signal?.aborted) throw error

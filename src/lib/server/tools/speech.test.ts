@@ -4,6 +4,7 @@ import { createSpeechClonePrompt, prepareSpeech, speechAudio, speechVoices } fro
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
 import { readFile, stat } from "node:fs/promises"
 import { playSpeech } from "../integrations/speech-replay"
+import { playSpeechOnDisplay } from "../display/client"
 import { loadDeviceSettings } from "../core/settings"
 
 vi.mock("../integrations/tts", () => ({
@@ -15,6 +16,7 @@ vi.mock("../integrations/tts", () => ({
 vi.mock("../chat/assets", () => ({ getAsset: vi.fn(), getAssetPath: vi.fn(), saveAssetBuffer: vi.fn() }))
 vi.mock("node:fs/promises", () => ({ stat: vi.fn(), readFile: vi.fn() }))
 vi.mock("../integrations/speech-replay", () => ({ playSpeech: vi.fn() }))
+vi.mock("../display/client", () => ({ playSpeechOnDisplay: vi.fn() }))
 vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({})) }))
 const speech = speechTools.find((tool) => tool.name === "generate_speech")!
 beforeEach(() => {
@@ -261,4 +263,16 @@ it("saves narration without automatic playback for a strip child", async () => {
 	)
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "narration" }] })
 	expect(playSpeech).not.toHaveBeenCalled()
+})
+
+it("routes speech to the phone and respects automatic playback", async () => {
+	vi.mocked(playSpeechOnDisplay).mockResolvedValue({ output: "phone", finish_reason: "stop" })
+	await speech.execute({ text: "Hello", output: "phone" }, { sessionId: "chat" })
+	expect(playSpeechOnDisplay).toHaveBeenCalledTimes(1)
+	expect(playSpeech).not.toHaveBeenCalled()
+	vi.mocked(playSpeechOnDisplay).mockClear()
+	vi.mocked(loadDeviceSettings).mockReturnValue({ audioAutoPlay: false } as ReturnType<typeof loadDeviceSettings>)
+	await speech.execute({ text: "Hello", output: "phone" }, { sessionId: "chat" })
+	expect(playSpeechOnDisplay).not.toHaveBeenCalled()
+	await expect(speech.execute({ text: "Hello", output: "invented" })).rejects.toThrow()
 })

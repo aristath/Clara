@@ -1,0 +1,765 @@
+#!/usr/bin/env python3
+"""Native GTK display and a small authenticated API on the dedicated USB link."""
+
+import argparse
+import base64
+import hmac
+import json
+import logging
+import os
+import shutil
+import signal
+import socket
+import tempfile
+import threading
+import urllib.request
+from contextlib import suppress
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from uuid import uuid4
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gst", "1.0")
+from face import Face  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, Gst, Gtk, Pango  # noqa: E402
+from protocol import atomic_json, attention_command, body_chunks, display_command  # noqa: E402
+
+Gst.init(None)
+LOG = logging.getLogger("clara-display")
+
+
+class Audio:
+    def __init__(self, app):
+        self.app = app
+        self.done = threading.Event()
+        self.error = None
+        self.connection = None
+        self.bytes = 0
+        self.carry = b""
+        self.refill_at = 0
+        self.started = False
+        self.eof = False
+        device = app.speaker
+        self.pipeline = Gst.parse_launch(
+            "appsrc name=input format=time is-live=false block=true max-bytes=144000 "
+            "! queue name=buffer max-size-time=3000000000 max-size-bytes=0 max-size-buffers=0 "
+            "! audioconvert ! audioresample ! volume name=level "
+            "! level name=meter interval=100000000 "
+            f'! pulsesink device="{device}"'
+        )
+        self.pipeline.get_by_name("level").set_property("volume", app.volume)
+        self.source = self.pipeline.get_by_name("input")
+        self.source.set_property(
+            "caps",
+            Gst.Caps.from_string(
+                "audio/x-raw,format=S16LE,layout=interleaved,rate=24000,channels=1"
+            ),
+        )
+        self.watch_id = None
+        self.bus = None
+        self.pipeline.get_by_name("buffer").connect(
+            "underrun", lambda *_: GLib.idle_add(self.refill)
+        )
+        self.bus = self.pipeline.get_bus()
+        self.bus.add_signal_watch()
+        self.watch_id = self.bus.connect("message", self.message)
+        self.pipeline.set_state(Gst.State.PAUSED)
+
+    def message(self, _bus, message):
+        if message.type == Gst.MessageType.ERROR:
+            self.error = message.parse_error()[0].message
+            self.done.set()
+        elif message.type == Gst.MessageType.EOS:
+            self.done.set()
+        elif message.type == Gst.MessageType.ELEMENT:
+            structure = message.get_structure()
+            if structure and structure.get_name() == "level":
+                peaks = structure.get_value("peak")
+                if peaks:
+                    self.app.level = min(1.0, 10 ** (max(peaks) / 20) * 2)
+
+    def refill(self):
+        if self.started and not self.eof and not self.done.is_set():
+            self.started = False
+            self.refill_at = self.bytes
+            self.pipeline.set_state(Gst.State.PAUSED)
+        return False
+
+    def push(self, data):
+        if self.done.is_set():
+            raise ValueError(self.error or "Playback stopped")
+        data = self.carry + data
+        self.carry = data[len(data) - len(data) % 2 :]
+        data = data[: len(data) - len(data) % 2]
+        if not data:
+            return
+        buffer = Gst.Buffer.new_allocate(None, len(data), None)
+        buffer.fill(0, data)
+        buffer.pts = self.bytes * Gst.SECOND // 48000
+        buffer.duration = len(data) * Gst.SECOND // 48000
+        if self.source.emit("push-buffer", buffer) != Gst.FlowReturn.OK:
+            raise ValueError("Phone audio stopped accepting PCM")
+        self.bytes += len(data)
+        if not self.started and self.bytes - self.refill_at >= 72000:
+            self.started = True
+            self.pipeline.set_state(Gst.State.PLAYING)
+
+    def finish(self):
+        if self.carry or not self.bytes:
+            raise ValueError("Incomplete phone speech stream")
+        self.eof = True
+        self.source.emit("end-of-stream")
+        self.pipeline.set_state(Gst.State.PLAYING)
+        if not self.done.wait(900):
+            raise ValueError("Phone audio completion timed out")
+        if self.error:
+            raise ValueError(self.error)
+
+    def stop(self):
+        self.error = self.error or "Playback stopped"
+        self.pipeline.set_state(Gst.State.NULL)
+        if self.watch_id is not None:
+            self.bus.disconnect(self.watch_id)
+            self.bus.remove_signal_watch()
+            self.watch_id = None
+        self.done.set()
+
+
+class Display:
+    def __init__(self, config):
+        self.config = config
+        self.directory = Path(
+            config.get("state_directory", Path.home() / ".local/state/clara-display")
+        )
+        self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.state_file = self.directory / "state.json"
+        self.state = {
+            "online": True,
+            "mode": "face",
+            "expression": "calm",
+            "text": "",
+            "brightness": 0.35,
+            "availability": "available",
+            "attention": None,
+            "audio_playing": False,
+        }
+        try:
+            saved = json.loads(self.state_file.read_text())
+            self.state.update(saved)
+        except (OSError, ValueError):
+            pass
+        self.state["online"] = True
+        self.state["audio_playing"] = False
+        self.state.pop("error", None)
+        self.media = None
+        self.pixbuf = None
+        self.video = None
+        self.audio = None
+        self.level = 0
+        self.revealed = False
+        self.ready = threading.Event()
+        self.ready.set()
+        self.mutation = threading.Lock()
+        self.speaker = "alsa_output.platform-c051000.sound-card.HiFi__Speaker__sink"
+        self.volume = float(saved.get("volume", 0.45)) if "saved" in locals() else 0.45
+        self.face = Face()
+        self.window = Gtk.Window(title="Clara")
+        self.window.set_default_size(360, 640)
+        self.window.set_decorated(False)
+        self.window.connect("destroy", lambda *_: self.quit())
+        self.window.fullscreen()
+        css = Gtk.CssProvider()
+        css.load_from_data(
+            b"window { background: #211f2e; color: #eee5ed; } "
+            b"button { border-radius: 22px; padding: 10px 16px; background: #363044; "
+            b"color: #eee5ed; border: none; box-shadow:none; } "
+            b"label.caption { font: 28px 'DejaVu Serif'; } "
+            b"scale trough { background:#494055; min-height:5px; } "
+            b"scale highlight { background:#aa8fbd; }"
+        )
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.set_border_width(24)
+        self.window.add(root)
+        self.stage = Gtk.Stack()
+        self.stage.set_hexpand(True)
+        self.stage.set_vexpand(True)
+        root.pack_start(self.stage, True, True, 0)
+        self.canvas = Gtk.DrawingArea()
+        self.canvas.connect("draw", self.draw)
+        self.canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.canvas.connect("button-press-event", self.touch)
+        self.stage.add_named(self.canvas, "canvas")
+        self.video_box = Gtk.Box()
+        self.stage.add_named(self.video_box, "video")
+        self.reveal = Gtk.Button(label="Reveal")
+        self.reveal.set_halign(Gtk.Align.CENTER)
+        self.reveal.set_valign(Gtk.Align.CENTER)
+        self.reveal.connect("clicked", lambda *_: self.reveal_media())
+        self.stage.add_named(self.reveal, "reveal")
+        self.caption = Gtk.Label()
+        self.caption.get_style_context().add_class("caption")
+        self.caption.set_line_wrap(True)
+        self.caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.caption.set_max_width_chars(32)
+        self.caption.set_justify(Gtk.Justification.CENTER)
+        root.pack_start(self.caption, False, False, 6)
+        self.attention_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.attention_label = Gtk.Label()
+        self.attention_label.set_line_wrap(True)
+        self.attention_label.set_max_width_chars(36)
+        self.attention_label.set_justify(Gtk.Justification.CENTER)
+        self.attention_box.pack_start(self.attention_label, False, False, 0)
+        actions = Gtk.Box(spacing=10)
+        actions.set_halign(Gtk.Align.CENTER)
+        for label, response in [("Noticed", "acknowledged"), ("Later", "later")]:
+            button = Gtk.Button(label=label)
+            button.connect("clicked", lambda _button, choice=response: self.acknowledge(choice))
+            actions.add(button)
+        self.open_chat = Gtk.Button(label="Open on Clara")
+        self.open_chat.connect("clicked", lambda *_: self.open_conversation())
+        actions.add(self.open_chat)
+        self.attention_box.pack_start(actions, False, False, 0)
+        root.pack_start(self.attention_box, False, False, 6)
+        footer = Gtk.Box(spacing=10)
+        self.availability = Gtk.Button()
+        self.availability.connect("clicked", self.cycle_availability)
+        footer.pack_start(self.availability, False, False, 0)
+        self.brightness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.05, 1, 0.05)
+        self.brightness.set_hexpand(True)
+        self.brightness.set_draw_value(False)
+        self.brightness.set_value(max(0.05, self.state["brightness"]))
+        self.brightness.connect(
+            "value-changed", lambda scale: self.set_brightness(scale.get_value())
+        )
+        settings = Gtk.MenuButton(label="•••")
+        popover = Gtk.Popover.new(settings)
+        settings.set_popover(popover)
+        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        controls.set_border_width(16)
+        controls.pack_start(Gtk.Label(label="Brightness"), False, False, 0)
+        controls.pack_start(self.brightness, False, False, 0)
+        controls.pack_start(Gtk.Label(label="Voice volume"), False, False, 0)
+        volume = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.05)
+        volume.set_size_request(220, -1)
+        volume.set_draw_value(False)
+        volume.set_value(self.volume)
+        volume.connect("value-changed", self.set_volume)
+        controls.pack_start(volume, False, False, 0)
+        rest = Gtk.Button(label="Rest screen")
+        rest.connect("clicked", lambda *_: self.apply(display_command({"mode": "rest"})))
+        controls.pack_start(rest, False, False, 0)
+        popover.add(controls)
+        controls.show_all()
+        footer.pack_start(settings, True, False, 0)
+        stop = Gtk.Button(label="Stop")
+        stop.connect("clicked", lambda *_: self.stop_audio())
+        footer.pack_start(stop, False, False, 0)
+        root.pack_start(footer, False, False, 0)
+        self.window.show_all()
+        self.window.fullscreen()
+        self.refresh_labels()
+        # One selected asset is retained, never a growing transport or thought log.
+        cache = self.directory / "current-media"
+        if cache.is_file() and self.state["mode"] == "media":
+            self.media = cache
+        elif self.state["mode"] == "media":
+            self.state["mode"] = "face"
+        try:
+            self.render()
+        except Exception as error:
+            self.state.update(mode="face", error=str(error))
+            self.pixbuf = None
+            self.render()
+        self.window.present()
+        GLib.timeout_add(42, self.tick)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
+
+    def snapshot(self):
+        return {**self.state, "volume": self.volume}
+
+    def persist(self):
+        atomic_json(self.state_file, self.snapshot())
+
+    def invoke(self, function):
+        done = threading.Event()
+        box = {}
+
+        def call():
+            try:
+                box["value"] = function()
+            except Exception as error:
+                box["error"] = error
+            done.set()
+            return False
+
+        GLib.idle_add(call)
+        if not done.wait(20):
+            raise ValueError("The phone display did not respond")
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
+
+    def apply(self, command, media=None):
+        self.ready.clear()
+        self.state.pop("error", None)
+        previous_mode = self.state["mode"]
+        self.state.update(command)
+        self.state["revision"] = uuid4().hex
+        self.revealed = False
+        self.media = media
+        self.pixbuf = None
+        if previous_mode == "rest" and self.state["mode"] != "rest" and "brightness" not in command:
+            self.state["brightness"] = 0.35
+        try:
+            self.render()
+        except Exception as error:
+            self.state.update(mode="face", error=str(error))
+            self.pixbuf = None
+            self.render()
+            self.ready.set()
+        self.persist()
+        if (
+            command["mode"] != "media"
+            or command.get("nsfw")
+            or not command.get("mime", "").startswith("video/")
+        ):
+            GLib.timeout_add(60, lambda: (self.ready.set(), False)[1])
+        return self.snapshot()
+
+    def render(self):
+        if self.video:
+            self.video.get_bus().remove_signal_watch()
+            self.video.set_state(Gst.State.NULL)
+            self.video = None
+        for child in self.video_box.get_children():
+            self.video_box.remove(child)
+        mode = self.state["mode"]
+        self.caption.set_text(self.state.get("text", "") if mode != "rest" else "")
+        self.window.get_child().set_opacity(0.0 if mode == "rest" else 1.0)
+        self.hardware_brightness(0 if mode == "rest" else self.state["brightness"])
+        self.stage.set_visible_child_name("canvas")
+        if mode == "media" and self.media:
+            if self.state.get("nsfw") and not self.revealed:
+                self.stage.set_visible_child_name("reveal")
+                self.caption.set_text("NSFW · tap Reveal to show")
+            elif self.state["mime"].startswith("image/"):
+                self.pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(self.media), 1080, 1920, True
+                )
+            else:
+                sink = Gst.ElementFactory.make("gtksink")
+                if sink is None:
+                    raise ValueError("Phone video support is unavailable")
+                self.video_box.add(sink.get_property("widget"))
+                self.video_box.show_all()
+                self.stage.set_visible_child_name("video")
+                self.video = Gst.ElementFactory.make("playbin")
+                self.video.set_property("uri", self.media.as_uri())
+                self.video.set_property("video-sink", sink)
+                audio_sink = Gst.ElementFactory.make("pulsesink")
+                audio_sink.set_property("device", self.speaker)
+                self.video.set_property("audio-sink", audio_sink)
+                self.video.set_property(
+                    "volume", 0 if self.state["availability"] == "quiet" else self.volume
+                )
+                bus = self.video.get_bus()
+                bus.add_signal_watch()
+                bus.connect("message", self.video_message)
+                self.video.set_state(Gst.State.PLAYING)
+        self.refresh_labels()
+        self.canvas.queue_draw()
+
+    def video_message(self, _bus, message):
+        if not self.video or _bus != self.video.get_bus():
+            return
+        if message.type == Gst.MessageType.ASYNC_DONE:
+            self.ready.set()
+        elif message.type == Gst.MessageType.ERROR:
+            self.state["error"] = message.parse_error()[0].message
+            self.ready.set()
+        elif message.type == Gst.MessageType.EOS and self.video:
+            if self.state.get("loop", True):
+                self.video.seek_simple(
+                    Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0
+                )
+            else:
+                self.video.set_state(Gst.State.PAUSED)
+
+    def draw(self, area, cr):
+        mode = self.state["mode"]
+        self.face.draw(area, cr, self.state["expression"], mode != "face", self.level)
+        if self.pixbuf is not None and mode == "media":
+            w, h = area.get_allocated_width(), area.get_allocated_height()
+            pw, ph = self.pixbuf.get_width(), self.pixbuf.get_height()
+            scale = min(w / pw, h / ph)
+            cr.translate((w - pw * scale) / 2, (h - ph * scale) / 2)
+            cr.scale(scale, scale)
+            Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
+            cr.paint()
+        return False
+
+    def tick(self):
+        self.level *= 0.8
+        if self.state["mode"] == "face" and self.window.is_active():
+            self.canvas.queue_draw()
+        return True
+
+    def touch(self, *_args):
+        if self.state["mode"] == "rest" or self.state["brightness"] < 0.05:
+            if self.state["mode"] == "rest":
+                self.state["mode"] = "face"
+            self.state["brightness"] = 0.35
+            self.render()
+            self.persist()
+        return True
+
+    def reveal_media(self):
+        self.revealed = True
+        self.render()
+
+    def set_volume(self, scale):
+        self.volume = scale.get_value()
+        if self.audio:
+            self.audio.pipeline.get_by_name("level").set_property("volume", self.volume)
+        if self.video:
+            self.video.set_property(
+                "volume", 0 if self.state["availability"] == "quiet" else self.volume
+            )
+        self.persist()
+
+    def set_brightness(self, value):
+        self.state["brightness"] = value
+        self.hardware_brightness(value)
+        self.persist()
+
+    def hardware_brightness(self, value):
+        path = Path("/sys/class/backlight/backlight")
+        if path.exists():
+            maximum = int((path / "max_brightness").read_text())
+            (path / "brightness").write_text(str(round(maximum * value)))
+
+    def refresh_labels(self):
+        self.availability.set_label(self.state["availability"].capitalize())
+        notice = self.state.get("attention")
+        active = bool(notice and not notice.get("acknowledged"))
+        self.attention_box.set_visible(active and self.state["mode"] != "rest")
+        self.open_chat.set_visible(bool(notice and notice.get("link_id")))
+        if notice:
+            self.attention_label.set_text(notice["message"])
+
+    def acknowledge(self, response):
+        if self.state.get("attention"):
+            self.state["attention"].update(acknowledged=True, response=response)
+            if response == "later":
+                self.state["availability"] = "busy"
+            self.refresh_labels()
+            self.persist()
+
+    def cycle_availability(self, *_args):
+        values = ["available", "busy", "quiet"]
+        self.state["availability"] = values[(values.index(self.state["availability"]) + 1) % 3]
+        if self.state["availability"] == "quiet":
+            self.stop_audio()
+            if self.video:
+                self.video.set_property("volume", 0)
+        elif self.video:
+            self.video.set_property("volume", self.volume)
+        self.refresh_labels()
+        self.persist()
+
+    def cue(self, command):
+        self.state["attention"] = {
+            "id": uuid4().hex,
+            "message": command["message"],
+            "acknowledged": False,
+            "link_id": command.get("link_id"),
+        }
+        quiet = self.state["availability"] == "quiet"
+        if self.state["mode"] == "rest" and not quiet:
+            self.state.update(mode="face", brightness=0.35)
+            self.render()
+        errors = []
+        if not quiet:
+            if command["light"]:
+                try:
+                    led = Path("/sys/class/leds/white:indicator")
+                    (led / "brightness").write_text((led / "max_brightness").read_text().strip())
+                    GLib.timeout_add(1200, lambda: ((led / "brightness").write_text("0"), False)[1])
+                except OSError as error:
+                    errors.append("Indicator: " + str(error))
+            if command["vibrate"]:
+                try:
+                    import evdev
+                    from evdev import ecodes, ff
+
+                    for path in evdev.list_devices():
+                        device = evdev.InputDevice(path)
+                        if "spmi_haptics" not in device.name:
+                            device.close()
+                            continue
+                        effect = ff.Effect(
+                            ecodes.FF_RUMBLE,
+                            -1,
+                            0,
+                            ff.Trigger(0, 0),
+                            ff.Replay(180, 0),
+                            ff.EffectType(
+                                ff_rumble_effect=ff.Rumble(
+                                    strong_magnitude=0x4000, weak_magnitude=0
+                                )
+                            ),
+                        )
+                        effect_id = device.upload_effect(effect)
+                        device.write(ecodes.EV_FF, effect_id, 1)
+
+                        def release(device=device, effect_id=effect_id):
+                            device.erase_effect(effect_id)
+                            device.close()
+                            return False
+
+                        GLib.timeout_add(300, release)
+                        break
+                    else:
+                        errors.append("Haptics device unavailable")
+                except Exception as error:
+                    errors.append("Haptics: " + str(error))
+            if command["sound"]:
+                tone = Gst.parse_launch(
+                    "audiotestsrc wave=sine freq=660 num-buffers=12 samplesperbuffer=240 "
+                    "! audio/x-raw,rate=24000 ! audioconvert ! volume volume=0.12 "
+                    f'! pulsesink device="{self.speaker}"'
+                )
+                bus = tone.get_bus()
+                bus.add_signal_watch()
+
+                def finish_tone(bus, message):
+                    if message.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR):
+                        if message.type == Gst.MessageType.ERROR:
+                            errors.append("Chime: " + message.parse_error()[0].message)
+                            self.persist()
+                        tone.set_state(Gst.State.NULL)
+                        bus.remove_signal_watch()
+
+                bus.connect("message", finish_tone)
+                tone.set_state(Gst.State.PLAYING)
+        self.state["attention"].update(
+            cues_suppressed=quiet, cue_errors=errors, displayed=self.state["mode"] != "rest"
+        )
+        self.refresh_labels()
+        self.persist()
+        if errors:
+            raise ValueError("Message shown; " + "; ".join(errors))
+        return self.snapshot()
+
+    def open_conversation(self):
+        notice = self.state.get("attention")
+        if not notice or not notice.get("link_id"):
+            return
+
+        def send():
+            try:
+                request = urllib.request.Request(
+                    self.config.get("core_url", "http://172.16.42.2:3000") + "/api/display/open",
+                    data=json.dumps({"link_id": notice["link_id"]}).encode(),
+                    headers={
+                        "content-type": "application/json",
+                        "authorization": "Bearer " + self.config["token"],
+                    },
+                )
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    if not json.load(response).get("ok"):
+                        raise ValueError("Could not open the conversation")
+                GLib.idle_add(lambda: self.acknowledge("opened_on_clara"))
+            except Exception:
+                GLib.idle_add(
+                    lambda: self.attention_label.set_text(
+                        "Could not open the conversation on Clara. Try again."
+                    )
+                )
+
+        threading.Thread(target=send, daemon=True).start()
+
+    def begin_audio(self):
+        if self.state["availability"] == "quiet":
+            raise ValueError("The phone is set to Quiet")
+        if self.audio is not None:
+            raise ValueError("Phone audio is already playing")
+        if self.state["mode"] == "rest":
+            self.state.update(mode="face", brightness=0.35)
+            self.render()
+        self.audio = Audio(self)
+        self.state["audio_playing"] = True
+        return self.audio
+
+    def stop_audio(self):
+        if self.audio:
+            self.audio.stop()
+            if self.audio.connection:
+                with suppress(OSError):
+                    self.audio.connection.shutdown(socket.SHUT_RDWR)
+
+    def end_audio(self, audio):
+        audio.stop()
+        if self.audio is audio:
+            self.audio = None
+            self.state["audio_playing"] = False
+            self.level = 0
+
+    def quit(self):
+        self.stop_audio()
+        if self.video:
+            self.video.set_state(Gst.State.NULL)
+        if Gtk.main_level() > 0:
+            Gtk.main_quit()
+        return False
+
+
+def handler_type(app, token):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_args):
+            pass
+
+        def reply(self, status, value):
+            data = json.dumps(value).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+            self.close_connection = True
+
+        def authorized(self):
+            if not hmac.compare_digest(
+                self.headers.get("Authorization", "").encode(), ("Bearer " + token).encode()
+            ):
+                self.reply(401, {"error": "Phone authentication required"})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self.authorized():
+                return
+            if self.path != "/status":
+                self.reply(404, {"error": "Unknown phone operation"})
+                return
+            self.reply(200, app.invoke(app.snapshot))
+
+        def do_POST(self):
+            if not self.authorized():
+                return
+            temporary = None
+            audio = None
+            try:
+                if self.path == "/audio":
+                    if self.headers.get("X-Sample-Rate") != "24000":
+                        raise ValueError("Phone speech requires 24 kHz PCM")
+                    audio = app.invoke(app.begin_audio)
+                    audio.connection = self.connection
+                    for chunk in body_chunks(self.rfile, self.headers):
+                        audio.push(chunk)
+                    audio.finish()
+                    app.invoke(lambda: app.end_audio(audio))
+                    self.reply(200, app.invoke(app.snapshot))
+                    return
+                if self.path not in ("/display", "/attention"):
+                    self.reply(404, {"error": "Unknown phone operation"})
+                    return
+                with app.mutation:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    metadata = self.headers.get("X-Clara-Display")
+                    if metadata:
+                        command = display_command(
+                            json.loads(base64.b64decode(metadata, validate=True))
+                        )
+                        if (
+                            command["mode"] != "media"
+                            or self.headers.get("Content-Type") != command["mime"]
+                        ):
+                            raise ValueError("Media metadata mismatch")
+                        if (
+                            length <= 0
+                            or length > shutil.disk_usage(app.directory).free - 64 * 1024 * 1024
+                        ):
+                            raise ValueError("Not enough phone storage for this media")
+                        fd, name = tempfile.mkstemp(prefix=".media-", dir=app.directory)
+                        temporary = Path(name)
+                        with os.fdopen(fd, "wb") as stream:
+                            for chunk in body_chunks(self.rfile, self.headers):
+                                stream.write(chunk)
+                        destination = app.directory / "current-media"
+                        os.replace(temporary, destination)
+                        temporary = None
+                        app.invoke(lambda: app.apply(command, destination))
+                    else:
+                        if length <= 0 or length > 65536:
+                            raise ValueError("Phone command must fit in 64 KiB")
+                        value = json.loads(self.rfile.read(length))
+                        if self.path == "/attention":
+                            self.reply(200, app.invoke(lambda: app.cue(attention_command(value))))
+                            return
+                        command = display_command(value)
+                        if command["mode"] == "media":
+                            raise ValueError("Media bytes are required")
+                        app.invoke(lambda: app.apply(command))
+                    if not app.ready.wait(20):
+                        raise ValueError(
+                            "Media was sent, but rendering was not confirmed; "
+                            "read display_status before retrying"
+                        )
+                    state = app.invoke(app.snapshot)
+                    if state.get("error"):
+                        raise ValueError(state["error"])
+                    self.reply(200, state)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as error:
+                with suppress(OSError):
+                    self.reply(422, {"error": str(error)})
+            finally:
+                if temporary:
+                    temporary.unlink(missing_ok=True)
+                if audio:
+                    app.invoke(lambda: app.end_audio(audio))
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--config", type=Path, default=Path.home() / ".config/clara-display/device.json"
+    )
+    args = parser.parse_args()
+    config = json.loads(args.config.read_text())
+    if not isinstance(config.get("token"), str) or len(config["token"]) < 32:
+        raise ValueError("A dedicated phone token is required")
+    if not Gtk.init_check()[0]:
+        raise RuntimeError("The phone Wayland session is not ready")
+    app = Display(config)
+    server = ThreadingHTTPServer(
+        (config.get("listen", "172.16.42.1"), config.get("port", 8789)),
+        handler_type(app, config["token"]),
+    )
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        Gtk.main()
+    finally:
+        server.shutdown()
+        app.quit()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING)
+    main()

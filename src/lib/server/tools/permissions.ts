@@ -10,6 +10,8 @@ const PARENT_PRIVATE_CONTROLS = new Set([
 	"inner_thought_terminate",
 	"inner_thought_source",
 	"autonomy_rest",
+	"display_set",
+	"display_attention",
 ])
 
 function privateWorker(scope: ToolPermissionScope): boolean {
