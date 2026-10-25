@@ -78,8 +78,8 @@ export async function displayStatus(signal?: AbortSignal): Promise<DisplayStatus
 }
 export async function setDisplay(args: Record<string, unknown>, signal?: AbortSignal) {
 	const mode = args.mode ?? (args.asset_id ? "media" : "face")
-	if (typeof mode !== "string" || !["face", "media", "text", "rest"].includes(mode))
-		throw new Error("mode must be face, media, text or rest")
+	if (typeof mode !== "string" || !["face", "media", "text", "rest", "gallery"].includes(mode))
+		throw new Error("mode must be face, media, text, rest or gallery")
 	const expression = args.expression ?? "calm"
 	if (!DISPLAY_EXPRESSIONS.includes(expression as (typeof DISPLAY_EXPRESSIONS)[number]))
 		throw new Error("Unknown display expression")
@@ -242,12 +242,15 @@ function prepareDisplayLink(id: unknown): string | null {
 	writeAtomicFile(linkPath(), JSON.stringify({ link, id }))
 	return link
 }
-export async function openDisplayChat(request: Request) {
+export async function requireDisplayToken(request: Request): Promise<void> {
 	const config = await displayConfiguration()
 	const expected = Buffer.from(`Bearer ${config.token}`)
 	const supplied = Buffer.from(request.headers.get("authorization") ?? "")
 	if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied))
 		throw Object.assign(new Error("Phone authentication required"), { status: 401 })
+}
+export async function openDisplayChat(request: Request) {
+	await requireDisplayToken(request)
 	const body: unknown = await request.json()
 	const link = JSON.parse(await readFile(linkPath(), "utf8")) as { link: string; id: string }
 	if (!body || typeof body !== "object" || !("link_id" in body) || body.link_id !== link.link)

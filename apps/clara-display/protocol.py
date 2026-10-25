@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 EXPRESSIONS = {"calm", "happy", "curious", "thoughtful", "playful", "sleepy"}
-MODES = {"face", "media", "text", "rest"}
+MODES = {"face", "media", "text", "rest", "gallery"}
 
 
 def atomic_json(path, value):

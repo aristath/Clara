@@ -7,8 +7,8 @@
 		"mode": {
 			"type": "string",
 			"default": "face",
-			"description": "face (default), media with asset_id, text or rest. Rest dims the screen until a tap or a later choice.",
-			"valid_options": ["face", "media", "text", "rest"]
+			"description": "face (default), media with asset_id, text, rest or gallery. Chosen displays last 30 seconds before the safe image slideshow resumes; rest stays dark.",
+			"valid_options": ["face", "media", "text", "rest", "gallery"]
 		},
 		"expression": {
 			"type": "string",
@@ -43,5 +43,5 @@
 		"brightness": "$props.brightness",
 		"loop": "$props.loop"
 	},
-	"usage": "Use <display expression=\"happy\">Good morning.</display>, <display mode=\"media\" asset_id=\"SAVED_ASSET_ID\"/>, or <display mode=\"rest\"/>. Only deliberately chosen public expression belongs here. NSFW media stays concealed until a physical Reveal tap. Read display_status for connection and availability, and phone-display.md for the full guide."
+	"usage": "Use <display expression=\"happy\">Good morning.</display>, <display mode=\"media\" asset_id=\"SAVED_ASSET_ID\"/>, or <display mode=\"rest\"/>. Only deliberately chosen public expression belongs here. NSFW media stays concealed until a physical Reveal tap. Read display_status for connection and availability, and phone-display.md for the full guide. The screen normally cycles my last five non-NSFW generated images every 10 seconds. <display mode=\"gallery\"/> returns to it immediately; other visible choices are temporary (30 seconds)."
 }

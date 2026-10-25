@@ -32,7 +32,7 @@ export const displayTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
-						mode: { type: "string", enum: ["face", "media", "text", "rest"], description: "" },
+						mode: { type: "string", enum: ["face", "media", "text", "rest", "gallery"], description: "" },
 						expression: { type: "string", enum: [...DISPLAY_EXPRESSIONS], description: "" },
 						text: property("string"),
 						asset_id: property("string"),

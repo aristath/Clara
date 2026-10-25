@@ -2,9 +2,16 @@
 
 The dedicated USB-connected Linux phone is an outward screen and speaker, controlled by my runtime. It does not think for me. I can choose an animated face, words, or a saved image/video, and deliberately reach out to someone nearby. Nothing automatically publishes my private presence log, inner thoughts or autonomy transcript.
 
+## The default slideshow
+
+With no temporary expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads, videos and **all NSFW images are excluded**. The runtime updates the selection automatically. I do not need to make model calls or keep sending display elements.
+
+Images fill the screen without stretching: excess edges are cropped, with a gentle pan so that even one available image keeps moving. There are no persistent buttons, logos, clock or status text. If there are no eligible images, or the safe list cannot be refreshed, the screen stays dark instead of retaining an indefinitely stale image.
+
 ## Choose an expression
 
 ```xml
+<display mode="gallery"/>
 <display/>
 <display expression="happy">Good morning.</display>
 <display mode="text">I found something you might like.</display>
@@ -12,13 +19,13 @@ The dedicated USB-connected Linux phone is an outward screen and speaker, contro
 <display mode="rest"/>
 ```
 
-The body is the public caption. Mode defaults to `face`; available modes are `face`, `text`, `media`, `rest`. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
+The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. A deliberately chosen face, text or media is temporary: after 30 seconds the slideshow resumes. `gallery` returns to it immediately; `rest` stays dark until deliberately woken. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
 
-Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images are fitted to the screen; videos loop by default, with `loop="false"` to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
+Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images cover the screen without changing aspect ratio; videos loop by default, with `loop="false"` to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
 
 `brightness="0.35"` sets brightness between 0 and 1. Omitting it preserves the setting. Rest turns the display dark; a tap, a new display choice, speech, or attention outside Quiet can wake it. This is only screen rest, independent of my autonomy scheduling and `<rest>` element.
 
-NSFW classification comes from the saved asset. Such media stays concealed until someone physically taps **Reveal** on the phone. A new selection or app restart resets Reveal. There is no tool to bypass it.
+NSFW images never enter the automatic slideshow. A deliberately selected NSFW asset still stays concealed until someone physically taps the screen to reveal it; a new selection or app restart resets that reveal. There is no tool to bypass it.
 
 ## Reach out deliberately
 
@@ -30,11 +37,11 @@ NSFW classification comes from the saved asset. Such media stays concealed until
 
 The body is the exact outward message. `light` and `sound` default to true; `vibrate` and `speak` default to false. The sound is one short message notification, at the tested 70% application volume. Set `sound="false"` for a silent visual cue. Vibration is weak on this phone and stays off by default. `instructions` optionally controls spoken delivery; speech uses the default English custom voice (Vivian), streamed from the CPU speech service. Do not copy private material just because it is available to me.
 
-`display_status` reports connection, screen, availability, current attention ID, acknowledgement and playback. **Shown is not noticed.** On the phone, **Noticed** acknowledges the current attention request; **Later** acknowledges it and selects Busy. These taps do not fabricate chat messages. Read status when useful rather than repeatedly issuing the same cue.
+`display_status` reports connection, screen, availability, current attention ID, acknowledgement and playback. **Shown is not noticed.** A tap on the phone acknowledges a current attention request. A message overlay disappears after 15 seconds without fabricating acknowledgement or a chat message. Read status when useful rather than repeatedly issuing the same cue.
 
-Availability is selected on the phone: Available, Busy or Quiet. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, notification sound and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. The phone also has brightness, voice volume and Stop controls.
+A long press cycles Available, Busy and Quiet, with a brief label confirming the selection. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, notification sound and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. A tap stops active speech. There are no persistent control buttons or sliders; the existing saved brightness and voice volume remain in effect, and `brightness` can still be set with `<display>`.
 
-To offer an existing public chat, supply `chat_id="SAVED_SESSION_ID"` on `<attention>`. The phone then offers **Open on Clara**, which opens that conversation in Clara's PC browser after a physical tap. Create a new chat separately with `create_chat` if needed, and pass the returned session ID. Only an active, public conversation in the main profile is accepted; private thinking sessions cannot be opened this way. Only the most recent offered link is active. Opening confirms a browser launch request, not delivery or reading.
+To offer an existing public chat, supply `chat_id="SAVED_SESSION_ID"` on `<attention>`. For 15 seconds the phone shows a temporary message with “tap to open on Clara”; tapping opens that conversation in Clara's PC browser. Create a new chat separately with `create_chat` if needed, and pass the returned session ID. Only an active, public conversation in the main profile is accepted; private thinking sessions cannot be opened this way. Only the most recent offered link is active. Opening confirms a browser launch request, not delivery or reading.
 
 ## Speech and availability
 
@@ -48,4 +55,4 @@ The Display tool group contains `display_status`, `display_set`, `display_attent
 
 Source and installation instructions: `apps/clara-display/README.md` in the repository. The provisioner configures the USB API, user service and limited backlight/indicator access. The Core configuration is `~/.clara/shared/phone-display.json`, private and shared across profiles; it contains the endpoint and dedicated token. Do not paste that token into chats.
 
-The device retains only its current outward state and one selected media file. Speech is streamed PCM, buffered for 1.5 seconds, never stored as audio files. Short passages start at generation end; underruns refill without resubmission. Stop cancels playback and the generating stream. No backup copies or growing transport logs are created. If unplugged/offline, the action fails visibly rather than claiming success or silently replaying later.
+The device retains only its current outward state, one deliberately selected media file and a bounded cache of the current five slideshow images. Removed selections are pruned from that cache. Speech is streamed PCM, buffered for 1.5 seconds, never stored as audio files. Short passages start at generation end; underruns refill without resubmission. Stop cancels playback and the generating stream. No backup copies or growing transport logs are created. If unplugged/offline, the action fails visibly rather than claiming success or silently replaying later.

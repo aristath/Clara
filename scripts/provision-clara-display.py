@@ -37,7 +37,7 @@ def main():
     root = Path(__file__).resolve().parents[1] / "apps/clara-display"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w") as tar:
-        for name in ["main.py", "face.py", "protocol.py"]:
+        for name in ["main.py", "face.py", "protocol.py", "gallery.py"]:
             tar.add(root / name, arcname=name)
     if args.password_stdin:
         import sys
