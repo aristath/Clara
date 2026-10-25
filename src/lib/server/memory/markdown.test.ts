@@ -29,6 +29,21 @@ function settings(collection: string): Settings {
 }
 
 describe("Clara Markdown memory integration", () => {
+	it("keeps newest-created listing and pagination stable after editing an older memory", async () => {
+		const store = new MarkdownMemoryStore(settings("creation-order"))
+		for (const [id, created_at] of [
+			["older", "2025-01-01T00:00:00Z"],
+			["newer", "2026-01-01T00:00:00Z"],
+		])
+			await store.engine.run("create", { id, body: `${id} memory.`, created_at })
+		const ids = async (offset = 0) => (await store.list({ limit: 1, offset })).items.map((item) => item.id)
+		expect(await ids()).toEqual(["newer"])
+		expect(await ids(1)).toEqual(["older"])
+		await store.update("older", { content: "An edited older memory." })
+		expect(await ids()).toEqual(["newer"])
+		expect(await ids(1)).toEqual(["older"])
+	})
+
 	it("rejects stale browser edits while retaining the latest standalone text and testimony", async () => {
 		const store = new MarkdownMemoryStore(settings("stale-browser"))
 		const saved = await store.store({ content: "An initial account.", originalAccount: "The initial words." })

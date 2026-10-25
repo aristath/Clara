@@ -14,6 +14,7 @@ let root: string,
 	context: BrowserContext,
 	page: Page,
 	baseURL: string
+const longMemory = `${"Rowan enjoys repairing bicycles and describes each repair in detail. ".repeat(24)}\nThe complete account ends here.`
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-memory-management-"))
 	mkdirSync(join(root, "shared"), { recursive: true })
@@ -76,7 +77,7 @@ beforeAll(async () => {
 	for (let i = 0; i < 29; i++)
 		await createMemoryRecord(engine, {
 			id: `sample-${i}`,
-			body: `Rowan’s independent memory ${i} concerns repairing bicycles. It is a complete standalone account with enough detail to read comfortably on a phone.`,
+			body: `Rowan’s independent memory ${i} concerns repairing bicycles. It is a complete standalone account with enough detail to read comfortably on a phone.${i === 28 ? `\n${longMemory}` : ""}`,
 		})
 	await createMemoryRecord(
 		engine,
@@ -139,8 +140,11 @@ it("keeps browsing and paging on screen, with a focused phone editor and save-an
 	await page.goto("/app/memory")
 	await page.locator(".memory-row-button").first().waitFor()
 	expect(await page.getByRole("dialog").count()).toBe(0)
-	const pager = await page.locator(".memory-pager").boundingBox()
+	const pager = await page.getByRole("navigation", { name: "Memory pages, bottom" }).boundingBox()
 	expect(pager!.y + pager!.height).toBeLessThanOrEqual(844)
+	const fullText = page.locator(".memory-row-button .memory-prose").filter({ hasText: longMemory })
+	await fullText.waitFor()
+	expect(await fullText.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true)
 	await page.screenshot({ path: "/tmp/clara-memories-phone-browse.png", fullPage: true })
 	const list = page.locator(".memory-browse-scroll")
 	await list.evaluate((node) => {
@@ -193,8 +197,11 @@ it("keeps browsing and paging on screen, with a focused phone editor and save-an
 	await expect.poll(() => editor.getByLabel("Memory", { exact: true }).inputValue()).toContain("independent memory")
 	await editor.getByText("2/25", { exact: true }).waitFor()
 	await editor.getByRole("button", { name: "Close memory editor" }).click()
-	await page.getByRole("button", { name: "Next", exact: true }).click()
-	await page.getByText("2 / 2", { exact: true }).waitFor()
+	await page
+		.getByRole("navigation", { name: "Memory pages, bottom" })
+		.getByRole("button", { name: "Next", exact: true })
+		.click()
+	await page.getByRole("navigation", { name: "Memory pages, top" }).getByText("2 / 2", { exact: true }).waitFor()
 	expect(await page.locator(".memory-row-button").count()).toBe(5)
 })
 it("tests actual embedding recall, edits from a match, and refreshes results without losing the message", async () => {
@@ -273,5 +280,17 @@ it("authors a memory without leaving the list, and protects a draft when closing
 	expect(title!.height).toBeLessThan(30)
 	await page.screenshot({ path: "/tmp/clara-memories-small-phone.png", fullPage: true })
 	await page.setViewportSize({ width: 1440, height: 1000 })
+	await page
+		.getByRole("navigation", { name: "Memory pages, top" })
+		.getByRole("button", { name: "Previous", exact: true })
+		.click()
+	const rows = page.locator(".memory-browse .memory-row-button")
+	await expect.poll(() => rows.count()).toBe(25)
+	const first = await rows.nth(0).boundingBox()
+	const second = await rows.nth(1).boundingBox()
+	expect(second!.x).toBe(first!.x)
+	expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
+	const fullText = rows.locator(".memory-prose").filter({ hasText: longMemory })
+	expect(await fullText.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true)
 	await page.screenshot({ path: "/tmp/clara-memories-desktop.png", fullPage: true })
 })

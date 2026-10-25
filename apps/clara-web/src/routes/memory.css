@@ -46,7 +46,7 @@
 }
 .memory-rows {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: 0.5rem;
 	padding: 2px 3px 0.5rem;
@@ -83,6 +83,12 @@
 	flex: none;
 	padding-top: 0.65rem;
 	border-top: 1px solid light-dark(#d4d4d4, #3b3b3b);
+}
+.memory-pager-top {
+	padding-top: 0;
+	padding-bottom: 0.65rem;
+	border-top: 0;
+	border-bottom: 1px solid light-dark(#d4d4d4, #3b3b3b);
 }
 .memory-empty {
 	min-height: 14rem;
@@ -157,11 +163,6 @@
 }
 .memory-editor-footer button {
 	min-height: 44px;
-}
-@media (max-width: 64em) {
-	.memory-rows {
-		grid-template-columns: 1fr;
-	}
 }
 @media (max-width: 48em) {
 	.memory-editor {

@@ -436,8 +436,9 @@ taxonomies survive an API/UI metadata round trip.
 
 ## Manage memories on a phone
 
-**Memory → Browse** keeps search, filters and paging beside a compact list. Tap a
-memory to open its editor; on a phone it fills the screen. The memory text is
+**Memory → Browse** shows full memory texts in a single column, newest created
+first. Editing does not change their order. Paging appears above and below the
+list. Tap a memory to open its editor; on a phone it fills the screen. The memory text is
 first. Optional titles, labels, metadata and original accounts expand separately.
 Save and navigation controls stay at the bottom, including when the keyboard is
 open. Previous/next and **Save and next** follow the opened page's order, so
