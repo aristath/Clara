@@ -42,8 +42,14 @@ export function SessionRow({
 				]
 	return (
 		<div className={active ? "session-row active" : "session-row"}>
-			<button type="button" className="session-row-main" onClick={onSelect} disabled={disabled}>
-				<Text size="sm" weight={600} lineClamp={1}>
+			<button
+				type="button"
+				className="session-row-main"
+				title={session.name}
+				onClick={onSelect}
+				disabled={disabled}
+			>
+				<Text size="sm" weight={600} className="session-row-title">
 					{session.name}
 				</Text>
 			</button>
