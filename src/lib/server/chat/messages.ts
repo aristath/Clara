@@ -1,6 +1,7 @@
 import { contentText, normalizeContent, type ExternalContextPart } from "$lib/types/chat"
 import { getAsset, getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
+import { currentUserId } from "../core/users"
 import {
 	shortcodeReceipt,
 	toolResultStatus,
@@ -172,7 +173,7 @@ async function nativeVideoUrl(context: ExternalContextPart): Promise<string | nu
 		const configuredPort = Number(process.env.PORT)
 		const internalPort = Number.isFinite(configuredPort) && configuredPort > 0 ? configuredPort : 3000
 		const base = (configuredBase ?? `http://127.0.0.1:${internalPort}`).replace(/\/$/, "")
-		return `${base}/api/chat/media?path=${encodeURIComponent(file.path)}`
+		return `${base}/api/chat/media?path=${encodeURIComponent(file.path)}&user=${encodeURIComponent(currentUserId())}`
 	} catch {
 		return null
 	}

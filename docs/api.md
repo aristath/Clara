@@ -131,10 +131,13 @@ the existing image-normalization path; other files retain their uploaded bytes.
 with `?meta=1`.
 
 `POST /api/chat/attachments` accepts raw bytes, MIME in `Content-Type`, and a
-URI-encoded filename in `X-Clara-Filename`. Still images become user-owned
-assets; GIF/video/documents become workspace attachments under unique
-`@/Incoming/Web/` paths, including uploads selected in the Android wrapper. Media context is untrusted and video/GIF requires a compatible
-inference backend. Files listing, text read/write, raw bytes, and upload endpoints
+URI-encoded filename in `X-Clara-Filename`. All file types become user-owned assets
+under `users/<user-id>/assets/`, including uploads selected in the Android wrapper.
+Still images retain image parts; GIF/video/audio/documents retain untrusted external
+context with an `@/users/<user-id>/assets/` URI. Non-image bytes are streamed unchanged
+with their original filename, MIME type, size and hash recorded in the asset metadata.
+Video/GIF requires a compatible inference backend. Existing `Incoming` links remain readable.
+Files listing, text read/write, raw bytes, and upload endpoints
 are in [the route inventory](api-routes.md#files).
 
 In the web Files browser, click Name, Size or Updated to sort the current folder;
