@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -283,7 +283,9 @@ it("opening an old chat activates only its backfill, newest first, while histori
 	await context.request.put(`/api/sessions/${dormant.id}/messages`, {
 		data: { messages: [{ role: "user", content: prose }], expectedLastMessageId: null },
 	})
-	const source = readFileSync(chatStore("user-1").path(old.id), "utf8")
+	const source = structuredClone(chatStore("user-1").messages(old.id)).map(
+		({ compact: _compact, actions: _actions, ...message }) => message,
+	)
 	const previewResponse = await context.request.get(`/api/sessions/${old.id}/context?source=preview`)
 	expect(previewResponse.ok()).toBe(true)
 	const preview = (await previewResponse.json()) as { snapshot: ChatContextSnapshot }
@@ -322,7 +324,11 @@ it("opening an old chat activates only its backfill, newest first, while histori
 		expect(
 			readCompactRecord(chatStore("user-1").directory, dormant.id, chatStore("user-1").messages(dormant.id)[0]),
 		).toBeNull()
-		expect(readFileSync(chatStore("user-1").path(old.id), "utf8")).toBe(source)
+		expect(
+			chatStore("user-1")
+				.messages(old.id)
+				.map(({ compact: _compact, actions: _actions, ...message }) => message),
+		).toEqual(source)
 		await expect.poll(() => page.locator(".chat-message.assistant").textContent()).toContain(prose.trim())
 		expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("[COMPACTED]")
 		expect(requests).toHaveLength(before)

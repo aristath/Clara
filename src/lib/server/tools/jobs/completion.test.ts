@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { expect, it, vi } from "vitest"
 import { existsSync, rmSync } from "node:fs"
 import { testJobStore, patchJob } from "./test-support"
@@ -19,7 +20,7 @@ it("removes every completed job's files and call index after its result is hande
 		const job = store.create(input(status))
 		store.finish(job.id, status, { ok: status === "succeeded", text: "Outcome" })
 		store.markDelivered(job.id)
-		expect(existsSync(store.files.directory(job.id))).toBe(false)
+		expect(existsSync(join(store.root, job.id + ".md"))).toBe(false)
 		expect(store.listMetadata()).toEqual([])
 		expect(store.files.byCall(`run:${status}`)).toBeNull()
 	}
@@ -31,12 +32,12 @@ it("reconciles externally removed completed entries without weakening protection
 	const store = testJobStore(),
 		old = store.create(input("old"))
 	store.finish(old.id, "succeeded", { ok: true, text: "Saved asset" })
-	rmSync(store.files.directory(old.id), { recursive: true })
+	rmSync(join(store.root, old.id + ".md"), { recursive: true })
 	expect(store.getMetadata(old.id)).toBeNull()
 	expect(store.create(input("new")).status).toBe("queued")
 	expect(jobResourceStateAvailable()).toBe(true)
 	const pending = store.create(input("damaged-active"))
-	rmSync(store.files.directory(pending.id), { recursive: true })
+	rmSync(join(store.root, pending.id + ".md"), { recursive: true })
 	expect(() => store.getMetadata(pending.id)).toThrow()
 	expect(jobResourceStateAvailable()).toBe(false)
 })
@@ -49,7 +50,7 @@ it("keeps child outcomes only in unfinished parent progress, including across re
 	})
 	store.finish(child.id, "succeeded", { ok: true, text: "Child output", data: { value: 4 } })
 	store.markDelivered(child.id)
-	expect(existsSync(store.files.directory(child.id))).toBe(false)
+	expect(existsSync(join(store.root, child.id + ".md"))).toBe(false)
 	closeJobFiles(store.root)
 	const reopened = new ToolJobStore(store.root)
 	expect(reopened.listMetadata()).toHaveLength(1)
@@ -78,7 +79,7 @@ it("resolves existing waiters before retiring a job and preserves retryable resu
 			expect(store.getMetadata(job.id)).toBeNull()
 		})
 		expect(deliver).toHaveBeenCalledTimes(2)
-		expect(existsSync(store.files.directory(job.id))).toBe(false)
+		expect(existsSync(join(store.root, job.id + ".md"))).toBe(false)
 	} finally {
 		await executor.shutdown()
 		log.mockRestore()
@@ -119,7 +120,7 @@ it("removes the completed action while retaining only its unfinished chat contin
 	store.finish(job.id, "failed", { ok: false, text: "Generation failed" })
 	store.markDelivered(job.id)
 	expect(store.getMetadata(job.id)).toBeNull()
-	expect(existsSync(store.files.directory(job.id))).toBe(false)
+	expect(existsSync(join(store.root, job.id + ".md"))).toBe(false)
 	const notifications = store.failures("chat")
 	expect(notifications).toHaveLength(1)
 	const notification = store.get(notifications[0].jobId)!

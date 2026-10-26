@@ -301,7 +301,7 @@ it("recovers the durable file queue after a cold store and worker restart", asyn
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	const item = enqueue("restart recovery")
 	const id = fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("restart recovery")), 1)
-	fixtureRunRecord(chatStore(), "interrupted", "test", null, "running", 1, 1)
+	fixtureRunRecord(chatStore(), "interrupted", "test", "a", "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: id, run_id: "interrupted" })
 	recoverFileChats(new FileChatStore(chatStore().directory, chatStore().userId))
 	vi.resetModules()
@@ -323,7 +323,7 @@ it("recovers the durable file queue after a cold store and worker restart", asyn
 it("waits for interrupted durable wait jobs and resumes from their result without replaying the user request", async () => {
 	const item = enqueue("send the email")
 	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send the email")), 1))
-	fixtureRunRecord(chatStore(), "origin", "Origin", null, "interrupted", 1, 1)
+	fixtureRunRecord(chatStore(), "origin", "Origin", "a", "interrupted", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
 	const store = getToolJobStore()
 	const job = store.create({
@@ -380,7 +380,7 @@ it("observes a pending external action across a disk restart without submitting 
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	const item = enqueue("send once")
 	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send once")), 1))
-	fixtureRunRecord(chatStore(), "origin", "Origin", null, "running", 1, 1)
+	fixtureRunRecord(chatStore(), "origin", "Origin", "a", "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
 	const firstStore = getToolJobStore()

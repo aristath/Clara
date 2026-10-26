@@ -13,7 +13,7 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 const metadata = (): FileChatMetadata => ({
-	format: 1,
+	format: 2,
 	id: "chat",
 	name: "Chat",
 	name_source: "manual",
@@ -82,13 +82,14 @@ describe("chat read state", () => {
 		})!
 		expect(pending(files)).toEqual({ [reply.id]: publicReplyToken(final) })
 	})
-	it("persists reads across instances without rewriting or reordering the conversation", () => {
+	it("persists reads across instances without changing message content or conversation timestamps", () => {
 		const files = fixture()
 		const reply = files.appendMessage("chat", "assistant", "Answer")!
 		const archive = readFileSync(files.path("chat"), "utf8")
 		const before = files.session("chat")!.updated_at
 		expect(acknowledge(files, reply)).toEqual([{ id: reply.id, token: publicReplyToken(reply) }])
-		expect(readFileSync(files.path("chat"), "utf8")).toBe(archive)
+		expect(files.messages("chat")).toEqual([reply])
+		expect(readFileSync(files.path("chat"), "utf8")).not.toBe(archive)
 		expect(files.session("chat")!.updated_at).toBe(before)
 		expect(pending(new FileChatStore(files.directory, "reader"))).toEqual({})
 	})
@@ -119,7 +120,7 @@ describe("chat read state", () => {
 		expect(pending(files)).toEqual({ [first.id]: publicReplyToken(first) })
 		acknowledge(files, first)
 		expect(pending(files)).toEqual({})
-		expect(JSON.parse(readFileSync(join(files.directory, ".read-state/chat.json"), "utf8"))).toMatchObject({
+		expect(files.read("chat")?.state?.read).toMatchObject({
 			throughId: second.id,
 		})
 	})
@@ -173,12 +174,13 @@ describe("chat read state", () => {
 	it("preserves damaged receipt records and still saves conversation output", () => {
 		const files = fixture()
 		files.appendMessage("chat", "assistant", "First")
-		const path = join(files.directory, ".read-state/chat.json")
-		writeFileSync(path, '{"version":99}')
+		files.update("chat", (chat) => {
+			;(chat.state ??= {}).read = { version: 99 }
+		})
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		expect(() => files.appendMessage("chat", "assistant", "Saved despite receipt damage")).not.toThrow()
 		expect(files.messages("chat").at(-1)?.content).toEqual(textContent("Saved despite receipt damage"))
 		expect(() => pending(files)).toThrow("Invalid chat read state")
-		expect(readFileSync(path, "utf8")).toBe('{"version":99}')
+		expect(files.read("chat")?.state?.read).toEqual({ version: 99 })
 	})
 })

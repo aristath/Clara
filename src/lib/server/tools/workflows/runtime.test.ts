@@ -639,7 +639,7 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 		attachments: [{ assetId: "worker-image" }],
 	})
 	expect(rows[0].result?.data?.child_job_ids).toHaveLength(2)
-	await vi.waitFor(() => expect(store.getMetadata(completed.id)).toBeNull())
+	await vi.waitFor(() => expect(store.files.get(completed.id)?.archived).toBe(true))
 	expect(store.children(completed.id)).toEqual([])
 	expect(rows[1].result?.attachments).toBeUndefined()
 	expect(rows[1].result?.data?.child_job_ids).toEqual([])

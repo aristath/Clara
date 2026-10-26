@@ -1,169 +1,186 @@
 # Markdown conversation storage
 
-Core stores complete conversations and their metadata in Markdown files. Model
-context keeps ten recent messages in full and uses a separate
-[compact view](chat-compaction.md) for older prepared messages, within the model's
-token budget. Original entries remain in the archive and can be retrieved
-directly. Legacy SQLite sources are retained for safekeeping.
+Each conversation has one authoritative file:
+`~/.clara/users/<user-id>/chats/<conversation-id>.md`.
+Normal, archived, private, autonomy and subconscious conversations use the same
+format and retain their account boundaries. Actual media and saved memories have
+their own owners; the chat references them.
 
-## Reading or editing the archive as Clara
+The file contains the conversation, its settings overrides, note, reading state,
+accepted input, follow-ups, action records and per-message compaction. Runtime
+indexes and message embeddings are rebuildable in-memory data. Model-request
+snapshots and detailed activity are transient inspection data.
 
-Use `search_previous_chats` and `read_chat_messages` for ordinary conversational
-recall; they return visible discussion and usable source references. Use the
-following file tools when you specifically need the literal Markdown archive,
-including its stored reasoning/tool entries. These tools are scoped to the
-current user's chats and remain subject to their normal permissions.
+## Reading and editing as Clara
 
-- `chat_list_files({})` returns file paths, titles, archived status and locked
-  status as JSON text. Locked titles are masked. Use a returned relative path
-  such as `conversation-id.md` for the other file tools.
-- `chat_search_files({"query":"exact phrase","limit":20})` finds case-insensitive
-  literal substrings. Optional `path` restricts the search to one file; `limit`
-  is 1–50, default 20. Its JSON-text matches include `path`, Unicode-character
-  `offset`, and an excerpt. This is literal archive search, not semantic search
-  or the visible-message projection. It has no pagination offset; narrow the
-  query or file when the result reaches its limit.
-- `chat_read_file({"path":"conversation-id.md","offset":0,"max_chars":4000})`
-  reads a page. `max_chars` defaults to 16000 and accepts 1–16000, also subject
-  to the current byte budget. Follow `data.nextOffset` until null. The result's
-  `data.sha256` hashes the complete file, not just that page. If the hash changes
-  between pages, reread before preparing an edit.
-- `chat_write_file` replaces an existing inactive conversation file. Send
-  `path`, complete valid Markdown `content`, and `expected_sha256` from the read.
-  It rejects a changed hash, a running conversation, live output files, changed
-  conversation identity, or message IDs used by another conversation. It is not
-  a create-conversation endpoint and has no append flag.
+For ordinary conversational recall, use `search_previous_chats` and
+`read_chat_messages`. They return discussion and source references without storage
+metadata. Read this document when you need to inspect or edit the archive itself.
 
-The only permitted paths are a top-level chat `.md` file or its `.live/<id>.md`
-output, inside the owning user's chats directory; locks are checked through the
-parent conversation for both. A live file can be read but not written. Do not
-replace an archive from an excerpt or partial page, or use generic `write_file`
-to bypass the conversation checks. For a user's ordinary correction or
-edit-and-resend action, use the [chat UI and API behavior](chat.md#correcting-claras-responses)
-rather than reconstructing a transcript by hand.
+- `chat_list_files({})` returns paths, titles, archive status and lock status.
+  Locked titles are masked. Use a returned relative path such as `CHAT_ID.md`.
+- `chat_search_files({"query":"exact phrase","limit":20})` searches literal
+  archive text, including reasoning and action records. Optional `path` restricts
+  the search. Matches include Unicode-character offsets. Narrow the query if the
+  result limit is reached.
+- `chat_read_file({"path":"CHAT_ID.md","offset":0,"max_chars":4000})` reads a
+  page. Follow `data.nextOffset` until null. The default/maximum page is 16000
+  characters, also subject to the tool-result byte budget.
+- To read one complete message without the rest of the conversation, add
+  `"message_id":42`. The selected document contains the chat header and that
+  message block. Long selected messages are paged using the same offsets.
+- Every read returns `data.sha256` for the **whole current file**, including when
+  reading a selected message or page. If that hash changes between pages, reread
+  before editing.
+- `chat_write_file({"path":"CHAT_ID.md","content":"COMPLETE_DOCUMENT",
+"expected_sha256":"HASH"})` replaces an existing inactive chat.
+- To replace only a selected message, pass the same `message_id` used when reading
+  it, its complete selected document as `content`, and the whole-file hash.
+  Other messages and chat-level state are retained.
+- `conversation_memory_read` and `conversation_memory_write` read/replace the
+  conversation note directly. Replacing the note does not require reproducing the
+  archive.
 
-## Transcript format
+Only top-level chat Markdown files in your account are accessible. Locks and tool
+permissions apply. Finish or stop an active turn before editing its file. Writes
+reject stale revisions, malformed documents, changed conversation identity and
+message IDs owned by another conversation. File tools do not create chats.
+If a later message has damaged metadata, raw pages and other complete messages
+remain readable while the identity/privacy header is valid. Reads include
+`history_error`. A repaired whole document must pass validation and use the current
+whole-file hash; stale snapshots cannot repair or restore a file implicitly.
+Never replace a file from a partial page. Do not use generic filesystem tools to
+bypass the conversation checks.
 
-Each user's conversations live in `~/.clara/users/<user-id>/chats/<conversation-id>.md`.
-The filename is the stable conversation ID, including internal worker and autonomy
-conversation IDs. Archived and private conversations use the same format.
+For ordinary corrections, edit-and-resend and revert, use the chat UI/API.
+Revert removes the selected message and everything after it. Unchanged retained
+messages keep their IDs, provenance, reactions, attachments and action ownership.
+Accepted requests are identified durably so a lost acknowledgment cannot bring a
+discarded branch back.
 
-JSON front matter between `---` lines holds the title, title source, creation and
-update timestamps, agent, archive timestamp, and conversation metadata. Existing
-privacy password verifiers retain their values; passwords are
-never written to the file. Automatic recall does not store memory references in
-chat metadata. The accompanying `<conversation-id>.embeddings.json` caches
-message vectors as `[model/config fingerprint, visible-text hash, Base64 float32
-vectors]`, keyed by message ID. It contains no matched memory IDs or memory text.
-It never enters model or compaction input. See [memory](memory.md#automatic-recall-and-chat-search).
+## Format 2
 
-Entries use `=== CHAT DIVIDER:` headers with a speaker, UTC ISO timestamp, entry
-type and stable ID. An entry ID is `<message-id>.<part-index>.<segment-index>`;
-tool entries also identify their call ID and tool name. Compact JSON in the header
-preserves message state, request receipts, reactions and multipart grouping without
-encoding the conversation body. Existing numeric message IDs remain unchanged
-during migration so clients and saved references keep their identities.
+The first block is `<!-- clara:chat -->`, followed immediately by one compact JSON
+metadata line and its body-ending newline. Chat metadata contains `format:2`,
+`id`, title (`name`), title source, creation/update timestamps, agent, archive
+state, `meta` and a storage revision. Creation/update/archive timestamps are ISO
+UTC strings on disk; the application API continues to use milliseconds.
+`meta` holds privacy controls and explicit conversation overrides. Global settings
+remain global. Password verifiers are preserved; plaintext passwords are not
+stored.
 
-Text is readable Markdown. Reasoning inside `<think>` tags is stored in separate
-`REASONING` entries and reconstructs exactly, including unfinished streaming
-reasoning. Tool calls, responses, attachments and external-context parts retain
-their structured JSON; binary media remains in the existing asset store. Empty
-streaming messages have an `EMPTY` entry. Migrated legacy summaries have
-`CONTEXT-SUMMARY` entries; they remain in the archive and are excluded from rolling
-context. File order is authoritative.
+A simple message looks like this:
 
-A content line matching zero or more backslashes followed by
-`=== CHAT DIVIDER: ` receives one additional leading backslash. Parsing removes
-exactly that added backslash. One writer-added newline ends each entry; all body
-newlines, including trailing newlines, remain content. This makes divider quoting
-and body boundaries reversible.
+```text
+<!-- clara:message -->
+{"id":42,"role":"user","created_at":"2026-10-26T14:00:00.000Z"}
+An ordinary Markdown message.
 
-Malformed files are errors, never missing conversations. Writes validate the
-transcript and atomically replace a private-permission file. Files and the chats
-directory cannot be symlinks. No database or persistent search index is used by
-the file store.
+<!-- clara:end-message -->
+```
 
-Numeric message allocation uses a small `.message-sequence` file. Migration seeds
-it from SQLite's allocation watermark, including previously deleted message IDs,
-so restored clients cannot miss new messages behind an older sync cursor.
+The message header has stable numeric `id`, `role` (`user` or `assistant`) and an
+ISO UTC `created_at`. `state` defaults to `final`; `streaming` identifies an
+unfinished placeholder. `version` is the internal content version and defaults to `1`.
+A simple plain-text body is the default. Request receipts, finalization time,
+reactions and archival summary classification are optional metadata. Authorship
+and provenance are preserved independently of storage sections.
 
-Active assistant output is persisted as a small Markdown file under
-`chats/.live/<conversation-id>.md`. The archive contains its streaming placeholder;
-chat readers combine it with the live output. Completion commits that output into
-the main archive once and removes the live file. A finalized archive wins over a
-stale live file after interruption. This avoids rewriting a large
-autonomy archive for every streamed chunk. Scoped tools must consult the parent
-conversation's privacy metadata when accessing live output.
+For multipart content, the message header sets `simple:false`. Each ordered
+`<!-- clara:part -->` block has one compact JSON descriptor followed by prose:
 
-A small in-memory hot cache uses inode, size, modification and change timestamps
-to detect file changes; it is never a persistent index or an alternative source of
-history. Rolling-window selection counts each complete exchange once and checks
-the final request again with the existing safety estimator.
+```text
+<!-- clara:part -->
+{"type":"text","source":"speech"}
+The transcribed words.
 
-## Runtime integration
+<!-- clara:part -->
+{"type":"image","assetId":"ASSET_ID","filename":"photo.png","mimeType":"image/png"}
+```
 
-All chat operations use the file store: messages and streaming persistence,
-privacy, titles, reactions, queue receipts, voice selection, worker and
-autonomy conversations, background delivery, search, memory review and client sync.
-The old SQL chat readers and compaction engine are removed.
+Text and external-context parts store their `text` as Markdown. Tool-result parts
+store `result` as Markdown. Other structured properties, including tool-call
+arguments and attachment references, stay in JSON descriptors. Existing saved
+reasoning stays in the original text with its exact delimiters and whitespace;
+it is not silently rewritten or newly inserted into model context. File order
+and part order are authoritative. A message has exactly one header and one end
+boundary; its metadata is not repeated for each part.
 
-Model requests select the derived per-message compact view before applying the
-token budget and response headroom. The latest ten transcript messages retain
-their full context representation. Reasoning is excluded from automatic replay;
-older compact entries replace tool payloads with activity markers. Current native
-tool exchanges remain paired. The separate compact records never change this
-archive. Bounded file tools allow direct history retrieval within the owning
-user's chats directory and respect private-chat locks.
+Optional blocks within a message:
 
-## Runtime records
+- `compacted`: source hash, model/prompt fingerprint, format version, preparation
+  time and methods. Subsequent `segment` blocks contain `type:text` or
+  `type:marker` metadata and their Markdown text. The original message remains.
+- `action`: stable action identity, inputs, status, any necessary execution and
+  delivery information, and an understandable outcome. Completed records can reference their original call/result parts instead of duplicating inputs and outputs; source hashes detect later edits. Temporary workflow
+  checkpoints exist only while needed. Outcomes are prose, not JSON-escaped text.
 
-The complete transcript and per-conversation metadata are authoritative Markdown.
-Small runtime files under `.queue/` and `.runs/` hold send receipts and run lifecycle
-records. Direct file edits are read from the authoritative conversation files. Restart recovery retains nonempty partial
-assistant output, removes empty placeholders and marks unfinished runs interrupted.
+Chat-level blocks precede messages:
 
-## Tool results and recovery
+- `state`: the current follow-up and other small fixed state when present.
+- `read` and `read-pending`: the read position and independently readable receipts.
+- `reader` and `reader-source`: bookmark controls and its source-message references.
+- `run`: one concise run lifecycle/outcome record.
+- `checkpoint`: references to accepted work and consumed result versions.
+- `queued`: one accepted request's receipt/options/status; `queued-part` blocks
+  hold its content as prose until linked to the original message. Completed
+  receipts keep a content fingerprint rather than another copy of the message.
+- `result`: exact overflow text, with its owner and retrieval metadata, when no
+  canonical action result already owns that output.
+- `note`: Clara's deliberately retained conversation note as ordinary Markdown.
+- `action`: accepted work that has no originating message yet, or temporary
+  cancellation state after its source was removed.
 
-Tool-result overflow is stored in private `chats/.results/<id>.json` files.
-Recovery manifests and consumed job-result versions are in `chats/.recovery/`.
-The generic execution ledger continues to own jobs and their full outputs.
-Core reads no chat-specific tool-result or checkpoint tables.
+Unknown sections, duplicate IDs, missing boundaries, invalid parts and malformed
+JSON are errors. The error identifies the block and physical line; subsequent
+boundaries remain independently locatable for repair. Unreadable chats stay
+visible as needing repair and are never treated as empty. Healthy conversations
+continue to work.
 
-Chat recovery runs when the file store first opens, independently of SQLite.
-Compaction and embedding-index endpoints return HTTP 410 for older clients;
-current web and Android clients offer neither operation nor compaction settings.
+### Exact body preservation
 
-History edits retain unchanged message IDs, timestamps, reactions, request receipts,
-attachments, and background-job ownership. Web and Android clients send retained
-message IDs and the last message ID they saw. Core returns HTTP 409 if a reply is
-running or that history has changed; it does not overwrite a newer conversation.
-IDs in a replacement identify retained canonical rows, including any background
-results delivered since the client read them. Older clients without IDs retain an
-exact matching prefix. New or changed rows receive new IDs.
+Every body line beginning with zero or more backslashes followed by
+`<!-- clara:` gains one leading backslash when saved. Reading removes precisely
+that added escape. This applies inside code fences too, so literal boundary
+examples never become structure. One writer-added newline ends each body; any
+original trailing newlines remain content. Do not manually remove these escapes
+from a stored body. Tool reads return archive syntax; ordinary message reads
+return the decoded original text.
 
-Revert deletes the selected message and every message after it, retaining only
-the earlier history. Reverting the first message leaves an empty conversation.
-Recollections and derived context belonging to deleted messages are removed too.
-Edit and resend replaces the selected message and the messages after it.
-The replacement response returns canonical messages and reactions, so clients
-apply the committed change and leave editing without requiring a second read.
-Web history actions stay disabled until the write completes; rejected writes
-leave the editor and history intact. Resends use the ordinary retryable outbox.
+## Writes, streaming and recovery
 
-An edit invalidates the old pending sends. The transcript
-stores the queue cutoff with the edit, so restart recovery cannot dispatch the old
-branch if the process stopped before receipt cleanup. Receipts remain available
-for duplicate request detection. Background results for retained messages still
-land in their original rows.
+Core publishes validated private files atomically. Temporary write files are
+removed; there are no retained backup copies or redo journals. Revision and file
+fingerprint checks reject stale snapshots, including direct edits made without
+changing the stored revision. Symlink files/directories are rejected.
 
-An unreadable transcript is shown as needing repair and returns HTTP 422 when
-opened. Healthy conversations continue to work. Phone sync preserves existing
-messages while a file is unreadable and notices repairs through file fingerprints.
-Metadata polling and sync cache unchanged file projections; they do not reparse
-every transcript on each poll. Full transcript parsing remains on demand.
+User input is durable when accepted. Streamed assistant text and ordinary tool
+progress stay in memory and are saved when generation finishes or is deliberately
+stopped. A crash may lose unfinished text. It cannot erase already committed
+messages or the durable acceptance/outcome of an action. Startup marks unfinished
+runs interrupted and removes empty text placeholders; an action-bearing
+placeholder retains its recovery information.
 
-When older entries leave model context, Clara receives an explicit archive-retrieval
-instruction. A regression exercises the actual search/read tool loop against old
-comic decisions absent from the initial model request. This verifies the retrieval
-path with a controlled model, rather than asserting that every model will always
-choose to retrieve history.
+Accepted actions are committed before execution and outcomes are committed after
+completion. Pending external operations retain their handles. Interrupted actions
+with uncertain external effects become `unknown`; they are inspected rather than
+resubmitted. The scheduler indexes these records in memory and excludes archived
+outcomes from active polling. Action identity remains available for recovery and
+repeat-request detection.
+
+History truncation invalidates affected follow-ups, compaction, reading state and
+future conversation notes. Unfinished actions from removed messages retain only
+the cancellation state needed to stop/observe their work. Deleting a chat removes
+its conversation immediately; a hidden minimal deletion record can remain until
+its accepted actions finish cancellation, then its file is removed too.
+
+A profile-level `.message-sequence` is the shared numeric ID allocator. It is not
+a per-chat companion file; its high-water mark prevents deleted IDs being reused.
+
+## Migration
+
+The one-time conversion is an external maintenance operation performed while Core
+is stopped after its work becomes idle. It verifies original content, folds
+necessary companion state into each chat, and removes superseded files after
+successful validation. It creates no additional backups. Migration scripts and
+legacy parsers are not shipped with the runtime; Core reads format 2 exclusively.

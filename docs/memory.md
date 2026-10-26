@@ -305,12 +305,10 @@ leave together. A memory too large to fit beside required instructions and the
 current message is omitted whole, with its message/memory IDs reported in the
 context inspector. Other fitting candidates can still be included.
 
-The chat's `<conversation-id>.embeddings.json` sidecar caches each selected
-message as `[model/config fingerprint, visible-text hash, Base64 float32 vectors]`.
+An in-memory cache holds each selected chat message as `[model/config fingerprint, visible-text hash, Base64 float32 vectors]`.
 It does not store matches, memory IDs or memory bodies. Unchanged messages reuse
 these vectors; edits, model/endpoint/dimension changes, and chunking changes
-invalidate them. Deleted messages and chats remove their derived entries. Corrupt
-or missing caches rebuild automatically, and in-flight results are checked against
+invalidate them. Deleted messages and chats remove their derived entries. Evicted caches and caches lost on restart rebuild automatically, and in-flight results are checked against
 the current message before publication.
 
 Opening a chat prepares recall in the background and shows "Preparing memories".
@@ -332,9 +330,9 @@ recall timeout); individual embedding requests retain their configured timeouts.
 batch shares the reconstruction deadline and checkpoints completed vector batches. Failures remain retryable and prevent an answer with silently missing
 recollections. Partially prepared message vectors survive for the retry.
 
-Run `node scripts/remove-chat-memory-associations.mjs CLARA_DIR` to preview the
-one-time obsolete-header cleanup, then add `--apply`. It preserves message-body
-bytes and all other metadata, timestamps and IDs, without creating backups.
+The one-time chat-storage conversion removes obsolete per-message recall
+associations. Ordinary requests query the current catalogue; no persistent chat
+embedding cache or recall-association sidecar is recreated.
 
 Shared device settings apply across foreground chats and private thinking. They use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
 `.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Legacy top-level

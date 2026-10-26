@@ -81,36 +81,9 @@ its worker exits, and verify speech does not change GPU admission or unload the
 chat model. Listen to natural and directed takes: transcription alone cannot
 establish voice identity, delivery or continuity. See [usage](qwen-tts.md).
 
-## Migrating existing generated speech
+## Existing speech
 
-`python3 scripts/migrate-speech-recordings.py` converts explicitly approved owned
-CustomVoice WAV asset IDs using their saved text, actual seed and supported
-controls. Older CUDA decoder controls are omitted; regenerated delivery can differ
-from the original performance. Unsigned 32-bit CUDA seeds are mapped to the native
-31-bit range, with the original seed retained in provenance. Recordings without
-speech provenance are refused.
-
-Run `check --user USER --ids ID ...` first to validate the complete plan online,
-without changing any files. After idle checks, stop `clara.service` and run
-`publish --user USER --ids ID ...`.
-This validates every candidate and current checkpoint, writes recipes, preserves
-asset IDs and catalogue details, and updates only matching AUDIO part metadata in
-chat Markdown. Other conversation bytes stay unchanged. No WAV is deleted here.
-Existing catalogue recovery records are updated without creating new backups.
-
-Start Core, then run `finalize --user USER --ids ID ...`. Each migrated ID must
-resolve through Core and finish a complete CPU replay before its original WAV is
-removed. Audio is checked as a stream without saving it. The sidecar records the
-verified recipe hash before deletion, allowing interrupted cleanup to resume.
-Changed originals, checkpoint mismatches, failed or truncated replays halt deletion.
-The utility does not modify SOUL, memories, breathing presets or unrelated media.
-
-## Embedding earlier chat speech recipes
-
-Run `python3 scripts/embed-chat-speech.py check --user USER` to inspect the plan.
-After idle checks, stop Core and run `publish --user USER`. This keeps the text and delivery choices in matching AUDIO parts, discarding
-fixed seeds and model/runtime snapshots, preserving every other chat byte. Start Core
-and run `cleanup --user USER`: each owning chat must return its speech settings and transcript,
-and a full replay must succeed, before the old independent media copy is deleted.
-Speech data still used by standalone assets or explicit old links are retained internally.
-No audio files or backup copies are created.
+Chat audio parts retain their transcript, voice and delivery instructions. The
+chat-storage conversion preserves these fields; replay still regenerates and
+streams speech on demand. Standalone media retains its own metadata. The earlier
+one-time WAV/recipe conversion utilities are retired with the old chat format.

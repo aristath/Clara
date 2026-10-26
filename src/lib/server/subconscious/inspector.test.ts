@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
@@ -10,7 +10,7 @@ import { userDataDir, DEFAULT_USER_ID, saveProfiles, runWithUserContext } from "
 import { setAuthCookies } from "../core/auth"
 import { markSessionPrivate } from "../chat/privacy"
 import { ToolJobStore } from "../tools/jobs/store"
-import { closeJobFiles, jobRelativePath } from "../tools/jobs/files"
+import { closeJobFiles } from "../tools/jobs/files"
 import * as runState from "../chat/run-state"
 import { emitActivity, resetActivityForTests } from "../observability/activity"
 import { normalizeContent } from "@clara/shared"
@@ -33,7 +33,7 @@ beforeEach(async () => {
 		{ id: DEFAULT_USER_ID, label: "Primary" },
 		{ id: "other", label: "Other" },
 	])
-	jobStore = new ToolJobStore(join(userDataDir("clara"), "tool-jobs"))
+	jobStore = new ToolJobStore(join(userDataDir("clara"), "actions"))
 	fixtureSession(outer, "source", "Original conversation")
 	fixtureSession(inner, "thought", "Private thought", 10, 20)
 	inner.update("thought", (c) => {
@@ -210,10 +210,8 @@ it("reads the exact latest request with run/request identity; never reconstructs
 	expect(inspectorContext("thought")).toEqual({ snapshot })
 	expect(() => inspectorContext("unrelated")).toThrow()
 })
-it("reads complete job payloads without delivery, initialization or repair, even with one damaged copy", () => {
+it("reads complete action payloads from the canonical chat without delivery or writes", () => {
 	const j = job()
-	const dir = join(jobStore.root, jobRelativePath(j.id))
-	writeFileSync(join(dir, "meta.json"), "damaged")
 	const before = digest(userDataDir("clara"))
 	const result = inspectorJob("thought", j.id)
 	expect(result).toMatchObject({
@@ -228,11 +226,18 @@ it("reads complete job payloads without delivery, initialization or repair, even
 	expect(() => inspectorJob("thought", alien.id)).toThrow()
 	expect(() => inspectorJob("thought", "../meta.json")).toThrow()
 })
-it("handles absent job payloads and malformed runtime records without modifying them", () => {
+it("handles absent action payloads and unrelated runtime records without modifying them", () => {
 	const j = job()
-	const dir = join(jobStore.root, jobRelativePath(j.id))
-	for (const file of ["args.json", "args.json.bak", "result.json", "result.json.bak"]) rmSync(join(dir, file))
-	writeChatRecord(join(inner.directory, ".runs", "bad.json"), { refId: "unrelated" })
+	inner.update("thought", (chat) => {
+		for (const items of [chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})]) {
+			const action = items[j.id]
+			if (action) {
+				delete action.payloads["args.json"]
+				delete action.payloads["result.json"]
+			}
+		}
+		;((chat.state ??= {}).runs ??= {}).bad = { id: "bad", refId: "unrelated" }
+	})
 	expect(inspectorJob("thought", j.id)).toMatchObject({ arguments: null, result: null, resultAvailable: false })
 	expect(inspectorDetail("thought").runs).toEqual([])
 })
@@ -250,17 +255,21 @@ it("protects source account and locked-chat boundaries and handles deleted sourc
 	expect(inspectorDetail("thought").session.source).toEqual({ status: "missing" })
 })
 it("exposes only a selected session's saved results and returned contributions", () => {
-	writeChatRecord(join(inner.directory, ".results", "result.json"), {
-		id: "result",
-		sessionId: "thought",
-		content: "Exact large output",
-		sizeBytes: 18,
-		expiresAt: 99,
+	inner.update("thought", (chat) => {
+		;((chat.state ??= {}).results ??= {}).result = {
+			id: "result",
+			sessionId: "thought",
+			content: "Exact large output",
+			sizeBytes: 18,
+			expiresAt: 99,
+		}
 	})
-	writeChatRecord(join(inner.directory, ".results", "other.json"), {
-		id: "other",
-		sessionId: "own-time",
-		content: "Other output",
+	inner.update("own-time", (chat) => {
+		;((chat.state ??= {}).results ??= {}).other = {
+			id: "other",
+			sessionId: "own-time",
+			content: "Other output",
+		}
 	})
 	outer.update("source", (c) => {
 		c.metadata.meta.innerContributions = [{ id: "thought", text: "What I returned", createdAt: 42 }]
@@ -275,15 +284,15 @@ it("exposes only a selected session's saved results and returned contributions",
 })
 it("reads recorded runs, queues and autonomy schedule without inferring a live generation", () => {
 	fixtureRunRecord(inner, "run", "Private run", "thought", "running", 1, 4)
-	writeChatRecord(join(inner.directory, ".runs", "run.events.json"), [
-		{ eventType: "error", createdAt: 3, payload: { error: "Execution failed" } },
-	])
-	writeChatRecord(join(inner.directory, ".queue", "1.json"), {
-		id: 1,
-		session_id: "thought",
-		status: "queued",
-		run_id: null,
-		error: null,
+	emitActivity({ type: "error", userId: "clara", sessionId: "thought", runId: "run", error: "Execution failed" })
+	inner.update("thought", (chat) => {
+		;((chat.state ??= {}).queue ??= {})["1"] = {
+			id: 1,
+			session_id: "thought",
+			status: "queued",
+			run_id: null,
+			error: null,
+		}
 	})
 	writeChatRecord(join(userDataDir("clara"), "autonomy", "generic.json"), {
 		nextWakeAt: 100,
@@ -297,7 +306,7 @@ it("reads recorded runs, queues and autonomy schedule without inferring a live g
 			{
 				status: "running",
 				phase: "Run marked running; live phase unavailable",
-				events: [{ eventType: "error", source: "saved" }],
+				events: [{ eventType: "error", source: "live" }],
 			},
 		],
 	})
@@ -309,7 +318,6 @@ it("opening and refreshing reads all recorded data without recovering a streamin
 	fixtureMessage(inner, "thought", "assistant", normalizeContent("Still generating"), 1, "streaming")
 	fixtureRunRecord(inner, "running", "Active", "thought", "running")
 	const j = job()
-	mkdirSync(join(inner.directory, ".results"), { recursive: true })
 	const before = digest(userDataDir("clara")),
 		other = digest(userDataDir(DEFAULT_USER_ID))
 	for (let i = 0; i < 3; i++) {

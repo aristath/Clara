@@ -176,7 +176,7 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 					.status,
 		)
 		.toBe("succeeded")
-	await expect.poll(() => existsSync(join(root, "users/user-1/tool-jobs/items", job.id.slice(0, 2), job.id))).toBe(false)
+	await expect.poll(() => existsSync(join(root, "users/user-1/actions", job.id + ".md"))).toBe(false)
 	expect(
 		((await (await context.request.get("/api/media-generations")).json()) as { jobs: MediaGenerationJob[] }).jobs,
 	).toEqual([])
@@ -244,9 +244,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	expect(video.args.start_frame).toBe(photo.id)
 	await page.getByRole("button", { name: "Cancel video creation", exact: true }).click()
 	await expect.poll(async () => (await context.request.get(`/api/media-generations/${video.id}`)).status()).toBe(404)
-	await expect
-		.poll(() => existsSync(join(root, "users/user-1/tool-jobs/items", video.id.slice(0, 2), video.id)))
-		.toBe(false)
+	await expect.poll(() => existsSync(join(root, "users/user-1/actions", video.id + ".md"))).toBe(false)
 	await page.setViewportSize({ width: 1280, height: 900 })
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()

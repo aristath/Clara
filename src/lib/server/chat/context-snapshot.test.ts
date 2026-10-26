@@ -1,9 +1,9 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs"
+import { readFileSync, existsSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { ChatContextSnapshot } from "@clara/shared"
-import { saveContextSnapshot, readContextSnapshot } from "./context-snapshot"
+import { saveContextSnapshot, readContextSnapshot, removeContextSnapshot } from "./context-snapshot"
 import { testChatFiles, fixtureMessage, fixtureSession } from "./file-test-support"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 
@@ -31,7 +31,7 @@ it("stores the complete latest request privately, survives a new store instance,
 	full.request.messages.push({ role: "tool", content: "detail ".repeat(100000) })
 	saveContextSnapshot(files.directory, "chat", full)
 	expect(readContextSnapshot(files.directory, "chat")).toEqual(full)
-	expect(statSync(join(files.directory, ".context/chat.json")).mode & 0o777).toBe(0o600)
+	expect(existsSync(join(files.directory, ".context"))).toBe(false)
 	expect(readFileSync(files.path("chat"), "utf8")).toBe(archive)
 	const latest = { ...snapshot(), requestIndex: 2 }
 	saveContextSnapshot(files.directory, "chat", latest)
@@ -71,7 +71,7 @@ it("retains the sent request while new messages arrive and the assistant respons
 		m.state = "final"
 	})
 	expect(readContextSnapshot(files.directory, "chat")).toEqual(snapshot())
-	writeFileSync(join(files.directory, ".context/chat.json"), "broken")
+	removeContextSnapshot(files.directory, "chat")
 	expect(readContextSnapshot(files.directory, "chat")).toBeNull()
 })
 

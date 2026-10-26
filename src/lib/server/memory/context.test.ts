@@ -1,11 +1,11 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { createServer, type Server } from "node:http"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Settings } from "@clara/shared"
 import { FileChatStore } from "../chat/file-store"
-import { embeddingsPath } from "../chat/message-embeddings"
+import { clearMessageEmbeddings } from "../chat/message-embeddings"
 import { loadRecollections } from "./context"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import * as config from "./markdown-config"
@@ -13,7 +13,6 @@ import { createMemoryRecord } from "./records"
 import { splitMemoryCapture } from "./splitting-capture"
 
 let root: string, server: Server, settings: Settings, files: FileChatStore, engine: MarkdownMemoryEngine
-type EmbeddingCache = Record<string, [string, string, string[]]>
 let inputs: string[]
 beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-current-recall-"))
@@ -67,7 +66,7 @@ beforeEach(async () => {
 	vi.spyOn(config, "markdownMemoryEngine").mockReturnValue(engine)
 	files = new FileChatStore(join(root, "chats"), "test")
 	files.create({
-		format: 1,
+		format: 2,
 		id: "chat",
 		name: "History",
 		name_source: "manual",
@@ -92,9 +91,7 @@ it("reopens an old conversation with today's Mary memories and reuses its messag
 	const transcript = readFileSync(files.path("chat"), "utf8")
 	let recalled = await loadRecollections("chat", settings, files)
 	expect(recalled.get(earlier.id)?.map((m) => m.id)).toContain(memory.id)
-	const cache = JSON.parse(readFileSync(embeddingsPath(files.directory, "chat"), "utf8")) as EmbeddingCache
-	expect(Object.keys(cache)).toHaveLength(3)
-	expect(JSON.stringify(cache)).not.toContain(memory.id)
+	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 	expect(readFileSync(files.path("chat"), "utf8")).toBe(transcript)
 	expect(files.read("chat")!.metadata.meta).not.toHaveProperty("related_memories")
 	const queryCalls = inputs.filter((text) =>
@@ -141,32 +138,28 @@ it("embeds selected original messages only and prunes edited and deleted cache e
 	const current = files.appendMessage("chat", "user", "Mary's work")!
 	await loadRecollections("chat", settings, files, new Set([current.id]))
 	expect(inputs).not.toContain("An excluded old topic.")
-	const cache = JSON.parse(readFileSync(embeddingsPath(files.directory, "chat"), "utf8")) as EmbeddingCache
-	expect(Object.keys(cache)).toEqual([String(current.id)])
+	expect(inputs).toContain("Mary's work")
 	files.updateMessage("chat", current.id, (m) => {
 		m.content = { version: 1, parts: [{ type: "text", text: "Mary's new work" }] }
 	})
-	expect(existsSync(embeddingsPath(files.directory, "chat"))).toBe(false)
+	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 	await loadRecollections("chat", settings, files, new Set([current.id]))
 	expect(inputs).toContain("Mary's new work")
 	files.deleteMessage("chat", current.id)
-	expect(existsSync(embeddingsPath(files.directory, "chat"))).toBe(false)
+	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 	expect(files.messages("chat").map((m) => m.id)).toEqual([old.id])
 })
-it("rebuilds corrupt vectors and invalidates cache when the model changes", async () => {
+it("regenerates vectors after cache eviction and when the embedding model changes", async () => {
 	await createMemoryRecord(engine, { body: "Mary teaches piano." })
-	const m = files.appendMessage("chat", "user", "Mary's music")!
+	files.appendMessage("chat", "user", "Mary's music")
 	await loadRecollections("chat", settings, files)
-	const path = embeddingsPath(files.directory, "chat"),
-		cache = JSON.parse(readFileSync(path, "utf8")) as EmbeddingCache
-	cache[m.id][2] = ["broken"]
-	writeFileSync(path, JSON.stringify(cache))
+	clearMessageEmbeddings(files.directory, "chat")
 	await loadRecollections("chat", settings, files)
 	settings.memoryStore!.mem0!.embeddingModel = "replacement-model"
 	await loadRecollections("chat", settings, files)
 	expect(inputs.filter((t) => t === "Mary's music")).toHaveLength(3)
 	files.delete("chat")
-	expect(existsSync(path)).toBe(false)
+	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 })
 it("excludes evidence text from memory embeddings", async () => {
 	const saved = await createMemoryRecord(
@@ -188,8 +181,7 @@ it("chunks long messages, suppresses repeated matches, and propagates embedding 
 	)!
 	let result = await loadRecollections("chat", settings, files)
 	expect(result.get(message.id)?.map((m) => m.id)).toContain(saved.id)
-	const cache = JSON.parse(readFileSync(embeddingsPath(files.directory, "chat"), "utf8")) as EmbeddingCache
-	expect(cache[message.id][2].length).toBeGreaterThan(1)
+	expect(inputs.filter((text) => text.includes("bicycle description.")).length).toBeGreaterThan(1)
 	files.appendMessage("chat", "user", "New uncached message")
 	await expect(
 		loadRecollections("chat", settings, files, undefined, {
@@ -244,6 +236,7 @@ it("does not publish an embedding for a message edited while embedding was in fl
 	})
 	release([[1, 0]])
 	expect((await run).has(m.id)).toBe(false)
-	const cache = JSON.parse(readFileSync(embeddingsPath(files.directory, "chat"), "utf8")) as EmbeddingCache
-	expect(cache[m.id]).toBeUndefined()
+	await loadRecollections("chat", settings, files)
+	expect(inputs).toContain("An unrelated updated topic")
+	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 })

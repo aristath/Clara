@@ -1,11 +1,8 @@
 import { existingToolJobExecutor } from "../tools/jobs/service"
-import { toolResultRecordPath as recordPath } from "./runtime-records"
-import { chatStore, chatsDirectory } from "./file-store"
+import { chatsDirectory } from "./file-store"
 import { queuedRecords } from "./queue-store"
 import { createHash } from "node:crypto"
-import { existsSync, readdirSync, rmSync } from "node:fs"
-import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records"
-import { join } from "node:path"
+import { documentIndex, documentSnapshot, updateDocument } from "./document.ts"
 import type { ToolJobStore } from "../tools/jobs/store"
 import { WorkflowStore } from "../tools/workflows/store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -53,14 +50,26 @@ interface StoredToolResult extends ToolResultFileRef {
 	content: string
 }
 
-export const toolResultRecordPath = (id: string, root = chatsDirectory()) => recordPath(id, root)
 export function toolResultRecords(root = chatsDirectory()): StoredToolResult[] {
-	const directory = join(root, ".results")
-	assertChatDirectory(directory)
-	if (!existsSync(directory)) return []
-	return readdirSync(directory)
-		.filter((name) => /^[a-zA-Z0-9_-]+\.json$/.test(name))
-		.map((name) => readChatRecord<StoredToolResult>(join(directory, name))!)
+	return documentIndex(root).flatMap((chat) => Object.values(chat.state?.results ?? {}) as StoredToolResult[])
+}
+export function findToolResultRecord(id: string, root = chatsDirectory()): StoredToolResult | null {
+	return toolResultRecords(root).find((record) => record.id === id) ?? null
+}
+function saveResult(root: string, record: StoredToolResult): void {
+	if (
+		!record.sessionId ||
+		!updateDocument(root, record.sessionId, (chat) => {
+			;((chat.state ??= {}).results ??= {})[record.id] = record
+		})
+	)
+		throw new Error("A saved result requires an owning conversation")
+}
+function removeResult(root: string, record: StoredToolResult): void {
+	if (record.sessionId)
+		updateDocument(root, record.sessionId, (chat) => {
+			delete chat.state?.results?.[record.id]
+		})
 }
 
 export function materializeToolResult(
@@ -86,7 +95,7 @@ export function materializeToolResult(
 	const now = (options.now ?? Date.now)()
 	if (now - (lastCleanup.get(root) ?? -Infinity) >= CLEANUP_INTERVAL_MS) {
 		try {
-			// Reuse the existing generic job ledger for pins; never open SQLite for result storage.
+			// Reuse the existing action inventory for result pins.
 			cleanupExpiredToolResults(root, existingToolJobExecutor()?.store, now)
 			lastCleanup.set(root, now)
 		} catch {
@@ -100,10 +109,10 @@ export function materializeToolResult(
 				.update(JSON.stringify([input.sessionId, input.toolCallId, sha256]))
 				.digest("hex"))
 	)()
-	const path = toolResultRecordPath(id, root)
+	const path = input.sessionId ? `${input.sessionId}.md#result-${id}` : ""
 	try {
-		const existing = readChatRecord<StoredToolResult>(path)
-		if (existsSync(path)) {
+		const existing = findToolResultRecord(id, root)
+		if (existing) {
 			if (
 				existing?.sha256 !== sha256 ||
 				existing.sessionId !== (input.sessionId ?? null) ||
@@ -125,14 +134,14 @@ export function materializeToolResult(
 			toolCallId: input.toolCallId,
 			content: input.result,
 		}
-		writeChatRecord(path, record)
-		const stored = readChatRecord<StoredToolResult>(path)!
+		saveResult(root, record)
+		const stored = findToolResultRecord(id, root)!
 		const bytes = Buffer.from(stored.content)
 		const verified = options.verifyStoredResult
 			? options.verifyStoredResult(bytes, sha256)
 			: createHash("sha256").update(bytes).digest("hex") === sha256
 		if (!verified) {
-			rmSync(path)
+			removeResult(root, record)
 			throw new Error("Tool result verification failed")
 		}
 		return { contextResult: toolResultReference(record), file: record }
@@ -197,7 +206,7 @@ export function readStoredToolResult(
 			return Promise.reject(error instanceof Error ? error : new Error("Tool result retrieval failed"))
 		}
 	}
-	const row = readChatRecord<StoredToolResult>(toolResultRecordPath(resultId, managedRoot))
+	const row = findToolResultRecord(resultId, managedRoot)
 	if (row?.sessionId !== sessionId)
 		return Promise.reject(new Error(`Tool result '${resultId}' is not available in this session`))
 	return Promise.resolve(storedToolResultResponse(resultId, row.content, offset, maxCharacters, maxBytes))
@@ -262,7 +271,8 @@ export function cleanupExpiredToolResults(root = chatsDirectory(), database?: To
 	for (const record of toolResultRecords(root)) {
 		if (record.expiresAt > now) continue
 		if (record.sessionId) {
-			if (chatStore().session(record.sessionId)?.archived_at === null || queued.has(record.sessionId)) continue
+			if (documentSnapshot(root, record.sessionId)?.metadata.archived_at === null || queued.has(record.sessionId))
+				continue
 			// Generic execution jobs pin their originating result while work is pending.
 			if (
 				database
@@ -278,7 +288,7 @@ export function cleanupExpiredToolResults(root = chatsDirectory(), database?: To
 			)
 				continue
 		}
-		rmSync(toolResultRecordPath(record.id, root))
+		removeResult(root, record)
 		deleted++
 	}
 	return deleted

@@ -1,9 +1,4 @@
-import { randomUUID } from "node:crypto"
-import { constants, openSync, closeSync, fstatSync, readFileSync, lstatSync, linkSync, chmodSync } from "node:fs"
-import { isDeepStrictEqual } from "node:util"
-import { dirname } from "node:path"
-import { assertRealDirectory, writeAtomicFile } from "../../files/atomic.ts"
-import type { JobRecord, JobAllocation } from "./model.ts"
+import type { JobRecord } from "./model.ts"
 
 export class JobStorageError extends Error {}
 
@@ -70,21 +65,6 @@ export function parseJob(value: unknown): JobRecord {
 		throw new Error("Invalid tool job record")
 	return structuredClone(value as unknown as JobRecord)
 }
-export function parseAllocation(value: unknown): JobAllocation {
-	if (
-		!object(value) ||
-		!integer(value.revision) ||
-		!integer(value.nextOrder) ||
-		value.nextOrder < 1 ||
-		!integer(value.nextEventId) ||
-		value.nextEventId < 1 ||
-		(value.migrationFingerprint !== undefined &&
-			(typeof value.migrationFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(value.migrationFingerprint))) ||
-		(value.migrationComplete !== undefined && typeof value.migrationComplete !== "boolean")
-	)
-		throw new Error("Invalid tool job allocation state")
-	return structuredClone(value as unknown as JobAllocation)
-}
 export interface Payload {
 	revision: number
 	value: unknown
@@ -92,68 +72,4 @@ export interface Payload {
 export function parsePayload(value: unknown): Payload {
 	if (!object(value) || !integer(value.revision) || !("value" in value)) throw new Error("Invalid tool job payload")
 	return value as unknown as Payload
-}
-export function readJobJson<T>(path: string, parse: (value: unknown) => T): T {
-	assertRealDirectory(dirname(path))
-	const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-	try {
-		if (!fstatSync(fd).isFile()) throw new Error("Tool job records must be regular files")
-		return parse(JSON.parse(readFileSync(fd, "utf8")))
-	} finally {
-		closeSync(fd)
-	}
-}
-function preserveDamage<T>(path: string, parse: (value: unknown) => T): void {
-	try {
-		readJobJson(path, parse)
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return
-		const stat = lstatSync(path)
-		if (!stat.isFile() || stat.isSymbolicLink()) throw error
-		chmodSync(path, 0o600)
-		linkSync(path, `${path}.${randomUUID()}.damaged`)
-	}
-}
-/** Redundant current copies, not historical snapshots. Only the job domain uses these helpers. */
-export function writeJobJson<T>(path: string, value: T, parse: (value: unknown) => T): boolean {
-	const text = JSON.stringify(parse(value)) + "\n"
-	let saved = false
-	for (const copy of [path + ".bak", path]) {
-		try {
-			preserveDamage(copy, parse)
-			writeAtomicFile(copy, text)
-			saved = true
-		} catch (error) {
-			if (!saved) throw new JobStorageError("Tool job save unavailable", { cause: error })
-			return false
-		}
-	}
-	return true
-}
-export function readJobCopies<T extends { revision: number }>(
-	path: string,
-	parse: (value: unknown) => T,
-	repair = true,
-): T {
-	const copies: T[] = []
-	for (const copy of [path, path + ".bak"]) {
-		try {
-			copies.push(readJobJson(copy, parse))
-		} catch {
-			/* Try the other current copy. */
-		}
-	}
-	if (!copies.length) throw new JobStorageError(`Tool job record unavailable: ${path}`)
-	copies.sort((a, b) => b.revision - a.revision)
-	const latest = copies[0]
-	if (copies.length === 2 && copies[1].revision === latest.revision && !isDeepStrictEqual(copies[1], latest))
-		throw new JobStorageError(`Conflicting tool job copies: ${path}`)
-	if (repair && (copies.length !== 2 || copies[1].revision !== latest.revision)) {
-		try {
-			writeJobJson(path, latest, parse)
-		} catch {
-			/* Readable now; access/recovery will retry repair. */
-		}
-	}
-	return structuredClone(latest)
 }

@@ -1,3 +1,4 @@
+import { jobSummary } from "./summary.ts"
 import { randomUUID } from "node:crypto"
 import { jobFiles, type JobFiles } from "./files.ts"
 import { JobStorageError, object } from "./records.ts"
@@ -15,26 +16,6 @@ import {
 import type { ToolResult } from "../types"
 export * from "./model.ts"
 
-export function jobSummary(args: Record<string, unknown>, result: ToolResult | null): JobSummary {
-	const short = (value: unknown, limit: number) =>
-		typeof value === "string" ? [...value].slice(0, limit).join("") : null
-	return {
-		argumentsPreview: JSON.stringify(args).slice(0, 160),
-		outcomePreview: short(result?.text, 256),
-		ok: result?.ok ?? null,
-		filename: short(args.filename, 200),
-		path: short(args.path, 512),
-		assetIds: (result?.attachments ?? [])
-			.filter((ref) => !ref.speech)
-			.slice(0, 8)
-			.map((ref) => ref.assetId.slice(0, 200)),
-		artifacts: (result?.artifacts ?? []).slice(0, 8).map((ref) => ({
-			id: short(ref.id, 200) ?? undefined,
-			path: short(ref.path, 512) ?? undefined,
-			url: short(ref.url, 512) ?? undefined,
-		})),
-	}
-}
 interface CallOutcome {
 	id: string
 	callId: string
@@ -57,17 +38,20 @@ function metadata(record: JobRecord): ToolJobMetadata {
 		event: _event,
 		comicTimestamps: _comicTimestamps,
 		callOutcomeIds: _callOutcomeIds,
+		archived: _archived,
+		input_ref: _inputRef,
+		result_ref: _resultRef,
 		...meta
 	} = record
 	return structuredClone(meta)
 }
-/** File-owned ledger and per-job failure/resume delivery state; no runtime SQLite access. */
+/** File-owned ledger and per-job failure/resume delivery state; no database dependency. */
 export class ToolJobStore {
 	readonly files: JobFiles
 	readonly root: string
-	constructor(root: string, legacySources: string[] = []) {
+	constructor(root: string) {
 		this.root = root
-		this.files = jobFiles(root, legacySources)
+		this.files = jobFiles(root)
 	}
 	private callOutcomes(parentId: string): CallOutcome[] {
 		return (this.files.read(parentId, "call-results.json")?.value as CallOutcome[] | undefined) ?? []
@@ -171,9 +155,7 @@ export class ToolJobStore {
 		return this.sessionJobs(sessionId).findLast((row) => row.callId === callId)
 	}
 	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "mode" | "status" | "owner">[] {
-		return this.sessionJobs(sessionId)
-			.filter((row) => row.owner.runId === runId)
-			.map(({ id, mode, status, owner }) => ({ id, mode, status, owner }))
+		return this.files.forRun(runId, sessionId).map(({ id, mode, status, owner }) => ({ id, mode, status, owner }))
 	}
 	recoveryStatus(id: string): Pick<ToolJob, "mode" | "status"> | undefined {
 		const row = this.getMetadata(id)
@@ -201,7 +183,7 @@ export class ToolJobStore {
 		for (const dependency of input.dependencies) this.assertNotAncestor(input.owner.parentJobId, dependency)
 		const key = `${input.owner.runId}:${input.callId}`
 		const old =
-			this.files.byCall(key) ??
+			this.files.byCall(key, input.owner.sessionId) ??
 			(input.owner.parentJobId ? this.completedCalls(input.owner.parentJobId) : []).find(
 				(call) => `${call.owner.runId}:${call.callId}` === key,
 			)
@@ -341,7 +323,13 @@ export class ToolJobStore {
 	removeFinished(id: string): void {
 		const row = this.files.get(id)
 		if (!row || !terminalJobStatuses.includes(row.status) || row.deliveredAt === null) return
-		if (row.event && row.event.status !== "done") this.transferContinuation(row)
+		if (
+			row.event &&
+			row.event.status !== "done" &&
+			row.owner.sessionId &&
+			this.files.hasConversation(row.owner.sessionId)
+		)
+			this.transferContinuation(row)
 		const unfinished = this.files.list(["queued", "running", "pending"])
 		if (unfinished.some((child) => child.owner.parentJobId === id)) return
 		const parent = row.owner.parentJobId ? this.files.get(row.owner.parentJobId) : null

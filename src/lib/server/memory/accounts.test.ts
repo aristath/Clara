@@ -8,7 +8,7 @@ export function createSourceChat() {
 	const files = chatStore()
 	const id = randomUUID()
 	files.create({
-		format: 1,
+		format: 2,
 		id,
 		name: "Memory conversation",
 		name_source: "manual",

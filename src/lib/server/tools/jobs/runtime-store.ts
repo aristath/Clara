@@ -4,8 +4,5 @@ import { ToolJobStore } from "./store"
 
 export function getToolJobStore(userId = currentUserId()): ToolJobStore {
 	const directory = userDataDir(userId)
-	return new ToolJobStore(join(directory, "tool-jobs"), [
-		join(directory, ".state.sqlite"),
-		join(directory, ".sessions.sqlite"),
-	])
+	return new ToolJobStore(join(directory, "actions"))
 }

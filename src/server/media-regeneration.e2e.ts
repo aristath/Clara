@@ -239,7 +239,7 @@ it("regenerates saved images and videos idempotently while preserving originals 
 					.status,
 		)
 		.toBe("succeeded")
-	await expect.poll(() => existsSync(join(root, "users/user-1/tool-jobs/items", job.id.slice(0, 2), job.id))).toBe(false)
+	await expect.poll(() => existsSync(join(root, "users/user-1/actions", job.id + ".md"))).toBe(false)
 	expect(await (await context.request.post(path, { data: { requestId } })).json()).toMatchObject({
 		id: job.id,
 		status: "succeeded",

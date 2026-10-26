@@ -8,7 +8,7 @@ function fixture() {
 	const files = chatStore(),
 		id = randomUUID()
 	files.create({
-		format: 1,
+		format: 2,
 		id,
 		name: "Context",
 		name_source: "manual",

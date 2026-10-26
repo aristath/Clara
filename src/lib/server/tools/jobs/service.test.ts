@@ -193,7 +193,7 @@ it.each([
 	await executor.wait(String(ack.data?.job_id))
 	await vi.waitFor(async () => {
 		await executor.tick()
-		expect(executor.store.get(String(ack.data?.job_id))).toBeNull()
+		expect(executor.store.files.get(String(ack.data?.job_id))?.archived).toBe(true)
 	})
 	const row = fixtureAllRows(chatStore())
 		.filter((row) => row.id === owner.messageId)
@@ -264,7 +264,7 @@ it("routes an idle failure without fabricating a user message and lets an active
 it("restores a wait result and schedules continuation when its original run was interrupted", async () => {
 	const promise = dispatch("wait")
 	await settle()
-	fixtureRunRecord(chatStore(), owner.runId, "Tool wait", null, "interrupted", Date.now(), Date.now())
+	fixtureRunRecord(chatStore(), owner.runId, "Tool wait", "chat", "interrupted", Date.now(), Date.now())
 	resolve({ ok: true, text: "Restored result", data: { value: 42 } })
 	await promise
 	const executor = service.getToolJobExecutor()
@@ -290,7 +290,7 @@ it("does not enqueue a second resume when queue recovery already supplied the wa
 	await settle()
 	const executor = service.getToolJobExecutor()
 	const job = executor.store.list()[0]
-	fixtureRunRecord(chatStore(), owner.runId, "Original", null, "interrupted", 1, 1)
+	fixtureRunRecord(chatStore(), owner.runId, "Original", "chat", "interrupted", 1, 1)
 	createQueueRecord({
 		request_id: "request",
 		session_id: "chat",
@@ -306,7 +306,7 @@ it("does not enqueue a second resume when queue recovery already supplied the wa
 	await waiting
 	await vi.waitFor(async () => {
 		await executor.tick()
-		expect(executor.store.get(job.id)).toBeNull()
+		expect(executor.store.files.get(job.id)?.archived).toBe(true)
 	})
 	expect(executor.store.failures()).toEqual([])
 })
@@ -426,7 +426,7 @@ it("cancels a run without loading already-delivered results from history", async
 	})
 	await service.cancelRunToolJobs(owner.runId)
 	expect(executor.store.getMetadata(job.id)?.status).toBe("cancelled")
-	expect(executor.store.getMetadata(old.id)).toBeNull()
+	expect(executor.store.files.get(old.id)?.archived).toBe(true)
 })
 it("allows waiting playbooks to coordinate without consuming ordinary tool worker slots", async () => {
 	let finish!: () => void
@@ -476,7 +476,7 @@ it.each(["live", "persisted"])("does not resume a delayed failure after %s cance
 	await settle()
 	mocks.active = true
 	if (source === "live") mocks.run.mockReturnValue({ status: "cancelled" })
-	else fixtureRunRecord(chatStore(), owner.runId, "Stopped deliberately", null, "cancelled", 1, 1)
+	else fixtureRunRecord(chatStore(), owner.runId, "Stopped deliberately", "chat", "cancelled", 1, 1)
 	resolve({ ok: false, text: "A late failure after stopping" })
 	const executor = service.getToolJobExecutor()
 	await executor.wait(String(ack.data?.job_id))

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
-import { join } from "node:path"
 import { chatStore, type FileChatStore } from "./file-store"
-import { readChatRecord, writeChatRecord } from "./file-records"
+import { readChatState, saveChatState } from "./document.ts"
 import { sessionIsLocked } from "./privacy"
 import { searchableMessageText, messageAttachmentReferences } from "./search"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
@@ -21,10 +20,6 @@ interface Reader {
 	previous?: { index: number; offset: number }
 }
 
-function path(files: FileChatStore, owner: string) {
-	const key = createHash("sha256").update(owner).digest("hex")
-	return join(files.directory, ".readers", `${key}.json`)
-}
 function digest(text: string) {
 	return createHash("sha256").update(text).digest("hex")
 }
@@ -61,8 +56,7 @@ export function nextChatMessage(args: Record<string, unknown>, ctx: ToolContext 
 	const owner = ctx.sessionId
 	if (!owner) throw new Error("Reading messages requires an active conversation")
 	accessible(files, owner)
-	const destination = path(files, owner)
-	const saved = readChatRecord<Reader>(destination)
+	const saved = readChatState<Reader>(files.directory, owner, "reader")
 	const target = args.session_id ?? saved?.sessionId ?? owner
 	if (typeof target !== "string" || !target.trim()) throw new Error("session_id must be a conversation ID")
 	if (args.restart !== undefined && typeof args.restart !== "boolean") throw new Error("restart must be boolean")
@@ -91,7 +85,7 @@ export function nextChatMessage(args: Record<string, unknown>, ctx: ToolContext 
 		reader.finished = true
 		reader.previous = position
 		reader.invocation = ctx.invocationId
-		writeChatRecord(destination, reader)
+		saveChatState(files.directory, owner, "reader", reader)
 		return {
 			ok: true,
 			text: "End of the selected user messages. Reading alone does not verify their memories.",
@@ -118,7 +112,7 @@ export function nextChatMessage(args: Record<string, unknown>, ctx: ToolContext 
 		reader.offset = more ? end : 0
 		reader.lastRead = row!.id
 		reader.invocation = ctx.invocationId
-		writeChatRecord(destination, reader)
+		saveChatState(files.directory, owner, "reader", reader)
 	}
 	return {
 		ok: true,
@@ -140,7 +134,7 @@ export function readerSource(
 	sessionId: string,
 	files = chatStore(),
 ): { session_id: string; message_id: number } | undefined {
-	const reader = readChatRecord<Reader>(path(files, sessionId))
+	const reader = readChatState<Reader>(files.directory, sessionId, "reader")
 	if (
 		!reader ||
 		!validReader(reader) ||
@@ -168,7 +162,7 @@ function requestId(files: FileChatStore, sessionId: string) {
 }
 
 export function readerContext(sessionId: string, files = chatStore()): Record<string, unknown> | undefined {
-	const reader = readChatRecord<Reader>(path(files, sessionId))
+	const reader = readChatState<Reader>(files.directory, sessionId, "reader")
 	if (!reader || !validReader(reader) || reader.finished || requestId(files, sessionId) !== reader.requestId) return
 	try {
 		accessible(files, reader.sessionId)

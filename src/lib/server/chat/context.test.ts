@@ -1,3 +1,5 @@
+import { writeDocument } from "./document"
+import { normalizeContent } from "@clara/shared"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { resolveChatCompaction } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
@@ -101,6 +103,34 @@ const settings: Settings = {
 	workspace: "/tmp/assistant/users/user-1",
 }
 
+function seedArchive(id: string) {
+	writeDocument(
+		mocks.directory,
+		{
+			metadata: {
+				format: 2,
+				id,
+				name: id,
+				name_source: "manual",
+				created_at: 1,
+				updated_at: 1,
+				agent_id: null,
+				archived_at: null,
+				meta: {},
+			},
+			messages: (mocks.storedMessages ?? []).map((message) => ({
+				...message,
+				id: message.id!,
+				session_id: id,
+				created_at: 1,
+				state: "final",
+				content: normalizeContent(message.content),
+			})),
+		},
+		true,
+	)
+}
+
 describe("chat context", () => {
 	it.each([0, 3, 10])(
 		"explains the configured compaction window and exact original retrieval (%i)",
@@ -135,6 +165,7 @@ describe("chat context", () => {
 				content: `Original visible message ${index + 1}: ` + "detail ".repeat(50),
 				kind: "raw" as const,
 			}))
+			seedArchive("compact-session")
 			writeCompactRecord(mocks.directory, "compact-session", {
 				version: COMPACT_VERSION,
 				source: compactSource(mocks.storedMessages[0]),
@@ -574,6 +605,7 @@ it("restores only the selected response's reasoning, including when a compact vi
 		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer", kind: "raw" },
 	]
 	try {
+		seedArchive("chat")
 		writeCompactRecord(mocks.directory, "chat", {
 			version: COMPACT_VERSION,
 			source: compactSource(mocks.storedMessages[3]),
@@ -703,6 +735,7 @@ it("keeps the original procedure through compaction when a later message says Pr
 		{ id: 17, role: "user", content: "Proceed", kind: "raw" },
 	]
 	try {
+		seedArchive("procedure")
 		writeCompactRecord(mocks.directory, "procedure", {
 			version: COMPACT_VERSION,
 			source: compactSource(mocks.storedMessages[0]),

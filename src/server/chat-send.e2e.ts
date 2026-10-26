@@ -704,7 +704,7 @@ it("recovers browser connectivity and replays saved run events without restartin
 	expect((await queued(sessionId)).messages.length).toBeLessThanOrEqual(1)
 })
 
-it("reconciles persisted partial history after a real server restart and accepts the next send", async () => {
+it("recovers accepted input after a real restart, discards unfinished text and accepts the next send", async () => {
 	const sessionId = await freshSession(),
 		before = runs.length
 	await send("restart interruption")
@@ -712,10 +712,10 @@ it("reconciles persisted partial history after a real server restart and accepts
 	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
 		{ runWithUserContext } = await import("$lib/server/core/users")
 	runWithUserContext("user-1", () => {
-		emitRunText(runs[before].run, "Persisted before restart")
+		emitRunText(runs[before].run, "Uncommitted before restart")
 		emitRunParts(runs[before].run, [])
 	})
-	await page.locator(".chat-message.assistant").filter({ hasText: "Persisted before restart" }).waitFor()
+	await page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).waitFor()
 	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	const port = Number(new URL(baseURL).port)
 	;(await import("./test-server")).closeTestSockets(server)
@@ -737,9 +737,9 @@ it("reconciles persisted partial history after a real server restart and accepts
 		.finish()
 	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
 	await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
-	expect(await page.locator(".chat-message.assistant").filter({ hasText: "Persisted before restart" }).count()).toBe(
-		1,
-	)
+	await expect
+		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).count())
+		.toBe(0)
 	await send("after server restart")
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(3)
 	runs.filter((entry) => entry.sessionId === sessionId)
@@ -747,8 +747,8 @@ it("reconciles persisted partial history after a real server restart and accepts
 		.finish()
 	await page.getByText("Reply to after server restart", { exact: true }).waitFor()
 	const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
-	expect(saved.some((row) => displayText(normalizeContent(row.content)).includes("Persisted before restart"))).toBe(
-		true,
+	expect(saved.some((row) => displayText(normalizeContent(row.content)).includes("Uncommitted before restart"))).toBe(
+		false,
 	)
 })
 

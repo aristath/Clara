@@ -7,6 +7,7 @@ import {
 	queueReceipt,
 	updateQueueRecord,
 	createQueueRecord,
+	queueContentMatches,
 	type QueueRow,
 } from "./queue-store"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
@@ -67,7 +68,7 @@ export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 	if (existing) {
 		if (
 			(input.sessionId != null && existing.session_id !== input.sessionId) ||
-			existing.content !== serializeContent(input.content)
+			!queueContentMatches(existing, serializeContent(input.content))
 		)
 			throw new QueueConflictError("requestId was already used for a different message")
 		return view(existing)
@@ -125,7 +126,7 @@ export function getChatQueueState(sessionId: string) {
 export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
 	const existing = queueReceipt(input.requestId)
 	if (existing) {
-		if (existing.session_id !== input.sessionId || existing.content !== serializeContent(input.content))
+		if (existing.session_id !== input.sessionId || !queueContentMatches(existing, serializeContent(input.content)))
 			throw new QueueConflictError("requestId was already used for a different message")
 		if (existing.message_id !== null) return existing.message_id
 	}

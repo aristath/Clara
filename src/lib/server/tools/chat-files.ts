@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { readFileSync, openSync, closeSync, constants } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 import { chatStore, FileChatStore } from "../chat/file-store"
-import { parseMarkdownChat } from "../chat/markdown"
+import { parseMarkdownChat, selectedMessageDocument } from "../chat/markdown"
 import { maskedSessionName, sessionIsLocked } from "../chat/privacy"
 import { hasRunningChatRun } from "../chat/run-state"
 import { MODEL_RESULT_BYTES } from "./result-context"
@@ -24,16 +24,14 @@ function target(path: string, files: FileChatStore) {
 	if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`))
 		throw new Error("Path must be a chat Markdown file inside your chats folder")
 	const parts = inside.split(sep)
-	if (!(parts.length === 1 || (parts.length === 2 && parts[0] === ".live")) || !parts.at(-1)!.endsWith(".md"))
-		throw new Error("Only chat Markdown files are accessible")
+	if (parts.length !== 1 || !parts.at(-1)!.endsWith(".md")) throw new Error("Only chat Markdown files are accessible")
 	const id = parts.at(-1)!.slice(0, -3)
 	files.path(id)
 	const session = files.session(id)
 	if (!session) throw new Error("Conversation not found")
 	if (sessionIsLocked(session, files.userId, files)) throw new Error("Session is locked")
-	if (parts.length === 1) files.read(id)
-	else new FileChatStore(resolve(root, ".live"), files.userId, false).read(id)
-	return { id, absolute, path: inside, live: parts.length === 2 }
+	if (!session.history_error) files.read(id)
+	return { id, absolute, path: inside, historyError: session.history_error }
 }
 
 export function readChatFile(
@@ -42,8 +40,13 @@ export function readChatFile(
 	budget = MODEL_RESULT_BYTES,
 ): ToolResult {
 	const chosen = target(requiredStringArg(args.path, "path"), files)
-	const text = readText(chosen.absolute),
-		characters = [...text]
+	const original = readText(chosen.absolute)
+	let text = original
+	if (args.message_id !== undefined) {
+		if (!Number.isSafeInteger(args.message_id)) throw new Error("message_id must be a message ID")
+		text = selectedMessageDocument(original, args.message_id as number)
+	}
+	const characters = [...text]
 	const offset = optionalFiniteNumberArg(args.offset, "offset") ?? 0
 	const maximum = optionalFiniteNumberArg(args.max_chars, "max_chars") ?? 16000
 	if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maximum) || maximum < 1 || maximum > 16000)
@@ -69,7 +72,8 @@ export function readChatFile(
 		text: page,
 		data: {
 			path: chosen.path,
-			sha256: createHash("sha256").update(text).digest("hex"),
+			...(chosen.historyError ? { history_error: chosen.historyError } : {}),
+			sha256: createHash("sha256").update(original).digest("hex"),
 			offset,
 			endOffset: next,
 			totalCharacters: characters.length,
@@ -79,7 +83,7 @@ export function readChatFile(
 }
 export function writeChatFile(args: Record<string, unknown>, files = chatStore()): ToolResult {
 	const chosen = target(requiredStringArg(args.path, "path"), files)
-	if (chosen.live || hasRunningChatRun(chosen.id))
+	if (hasRunningChatRun(chosen.id))
 		throw new Error("Finish or stop the active run before editing its conversation file")
 	const previous = readText(chosen.absolute)
 	if (
@@ -87,8 +91,21 @@ export function writeChatFile(args: Record<string, unknown>, files = chatStore()
 		createHash("sha256").update(previous).digest("hex")
 	)
 		throw new Error("Conversation changed; read the current file before editing")
-	const content = stringArg(args.content, "content"),
-		chat = parseMarkdownChat(content)
+	const content = stringArg(args.content, "content")
+	let chat = parseMarkdownChat(content)
+	if (args.message_id !== undefined) {
+		if (
+			!Number.isSafeInteger(args.message_id) ||
+			chat.messages.length !== 1 ||
+			chat.messages[0].id !== args.message_id
+		)
+			throw new Error("A targeted edit must contain exactly the selected message")
+		const current = files.read(chosen.id)!
+		const index = current.messages.findIndex((message) => message.id === args.message_id)
+		if (index < 0) throw new Error("Message not found")
+		current.messages[index] = chat.messages[0]
+		chat = current
+	}
 	if (chat.metadata.id !== chosen.id) throw new Error("Cannot change conversation identity")
 	const ids = new Set(chat.messages.map((message) => message.id))
 	for (const other of files.list())
@@ -96,7 +113,7 @@ export function writeChatFile(args: Record<string, unknown>, files = chatStore()
 			throw new Error("Message IDs must be unique across conversations")
 	// Keep allocations ahead of any IDs introduced through an explicit file edit.
 	files.seedMessageSequence(chat.messages.reduce((max, message) => Math.max(max, message.id), 0))
-	files.write(chat)
+	files.write(chat, false, requiredStringArg(args.expected_sha256, "expected_sha256"))
 	return { ok: true, text: "Conversation file saved.", data: { path: chosen.path } }
 }
 
@@ -112,6 +129,11 @@ export const chatFileTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						path: { type: "string", description: "" },
+						message_id: {
+							type: "integer",
+							description:
+								"Optional: read or replace one complete message block, retaining the rest of the conversation.",
+						},
 						offset: { type: "integer", minimum: 0, description: "" },
 						max_chars: { type: "integer", minimum: 1, maximum: 16000, description: "" },
 					},
@@ -132,6 +154,11 @@ export const chatFileTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						path: { type: "string", description: "" },
+						message_id: {
+							type: "integer",
+							description:
+								"Optional: read or replace one complete message block, retaining the rest of the conversation.",
+						},
 						content: { type: "string", description: "" },
 						expected_sha256: { type: "string", description: "" },
 					},

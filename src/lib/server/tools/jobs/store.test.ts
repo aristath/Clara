@@ -36,7 +36,7 @@ it("returns only terminal undelivered jobs, in insertion order, preserving store
 		expect(job).not.toHaveProperty("result")
 		expect(job).not.toHaveProperty("args")
 		store.markDelivered(job.id)
-		expect(store.getMetadata(job.id)).toBeNull()
+		expect(store.files.get(job.id)?.archived).toBe(true)
 	}
 	expect(store.undelivered()).toEqual([])
 })
@@ -95,14 +95,15 @@ it("keeps call identity, claims, failure retries and independent result delivery
 	expect(reopened.files.get(job.id)?.event).toMatchObject({ status: "queued", attempts: 1 })
 	expect(reopened.undelivered()).toHaveLength(1)
 	reopened.markDelivered(job.id)
-	expect(reopened.getResult(job.id)).toBeNull()
+	expect(reopened.getResult(job.id)?.text).toBe("Original failure")
 	expect(reopened.hasUnfinishedEvents("chat")).toBe(true)
 })
-it("repairs a damaged metadata copy and preserves damaged bytes", () => {
+it("reports damaged canonical metadata without inventing repaired copies", () => {
 	const store = testJobStore(),
-		job = create(store, "repair")
-	const path = join(store.files.directory(job.id), "meta.json")
-	writeFileSync(path, "damaged")
-	expect(store.getMetadata(job.id)?.status).toBe("queued")
-	expect((JSON.parse(readFileSync(path, "utf8")) as { id: string }).id).toBe(job.id)
+		job = create(store, "damage")
+	const path = join(store.files.chats, "chat.md")
+	const damaged = readFileSync(path, "utf8").replace('"status":"queued"', '"status":"invalid"')
+	writeFileSync(path, damaged)
+	expect(() => store.getMetadata(job.id)).toThrow()
+	expect(readFileSync(path, "utf8")).toBe(damaged)
 })

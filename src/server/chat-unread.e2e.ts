@@ -151,7 +151,7 @@ it("does not read streaming, offscreen, unfocused or obscured replies and reject
 	const chat = await session(a.context, "Visibility and reply versions")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { chatStore } = await import("$lib/server/chat/file-store")
-	const { removeReadState } = await import("$lib/server/chat/read-state")
+	const { saveChatState } = await import("$lib/server/chat/document")
 	const { emitActivity } = await import("$lib/server/observability/activity")
 	runWithUserContext("user-1", () => {
 		const files = chatStore()
@@ -161,7 +161,7 @@ it("does not read streaming, offscreen, unfocused or obscured replies and reject
 				"assistant",
 				`Older response ${index}.\n\n${"Older conversation paragraph. ".repeat(80)}`,
 			)
-		removeReadState(files.directory, chat.id)
+		saveChatState(files.directory, chat.id, "read", null)
 	})
 	expect(await unread(a.context, chat.id)).toBe(false)
 	await a.page.addInitScript((id) => localStorage.setItem("clara.activeSessionId", id), chat.id)

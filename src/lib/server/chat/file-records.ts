@@ -2,7 +2,7 @@ import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import { constants, closeSync, existsSync, lstatSync, openSync, readFileSync } from "node:fs"
 import { dirname } from "node:path"
 
-/** Small runtime records complement the Markdown transcript; no database or query adapter. */
+/** Small feature-owned JSON records outside canonical chat documents. */
 export function readChatRecord<T>(path: string): T | null {
 	assertChatDirectory(dirname(path))
 	if (!existsSync(path)) return null

@@ -115,7 +115,7 @@ export function createChatSession(name: unknown): SessionRow {
 		now = Date.now()
 	const explicitName = typeof name === "string" ? name.trim() : ""
 	store.create({
-		format: 1,
+		format: 2,
 		id,
 		name: explicitName || EMPTY_CHAT_TITLE,
 		name_source: explicitName ? "manual" : "pending",
@@ -224,6 +224,7 @@ export function loadChatMessages(sessionId: string): StoredChatMessage[] {
 	return chatStore()
 		.messages(sessionId, { includeStreaming: true })
 		.filter((message) => messageHasContent(message.content))
+		.map(({ compact: _compact, actions: _actions, ...message }) => message)
 		.map((message) =>
 			pending[message.id] && pending[message.id] === publicReplyToken(message)
 				? { ...message, read_token: pending[message.id] }

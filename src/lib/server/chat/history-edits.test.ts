@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
@@ -14,7 +15,6 @@ import { createQueueRecord, queuedRecords, updateQueueRecord } from "./queue-sto
 import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
-import { embeddingsPath } from "./message-embeddings"
 import { existsSync } from "node:fs"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 const runs: ChatRun[] = []
@@ -67,7 +67,7 @@ it("removes obsolete memory associations on a history edit", () =>
 		const before = chatStore().messages(session.id)
 		replaceChatMessages(session.id, before.slice(0, 1), before.at(-1)!.id)
 		expect(chatStore().read(session.id)!.metadata.meta).not.toHaveProperty("related_memories")
-		expect(existsSync(embeddingsPath(chatStore().directory, session.id))).toBe(false)
+		expect(existsSync(join(chatStore().directory, session.id + ".embeddings.json"))).toBe(false)
 	}))
 it("retains the matching prefix for older clients without message IDs", () =>
 	runWithUserContext("history-legacy", () => {

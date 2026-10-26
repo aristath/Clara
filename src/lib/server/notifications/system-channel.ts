@@ -25,7 +25,7 @@ export function postUserNotification(
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("Invalid notification time")
 	if (!files.session(SYSTEM_NOTIFICATIONS_SESSION_ID))
 		files.create({
-			format: 1,
+			format: 2,
 			id: SYSTEM_NOTIFICATIONS_SESSION_ID,
 			name: "Notifications",
 			name_source: "manual",

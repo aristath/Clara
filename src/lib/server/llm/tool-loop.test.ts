@@ -4,6 +4,8 @@ import type OpenAI from "openai"
 import { streamWithTools } from "./tool-loop"
 import { LLMOutputLoopError } from "./repetition-guard"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
 
 function emptyMcpLease(): MCPPoolLease {
 	return {
@@ -244,6 +246,7 @@ describe("streamWithTools", () => {
 		expect(callTool).toHaveBeenCalledOnce()
 	})
 	it("uses bounded durable output and a final request budget in the legacy adapter too", async () => {
+		fixtureSession(chatStore(), "legacy-result-owner")
 		const huge = "x".repeat(3_000_000)
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
@@ -288,6 +291,7 @@ describe("streamWithTools", () => {
 		}
 		for await (const _chunk of streamWithTools(client, "model", "Read the saved data", lease, {
 			contextWindow: 64_000,
+			toolCtx: { sessionId: "legacy-result-owner" },
 		})) {
 			/* drain */
 		}

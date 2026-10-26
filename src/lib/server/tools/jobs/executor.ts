@@ -88,6 +88,13 @@ export class ToolJobExecutor {
 			for (const job of this.store.listMetadata(["queued", "pending"])) {
 				if (job.name === COMPLETION_NOTICE) continue
 				try {
+					if (job.status === "queued" && job.cancelRequested) {
+						this.store.finish(job.id, "cancelled", {
+							ok: false,
+							text: "Tool job cancelled before execution.",
+						})
+						continue
+					}
 					if (job.status === "queued" && job.resources.length && !jobResourceStateAvailable()) continue
 					if (this.active.has(job.id)) continue
 					if (job.status === "queued" && this.backend.canStart?.(job) === false) continue

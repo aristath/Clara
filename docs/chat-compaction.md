@@ -9,7 +9,7 @@ not wait for the subconscious model.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
-model-context entries reconstructed from `meta.related_memories` references after
+model-context entries retrieved from the current memory catalogue after
 compact-view selection. They are never included in the subconscious model's message input or the
 message source hash. A compacted message can retain its complete associated
 memories; rolling-window eviction removes the message and its recollections together.
@@ -88,9 +88,8 @@ new calls; these are separate from historical tool activity.
 
 ## Storage and lifecycle
 
-Private derived JSON records live in
-`~/.clara/users/<user-id>/chats/.compact/<session-id>/<message-id>.json`.
-Each holds ordered text/marker segments, source-content hash, version, model/prompt
+An optional compacted section lives beside its original message in the canonical
+chat Markdown file. Each holds ordered text/marker segments, source-content hash, version, model/prompt
 fingerprint, methods, preparation timestamp, and optional retry time. Writes are atomic. The source
 hash excludes reactions and other metadata that do not change context content.
 
@@ -177,31 +176,17 @@ payloads. Refresh explicitly to fetch a newer snapshot or rebuild the preview.
 Neither view triggers assistant inference. Preview assembly reads normal context
 sources, including associated memories and optional cached weather.
 
-Only the latest submitted request per chat is saved, privately and atomically,
-in `chats/.context/<session-id>.json`. There is no historical capture for requests
-sent before this feature was installed. Edits or deletions of finalized messages
-invalidate the saved snapshot; deleting the chat removes it. New messages do not
-rewrite that historical request until the next model call. The Markdown archive
-remains unchanged. Normal profile ownership and private-chat locking apply to
-both views; snapshots contain sensitive context and should be backed up privately.
+Only the latest submitted request per chat is held in memory. It is not written
+as another copy of the conversation. After a restart, the inspector can rebuild a
+preview from the canonical conversation and current context sources. Normal
+profile ownership and private-chat locking apply to both views.
 
-## Existing archives and cache migration
+## Existing archives
 
-Canonical Markdown chats already hold structured tool/action parts and metadata; no blanket rewrite of participant speech is needed. Version 4 compact records use escaped JSON observations instead of bracketed markers. Reads of valid version 3 records reuse their text summaries and reconstruct only structural observations from the hash-matched canonical source. Stale, malformed or incompatible records fall back to the source, never guessed text.
-
-To migrate existing prepared caches explicitly, preview with:
-
-```sh
-node --experimental-transform-types scripts/migrate-runtime-context.mjs ~/.clara
-```
-
-Wait for all Clara runs/jobs to finish, stop Core, then apply with an unused backup directory outside `~/.clara`:
-
-```sh
-node --experimental-transform-types scripts/migrate-runtime-context.mjs ~/.clara --apply ~/clara-context-backup-TIMESTAMP
-```
-
-The script backs up every affected source chat and old cache with SHA-256 manifest entries before writing. It checks source/cache bytes before each atomic update, verifies saved records, preserves all text summaries and chat bytes, and is idempotent. It does not alter SOUL, presence entries, memories, receipts or jobs. Restart Core after completion. The read-time compatibility path also supports archives restored from older backups.
+The one-time chat-storage conversion preserves valid prepared summaries beside
+their original messages. Stale or incompatible summaries fall back to the source.
+There is no runtime compatibility reader or additional migration command to run
+on ordinary startup. See [the Markdown format](markdown-chats.md).
 
 ## Continuing work with a small working context
 

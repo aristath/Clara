@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto"
-import { existsSync, readdirSync, rmSync } from "node:fs"
-import { join } from "node:path"
 import {
 	normalizeContent,
 	inlineActionData,
@@ -11,7 +9,7 @@ import {
 	type ToolResultPart,
 } from "@clara/shared"
 import { reasoningSegments } from "./reasoning-text.ts"
-import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records.ts"
+import { documentSnapshot, updateDocument } from "./document.ts"
 import type { IncomingChatMessage } from "./messages"
 import { DEFAULT_CHAT_COMPACTION, type ChatCompactionSettings } from "@clara/shared"
 import { actionSummary } from "./action-summary.ts"
@@ -160,13 +158,6 @@ function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage
 	}
 }
 
-export function compactRecordPath(directory: string, sessionId: string, messageId?: number): string {
-	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(sessionId)) throw new Error("Invalid compact conversation ID")
-	if (messageId !== undefined && (!Number.isSafeInteger(messageId) || messageId < 1))
-		throw new Error("Invalid compact message ID")
-	return join(directory, ".compact", sessionId, ...(messageId === undefined ? [] : [`${messageId}.json`]))
-}
-
 export function readCompactRecord(
 	directory: string,
 	sessionId: string,
@@ -175,26 +166,7 @@ export function readCompactRecord(
 ): CompactRecord | null {
 	if (!message.id) return null
 	try {
-		let record = readChatRecord<CompactRecord>(compactRecordPath(directory, sessionId, message.id))
-		if (
-			record?.version === 3 &&
-			record.messageId === message.id &&
-			record.source ===
-				createHash("sha256")
-					.update(JSON.stringify([3, message.role, normalizeContent(message.content)]))
-					.digest("hex") &&
-			Array.isArray(record.segments)
-		) {
-			if (
-				record.segments.every((s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string")
-			) {
-				record = {
-					...record,
-					version: COMPACT_VERSION,
-					source: compactSource(message),
-				}
-			}
-		}
+		const record = documentSnapshot(directory, sessionId)?.messages.find((m) => m.id === message.id)?.compact
 		if (
 			record?.version !== COMPACT_VERSION ||
 			record.source !== compactSource(message) ||
@@ -245,38 +217,10 @@ function refreshOperationalSegments(segments: CompactSegment[], message: Incomin
 }
 
 export function writeCompactRecord(directory: string, sessionId: string, record: CompactRecord): void {
-	writeChatRecord(compactRecordPath(directory, sessionId, record.messageId), record)
-}
-
-/** Remove deleted/edited source copies synchronously, including while the worker is stopped. */
-export function pruneCompactRecords(directory: string, sessionId: string, messages: IncomingChatMessage[]): void {
-	const path = compactRecordPath(directory, sessionId)
-	assertChatDirectory(path)
-	if (!existsSync(path)) return
-	const byId = new Map(messages.map((message) => [message.id, message]))
-	for (const filename of readdirSync(path)) {
-		if (!/^\d+\.json$/.test(filename)) continue
-		const message = byId.get(Number(filename.slice(0, -5)))
-		if (!message || !readCompactRecord(directory, sessionId, message)) rmSync(join(path, filename), { force: true })
-	}
-}
-
-/** Canonical writes invalidate changed IDs only, without scanning derived records on every turn. */
-export function invalidateCompactRecords(
-	directory: string,
-	sessionId: string,
-	previous: IncomingChatMessage[],
-	current: IncomingChatMessage[],
-): void {
-	const byId = new Map(current.map((message) => [message.id, message]))
-	const directoryPath = compactRecordPath(directory, sessionId)
-	assertChatDirectory(directoryPath)
-	if (!existsSync(directoryPath)) return
-	for (const old of previous) {
-		const next = byId.get(old.id)
-		if (next && compactSource(old) === compactSource(next)) continue
-		if (old.id) rmSync(compactRecordPath(directory, sessionId, old.id), { force: true })
-	}
+	updateDocument(directory, sessionId, (chat) => {
+		const message = chat.messages.find((message) => message.id === record.messageId)
+		if (message && record.source === compactSource(message)) message.compact = record
+	})
 }
 
 /** Per-transcript-message selection happens before any native tool expansion or budget selection. */

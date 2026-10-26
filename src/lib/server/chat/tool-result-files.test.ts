@@ -1,4 +1,5 @@
-import { testJobStore } from "../tools/jobs/test-support"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { closeJobFiles } from "../tools/jobs/files"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSync } from "node:fs"
@@ -15,10 +16,11 @@ import {
 } from "./tool-result-files"
 const roots: string[] = []
 afterEach(() => {
+	closeJobFiles()
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 function fixture() {
-	const root = mkdtempSync(join(tmpdir(), "clara-tool-results-"))
+	const root = chatStore().directory
 	roots.push(root)
 	for (const chat of chatStore().list()) chatStore().delete(chat.metadata.id)
 	fixtureSession(chatStore(), "s1")
@@ -34,13 +36,8 @@ describe("file-owned tool results", () => {
 		expect(second.file?.id).toBe(first.file?.id)
 		expect(toolResultRecords(root)).toHaveLength(1)
 		expect(first.contextResult).toContain(`read_tool_result(result_id="${first.file!.id}"`)
-		expect(
-			(
-				JSON.parse(readFileSync(first.file!.path, "utf8")) as {
-					content: string
-				}
-			).content,
-		).toBe(input.result)
+		expect(toolResultRecords(root)[0].content).toBe(input.result)
+		expect(readFileSync(chatStore().path("s1"), "utf8")).toContain(input.result)
 		expect((await readStoredToolResult(first.file!.id, "s1", undefined, root)).text).toBe(input.result)
 		await expect(readStoredToolResult(first.file!.id, "another", undefined, root)).rejects.toThrow("not available")
 	})
@@ -61,7 +58,7 @@ describe("file-owned tool results", () => {
 			chat.metadata.archived_at = 1
 		})
 		{
-			const store = testJobStore()
+			const store = getToolJobStore()
 			const job = store.create({
 				name: "unfinished",
 				args: {},
@@ -80,16 +77,16 @@ describe("file-owned tool results", () => {
 	it("does not remove unregistered files or fresh output", () => {
 		const { root, input, options } = fixture()
 		materializeToolResult(input, { ...options, now: Date.now })
-		writeFileSync(join(root, ".results", "unregistered.txt"), "keep")
+		writeFileSync(join(root, "unregistered.txt"), "keep")
 		chatStore().update("s1", (chat) => {
 			chat.metadata.archived_at = 1
 		})
 		expect(cleanupExpiredToolResults(root)).toBe(0)
-		expect(existsSync(join(root, ".results", "unregistered.txt"))).toBe(true)
+		expect(existsSync(join(root, "unregistered.txt"))).toBe(true)
 	})
 	it("bounds model output if file persistence fails and never creates a database fallback", () => {
-		const { root, input, options } = fixture()
-		writeFileSync(join(root, ".results"), "blocking file")
+		const { input, options } = fixture()
+		writeFileSync(chatStore().path("s1"), "blocking invalid chat")
 		const result = materializeToolResult({ ...input, result: "x".repeat(50000), maxContextBytes: 2000 }, options)
 		expect(result.file).toBeNull()
 		expect(Buffer.byteLength(result.contextResult)).toBeLessThanOrEqual(2000)
@@ -100,10 +97,10 @@ describe("file-owned tool results", () => {
 		const result = materializeToolResult(input, { ...options, verifyStoredResult: () => false })
 		expect(result.file).toBeNull()
 		expect(toolResultRecords(root)).toEqual([])
-		rmSync(join(root, ".results"), { recursive: true })
+		rmSync(chatStore().path("s1"))
 		const target = mkdtempSync(join(tmpdir(), "clara-result-target-"))
 		roots.push(target)
-		symlinkSync(target, join(root, ".results"))
+		symlinkSync(target, chatStore().path("s1"))
 		expect(materializeToolResult(input, options).file).toBeNull()
 		expect(existsSync(join(target, "output.json"))).toBe(false)
 	})

@@ -2,8 +2,7 @@ import { testJobStore, patchJob } from "../tools/jobs/test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage } from "./file-test-support"
 
-import Database from "better-sqlite3"
-import { afterEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { WorkflowStore } from "../tools/workflows/store"
 import { boundedResultText, projectToolResult, resultContextBudget } from "../tools/result-context"
 import { readStoredToolResult, materializeToolResult } from "./tool-result-files"
@@ -17,13 +16,8 @@ import {
 } from "./tool-checkpoints"
 import { assertRequestBudget, boundModelToolMessages } from "./request-budget"
 
-const databases: Database.Database[] = []
-afterEach(() => {
-	for (const db of databases.splice(0)) db.close()
-})
 function fixture() {
-	const db = new Database(":memory:")
-	databases.push(db)
+	if (!chatStore().read("chat")) fixtureSession(chatStore(), "chat")
 	const store = testJobStore()
 	let seq = 0
 	const create = (name = "action", args: Record<string, unknown> = {}) =>
@@ -36,7 +30,7 @@ function fixture() {
 			resources: [],
 			dependencies: [],
 		})
-	return { db, store, create }
+	return { store, create }
 }
 
 describe("durable bounded tool context", () => {
@@ -58,7 +52,7 @@ describe("durable bounded tool context", () => {
 	})
 	it("references the originating task without inserting its body into checkpoint data", () => {
 		const { store, create } = fixture()
-		fixtureSession(chatStore(), "chat")
+		if (!chatStore().read("chat")) fixtureSession(chatStore(), "chat")
 		fixtureMessage(chatStore(), "chat", "user", "Original task")
 		const first = chatStore().messages("chat")[0].id
 		fixtureMessage(chatStore(), "chat", "user", "Later unrelated task")
@@ -70,7 +64,7 @@ describe("durable bounded tool context", () => {
 		expect(checkpointMessage(store, id, "chat", 4_000)).not.toContain("Original task")
 	})
 	it("recovers multi-megabyte results and arguments under one budget without copying output", async () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const huge = "α".repeat(1_500_000)
 		const first = create("overview", { huge })
 		store.finish(first.id, "succeeded", { ok: true, text: "Fetched overview", data: { huge } })
@@ -84,7 +78,6 @@ describe("durable bounded tool context", () => {
 		const message = checkpointMessage(store, id, "chat", resultContextBudget(250_000))
 		expect(Buffer.byteLength(message)).toBeLessThanOrEqual(resultContextBudget(250_000))
 		expect(message).not.toContain(huge)
-		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_context_checkpoints'").get()).toBeUndefined()
 		const again = createToolCheckpoint(store, ids.toReversed(), "chat", "user-1")
 		expect(again).toBe(id)
 		acknowledgeToolCheckpoints([message])
@@ -99,7 +92,6 @@ describe("durable bounded tool context", () => {
 		})
 		expect(materialized.file).toBeNull()
 		expect(Buffer.byteLength(materialized.contextResult)).toBeLessThanOrEqual(12_000)
-		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
 		const page = await readStoredToolResult(`job:${first.id}:result`, "chat", store, "/tmp", 0, 16_000)
 		expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(10_976)
 		expect(page.data.nextOffset).not.toBeNull()

@@ -1,4 +1,3 @@
-import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type {
 	InspectedJob,
@@ -19,12 +18,12 @@ import {
 	isInternalSessionMetadata,
 } from "../chat/internal-sessions"
 import { sessionIsLocked } from "../chat/privacy"
-import { readChatRecord, assertChatDirectory } from "../chat/file-records"
+import { readChatRecord } from "../chat/file-records"
 import { readContextSnapshot } from "../chat/context-snapshot"
 import { recentActivity } from "../observability/activity"
 import { getChatRun } from "../chat/run-state"
-import { parseJob, parsePayload, readJobCopies, jobId } from "../tools/jobs/records"
-import { jobRelativePath } from "../tools/jobs/files"
+import { parseJob, jobId } from "../tools/jobs/records"
+import type { QueueRow } from "../chat/queue-store"
 import type { JobRecord } from "../tools/jobs/model"
 import type { FileChatMetadata, MarkdownChat } from "../chat/markdown"
 import type { FileRunRecord } from "../observability/chat-run-history"
@@ -125,38 +124,21 @@ export function inspectorSessions() {
 		warnings,
 	}
 }
-function records<T>(path: string, warnings: string[]): T[] {
-	assertChatDirectory(path)
-	if (!existsSync(path)) return []
-	return readdirSync(path)
-		.filter((name) => /^[a-zA-Z0-9_-]+\.json$/.test(name) && !name.endsWith(".events.json"))
-		.flatMap((name) => {
-			try {
-				const record = readChatRecord<T>(join(path, name))
-				return record ? [record] : []
-			} catch {
-				warnings.push("A runtime record is unavailable; inspection did not repair it.")
-				return []
-			}
-		})
-}
 function jobs(warnings: string[]): JobRecord[] {
-	const root = join(userDataDir(CLARA_SCOPE_ID), "tool-jobs", "items")
-	assertChatDirectory(root)
-	if (!existsSync(root)) return []
-	const result: JobRecord[] = []
-	for (const shard of readdirSync(root).filter((name) => /^[a-zA-Z0-9_-]{1,2}$/.test(name))) {
-		const directory = join(root, shard)
-		assertChatDirectory(directory)
-		for (const id of readdirSync(directory).filter(jobId)) {
-			try {
-				result.push(readJobCopies(join(directory, id, "meta.json"), parseJob, false))
-			} catch {
-				warnings.push("A tool job record is unavailable; inspection did not repair it.")
-			}
-		}
-	}
-	return result
+	return files()
+		.list()
+		.flatMap((chat) =>
+			[chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})].flatMap((items) =>
+				Object.values(items).flatMap((action) => {
+					try {
+						return [parseJob(action.meta)]
+					} catch {
+						warnings.push("An action record is unavailable.")
+						return []
+					}
+				}),
+			),
+		)
 }
 function jobSummary(job: JobRecord): InspectedJob {
 	return {
@@ -179,10 +161,8 @@ interface SavedResult {
 	sizeBytes: number
 	expiresAt: number
 }
-function savedResults(id: string, warnings: string[]) {
-	return records<SavedResult>(join(files().directory, ".results"), warnings).filter(
-		(row) => row.sessionId === id && validId(row.id),
-	)
+function savedResults(id: string, _warnings: string[]) {
+	return Object.values(files().read(id)?.state?.results ?? {}) as SavedResult[]
 }
 export function inspectorDetail(id: string): SubconsciousDetail {
 	const chat = session(id),
@@ -190,16 +170,10 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 	const own = summary(chat)
 	const root = files().directory
 	const ownJobRecords = jobs(warnings).filter((j) => j.owner.userId === CLARA_SCOPE_ID && j.owner.sessionId === id)
-	const runs: InspectedRun[] = records<FileRunRecord>(join(root, ".runs"), warnings)
+	const runs: InspectedRun[] = (Object.values(chat.state?.runs ?? {}) as FileRunRecord[])
 		.filter((r) => r.refId === id)
 		.map((r) => {
-			let saved: RunViewEvent[] = []
-			try {
-				if (validId(r.id))
-					saved = readChatRecord<RunViewEvent[]>(join(root, ".runs", `${r.id}.events.json`)) ?? []
-			} catch {
-				warnings.push("Run events are unavailable.")
-			}
+			const saved: RunViewEvent[] = []
 			const live = runWithUserContext(CLARA_SCOPE_ID, () => getChatRun(r.id, id))
 			const activityAll = recentActivity().filter(
 				(e) => e.event.userId === CLARA_SCOPE_ID && e.event.sessionId === id && e.event.runId === r.id,
@@ -283,13 +257,7 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 		}
 	}
 	const ownJobs = ownJobRecords.map(jobSummary).sort((a, b) => a.createdAt - b.createdAt)
-	const queue = records<{
-		id: number
-		session_id: string
-		status: string
-		run_id: string | null
-		error: string | null
-	}>(join(root, ".queue"), warnings)
+	const queue = (Object.values(chat.state?.queue ?? {}) as QueueRow[])
 		.filter((row) => row.session_id === id)
 		.map((row) => ({ id: row.id, status: row.status, runId: row.run_id, error: row.error }))
 	let schedule: SubconsciousDetail["schedule"] = null
@@ -320,7 +288,7 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 	}
 	return {
 		session: own,
-		messages: chat.messages,
+		messages: chat.messages.map(({ compact: _compact, actions: _actions, ...message }) => message),
 		runs,
 		jobs: ownJobs,
 		children,
@@ -338,38 +306,22 @@ export function inspectorContext(id: string) {
 export function inspectorJob(id: string, key: string): InspectedJobDetail {
 	session(id)
 	if (!jobId(key)) error(404, "Job not found")
-	const directory = join(userDataDir(CLARA_SCOPE_ID), "tool-jobs", jobRelativePath(key))
-	let job: JobRecord
-	try {
-		job = readJobCopies(join(directory, "meta.json"), parseJob, false)
-	} catch {
-		error(404, "Job unavailable")
-	}
+	const chat = session(id)
+	const action = [chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})]
+		.map((items) => items[key])
+		.find(Boolean)
+	if (!action) error(404, "Job unavailable")
+	const job = parseJob(action.meta)
 	if (job.id !== key || job.owner.userId !== CLARA_SCOPE_ID || job.owner.sessionId !== id) error(404, "Job not found")
-	let args: unknown = null,
-		result: unknown = null,
-		resultAvailable = false
-	try {
-		args = readJobCopies(join(directory, "args.json"), parsePayload, false).value
-	} catch {
-		/* Missing historical arguments. */
-	}
-	if (job.resultRevision !== null)
-		try {
-			const payload = readJobCopies(join(directory, "result.json"), parsePayload, false)
-			if (payload.revision === job.resultRevision) {
-				result = payload.value
-				resultAvailable = true
-			}
-		} catch {
-			/* Do not initialize or repair unavailable results. */
-		}
-	return { record: job, job: jobSummary(job), arguments: args, result, resultAvailable }
+	const args = action.payloads["args.json"]?.value ?? null
+	const result = action.payloads["result.json"]?.value ?? null
+	return { record: job, job: jobSummary(job), arguments: args, result, resultAvailable: result !== null }
 }
+
 export function inspectorResult(id: string, key: string) {
 	session(id)
 	if (!validId(key)) error(404, "Result not found")
-	const row = readChatRecord<SavedResult>(join(files().directory, ".results", `${key}.json`))
+	const row = files().read(id)?.state?.results?.[key] as SavedResult | undefined
 	if (row?.id !== key || row.sessionId !== id || typeof row.content !== "string") error(404, "Result not found")
 	return { content: row.content }
 }

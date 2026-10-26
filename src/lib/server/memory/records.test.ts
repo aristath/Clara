@@ -21,7 +21,7 @@ function chat() {
 	const files = chatStore(),
 		id = randomUUID()
 	files.create({
-		format: 1,
+		format: 2,
 		id,
 		name: "Memory",
 		name_source: "manual",

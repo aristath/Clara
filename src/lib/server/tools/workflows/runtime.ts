@@ -54,7 +54,7 @@ async function startAgent(
 				listening_mode: "disabled",
 			}
 			chatStore().create({
-				format: 1,
+				format: 2,
 				id: sessionId,
 				name: "Worker: " + job.name,
 				name_source: "manual",
