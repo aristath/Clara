@@ -1,3 +1,4 @@
+import type { MediaGenerationCatalog, MediaGenerationRequest, MediaGenerationJob } from "./media-generation"
 import type {
 	PlaybookInputs,
 	AgentConfig,
@@ -756,6 +757,13 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		media: {
+			generationCatalog: () => request<MediaGenerationCatalog>("/api/media-generations?catalog=1"),
+			generations: () => request<{ jobs: MediaGenerationJob[] }>("/api/media-generations"),
+			generate: (input: MediaGenerationRequest) =>
+				request<MediaGenerationJob>("/api/media-generations", jsonInit("POST", input)),
+			generation: (id: string) => request<MediaGenerationJob>(`/api/media-generations/${encodeURIComponent(id)}`),
+			cancelGeneration: (id: string) =>
+				request<MediaGenerationJob>(`/api/media-generations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			showOnDisplay: (id: string) =>
 				request<unknown>("/api/display", jsonInit("POST", { action: "display", mode: "media", asset_id: id })),
 			details: (id: string) => request<MediaLibraryDetails>(`/api/media/${encodeURIComponent(id)}?meta=1`),

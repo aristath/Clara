@@ -1,0 +1,221 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { beforeAll, afterAll, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type { MediaGenerationJob, MediaGenerationCatalog, Asset } from "@clara/shared"
+import type { ToolJob } from "$lib/server/tools/jobs/store"
+let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page, photo: Asset
+const releases = new Map<string, () => void>(),
+	executed: ToolJob[] = []
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-create-media-"))
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+		PLAYBOOKS_DIR: join(root, "playbooks"),
+	}))
+	const originalFetch = globalThis.fetch
+	vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+		const url = input instanceof Request ? input.url : input.toString()
+		if (url.includes(":1234/sdcpp/v1/capabilities"))
+			return Promise.resolve(
+				Response.json({
+					models: [
+						"krea2_moody_v3_fp8.safetensors",
+						"lusty_krea2_q8_0.gguf",
+						"qwen-image-2.1-UC-int8_convrot.safetensors",
+					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
+				}),
+			)
+		if (url.includes(":8896/health"))
+			return Promise.resolve(
+				Response.json({ models: { "wan-remix": { ready: true }, "minimax-h3": { ready: true } } }),
+			)
+		return originalFetch(input, init)
+	})
+	vi.doMock("$lib/server/tools/jobs/backend", () => ({
+		executeDetachedTool: async (job: ToolJob, signal: AbortSignal) => {
+			executed.push(job)
+			await new Promise<void>((resolve, reject) => {
+				releases.set(job.id, resolve)
+				signal.addEventListener("abort", () => reject(new Error("Cancelled")), { once: true })
+			})
+			const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+			const asset = await saveAssetBuffer(
+				Buffer.from(
+					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+					"base64",
+				),
+				{ filename: "created-image.png", mimeType: "image/png", source: "tool" },
+			)
+			return {
+				ok: true,
+				text: "Created",
+				attachments: [
+					{ assetId: asset.id, mimeType: asset.mimeType, filename: asset.filename, url: asset.url },
+				],
+			}
+		},
+		pollExternalJobs: () => null,
+		cancelExternalJobs: () => undefined,
+	}))
+	const { runWithUserContext, saveProfiles } = await import("$lib/server/core/users")
+	await saveProfiles([
+		{ id: "ari", label: "Ari" },
+		{ id: "other", label: "Other" },
+	])
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	photo = await runWithUserContext("ari", () =>
+		saveAssetBuffer(Buffer.from("reference"), {
+			filename: "reference.png",
+			mimeType: "image/png",
+			source: "upload",
+		}),
+	)
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const app = createApp(),
+		port = await new Promise<number>((resolve) => {
+			server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		})
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 390, height: 844 } })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })).ok()).toBe(true)
+	page = await context.newPage()
+	page.setDefaultTimeout(10000)
+})
+afterAll(async () => {
+	for (const resolve of releases.values()) resolve()
+	const { stopToolJobs } = await import("$lib/server/tools/jobs/service")
+	await stopToolJobs()
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	vi.unstubAllGlobals()
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/tools/jobs/backend")
+	if (root) rmSync(root, { recursive: true, force: true })
+})
+it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs idempotent", async () => {
+	const catalogResponse = await context.request.get("/api/media-generations?catalog=1")
+	expect(catalogResponse.status()).toBe(200)
+	const catalog = (await catalogResponse.json()) as MediaGenerationCatalog
+	expect(catalog.models.filter((m) => m.kind === "image")).toHaveLength(3)
+	expect(catalog.models.filter((m) => m.kind === "video")).toHaveLength(2)
+	expect(catalog.models.find((m) => m.id === "qwen-image-2.1")?.references.images).toBe(10)
+	const input = {
+		requestId: randomUUID(),
+		kind: "image",
+		model: "krea",
+		prompt: "Olive tree",
+		parameters: { width: 512, height: 512, steps: 8 },
+		references: { images: [photo.id] },
+	}
+	for (const bad of [
+		{ ...input, parameters: { width: 513 } },
+		{ ...input, parameters: { include_audio: true } },
+		{ ...input, references: { images: ["/etc/passwd"] } },
+		{ ...input, references: "bad" },
+		{ ...input, kind: "video", model: "wan-remix", references: {} },
+	])
+		expect((await context.request.post("/api/media-generations", { data: bad })).status()).toBe(400)
+	const accepted = await context.request.post("/api/media-generations", { data: input })
+	expect(accepted.status()).toBe(202)
+	const job = (await accepted.json()) as MediaGenerationJob
+	const retry = await context.request.post("/api/media-generations", { data: input })
+	expect(((await retry.json()) as MediaGenerationJob).id).toBe(job.id)
+	expect(
+		(await context.request.post("/api/media-generations", { data: { ...input, prompt: "Changed" } })).status(),
+	).toBe(400)
+	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
+	const stored = executed.find((j) => j.id === job.id)!
+	expect(stored.owner.sessionId).toBeUndefined()
+	expect(stored.args.reference_paths).toEqual([expect.stringContaining(photo.id)])
+	const other = await browser.newContext({
+		baseURL: new URL(accepted.url()).origin,
+	})
+	await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })
+	expect((await other.request.get(`/api/media-generations/${job.id}`)).status()).toBe(404)
+	expect((await other.request.delete(`/api/media-generations/${job.id}`)).status()).toBe(404)
+	expect(
+		((await (await other.request.get("/api/media-generations")).json()) as { jobs: MediaGenerationJob[] }).jobs,
+	).toEqual([])
+	await other.close()
+	releases.get(job.id)!()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/media-generations/${job.id}`)).json()) as MediaGenerationJob)
+					.status,
+		)
+		.toBe("succeeded")
+})
+it("creates on a phone, survives closing and reload, shows the result and supports video references and cancellation", async () => {
+	await page.goto("/app/media")
+	await page.getByRole("button", { name: "Create media", exact: true }).click()
+	const dialog = page.getByRole("dialog")
+	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Misty forest from the library")
+	await dialog.getByRole("button", { name: "Generation options", exact: true }).click()
+	await dialog.getByLabel("Steps", { exact: true }).fill("8")
+	expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+	await expect
+		.poll(async () =>
+			dialog.locator(".media-create-footer").evaluate((el) => {
+				const r = el.getBoundingClientRect()
+				return r.top >= 0 && r.bottom <= innerHeight
+			}),
+		)
+		.toBe(true)
+	await page.screenshot({ path: "/tmp/clara-create-media-mobile.png", animations: "disabled" })
+	await dialog.getByRole("button", { name: "Create image", exact: true }).click()
+	await dialog.waitFor({ state: "hidden" })
+	await page.reload()
+	await page.getByText("Misty forest from the library", { exact: true }).waitFor()
+	const jobs = (
+		(await (await context.request.get("/api/media-generations")).json()) as { jobs: MediaGenerationJob[] }
+	).jobs
+	const job = jobs.find((j) => j.prompt === "Misty forest from the library")!
+	await expect.poll(() => releases.has(job.id)).toBe(true)
+	releases.get(job.id)!()
+	await page.getByRole("button", { name: "View image", exact: true }).first().waitFor()
+	await page.getByRole("button", { name: "View image", exact: true }).first().click()
+	await dialog.locator("img").waitFor()
+	await dialog.getByRole("button", { name: "Close preview" }).click()
+	await page.getByRole("button", { name: "Create media", exact: true }).click()
+	await dialog.locator(".mantine-SegmentedControl-label").filter({ hasText: "Video" }).click()
+	await dialog.getByRole("combobox", { name: "Model", exact: true }).click()
+	await page.getByRole("option", { name: "WAN Remix", exact: true }).click()
+	await dialog.getByRole("combobox", { name: "Starting image", exact: true }).click()
+	await page.getByRole("option", { name: "reference.png", exact: true }).click()
+	await page.keyboard.press("Escape")
+	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Leaves moving in the wind")
+	await dialog.getByRole("button", { name: "Create video", exact: true }).click()
+	await dialog.waitFor({ state: "hidden" })
+	await expect.poll(() => executed.some((j) => j.args.prompt === "Leaves moving in the wind")).toBe(true)
+	const video = executed.find((j) => j.args.prompt === "Leaves moving in the wind")!
+	expect(video.name).toBe("generate_video")
+	expect(video.args.start_frame).toBe(photo.id)
+	await page.getByRole("button", { name: "Cancel video creation", exact: true }).click()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/media-generations/${video.id}`)).json()) as MediaGenerationJob)
+					.status,
+		)
+		.toBe("cancelled")
+	await page.setViewportSize({ width: 1280, height: 900 })
+	await page.getByRole("button", { name: "Create media", exact: true }).click()
+	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()
+	await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).opacity)).toBe("1")
+	await page.screenshot({ path: "/tmp/clara-create-media-desktop.png", animations: "disabled" })
+})
