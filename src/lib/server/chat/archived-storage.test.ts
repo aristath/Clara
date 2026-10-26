@@ -109,24 +109,27 @@ it("recovers a move interrupted after its metadata was committed without copying
 	expect(documentFiles(files.directory)).toEqual([{ id: "chat", path: join(files.directory, "archived/chat.md") }])
 	expect(cold.messages("chat")[0].content).toEqual(textContent("Keep these words"))
 })
-it("rejects duplicate IDs and symlink archive folders without overwriting either source", () => {
-	const files = testChatFiles()
-	fixtureSession(files, "chat")
-	const original = readFileSync(files.path("chat"), "utf8")
-	mkdirSync(join(files.directory, "archived"))
-	writeFileSync(join(files.directory, "archived/chat.md"), original)
-	expect(() => files.read("chat")).toThrow(/Duplicate conversation/)
-	expect(() => documentFiles(files.directory)).toThrow(/Duplicate conversation/)
-	expect(readFileSync(join(files.directory, "chat.md"), "utf8")).toBe(original)
-	const second = testChatFiles()
-	fixtureSession(second, "chat")
-	symlinkSync(files.directory, join(second.directory, "archived"))
-	expect(() =>
-		second.update("chat", (chat) => {
-			chat.metadata.archived_at = 123
-		}),
-	).toThrow(/symlink/)
-})
+it.each(["archived", "workers"])(
+	"rejects duplicate IDs and symlink %s folders without overwriting either source",
+	(folder) => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const original = readFileSync(files.path("chat"), "utf8")
+		mkdirSync(join(files.directory, folder))
+		writeFileSync(join(files.directory, folder, "chat.md"), original)
+		expect(() => files.read("chat")).toThrow(/Duplicate conversation/)
+		expect(() => documentFiles(files.directory)).toThrow(/Duplicate conversation/)
+		expect(readFileSync(join(files.directory, "chat.md"), "utf8")).toBe(original)
+		const second = testChatFiles()
+		fixtureSession(second, "chat")
+		symlinkSync(files.directory, join(second.directory, folder))
+		expect(() =>
+			second.update("chat", (chat) => {
+				chat.metadata.archived_at = 123
+			}),
+		).toThrow(/symlink/)
+	},
+)
 it("keeps edits to archived documents in their folder", () => {
 	const files = testChatFiles()
 	fixtureSession(files, "chat")

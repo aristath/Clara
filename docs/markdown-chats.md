@@ -3,8 +3,10 @@
 Each conversation has one authoritative file:
 `~/.clara/users/<user-id>/chats/<conversation-id>.md` for active chats, or
 `~/.clara/users/<user-id>/chats/archived/<conversation-id>.md` for archived chats.
+Delegated worker conversations live in `chats/workers/<conversation-id>.md`,
+including archived workers. Worker metadata determines placement, not the filename.
 Archiving and restoring move the same file; IDs, messages and references stay
-stable. Readers, search, action recovery and media references find both locations.
+stable. Readers, search, action recovery and media references find all three locations.
 The archive folder stays inside the same profile and retains its access controls.
 Normal, archived, private, autonomy and subconscious conversations use the same
 format and retain their account boundaries. Actual media and saved memories have
@@ -23,7 +25,7 @@ metadata. Read this document when you need to inspect or edit the archive itself
 
 - `chat_list_files({})` returns paths, titles, archive status and lock status.
   Locked titles are masked. Use the returned relative path, such as `CHAT_ID.md`
-  or `archived/CHAT_ID.md`.
+  or `archived/CHAT_ID.md` or `workers/WORKER_ID.md`.
 - `chat_search_files({"query":"exact phrase","limit":20})` searches literal
   archive text, including reasoning and action records. Optional `path` restricts
   the search. Matches include Unicode-character offsets. Narrow the query if the
@@ -46,7 +48,7 @@ metadata. Read this document when you need to inspect or edit the archive itself
   conversation note directly. Replacing the note does not require reproducing the
   archive.
 
-Only chat Markdown files at the top level or inside `archived/` in your account
+Only chat Markdown files at the top level or inside `archived/` or `workers/` in your account
 are accessible. Locks and tool
 permissions apply. Finish or stop an active turn before editing its file. Writes
 reject stale revisions, malformed documents, changed conversation identity and

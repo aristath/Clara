@@ -14,29 +14,30 @@ import { join, dirname } from "node:path"
 import { createHash } from "node:crypto"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import { parseChatMetadata, parseMarkdownChat, serializeMarkdownChat, type MarkdownChat } from "./markdown.ts"
+import { parseWorkerSessionMetadata } from "./internal-sessions.ts"
+
+function documentRoots(directory: string): string[] {
+	const roots = [directory, join(directory, "archived"), join(directory, "workers")]
+	for (const root of roots) assertRealDirectory(root)
+	return roots
+}
 
 export function documentPath(directory: string, id: string): string {
 	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error("Invalid conversation ID")
-	assertRealDirectory(directory)
-	const archived = join(directory, "archived")
-	assertRealDirectory(archived)
-	const activePath = join(directory, `${id}.md`),
-		archivedPath = join(archived, `${id}.md`)
-	const active = lstatSync(activePath, { throwIfNoEntry: false }),
-		saved = lstatSync(archivedPath, { throwIfNoEntry: false })
-	if (active && saved) throw new Error(`Duplicate conversation ${id} in active and archived folders`)
-	return saved ? archivedPath : activePath
+	const paths = documentRoots(directory).map((root) => join(root, `${id}.md`))
+	const existing = paths.filter((path) => lstatSync(path, { throwIfNoEntry: false }))
+	if (existing.length > 1) throw new Error(`Duplicate conversation ${id} in chat folders`)
+	return existing[0] ?? paths[0]
 }
 
-/** The two canonical locations; never recurse into arbitrary profile folders. */
+/** Canonical chat locations; never recurse into arbitrary profile folders. */
 export function documentFiles(directory: string): { id: string; path: string }[] {
 	const files = new Map<string, string>()
-	for (const root of [directory, join(directory, "archived")]) {
-		assertRealDirectory(root)
+	for (const root of documentRoots(directory)) {
 		if (!existsSync(root)) continue
 		for (const name of readdirSync(root).filter((name) => name.endsWith(".md"))) {
 			const id = name.slice(0, -3)
-			if (files.has(id)) throw new Error(`Duplicate conversation ${id} in active and archived folders`)
+			if (files.has(id)) throw new Error(`Duplicate conversation ${id} in chat folders`)
 			files.set(id, join(root, name))
 		}
 	}
@@ -44,9 +45,11 @@ export function documentFiles(directory: string): { id: string; path: string }[]
 }
 
 /** Publish metadata first, then move the same file. Startup repairs an interrupted move. */
-export function placeDocument(directory: string, id: string, archived: boolean): void {
+export function placeDocument(directory: string, metadata: MarkdownChat["metadata"]): void {
+	const { id, archived_at, meta } = metadata
 	const source = documentPath(directory, id)
-	const target = join(directory, ...(archived ? ["archived"] : []), `${id}.md`)
+	const folder = parseWorkerSessionMetadata(JSON.stringify(meta)) ? "workers" : archived_at !== null ? "archived" : ""
+	const target = join(directory, folder, `${id}.md`)
 	if (source === target || !existsSync(source)) return
 	fingerprint(source)
 	assertRealDirectory(dirname(target))
@@ -153,7 +156,7 @@ export function writeDocument(
 	parseMarkdownChat(text)
 	writeAtomicFile(path, text, createOnly)
 	chat.metadata.revision = next.metadata.revision
-	placeDocument(directory, chat.metadata.id, next.metadata.archived_at !== null)
+	placeDocument(directory, next.metadata)
 	observeDocument(chat, fingerprint(documentPath(directory, chat.metadata.id)))
 }
 

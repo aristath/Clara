@@ -28,7 +28,7 @@ afterEach(() => {
 	if (root) rmSync(root, { recursive: true, force: true })
 	if (artifact) rmSync(artifact, { recursive: true, force: true })
 })
-it.each(["", "archived"])(
+it.each(["", "archived", "workers"])(
 	"protects media in %s chats and pending work while excluding historical tool output",
 	(folder) => {
 		root = join(USERS_DIR, "media-reference-" + randomUUID())
