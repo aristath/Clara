@@ -47,14 +47,18 @@ export function compactSource(message: IncomingChatMessage): string {
 		.digest("hex")
 }
 
-function toolMarker(part: ToolCallPart | ToolResultPart, parts: MessagePart[]): string {
-	if (part.type === "tool_result") return actionSummary(part, parts)
+function toolMarker(
+	part: ToolCallPart | ToolResultPart,
+	parts: MessagePart[],
+	options: { messageId?: number; retainResult?: boolean },
+): string {
+	if (part.type === "tool_result") return actionSummary(part, parts, options)
 	if (part.shortcode) return inlineActionData(part, parts)
 	return runtimeJson({ kind: "tool_call", name: part.name, call_id: part.id })
 }
 
 /** Structural removal never passes reasoning, tool payloads, or metadata to the compressor. */
-export function compactSegments(message: IncomingChatMessage): CompactSegment[] {
+export function compactSegments(message: IncomingChatMessage, retainResults = false): CompactSegment[] {
 	const segments: CompactSegment[] = []
 	const push = (type: CompactSegment["type"], text: string) => {
 		if (!text.trim()) return
@@ -102,14 +106,17 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 		} else if (part.type === "tool_call" || part.type === "tool_result") {
 			if (part.type === "tool_call") {
 				const result = outcome(part)
-				push("marker", toolMarker(result ?? part, parts))
+				push(
+					"marker",
+					toolMarker(result ?? part, parts, { messageId: message.id, retainResult: retainResults }),
+				)
 			} else if (
 				!parts.some(
 					(other) =>
 						other.type === "tool_call" && (other.id === part.id || part.shortcode?.callId === other.id),
 				)
 			)
-				push("marker", toolMarker(part, parts))
+				push("marker", toolMarker(part, parts, { messageId: message.id, retainResult: retainResults }))
 		} else if (part.type === "external_context") {
 			push(
 				"marker",
@@ -132,11 +139,11 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 	return segments
 }
 
-/** Recent history retains visible wording and media, while completed traces become retrieval markers. */
-function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage {
+/** Recent history retains result data; older history keeps explicit source references. */
+function recentContextMessage(message: IncomingChatMessage, retainResults: boolean): IncomingChatMessage {
 	// Only native vision/external inputs need materialization. Audio/video references and
 	// transcripts already live in the structural segments; projecting them again duplicates speech.
-	const segments = compactSegments(message)
+	const segments = compactSegments(message, retainResults)
 	const sourceParts = normalizeContent(message.content).parts
 	if (
 		!segments.some((s) => s.type === "marker") &&
@@ -147,7 +154,7 @@ function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage
 		return message
 	return {
 		...message,
-		[COMPACTED_CONTEXT]: true,
+		[COMPACTED_CONTEXT]: retainResults ? undefined : true,
 		[CONTEXT_SEGMENTS]: segments,
 		content: {
 			version: 2,
@@ -233,10 +240,10 @@ export function compactContextMessages(
 ): IncomingChatMessage[] {
 	const resolved = resolvedFailures(messages)
 	return messages.map((message, index) => {
-		if (index >= messages.length - recentMessages) return recentContextMessage(message)
+		if (index >= messages.length - recentMessages) return recentContextMessage(message, true)
 		const record = readCompactRecord(directory, sessionId, message, recipe)
 		if (!record) {
-			const projected = recentContextMessage(message)
+			const projected = recentContextMessage(message, false)
 			if (!projected[CONTEXT_SEGMENTS]) return projected
 			return {
 				...projected,

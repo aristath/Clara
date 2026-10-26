@@ -99,7 +99,7 @@ describe("derived context view", () => {
 		expect(recalled.text).toContain("archived reasoning")
 		expect(statSync(files.path("chat")).mode & 0o777).toBe(0o600)
 	})
-	it("keeps recent wording full, strips historical tool payloads before preparation, and survives restart", async () => {
+	it("keeps recent wording and tool results available, compacts older results and survives restart", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		const id = fixtureMessage(files, "chat", "user", "Long original message. ".repeat(15))
@@ -117,7 +117,7 @@ describe("derived context view", () => {
 			const wire = await toWireMessages(message, { model: "default", sessionId: "chat" })
 			expect(wire.every((m) => m.role === "system" && m.name === "clara_runtime")).toBe(true)
 			expect(wire.map(messageParamText).join("\n")).toContain('"kind":"tool_result"')
-			expect(JSON.stringify(wire)).not.toContain('"result":"result"')
+			expect(wire.map(messageParamText).join("\n")).toContain('"result":"result"')
 		}
 		fixtureMessage(files, "chat", "user", "latest")
 		const restarted = new FileChatStore(files.directory)
@@ -129,7 +129,9 @@ describe("derived context view", () => {
 				.slice(1, -1)
 				.every((m) =>
 					m[CONTEXT_SEGMENTS]?.some(
-						(s) => s.type === "marker" && (JSON.parse(s.text) as { kind: string }).kind === "tool_result",
+						(s) =>
+							s.type === "marker" &&
+							(JSON.parse(s.text) as { kind: string; result?: string }).result === "result",
 					),
 				),
 		).toBe(true)
@@ -178,7 +180,7 @@ describe("derived context view", () => {
 	})
 })
 
-it("removes recent and unprepared historical payloads without shortening visible words or losing media and source retrieval", async () => {
+it("retains recent results while compacting older payloads without losing media or source retrieval", async () => {
 	const files = testChatFiles()
 	fixtureSession(files, "chat")
 	const id = fixtureMessage(files, "chat", "assistant", {
@@ -199,8 +201,10 @@ it("removes recent and unprepared historical payloads without shortening visible
 	for (const window of [0, 10]) {
 		const projected = compactContextMessages(rows, files.directory, "chat", window)[0]
 		const text = JSON.stringify(projected[CONTEXT_SEGMENTS])
-		for (const value of ["PRIVATE_REASONING", "PRIVATE_ARGUMENTS", "PRIVATE_RESULT", "PRIVATE_LEGACY"])
+		for (const value of ["PRIVATE_REASONING", "PRIVATE_ARGUMENTS", "PRIVATE_LEGACY"])
 			expect(text).not.toContain(value)
+		if (window === 0) expect(text).not.toContain("PRIVATE_RESULT")
+		else expect(text).toContain("PRIVATE_RESULT")
 		for (const value of ["Keep every visible word here.", "After the tool.", "Done.", "tool_result", "legacy"])
 			expect(text).toContain(value)
 		expect(normalizeContent(projected.content).parts.find((part) => part.type === "image")).toMatchObject({
@@ -213,7 +217,8 @@ it("removes recent and unprepared historical payloads without shortening visible
 			toPlanningWireMessages(projected, { sessionId: "chat" }),
 			await toWireMessages(projected, { sessionId: "chat" }),
 		]) {
-			expect(wire.map(messageParamText).join("\n")).toContain('"compacted":true')
+			if (window === 0) expect(wire.map(messageParamText).join("\n")).toContain('"compacted":true')
+			else expect(wire.map(messageParamText).join("\n")).not.toContain('"compacted":true')
 			expect(wire.map(messageParamText).join("\n")).toContain(`"message_id":${id}`)
 			expect(wire.some((m) => m.role === "tool" || "tool_calls" in m)).toBe(false)
 		}

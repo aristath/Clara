@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
-import type { ChatContextSnapshot } from "@clara/shared"
+import { resolveChatCompaction, type ChatContextSnapshot } from "@clara/shared"
 import type OpenAI from "openai"
 
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page
@@ -236,11 +236,15 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(requests).toHaveLength(before)
 })
 
-it("opening an old chat activates only its backfill, newest first, while historical payloads are already absent from preview", async () => {
+it("previews recent results and older retrieval instructions while opening a chat backfills only its own summaries", async () => {
 	const compaction = await import("$lib/server/chat/compaction")
 	const { startChatCompaction, stopChatCompaction } = await import("$lib/server/chat/compaction-service")
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const { readCompactRecord } = await import("$lib/server/chat/compact-view")
+	const { chatToolResultId } = await import("$lib/server/chat/tool-result-reference")
+	const { loadDeviceSettings, saveDeviceSettings } = await import("$lib/server/core/settings")
+	const originalCompaction = resolveChatCompaction(loadDeviceSettings().chatCompaction)
+	saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 10 } })
 	const subconcious = vi
 		.spyOn(compaction, "compactionSubconcious")
 		.mockResolvedValue({ output: "Short summary.", finish_reason: "stop" })
@@ -290,8 +294,8 @@ it("opening an old chat activates only its backfill, newest first, while histori
 	expect(previewResponse.ok()).toBe(true)
 	const preview = (await previewResponse.json()) as { snapshot: ChatContextSnapshot }
 	const history = JSON.stringify(preview.snapshot.request.messages)
-	for (const hidden of ["PRIVATE_HISTORY_REASONING", "PRIVATE_HISTORY_ARGS", "PRIVATE_HISTORY_RESULT"])
-		expect(history).not.toContain(hidden)
+	for (const hidden of ["PRIVATE_HISTORY_REASONING", "PRIVATE_HISTORY_ARGS"]) expect(history).not.toContain(hidden)
+	expect(history).toContain("PRIVATE_HISTORY_RESULT")
 	expect(history).not.toContain('\\"kind\\":\\"tool_call\\"')
 	expect(history).toContain("tool_result")
 	expect(history).not.toContain('\\"kind\\":\\"reasoning\\"')
@@ -306,6 +310,14 @@ it("opening an old chat activates only its backfill, newest first, while histori
 			(m) => (m as { role: string }).role === "tool" || "tool_calls" in (m as object),
 		),
 	).toBe(false)
+	saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 0 } })
+	const compactPreview = (await (
+		await context.request.get(`/api/sessions/${old.id}/context?source=preview`)
+	).json()) as { snapshot: ChatContextSnapshot }
+	const compactHistory = JSON.stringify(compactPreview.snapshot.request.messages)
+	expect(compactHistory).not.toContain("PRIVATE_HISTORY_RESULT")
+	expect(compactHistory).toContain("read_tool_result")
+	expect(compactHistory).toContain(chatToolResultId(source[1].id, "historical-call"))
 	const before = requests.length
 	try {
 		startChatCompaction()
@@ -333,6 +345,7 @@ it("opening an old chat activates only its backfill, newest first, while histori
 		expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("[COMPACTED]")
 		expect(requests).toHaveLength(before)
 	} finally {
+		saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: originalCompaction })
 		await stopChatCompaction()
 		subconcious.mockRestore()
 		await context.request.delete(`/api/sessions/${old.id}`)
