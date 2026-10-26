@@ -74,6 +74,9 @@ export interface JobSummary {
 	}
 }
 export interface JobRecord extends ToolJobMetadata {
+	archived?: boolean
+	input_ref?: { part: string; source: string; revision: number }
+	result_ref?: { part: string; source: string; fields: Record<string, [number, number]> }
 	revision: number
 	order: number
 	callKey: string
@@ -82,11 +85,4 @@ export interface JobRecord extends ToolJobMetadata {
 	event: FailureRecord | null
 	callOutcomeIds?: string[]
 	comicTimestamps?: { createdAt: number; updatedAt: number }
-}
-export interface JobAllocation {
-	revision: number
-	nextOrder: number
-	nextEventId: number
-	migrationFingerprint?: string
-	migrationComplete?: boolean
 }

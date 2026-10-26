@@ -1,7 +1,7 @@
 # Chat message queue
 
 The web composer stays editable while Clara is working. Send saves each chat message
-in private files under the requesting user's `chats/.queue/` before returning HTTP 202. Pending messages
+in the requesting user's canonical chat Markdown file before returning HTTP 202. Pending messages
 are server-owned: refreshing, closing the browser, and restarting Clara do not discard them.
 The server returns acknowledgement only after the conversation and its queue receipt are durably saved.
 The browser labels requests **Sending** until the server acknowledges them, and
@@ -14,7 +14,7 @@ The queue exposes the run's current `phase`: `preparing` or `responding`
 refresh, and the Stop button remains available while the stream is connecting.
 
 Messages run in order within a conversation after its current turn finishes. Separate
-conversations can run concurrently. Future queued messages stay outside the transcript
+conversations can run concurrently. Future queued messages stay in accepted-input blocks outside the authored message history
 and model context until their turn, so they cannot leak into an earlier response.
 Locked and archived conversations retain pending messages and resume when reopened.
 The queue's content is hidden while a private conversation is locked.

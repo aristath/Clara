@@ -30,9 +30,7 @@ Offsets count Unicode characters. Both tools require the current persistent
 chat and accept no session-ID selector or append flag. They do not write a
 cross-conversation long-term memory.
 
-The note is a Markdown file per user and conversation under
-`~/.clara/users/<user-id>/working-memory/`, with a hashed conversation ID as its
-filename. It survives context rollover and restart without browser storage or a new
+The note is a `note` section in the canonical conversation Markdown file. It survives context rollover and restart without browser storage or a new
 database table. A failed reload retains the last readable note in the running model loop and lets Clara continue. Oversized notes remain complete on disk, with a
 bounded automatic preview and continuation offset. Latest user instructions and
 current facts take precedence over historical notes.

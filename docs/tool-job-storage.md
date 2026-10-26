@@ -1,90 +1,66 @@
-# File-backed pending tool jobs
+# Markdown action storage
 
-This is an operator reference for persistence and recovery.
-Clara observes and controls jobs through [the job tools](tool-jobs.md); routine
-tool use does not require editing these files.
+This is an operator reference. Clara observes actions through the normal
+[job tools](tool-jobs.md); routine execution does not require editing storage.
 
-Core owns `users/<user-id>/tool-jobs/` beneath the normal Clara data root.
-This includes generic jobs and their failure/resume delivery events, workflow
-iteration checkpoints, and comic-strip checkpoints. Playbook execution, its
-work queue, and unrelated phone/automation data keep their existing owners.
+## Ownership
 
-## Layout and ownership
+A chat-originated action is an `action` block inside its source message in the
+chat's single [Markdown document](markdown-chats.md). Work accepted before a
+message exists can temporarily live in a chat-level action block.
 
-- `items/<first-two-ID-characters>/<job-id>/meta.json`: scheduling, ownership,
-  call identity, insertion order, dependency/resource keys, external handles,
-  timestamps, cancellation/delivery state, compact context previews, and the
-  optional failure/resume event with its original ID and retry/claim state.
-- `args.json` and `result.json` in that directory: complete arguments and result,
-  separate from scheduling metadata.
-- `call-results.json`: completed child outcomes needed only by this unfinished parent.
-- `comic.json`: the job's complete comic checkpoint, when applicable.
-- `iterations/<number>/meta.json` and `result.json`: iteration state and a bounded
-  preview, separately from its complete result.
-- `operation.json`: a complete, short-lived redo record for a job mutation,
-  including its next metadata and every changed payload.
-- `state.json`: allocation high-water marks and migration receipt. Gaps are valid;
-  event IDs and insertion order are never reused.
-- `initialized`: successful initialization or completed migration.
-- `staging/`: unpublished admission directories. A new job enters `items/` only
-  after its full admission intent is durable. Unpublished crash leftovers cannot
-  execute and are retained for inspection.
+A standalone media generation owns `users/<user-id>/actions/<action-id>.md` while
+pending or awaiting result handoff. It uses exactly the same action format.
+Uploaded assets need no action record. Media metadata may reference an originating
+chat, but that reference is optional. Playbook execution and unrelated automation
+state retain their own owners.
 
-JSON records have redundant current `.bak` copies. They are not historical
-snapshots. New directories are private (`0700`) and files are private (`0600`).
-Symlinks and non-regular record files are rejected. Do not edit live records or
-run another Core/manual writer against the same data root.
+## Records
 
-All stores for a root share one synchronous writer in the Core process, including
-during development module reloads. The metadata index is rebuilt from files at
-startup. Status, session, call identity, event, and undelivered indexes are
-in-memory projections, not another authoritative catalog. Supervisor polling
-reads active metadata rather than completed history or large payloads.
+Each action has stable identity, capability/call identity, inputs, status,
+necessary routing and execution information, external handles when relevant,
+and an understandable outcome with asset references. Structured fields use one
+compact JSON header; outcome text is ordinary Markdown immediately below it or in the referenced original result part.
+Inputs are named `input`, structured outputs `outcome`. On handoff, matching original call/result fields become hash-checked references instead of duplicate payloads; typed result readers reconstruct those fields exactly. Summaries derivable from
+these fields are rebuilt when read. Temporary workflow/comic progress and child
+outcomes remain only while their parent needs them.
 
-`job:...`, `loop:...`, and `checkpoint:...` handles address pending work only.
-Results handed off to a caller use its normal conversation-owned result cache.
-Recovery manifests lose completed IDs rather than retaining result receipts.
+The underlying runtime can project typed arguments/results and scheduling
+metadata from this record. It does not create per-job metadata, argument, result,
+allocation, journal or backup files. Private files use mode `0600` and directories
+`0700`. Symlinks and non-regular files are rejected.
 
-## Completion and retirement
+All stores for a profile share one synchronous writer, including during module
+reloads. Status, owner, call identity, resource and delivery indexes are rebuilt
+in memory. Active polling excludes archived outcomes. Global resource admission
+is withheld when unreadable action state could conceal a reservation.
 
-After result handoff, all terminal job records are removed, including success,
-failure, cancellation and unknown outcomes. Removal atomically moves the directory
-to `retiring/` and clears all in-memory indexes; startup finishes interrupted
-directory deletion. No archive, tombstone or completed-job receipt is kept.
-Existing delivered terminal records are pruned on recovery and supervision.
+## Admission, completion and recovery
 
-Before retirement, waiting callers receive the typed outcome, dependencies settle,
-and an unfinished parent stores any required child outcome in its own progress.
-If Clara still needs to respond, a new minimal pending continuation stores routing
-and a bounded outcome hint without the original arguments or result payload. It
-is removed once acknowledged. Generated media retains the generation details;
-ordinary conversation results stay in their existing transcript owner.
+Admission is atomically committed before an action can execute or be acknowledged
+as accepted. Starting and completing work update the owning Markdown document.
+A terminal outcome and any required failure event are published together. Atomic
+replacement keeps the previous committed state intact if publication fails.
 
-## Recovery and execution
+After handoff, a chat keeps the action's inputs and understandable outcome in its
+own history. Temporary execution checkpoints/resources/dependencies are removed.
+A standalone completed generation retires its execution record after its output
+has reached the media library. Waiting callers receive the typed result first;
+an unfinished parent retains any child data it still needs. Necessary result
+continuations remain pending until acknowledged.
 
-A mutation saves its full redo record before materializing payloads and metadata.
-The redo record remains authoritative until both copies of every affected record
-are published. A terminal state and its required failure event commit together
-in job metadata. Reads can use the committed operation while repair is pending;
-a subsequent mutation first finishes the preceding operation.
+A result-save failure retries persistence with the returned outcome in memory;
+it never executes the action again. Delivery retries likewise do not regenerate
+media or repeat an external effect. Restart resumes provably resumable work;
+started actions with unprovable effects become `unknown`. External handles remain
+the authority for polling and cancellation.
 
-Recovery retries every three seconds. Damaged bytes are retained in `.damaged`
-files before repair. A readable current replica repairs its peer; conflicting
-copies at the same revision are treated as ambiguous. Missing or unreadable
-existing storage is not an empty new installation.
+`job:ID:result`, `job:ID:arguments` and `job:ID:record` resolve through the owning
+action. `loop:` and `checkpoint:` handles use retained progress/checkpoints while
+needed. Ownership checks continue to apply. Exact non-ledger overflow results
+live as result blocks in their owning chat rather than separate files.
 
-Unreadable jobs are excluded from dispatch while unrelated resource-free jobs
-can continue. Resource-consuming admission waits while an unreadable ledger
-could conceal a reservation. Once the record becomes readable, automatic recovery
-restores its index and normal scheduling. An unreadable dependency never becomes
-a successful prerequisite.
-
-A result-save failure retries persistence with the returned result held in the
-active execution; it does not call the tool again. Chat projection and failure
-continuations have separate retry/acknowledgment state. A transcript delivery
-failure does not repeat a completed action or regenerate media.
-
-Startup preserves the established recovery policy: resumable coordinators resume;
-started actions with unprovable external outcomes become `unknown`. Existing
-external handles remain the authority for polling and cancellation. A filesystem
-migration cannot provide exactly-once external execution across all crashes.
+If a source message is reverted, its unfinished actions retain only cancellation
+state until they stop. A deleted conversation can temporarily retain a hidden
+minimal cancellation record; the file disappears when that work finishes. Its
+messages, note, queued input and follow-ups are no longer available.

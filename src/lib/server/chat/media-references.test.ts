@@ -4,8 +4,10 @@ import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { mediaReferences } from "./media-references"
+import { serializeAction } from "./markdown"
 const data = vi.hoisted(() => ({ image: "", historical: "" }))
-vi.mock("./markdown", () => ({
+vi.mock("./markdown", async (original) => ({
+	...(await original<typeof import("./markdown")>()),
 	parseMarkdownChat: () => ({
 		metadata: { meta: {} },
 		messages: [
@@ -35,10 +37,13 @@ it("protects rendered chat media, configuration and pending work while excluding
 		pending = randomUUID()
 	writeFileSync(join(root, "chats/chat.md"), "fixture")
 	writeFileSync(join(root, "settings.json"), JSON.stringify({ image: configured }))
-	mkdirSync(join(root, "tool-jobs/items/job"), { recursive: true })
+	mkdirSync(join(root, "actions"), { recursive: true })
 	writeFileSync(
-		join(root, "tool-jobs/items/job/args.json"),
-		JSON.stringify({ reference: pending, backend_job_id: "active-backend" }),
+		join(root, "actions/job.md"),
+		serializeAction("job", {
+			meta: { id: "job", status: "pending", deliveredAt: null },
+			payloads: { "args.json": { revision: 0, value: { reference: pending, backend_job_id: "active-backend" } } },
+		}),
 	)
 	artifact = join(PLAYBOOKS_DIR, "artifacts/media-reference-" + randomUUID())
 	mkdirSync(artifact, { recursive: true })

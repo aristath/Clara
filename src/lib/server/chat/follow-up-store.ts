@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto"
-import { existsSync, readdirSync } from "node:fs"
-import { join } from "node:path"
-import { readChatRecord, writeChatRecord } from "./file-records.ts"
+import { documents, readChatState, saveChatState } from "./document.ts"
 import type { FileChatMessage, MarkdownChat } from "./markdown"
 
 export interface FollowUp {
@@ -17,12 +15,8 @@ export interface FollowUp {
 	runId?: string
 }
 
-function path(directory: string, id: string): string {
-	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error("Invalid follow-up conversation ID")
-	return join(directory, ".follow-ups", `${id}.json`)
-}
 export function readFollowUp(directory: string, id: string): FollowUp | null {
-	const value = readChatRecord<FollowUp>(path(directory, id))
+	const value = readChatState<FollowUp>(directory, id, "followUp")
 	if (
 		value &&
 		(value.sessionId !== id ||
@@ -44,15 +38,12 @@ export function readFollowUp(directory: string, id: string): FollowUp | null {
 	return value
 }
 export function saveFollowUp(directory: string, value: FollowUp): void {
-	writeChatRecord(path(directory, value.sessionId), value)
+	saveChatState(directory, value.sessionId, "followUp", value)
 }
 export function pendingFollowUps(directory: string): FollowUp[] {
-	const folder = join(directory, ".follow-ups")
-	if (!existsSync(folder)) return []
-	return readdirSync(folder)
-		.filter((name) => name.endsWith(".json"))
-		.map((name) => readFollowUp(directory, name.slice(0, -5))!)
-		.filter((value) => value.status === "pending" || value.status === "claimed")
+	return documents(directory)
+		.map((chat) => chat.state?.followUp as FollowUp | undefined)
+		.filter((value): value is FollowUp => !!value && (value.status === "pending" || value.status === "claimed"))
 }
 export function cancelFollowUp(directory: string, id: string): void {
 	const value = readFollowUp(directory, id)
@@ -68,7 +59,7 @@ export function followUpSourceHash(message: FileChatMessage): string {
 
 /** Called synchronously with canonical history writes, so a revert/unarchive cannot revive a timer. */
 export function invalidateFollowUp(directory: string, chat: MarkdownChat, previous: FileChatMessage[] = []): void {
-	const value = readFollowUp(directory, chat.metadata.id)
+	const value = chat.state?.followUp as FollowUp | undefined
 	if (!value || (value.status !== "pending" && value.status !== "claimed")) return
 	const source = chat.messages.find((m) => m.id === value.sourceMessageId && m.role === "assistant")
 	const old = previous.find((m) => m.id === value.sourceMessageId)
@@ -80,5 +71,5 @@ export function invalidateFollowUp(directory: string, chat: MarkdownChat, previo
 		(value.sourceHash !== null && followUpSourceHash(source) !== value.sourceHash) ||
 		(old?.state === "final" && followUpSourceHash(old) !== followUpSourceHash(source))
 	)
-		cancelFollowUp(directory, value.sessionId)
+		(chat.state ??= {}).followUp = { ...value, status: "cancelled" }
 }

@@ -3,7 +3,6 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { fixtureSession, resetTestChatFiles } from "./file-test-support"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import Database from "better-sqlite3"
 import { currentUserId } from "../core/users"
 import type { AssistantTurnInput } from "./assistant-turn"
 import type { ChatExecutionContext } from "./context"
@@ -41,7 +40,6 @@ const mocks = vi.hoisted(() => ({
 	messageParamText: vi.fn(),
 	toWireMessages: vi.fn(),
 	generateChatTitle: vi.fn(),
-	getUserStateHandle: vi.fn(),
 	loadChatMessages: vi.fn(),
 	getChatSession: vi.fn(),
 	activateContextSummary: vi.fn(),
@@ -172,7 +170,6 @@ describe("chat execution", () => {
 		resetTestChatFiles(chatStore())
 		vi.clearAllMocks()
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
-		mocks.getUserStateHandle.mockReturnValue({ id: "user-store" })
 		mocks.loadChatMessages.mockReturnValue([])
 		mocks.activateContextSummary.mockReturnValue({ summaryMessageId: 90, snapshotId: 91, highWaterMessageId: 13 })
 		mocks.fetchModelContextWindow.mockResolvedValue(8000)
@@ -410,35 +407,30 @@ describe("chat execution", () => {
 		"supplies the accepted job result regardless of old compaction settings (%s)",
 		async (_compact) => {
 			const { executeChatRun } = await import("./execution")
-			const db = new Database(":memory:")
-			try {
-				const store = getToolJobStore()
-				const job = store.create({
-					name: "himalaya_message_send",
-					args: {},
-					callId: "send",
-					mode: "wait",
-					owner: { userId: currentUserId(), sessionId: "chat", runId: "original", workspace: "/tmp" },
-					resources: [],
-					dependencies: [],
-				})
-				store.finish(job.id, "succeeded", { ok: true, text: "Email already sent" })
-				mocks.getUserStateHandle.mockReturnValue({ db })
-				const run = { ...fakeRun(), sessionId: "chat" }
-				await executeChatRun(run, { sessionId: "chat", messages: [], resumeJobIds: [job.id] })
-				const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
-				expect(JSON.stringify(input.messages.filter((m) => m.role !== "system"))).not.toContain("clara_source")
-				expect(input.messages).toContainEqual(
-					expect.objectContaining({
-						role: "system",
-						content: expect.stringContaining("Email already sent") as unknown,
-					}),
-				)
-				expect(mocks.executeToolCalls).not.toHaveBeenCalled()
-				expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
-			} finally {
-				db.close()
-			}
+			fixtureSession(chatStore(), "chat")
+			const store = getToolJobStore()
+			const job = store.create({
+				name: "himalaya_message_send",
+				args: {},
+				callId: "send",
+				mode: "wait",
+				owner: { userId: currentUserId(), sessionId: "chat", runId: "original", workspace: "/tmp" },
+				resources: [],
+				dependencies: [],
+			})
+			store.finish(job.id, "succeeded", { ok: true, text: "Email already sent" })
+			const run = { ...fakeRun(), sessionId: "chat" }
+			await executeChatRun(run, { sessionId: "chat", messages: [], resumeJobIds: [job.id] })
+			const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+			expect(JSON.stringify(input.messages.filter((m) => m.role !== "system"))).not.toContain("clara_source")
+			expect(input.messages).toContainEqual(
+				expect.objectContaining({
+					role: "system",
+					content: expect.stringContaining("Email already sent") as unknown,
+				}),
+			)
+			expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+			expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 		},
 	)
 	it("starts ordinary chat work", async () => {
@@ -894,7 +886,6 @@ describe("chat execution steering", () => {
 	beforeEach(() => {
 		resetTestChatFiles(chatStore())
 		vi.clearAllMocks()
-		mocks.getUserStateHandle.mockReturnValue({ id: "user-store" })
 		mocks.estimateRequestSafetyTokens.mockReturnValue(0)
 		mocks.resolvePlanningContextWindow.mockImplementation(
 			(configured: number | undefined, discovered: number | undefined) =>

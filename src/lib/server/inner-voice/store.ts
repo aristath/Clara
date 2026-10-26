@@ -84,7 +84,7 @@ export function startThought(content: string, ctx: ToolContext): string {
 	const files = chatStore("clara")
 	if (!files.session(id))
 		files.create({
-			format: 1,
+			format: 2,
 			id,
 			name: "Private thought",
 			name_source: "manual",

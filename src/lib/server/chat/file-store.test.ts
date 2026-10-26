@@ -16,7 +16,7 @@ function store() {
 }
 function metadata(id = "chat-1"): FileChatMetadata {
 	return {
-		format: 1,
+		format: 2,
 		id,
 		name: "A chat",
 		name_source: "manual",
@@ -168,16 +168,14 @@ describe("FileChatStore", () => {
 		expect(existsSync(join(files.directory, ".live", "chat-1.md"))).toBe(false)
 	})
 
-	it("ignores a stale live file left behind after the finalized archive was committed", () => {
+	it("keeps streaming in memory and commits later tool delivery to the completed message", () => {
 		const files = store()
 		files.create(metadata())
 		const assistant = files.appendMessage("chat-1", "assistant", "Reply", { state: "streaming" })!
-		const livePath = join(files.directory, ".live", "chat-1.md")
-		const stale = readFileSync(livePath, "utf8")
+		expect(existsSync(join(files.directory, ".live"))).toBe(false)
 		files.updateMessage("chat-1", assistant.id, (message) => {
 			message.state = "final"
 		})
-		writeFileSync(livePath, stale)
 		files.updateMessage("chat-1", assistant.id, (message) => {
 			message.content.parts.push({ type: "text", text: "Later tool delivery" })
 		})

@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto"
-import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { embedTextBatch, embeddingConfigFromSettings, type EmbeddingConfig } from "../embeddings.ts"
-import { readChatRecord, writeChatRecord } from "./file-records.ts"
 import { recallSource, recallText } from "./related-memories.ts"
 import type { FileChatMessage, MarkdownChat } from "./markdown"
 import type { Settings } from "@clara/shared"
@@ -11,7 +9,11 @@ import type { Settings } from "@clara/shared"
 type Entry = [string, string, string[]]
 type Cache = Record<string, Entry>
 const active = new Map<string, Promise<unknown>>()
-export const embeddingsPath = (directory: string, sessionId: string) => join(directory, `${sessionId}.embeddings.json`)
+const caches = new Map<string, Cache>()
+const cacheKey = (directory: string, sessionId: string) => join(directory, sessionId)
+export function clearMessageEmbeddings(directory: string, sessionId: string): void {
+	caches.delete(cacheKey(directory, sessionId))
+}
 export function messageChunks(text: string): string[] {
 	const chars = Array.from(text),
 		result: string[] = []
@@ -48,14 +50,6 @@ export function encodeMessageVectors(vectors: number[][], dims: number): string[
 		return b.toString("base64")
 	})
 }
-function read(path: string): Cache {
-	try {
-		const value = readChatRecord<Cache>(path)
-		return value && typeof value === "object" && !Array.isArray(value) ? value : {}
-	} catch {
-		return {}
-	}
-}
 function valid(entry: unknown, model: string, source: string, count: number, dims: number): entry is Entry {
 	if (
 		!Array.isArray(entry) ||
@@ -79,8 +73,8 @@ function valid(entry: unknown, model: string, source: string, count: number, dim
 	})
 }
 export function pruneMessageEmbeddings(directory: string, chat: MarkdownChat): void {
-	const path = embeddingsPath(directory, chat.metadata.id),
-		cache = read(path)
+	const path = cacheKey(directory, chat.metadata.id),
+		cache = caches.get(path) ?? {}
 	const sources = new Map(
 		chat.messages.filter((m) => m.state === "final").map((m) => [String(m.id), recallSource(m)]),
 	)
@@ -91,8 +85,8 @@ export function pruneMessageEmbeddings(directory: string, chat: MarkdownChat): v
 			changed = true
 		}
 	if (changed) {
-		if (Object.keys(cache).length) writeChatRecord(path, cache)
-		else rmSync(path, { force: true })
+		if (Object.keys(cache).length) caches.set(path, cache)
+		else caches.delete(path)
 	}
 }
 export type MessageEmbedder = (texts: string[], config: EmbeddingConfig) => Promise<number[][]>
@@ -105,7 +99,7 @@ export async function cachedMessageEmbeddings(
 	signal?: AbortSignal,
 	embedder?: MessageEmbedder,
 ): Promise<Map<number, string[]>> {
-	const path = embeddingsPath(directory, sessionId),
+	const path = cacheKey(directory, sessionId),
 		previous = active.get(path) ?? Promise.resolve()
 	const work = previous
 		.catch(() => undefined)
@@ -119,7 +113,7 @@ export async function cachedMessageEmbeddings(
 				createHash("sha256")
 					.update(JSON.stringify([config.baseUrl, dims, "paragraphs-2000-overlap200-v1"]))
 					.digest("hex")
-			const cache = read(path),
+			const cache = caches.get(path) ?? {},
 				result = new Map<number, string[]>()
 			let changed = false
 			try {
@@ -144,7 +138,7 @@ export async function cachedMessageEmbeddings(
 			} finally {
 				// Re-check after inference: edits/deletions cannot publish obsolete derived data.
 				const latest = current()
-				if (!latest) rmSync(path, { force: true })
+				if (!latest) caches.delete(path)
 				else {
 					const sources = new Map(
 						latest.messages.filter((m) => m.state === "final").map((m) => [String(m.id), recallSource(m)]),
@@ -154,7 +148,7 @@ export async function cachedMessageEmbeddings(
 							delete cache[id]
 							changed = true
 						}
-					if (changed) writeChatRecord(path, cache)
+					if (changed) caches.set(path, cache)
 				}
 			}
 			return result

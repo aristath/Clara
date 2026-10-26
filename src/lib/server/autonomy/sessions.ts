@@ -62,7 +62,7 @@ export function ensureAutonomySession(
 
 	const nextId = handle.session(baseId) ? `${baseId}_${randomUUID()}` : baseId
 	handle.create({
-		format: 1,
+		format: 2,
 		id: nextId,
 		name: kind === "generic" ? "Generic autonomy" : "User autonomy",
 		name_source: "manual",

@@ -1,9 +1,9 @@
-import { readFileSync, symlinkSync, unlinkSync } from "node:fs"
+import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it } from "vitest"
 import { fixtureMessage, fixtureSession, testChatFiles } from "../chat/file-test-support"
 import { readChatFile, writeChatFile } from "./chat-files"
-import { serializeMarkdownChat } from "../chat/markdown"
+import { parseMarkdownChat, serializeMarkdownChat } from "../chat/markdown"
 
 it("pages the exact Unicode file body without losing characters at byte boundaries", () => {
 	const files = testChatFiles()
@@ -53,4 +53,52 @@ it("confines reads and edits to real chat files and rejects stale writes and ID 
 			files,
 		),
 	).toThrow(/unique/)
+})
+
+it("reads and edits one complete message without replacing the rest of the chat", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	const first = fixtureMessage(files, "chat", "user", "First original")
+	const second = fixtureMessage(files, "chat", "assistant", "Second original")
+	files.update("chat", (chat) => {
+		chat.note = "Keep this note"
+	})
+	const page = readChatFile({ path: "chat.md", message_id: second }, files)
+	const selected = parseMarkdownChat(page.text)
+	expect(selected.messages.map((message) => message.id)).toEqual([second])
+	expect(page.text).not.toContain("First original")
+	selected.messages[0].content.parts = [{ type: "text", text: "A corrected response" }]
+	writeChatFile(
+		{
+			path: "chat.md",
+			message_id: second,
+			content: serializeMarkdownChat(selected),
+			expected_sha256: (page.data as { sha256: string }).sha256,
+		},
+		files,
+	)
+	expect(files.read("chat")?.note).toBe("Keep this note")
+	expect(files.messages("chat")[0].id).toBe(first)
+	expect(files.messages("chat")[0].content.parts[0]).toEqual({ type: "text", text: "First original" })
+	expect(files.messages("chat")[1].content.parts[0]).toEqual({ type: "text", text: "A corrected response" })
+})
+it("reads good messages beside damaged metadata and repairs only through an explicit current-file hash", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	const first = fixtureMessage(files, "chat", "user", "First original")
+	const second = fixtureMessage(files, "chat", "assistant", "Second original")
+	const third = fixtureMessage(files, "chat", "user", "Third original")
+	const original = readFileSync(files.path("chat"), "utf8")
+	writeFileSync(files.path("chat"), original.replace(`"id":${second}`, `"id":`))
+	const raw = readChatFile({ path: "chat.md" }, files)
+	expect(raw.data).toHaveProperty("history_error")
+	const selected = readChatFile({ path: "chat.md", message_id: third }, files)
+	expect(parseMarkdownChat(selected.text).messages.map((message) => message.id)).toEqual([third])
+	expect(selected.text).toContain("Third original")
+	writeChatFile(
+		{ path: "chat.md", content: original, expected_sha256: (raw.data as { sha256: string }).sha256 },
+		files,
+	)
+	expect(files.messages("chat").map((message) => message.id)).toEqual([first, second, third])
+	expect(files.session("chat")?.history_error).toBeUndefined()
 })

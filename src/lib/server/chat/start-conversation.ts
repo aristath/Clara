@@ -21,7 +21,7 @@ export function startConversation(input: { title: string; message: string; invoc
 		if (!chat) {
 			chat = {
 				metadata: {
-					format: 1,
+					format: 2,
 					id,
 					name: input.title,
 					name_source: "manual",

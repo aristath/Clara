@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto"
-import { rmSync } from "node:fs"
-import { join } from "node:path"
 import { normalizeDisplayContent, reasoningSegments, type MessagePart } from "@clara/shared"
 import { emitActivity } from "../observability/activity.ts"
-import { assertChatDirectory, readChatRecord, writeChatRecord } from "./file-records.ts"
-import type { FileChatMessage } from "./markdown.ts"
+import { readChatState, saveChatState } from "./document.ts"
+import type { FileChatMessage, MarkdownChat } from "./markdown.ts"
 
 interface ReadState {
 	version: 1
@@ -31,13 +29,8 @@ export function publicReplyToken(message: FileChatMessage): string | null {
 	return parts.length ? createHash("sha256").update(JSON.stringify(parts)).digest("hex") : null
 }
 
-function pathFor(directory: string, sessionId: string): string {
-	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(sessionId)) throw new Error("Invalid conversation ID")
-	return join(directory, ".read-state", `${sessionId}.json`)
-}
-
 function readState(directory: string, sessionId: string): ReadState | null {
-	const value = readChatRecord<ReadState>(pathFor(directory, sessionId))
+	const value = readChatState<ReadState>(directory, sessionId, "read")
 	if (!value) return null
 	if (
 		value.version !== 1 ||
@@ -69,6 +62,7 @@ export function recordReplyChanges(
 	previous: FileChatMessage[],
 	messages: FileChatMessage[],
 	userId: string,
+	target?: MarkdownChat,
 ): void {
 	const prior = new Map(previous.map((message) => [String(message.id), publicReplyToken(message)]))
 	const current = new Map(
@@ -77,12 +71,13 @@ export function recordReplyChanges(
 			return token ? [[String(message.id), token] as const] : []
 		}),
 	)
-	const saved = readState(directory, sessionId)
+	const saved = target ? (target.state?.read as ReadState | undefined) : readState(directory, sessionId)
 	const state = saved ?? { version: 1 as const, throughId: 0, pending: {} }
 	const pending = Object.fromEntries(Object.entries(state.pending).filter(([id]) => current.has(id)))
 	for (const [id, token] of current) if (prior.get(id) !== token) pending[id] = token
 	if (JSON.stringify(pending) === JSON.stringify(state.pending)) return
-	writeChatRecord(pathFor(directory, sessionId), { ...state, pending })
+	if (target) (target.state ??= {}).read = { ...state, pending }
+	else saveChatState(directory, sessionId, "read", { ...state, pending })
 	emitActivity({ type: "chat.read-state.updated", userId, sessionId })
 }
 
@@ -109,14 +104,8 @@ export function acknowledgeReplies(
 		}
 	}
 	if (changed) {
-		writeChatRecord(pathFor(directory, sessionId), state)
+		saveChatState(directory, sessionId, "read", state)
 		emitActivity({ type: "chat.read-state.updated", userId, sessionId })
 	}
 	return accepted
-}
-
-export function removeReadState(directory: string, sessionId: string): void {
-	const path = pathFor(directory, sessionId)
-	assertChatDirectory(join(directory, ".read-state"))
-	rmSync(path, { force: true })
 }

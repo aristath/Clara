@@ -4,7 +4,7 @@ import { parseMarkdownChat, serializeMarkdownChat, type MarkdownChat } from "./m
 function fixture(): MarkdownChat {
 	return {
 		metadata: {
-			format: 1,
+			format: 2,
 			id: "conversation-1",
 			name: "Ideas — ιδέες",
 			name_source: "manual",
@@ -107,49 +107,80 @@ function fixture(): MarkdownChat {
 	}
 }
 
-describe("Markdown chat transcript", () => {
-	it("round-trips metadata, privacy, IDs, reasoning, multipart content and streaming states exactly", () => {
+describe("Markdown chat document", () => {
+	it("round-trips complete message blocks, provenance, reasoning, attachments and privacy", () => {
 		const chat = fixture()
 		const text = serializeMarkdownChat(chat)
 		expect(parseMarkdownChat(text)).toEqual(chat)
-		expect(text).toContain(" - REASONING - ")
-		expect(text).toContain("=== CHAT DIVIDER: TOOL - ")
-		expect(text).toContain("CALL=call%20%2F%3A1 - TOOL=media_list")
-		expect(text).toContain("Hello\n\\=== CHAT DIVIDER:")
+		expect(text.match(/^<!-- clara:message -->$/gm)).toHaveLength(4)
+		expect(text).not.toContain(" - META=")
+		expect(text).toContain("Before<think>Consider\nthis.</think>After")
 	})
-
-	it("round-trips empty text, consecutive reasoning sections and exact newline boundaries", () => {
+	it("round-trips reserved markers, their escapes, fences, Unicode and exact whitespace", () => {
 		for (const text of [
 			"",
 			"\n",
 			"\r\n",
 			"<think></think>",
-			"<think>x</think><think>y</think>",
 			"before<think>unfinished",
-			"=== CHAT DIVIDER: x",
-			"\\\\=== CHAT DIVIDER: x",
 			" text \n\n",
+			"<!-- clara:message -->",
+			"\\<!-- clara:end-message -->",
+			"\\\\<!-- clara:part -->",
+			"```json\n<!-- clara:message -->\n{}\n```\nΕλληνικά 🌿",
 		]) {
 			const chat = fixture()
 			chat.messages[0].content = { version: 1, parts: [{ type: "text", text }] }
 			expect(parseMarkdownChat(serializeMarkdownChat(chat))).toEqual(chat)
 		}
 	})
-
-	it("rejects damaged dividers and inconsistent message metadata instead of silently dropping content", () => {
+	it("keeps compaction and readable outcomes with the original message", () => {
+		const chat = fixture()
+		chat.note = "A note\n<!-- clara:message -->"
+		chat.state = { read: { throughId: 101, pending: {} } }
+		chat.messages[0].compact = {
+			version: 4,
+			source: "hash",
+			messageId: 101,
+			methods: ["model"],
+			createdAt: 1,
+			segments: [
+				{ type: "text", text: "A compact paragraph.\n" },
+				{ type: "marker", text: '{"kind":"attachment"}' },
+			],
+		}
+		chat.messages[0].actions = {
+			job: {
+				meta: { id: "job", status: "succeeded" },
+				payloads: {
+					"result.json": { revision: 2, value: { ok: true, text: "Image created.\n<!-- clara:action -->" } },
+				},
+			},
+		}
+		const serialized = serializeMarkdownChat(chat)
+		expect(serialized).toContain("A compact paragraph.\n")
+		expect(serialized).toContain("Image created.\n")
+		expect(parseMarkdownChat(serialized)).toEqual(chat)
+	})
+	it("reports a malformed metadata block's physical location", () => {
+		const text = serializeMarkdownChat(fixture()).replace('"id":101', '"id":')
+		expect(() => parseMarkdownChat(text)).toThrow(/message metadata at line/)
+		// The next boundary remains independently locatable for repair/chunk readers.
+		expect(text.match(/^<!-- clara:message -->$/gm)).toHaveLength(4)
+	})
+	it("rejects unknown sections, missing boundaries, duplicate identities and invalid parts", () => {
 		const text = serializeMarkdownChat(fixture())
 		for (const broken of [
-			text.replace("---\n", ""),
-			text.replace(" - MESSAGE - ", " - UNKNOWN - "),
-			text.replace("ID=101.0.0", "ID=999.0.0"),
+			text.replace("clara:chat", "clara:unknown"),
+			text.replace("<!-- clara:part -->", "<!-- clara:unknown -->"),
+			text.replace("<!-- clara:end-message -->\n", ""),
+			text.replace('"id":102', '"id":101'),
+			text.replace('"type":"image"', '"type":"unknown"'),
 			text.slice(0, -1),
-			text.replace("Hello\n", "Hello\n=== CHAT DIVIDER: forged\n"),
-		]) {
+		])
 			expect(() => parseMarkdownChat(broken)).toThrow()
-		}
 	})
-
-	it("rejects invalid conversation paths and message identities before serializing", () => {
+	it("validates paths and ownership before serializing", () => {
 		const chat = fixture()
 		chat.metadata.id = "../escape"
 		expect(() => serializeMarkdownChat(chat)).toThrow()
@@ -157,41 +188,4 @@ describe("Markdown chat transcript", () => {
 		chat.messages[0].session_id = "other"
 		expect(() => serializeMarkdownChat(chat)).toThrow()
 	})
-
-	it("rejects duplicate IDs, missing segments and mismatched tool pairing", () => {
-		const chat = fixture()
-		const text = serializeMarkdownChat(chat)
-		chat.messages.push(chat.messages[0])
-		expect(() => serializeMarkdownChat(chat)).toThrow(/Duplicate/)
-		for (const broken of [
-			text.replace("ID=102.0.1", "ID=102.0.9"),
-			text.replace("ID=102.0.1", "ID=102.0.0"),
-			text.replace("CALL=call%20%2F%3A1", "CALL=wrong"),
-			text.replace('"type": "image"', '"type": "unknown"'),
-		])
-			expect(() => parseMarkdownChat(broken)).toThrow()
-	})
-})
-
-it("keeps literal reasoning tags in a user message classified as a user message", () => {
-	const chat = fixture()
-	chat.messages = chat.messages.slice(0, 1)
-	chat.messages[0].content = {
-		version: 1,
-		parts: [{ type: "text", text: "Please explain <think> and </think> tags" }],
-	}
-	const serialized = serializeMarkdownChat(chat)
-	expect(serialized).not.toContain(" - REASONING - ")
-	expect(parseMarkdownChat(serialized)).toEqual(chat)
-})
-
-it("preserves quoted provider tags as literal code while separating actual reasoning", () => {
-	const chat = fixture()
-	chat.messages = chat.messages.slice(1, 2)
-	const text =
-		"Example: `<think>literal</think>`\n```js\nconst tag = '<think>';\n```\n<think>Actual reasoning</think>Visible reply"
-	chat.messages[0].content = { version: 1, parts: [{ type: "text", text }] }
-	const markdown = serializeMarkdownChat(chat)
-	expect((markdown.match(/ - REASONING - /g) ?? []).length).toBe(1)
-	expect(parseMarkdownChat(markdown)).toEqual(chat)
 })

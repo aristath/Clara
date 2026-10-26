@@ -1,13 +1,14 @@
-import { existsSync, readdirSync, rmSync } from "node:fs"
-import { join } from "node:path"
 import { chatStore, chatsDirectory } from "./file-store"
-import { readChatRecord, writeChatRecord } from "./file-records"
+import { documentIndex, documentSnapshot, updateDocument } from "./document.ts"
+import { createHash } from "node:crypto"
+import { normalizeContent } from "@clara/shared"
 
 export interface QueueRow {
 	id: number
 	request_id: string
 	session_id: string
 	content: string
+	content_hash?: string
 	options: string
 	status: "queued" | "running" | "done" | "failed"
 	message_id: number | null
@@ -15,28 +16,53 @@ export interface QueueRow {
 	error: string | null
 	created_at: number
 }
-function directory() {
-	return join(chatsDirectory(), ".queue")
-}
-function path(id: number) {
-	if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid queue ID")
-	return join(directory(), `${id}.json`)
-}
 export function queuedRecords(): QueueRow[] {
-	if (!existsSync(directory())) return []
-	return readdirSync(directory())
-		.filter((name) => /^\d+\.json$/.test(name))
-		.map((name) => readChatRecord<QueueRow>(path(Number(name.slice(0, -5))))!)
+	return documentIndex(chatsDirectory())
+		.flatMap((chat) =>
+			Object.values(chat.state?.queue ?? {}).map((value) => {
+				const row = value as QueueRow
+				const message =
+					row.status !== "done" && !row.content && row.message_id !== null
+						? documentSnapshot(chatsDirectory(), chat.metadata.id)?.messages.find(
+								(message) => message.id === row.message_id,
+							)
+						: undefined
+				return {
+					...row,
+					options: row.options ?? "{}",
+					content: row.content ?? JSON.stringify(message?.content ?? { version: 3, parts: [] }),
+				}
+			}),
+		)
 		.sort((a, b) => a.id - b.id)
 }
 export function queueRecord(id: number): QueueRow | null {
-	return readChatRecord<QueueRow>(path(id))
+	return queuedRecords().find((row) => row.id === id) ?? null
 }
 export function queueReceipt(requestId: string): QueueRow | null {
 	return queuedRecords().find((row) => row.request_id === requestId) ?? null
 }
 export function saveQueueRecord(row: QueueRow): void {
-	writeChatRecord(path(row.id), row)
+	if (
+		!updateDocument(chatsDirectory(), row.session_id, (chat) => {
+			const saved: Partial<QueueRow> = { ...row }
+			saved.content_hash ??= createHash("sha256").update(row.content).digest("hex")
+			saved.content = JSON.stringify(normalizeContent(row.content))
+			if (row.status === "done") delete saved.options
+			if (
+				row.status === "done" ||
+				(row.message_id !== null && chat.messages.some((message) => message.id === row.message_id))
+			)
+				delete saved.content
+			;((chat.state ??= {}).queue ??= {})[String(row.id)] = saved
+		})
+	)
+		throw new Error("Conversation not found")
+}
+export function queueContentMatches(row: QueueRow, content: string): boolean {
+	return row.content_hash
+		? row.content_hash === createHash("sha256").update(content).digest("hex")
+		: row.content === content
 }
 export function updateQueueRecord(id: number, changes: Partial<QueueRow>): boolean {
 	const row = queueRecord(id)
@@ -56,7 +82,9 @@ export function clearQueueRecords(sessionId: string, messageIds?: ReadonlySet<nu
 			row.session_id === sessionId &&
 			(!messageIds || (row.message_id !== null && messageIds.has(row.message_id)))
 		)
-			rmSync(path(row.id))
+			updateDocument(chatsDirectory(), sessionId, (chat) => {
+				delete chat.state?.queue?.[String(row.id)]
+			})
 }
 
 /** Keep send receipts so a lost acknowledgement cannot resurrect a discarded request. */

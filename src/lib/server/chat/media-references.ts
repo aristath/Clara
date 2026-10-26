@@ -1,16 +1,26 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { USERS_DIR, PLAYBOOKS_DIR, SHARED_DIR, CLARA_DIR } from "../core/paths"
-import { parseMarkdownChat } from "./markdown"
+import { parseMarkdownChat, markdownBlocks, parseAction, type StoredAction } from "./markdown"
 
 /** Inspect live uses, not historical tool-result descriptions of generated files. */
 export function mediaReferences(): { assets: Set<string>; pending: string } {
 	const assets = new Set<string>(),
 		pending: string[] = []
 	const collect = (value: unknown) => {
+		if (value === undefined) return
 		const text = typeof value === "string" ? value : JSON.stringify(value)
 		for (const id of text.matchAll(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi))
 			assets.add(id[0])
+	}
+	const action = (record: StoredAction) => {
+		if (
+			record.meta.archived ||
+			!(["queued", "running", "pending"].includes(String(record.meta.status)) || record.meta.deliveredAt === null)
+		)
+			return
+		collect(record)
+		pending.push(JSON.stringify(record))
 	}
 	const walk = (root: string, visit: (path: string) => void, excluded = new Set<string>()) => {
 		if (!existsSync(root)) return
@@ -32,20 +42,32 @@ export function mediaReferences(): { assets: Set<string>; pending: string } {
 					if (!file.endsWith(".md")) continue
 					const chat = parseMarkdownChat(readFileSync(join(chats, file), "utf8"))
 					collect(chat.metadata.meta)
-					for (const message of chat.messages)
+					collect(chat.note)
+					for (const row of Object.values(chat.state?.queue ?? {}))
+						if (["queued", "running"].includes(String((row as { status?: string }).status))) collect(row)
+					for (const record of Object.values(chat.actions ?? {})) action(record)
+					for (const message of chat.messages) {
+						for (const record of Object.values(message.actions ?? {})) action(record)
 						for (const part of message.content.parts) {
 							if (part.type === "tool_call" || part.type === "tool_result") continue
 							collect(part)
 						}
+					}
 				}
+			walk(join(root, "actions"), (path) => {
+				if (!path.endsWith(".md")) return
+				for (const block of markdownBlocks(readFileSync(path, "utf8"))) {
+					if (block.kind !== "action") throw new Error("Invalid standalone action")
+					action(parseAction(block.metadata, block.body))
+				}
+			})
 			for (const entry of readdirSync(root, { withFileTypes: true })) {
-				if (["assets", "chats"].includes(entry.name)) continue
+				if (["assets", "chats", "actions"].includes(entry.name)) continue
 				const path = join(root, entry.name)
 				const visit = (file: string) => {
 					if (!/\.(json|md)(\.bak)?$/.test(file)) return
 					const text = readFileSync(file, "utf8")
 					collect(text)
-					if (file.includes("/tool-jobs/")) pending.push(text)
 				}
 				if (entry.isDirectory()) walk(path, visit)
 				else if (entry.isFile()) visit(path)

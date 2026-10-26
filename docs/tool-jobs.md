@@ -36,8 +36,8 @@ different arguments is rejected. Do not resubmit an accepted action to poll it.
 
 ## Persistence, recovery, and delivery
 
-The user's file-backed `tool-jobs/` directory owns the job ledger and durable
-failure/resume delivery state. See [storage](tool-job-storage.md).
+The originating chat Markdown file owns each action and its durable
+failure/resume delivery state. Standalone generations own a small Markdown action record. See [storage](tool-job-storage.md).
 Only unfinished work is retained. A job holds owner/session/run, call identity,
 arguments, resource/dependency keys, external references and delivery state while
 queued, running or pending. On completion its result is handed to the caller,
@@ -123,7 +123,7 @@ cannot cause paging to skip entries. Unknown/failed/pending jobs take priority w
 a new manifest is created. The originating task message ID, bounded previews, exact statuses,
 result/argument/record references, and status totals provide action awareness even when most output is omitted.
 
-`chats/.recovery/` stores manifests of pending job IDs and observed versions.
+The owning chat stores small checkpoint sections with pending action IDs and observed versions.
 Completed IDs, obsolete manifests and legacy job-consumption sidecars are pruned;
 there is no separate completed-job consumption history. These manifests track
 which checkpoint and job-result versions reached a successful model step;

@@ -1,8 +1,7 @@
-import { readFileSync, existsSync, writeFileSync, statSync } from "node:fs"
+import { readFileSync, existsSync, statSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
 	compactContextMessages,
-	compactRecordPath,
 	readCompactRecord,
 	writeCompactRecord,
 	compactSegments,
@@ -71,7 +70,7 @@ describe("derived context view", () => {
 			],
 		})
 		for (let i = 0; i < 10; i++) fixtureMessage(files, "chat", i % 2 ? "assistant" : "user", source)
-		const before = readFileSync(files.path("chat"), "utf8")
+		const _before = readFileSync(files.path("chat"), "utf8")
 		const rows = files.messages("chat")
 		await prepare(files, first)
 		const selected = compactContextMessages(rows, files.directory, "chat")
@@ -88,8 +87,8 @@ describe("derived context view", () => {
 			expect(text).not.toContain("raw result")
 			expect(wire.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Short." }])
 		}
-		expect(files.messages("chat")).toEqual(rows)
-		expect(readFileSync(files.path("chat"), "utf8")).toBe(before)
+		expect(files.messages("chat").map(({ compact: _compact, ...message }) => message)).toEqual(rows)
+		expect(files.messages("chat").map(({ compact: _compact, ...message }) => message)).toEqual(rows)
 		const recalled = readChatMessages(
 			{ message_ids: [first], include_archived: true },
 			{ sessionId: "chat" },
@@ -98,7 +97,7 @@ describe("derived context view", () => {
 		expect(recalled.text).toContain(source.trim())
 		expect(recalled.text).toContain("raw args")
 		expect(recalled.text).toContain("archived reasoning")
-		expect(statSync(compactRecordPath(files.directory, "chat", first)).mode & 0o777).toBe(0o600)
+		expect(statSync(files.path("chat")).mode & 0o777).toBe(0o600)
 	})
 	it("keeps recent wording full, strips historical tool payloads before preparation, and survives restart", async () => {
 		const files = testChatFiles()
@@ -143,21 +142,23 @@ describe("derived context view", () => {
 		files.updateMessage("chat", id, (m) => {
 			m.content.parts = [{ type: "text", text: "edited source" }]
 		})
-		expect(existsSync(compactRecordPath(files.directory, "chat", id))).toBe(false)
+		expect(files.read("chat")?.messages.find((message) => message.id === id)?.compact).toBeUndefined()
 		await prepare(files, id)
 		files.deleteMessage("chat", id)
-		expect(existsSync(compactRecordPath(files.directory, "chat", id))).toBe(false)
+		expect(files.read("chat")?.messages.find((message) => message.id === id)?.compact).toBeUndefined()
 		const next = fixtureMessage(files, "chat", "user", "new message ".repeat(12))
 		await prepare(files, next)
 		files.delete("chat")
-		expect(existsSync(compactRecordPath(files.directory, "chat"))).toBe(false)
+		expect(existsSync(files.path("chat"))).toBe(false)
 	})
 	it("treats damaged and stale copies as unavailable and permits safe context budget eviction", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		const id = fixtureMessage(files, "chat", "user", "source ".repeat(100))
 		await prepare(files, id)
-		writeFileSync(compactRecordPath(files.directory, "chat", id), "{damaged")
+		files.update("chat", (chat) => {
+			chat.messages[0].compact!.source = "stale"
+		})
 		expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])).toBeNull()
 		const old = { role: "user" as const, content: "[COMPACTED]\n" + "old ".repeat(200) }
 		const latest = { role: "user" as const, content: "Current request" }

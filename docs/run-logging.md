@@ -63,8 +63,8 @@ Per-step files rotate around 128,000 characters. `meta.json` records source/run
 identity and final status. Read the last numbered file in the relevant step when
 investigating a failure, then compare it with durable state.
 
-Other useful artifacts are bounded per-user `context-recovery.jsonl`, full
-managed `chats/.results/` records with expiry metadata, Himalaya result files, and
+Other useful inspection data includes transient context-recovery activity and full
+overflow result sections in canonical chats with expiry metadata, Himalaya result files, and
 `edge/tls-events.log`. See [storage](storage.md) for owners.
 
 ## Operator checks

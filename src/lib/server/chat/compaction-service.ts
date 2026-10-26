@@ -1,12 +1,6 @@
 import { onChatMessageFinalized, type FileChatStore } from "./file-store"
 import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
-import {
-	compactSource,
-	compactionFingerprint,
-	readCompactRecord,
-	writeCompactRecord,
-	pruneCompactRecords,
-} from "./compact-view"
+import { compactSource, compactionFingerprint, readCompactRecord, writeCompactRecord } from "./compact-view"
 import { loadDeviceSettings } from "../core/settings"
 import { resolveChatCompaction } from "@clara/shared"
 import { runWithUserContext } from "../core/users"
@@ -47,7 +41,6 @@ export class ChatCompactor {
 				const recipe = compactionFingerprint(settings)
 				const messages = entry.store.messages(entry.id)
 				if (entry.reconcile) {
-					pruneCompactRecords(entry.store.directory, entry.id, messages)
 					entry.reconcile = false
 				}
 				let retryAt = Infinity

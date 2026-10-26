@@ -1,4 +1,4 @@
-import { writeChatRecord } from "./file-records"
+import { updateDocument } from "./document"
 import { afterEach } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -26,7 +26,7 @@ export function fixtureSession(
 	agent: string | null = null,
 ): void {
 	files.create({
-		format: 1,
+		format: 2,
 		id,
 		name,
 		name_source: "manual",
@@ -79,25 +79,29 @@ export function fixtureRunRecord(
 	created = 1,
 	updated = created,
 ): void {
-	writeChatRecord(join(files.directory, ".runs", `${id}.json`), {
-		id,
-		kind: "chat",
-		title,
-		refId,
-		status,
-		summary: null,
-		error: null,
-		createdAt: created,
-		updatedAt: updated,
-		sequenceId: files.nextMessageId(),
+	if (!refId) throw new Error("Fixture run requires an owner")
+	updateDocument(files.directory, refId, (chat) => {
+		;((chat.state ??= {}).runs ??= {})[id] = {
+			id,
+			kind: "chat",
+			title,
+			refId,
+			status,
+			summary: null,
+			error: null,
+			createdAt: created,
+			updatedAt: updated,
+			sequenceId: files.nextMessageId(),
+		}
 	})
 }
 
 export function resetTestChatFiles(files: FileChatStore): void {
-	const jobs = join(dirname(files.directory), "tool-jobs")
+	const jobs = join(dirname(files.directory), "actions")
 	closeJobFiles(jobs)
 	rmSync(jobs, { recursive: true, force: true })
 	for (const chat of files.list()) files.delete(chat.metadata.id)
+	for (const { id } of files.archiveEntries()) rmSync(files.path(id), { force: true })
 	for (const name of [".runs", ".queue", ".live", ".message-sequence"])
 		rmSync(join(files.directory, name), { recursive: true, force: true })
 }

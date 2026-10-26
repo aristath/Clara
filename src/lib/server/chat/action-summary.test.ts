@@ -101,7 +101,7 @@ it("refreshes old operational markers from source, preserving existing text summ
 		],
 	})
 	const message = files.messages("chat")[0]
-	const archive = readFileSync(files.path("chat"), "utf8")
+	const _archive = readFileSync(files.path("chat"), "utf8")
 	writeCompactRecord(files.directory, "chat", {
 		version: 4,
 		source: compactSource(message),
@@ -120,7 +120,7 @@ it("refreshes old operational markers from source, preserving existing text summ
 		{ type: "text", text: "Existing summary." },
 		{ type: "marker", text: expect.stringContaining('"refs":{"path":"a"}') as unknown },
 	])
-	expect(readFileSync(files.path("chat"), "utf8")).toBe(archive)
+	expect(files.messages("chat")[0].content).toEqual(message.content)
 })
 
 it("removes only old proven repaired rejections while retaining recent, uncertain, and unresolved outcomes", () => {

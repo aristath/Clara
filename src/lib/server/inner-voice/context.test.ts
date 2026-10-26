@@ -160,6 +160,7 @@ it("reloads only the current conversation's notes on initial context, tool conti
 	for (const user of ["ari", "clara"]) {
 		await runWithUserContext(user, async () => {
 			fixtureSession(chatStore(), "notes-context")
+			fixtureSession(chatStore(), "other-conversation")
 			await writeWorkingMemory("other-conversation", "UNRELATED_NOTE")
 			await writeWorkingMemory("notes-context", `${user}: first note`)
 			const context = await prepareChatExecutionContext({

@@ -1,14 +1,12 @@
 import { shortcodeLabel, runtimeJson, type ToolCallPart } from "@clara/shared"
 import {
-	checkpointRecordPath as checkpointPath,
-	consumedJobPath as jobPath,
-	type ToolCheckpointRecord,
+	checkpointRecords,
+	readCheckpointRecord,
+	saveCheckpointRecord,
+	removeCheckpointRecord,
 } from "./runtime-records"
-import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records"
 import { chatStore, chatsDirectory } from "./file-store"
 import { createHash } from "node:crypto"
-import { existsSync, readdirSync, rmSync } from "node:fs"
-import { join } from "node:path"
 import type { ToolJobStore } from "../tools/jobs/store"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import type { ToolResult } from "../tools/types"
@@ -28,46 +26,25 @@ interface CheckpointEntry {
 	incorporated: number
 }
 
-export const checkpointRecordPath = (id: string, root = chatsDirectory()) => checkpointPath(id, root)
-export const consumedJobPath = (id: string, root = chatsDirectory()) => jobPath(id, root)
 export function readJobConsumption(id: string, root = chatsDirectory()): number[] {
-	const directory = join(root, ".recovery")
-	if (!existsSync(directory)) return []
-	return [
-		...new Set(
-			readdirSync(directory)
-				.filter((name) => /^[a-f0-9]{64}\.json$/.test(name))
-				.flatMap((name) => readChatRecord<ToolCheckpointRecord>(join(directory, name))?.versions?.[id] ?? []),
-		),
-	]
+	return [...new Set(Object.values(checkpointRecords(root)).flatMap((record) => record.versions?.[id] ?? []))]
 }
-/** Recovery manifests describe only work that still exists. */
 export function pruneToolCheckpoints(db: ToolJobStore, root = chatsDirectory()): void {
-	const directory = join(root, ".recovery")
-	if (!existsSync(directory)) return
-	assertChatDirectory(directory)
-	for (const name of readdirSync(directory)) {
-		if (!/^[a-f0-9]{64}\.json$/.test(name)) continue
-		const path = join(directory, name),
-			record = readChatRecord<ToolCheckpointRecord>(path)
-		if (!record) continue
-		const ids = record.job_ids.filter((id) => db.getMetadata(id) !== null)
-		if (!ids.length) {
-			rmSync(path, { force: true })
-			rmSync(path + ".bak", { force: true })
-		} else if (ids.length !== record.job_ids.length)
-			writeChatRecord(path, {
-				...record,
-				job_ids: ids,
-				versions: Object.fromEntries(Object.entries(record.versions ?? {}).filter(([id]) => ids.includes(id))),
-			})
-	}
-	const obsolete = join(directory, "jobs")
-	if (existsSync(obsolete)) {
-		assertChatDirectory(obsolete)
-		for (const name of readdirSync(obsolete)) {
-			if (/^[a-f0-9]{64}\.json(?:\.bak)?$/.test(name)) rmSync(join(obsolete, name), { force: true })
-		}
+	for (const [id, record] of Object.entries(checkpointRecords(root))) {
+		const ids = record.job_ids.filter((job) => !!db.getMetadata(job) && !db.files.get(job)?.archived)
+		if (!ids.length) removeCheckpointRecord(id, record.session_id, root)
+		else if (ids.length !== record.job_ids.length)
+			saveCheckpointRecord(
+				id,
+				{
+					...record,
+					job_ids: ids,
+					versions: Object.fromEntries(
+						Object.entries(record.versions ?? {}).filter(([key]) => ids.includes(key)),
+					),
+				},
+				root,
+			)
 	}
 }
 
@@ -89,15 +66,19 @@ export function createToolCheckpoint(db: ToolJobStore, ids: string[], sessionId:
 	const priority = (status: string) =>
 		["unknown", "failed", "running", "pending", "queued", "cancelled", "succeeded"].indexOf(status)
 	prioritized.sort((a, b) => priority(a.status) - priority(b.status) || b.updated_at - a.updated_at)
-	const path = checkpointRecordPath(id, chatsDirectory(userId))
-	const existing = readChatRecord<ToolCheckpointRecord>(path)
+	const root = chatsDirectory(userId)
+	const existing = readCheckpointRecord(id, root)
 	if (!existing)
-		writeChatRecord(path, {
-			session_id: sessionId,
-			job_ids: prioritized.map((job) => job.id),
-			created_at: Date.now(),
-			presented: false,
-		})
+		saveCheckpointRecord(
+			id,
+			{
+				session_id: sessionId,
+				job_ids: prioritized.map((job) => job.id),
+				created_at: Date.now(),
+				presented: false,
+			},
+			root,
+		)
 	return id
 }
 
@@ -108,7 +89,7 @@ export function checkpointPage(
 	offset = 0,
 	budget = MODEL_RESULT_BYTES,
 ): Record<string, unknown> {
-	const row = readChatRecord<ToolCheckpointRecord>(checkpointRecordPath(id))
+	const row = readCheckpointRecord(id, chatsDirectory())
 	if (row?.session_id !== sessionId) throw new Error(`Tool result '${id}' is not available in this session`)
 	const ids = row.job_ids.filter((id) => db.getMetadata(id) !== null)
 	// Inspect bounded metadata, never fetch/parse complete results or arguments for a checkpoint.
@@ -255,7 +236,7 @@ export function checkpointMessage(db: ToolJobStore, id: string, sessionId: strin
 /** One manifest budget covers simultaneous restart and background-continuation events. */
 export function combineToolCheckpoints(db: ToolJobStore, ids: string[], sessionId: string, userId: string): string {
 	const jobs = ids.flatMap((id) => {
-		const row = readChatRecord<ToolCheckpointRecord>(checkpointRecordPath(id))
+		const row = readCheckpointRecord(id, chatsDirectory())
 		if (row?.session_id !== sessionId)
 			throw new Error("Tool recovery checkpoint does not belong to this conversation")
 		return row.job_ids
@@ -267,8 +248,7 @@ export function acknowledgeToolCheckpoints(contents: string[]): void {
 	for (const content of contents) {
 		if (content.startsWith(PREFIX)) {
 			const [id, ...json] = content.slice(PREFIX.length).split("\n")
-			const path = checkpointRecordPath(id)
-			const record = readChatRecord<ToolCheckpointRecord>(path)
+			const record = readCheckpointRecord(id, chatsDirectory())
 			if (!record) throw new Error("Tool checkpoint is missing")
 			const page = JSON.parse(json.join("\n")) as { jobs: { job_id: string; updated_at: number }[] }
 			// Acknowledge only jobs actually presented in this bounded page.
@@ -277,7 +257,7 @@ export function acknowledgeToolCheckpoints(contents: string[]): void {
 				if (!record.job_ids.includes(job.job_id)) throw new Error("Job is outside this checkpoint")
 				versions[job.job_id] = [...new Set([...(versions[job.job_id] ?? []), job.updated_at])]
 			}
-			writeChatRecord(path, { ...record, presented: true, versions })
+			saveCheckpointRecord(id, { ...record, presented: true, versions }, chatsDirectory())
 		}
 	}
 }

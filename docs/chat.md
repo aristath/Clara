@@ -69,8 +69,8 @@ history starts read when the feature is introduced; new output is tracked from
 its canonical publication onward, including delayed media and public updates to
 a completed response.
 
-Read receipts are per profile and conversation, stored separately under
-`users/<profile>/chats/.read-state/` without rewriting or reordering transcripts.
+Read receipts are per profile and conversation, stored as small sections in the
+canonical chat Markdown file without changing message content or order.
 Each reply version is acknowledged separately through
 `POST /api/sessions/:id/read` with `{messages: [{id, token}]}`. The token comes from
 the message API's `read_token` field. Stale tokens cannot clear newer output, and

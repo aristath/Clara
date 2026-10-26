@@ -56,7 +56,8 @@ beforeAll(async () => {
 	}))
 	const { FileChatStore } = await import("$lib/server/chat/file-store")
 	const { fixtureSession, fixtureMessage, fixtureRunRecord } = await import("$lib/server/chat/file-test-support")
-	const { writeChatRecord } = await import("$lib/server/chat/file-records")
+	const { updateDocument } = await import("$lib/server/chat/document")
+	const { emitActivity } = await import("$lib/server/observability/activity")
 	const { saveContextSnapshot } = await import("$lib/server/chat/context-snapshot")
 	const { ToolJobStore } = await import("$lib/server/tools/jobs/store")
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
@@ -124,15 +125,13 @@ beforeAll(async () => {
 	})
 	fixtureRunRecord(inner, "run-earlier", "Earlier generation", "thought-garden", "error", 12, 20)
 	fixtureRunRecord(inner, "run-latest", "Latest generation", "thought-garden", "done", 30, 40)
-	writeChatRecord(join(inner.directory, ".runs/run-earlier.events.json"), [
-		{
-			id: 1,
-			runId: "run-earlier",
-			eventType: "error",
-			createdAt: 20,
-			payload: { error: "Recorded provider failure" },
-		},
-	])
+	emitActivity({
+		type: "error",
+		userId: "clara",
+		sessionId: "thought-garden",
+		runId: "run-earlier",
+		error: "Recorded provider failure",
+	})
 	saveContextSnapshot(inner.directory, "thought-garden", {
 		source: "sent",
 		capturedAt: 35,
@@ -173,7 +172,7 @@ beforeAll(async () => {
 		}
 	})
 	fixtureMessage(inner, "worker", "assistant", "Delegated research evidence.", 14)
-	const store = new ToolJobStore(join(root, "users/clara/tool-jobs"))
+	const store = new ToolJobStore(join(root, "users/clara/actions"))
 	const job = store.create({
 		name: "memory_query",
 		args: { query: "garden associations" },
@@ -186,17 +185,21 @@ beforeAll(async () => {
 	jobId = job.id
 	store.claim(job.id)
 	store.finish(job.id, "succeeded", { ok: true, text: longResult })
-	writeChatRecord(join(inner.directory, ".results/full.json"), {
-		id: "full",
-		sessionId: "thought-garden",
-		content: "A separately saved tool result.",
-		sizeBytes: 32,
-		expiresAt: Date.now() + 100000,
+	updateDocument(inner.directory, "thought-garden", (chat) => {
+		;((chat.state ??= {}).results ??= {}).full = {
+			id: "full",
+			sessionId: "thought-garden",
+			content: "A separately saved tool result.",
+			sizeBytes: 32,
+			expiresAt: Date.now() + 100000,
+		}
 	})
-	writeChatRecord(join(inner.directory, ".results/alien.json"), {
-		id: "alien",
-		sessionId: "own-time",
-		content: "Not this session's result.",
+	updateDocument(inner.directory, "own-time", (chat) => {
+		;((chat.state ??= {}).results ??= {}).alien = {
+			id: "alien",
+			sessionId: "own-time",
+			content: "Not this session's result.",
+		}
 	})
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
