@@ -14,12 +14,25 @@ import {
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useDebouncedValue } from "@mantine/hooks"
-import { Copy, Download, Images, Pencil, RefreshCw, Search, Trash2, Upload } from "lucide-react"
-import { useRef, useState } from "react"
+import {
+	Copy,
+	Download,
+	Images,
+	Pencil,
+	RefreshCw,
+	Search,
+	Trash2,
+	Upload,
+	ImagePlus,
+	WandSparkles,
+} from "lucide-react"
+import { useCallback, useRef, useState } from "react"
 import { formatFileSize, type Asset, type MediaKind, type MediaLibraryOptions } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
 import { queryKeys } from "../query-keys"
+import { MediaCreateDialog, mediaGenerationsKey } from "../features/media/MediaCreateDialog"
+import { MediaGenerations } from "../features/media/MediaGenerations"
 import { COMIC_MIME } from "../features/comic-strip/manifest"
 import {
 	MediaAssetDialogs,
@@ -48,6 +61,8 @@ export function MediaLibrary() {
 	const [source, setSource] = useState<MediaLibraryOptions["source"]>("all")
 	const [page, setPage] = useState(1)
 	const [selection, setSelection] = useState<MediaSelection | null>(null)
+	const [createOpen, setCreateOpen] = useState(false)
+	const [createReference, setCreateReference] = useState<Asset | undefined>()
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const options = { search: debouncedSearch, kind, source, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }
 	const assetsQuery = useQuery({
@@ -55,13 +70,17 @@ export function MediaLibrary() {
 		queryFn: () => clara.media.list(options),
 		refetchInterval: 30_000,
 	})
-	async function refresh() {
+	const refresh = useCallback(async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.assets }),
 			queryClient.invalidateQueries({ queryKey: ["breathing-presets"] }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
 		])
-	}
+	}, [queryClient])
+	const creationComplete = useCallback(() => {
+		void refresh()
+		setNotice({ text: "Media created." })
+	}, [refresh])
 	const uploadMutation = useMutation({
 		mutationFn: async (files: File[]) => {
 			const saved: Asset[] = []
@@ -121,7 +140,16 @@ export function MediaLibrary() {
 						Tool outputs, breathing presets, and uploaded files.
 					</Text>
 				</div>
-				<Group gap="xs">
+				<Group gap="xs" className="media-library-actions">
+					<Button
+						leftSection={<ImagePlus size={16} />}
+						onClick={() => {
+							setCreateReference(undefined)
+							setCreateOpen(true)
+						}}
+					>
+						Create media
+					</Button>
 					<input
 						ref={fileInputRef}
 						type="file"
@@ -155,6 +183,7 @@ export function MediaLibrary() {
 					</Tooltip>
 				</Group>
 			</Group>
+			<MediaGenerations onOpen={(id) => setSelection({ id, action: "preview" })} onComplete={creationComplete} />
 			<Group className="media-filters" align="end" gap="sm">
 				<TextInput
 					className="media-search"
@@ -263,6 +292,20 @@ export function MediaLibrary() {
 									<Group justify="space-between" gap={4} wrap="nowrap">
 										<MediaOrigin asset={asset} />
 										<Group gap={2} wrap="nowrap">
+											{asset.mimeType.startsWith("image/") && (
+												<Tooltip label="Create from this image">
+													<ActionIcon
+														variant="subtle"
+														aria-label={`Create from ${asset.filename}`}
+														onClick={() => {
+															setCreateReference(asset)
+															setCreateOpen(true)
+														}}
+													>
+														<WandSparkles size={14} />
+													</ActionIcon>
+												</Tooltip>
+											)}
 											<Tooltip label={copiedId === asset.id ? "Copied" : "Copy Markdown"}>
 												<ActionIcon
 													aria-label={`Copy link to ${asset.filename}`}
@@ -326,6 +369,23 @@ export function MediaLibrary() {
 					)}
 				</>
 			)}
+			<MediaCreateDialog
+				key={createReference?.id ?? "new"}
+				opened={createOpen}
+				reference={createReference}
+				onClose={() => setCreateOpen(false)}
+				onCreated={(job) => {
+					queryClient.setQueryData<{ jobs: import("@clara/shared").MediaGenerationJob[] }>(
+						mediaGenerationsKey,
+						(old) => ({ jobs: [job, ...(old?.jobs ?? []).filter((j) => j.id !== job.id)] }),
+					)
+					void queryClient.invalidateQueries({ queryKey: mediaGenerationsKey })
+					setNotice({
+						text: job.status === "succeeded" ? "Media created." : "Creation queued. You can keep browsing.",
+					})
+					if (job.status === "succeeded") void refresh()
+				}}
+			/>
 			{selection && (
 				<MediaAssetDialogs
 					selection={selection}

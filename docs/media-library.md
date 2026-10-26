@@ -33,6 +33,31 @@ as escaped text, limited to the first 64 KiB; download retrieves the full file.
 Other formats can be downloaded for their associated application. Media previews
 do not start model inference or change Clara's server-side speech playback.
 
+## Create images and videos
+
+Choose **Create media**, select Image or Video, then choose a model and enter a
+prompt. The dialog uses the same image/video tools, editable recipe defaults and
+shared generation queue as Clara. Available image models are Krea, Krea-2 and
+Qwen Image 2.1; video models are WAN Remix and MiniMax H3.
+
+Add saved visual identities under **People**, and select library files or upload
+references under **Reference files**. Image cards also offer **Create from this
+image**. WAN requires a starting image and supports an optional ending image;
+MiniMax supports image, video and audio references. Each model's reference limits
+and supported controls are reflected in the dialog. **Generation options** contains
+sampling, quality and other model-specific settings.
+
+The dialog fills the screen on phones and keeps its action buttons visible while
+scrolling. After submission you can close it, browse elsewhere, or reload the page:
+**Creations** shows saved job progress, cancellation, failures and links to the
+finished outputs. Successful outputs enter your normal library with generation
+provenance. Creating media here does not create a chat or trigger a Clara reply.
+
+Jobs use the existing durable tool-job system. Repeating a submission after an
+uncertain network response reuses its request ID. Interrupted jobs retain that
+system's recovery rules; an unknown image outcome is shown explicitly rather than
+silently generating a duplicate.
+
 ## Descriptions, people and tags
 
 Use **Edit details** on a file to edit its filename, free-text description, and
@@ -232,6 +257,15 @@ See [migration and recovery](media-metadata.md) before deploying this storage ch
   returns bounded text `{text, truncated}`, and `?download=1` downloads it.
 - `PATCH /api/media/:id` accepts any of `{filename?, description?, people?, tags?}` (at least one field) and returns updated metadata.
 - `DELETE /api/media/:id` returns `{ok:true}` after deletion.
+
+- `GET /api/media-generations?catalog=1` returns supported models, live availability,
+  recipe defaults, controls, styles and saved identity names.
+- `POST /api/media-generations` accepts `{requestId, kind, model, prompt, parameters,
+identities?, references?}` and returns a durable job receipt with HTTP 202.
+  References are owned asset IDs, never client-supplied filesystem paths.
+- `GET /api/media-generations` lists your library creation jobs; `GET` or `DELETE`
+  `/api/media-generations/:id` reads or cancels one. Chat jobs and other profiles'
+  jobs are excluded.
 
 Ordinary assets keep their `/api/assets/:id` links. Breathing preset IDs are
 `breathing:<cache-filename>` and must be URL-encoded. Both media and asset file
