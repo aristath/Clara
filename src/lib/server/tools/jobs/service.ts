@@ -20,6 +20,7 @@ const overrides = new Map<string, (signal: AbortSignal) => Promise<string | Tool
 let timer: ReturnType<typeof setInterval> | null = null
 let stopping = false
 let initializing = false
+const checkpointCleanedAt = new Map<string, number>()
 let profileRetry: ReturnType<typeof setTimeout> | undefined
 
 export function getToolJobExecutor(): ToolJobExecutor {
@@ -106,8 +107,6 @@ export async function dispatchToolJob(input: {
 		const completed = await executor.wait(job.id, input.signal)
 		return {
 			...(completed.result ?? { ok: false, text: `Tool job ${completed.status}.` }),
-			resultId: `job:${job.id}:result`,
-			resultUpdatedAt: completed.updatedAt,
 		}
 	} finally {
 		input.signal?.removeEventListener("abort", abort)
@@ -132,8 +131,6 @@ export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs
 	const job = await getToolJobExecutor().wait(id, signal, timeoutMs)
 	return {
 		...(job.result ?? { ok: false, text: `Tool job ${job.status}.` }),
-		resultId: `job:${job.id}:result`,
-		resultUpdatedAt: job.updatedAt,
 	}
 }
 export async function cancelToolJob(id: string): Promise<ToolJob> {
@@ -158,6 +155,10 @@ export function startToolJobs(): void {
 				const executor = getToolJobExecutor()
 				await executor.recover(false)
 				await executor.tick()
+				if (Date.now() - (checkpointCleanedAt.get(userId) ?? 0) > 30_000) {
+					;(await import("../../chat/tool-checkpoints")).pruneToolCheckpoints(executor.store)
+					checkpointCleanedAt.set(userId, Date.now())
+				}
 				const events = await import("../../chat/tool-job-failures")
 				events.dispatchToolFailures()
 			}).catch((error: unknown) => console.error("Tool job supervision failed:", errorMessage(error)))

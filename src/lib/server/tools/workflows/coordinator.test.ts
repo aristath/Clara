@@ -109,7 +109,13 @@ it("waits for actual tool completion, then processes sequential items with inher
 	succeed(jobs, second.childId!)
 	expect(await workflow.poll(job, signal)).toMatchObject({
 		ok: true,
-		data: { completed: 2, results_tool: "loop_results" },
+		data: {
+			completed: 2,
+			results: [
+				{ index: 0, status: "succeeded" },
+				{ index: 1, status: "succeeded" },
+			],
+		},
 	})
 })
 it("bounds foreach concurrency and does not restart already linked children", async () => {

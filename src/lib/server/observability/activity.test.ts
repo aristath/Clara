@@ -4,6 +4,7 @@ import {
 	configureActivityHeartbeat,
 	encodeActivitySse,
 	emitActivity,
+	emitTransientActivity,
 	heartbeatEvent,
 	recentActivity,
 	resetActivityForTests,
@@ -105,4 +106,13 @@ describe("activity bus", () => {
 		expect(events.map((event) => event.type)).toEqual(["system.started", "system.heartbeat", "system.heartbeat"])
 		expect(events[2].event.heartbeatMs).toBe(2200)
 	})
+})
+
+it("hands completion notices to connected listeners without retaining history", () => {
+	const listener = vi.fn()
+	const stop = subscribeActivity(listener)
+	const event = emitTransientActivity({ type: "media.creation.completed", userId: "ari", assetIds: ["asset"] })
+	expect(listener).toHaveBeenCalledWith(event)
+	expect(recentActivity()).toEqual([])
+	stop()
 })

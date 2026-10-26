@@ -1,4 +1,4 @@
-# File-backed tool jobs and migration
+# File-backed pending tool jobs
 
 This is an operator reference for persistence and recovery.
 Clara observes and controls jobs through [the job tools](tool-jobs.md); routine
@@ -17,6 +17,7 @@ work queue, and unrelated phone/automation data keep their existing owners.
   optional failure/resume event with its original ID and retry/claim state.
 - `args.json` and `result.json` in that directory: complete arguments and result,
   separate from scheduling metadata.
+- `call-results.json`: completed child outcomes needed only by this unfinished parent.
 - `comic.json`: the job's complete comic checkpoint, when applicable.
 - `iterations/<number>/meta.json` and `result.json`: iteration state and a bounded
   preview, separately from its complete result.
@@ -40,9 +41,24 @@ startup. Status, session, call identity, event, and undelivered indexes are
 in-memory projections, not another authoritative catalog. Supervisor polling
 reads active metadata rather than completed history or large payloads.
 
-Existing `job:...`, `loop:...`, and `checkpoint:...` handles keep their meanings
-and ownership checks. Goals and context-recovery checkpoints use saved compact previews;
-exact arguments/results remain available through their existing tools.
+`job:...`, `loop:...`, and `checkpoint:...` handles address pending work only.
+Results handed off to a caller use its normal conversation-owned result cache.
+Recovery manifests lose completed IDs rather than retaining result receipts.
+
+## Completion and retirement
+
+After result handoff, all terminal job records are removed, including success,
+failure, cancellation and unknown outcomes. Removal atomically moves the directory
+to `retiring/` and clears all in-memory indexes; startup finishes interrupted
+directory deletion. No archive, tombstone or completed-job receipt is kept.
+Existing delivered terminal records are pruned on recovery and supervision.
+
+Before retirement, waiting callers receive the typed outcome, dependencies settle,
+and an unfinished parent stores any required child outcome in its own progress.
+If Clara still needs to respond, a new minimal pending continuation stores routing
+and a bounded outcome hint without the original arguments or result payload. It
+is removed once acknowledged. Generated media retains the generation details;
+ordinary conversation results stay in their existing transcript owner.
 
 ## Recovery and execution
 

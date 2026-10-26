@@ -44,6 +44,7 @@ export function parseJob(value: unknown): JobRecord {
 		typeof value.summary.argumentsPreview !== "string" ||
 		!strings(value.summary.assetIds) ||
 		!Array.isArray(value.summary.artifacts) ||
+		!(value.callOutcomeIds === undefined || (strings(value.callOutcomeIds) && value.callOutcomeIds.every(jobId))) ||
 		!(value.cancelRequested === undefined || typeof value.cancelRequested === "boolean") ||
 		!["outcomePreview", "filename", "path"].every(
 			(key) =>

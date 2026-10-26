@@ -197,21 +197,26 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 				step,
 			)
 	} else if (prompt.startsWith("repeat-followup") && users.length === 1) {
-		if (step === 0) delta = call("tools_list", { group: "mcp:test" }, step)
-		else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, step)
-		else if (
-			request.messages.some(
-				(message) => typeof message.content === "string" && message.content.includes("test action failed"),
-			)
-		) {
-			if (step === 2) delta = call("tools_list", { group: "images" }, step)
-			else if (step === 3)
-				delta = call("generate_image", { prompt: "failure follow-up", _execution: { mode: "async" } }, step)
+		const followup = request.messages.some(
+			(message) => typeof message.content === "string" && message.content.includes("test action failed"),
+		)
+		if (followup) {
+			if (step === 0) delta = call("tools_list", { group: "images" }, 2)
+			else if (step === 1)
+				delta = call("generate_image", { prompt: "failure follow-up", _execution: { mode: "async" } }, 3)
+		} else {
+			if (step === 0) delta = call("tools_list", { group: "mcp:test" }, 0)
+			else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, 1)
 		}
 	} else if (prompt.startsWith("repeat-failure")) {
 		if (users.length === 1) throw new Error("first iteration failed")
 		delta = { content: '{"done":true,"continued":true}' }
-	} else if (prompt === "async-child") {
+	} else if (
+		prompt === "async-child" &&
+		!request.messages.some(
+			(message) => typeof message.content === "string" && message.content.includes("test action failed"),
+		)
+	) {
 		if (step === 0) delta = call("tools_list", { group: "mcp:test" }, step)
 		else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, step)
 	}
@@ -244,11 +249,18 @@ async function dispatch(
 		dependencies: [],
 	})
 }
-it("reuses a recovered accepted mutation after removing execution options, without writing twice", async () => {
+it("reuses a pending accepted mutation during recovery without repeating admission", async () => {
 	const path = join(mocks.dir, "recovery-write.txt")
-	const result = await dispatch("write_file", { path, content: "original" }, "wait")
-	const jobId = result.resultId!.split(":")[1]
-	writeFileSync(path, "new target state")
+	const store = service.getToolJobExecutor().store
+	const job = store.create({
+		name: "write_file",
+		args: { path, content: "original" },
+		callId: "original",
+		mode: "async",
+		owner: { userId: currentUserId(), sessionId: "parent", runId: "original-run", workspace: mocks.dir },
+		resources: [],
+		dependencies: [],
+	})
 	const exposure = createRunToolExposure({
 		mcpServers: [],
 		mcpLease: {
@@ -263,32 +275,19 @@ it("reuses a recovered accepted mutation after removing execution options, witho
 			"write_file",
 			{ content: "original", path, _execution: { mode: "async" } },
 			`new-call-${i}`,
-			{ sessionId: "parent", runId: `resumed-${i}`, workspace: mocks.dir, recoveryJobIds: [jobId] },
+			{ sessionId: "parent", runId: `resumed-${i}`, workspace: mocks.dir, recoveryJobIds: [job.id] },
 		)
-		expect(reused).toMatchObject({ ok: true, resultId: result.resultId })
+		expect(reused).toMatchObject({ ok: true, data: { job_id: job.id } })
 	}
 	await expect(
 		exposure.dispatch!("write_file", { path, content: "original" }, "wrong-session", {
 			sessionId: "other",
 			runId: "wrong",
 			workspace: mocks.dir,
-			recoveryJobIds: [jobId],
+			recoveryJobIds: [job.id],
 		}),
 	).rejects.toThrow("does not belong")
-	await expect(
-		exposure.dispatch!("read_tool_result", { result_id: result.resultId, _execution: { mode: "async" } }, "read", {
-			sessionId: "parent",
-			runId: "read",
-			workspace: mocks.dir,
-		}),
-	).rejects.toThrow("immediate wait")
-	expect(readFileSync(path, "utf8")).toBe("new target state")
-	expect(
-		service
-			.getToolJobExecutor()
-			.store.list()
-			.filter((job) => job.name === "write_file"),
-	).toHaveLength(1)
+	expect(store.listMetadata().filter((row) => row.name === "write_file")).toHaveLength(1)
 })
 it("bounds job controls and loop pages while keeping canonical results available", async () => {
 	const store = service.getToolJobExecutor().store
@@ -315,7 +314,8 @@ it("bounds job controls and loop pages while keeping canonical results available
 			.find((tool) => tool.name === name)!
 			.execute({ job_id: job.id }, { modelFacing: true })
 		expect(Buffer.byteLength(JSON.stringify(output))).toBeLessThan(12000)
-		expect(JSON.stringify(output)).toContain(`job:${job.id}:result`)
+		if (name === "tool_job_status") expect(JSON.stringify(output)).toContain(`job:${job.id}:record`)
+		else expect(JSON.stringify(output)).not.toContain(`job:${job.id}:result`)
 	}
 	const directWait = (await toolJobTools
 		.find((tool) => tool.name === "tool_job_wait")!
@@ -391,7 +391,7 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 			.getToolJobExecutor()
 			.store.list()
 			.filter((job) => job.name === "spawn_agent"),
-	).toHaveLength(2)
+	).toHaveLength(1)
 	expect(
 		chatStore()
 			.list()
@@ -581,10 +581,8 @@ it.each(["wait", "async"])(
 			"wait",
 		)
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
-		const rows = runtime
-			.workflowCoordinator(service.getToolJobExecutor().store)
-			.iterations.list(String(result.data?.job_id))
-		expect(rows[0].sessionId).toBe(rows[1].sessionId)
+		const rows = result.data?.results as { result?: import("../types").ToolResult }[]
+		expect(rows).toHaveLength(2)
 		expect(rows[0].result?.attachments).toMatchObject([{ assetId: "worker-image" }])
 		expect(rows[0].result?.data?.child_job_ids).toHaveLength(1)
 		expect(rows[1].result?.attachments).toBeUndefined()
@@ -636,14 +634,13 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 	const store = service.getToolJobExecutor().store
 	const completed = await service.getToolJobExecutor().wait(String(ack.data?.job_id), undefined, 10000)
 	expect(completed.status).toBe("succeeded")
-	const rows = runtime.workflowCoordinator(store).iterations.list(completed.id)
-	const firstJobs = store.children(completed.id, rows[0].sessionId!, 0)
-	expect(firstJobs.map((job) => job.name)).toEqual(["mcp__test__counter", "generate_image"])
-	expect(firstJobs[0].owner.runId).not.toBe(firstJobs[1].owner.runId)
+	const rows = completed.result?.data?.results as { result?: import("../types").ToolResult }[]
 	expect(rows[0].result).toMatchObject({
 		attachments: [{ assetId: "worker-image" }],
-		data: { child_job_ids: firstJobs.map((job) => job.id) },
 	})
+	expect(rows[0].result?.data?.child_job_ids).toHaveLength(2)
+	await vi.waitFor(() => expect(store.getMetadata(completed.id)).toBeNull())
+	expect(store.children(completed.id)).toEqual([])
 	expect(rows[1].result?.attachments).toBeUndefined()
 	expect(rows[1].result?.data?.child_job_ids).toEqual([])
 }, 15000)
@@ -667,7 +664,7 @@ it("routes background child failure into the worker context and acknowledges it 
 			const event = service.getToolJobExecutor().store.files.get(job.id)?.event
 			return event ? [{ session_id: event.sessionId, status: event.status }] : []
 		})
-	expect(rows).toEqual([{ session_id: result.data?.session_id, status: "done" }])
+	expect(rows).toEqual([])
 	expect(
 		requests.some((request) =>
 			request.messages.some(

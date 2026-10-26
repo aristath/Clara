@@ -1,4 +1,4 @@
-import { testJobStore, corruptJobPayloads } from "./test-support"
+import { testJobStore, corruptJobPayloads, patchJob } from "./test-support"
 import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -385,7 +385,7 @@ it("polls, checks dependencies and shuts down without reading historical payload
 	})
 	const history = create(store, { callId: "history" })
 	store.finish(history.id, "succeeded", { ok: true, text: "Historical result" })
-	store.markDelivered(history.id)
+	patchJob(store, history.id, { deliveredAt: Date.now() })
 	corruptJobPayloads(store, history.id)
 	const held = create(store, { callId: "held" })
 	corruptJobPayloads(store, held.id)

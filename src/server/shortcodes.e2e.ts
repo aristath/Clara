@@ -403,8 +403,14 @@ it.each(["pulse", 'pulse text="Recovered inline action"/'])(
 		)
 		const { runWithUserContext } = await import("$lib/server/core/users")
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const jobCount = () => runWithUserContext("ari", () => getToolJobExecutor().store.list().length)
-		const jobsBefore = jobCount()
+		const jobCount = (id: string) =>
+			runWithUserContext(
+				"ari",
+				() =>
+					getToolJobExecutor()
+						.store.listMetadata()
+						.filter((job) => job.owner.sessionId === id).length,
+			)
 		const { id: sessionId } = (await (
 			await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Native inline correction" }) })
 		).json()) as { id: string }
@@ -434,14 +440,14 @@ it.each(["pulse", 'pulse text="Recovered inline action"/'])(
 		await waitFor(async () =>
 			JSON.stringify(await (await api("/api/status")).json()).includes("Recovered inline action"),
 		)
-		expect(jobCount()).toBe(jobsBefore + 1)
+		await expect.poll(() => jobCount(sessionId)).toBe(0)
 		const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
 			role: string
 			content: MessageContent
 		}[]
 		const parts = rows.filter((row) => row.role === "assistant").flatMap((row) => row.content.parts)
 		expect(parts).toContainEqual(expect.objectContaining({ type: "tool_result", name, isError: true }))
-		expect(parts.some((part) => part.type === "tool_call" && part.shortcode?.name === "pulse")).toBe(true)
+		expect(parts.filter((part) => part.type === "tool_call" && part.shortcode?.name === "pulse")).toHaveLength(1)
 	},
 )
 

@@ -19,7 +19,9 @@ import { loadSettings } from "../core/settings"
 import { expandSettings } from "../core/workspace"
 import { currentUserId } from "../core/users"
 import { mediaRegenerationInput } from "./media-regeneration"
-import { visibleMediaRecord } from "./media-catalog"
+import { invocationFingerprint } from "../tools/jobs/invocation"
+import { requestedMediaPrompt } from "./media-records"
+import { visibleMediaRecord, visibleMediaRecords } from "./media-catalog"
 import { getAsset, getAssetLocalPath } from "./assets"
 
 const PREFIX = "media-library:"
@@ -240,8 +242,45 @@ function libraryJob(id: string) {
 		throw new Error("Creation not found")
 	return job
 }
+
+function generatedOutput(
+	match: (provenance: import("./media-records").MediaProvenance) => boolean,
+): MediaGenerationJob | null {
+	const outputs = visibleMediaRecords().filter(
+		({ record, shared }) =>
+			!shared &&
+			record.provenance &&
+			typeof record.provenance.invocation_id === "string" &&
+			record.provenance.invocation_id.startsWith(PREFIX) &&
+			((record.provenance.tool === "generate_image" && record.mimeType.startsWith("image/")) ||
+				(record.provenance.tool === "generate_video" && record.mimeType.startsWith("video/"))) &&
+			match(record.provenance),
+	)
+	if (!outputs.length) return null
+	const record = outputs[0].record,
+		provenance = record.provenance!,
+		p = provenance.parameters ?? {}
+	const kind = record.mimeType.startsWith("video/") ? "video" : "image"
+	return {
+		id: String(provenance.job_id),
+		kind,
+		model: typeof p.model_id === "string" ? p.model_id : typeof p.model === "string" ? p.model : "",
+		prompt: requestedMediaPrompt(provenance) ?? "",
+		status: "succeeded",
+		createdAt: record.createdAt,
+		updatedAt: record.createdAt,
+		assetIds: outputs.map((item) => item.record.id),
+		error: null,
+	}
+}
 export function mediaGenerationJob(id: string): MediaGenerationJob {
-	const job = libraryJob(id)
+	const job = getToolJobStore().get(id)
+	if (job) return creationView(libraryJob(id))
+	const output = generatedOutput((p) => p.job_id === id)
+	if (!output) throw new Error("Creation is no longer pending")
+	return output
+}
+function creationView(job: import("../tools/jobs/store").ToolJob): MediaGenerationJob {
 	return {
 		id: job.id,
 		kind: job.name === "generate_image" ? "image" : "video",
@@ -256,7 +295,7 @@ export function mediaGenerationJob(id: string): MediaGenerationJob {
 }
 export function mediaGenerationJobs(): MediaGenerationJob[] {
 	return getToolJobStore()
-		.listMetadata()
+		.listMetadata(["queued", "running", "pending"])
 		.filter(
 			(j) =>
 				j.owner.userId === currentUserId() &&
@@ -268,9 +307,9 @@ export function mediaGenerationJobs(): MediaGenerationJob[] {
 		.map((j) => mediaGenerationJob(j.id))
 }
 export async function stopMediaGeneration(id: string) {
+	if (!getToolJobStore().getMetadata(id)) return mediaGenerationJob(id)
 	libraryJob(id)
-	await cancelToolJob(id)
-	return mediaGenerationJob(id)
+	return creationView(await cancelToolJob(id))
 }
 export async function createMediaGeneration(input: MediaGenerationRequest): Promise<MediaGenerationJob> {
 	if (!input || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.requestId))
@@ -371,7 +410,15 @@ async function dispatchMediaGeneration(
 	name: "generate_image" | "generate_video",
 	args: Record<string, unknown>,
 	requestId: string,
-) {
+): Promise<MediaGenerationJob> {
+	const invocation = `${PREFIX}${requestId}:create`
+	const output = generatedOutput((p) => p.invocation_id === invocation)
+	if (output) {
+		const source = visibleMediaRecord(output.assetIds[0])!.record.provenance!
+		if (source.request_sha256 !== invocationFingerprint(args))
+			throw new Error("Request ID already used for different generation options")
+		return output
+	}
 	const settings = await loadSettings()
 	const result = await dispatchToolJob({
 		name,
@@ -388,7 +435,20 @@ async function dispatchMediaGeneration(
 	})
 	const id = result.execution?.jobId
 	if (!id) throw new Error("Creation returned no job receipt")
-	return mediaGenerationJob(id)
+	const job = getToolJobStore().get(id)
+	return job
+		? creationView(job)
+		: {
+				id,
+				kind: name === "generate_image" ? "image" : "video",
+				model: String(args.model),
+				prompt: String(args.prompt),
+				status: "queued",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				assetIds: [],
+				error: null,
+			}
 }
 
 export async function regenerateMedia(id: string, requestId: unknown): Promise<MediaGenerationJob> {

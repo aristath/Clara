@@ -34,7 +34,7 @@ interface Operation {
 	writes: Record<string, Payload>
 }
 const payloadPath = (path: string) =>
-	/^(args|result|comic)\.json$/.test(path) || /^iterations\/\d+\/(meta|result)\.json$/.test(path)
+	/^(args|result|comic|call-results)\.json$/.test(path) || /^iterations\/\d+\/(meta|result)\.json$/.test(path)
 function parseOperation(value: unknown): Operation {
 	if (!object(value) || !integer(value.revision) || !object(value.writes))
 		throw new Error("Invalid tool job recovery operation")
@@ -92,6 +92,7 @@ export class JobFiles {
 	private unreadable = new Set<string>()
 	private timer: ReturnType<typeof setTimeout> | undefined
 	private recovering = false
+	private completionListeners = new Map<string, Set<() => void>>()
 	readonly root: string
 	private legacySources: string[]
 	constructor(root: string, legacySources: string[] = []) {
@@ -140,6 +141,7 @@ export class JobFiles {
 		if (!lstatSync(join(this.root, "items"), { throwIfNoEntry: false })?.isDirectory())
 			throw new Error("Tool job inventory is unavailable")
 		this.initialized = true
+		if (existsSync(join(this.root, "retiring"))) this.retry()
 	}
 	directory(id: string): string {
 		return join(this.root, jobRelativePath(id))
@@ -148,7 +150,7 @@ export class JobFiles {
 		const old = this.items.get(record.id)
 		if (old) {
 			this.statuses.get(old.status)?.delete(old.id)
-			if (old.event) this.events.delete(old.event.id)
+			if (old.event && this.events.get(old.event.id) === old.id) this.events.delete(old.event.id)
 		}
 		this.items.set(record.id, structuredClone(record))
 		let status = this.statuses.get(record.status)
@@ -215,6 +217,56 @@ export class JobFiles {
 		this.index(meta)
 		return structuredClone(meta)
 	}
+	/** Removing finished work also removes every in-memory index entry. */
+	private forget(id: string): void {
+		const row = this.items.get(id)
+		if (row) {
+			this.statuses.get(row.status)?.delete(id)
+			if (this.calls.get(row.callKey) === id) this.calls.delete(row.callKey)
+			if (row.owner.sessionId) this.sessions.get(row.owner.sessionId)?.delete(id)
+			if (row.event && this.events.get(row.event.id) === id) this.events.delete(row.event.id)
+		}
+		this.items.delete(id)
+		this.undelivered.delete(id)
+		this.unreadable.delete(id)
+		this.pending.delete(id)
+		this.safety()
+	}
+	removeCompleted(id: string): void {
+		const row = this.get(id)
+		if (!row || pendingStatus(row.status)) throw new Error("Only finished jobs can be removed")
+		const retiring = join(this.root, "retiring")
+		assertRealDirectory(retiring)
+		mkdirSync(retiring, { recursive: true, mode: 0o700 })
+		const destination = join(retiring, id)
+		renameSync(this.directory(id), destination)
+		this.forget(id)
+		try {
+			for (const path of [dirname(this.directory(id)), retiring]) {
+				const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY)
+				try {
+					fsyncSync(fd)
+				} finally {
+					closeSync(fd)
+				}
+			}
+			rmSync(destination, { recursive: true, force: true })
+		} catch {
+			this.retry()
+		}
+	}
+	onCompletion(id: string, listener: () => void): () => void {
+		let listeners = this.completionListeners.get(id)
+		if (!listeners) this.completionListeners.set(id, (listeners = new Set()))
+		listeners.add(listener)
+		return () => {
+			listeners.delete(listener)
+			if (!listeners.size) this.completionListeners.delete(id)
+		}
+	}
+	notifyCompletion(id: string): void {
+		for (const listener of this.completionListeners.get(id) ?? []) listener()
+	}
 	private unavailable(id: string, error: unknown): void {
 		if (!this.unreadable.has(id)) console.error(`Tool job ${id} unavailable; recovery will retry:`, error)
 		this.unreadable.add(id)
@@ -271,9 +323,21 @@ export class JobFiles {
 			}
 			for (const id of [...this.unreadable]) {
 				try {
-					this.loadOne(id)
+					this.get(id)
 				} catch {
 					/* Other jobs remain available. */
+				}
+			}
+			const retiring = join(this.root, "retiring")
+			if (existsSync(retiring)) {
+				assertRealDirectory(retiring)
+				for (const id of readdirSync(retiring)) {
+					if (!jobId(id)) continue
+					try {
+						rmSync(join(retiring, id), { recursive: true, force: true })
+					} catch {
+						this.retry()
+					}
 				}
 			}
 			this.safety()
@@ -312,6 +376,11 @@ export class JobFiles {
 		try {
 			return this.loadOne(id)
 		} catch (error) {
+			const cached = this.items.get(id)
+			if (cached && !pendingStatus(cached.status) && !existsSync(this.directory(id))) {
+				this.forget(id)
+				return null
+			}
 			this.unavailable(id, error)
 			throw error
 		}

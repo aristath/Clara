@@ -2,6 +2,9 @@ import type { ToolPermissionProfileId } from "$lib/types/settings"
 import type { ExecutionMode } from "../execution-policy"
 import type { ToolResult } from "../types"
 
+/** Internal work that remains pending until Clara consumes a delivered result. */
+export const COMPLETION_NOTICE = "_continue_chat_after_tool_result"
+
 export type JobStatus = "queued" | "running" | "pending" | "succeeded" | "failed" | "cancelled" | "unknown"
 export const terminalJobStatuses: JobStatus[] = ["succeeded", "failed", "cancelled", "unknown"]
 export interface JobOwner {
@@ -77,6 +80,7 @@ export interface JobRecord extends ToolJobMetadata {
 	resultRevision: number | null
 	summary: JobSummary
 	event: FailureRecord | null
+	callOutcomeIds?: string[]
 	comicTimestamps?: { createdAt: number; updatedAt: number }
 }
 export interface JobAllocation {

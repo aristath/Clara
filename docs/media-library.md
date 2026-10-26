@@ -50,11 +50,18 @@ independent of generation settings and follows reference files by default.
 
 The dialog fills the screen on phones and keeps its action buttons visible while
 scrolling. After submission you can close it, browse elsewhere, or reload the page:
-**Creations** shows saved job progress, cancellation, failures and links to the
+**Creations** shows pending job progress and cancellation. Connected clients
+receive a transient completion or failure notice; finished rows disappear and the
+library refreshes. Completion notices are not retained as server-side job history.
+The generated assets provide links to the
 finished outputs. Successful outputs enter your normal library with generation
 provenance. Creating media here does not create a chat or trigger a Clara reply.
 
-Jobs use the existing durable tool-job system. Repeating a submission after an
+Jobs use the existing durable tool-job system only while unfinished. Completed
+records are deleted after handoff; the media metadata owns prompt, settings and
+provenance. Submission retries after success resolve the existing output by its
+invocation ID and request fingerprint in that metadata, without a job receipt.
+Jobs use the existing resource scheduling. Repeating a submission after an
 uncertain network response reuses its request ID. Interrupted jobs retain that
 system's recovery rules; an unknown image outcome is shown explicitly rather than
 silently generating a duplicate.
@@ -283,8 +290,10 @@ See [migration and recovery](media-metadata.md) before deploying this storage ch
 - `POST /api/media-generations` accepts `{requestId, kind, model, prompt, parameters,
 identities?, references?, nsfw?}` and returns a durable job receipt with HTTP 202.
   References are owned asset IDs, never client-supplied filesystem paths.
-- `GET /api/media-generations` lists your library creation jobs; `GET` or `DELETE`
-  `/api/media-generations/:id` reads or cancels one. Chat jobs and other profiles'
+- `GET /api/media-generations` lists your pending library creations; `GET` or `DELETE`
+  `/api/media-generations/:id` reads or cancels one. After successful completion,
+  reads can resolve the output from media metadata. Cancelled or failed jobs have
+  no retained history row. Chat jobs and other profiles'
   jobs are excluded.
 
 Ordinary assets keep their `/api/assets/:id` links. Breathing preset IDs are

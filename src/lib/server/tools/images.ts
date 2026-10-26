@@ -1,3 +1,4 @@
+import { invocationFingerprint } from "./jobs/invocation"
 import { readFile, stat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
 import { expandPath } from "../core/workspace"
@@ -213,6 +214,9 @@ async function createImage(
 			source: "tool",
 			provenance: {
 				tool: edit ? "edit_image" : "generate_image",
+				...(ctx?.invocationId
+					? { invocation_id: ctx.invocationId, request_sha256: invocationFingerprint(args) }
+					: {}),
 				prompt: result.prompt ?? prompt,
 				job_id: ctx?.parentJobId ?? null,
 				backend_job_id: result.jobId,

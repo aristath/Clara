@@ -88,7 +88,7 @@ export function MediaLibrary() {
 	}, [queryClient])
 	const creationComplete = useCallback(() => {
 		void refresh()
-		setNotice({ text: "Media created." })
+		setNotice(null)
 	}, [refresh])
 	const uploadMutation = useMutation({
 		mutationFn: async (files: File[]) => {

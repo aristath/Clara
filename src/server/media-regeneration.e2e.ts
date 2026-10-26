@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -6,6 +6,7 @@ import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 import type { MediaGenerationJob, Asset } from "@clara/shared"
+import { invocationFingerprint } from "$lib/server/tools/jobs/invocation"
 import type { ToolJob } from "$lib/server/tools/jobs/store"
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page, photo: Asset
 let rerollImage: Asset, rerollVideo: Asset, sharedImage: Asset
@@ -61,7 +62,10 @@ beforeAll(async () => {
 					source: "tool",
 					nsfw: job.args.nsfw === true,
 					provenance: {
-						tool: "generate_image",
+						tool: job.name,
+						job_id: job.id,
+						invocation_id: `${job.owner.runId}:${job.callId}`,
+						request_sha256: invocationFingerprint(job.args),
 						prompt: String(job.args.prompt),
 						parameters: {
 							...job.args,
@@ -238,6 +242,12 @@ it("regenerates saved images and videos idempotently while preserving originals 
 					.status,
 		)
 		.toBe("succeeded")
+	await expect.poll(() => existsSync(join(root, "users/ari/tool-jobs/items", job.id.slice(0, 2), job.id))).toBe(false)
+	expect(await (await context.request.post(path, { data: { requestId } })).json()).toMatchObject({
+		id: job.id,
+		status: "succeeded",
+	})
+	expect(executed.filter((j) => j.id === job.id)).toHaveLength(1)
 	const response = await context.request.post(`/api/media/${rerollVideo.id}/regenerate`, {
 		data: { requestId: randomUUID() },
 	})

@@ -103,7 +103,7 @@ export class WorkflowCoordinator {
 					condition_met: met,
 					cancelled: job.cancelRequested === true,
 					outcomeUnknown: failures.some((row) => row.status === "unknown"),
-					results_tool: "loop_results",
+					results: completed.map((row) => ({ index: row.index, status: row.status, result: row.result })),
 				},
 			}
 		}

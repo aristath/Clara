@@ -39,9 +39,8 @@ not a numeric scene index. The manifest is a saved media-library asset delivered
 by the completed generation job; use the returned owned asset URL in the web
 player. `comic_strip_get` inspects state and does not restart work. To cancel,
 use `tool_job_cancel` with the parent job ID; to wait, use `tool_job_wait` with
-`job_id: strip_id`. See [tool jobs](tool-jobs.md) for exact argument shapes. Reading a failed story is a
-successful inspection, not another failed generation job. Saved child results can
-be paged with `read_tool_result` without enabling filesystem tools.
+`job_id: strip_id`. See [tool jobs](tool-jobs.md) for exact argument shapes. Progress and child results are available only while the job is pending. After
+completion use the saved manifest and its media assets; job checkpoints are removed.
 
 ## Plan, generate, inspect, accept
 
@@ -98,11 +97,12 @@ are never replayed automatically. The image client retries GPU admission only
 when HTTP 409 explicitly confirms **no job was submitted**; lost responses or
 accepted-job failures remain distinct from that temporary rejection.
 
-To repair a terminal story, call `generate_comic_strip` with its original `story`
-and `reuse_from` set to the old strip ID. The same request restores its saved plan
-and approved assets without asking the planner to reinvent them. Unfinished or
-unknown source jobs must be inspected before repair. Changing the story provides
-a new planning request with previous approved assets available for reuse.
+To reuse a published story, call `generate_comic_strip` with `reuse_from` set to
+its manifest asset ID or former strip ID. Its saved media manifest supplies the
+plan and approved assets independently of the removed job. Unfinished sources
+must be inspected before reuse. For a failed story use its already-saved scene
+asset IDs in a new request; failed job checkpoints are not retained. Changing the
+story provides a new planning request with approved assets available for reuse.
 
 Default generated visuals remain 1024×608. Animations use five steps and accept
 1–10 seconds in whole 24-fps frames. Pictures without timing/narration use manual
