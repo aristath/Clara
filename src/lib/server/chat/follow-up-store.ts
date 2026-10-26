@@ -60,7 +60,10 @@ export function cancelFollowUp(directory: string, id: string): void {
 		saveFollowUp(directory, { ...value, status: "cancelled" })
 }
 export function followUpSourceHash(message: FileChatMessage): string {
-	return createHash("sha256").update(JSON.stringify(message.content)).digest("hex")
+	// Late tool receipts/attachments are observations, not edits to Clara's authored words.
+	return createHash("sha256")
+		.update(JSON.stringify(message.content.parts.filter((part) => part.type === "text")))
+		.digest("hex")
 }
 
 /** Called synchronously with canonical history writes, so a revert/unarchive cannot revive a timer. */

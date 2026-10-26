@@ -180,6 +180,19 @@ it("a reply at the due instant wins before synchronous admission; runtime receip
 	runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
+it("keeps a scheduled follow-up when runtime receipts are attached to its completed source response", () => {
+	choose(60)
+	finish()
+	chatStore().updateMessage(id, source.assistantMessageId, (message) => {
+		message.content.parts.push({
+			type: "tool_result",
+			id: "late-result",
+			name: "read_doc",
+			result: "Saved runtime observation",
+		})
+	})
+	expect(row().status).toBe("pending")
+})
 it.each(["cancelled", "error"] as const)("does not arm after a %s source turn", (status) => {
 	choose(0)
 	finishRun(source, status)
