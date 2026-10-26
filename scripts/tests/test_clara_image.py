@@ -17,6 +17,38 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 1024, 608)
 
 
 class ImageTests(unittest.TestCase):
+    def test_delete_removes_terminal_job_outputs_and_copied_references_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = image.ImageService.__new__(image.ImageService)
+            service.root = root / "image"
+            service.krea_root = root / "krea"
+            service.jobs = service.root / "jobs"
+            service.lock = threading.RLock()
+            service.active = None
+            job_id = "a" * 32
+            for runtime in [service.root, service.krea_root]:
+                (runtime / "output" / job_id).mkdir(parents=True)
+                (runtime / "output" / job_id / "image.png").write_bytes(b"image")
+                (runtime / "input").mkdir()
+                (runtime / "input" / (job_id + "-1.png")).write_bytes(b"copy")
+                (runtime / "input" / "keep.png").write_bytes(b"keep")
+            (service.jobs / job_id).mkdir(parents=True)
+            image.atomic_json(
+                service.jobs / job_id / "job.json", {"id": job_id, "status": "completed"}
+            )
+            service.active = job_id
+            with self.assertRaises(BlockingIOError):
+                service.delete_job(job_id)
+            service.active = None
+            self.assertTrue(service.delete_job(job_id))
+            self.assertFalse(service.delete_job(job_id))
+            for runtime in [service.root, service.krea_root]:
+                self.assertFalse((runtime / "output" / job_id).exists())
+                self.assertEqual([p.name for p in (runtime / "input").iterdir()], ["keep.png"])
+            with self.assertRaises(ValueError):
+                service.delete_job("../outside")
+
     def test_krea_styles_and_reference_dispatch_preserve_the_written_prompt(self):
         request = {
             "model": "krea",

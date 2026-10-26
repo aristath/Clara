@@ -1,3 +1,4 @@
+import { deleteMediaFiles } from "./media-deletion"
 import { canRegenerateMedia } from "./media-regeneration"
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
@@ -55,7 +56,14 @@ export async function saveUploadedAsset(file: File, source: ImagePart["source"] 
 
 export async function saveAssetBuffer(
 	buffer: Buffer,
-	opts: { id?: string; filename: string; mimeType: string; source?: string | null; provenance?: MediaProvenance },
+	opts: {
+		id?: string
+		filename: string
+		mimeType: string
+		source?: string | null
+		provenance?: MediaProvenance
+		ownedAssetIds?: string[]
+	},
 ): Promise<Asset> {
 	assertRealDirectory(assetDir())
 	await mkdir(assetDir(), { recursive: true })
@@ -82,6 +90,7 @@ export async function saveAssetBuffer(
 		description: "",
 		people: [],
 		tags: [],
+		...(opts.ownedAssetIds ? { ownedAssetIds: opts.ownedAssetIds } : {}),
 		provenance: opts.provenance ?? null,
 	}
 	let created = false
@@ -253,14 +262,11 @@ export function renameAsset(id: string, filename: string): Asset | null {
 	return record ? assetFromRecord(record) : null
 }
 
-export function deleteAsset(id: string): Promise<boolean> {
-	return Promise.resolve().then(() => {
-		const deleted = mediaCatalog().delete(id)
-		if (deleted)
-			for (const key of dataUrlCache.keys())
-				if (key.startsWith(`${userDataDir()}:${id}:`)) dataUrlCache.delete(key)
-		return deleted
-	})
+export async function deleteAsset(id: string): Promise<boolean> {
+	const deleted = await deleteMediaFiles(id)
+	if (deleted)
+		for (const key of dataUrlCache.keys()) if (key.startsWith(`${userDataDir()}:`)) dataUrlCache.delete(key)
+	return deleted
 }
 
 export function getAssetPath(id: string): string | null {

@@ -1,3 +1,4 @@
+import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { startMemoryConsolidation, stopMemoryConsolidation } from "$lib/server/memory/consolidation-service"
 import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
 import { installSoundRecipe } from "$lib/server/shortcodes/sounds"
@@ -40,6 +41,7 @@ export function startBackgroundServices(corePort = Number(process.env.PORT) || 3
 	installFollowUpRecipe()
 	started = true
 	startToolJobs()
+	startMediaCleanup()
 	startChatMessageQueue()
 	startChatCompaction()
 	startMemoryRecall()
@@ -98,6 +100,7 @@ export async function stopBackgroundServices(): Promise<void> {
 	const workers = [
 		stopChatRuns,
 		stopToolJobs,
+		stopMediaCleanup,
 		shutdownVoiceListener,
 		shutdownAudioPlayback,
 		shutdownSoundPlayback,

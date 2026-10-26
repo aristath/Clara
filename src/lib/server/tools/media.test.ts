@@ -125,7 +125,12 @@ it("returns generation details on request after rename and a catalogue reopen, s
 	})
 	expect(details.data).not.toHaveProperty("sha256")
 	expect((await call("media_get", { id: asset.id }, "bob")).ok).toBe(false)
-	expect(await runWithUserContext("alice", () => deleteAsset(asset.id))).toBe(true)
+	const cleanup = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }))
+	try {
+		expect(await runWithUserContext("alice", () => deleteAsset(asset.id))).toBe(true)
+	} finally {
+		cleanup.mockRestore()
+	}
 	expect((await call("media_get", { id: asset.id, include_generation: true })).ok).toBe(false)
 })
 

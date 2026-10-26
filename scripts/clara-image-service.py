@@ -12,6 +12,7 @@ import fcntl
 import hashlib
 import json
 import math
+import re
 import secrets
 import signal
 import struct
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from clara_gpu_router import ROUTER, run_media
 from clara_krea import KREA_MODELS, krea_workflow
+from clara_media_cleanup import remove_render_files, render_input_pattern
 
 MODEL = "qwen-image-2.1-UC-int8_convrot.safetensors"
 ENCODER = "qwen3vl_8b_heretic-Q8_0.gguf"
@@ -222,6 +224,7 @@ def workflow(settings, job_id, references=()):
 class ImageService:
     def __init__(self, root):
         self.root = root.resolve()
+        self.legacy_root = Path.home() / "qwen-image21-b60/int8-comfy"
         self.jobs = self.root / "jobs"
         self.jobs.mkdir(parents=True, exist_ok=True)
         self.singleton = (self.root / "service.lock").open("a")
@@ -312,6 +315,35 @@ class ImageService:
             capture_output=True,
             timeout=30,
         )
+
+    def delete_job(self, job_id):
+        if not isinstance(job_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", job_id):
+            raise ValueError("Invalid image job ID")
+        with self.lock:
+            job = self.get(job_id)
+            if self.active == job_id or (job is not None and job["status"] not in TERMINAL):
+                raise BlockingIOError("Image job is still active")
+            runtimes = [self.root]
+            if hasattr(self, "krea_root"):
+                runtimes.append(self.krea_root)
+            directories = [*(root / "output" / job_id for root in runtimes), self.jobs / job_id]
+            legacy = getattr(self, "legacy_root", None)
+            if legacy is not None and legacy.resolve() != self.root:
+                legacy_job = legacy / "jobs" / job_id / "job.json"
+                if (
+                    legacy_job.is_file()
+                    and json.loads(legacy_job.read_text())["status"] not in TERMINAL
+                ):
+                    raise BlockingIOError("Legacy image job is still active")
+                runtimes.append(legacy)
+                directories.extend([legacy / "output" / job_id, legacy / "jobs" / job_id])
+            inputs = [(root / "input", render_input_pattern("image", job_id)) for root in runtimes]
+            found = job is not None or any(path.exists() for path in directories)
+            found = found or any(
+                pattern.fullmatch(path.name) for root, pattern in inputs for path in root.glob("*")
+            )
+            remove_render_files(directories, inputs)
+            return found
 
     def get(self, job_id):
         if len(job_id) != 32 or any(c not in "0123456789abcdef" for c in job_id):
@@ -602,6 +634,21 @@ def handler_for(service):
                 self.respond(200 if job else 404, job or {"error": "Job not found"})
             else:
                 self.respond(404, {"error": "Not found"})
+
+        def do_DELETE(self):
+            try:
+                prefix = "/sdcpp/v1/jobs/"
+                if not self.path.startswith(prefix):
+                    self.respond(404, {"error": "Not found"})
+                    return
+                removed = service.delete_job(self.path[len(prefix) :])
+                self.respond(200 if removed else 404, {"deleted": removed})
+            except BlockingIOError as exception:
+                self.respond(409, {"error": str(exception)})
+            except ValueError as exception:
+                self.respond(400, {"error": str(exception)})
+            except Exception as exception:
+                self.respond(500, {"error": str(exception)})
 
         def do_POST(self):
             try:
