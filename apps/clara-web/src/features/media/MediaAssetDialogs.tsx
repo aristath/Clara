@@ -15,7 +15,7 @@ import {
 	TagsInput,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { BookOpen, Download, File, FileText, Film, Images, Music2, Pencil, Trash2 } from "lucide-react"
+import { BookOpen, Download, File, FileText, Film, Images, Monitor, Music2, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { formatFileSize, type Asset, type MediaKind } from "@clara/shared"
 import { clara } from "@/client"
@@ -130,6 +130,9 @@ function AssetDialogs({
 			await refresh()
 		},
 	})
+	const displayMutation = useMutation({
+		mutationFn: (id: string) => clara.media.showOnDisplay(id),
+	})
 	function edit(asset: Asset) {
 		editMutation.reset()
 		setEditing(asset)
@@ -201,15 +204,38 @@ function AssetDialogs({
 							</Group>
 						)}
 						<MediaPrompts key={preview.id} asset={preview} />
+						{displayMutation.isError && (
+							<Text role="alert" c="red" size="sm">
+								{errorMessage(displayMutation.error)}
+							</Text>
+						)}
+						{displayMutation.isSuccess && (
+							<Text role="status" c="green" size="sm">
+								Shown on display.
+							</Text>
+						)}
 						<Group justify="space-between">
-							<Button
-								component="a"
-								href={downloadUrl(preview)}
-								leftSection={<Download size={16} />}
-								variant="light"
-							>
-								Download
-							</Button>
+							<Group gap="xs">
+								<Button
+									component="a"
+									href={downloadUrl(preview)}
+									leftSection={<Download size={16} />}
+									variant="light"
+								>
+									Download
+								</Button>
+								{["image", "video"].includes(mediaKind(preview)) && (
+									<Button
+										variant="light"
+										leftSection={<Monitor size={16} />}
+										disabled={displayMutation.isPending}
+										loading={displayMutation.isPending}
+										onClick={() => displayMutation.mutate(preview.id)}
+									>
+										Show on display
+									</Button>
+								)}
+							</Group>
 							{!preview.readOnly && (
 								<Group gap="xs">
 									<Button

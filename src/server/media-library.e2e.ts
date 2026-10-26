@@ -154,6 +154,81 @@ async function search(name: string) {
 }
 
 describe("media library", () => {
+	it("sends images and videos to the display once and reports completion after the transfer", async () => {
+		for (const asset of [photo, video]) {
+			let complete!: () => void
+			const transferred = new Promise<void>((resolve) => {
+				complete = resolve
+			})
+			const commands: unknown[] = []
+			await page.route("**/api/display", async (route) => {
+				commands.push(route.request().postDataJSON())
+				await transferred
+				await route.fulfill({ json: { online: true, mode: "media" } })
+			})
+			try {
+				await page.setViewportSize({ width: asset === video ? 390 : 1280, height: 900 })
+				await search(asset.filename)
+				await page.getByLabel(`Preview ${asset.filename}`, { exact: true }).click()
+				const dialog = page.getByRole("dialog")
+				const button = dialog.getByRole("button", { name: "Show on display", exact: true })
+				await button.click()
+				await expect.poll(() => commands.length).toBe(1)
+				await expect.poll(() => button.isDisabled()).toBe(true)
+				expect(await dialog.getByRole("status").count()).toBe(0)
+				expect(commands).toEqual([{ action: "display", mode: "media", asset_id: asset.id }])
+				complete()
+				await dialog.getByRole("status").getByText("Shown on display.", { exact: true }).waitFor()
+				expect(await button.isEnabled()).toBe(true)
+				await dialog.screenshot({
+					path: `/tmp/clara-display-button-${asset === video ? "mobile" : "desktop"}.png`,
+				})
+				await dialog.getByRole("button", { name: "Close preview", exact: true }).click()
+			} finally {
+				complete()
+				await page.unrouteAll({ behavior: "wait" })
+				await page.setViewportSize({ width: 1280, height: 900 })
+			}
+		}
+	})
+
+	it("reports display errors and allows a retry", async () => {
+		let attempts = 0
+		await page.route("**/api/display", async (route) => {
+			attempts++
+			await route.fulfill(
+				attempts === 1
+					? { status: 400, json: { error: "Display is offline" } }
+					: { json: { online: true, mode: "media" } },
+			)
+		})
+		try {
+			await page.reload()
+			await search(photo.filename)
+			await page.getByLabel(`Preview ${photo.filename}`, { exact: true }).click()
+			const dialog = page.getByRole("dialog")
+			const button = dialog.getByRole("button", { name: "Show on display", exact: true })
+			expect(await button.isEnabled()).toBe(true)
+			expect(attempts).toBe(0)
+			await button.click()
+			await dialog.getByRole("alert").getByText("Display is offline", { exact: true }).waitFor()
+			expect(await dialog.getByRole("status").count()).toBe(0)
+			await button.click()
+			await dialog.getByRole("status").getByText("Shown on display.", { exact: true }).waitFor()
+			expect(attempts).toBe(2)
+			await dialog.getByRole("button", { name: "Close preview", exact: true }).click()
+			await page.getByLabel(`Preview ${photo.filename}`, { exact: true }).click()
+			expect(await page.getByRole("button", { name: "Show on display", exact: true }).isEnabled()).toBe(true)
+			expect(await page.getByRole("dialog").getByRole("status").count()).toBe(0)
+			await page.getByRole("button", { name: "Close preview", exact: true }).click()
+			await search(audio.filename)
+			await page.getByLabel(`Preview ${audio.filename}`, { exact: true }).click()
+			expect(await page.getByRole("button", { name: "Show on display", exact: true }).count()).toBe(0)
+		} finally {
+			await page.unroute("**/api/display")
+		}
+	})
+
 	it("viewing and attaching stored images preserves the catalog and tool-output label", async () => {
 		const { runWithUserContext } = await import("$lib/server/core/users")
 		const { getAssetLocalPath, getAsset } = await import("$lib/server/chat/assets")

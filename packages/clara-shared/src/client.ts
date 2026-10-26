@@ -756,6 +756,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		media: {
+			showOnDisplay: (id: string) =>
+				request<unknown>("/api/display", jsonInit("POST", { action: "display", mode: "media", asset_id: id })),
 			details: (id: string) => request<MediaLibraryDetails>(`/api/media/${encodeURIComponent(id)}?meta=1`),
 			preview: (id: string) =>
 				request<{ text: string; truncated: boolean }>(`/api/media/${encodeURIComponent(id)}?preview=1`),
