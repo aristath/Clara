@@ -32,6 +32,7 @@ import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
 import { queryKeys } from "../query-keys"
 import { MediaCreateDialog, mediaGenerationsKey } from "../features/media/MediaCreateDialog"
+import { RegenerateMediaButton } from "../features/media/RegenerateMediaButton"
 import { MediaGenerations } from "../features/media/MediaGenerations"
 import { COMIC_MIME } from "../features/comic-strip/manifest"
 import {
@@ -292,6 +293,7 @@ export function MediaLibrary() {
 									<Group justify="space-between" gap={4} wrap="nowrap">
 										<MediaOrigin asset={asset} />
 										<Group gap={2} wrap="nowrap">
+											<RegenerateMediaButton asset={asset} compact />
 											{asset.mimeType.startsWith("image/") && (
 												<Tooltip label="Create from this image">
 													<ActionIcon

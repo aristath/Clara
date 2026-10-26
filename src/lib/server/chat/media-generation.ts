@@ -18,6 +18,8 @@ import { executionResources } from "../tools/execution-policy"
 import { loadSettings } from "../core/settings"
 import { expandSettings } from "../core/workspace"
 import { currentUserId } from "../core/users"
+import { mediaRegenerationInput } from "./media-regeneration"
+import { visibleMediaRecord } from "./media-catalog"
 import { getAsset, getAssetLocalPath } from "./assets"
 
 const PREFIX = "media-library:"
@@ -356,8 +358,15 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 		if (videos.length) args.reference_videos = videos
 		if (audios.length) args.reference_audios = audios
 	}
-	const name = input.kind === "image" ? "generate_image" : "generate_video",
-		settings = await loadSettings()
+	return dispatchMediaGeneration(input.kind === "image" ? "generate_image" : "generate_video", args, input.requestId)
+}
+
+async function dispatchMediaGeneration(
+	name: "generate_image" | "generate_video",
+	args: Record<string, unknown>,
+	requestId: string,
+) {
+	const settings = await loadSettings()
 	const result = await dispatchToolJob({
 		name,
 		args,
@@ -365,7 +374,7 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 		mode: "async",
 		owner: {
 			userId: currentUserId(),
-			runId: PREFIX + input.requestId,
+			runId: PREFIX + requestId,
 			workspace: expandSettings(settings).workspace,
 		},
 		resources: executionResources(name, args, currentUserId()),
@@ -374,4 +383,18 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	const id = result.execution?.jobId
 	if (!id) throw new Error("Creation returned no job receipt")
 	return mediaGenerationJob(id)
+}
+
+export async function regenerateMedia(id: string, requestId: unknown): Promise<MediaGenerationJob> {
+	if (
+		typeof requestId !== "string" ||
+		!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestId)
+	)
+		throw new Error("A valid request ID is required")
+	const visible = visibleMediaRecord(id)
+	if (!visible) throw new Error("Regeneration is unavailable for this file")
+	const asset = visible.record
+	// Copy only generation inputs; private source session/job context stays with its owner.
+	const { name, args } = mediaRegenerationInput(asset.mimeType, asset.provenance)
+	return dispatchMediaGeneration(name, args, requestId)
 }

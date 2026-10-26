@@ -1,0 +1,297 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { beforeAll, afterAll, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type { MediaGenerationJob, Asset } from "@clara/shared"
+import type { ToolJob } from "$lib/server/tools/jobs/store"
+let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page, photo: Asset
+let rerollImage: Asset, rerollVideo: Asset, sharedImage: Asset
+const releases = new Map<string, () => void>(),
+	executed: ToolJob[] = []
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-create-media-"))
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+		PLAYBOOKS_DIR: join(root, "playbooks"),
+	}))
+	const originalFetch = globalThis.fetch
+	vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+		const url = input instanceof Request ? input.url : input.toString()
+		if (url.includes(":1234/sdcpp/v1/capabilities"))
+			return Promise.resolve(
+				Response.json({
+					models: [
+						"krea2_moody_v3_fp8.safetensors",
+						"lusty_krea2_q8_0.gguf",
+						"qwen-image-2.1-UC-int8_convrot.safetensors",
+					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
+				}),
+			)
+		if (url.includes(":8896/health"))
+			return Promise.resolve(
+				Response.json({ models: { "wan-remix": { ready: true }, "minimax-h3": { ready: true } } }),
+			)
+		return originalFetch(input, init)
+	})
+	vi.doMock("$lib/server/tools/jobs/backend", () => ({
+		executeDetachedTool: async (job: ToolJob, signal: AbortSignal) => {
+			executed.push(job)
+			await new Promise<void>((resolve, reject) => {
+				releases.set(job.id, resolve)
+				signal.addEventListener("abort", () => reject(new Error("Cancelled")), { once: true })
+			})
+			const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+			const asset = await saveAssetBuffer(
+				Buffer.from(
+					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+					"base64",
+				),
+				{
+					filename: "created-image.png",
+					mimeType: "image/png",
+					source: "tool",
+					provenance: {
+						tool: "generate_image",
+						prompt: String(job.args.prompt),
+						parameters: {
+							...job.args,
+							model_id: job.args.model,
+							width: 512,
+							height: 512,
+							steps: 8,
+							guidance: 1,
+							seed: 123,
+						},
+					},
+				},
+			)
+			return {
+				ok: true,
+				text: "Created",
+				attachments: [
+					{ assetId: asset.id, mimeType: asset.mimeType, filename: asset.filename, url: asset.url },
+				],
+			}
+		},
+		pollExternalJobs: () => null,
+		cancelExternalJobs: () => undefined,
+	}))
+	const { runWithUserContext, saveProfiles } = await import("$lib/server/core/users")
+	await saveProfiles([
+		{ id: "user-1", label: "User 1" },
+		{ id: "other", label: "Other" },
+	])
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	photo = await runWithUserContext("user-1", () =>
+		saveAssetBuffer(Buffer.from("reference"), {
+			filename: "reference.png",
+			mimeType: "image/png",
+			source: "upload",
+		}),
+	)
+	rerollImage = await runWithUserContext("user-1", () =>
+		saveAssetBuffer(Buffer.from("original image"), {
+			filename: "reroll-image.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "generate_image",
+				prompt: "Saved identity\n\nSaved olive tree prompt",
+				parameters: {
+					model_id: "krea",
+					prompt: "Saved olive tree prompt",
+					width: 512,
+					height: 512,
+					steps: 8,
+					guidance: 1,
+					seed: 42,
+					reference_image: photo.id,
+					identities: [{ subject: "Clara", description: "Saved identity" }],
+					style: null,
+					sampler: "euler",
+					scheduler: "simple",
+				},
+			},
+		}),
+	)
+	rerollVideo = await runWithUserContext("user-1", () =>
+		saveAssetBuffer(Buffer.from("original video"), {
+			filename: "reroll-video.mp4",
+			mimeType: "video/mp4",
+			source: "tool",
+			provenance: {
+				tool: "generate_clara_animation",
+				prompt: "Video identity\n\nWave",
+				parameters: {
+					model: "wan-remix",
+					prompt: "Video identity\n\nWave",
+					width: 544,
+					height: 736,
+					steps: 8,
+					guidance: 1,
+					seed: 42,
+					duration_seconds: 49 / 16,
+					frames: 49,
+					fps: 16,
+					start_frame: photo.id,
+					references: [{}],
+					include_audio: false,
+				},
+			},
+		}),
+	)
+	sharedImage = await runWithUserContext("clara", () =>
+		saveAssetBuffer(Buffer.from("shared expression"), {
+			filename: "shared-image.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "generate_image",
+				job_id: "private-job",
+				session_id: "private-session",
+				parameters: {
+					model_id: "krea",
+					prompt: "Shared scene",
+					width: 512,
+					height: 512,
+					steps: 8,
+					guidance: 1,
+					seed: 42,
+				},
+			},
+		}),
+	)
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const app = createApp(),
+		port = await new Promise<number>((resolve) => {
+			server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		})
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 390, height: 844 } })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	page = await context.newPage()
+	page.setDefaultTimeout(10000)
+})
+afterAll(async () => {
+	for (const resolve of releases.values()) resolve()
+	const { stopToolJobs } = await import("$lib/server/tools/jobs/service")
+	await stopToolJobs()
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	vi.unstubAllGlobals()
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/tools/jobs/backend")
+	if (root) rmSync(root, { recursive: true, force: true })
+})
+it("regenerates saved images and videos idempotently while preserving originals and ownership", async () => {
+	const requestId = randomUUID(),
+		path = `/api/media/${rerollImage.id}/regenerate`
+	const before = await (await context.request.get(`/api/assets/${rerollImage.id}`)).body()
+	const accepted = await context.request.post(path, { data: { requestId } })
+	expect(accepted.status()).toBe(202)
+	const job = (await accepted.json()) as MediaGenerationJob
+	const retry = await context.request.post(path, { data: { requestId } })
+	expect(((await retry.json()) as MediaGenerationJob).id).toBe(job.id)
+	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
+	expect(executed.filter((j) => j.id === job.id)).toHaveLength(1)
+	expect(executed.find((j) => j.id === job.id)?.args).toMatchObject({
+		model: "krea",
+		prompt: "Saved olive tree prompt",
+		seed: -1,
+		reference_image: photo.id,
+		identities: [{ subject: "Clara", description: "Saved identity" }],
+		width: 512,
+		height: 512,
+		steps: 8,
+	})
+	expect(await (await context.request.get(`/api/assets/${rerollImage.id}`)).body()).toEqual(before)
+	for (const id of [photo.id, "missing"])
+		expect(
+			(await context.request.post(`/api/media/${id}/regenerate`, { data: { requestId: randomUUID() } })).status(),
+		).toBe(400)
+	expect((await context.request.post(path, { data: { requestId: "invalid" } })).status()).toBe(400)
+	const other = await browser.newContext({ baseURL: new URL(accepted.url()).origin })
+	await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })
+	expect((await other.request.post(path, { data: { requestId: randomUUID() } })).status()).toBe(400)
+	await other.close()
+	releases.get(job.id)!()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/media-generations/${job.id}`)).json()) as MediaGenerationJob)
+					.status,
+		)
+		.toBe("succeeded")
+	const response = await context.request.post(`/api/media/${rerollVideo.id}/regenerate`, {
+		data: { requestId: randomUUID() },
+	})
+	expect(response.status()).toBe(202)
+	const video = (await response.json()) as MediaGenerationJob
+	await expect.poll(() => executed.some((j) => j.id === video.id)).toBe(true)
+	expect(executed.find((j) => j.id === video.id)?.args).toMatchObject({
+		model: "wan-remix",
+		prompt: "Video identity\n\nWave",
+		identities: [],
+		seed: -1,
+		start_frame: photo.id,
+		frames: 49,
+		fps: 16,
+		include_audio: false,
+	})
+	await context.request.delete(`/api/media-generations/${video.id}`)
+})
+it("offers regeneration on media cards and previews and tracks the new result", async () => {
+	await page.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }))
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.goto("/app/media")
+	await page.getByRole("button", { name: "Regenerate with new seed: reroll-image.png", exact: true }).click()
+	await expect.poll(() => executed.filter((j) => j.args.prompt === "Saved olive tree prompt").length).toBe(2)
+	const job = executed.filter((j) => j.args.prompt === "Saved olive tree prompt").at(-1)!
+	await page.getByRole("button", { name: "Preview reroll-image.png", exact: true }).click()
+	const preview = page.getByRole("dialog")
+	await preview.getByRole("button", { name: "Regenerate with new seed", exact: true }).waitFor()
+	expect(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+	await preview.getByRole("button", { name: "Close preview" }).click()
+	releases.get(job.id)!()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/media-generations/${job.id}`)).json()) as MediaGenerationJob)
+					.status,
+		)
+		.toBe("succeeded")
+	await page.getByRole("button", { name: "Preview reference.png", exact: true }).click()
+	await expect
+		.poll(() => preview.getByRole("button", { name: "Regenerate with new seed", exact: true }).count())
+		.toBe(0)
+	await preview.getByRole("button", { name: "Close preview" }).click()
+	await page.screenshot({ path: "/tmp/clara-regenerate-media.png", animations: "disabled" })
+})
+
+it("regenerates a visible shared expression without copying private chat or job context", async () => {
+	const response = await context.request.post(`/api/media/${sharedImage.id}/regenerate`, {
+		data: { requestId: randomUUID() },
+	})
+	expect(response.status()).toBe(202)
+	const job = (await response.json()) as MediaGenerationJob
+	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
+	const dispatched = executed.find((j) => j.id === job.id)!
+	expect(dispatched.owner.userId).toBe("user-1")
+	expect(dispatched.owner.sessionId).toBeUndefined()
+	expect(dispatched.args).toMatchObject({ prompt: "Shared scene", model: "krea", seed: -1 })
+	expect(JSON.stringify(dispatched.args)).not.toMatch(/private-job|private-session/)
+	await context.request.delete(`/api/media-generations/${job.id}`)
+})
