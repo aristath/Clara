@@ -113,6 +113,66 @@ export async function saveAssetBuffer(
 	return assetFromRecord(row)
 }
 
+/** Store an upload incrementally, publishing its metadata only after all bytes are durable. */
+export async function saveAssetStream(
+	content: AsyncIterable<Uint8Array>,
+	opts: Pick<Parameters<typeof saveAssetBuffer>[1], "filename" | "mimeType" | "source">,
+): Promise<Asset> {
+	const directory = assetDir()
+	assertRealDirectory(directory)
+	await mkdir(directory, { recursive: true })
+	const id = randomUUID()
+	const storageKey = id + (extensionForMime(opts.mimeType) ?? extname(opts.filename).toLowerCase())
+	const path = join(directory, storageKey)
+	const hash = createHash("sha256")
+	const header = Buffer.alloc(64 * 1024)
+	let headerBytes = 0
+	let sizeBytes = 0
+	let created = false
+	try {
+		const handle = await open(path, "wx", 0o600)
+		created = true
+		try {
+			for await (const chunk of content) {
+				await handle.writeFile(chunk)
+				hash.update(chunk)
+				sizeBytes += chunk.byteLength
+				const count = Math.min(chunk.byteLength, header.length - headerBytes)
+				if (count > 0) {
+					header.set(chunk.subarray(0, count), headerBytes)
+					headerBytes += count
+				}
+			}
+			await handle.sync()
+		} finally {
+			await handle.close()
+		}
+		const dimensions = readImageDimensions(header.subarray(0, headerBytes), opts.mimeType)
+		const row: MediaRecord = {
+			id,
+			storageKey,
+			filename: opts.filename,
+			mimeType: opts.mimeType,
+			sizeBytes,
+			sha256: hash.digest("hex"),
+			width: dimensions.width,
+			height: dimensions.height,
+			source: opts.source ?? "upload",
+			createdAt: Date.now(),
+			description: "",
+			people: [],
+			tags: [],
+			nsfw: false,
+			provenance: null,
+		}
+		mediaCatalog().create(row)
+		return assetFromRecord(row)
+	} catch (error) {
+		if (created && !(error instanceof MediaPublishedError)) await rm(path, { force: true })
+		throw error
+	}
+}
+
 export function getAsset(id: string): Asset | null {
 	const visible = visibleMediaRecord(id)
 	return visible ? assetFromVisibleRecord(visible) : null
