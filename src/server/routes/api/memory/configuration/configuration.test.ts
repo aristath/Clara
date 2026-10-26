@@ -45,8 +45,8 @@ it.each([undefined, "mem0", "markdown"] as const)(
 			collection: "inherited-collection",
 			embedding: { model: "inherited-model", baseUrl: "http://inherited/v1", dimensions: 1024 },
 		})
-		expect(one.splittingPrompt).toContain("standalone memories")
-		expect(one.consolidationPrompt).toContain("KEEP_EXISTING")
+		expect(one.revisionPrompt).toContain("complete revisions")
+		expect(one.reviewPrompt).toContain("previous memories")
 		expect(JSON.stringify(one)).not.toContain("secret-")
 	},
 )

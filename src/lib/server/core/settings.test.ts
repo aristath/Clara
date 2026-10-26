@@ -90,6 +90,37 @@ describe("settings ownership", () => {
 		saveDeviceSettings({ ...selected, memoryStore: { ...selected.memoryStore, backend: "mem0" } })
 		expect(loadDeviceSettings().memoryStore?.backend).toBe("mem0")
 	})
+
+	it("does not apply retired memory prompts to new roles and removes them on an explicit settings save", async () => {
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		seedDeviceSettings({
+			llmBaseUrl: "http://unused",
+			llmApiKey: "local",
+			defaultModel: "test",
+			mcpServers: [],
+			memoryStore: {
+				backend: "markdown",
+				splittingPrompt: "Old splitting override.",
+				consolidationPrompt: "Old pairwise override.",
+				revisionPrompt: "New revision instruction.",
+				reviewPrompt: "New review instruction.",
+			},
+		})
+		const loaded = loadDeviceSettings()
+		expect(loaded.memoryStore).toMatchObject({
+			backend: "markdown",
+			revisionPrompt: "New revision instruction.",
+			reviewPrompt: "New review instruction.",
+		})
+		expect(loaded.memoryStore).not.toHaveProperty("splittingPrompt")
+		expect(loaded.memoryStore).not.toHaveProperty("consolidationPrompt")
+		expect(persistedDeviceSettings().memoryStore).toHaveProperty("splittingPrompt")
+		saveDeviceSettings(loaded)
+		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("splittingPrompt")
+		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("consolidationPrompt")
+		expect(loadDeviceSettings().memoryStore?.revisionPrompt).toBe("New revision instruction.")
+	})
+
 	beforeEach(async () => {
 		mockState.root = mkdtempSync(join(tmpdir(), "assistant-settings-"))
 		mockState.sharedDir = join(mockState.root, "shared")

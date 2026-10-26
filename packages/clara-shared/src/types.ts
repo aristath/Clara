@@ -584,8 +584,8 @@ export interface DeviceSettings {
 		enabled?: boolean
 	}
 	memoryStore?: {
-		splittingPrompt?: string
-		consolidationPrompt?: string
+		revisionPrompt?: string
+		reviewPrompt?: string
 		/** Explicit Markdown selection is required. mem0 is retained only to read old settings. No automatic migration. */
 		backend?: "mem0" | "markdown"
 		mem0?: {
@@ -1267,8 +1267,8 @@ export interface MemoryRecallPreview {
 	}[]
 }
 export interface MemoryConfiguration {
-	splittingPrompt?: string
-	consolidationPrompt?: string
+	revisionPrompt?: string
+	reviewPrompt?: string
 
 	collections: {
 		normal: string

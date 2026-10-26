@@ -231,9 +231,11 @@ it("recalls pasta, Clara's basil association and garlic in place, preserving cle
 	const file = readFileSync(files.path(session.id), "utf8")
 	expect(file).not.toContain('"related_memories"')
 	expect(file).not.toContain("Saved pasta memory")
+	// Final-message warming is asynchronous; preview may supply its first vector.
+	const finalAnswerWasEmbedded = embeddingInputs.includes("Garlic answer.")
 	const before = embeddingInputs.length
 	await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
-	expect(embeddingInputs).toHaveLength(before)
+	expect(embeddingInputs.slice(before)).toEqual(finalAnswerWasEmbedded ? [] : ["Garlic answer."])
 	await page.getByRole("button", { name: "Inspect Clara’s context" }).click()
 	await expect
 		.poll(() => page.locator(".context-inspector-text").allTextContents())

@@ -215,15 +215,13 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
 	return mem0 ||
 		backend !== undefined ||
-		typeof value.consolidationPrompt === "string" ||
-		typeof value.splittingPrompt === "string"
+		typeof value.reviewPrompt === "string" ||
+		typeof value.revisionPrompt === "string"
 		? {
 				...(backend === undefined ? {} : { backend }),
 				...(mem0 ? { mem0 } : {}),
-				...(typeof value.splittingPrompt === "string" ? { splittingPrompt: value.splittingPrompt } : {}),
-				...(typeof value.consolidationPrompt === "string"
-					? { consolidationPrompt: value.consolidationPrompt }
-					: {}),
+				...(typeof value.revisionPrompt === "string" ? { revisionPrompt: value.revisionPrompt } : {}),
+				...(typeof value.reviewPrompt === "string" ? { reviewPrompt: value.reviewPrompt } : {}),
 			}
 		: undefined
 }
