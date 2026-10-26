@@ -1,7 +1,11 @@
 # Markdown conversation storage
 
 Each conversation has one authoritative file:
-`~/.clara/users/<user-id>/chats/<conversation-id>.md`.
+`~/.clara/users/<user-id>/chats/<conversation-id>.md` for active chats, or
+`~/.clara/users/<user-id>/chats/archived/<conversation-id>.md` for archived chats.
+Archiving and restoring move the same file; IDs, messages and references stay
+stable. Readers, search, action recovery and media references find both locations.
+The archive folder stays inside the same profile and retains its access controls.
 Normal, archived, private, autonomy and subconscious conversations use the same
 format and retain their account boundaries. Actual media and saved memories have
 their own owners; the chat references them.
@@ -18,7 +22,8 @@ For ordinary conversational recall, use `search_previous_chats` and
 metadata. Read this document when you need to inspect or edit the archive itself.
 
 - `chat_list_files({})` returns paths, titles, archive status and lock status.
-  Locked titles are masked. Use a returned relative path such as `CHAT_ID.md`.
+  Locked titles are masked. Use the returned relative path, such as `CHAT_ID.md`
+  or `archived/CHAT_ID.md`.
 - `chat_search_files({"query":"exact phrase","limit":20})` searches literal
   archive text, including reasoning and action records. Optional `path` restricts
   the search. Matches include Unicode-character offsets. Narrow the query if the
@@ -41,7 +46,8 @@ metadata. Read this document when you need to inspect or edit the archive itself
   conversation note directly. Replacing the note does not require reproducing the
   archive.
 
-Only top-level chat Markdown files in your account are accessible. Locks and tool
+Only chat Markdown files at the top level or inside `archived/` in your account
+are accessible. Locks and tool
 permissions apply. Finish or stop an active turn before editing its file. Writes
 reject stale revisions, malformed documents, changed conversation identity and
 message IDs owned by another conversation. File tools do not create chats.
@@ -152,7 +158,10 @@ return the decoded original text.
 Core publishes validated private files atomically. Temporary write files are
 removed; there are no retained backup copies or redo journals. Revision and file
 fingerprint checks reject stale snapshots, including direct edits made without
-changing the stored revision. Symlink files/directories are rejected.
+changing the stored revision. Symlink files/directories are rejected. Duplicate IDs in both locations are an
+error, never an invitation to overwrite one copy. The archive timestamp is
+committed before the file moves; startup finishes a move interrupted between
+those two steps without changing message content.
 
 User input is durable when accepted. Streamed assistant text and ordinary tool
 progress stay in memory and are saved when generation finishes or is deliberately

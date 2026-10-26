@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { USERS_DIR, PLAYBOOKS_DIR, SHARED_DIR, CLARA_DIR } from "../core/paths"
+import { documentFiles } from "./document"
 import { parseMarkdownChat, markdownBlocks, parseAction, type StoredAction } from "./markdown"
 
 /** Inspect live uses, not historical tool-result descriptions of generated files. */
@@ -38,9 +39,8 @@ export function mediaReferences(): { assets: Set<string>; pending: string } {
 			const root = join(USERS_DIR, user.name),
 				chats = join(root, "chats")
 			if (existsSync(chats))
-				for (const file of readdirSync(chats)) {
-					if (!file.endsWith(".md")) continue
-					const chat = parseMarkdownChat(readFileSync(join(chats, file), "utf8"))
+				for (const { path } of documentFiles(chats)) {
+					const chat = parseMarkdownChat(readFileSync(path, "utf8"))
 					collect(chat.metadata.meta)
 					collect(chat.note)
 					for (const row of Object.values(chat.state?.queue ?? {}))

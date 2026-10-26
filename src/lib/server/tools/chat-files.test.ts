@@ -102,3 +102,29 @@ it("reads good messages beside damaged metadata and repairs only through an expl
 	expect(files.messages("chat").map((message) => message.id)).toEqual([first, second, third])
 	expect(files.session("chat")?.history_error).toBeUndefined()
 })
+
+it("reads and edits archived message blocks through owned canonical paths", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	const message = fixtureMessage(files, "chat", "user", "Archived original")
+	files.update("chat", (chat) => {
+		chat.metadata.archived_at = 123
+	})
+	const read = readChatFile({ path: "archived/chat.md", message_id: message }, files)
+	expect(read.data).toHaveProperty("path", "archived/chat.md")
+	const edited = parseMarkdownChat(read.text)
+	edited.messages[0].content.parts = [{ type: "text", text: "Archived correction" }]
+	writeChatFile(
+		{
+			path: "archived/chat.md",
+			message_id: message,
+			expected_sha256: read.data?.sha256,
+			content: serializeMarkdownChat(edited),
+		},
+		files,
+	)
+	expect(files.messages("chat")[0].content.parts[0]).toEqual({ type: "text", text: "Archived correction" })
+	expect(readChatFile({ path: "chat.md" }, files).data).toHaveProperty("path", "archived/chat.md")
+	expect(() => readChatFile({ path: "archived/../../outside.md" }, files)).toThrow(/inside/)
+	expect(() => readChatFile({ path: "other/chat.md" }, files)).toThrow(/Only chat/)
+})

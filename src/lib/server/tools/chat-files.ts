@@ -24,14 +24,15 @@ function target(path: string, files: FileChatStore) {
 	if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`))
 		throw new Error("Path must be a chat Markdown file inside your chats folder")
 	const parts = inside.split(sep)
-	if (parts.length !== 1 || !parts.at(-1)!.endsWith(".md")) throw new Error("Only chat Markdown files are accessible")
+	if (!(parts.length === 1 || (parts.length === 2 && parts[0] === "archived")) || !parts.at(-1)!.endsWith(".md"))
+		throw new Error("Only chat Markdown files are accessible")
 	const id = parts.at(-1)!.slice(0, -3)
-	files.path(id)
+	const canonical = files.path(id)
 	const session = files.session(id)
 	if (!session) throw new Error("Conversation not found")
 	if (sessionIsLocked(session, files.userId, files)) throw new Error("Session is locked")
 	if (!session.history_error) files.read(id)
-	return { id, absolute, path: inside, historyError: session.history_error }
+	return { id, absolute: canonical, path: relative(root, canonical), historyError: session.history_error }
 }
 
 export function readChatFile(
@@ -114,7 +115,11 @@ export function writeChatFile(args: Record<string, unknown>, files = chatStore()
 	// Keep allocations ahead of any IDs introduced through an explicit file edit.
 	files.seedMessageSequence(chat.messages.reduce((max, message) => Math.max(max, message.id), 0))
 	files.write(chat, false, requiredStringArg(args.expected_sha256, "expected_sha256"))
-	return { ok: true, text: "Conversation file saved.", data: { path: chosen.path } }
+	return {
+		ok: true,
+		text: "Conversation file saved.",
+		data: { path: relative(files.directory, files.path(chosen.id)) },
+	}
 }
 
 export const chatFileTools: BuiltinTool[] = [
@@ -187,7 +192,7 @@ export const chatFileTools: BuiltinTool[] = [
 							locked = true
 						}
 						return {
-							path: `${chat.metadata.id}.md`,
+							path: relative(files.directory, files.path(chat.metadata.id)),
 							title: locked
 								? maskedSessionName({ id: chat.metadata.id, name: chat.metadata.name })
 								: chat.metadata.name,
