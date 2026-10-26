@@ -217,8 +217,9 @@ external context. The concrete union is in [types.ts](../packages/clara-shared/s
 Malformed legacy stored content remains visible as text rather than disappearing.
 
 Assets live in `~/.clara/users/<user-id>/assets/` with authoritative per-asset
-`.meta.json` sidecars and last-good backups. Shared workspace uploads live under `Incoming/Web` or
-`Incoming/Android`. See [storage](storage.md).
+`.meta.json` sidecars and last-good backups. Every chat upload uses this user-owned store,
+including GIFs, videos, audio, documents and arbitrary files. Existing workspace attachments
+under `Incoming/Web` or `Incoming/Android` remain readable. See [storage](storage.md).
 
 ## Rolling context and conversation files
 

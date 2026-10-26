@@ -30,7 +30,7 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 - `run-logs/<run-id>/`: detailed artifacts created when the run logger is used.
 - `edge/cloudflare-proxy.json`: the existing tunnel origin service configuration.
 - `audio-transcripts/`: private host transcription cache.
-- `Incoming/Web/`: published non-image attachments in Clara Files.
+- `Incoming/Web/` and `Incoming/Android/`: legacy workspace attachments; existing links remain readable.
 
 Events, todos and automation rules have separate owners. Historical backups do not own current runtime state.
 

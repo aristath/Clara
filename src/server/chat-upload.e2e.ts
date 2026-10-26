@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
+import type { Asset, ExternalContextPart } from "@clara/shared"
 
 /**
  * Guards the composer attachment flow end-to-end: choosing a file must upload it
@@ -108,6 +109,9 @@ describe("composer attachment upload (browser e2e)", () => {
 		const inputs = page.locator('input[type="file"]')
 		const meta = await inputs.evaluateAll((els) => els.map((e) => e.getAttribute("accept")))
 		const files = inputs.nth(meta.findIndex((accept) => accept === null))
+		const completed = page.waitForResponse(
+			(response) => response.url().endsWith("/api/chat/attachments") && response.request().method() === "POST",
+		)
 		await files.setInputFiles({
 			name: "clip.mp4",
 			mimeType: "video/mp4",
@@ -118,6 +122,32 @@ describe("composer attachment upload (browser e2e)", () => {
 		await pending.waitFor({ state: "visible", timeout: 15_000 })
 		expect(uploads).toEqual([201])
 		await expect(pending.textContent()).resolves.toContain("video/mp4")
+		const part = (await (await completed).json()) as ExternalContextPart & { uri: string }
+		expect(part.uri).toMatch(/^@\/users\/user-1\/assets\/[^/]+\.mp4$/)
+		expect(readFileSync(join(claraDir, part.uri.slice(2)), "utf8")).toBe("small-test-video")
+		const assets = (await (await context.request.get(`${baseURL}/api/assets`)).json()) as Asset[]
+		const asset = assets.find((entry) => entry.filename === "clip.mp4")!
+		expect(asset).toMatchObject({ mimeType: "video/mp4", source: "upload" })
+		expect((await context.request.get(`${baseURL}/api/assets/${asset.id}`)).ok()).toBe(true)
+		expect(existsSync(join(claraDir, "Incoming"))).toBe(false)
+	})
+
+	it("stores a PDF upload in the same asset library and serves its original bytes", async () => {
+		const bytes = Buffer.from("%PDF-1.7\noriginal document\n%%EOF")
+		const upload = await context.request.post(`${baseURL}/api/chat/attachments`, {
+			headers: { "content-type": "application/pdf", "x-clara-filename": "document.pdf" },
+			data: bytes,
+		})
+		expect(upload.status()).toBe(201)
+		const part = (await upload.json()) as ExternalContextPart & { uri: string }
+		expect(part.uri).toMatch(/^@\/users\/user-1\/assets\/[^/]+\.pdf$/)
+		expect(readFileSync(join(claraDir, part.uri.slice(2)))).toEqual(bytes)
+		const assets = (await (await context.request.get(`${baseURL}/api/assets`)).json()) as Asset[]
+		const asset = assets.find((entry) => entry.filename === "document.pdf")!
+		const download = await context.request.get(`${baseURL}/api/assets/${asset.id}`)
+		expect(download.ok()).toBe(true)
+		expect(await download.body()).toEqual(bytes)
+		expect(existsSync(join(claraDir, "Incoming"))).toBe(false)
 	})
 })
 
