@@ -8,6 +8,7 @@ import { WorkflowStore } from "../tools/workflows/store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { boundedResultText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import { checkpointPage } from "./tool-checkpoints"
+import { parseChatToolResultId } from "./tool-result-reference"
 
 const DEFAULT_MAX_INLINE_TOKENS = 10_000
 const lastCleanup = new Map<string, number>()
@@ -160,6 +161,22 @@ export function readStoredToolResult(
 	maxCharacters = 16_000,
 	maxBytes = MODEL_RESULT_BYTES - 1024,
 ): Promise<{ ok: true; text: string; data: Record<string, unknown> }> {
+	if (resultId.startsWith("message:")) {
+		try {
+			const reference = parseChatToolResultId(resultId)!
+			const message = documentSnapshot(managedRoot, sessionId)?.messages.find(
+				(row) => row.id === reference.messageId,
+			)
+			const result = message?.content.parts.findLast(
+				(part) => part.type === "tool_result" && part.id === reference.partId,
+			)
+			if (result?.type !== "tool_result")
+				throw new Error(`Tool result '${resultId}' is not available in this session`)
+			return Promise.resolve(storedToolResultResponse(resultId, result.result, offset, maxCharacters, maxBytes))
+		} catch (error) {
+			return Promise.reject(error instanceof Error ? error : new Error("Tool result retrieval failed"))
+		}
+	}
 	if (resultId.startsWith("checkpoint:")) {
 		try {
 			const page = checkpointPage(database ?? getToolJobStore(), resultId, sessionId, offset, maxBytes)

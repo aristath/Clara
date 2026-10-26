@@ -108,9 +108,12 @@ the shared materializer, bounded wire projection, and final request preflight.
 Large iteration pages use one total byte budget,
 return the actual `next_offset`, and reference exact stored iteration output.
 
-`read_tool_result` accepts these session-owned references while the owning job or
-parent workflow remains pending:
+`read_tool_result` accepts these session-owned references. Message references
+remain available while the source message exists, including after restart and
+archive/restore. Job and workflow references are retained while the owning job or
+parent workflow remains pending; completed results are read from the conversation:
 
+- `message:<message-id>:result:<part-id>` for the original tool response from this chat;
 - `job:<job-id>:result` for the exact saved result JSON;
 - `job:<job-id>:arguments` for the original normalized arguments;
 - `job:<job-id>:record` for status, ownership, arguments, output, and external receipts;

@@ -2,10 +2,19 @@
 
 Clara keeps a configurable number of recent transcript messages in their existing
 full visible wording and recent attachments (ten messages by default). Earlier messages
-use shortened text when a prepared compact view is available. Historical reasoning is removed and ordinary tool payloads become concise runtime
-observations throughout history, including the recent window. A completed call and
-its result share one outcome marker with stable saved-result references. This does
-not wait for the subconscious model.
+use shortened text when a prepared compact view is available. Historical reasoning
+is removed. Tool responses in the recent-message window retain their exact text
+within the existing result budget. Older responses become concise runtime
+observations with the actual status and an explicit retrieval instruction, for example:
+
+```text
+Result compacted. Retrieve the original with read_tool_result({"result_id":"message:42:result:call-1"}).
+```
+
+The runtime supplies the actual reference; Clara copies it rather than inventing
+an ID or repeating the action. Large recent results retain a bounded preview and
+the same retrieval instruction. A completed call and its result share one
+observation. These projections do not wait for the subconscious model.
 The full Markdown conversation remains authoritative: the chat display, edits,
 search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
@@ -24,7 +33,7 @@ tokens remain available in diagnostic activity.
 
 A separate `message_source` observation records `compacted: true` for a derived view, along with the original `session_id` and `message_id`. It is not part of the speaker's words.
 
-Runtime observations retain call IDs, action names, known outcomes and useful saved-result IDs. Redundant reasoning notices are omitted. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
+Runtime observations retain call IDs, action names, known outcomes and a copyable `read_tool_result` reference. Message references read the canonical response in the current chat, including discovery results and inline receipts, without depending on a live job. They remain usable after restart and archive/restore; a removed source is reported unavailable. Follow `nextOffset` to read longer results. Redundant reasoning notices are omitted. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
 To recover the original words, call:
 
 ```json
@@ -54,7 +63,7 @@ and does not duplicate work. Renaming, reacting to, or deleting a conversation,
 ordinary history reads, and history polling do not activate backfilling. The web
 UI explicitly posts to `/api/sessions/[id]/compaction` when an unlocked chat opens;
 opening it never waits for compaction or generates a reply. There is no archive-wide
-scan at startup or on a timer. Reasoning and tool payloads are removed
+scan at startup or on a timer. Reasoning is removed and tool observations are projected
 deterministically before inference. Separate text spans between structural
 observations are compressed independently so the model cannot move activity observations
 or collapse the order of an exchange.
@@ -76,15 +85,15 @@ from the original.
 Model failures preserve original visible text and retry after five minutes.
 Unchanged successful or insufficiently shortened messages are not repeatedly sent
 to the model. Missing or stale compact records retain full visible wording until preparation
-succeeds, while completed historical reasoning and tool payloads already use
-deterministic observations. Recent attachments keep their existing representation. Chat inference never waits for compaction.
+succeeds, while older tool results use deterministic retrieval observations and recent results remain available within their existing budget. Recent attachments keep their existing representation. Chat inference never waits for compaction.
 
 The existing token budget still applies. If even the compact history cannot
 fit, oldest optional entries leave context while the complete archive remains
-retrievable. Only live tool exchanges within the current run retain their working payloads
-and paired native protocol. Once stored as completed history, their payloads
-become retrieval markers on the next run. Tool definitions remain available for
-new calls; these are separate from historical tool activity.
+retrievable. Live tool exchanges within the current run keep their paired native
+protocol. Stored history uses runtime observations: recent results retain their
+data within the existing budget, and older results carry retrieval instructions.
+Tool discovery and permissions are unchanged. Historical observations do not
+reintroduce native tool schemas or become new assistant-authored calls.
 
 ## Storage and lifecycle
 
@@ -106,8 +115,7 @@ historical payload markers until opening it or sending a message activates prepa
 Open **Settings → Compaction** and save:
 
 - **Recent messages to keep uncompacted**: defaults to ten. Zero permits prepared
-  summaries for every finalized message. Historical tool and reasoning payloads
-  use markers at every window size. This changes context selection immediately
+  summaries for every finalized message. Tool results inside this window stay available within the existing result budget; older results use retrieval markers. Reasoning remains excluded. This changes context selection immediately
   and reuses existing summaries.
 - **Subconscious model**: select a model or alias registered with the inference router.
   Unloaded models are included and load on demand. The default is the `subconcious` alias,

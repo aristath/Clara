@@ -281,7 +281,7 @@
 		"tools.read_chat_messages.parameters.before.description": "Number of preceding messages to include, up to 20.",
 		"tools.read_chat_messages.parameters.after.description": "Number of following messages to include, up to 20.",
 		"tools.read_tool_result.description": "Read exact saved tool output, arguments, job records, loop results, or a recovery checkpoint by its durable reference. Never repeat an action to retrieve output.",
-		"tools.read_tool_result.parameters.result_id.description": "Durable result ID, job:<id>:result, job:<id>:arguments, job:<id>:record, loop:<id>:<iteration>:result, or checkpoint:<id>.",
+		"tools.read_tool_result.parameters.result_id.description": "Copy the exact result_id from the runtime observation. message:<message-id>:result:<part-id> reads the original tool response in this chat. Also accepts job:<id>:result, job:<id>:arguments, job:<id>:record, loop:<id>:<iteration>:result, or checkpoint:<id>.",
 		"tools.read_tool_result.parameters.offset.description": "Use nextOffset from the previous page. Offsets count Unicode characters for output, arguments, and records; checkpoint offsets count jobs.",
 		"tools.read_tool_result.parameters.max_chars.description": "Maximum characters to return, up to 16000. Pages use the available result budget; continue from nextOffset when present.",
 		"tools.edit_image.description": "Regenerate or compose an image from instruction and explicit input_path, reference_image or reference_paths. The image recipe supplies the default model; override it with model. Krea loads ReID for one reference and can stack a style LoRA; Qwen supports ten references and native transparency. Saves and attaches the result. Generative editing is not pixel-exact; no mask or img2img strength control.",
