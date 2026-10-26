@@ -198,3 +198,15 @@ it("selects independent whole templates and overrides for each mode, without inh
 		expect(() => loadContextTemplate(root, appRoot(), mode)).toThrow("Unknown placeholder")
 	}
 })
+
+it("distinguishes a scheduled follow-up from the unchanged button cue only in trailing controls", () => {
+	const template = compileContextTemplate(readFileSync(join(appRoot(), "data/CONTEXT.md"), "utf8"), source)
+	const base = { IS_CHAT: true, NEW_THOUGHT: true }
+	expect(template.render(base, "newThought")).toBe(
+		"No new user message has arrived. Your previous generation has finished. Continue and generate a follow-up thought, a continuation.",
+	)
+	const follow = { ...base, FOLLOW_UP: true }
+	expect(template.render(follow, "newThought")).toContain("You scheduled this follow-up yourself.")
+	expect(template.render(follow)).not.toContain("You scheduled this follow-up yourself.")
+	expect(template.render({ ...follow, NEW_THOUGHT: false }, "newThought")).toBe("")
+})

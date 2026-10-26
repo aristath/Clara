@@ -13,6 +13,8 @@ import { lightingController } from "$lib/server/lighting/controller"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
+import { startFollowUps, stopFollowUps } from "$lib/server/chat/follow-ups"
+import { installFollowUpRecipe } from "$lib/server/shortcodes/follow-up"
 import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
@@ -35,6 +37,7 @@ export function startBackgroundServices(corePort = Number(process.env.PORT) || 3
 	if (started) return
 	installInnerRecipes()
 	installSoundRecipe()
+	installFollowUpRecipe()
 	started = true
 	startToolJobs()
 	startChatMessageQueue()
@@ -57,6 +60,7 @@ export function startBackgroundServices(corePort = Number(process.env.PORT) || 3
 	}
 	startAutonomy()
 	startInnerVoice()
+	startFollowUps()
 	startAutomationScheduler()
 	startAutomationEventDispatcher()
 	startSoulUpdate()
@@ -89,6 +93,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopActivityHeartbeat,
 		stopAutonomy,
 		stopInnerVoice,
+		stopFollowUps,
 	].map(attempt)
 	const workers = [
 		stopChatRuns,

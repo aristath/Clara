@@ -1,0 +1,17 @@
+{
+	"description": "Choose a pause, then think again in this conversation without another user message.",
+	"usage": "Use <follow-up/> for 30 seconds or <follow-up seconds=\"10\"/> for another pause. No body is needed. The delay begins after this entire turn, including speech/tool work and result continuations, finishes. Finite nonnegative seconds, including fractions and zero, are accepted; invalid values use 30. One pending follow-up per chat: your newest choice replaces it. A user reply cancels it, including a queued reply. Reverting the source turn, archiving or deleting this chat also cancels it. The receipt confirms scheduling, not delivery. It works with the browser closed and returns to this conversation; choose what to say then rather than drafting a future reply now. Each choice runs once; you may deliberately choose another afterward. This is an option, not a requirement to speak.",
+	"has_content": false,
+	"show_content": false,
+	"continue_on_result": false,
+	"props": {
+		"seconds": {
+			"type": "number",
+			"default": 30,
+			"description": "Pause after the complete turn, in seconds. Default 30; zero continues when eligible."
+		}
+	},
+	"tool_call": "chat_follow_up",
+	"tool_call_args": { "seconds": "$props.seconds" },
+	"examples": ["<follow-up/>", "<follow-up seconds=\"30\"/>", "<follow-up seconds=\"0.5\"/>"]
+}

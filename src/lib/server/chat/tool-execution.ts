@@ -80,6 +80,7 @@ export async function executeToolCalls(
 								runId: input.run.id,
 								sessionId: input.run.sessionId || undefined,
 								messageId: input.run.assistantMessageId || undefined,
+								inlineAction: input.inlineAction === true,
 								workspace: input.workspace,
 								maxContextBytes: input.maxContextBytes,
 								continuation: input.continuation,

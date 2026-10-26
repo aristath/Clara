@@ -10,6 +10,7 @@ const quiet = new Set([
 	"stop_sfx",
 	"set_status",
 	"autonomy_rest",
+	"chat_follow_up",
 ])
 
 /** The harness decides; Clara never supplies an await/callback property. */

@@ -272,17 +272,49 @@ Runtime observations are input-only data. Inline action history and receipts use
 
 The streaming parser drops unquoted echoed runtime blocks, including incomplete blocks at normal generation end, without executing nested elements. Legacy bracketed harness markers are inert too. Quoted examples and fenced code stay literal. The legacy leading-source guard remains for older providers/history. Raw provider tokens remain available in diagnostics; they are never fed back as authored continuation text. Genuine fresh inline actions retain defaulted properties and forgiving syntax recovery.
 
-## New thought experiment
+## Self-scheduled follow-ups
+
+In a normal, unlocked chat Clara can write `<follow-up/>` to choose another thought
+after 30 seconds, or `<follow-up seconds="10"/>` for another pause. Finite,
+nonnegative seconds are accepted, including fractions and zero. Invalid values
+use 30; there is no feature-specific maximum. No body or future reply is needed.
+
+The pause starts after the entire source turn, including relevant speech/tool work
+and result continuations, finishes. The receipt confirms scheduling, not delivery.
+One pending choice belongs to this account and conversation; the latest choice
+replaces it. A new user message cancels it as soon as accepted, including one in
+the chat queue. Runtime observations and recalled memories are not user replies.
+
+The server starts a fresh reasoning-enabled generation in the same conversation,
+with current settings/model and its selected agent. It appends a new Clara message
+without inventing a user message. The browser may be closed. The `FOLLOW_UP` section
+of `CONTEXT.md` tells her she scheduled this continuation herself; the ordinary
+New thought button remains independent. Empty visible or reasoning-only output is
+allowed. Each choice runs once, and Clara may deliberately schedule another.
+
+Pending schedules survive restart under each account's `chats/.follow-ups/`.
+Durable run IDs and assistant request receipts prevent a claimed run from being
+submitted twice; existing chat/job recovery owns work already started. Failed or
+cancelled source turns do not arm a timer. Reverting/removing/editing the source,
+archiving/deleting the chat, or replacing away its history cancels the choice.
+Busy chats and unfinished jobs defer admission; queued user messages have priority.
+Locked or internal sessions cannot start a follow-up. Private thinking, autonomy
+and delegated branches do not expose the element; `<rest>` remains unchanged.
+
+This is an available conversational choice, not an instruction to fill silence,
+produce emotional support, or schedule another response after every turn.
+
+## New thought button
 
 The **New thought** brain button sits next to Send in normal chats, on desktop and
 narrow screens. It is available after a completed Clara response in an unlocked,
 unarchived chat. It starts a fresh assistant generation with reasoning enabled,
 using the existing conversation. No user message or reflection assignment is
 added. The `NEW_THOUGHT` section in `CONTEXT.md` supplies a brief system-context cue:
-"No new user message has arrived. Your previous reply has already been sent. This
-is time for your own thoughts; no reply to Aris is required." It applies only to
-the first generation; ordinary turns, tool-result follow-ups and user steers omit
-it. The cue is not saved as a chat message. The selected response is kept uncompressed,
+"No new user message has arrived. Your previous generation has finished. Continue
+and generate a follow-up thought, a continuation." It applies throughout this run,
+including tool-result continuations, until a real user steer ends the mode.
+Ordinary turns omit it. The cue is not saved as a chat message. The selected response is kept uncompressed,
 including its saved reasoning. That reasoning is sent in the assistant's native
 `reasoning` API field, separate from its visible words, and counts toward the
 context budget. Reasoning-only responses are supported. Other historical responses

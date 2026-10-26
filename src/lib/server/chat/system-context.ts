@@ -24,6 +24,7 @@ import type OpenAI from "openai"
 export interface SystemContextInput {
 	kind?: "chat" | "tool"
 	newThought?: boolean
+	followUp?: boolean
 	settings: Settings
 	workspace: string
 	sessionId?: string
@@ -69,6 +70,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		IS_CHAT: chat,
 		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
+		FOLLOW_UP: chat && input.newThought === true && input.followUp === true,
 		TOOLS_ENABLED: tools,
 		SPEECH_AVAILABLE:
 			tools &&

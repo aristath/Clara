@@ -145,6 +145,7 @@ beforeAll(async () => {
 	).toBe(true)
 })
 afterAll(async () => {
+	await (await import("$lib/server/chat/follow-ups")).stopFollowUps()
 	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
 	stopChatMessageQueue()
 	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
@@ -926,4 +927,55 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 	} finally {
 		await page.close()
 	}
+})
+
+it("schedules an inline follow-up without an immediate continuation and runs it server-side in the same chat", async () => {
+	writeFileSync(join(directory, "shortcodes/follow-up.json"), readFileSync("data/shortcodes/follow-up.json"))
+	const { id: sessionId } = (await (
+		await api("/api/sessions", {
+			method: "POST",
+			body: JSON.stringify({ name: "Follow-up integration fixture" }),
+		})
+	).json()) as { id: string }
+	await api(`/api/sessions/${sessionId}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ role: "user", content: "Leave a little space, then continue." }),
+	})
+	const before = requests.length
+	modelOutput = 'Take your time. <follow-up seconds="0.02"/>'
+	const response = await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId, messages: [] }) })
+	expect(response.ok).toBe(true)
+	const result = await response.text()
+	expect(result).not.toContain('"type":"error"')
+	expect(requests.length, result).toBe(before + 1)
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { chatStore } = await import("$lib/server/chat/file-store")
+	const { readFollowUp } = await import("$lib/server/chat/follow-up-store")
+	const { runFollowUpTick } = await import("$lib/server/chat/follow-ups")
+	const getChoice = () => runWithUserContext("ari", () => readFollowUp(chatStore().directory, sessionId))
+	expect(getChoice()).toMatchObject({ status: "pending", dueAt: null, requests: [{ seconds: 0.02 }] })
+	expect(result).toContain("Follow-up scheduled: 0.02s")
+	modelOutput = "<think>A thought after giving space.</think>Something else occurred to me."
+	await waitFor(async () => {
+		runWithUserContext("ari", runFollowUpTick)
+		const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+			role: string
+			content: MessageContent
+		}[]
+		return rows.some((row) => contentText(row.content).includes("Something else occurred to me."))
+	})
+	runWithUserContext("ari", runFollowUpTick)
+	expect(requests.length).toBe(before + 2)
+	expect(requests.at(-1)?.messages.at(-1)).toMatchObject({
+		role: "system",
+		name: "clara_control",
+		content: expect.stringContaining("You scheduled this follow-up yourself.") as unknown,
+	})
+	expect(requests.at(-1)?.messages[0].content).not.toContain("You scheduled this follow-up yourself.")
+	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+		role: string
+		content: MessageContent
+	}[]
+	expect(rows.map((row) => row.role)).toEqual(["user", "assistant", "assistant"])
+	expect(getChoice()?.status).toBe("finished")
 })

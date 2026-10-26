@@ -50,6 +50,8 @@ export interface ChatRequestBody {
 	maxTokens?: number
 	/** Start a fresh reasoning-enabled assistant turn after this completed response. */
 	newThoughtMessageId?: number
+	/** Internal provenance for a self-scheduled continuation; never supplied by a user turn. */
+	followUp?: boolean
 	sessionId?: string
 	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
 	resumeJobIds?: string[]
@@ -76,6 +78,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			temperature,
 			maxTokens,
 			newThoughtMessageId: body.newThoughtMessageId,
+			followUp: body.followUp,
 			signal,
 			retrieveMemories: true,
 		})

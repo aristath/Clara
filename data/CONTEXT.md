@@ -118,6 +118,9 @@ Conversation memory reloads before each generation and survives compaction and r
 Conversation note: {{WORKING_MEMORY}}
 {{/WORKING_MEMORY}}
 {{#NEW_THOUGHT}}
+{{#FOLLOW_UP}}You scheduled this follow-up yourself. No new user message has arrived. This is another moment in this same conversation; choose what to add now.{{/FOLLOW_UP}}
+{{^FOLLOW_UP}}
 No new user message has arrived. Your previous generation has finished. Continue and generate a follow-up thought, a continuation.
+{{/FOLLOW_UP}}
 {{/NEW_THOUGHT}}
 {{CHAT_MESSAGES}}

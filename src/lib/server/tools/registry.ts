@@ -3,6 +3,7 @@ import { assertToolAllowed } from "./permissions"
 import { loadSettings } from "../core/settings"
 import type OpenAI from "openai"
 import { autonomyTools } from "./autonomy"
+import { followUpTools } from "./follow-up"
 import { innerVoiceTools } from "./inner-voice"
 import { presenceTools } from "./presence"
 import { shortcodeTools } from "./shortcodes"
@@ -48,6 +49,7 @@ import { releaseGpuForMedia } from "../integrations/subconcious"
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
 const tools: BuiltinTool[] = [
+	...followUpTools,
 	...autonomyTools,
 	...innerVoiceTools,
 	...shortcodeTools,
@@ -88,6 +90,7 @@ const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
 	autonomy_rest: "Autonomy",
+	chat_follow_up: "Chat",
 	inner_thought_start: "Inner voice",
 	inner_thought_sessions: "Inner voice",
 	inner_thought_return: "Inner voice",
