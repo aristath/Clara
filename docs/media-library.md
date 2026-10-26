@@ -340,3 +340,29 @@ existing asset with `media_update({"id":"ASSET_ID","nsfw":true})` (or false),
 and filter with `media_list({"nsfw":true,"fields":["id","filename","nsfw"]})`.
 Omitted metadata fields are preserved. `media_get` and media lists can return
 `nsfw` as a selected field. Read the result before claiming a change succeeded.
+
+## Deletion and orphan cleanup
+
+Deleting owned media removes its bytes, metadata and metadata backup. It also
+removes exclusively owned derivatives: video previews and generated comic scene
+or narration assets. Independently referenced or reused media remains owned by
+its other users. Existing videos and comic manifests are recognised without
+requiring regeneration. Pending work prevents deleting an input it still uses.
+
+The final owner of a generated output also releases its backend job directory,
+render frames, copied reference inputs, thumbnail, reports and settings through
+that backend's terminal-job deletion endpoint. These endpoints reject active jobs
+and never accept caller-supplied filesystem paths. Shared backend outputs remain
+until their last media owner is removed.
+
+A pending intent in `assets/.deletions/` makes partial cleanup retryable across a
+Core restart. Core retries these intents automatically and removes each intent
+when cleanup finishes; no completed deletion history is retained.
+
+For an existing-storage audit, `scripts/audit-media-orphans.py --manifest PATH`
+creates an exact inventory of unowned files in Clara's media and render stores.
+`--apply` rechecks ownership, references, file identities and open handles before
+removing the listed files. Stop Core and the image/video gateways during the
+apply step. The audit preserves library-owned media, pending work, referenced
+unindexed files, recovery metadata and outputs whose ownership is ambiguous.
+Model weights, application source and unrelated directories are outside its scope.

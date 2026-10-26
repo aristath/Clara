@@ -17,6 +17,37 @@ spec.loader.exec_module(video)
 
 
 class VideoTests(unittest.TestCase):
+    def test_delete_removes_video_render_frames_references_and_job_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = video.VideoService(root / "video")
+            wan = root / "wan"
+            job_id = "video-job"
+            for runtime in [service.root, wan]:
+                (runtime / "output" / ("tool-" + job_id) / "frames").mkdir(parents=True)
+                (runtime / "output" / ("tool-" + job_id) / "video.mp4").write_bytes(b"video")
+                (runtime / "input").mkdir()
+                (runtime / "input" / ("tool-" + job_id + "-reference-images-1.png")).write_bytes(
+                    b"copy"
+                )
+                (runtime / "input" / "keep.png").write_bytes(b"keep")
+            (service.jobs_dir / job_id).mkdir()
+            video.atomic_json(
+                service.jobs_dir / job_id / "job.json", {"id": job_id, "status": "succeeded"}
+            )
+            with patch.object(video.wan, "ROOT", wan):
+                service.active = job_id
+                with self.assertRaises(BlockingIOError):
+                    service.delete_job(job_id)
+                service.active = None
+                self.assertTrue(service.delete_job(job_id))
+                self.assertFalse(service.delete_job(job_id))
+            for runtime in [service.root, wan]:
+                self.assertFalse((runtime / "output" / ("tool-" + job_id)).exists())
+                self.assertEqual([p.name for p in (runtime / "input").iterdir()], ["keep.png"])
+            with self.assertRaises(ValueError):
+                service.delete_job("../outside")
+
     def settings(self, **changes):
         result = {
             "id": "job-1",

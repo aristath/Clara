@@ -56,6 +56,8 @@ export interface MediaRecord {
 	people: string[]
 	tags: string[]
 	provenance: MediaProvenance | null
+	/** Derivatives created exclusively for this media item. Shared uses prevent cascading deletion. */
+	ownedAssetIds?: string[]
 	nsfw?: boolean
 	deleted?: boolean
 	[key: string]: unknown
@@ -82,6 +84,8 @@ export function parseMediaRecord(text: string, id: string): MediaRecord {
 		value.id !== id ||
 		!safeMediaName(id) ||
 		!safeMediaName(value.storageKey) ||
+		(value.ownedAssetIds !== undefined &&
+			(!Array.isArray(value.ownedAssetIds) || !value.ownedAssetIds.every(safeMediaName))) ||
 		![value.filename, value.mimeType, value.sha256, value.description].every((v) => typeof v === "string") ||
 		![value.sizeBytes, value.createdAt].every((v) => typeof v === "number" && Number.isFinite(v)) ||
 		![value.width, value.height].every((v) => v === null || (typeof v === "number" && Number.isFinite(v))) ||

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import clara_wan as wan
 from clara_gpu_router import ROUTER, run_media
+from clara_media_cleanup import remove_render_files, render_input_pattern
 
 MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
 ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
@@ -369,6 +370,24 @@ class VideoService:
                     error="Video service restarted during execution; job will not be replayed.",
                 )
                 atomic_json(path, job)
+
+    def delete_job(self, job_id):
+        if not isinstance(job_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", job_id):
+            raise ValueError("Invalid video job ID")
+        with self.lock:
+            job = self.get(job_id)
+            if self.active == job_id or (job is not None and job["status"] not in TERMINAL):
+                raise BlockingIOError("Video job is still active")
+            prefix = "tool-" + job_id
+            runtimes = [self.root, wan.ROOT]
+            directories = [*(root / "output" / prefix for root in runtimes), self.jobs_dir / job_id]
+            inputs = [(root / "input", render_input_pattern("video", job_id)) for root in runtimes]
+            found = job is not None or any(path.exists() for path in directories)
+            found = found or any(
+                pattern.fullmatch(path.name) for root, pattern in inputs for path in root.glob("*")
+            )
+            remove_render_files(directories, inputs)
+            return found
 
     def get(self, job_id):
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", job_id):
@@ -947,6 +966,21 @@ def handler_for(service):
                 self.respond(200 if job else 404, job or {"error": "Job not found"})
             else:
                 self.respond(404, {"error": "Not found"})
+
+        def do_DELETE(self):
+            try:
+                prefix = "/jobs/"
+                if not self.path.startswith(prefix):
+                    self.respond(404, {"error": "Not found"})
+                    return
+                removed = service.delete_job(self.path[len(prefix) :])
+                self.respond(200 if removed else 404, {"deleted": removed})
+            except BlockingIOError as exception:
+                self.respond(409, {"error": str(exception)})
+            except ValueError as exception:
+                self.respond(400, {"error": str(exception)})
+            except Exception as exception:
+                self.respond(500, {"error": str(exception)})
 
         def do_POST(self):
             try:

@@ -1,3 +1,4 @@
+import { mediaCatalog } from "../chat/media-catalog"
 import { invocationFingerprint } from "./jobs/invocation"
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
@@ -154,6 +155,7 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 		)
 		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4", provenance, nsfw)
 		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png", provenance, nsfw)
+		mediaCatalog().update(asset.id, { ownedAssetIds: [thumbnail.id] })
 		return {
 			ok: true,
 			text: llmString("tool_results.video.generated", { id: job.id, url: asset.url }),

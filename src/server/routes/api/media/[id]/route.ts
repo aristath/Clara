@@ -1,3 +1,4 @@
+import { MediaInUseError } from "$lib/server/chat/media-deletion"
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
 import {
 	deleteMedia,
@@ -51,7 +52,7 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 	try {
 		asset = await updateMedia(params.id, update)
 	} catch (err) {
-		if (err instanceof BreathingPresetBusyError) error(409, err.message)
+		if (err instanceof BreathingPresetBusyError || err instanceof MediaInUseError) error(409, err.message)
 		throw err
 	}
 	if (!asset) error(404, "Media not found")
@@ -63,7 +64,7 @@ export const DELETE: RequestHandler = async ({ params }) => {
 	try {
 		if (!(await deleteMedia(params.id))) error(404, "Media not found")
 	} catch (err) {
-		if (err instanceof BreathingPresetBusyError) error(409, err.message)
+		if (err instanceof BreathingPresetBusyError || err instanceof MediaInUseError) error(409, err.message)
 		throw err
 	}
 	return json({ ok: true })
