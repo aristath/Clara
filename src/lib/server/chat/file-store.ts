@@ -1,4 +1,5 @@
 import { isInternalSessionMetadata } from "./internal-sessions.ts"
+import { cancelFollowUp, invalidateFollowUp } from "./follow-up-store.ts"
 import { recordReplyChanges, removeReadState } from "./read-state.ts"
 import { embeddingsPath, pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
@@ -230,6 +231,7 @@ export class FileChatStore {
 		} catch {
 			/* Explicit archive repair must work even when the previous file is unreadable. */
 		}
+		if (this.liveEnabled) invalidateFollowUp(this.directory, chat, previousMessages)
 		this.writeAtomic(this.path(chat.metadata.id), content, createOnly)
 		try {
 			pruneMessageEmbeddings(this.directory, chat)
@@ -488,6 +490,7 @@ export class FileChatStore {
 
 	delete(id: string): boolean {
 		if (!this.read(id)) return false
+		if (this.liveEnabled) cancelFollowUp(this.directory, id)
 		rmSync(this.path(id))
 		const compactDirectory = compactRecordPath(this.directory, id)
 		assertChatDirectory(compactDirectory)

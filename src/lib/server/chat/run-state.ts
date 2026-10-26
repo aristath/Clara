@@ -475,7 +475,11 @@ export function createPersistentChatRun(sessionId: string, runId?: string): Chat
 	chatStore() // Recover file history before appending this run's placeholder.
 	const now = Date.now(),
 		run = newChatRun(sessionId, 0, now, runId)
-	const message = chatStore().appendMessage(sessionId, "assistant", textContent(""), { state: "streaming", now })
+	const message = chatStore().appendMessage(sessionId, "assistant", textContent(""), {
+		state: "streaming",
+		now,
+		...(runId ? { requestId: `run:${runId}` } : {}),
+	})
 	if (!message) throw new Error("Conversation no longer exists")
 	run.assistantMessageId = message.id
 	run.rootAssistantMessageId = message.id

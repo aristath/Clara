@@ -54,6 +54,7 @@ export interface ChatContextInput {
 	temperature?: number
 	maxTokens?: number
 	newThoughtMessageId?: number
+	followUp?: boolean
 	signal: AbortSignal
 	/** Whether to prepare recall when assembling the context (default true). */
 	retrieveMemories?: boolean
@@ -221,6 +222,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		const systemContext = async (omittedMessages = 0, newThought = false) =>
 			prepareSystemContext({
 				newThought,
+				followUp: newThought && input.followUp === true,
 				settings,
 				workspace,
 				sessionId: input.sessionId,

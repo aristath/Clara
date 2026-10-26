@@ -17,6 +17,7 @@ import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 import { parseSessionMetadata } from "./privacy"
+import { cancelFollowUp } from "./follow-up-store"
 
 export interface QueuedChatMessage {
 	id: number
@@ -84,6 +85,7 @@ export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 		error: null,
 		created_at: Date.now(),
 	})
+	cancelFollowUp(chatStore().directory, sessionId)
 	users.add(currentUserId())
 	return view(row)
 }

@@ -50,6 +50,8 @@ export async function POST({ request }: RequestEvent) {
 	cleanupRecentChatRuns()
 	const structured = wantsStructuredChatStream(request)
 	const body = (await readJsonBody(request)) as ChatRequestBody
+	// Scheduling provenance belongs to the server-side follow-up dispatcher.
+	delete body.followUp
 	const { messages, sessionId } = body
 	if (!Array.isArray(messages)) error(400, "messages must be an array")
 

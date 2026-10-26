@@ -5,6 +5,7 @@ import type { ToolResult } from "../types"
 export type JobStatus = "queued" | "running" | "pending" | "succeeded" | "failed" | "cancelled" | "unknown"
 export const terminalJobStatuses: JobStatus[] = ["succeeded", "failed", "cancelled", "unknown"]
 export interface JobOwner {
+	inlineAction?: boolean
 	userId: string
 	parentJobId?: string
 	parentIteration?: number

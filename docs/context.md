@@ -167,6 +167,14 @@ context budget and is rebuilt once per request, never accumulated in history.
 An inverse `{{^NEW_THOUGHT}}` section remains ordinary conditional header prose.
 The flag does not select a topic or create a goal.
 
+### `{{FOLLOW_UP}}`
+
+Boolean: true only while `NEW_THOUGHT` is active for a server-scheduled conversational
+follow-up. It identifies a continuation Clara requested herself, with no new user
+message. Use it inside `{{#NEW_THOUGHT}}` for editable trailing system guidance.
+The normal New thought button keeps its own wording through `{{^FOLLOW_UP}}`.
+A user steer ends both controls. This flag does not schedule work or grant permission.
+
 ### `{{SPEECH_AVAILABLE}}`
 
 True when speech generation is permitted in this request's tool profile. Wrap

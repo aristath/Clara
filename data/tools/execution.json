@@ -26,6 +26,10 @@
 		"mode": "wait",
 		"waitOnly": true
 	},
+	"chat_follow_up": {
+		"mode": "wait",
+		"waitOnly": true
+	},
 	"call_subconcious": {
 		"mode": "wait",
 		"waitOnly": true

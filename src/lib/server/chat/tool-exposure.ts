@@ -31,6 +31,7 @@ import { workflowNames } from "../tools/workflows/spec"
 import { builtinGroup, mcpGroup, type ToolGroup } from "./tool-groups"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
 import { autonomyRestAvailable } from "../tools/autonomy"
+import { followUpAvailable } from "./follow-ups"
 import { isShortcodeAllowed, normalizeToolPermissions } from "@clara/shared"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { inlineActionToolCorrection, inlineActionToolName } from "../shortcodes/tool-corrections"
@@ -47,6 +48,7 @@ interface ResolvedToolBinding {
 		signal?: AbortSignal,
 		invocationId?: string,
 		messageId?: number,
+		inlineAction?: boolean,
 	): Promise<string | ToolResult>
 }
 
@@ -146,7 +148,9 @@ export function createRunToolExposure(input: {
 			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
 		})
 	const catalogue = (): ToolCatalogItem[] =>
-		[...bindings.values()].filter((binding) => !inlineActions.has(binding.name)).map((binding) => binding.catalog)
+		[...bindings.values()]
+			.filter((binding) => !inlineActions.has(binding.name) && binding.name !== "chat_follow_up")
+			.map((binding) => binding.catalog)
 	const groups = (): ToolGroup[] => {
 		const result = new Map<string, ToolGroup>()
 		for (const tool of catalogue()) {
@@ -220,6 +224,7 @@ export function createRunToolExposure(input: {
 					.filter(
 						(binding) =>
 							!inlineActions.has(binding.name) &&
+							binding.name !== "chat_follow_up" &&
 							(discoveredTools.has(binding.name) || usedTools.has(binding.name)),
 					)
 					.map((binding) => binding.definition),
@@ -320,7 +325,14 @@ export function createRunToolExposure(input: {
 						name !== "propose_identity_edit" &&
 						name !== "generate_comic_strip") ||
 					name === "set_status"
-						? (signal) => binding.execute(normalized, signal, `${owner.runId}:${callId}`, owner.messageId)
+						? (signal) =>
+								binding.execute(
+									normalized,
+									signal,
+									`${owner.runId}:${callId}`,
+									owner.messageId,
+									owner.inlineAction,
+								)
 						: undefined,
 			})
 		},
@@ -434,8 +446,9 @@ function builtinBindings(
 	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope).filter(
 		(tool) =>
 			tool.type !== "function" ||
-			tool.function.name !== "autonomy_rest" ||
-			autonomyRestAvailable(context?.sessionId ?? scope?.sessionId),
+			((tool.function.name !== "autonomy_rest" ||
+				autonomyRestAvailable(context?.sessionId ?? scope?.sessionId)) &&
+				(tool.function.name !== "chat_follow_up" || followUpAvailable(context?.sessionId ?? scope?.sessionId))),
 	)
 	const catalogByName = new Map(getBuiltinToolCatalog(context).map((item) => [item.name, item]))
 	return definitions.flatMap((definition) => {
@@ -457,6 +470,7 @@ function builtinBindings(
 					signal?: AbortSignal,
 					invocationId?: string,
 					messageId?: number,
+					inlineAction?: boolean,
 				) => {
 					assertToolAllowed(scope, name)
 					const result = await callBuiltinTool(name, args, {
@@ -464,6 +478,7 @@ function builtinBindings(
 						signal: signal ?? context?.signal,
 						invocationId,
 						messageId,
+						inlineAction,
 					})
 					if (result === null)
 						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
