@@ -27,6 +27,7 @@ import type {
 	MediaGenerationModel,
 	MediaGenerationRequest,
 } from "@clara/shared"
+import { clientUuid } from "@clara/shared"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane, errorMessage } from "@/components/DataState"
 import { GenerationReferences } from "./GenerationReferences"
@@ -90,7 +91,11 @@ export function MediaCreateDialog({
 	}, [phone, opened])
 	const submit = useMutation({
 		retry: false,
-		mutationFn: (input: MediaGenerationRequest) => clara.media.generate(input),
+		mutationFn: (payload: Omit<MediaGenerationRequest, "requestId">) => {
+			const fingerprint = JSON.stringify(payload)
+			if (receipt.current?.fingerprint !== fingerprint) receipt.current = { fingerprint, requestId: clientUuid() }
+			return clara.media.generate({ ...payload, requestId: receipt.current.requestId })
+		},
 		onSuccess: (job) => {
 			receipt.current = null
 			onCreated(job)
@@ -231,10 +236,7 @@ export function MediaCreateDialog({
 									? { startFrame: start[0], endFrame: end[0] }
 									: { images, videos, audios },
 					}
-					const fingerprint = JSON.stringify(payload)
-					if (receipt.current?.fingerprint !== fingerprint)
-						receipt.current = { fingerprint, requestId: crypto.randomUUID() }
-					submit.mutate({ ...payload, requestId: receipt.current.requestId })
+					submit.mutate(payload)
 				}}
 			>
 				<div className="media-create-scroll">
