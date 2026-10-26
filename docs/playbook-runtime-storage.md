@@ -31,6 +31,25 @@ can be reclaimed. Operators must serialize service starts and offline migration.
 An ambiguous ownership file must be restored from backup while Core is stopped;
 Core must not guess that another writer is absent.
 
+## Retention
+
+Core automatically deletes finished queue items and playbook runs after 24 hours,
+checking at startup after queue recovery and every five minutes. Successful, failed,
+cancelled and terminal interrupted runs share this policy. Retention is measured from
+completion or the last update, whichever is later. Older records without a completion
+timestamp use their last update.
+
+Linked queue items and nested runs stay together until every member has expired.
+Records still needed by unfinished tool jobs are retained as well. Unreadable inventories
+or pending saves defer cleanup. Expiration removes the whole execution record, including
+inputs, steps, outputs, events and recovery copies; playbook definitions and user assets
+are unaffected. The Runs screen and run lookup tools therefore expose recent history only.
+Duplicate-request protection for expired run IDs ends with retention.
+
+Directories are first moved out of the live inventory into `expired/`, then permanently
+deleted. An interrupted deletion is retried on the next cleanup pass, including after
+restart; this is not a desktop Trash folder or a retained archive.
+
 ## Durability and recovery
 
 Manual admission links run and work request in one transaction. Claims are
