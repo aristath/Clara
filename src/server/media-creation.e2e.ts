@@ -88,6 +88,10 @@ beforeAll(async () => {
 		})
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 390, height: 844 } })
+	// LAN HTTP does not expose randomUUID, unlike the trustworthy loopback test origin.
+	await context.addInitScript(() => {
+		Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true })
+	})
 	expect((await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })).ok()).toBe(true)
 	page = await context.newPage()
 	page.setDefaultTimeout(10000)
@@ -218,4 +222,51 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()
 	await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).opacity)).toBe("1")
 	await page.screenshot({ path: "/tmp/clara-create-media-desktop.png", animations: "disabled" })
+})
+
+it("shows request preparation and submission failures without uncaught errors, preserving the retry receipt", async () => {
+	const pageErrors: string[] = [],
+		requestIds: string[] = []
+	const onError = (error: Error) => pageErrors.push(error.message)
+	page.on("pageerror", onError)
+	await page.route("**/api/media-generations", async (route) => {
+		if (route.request().method() !== "POST") return route.continue()
+		requestIds.push((route.request().postDataJSON() as { requestId: string }).requestId)
+		await route.fulfill({ status: 400, json: { error: "Image service unavailable" } })
+	})
+	try {
+		await page.goto("/app/media")
+		await page.getByRole("button", { name: "Create media", exact: true }).click()
+		const dialog = page.getByRole("dialog")
+		await dialog.getByRole("textbox", { name: "Prompt", exact: true }).fill("An HTTP request check")
+		await page.evaluate(() =>
+			Object.defineProperty(globalThis.crypto, "getRandomValues", { value: undefined, configurable: true }),
+		)
+		await dialog.getByRole("button", { name: "Create image", exact: true }).click()
+		await dialog
+			.getByRole("alert")
+			.getByText("Random request identifiers are unavailable in this browser.", { exact: true })
+			.waitFor()
+		expect(requestIds).toHaveLength(0)
+		expect(pageErrors).toEqual([])
+		await page.reload()
+		await page.getByRole("button", { name: "Create media", exact: true }).click()
+		await dialog.getByRole("textbox", { name: "Prompt", exact: true }).fill("An HTTP request check")
+		const create = dialog.getByRole("button", { name: "Create image", exact: true })
+		await create.click()
+		await dialog.getByRole("alert").getByText("Image service unavailable", { exact: true }).waitFor()
+		await create.click()
+		await expect.poll(() => requestIds.length).toBe(2)
+		await dialog.getByRole("alert").getByText("Image service unavailable", { exact: true }).waitFor()
+		expect(requestIds[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+		expect(requestIds[1]).toBe(requestIds[0])
+		await dialog.getByRole("textbox", { name: "Prompt", exact: true }).fill("A changed HTTP request check")
+		await create.click()
+		await expect.poll(() => requestIds.length).toBe(3)
+		expect(requestIds[2]).not.toBe(requestIds[0])
+		expect(pageErrors).toEqual([])
+	} finally {
+		await page.unrouteAll({ behavior: "wait" })
+		page.off("pageerror", onError)
+	}
 })
