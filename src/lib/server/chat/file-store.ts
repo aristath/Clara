@@ -15,14 +15,13 @@ import {
 	mkdirSync,
 	openSync,
 	readFileSync,
-	readdirSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
 import { compactSource } from "./compact-view.ts"
-import { writeDocument, observeDocument, inheritDocumentRevision } from "./document.ts"
+import { writeDocument, observeDocument, inheritDocumentRevision, documentPath, documentFiles } from "./document.ts"
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
@@ -100,7 +99,10 @@ export class FileChatStore {
 	}
 
 	path(id: string): string {
-		if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error("Invalid conversation ID")
+		return documentPath(this.directory, id)
+	}
+
+	private liveKey(id: string): string {
 		return join(this.directory, `${id}.md`)
 	}
 
@@ -108,7 +110,7 @@ export class FileChatStore {
 		const chat = this.readCached(id)
 		if (!chat || chat.metadata.meta.deleted) return null
 		const snapshot = observeDocument(structuredClone(chat), this.historyRevision(id)!)
-		const live = liveMessages.get(this.path(id))
+		const live = liveMessages.get(this.liveKey(id))
 		if (this.liveEnabled && live)
 			for (const message of snapshot.messages) {
 				const partial = live.get(message.id)
@@ -159,14 +161,10 @@ export class FileChatStore {
 	/** File fingerprints let metadata polling and sync revisit only changed transcripts. */
 	archiveEntries(): { id: string; fingerprint: string }[] {
 		if (!this.root()) return []
-		const entries = readdirSync(this.directory)
-			.filter((name) => name.endsWith(".md"))
-			.sort()
-			.map((name) => {
-				const id = name.slice(0, -3)
-				const stat = lstatSync(join(this.directory, name), { bigint: true })
-				return { id, fingerprint: `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` }
-			})
+		const entries = documentFiles(this.directory).map(({ id, path }) => {
+			const stat = lstatSync(path, { bigint: true })
+			return { id, fingerprint: `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` }
+		})
 		const ids = new Set(entries.map((entry) => entry.id))
 		for (const map of [this.cache, this.summaries, this.failures])
 			for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
@@ -467,8 +465,8 @@ export class FileChatStore {
 		chat.metadata.updated_at = now
 		this.write(chat)
 		if (state === "streaming" && this.liveEnabled) {
-			let live = liveMessages.get(this.path(sessionId))
-			if (!live) liveMessages.set(this.path(sessionId), (live = new Map<number, FileChatMessage>()))
+			let live = liveMessages.get(this.liveKey(sessionId))
+			if (!live) liveMessages.set(this.liveKey(sessionId), (live = new Map<number, FileChatMessage>()))
 			live.set(message.id, structuredClone(message))
 		}
 		return message
@@ -488,14 +486,14 @@ export class FileChatStore {
 		if (message.id !== id || message.session_id !== sessionId) throw new Error("Cannot change a message's identity")
 		if (this.liveEnabled && message.state === "streaming") {
 			if (previousState !== "streaming") this.write(chat)
-			let live = liveMessages.get(this.path(sessionId))
-			if (!live) liveMessages.set(this.path(sessionId), (live = new Map<number, FileChatMessage>()))
+			let live = liveMessages.get(this.liveKey(sessionId))
+			if (!live) liveMessages.set(this.liveKey(sessionId), (live = new Map<number, FileChatMessage>()))
 			live.set(id, structuredClone(message))
 			return message
 		}
 		chat.metadata.updated_at = now
 		this.write(chat)
-		liveMessages.get(this.path(sessionId))?.delete(id)
+		liveMessages.get(this.liveKey(sessionId))?.delete(id)
 		return message
 	}
 
@@ -505,7 +503,7 @@ export class FileChatStore {
 		chat.messages = chat.messages.filter((message) => message.id !== id)
 		chat.metadata.updated_at = now
 		this.write(chat)
-		liveMessages.get(this.path(sessionId))?.delete(id)
+		liveMessages.get(this.liveKey(sessionId))?.delete(id)
 		return true
 	}
 
@@ -549,7 +547,7 @@ export class FileChatStore {
 		this.summaries.delete(id)
 		this.failures.delete(id)
 		if (this.liveEnabled) {
-			liveMessages.delete(this.path(id))
+			liveMessages.delete(this.liveKey(id))
 			publishSessionChange()
 		}
 		return true

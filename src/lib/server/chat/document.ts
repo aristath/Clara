@@ -1,12 +1,69 @@
-import { constants, closeSync, existsSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs"
-import { join } from "node:path"
+import {
+	constants,
+	closeSync,
+	existsSync,
+	lstatSync,
+	openSync,
+	readFileSync,
+	readdirSync,
+	mkdirSync,
+	renameSync,
+	fsyncSync,
+} from "node:fs"
+import { join, dirname } from "node:path"
 import { createHash } from "node:crypto"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import { parseChatMetadata, parseMarkdownChat, serializeMarkdownChat, type MarkdownChat } from "./markdown.ts"
 
 export function documentPath(directory: string, id: string): string {
 	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error("Invalid conversation ID")
-	return join(directory, `${id}.md`)
+	assertRealDirectory(directory)
+	const archived = join(directory, "archived")
+	assertRealDirectory(archived)
+	const activePath = join(directory, `${id}.md`),
+		archivedPath = join(archived, `${id}.md`)
+	const active = lstatSync(activePath, { throwIfNoEntry: false }),
+		saved = lstatSync(archivedPath, { throwIfNoEntry: false })
+	if (active && saved) throw new Error(`Duplicate conversation ${id} in active and archived folders`)
+	return saved ? archivedPath : activePath
+}
+
+/** The two canonical locations; never recurse into arbitrary profile folders. */
+export function documentFiles(directory: string): { id: string; path: string }[] {
+	const files = new Map<string, string>()
+	for (const root of [directory, join(directory, "archived")]) {
+		assertRealDirectory(root)
+		if (!existsSync(root)) continue
+		for (const name of readdirSync(root).filter((name) => name.endsWith(".md"))) {
+			const id = name.slice(0, -3)
+			if (files.has(id)) throw new Error(`Duplicate conversation ${id} in active and archived folders`)
+			files.set(id, join(root, name))
+		}
+	}
+	return [...files].sort(([a], [b]) => a.localeCompare(b)).map(([id, path]) => ({ id, path }))
+}
+
+/** Publish metadata first, then move the same file. Startup repairs an interrupted move. */
+export function placeDocument(directory: string, id: string, archived: boolean): void {
+	const source = documentPath(directory, id)
+	const target = join(directory, ...(archived ? ["archived"] : []), `${id}.md`)
+	if (source === target || !existsSync(source)) return
+	fingerprint(source)
+	assertRealDirectory(dirname(target))
+	mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
+	if (lstatSync(target, { throwIfNoEntry: false })) throw new Error("Conversation destination already exists")
+	renameSync(source, target)
+	for (const root of new Set([dirname(source), dirname(target)])) {
+		const fd = openSync(root, constants.O_RDONLY | constants.O_DIRECTORY)
+		try {
+			fsyncSync(fd)
+		} finally {
+			closeSync(fd)
+		}
+	}
+	cache.delete(source)
+	indexes.delete(source)
+	indexErrors.delete(source)
 }
 
 const cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
@@ -96,7 +153,8 @@ export function writeDocument(
 	parseMarkdownChat(text)
 	writeAtomicFile(path, text, createOnly)
 	chat.metadata.revision = next.metadata.revision
-	observeDocument(chat, fingerprint(path))
+	placeDocument(directory, chat.metadata.id, next.metadata.archived_at !== null)
+	observeDocument(chat, fingerprint(documentPath(directory, chat.metadata.id)))
 }
 
 /** Synchronous read-modify-publish is one transaction in Core's event loop. */
@@ -114,40 +172,29 @@ export function updateDocument(
 }
 
 export function documents(directory: string): MarkdownChat[] {
-	assertRealDirectory(directory)
-	if (!existsSync(directory)) return []
-	return readdirSync(directory)
-		.filter((name) => name.endsWith(".md"))
-		.sort()
-		.map((name) => readDocument(directory, name.slice(0, -3))!)
+	return documentFiles(directory).map(({ id }) => readDocument(directory, id)!)
 }
 
 /** Only changed files are parsed; polling retains no copies of message bodies. */
 export function documentIndex(directory: string): DocumentIndex[] {
-	assertRealDirectory(directory)
-	if (!existsSync(directory)) return []
-	return readdirSync(directory)
-		.filter((name) => name.endsWith(".md"))
-		.sort()
-		.flatMap((name) => {
-			const path = join(directory, name),
-				revision = fingerprint(path)
-			const saved = indexes.get(path)
-			if (saved?.fingerprint === revision) return [saved.value]
-			try {
-				const chat = documentSnapshot(directory, name.slice(0, -3))!
-				const value = structuredClone({ metadata: chat.metadata, ...(chat.state ? { state: chat.state } : {}) })
-				indexes.set(path, { fingerprint: revision, value })
-				indexErrors.delete(path)
-				return [value]
-			} catch {
-				// FileChatStore.sessions exposes the repair error; never dispatch stale cached state.
-				if (indexErrors.get(path) !== revision)
-					console.warn(`Chat ${name} needs repair; its runtime state is unavailable`)
-				indexErrors.set(path, revision)
-				return []
-			}
-		})
+	return documentFiles(directory).flatMap(({ id, path }) => {
+		const revision = fingerprint(path)
+		const saved = indexes.get(path)
+		if (saved?.fingerprint === revision) return [saved.value]
+		try {
+			const chat = documentSnapshot(directory, id)!
+			const value = structuredClone({ metadata: chat.metadata, ...(chat.state ? { state: chat.state } : {}) })
+			indexes.set(path, { fingerprint: revision, value })
+			indexErrors.delete(path)
+			return [value]
+		} catch {
+			// FileChatStore.sessions exposes the repair error; never dispatch stale cached state.
+			if (indexErrors.get(path) !== revision)
+				console.warn(`Chat ${id}.md needs repair; its runtime state is unavailable`)
+			indexErrors.set(path, revision)
+			return []
+		}
+	})
 }
 
 export function readChatState<T>(

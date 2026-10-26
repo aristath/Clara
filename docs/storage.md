@@ -41,7 +41,9 @@ See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 
 ## User-private state
 
-`users/<user-id>/chats/<conversation-id>.md` owns the complete conversation and
+Active chats live at `users/<user-id>/chats/<conversation-id>.md`; archived chats
+live at `users/<user-id>/chats/archived/<conversation-id>.md`. Archive/restore moves
+the same file while keeping IDs and references stable. Each file owns the complete conversation and
 its necessary state: metadata, original messages/reasoning, attachment references,
 compaction, actions, accepted input, follow-ups, note, bookmark and read state.
 Streaming text, model-request inspection and message vectors are held in memory.

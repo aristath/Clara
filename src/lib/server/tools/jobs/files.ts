@@ -1,7 +1,7 @@
 import { constants, closeSync, openSync, existsSync, lstatSync, readdirSync, rmSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { writeAtomicFile, assertRealDirectory } from "../../files/atomic.ts"
-import { documentSnapshot, documentPath, updateDocument } from "../../chat/document.ts"
+import { documentSnapshot, documentPath, updateDocument, documentFiles } from "../../chat/document.ts"
 import {
 	markdownBlocks,
 	serializeAction,
@@ -78,9 +78,7 @@ export class JobFiles {
 		try {
 			assertRealDirectory(this.root)
 			assertRealDirectory(this.chats)
-			if (existsSync(this.chats))
-				for (const name of readdirSync(this.chats).filter((name) => name.endsWith(".md")))
-					this.loadOwner(join(this.chats, name), name.slice(0, -3))
+			for (const { id, path } of documentFiles(this.chats)) this.loadOwner(path, id)
 			if (existsSync(this.root))
 				for (const name of readdirSync(this.root)) {
 					if (!name.endsWith(".md")) throw new JobStorageError("Action storage requires migration")
