@@ -1,94 +1,152 @@
-# Background memory processing
+# Background memory revisions
 
-Clara saves memories using the same elements, tools and arguments as before.
-The harness handles two background stages without adding instructions, callbacks
-or processing flags to her context.
+Clara saves memories with her existing elements and tools. Saving stores the
+incoming account immediately and returns a durable receipt. The harness organises
+it into coherent accounts about people or topics while she is idle. It adds no
+processing instructions, tools or responsibilities to her context.
 
-## Lifecycle
+## Pending accounts and reviewed revisions
 
-1. **Provisional:** a new capture is stored immediately and queued for splitting.
-2. **Unconsolidated:** splitting replaces its text with compact, independently
-   useful memories. Each part has its own entity, topic and time taxonomies.
-   The first part retains the original ID; additional parts get stable IDs.
-   The unsplit text is replaced, with no archived record or intermediate collection.
-3. **Finalized:** each part is compared with its single closest eligible memory,
-   then removed from the queue. Existing records without a queue entry are already
-   finalized and are never registered for a historical sweep.
+An account is **pending** until its meaningful contributions have been incorporated
+or confirmed as already present. A processed account has no entry in the existing
+`.consolidation.json` queue. There is no intermediate collection of split memories.
 
-The stage is held in the existing `.consolidation.json` queue, rather than
-repeated in record metadata. Splitting only accepts provisional captures;
-unconsolidated parts never get split again. All stages remain readable through
-the ordinary memory tools and automatic recall while processing is pending.
+The ordinary path uses two isolated main-model requests:
+
+1. **Revision:** receive the incoming account and relevant current memories, and
+   propose complete accounts with metadata. Organise subjects, incorporate new
+   information, remove repetition and reconcile corrections together.
+2. **Review:** receive the same incoming and current accounts plus the proposal.
+   Repair omissions, overlooked subjects and incorrect no-change decisions, while
+   preserving wording, feelings, attribution, chronology and uncertainty.
+
+Both use **xhigh** reasoning and the configured model’s sampling defaults, without SOUL, CONTEXT or Clara's tool catalogue. The harness does not force greedy decoding with temperature zero.
+Current memory texts are authoritative. Old original accounts remain evidence;
+they are not re-imported to restore information removed through later edits.
+
+The harness supplies a JSON schema for the output: aliases are names, metadata
+uses native typed values, and references can name only the current accounts
+supplied to that request. Both stages use the same contract. The contract is also
+included as `output_schema` in the model-visible input; decoder constraints alone
+do not teach every provider’s model the required format. Its tokens are included
+in request planning. The configured inference provider must support
+JSON-schema responses. Requests are non-streaming, so proxy stream recovery cannot
+join an unfinished answer to a replacement answer. A missing final answer, interrupted
+response or invalid proposal stays pending; it is never
+published as a successful revision. Replies are parsed without reconstructing or
+repairing their contents, then checked against the full record contract.
+
+A proposal names the existing records it incorporates and the full resulting
+accounts. New accounts have no replaced IDs. `unchanged` identifies supplied
+accounts already containing incoming information; unrelated candidates remain
+untouched. Either request can ask for specific additional context. Repeating an
+unresolved context request defers the capture instead of looping indefinitely.
+
+## Finding the right accounts
+
+Compiled memories carry native `subject` and `aliases` text taxonomies, alongside
+useful entity, topic and time labels. Alternative names lead to the same subject;
+a shared name alone does not establish that two people are identical. Several
+coherent accounts may share a subject when its material warrants chapters.
+
+Candidate gathering matches known subjects and aliases directly in the incoming
+text. Selective legacy person/topic labels work too, without rewriting historical
+records. Ubiquitous participant labels do not pull in the whole catalogue.
+Semantic search over the incoming account and its sentences supplies routing
+seeds; their own subject labels bring related fragments together. It never follows
+all mentioned people recursively. A semantic seed is not a pairwise merge decision:
+all selected accounts are supplied for revision and review. Compiled accounts
+are selected by their own subject/aliases, not merely by shared people or broad
+topic labels. Selective person/topic fallback is retained for unclassified legacy
+records.
+
+Requests expose an established subject and aliases as identity fields, separately
+from other taxonomies. Revisions preserve that identity unless the incoming information corrects it;
+alternative names become aliases. Review checks identity alongside the account’s
+content. Mentioning the narrator does not rename an account.
+
+Requests are planned against the configured/discovered context window, reserving
+space for the draft, review and complete response. If the combined candidate set
+is too large, the same writer and reviewer first organise temporary subject
+portions, then revise and review focused groups. These portions are not saved.
+This exceptional path needs additional requests, and still publishes the incoming
+account as one operation. An individual account exceeding the available request
+budget remains pending rather than being truncated.
+
+## Publication, edits and recovery
+
+Only reviewed results are published. Related revisions are prepared together;
+completing one subject never consumes the rest of the incoming account. The
+existing short-lived write-ahead plan finishes interrupted publication before
+readers observe a partial replacement. It is removed after completion, without
+permanent revision history, archived source records or stored model responses.
+
+Existing accounts are updated in place when possible, preserving IDs and creation
+dates. Unaffected records stay unchanged. Source evidence and graph references
+survive merges; retired IDs retain the existing alias/retry behaviour. Different
+dates can coexist in a final account rather than blocking a legitimate narrative.
+
+Publication checks the hashes of the incoming account and supplied current
+records. A manual edit or deletion invalidates an outdated proposal. After
+publication, embedding refresh can be deferred without making the new accounts
+unreadable or restoring old versions over subsequent edits. Only changed search
+content needs re-embedding. The pending job and publication plan remain until that
+refresh finishes. Identical repeated information does not rewrite an unchanged
+account; new source evidence can still be attached without re-embedding its text.
+
+Memory search already embeds long accounts in chunks and ranks their strongest
+match. Recall supplies the complete matching account. Fewer records are therefore
+not, by themselves, evidence of lower context cost.
+
+## Scheduling and transition
 
 The worker waits for **five continuous idle minutes** after startup or foreground
-activity. Chat messages and foreground runs reset the interval. Private inner
-thinking does not reset it. One queued stage is processed at a time. When foreground
-work arrives, the current request finishes; another embedding or model request
-cannot start until the idle interval has elapsed again. Shutdown cancels in-flight
-work and leaves the capture queued. Model requests have a **ten-minute timeout**;
-failed retrieval, inference or validation defers the stage without discarding it.
+activity. An in-progress request finishes when foreground activity arrives; no
+subsequent model or embedding request starts until the idle interval has elapsed.
+A volatile draft can be reused after that pause if its inputs and prompts remain
+unchanged. Shutdown aborts inference and leaves the account pending. Each model
+request has a **ten-minute timeout**. Failed retrieval, inference, review or
+publication defers processing without discarding incoming material.
 
-## Splitting and consolidation
+Ledger version 1's provisional and unconsolidated entries are accepted as pending
+accounts as they currently stand. Already-split material is not split again. Old
+publication plans recover through the existing machinery. Historical records are
+not automatically queued for a sweep; relevant records participate when new
+information arrives.
 
-Both stages use the configured main model with **xhigh** reasoning, a small prompt,
-and the memory text. There is no SOUL, CONTEXT, chat history or tool schema in these
-requests. The prompts preserve Clara's first-person perspective, original wording,
-voice, intensity, attribution, feelings and uncertainty. Each memory should make
-sense if Clara reads it on her own two years later.
+## Editable prompts
 
-Splitting retains independently useful facts and experiences, keeping together
-the context that gives each its meaning. A focused memory can remain one memory.
-The model supplies each part's text and native taxonomies; the harness retains
-source evidence and identifiers. No dates or entity identities are invented.
+**Settings → Memory** contains **Revision prompt** and **Review prompt**, each
+with independent save/reset behaviour. Overrides are `memoryStore.revisionPrompt`
+and `memoryStore.reviewPrompt`; defaults are `memory.revision.write` and
+`memory.revision.review` in [LLM strings](llm-strings.md).
 
-Consolidation uses the same configured native embedding search as automatic
-recall, restricted to finalized or unconsolidated candidates. Provisional,
-unsplit captures and the memory itself are excluded. Only the top result is
-compared. KEEP_BOTH does not try another candidate. Similarity alone never
-authorizes replacement.
+Retired `splittingPrompt` and `consolidationPrompt` overrides are not used for the
+new input/output contracts. Loading settings does not modify their source file;
+an explicit settings save removes those obsolete fields. The settings page
+explains this transition. No collection-specific name examples are built into the
+model prompts: subject names and aliases are supplied as data.
 
-| Action        | Result                                                                   |
-| ------------- | ------------------------------------------------------------------------ |
-| KEEP_EXISTING | Keep the existing memory when it contains all meaningful information.    |
-| KEEP_NEW      | Keep the richer new memory and retire the older one.                     |
-| COMBINE       | Create one standalone memory preserving both contributions; retire both. |
-| KEEP_BOTH     | Keep independently useful, conflicting or unclear accounts separately.   |
+Implementation: [worker](../src/lib/server/memory/consolidation-service.ts),
+[candidate gathering](../src/lib/server/memory/revision-candidates.ts),
+[revision requests](../src/lib/server/memory/revision-model.ts),
+[output contract](../src/lib/server/memory/revision-schema.ts),
+[publication](../src/lib/server/memory/revision-publication.ts), and
+[recovery ledger](../src/lib/server/memory/consolidation-ledger.ts).
 
-A proposed combination is checked against both inputs using the same judge.
-If either check fails, both memories remain. Descriptive text labels are combined;
-incompatible kinds, structured facts or metadata keep the records separate.
-Source accounts already attached to records remain verbatim. Retired IDs resolve
-to the survivor, so previous references and capture retries keep working.
+The opt-in [live test](../src/server/memory-revision.live.e2e.ts) exercises the
+actual prompts against synthetic accounts in a disposable local catalogue. It
+reads configured inference settings and can use an operator-supplied embedding
+URL. It waits for idle inference before requests and never writes to the source
+settings or a production catalogue. Run it only when explicitly enabled with
+`CLARA_MEMORY_REVISION_LIVE` and `CLARA_MEMORY_REVISION_SETTINGS`.
 
-## Prompts in Settings
-
-**Settings → Memory** contains separate **Splitting prompt** and **Consolidation
-prompt** editors. Saving and restoring defaults uses the existing settings flow.
-Overrides are `memoryStore.splittingPrompt` and `memoryStore.consolidationPrompt`;
-defaults are `memory.splitting` and `memory.consolidation.judge` in
-[LLM strings](llm-strings.md). Changes apply at the next request. Collection-specific
-identity guidance belongs in these editable prompts: for Clara's home collection,
-Ari, Aris and Aristidis mean Aristeidis, and narration uses his canonical name.
-Original quotations retain their attribution and wording.
-
-## Publication and recovery
-
-The queue holds a flushed write plan only while a replacement is being applied.
-Once published, that plan is removed. There are no automatic backup copies or
-retained model responses. Short collection locks and optimistic hashes protect
-concurrent edits. The model runs outside the collection lock. Interrupted writes
-resume before subsequent operations, without asking the model to split again.
-Small sharded `.aliases/` files preserve retired IDs. Explicit deletion never
-recreates a retired capture.
-
-Deterministic tests cover stage transitions, per-part metadata, the five-minute
-idle interval, foreground activity during requests, the timeout, restart recovery,
-concurrent edits/deletions, all consolidation actions, source evidence and retries.
-Browser checks cover saving, reloading and restoring both prompts. Synthetic tests
-do not call a live model or change production memories.
-
-The local read-only [consolidation audit](../src/lib/server/memory/consolidation-audit.ts)
-and [splitting audit](../src/lib/server/memory/splitting-audit.ts) remain operator
-review tools. They do not register historical records with the production worker.
-Their HTML reports show complete input and output text, decisions, metadata and
-average elapsed time. Splitting keeps all parts beside their original in one row.
+A private sequential case can be exercised with `CLARA_MEMORY_REVISION_CASE`
+pointing to a JSON file containing `base`, `incoming`, `expectedSubject`, optional
+`expectedAccountCount`, and `preservePatterns`. The records remain outside the
+repository. Each capture is revised and reviewed before the next is introduced.
+The test fails on the first request or publication failure rather than repairing
+outputs or manually retrying until success. `CLARA_MEMORY_REVISION_REPORT` selects
+a local JSON report containing every supplied input, proposal and reviewed result.
+This path uses the same settings and optional embedding URL as the synthetic live
+test. No production catalogue is opened for writing.

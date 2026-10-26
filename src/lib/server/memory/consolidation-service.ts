@@ -5,12 +5,9 @@ import { onChatMessageFinalized } from "../chat/file-store"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { acquireSubconcious } from "../integrations/subconcious-admission"
-import { llmString } from "../llm/strings"
 import { markdownMemoryEnabled, markdownMemoryEngine } from "./markdown-config"
-import { memoryJudge } from "./consolidation-judge"
-import { memorySplitter } from "./splitting"
-import { splitMemoryCapture } from "./splitting-capture"
-import { processMemoryCapture } from "./consolidation"
+import { processMemoryCapture, type RevisionDraftCache } from "./consolidation"
+import { memoryReviser } from "./revision-model"
 import { memoryLock, readConsolidation, writeConsolidation, recoverConsolidation } from "./consolidation-ledger"
 
 const busy = () => listAgentWork().some((work) => work.kind !== "inner")
@@ -18,6 +15,7 @@ class WaitingForIdle extends Error {}
 export class MemoryConsolidator {
 	private abort = new AbortController()
 	private running?: Promise<void>
+	private draft: RevisionDraftCache = {}
 	private idleSince: number
 	private wasBusy: boolean
 	private unsubscribe: (() => void)[]
@@ -71,7 +69,7 @@ export class MemoryConsolidator {
 					([, job]) => job.owner === owner && job.retryAt <= now,
 				)
 				if (!next) return false
-				const [id, job] = next
+				const [id] = next
 				const guard = () => {
 					if (!this.canStart()) throw new WaitingForIdle()
 				}
@@ -93,37 +91,24 @@ export class MemoryConsolidator {
 					}
 				}
 				try {
-					if (job.stage === "unconsolidated") {
-						await processMemoryCapture(
-							settings,
-							id,
-							this.abort.signal,
-							(existing, incoming) =>
-								request((current, signal) => memoryJudge(current)(existing, incoming, signal)),
-							guard,
-						)
-					} else {
-						await splitMemoryCapture(
-							settings,
-							id,
-							(memory) =>
-								request((current, signal) =>
-									memorySplitter(
-										current,
-										current.memoryStore?.splittingPrompt?.trim()
-											? current.memoryStore.splittingPrompt
-											: llmString("memory.splitting"),
-									)(memory, signal),
-								),
-							this.abort.signal,
-						)
-					}
+					await processMemoryCapture(
+						settings,
+						id,
+						this.abort.signal,
+						(input, proposed, _signal, contextWindow) =>
+							request((current, signal) =>
+								memoryReviser(current, contextWindow)(input, proposed, signal),
+							),
+						guard,
+						this.draft,
+					)
 				} catch (error) {
 					if (!this.abort.signal.aborted)
 						await memoryLock(engine.root, async () => {
 							const ledger = readConsolidation(engine.root)
 							try {
-								await engine.raw("get", { id })
+								if (readConsolidation(engine.root).transaction?.capture !== id)
+									await engine.raw("get", { id })
 							} catch (missing) {
 								if (
 									missing &&

@@ -25,8 +25,8 @@ export function memorySettingsDraft(settings: Settings) {
 	const config = settings.memoryStore?.mem0 ?? {}
 	return {
 		memoryBackend: settings.memoryStore?.backend,
-		memorySplittingPrompt: settings.memoryStore?.splittingPrompt,
-		memoryConsolidationPrompt: settings.memoryStore?.consolidationPrompt,
+		memoryRevisionPrompt: settings.memoryStore?.revisionPrompt,
+		memoryReviewPrompt: settings.memoryStore?.reviewPrompt,
 		memoryScope: config.userId ?? "",
 		memoryCollection: config.collectionName ?? "",
 		embeddingModel: config.embeddingModel ?? "",
@@ -56,8 +56,8 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 	const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter((key) => draft[key] !== before[key])
 	const dimensionsChanged = draft.embeddingDimensions !== before.embeddingDimensions
 	const promptFields = {
-		memorySplittingPrompt: "splittingPrompt",
-		memoryConsolidationPrompt: "consolidationPrompt",
+		memoryRevisionPrompt: "revisionPrompt",
+		memoryReviewPrompt: "reviewPrompt",
 	} as const
 	const promptsChanged = (Object.keys(promptFields) as (keyof typeof promptFields)[]).filter(
 		(key) => draft[key] !== before[key],
@@ -181,16 +181,20 @@ export function MemorySettings({
 				<Stack gap="sm">
 					<Title order={2}>Memory processing</Title>
 					<Text size="sm" c="dimmed">
-						After five idle minutes, new memories are split into standalone memories and then consolidated
-						against their closest match. The main model uses xhigh reasoning. Existing memories are not
-						scanned for a historical cleanup.
+						After five idle minutes, the main model prepares and reviews updates to the relevant person or
+						topic accounts using xhigh reasoning. Existing memories are incorporated when relevant to a new
+						account; there is no historical sweep.
 					</Text>
-					{(["splitting", "consolidation"] as const).map((stage) => {
-						const key = stage === "splitting" ? "memorySplittingPrompt" : "memoryConsolidationPrompt"
+					<Text size="sm" c="dimmed">
+						Revision and review replace the previous splitting and comparison prompts. Old overrides are not
+						applied to this workflow; saving settings removes them.
+					</Text>
+					{(["revision", "review"] as const).map((stage) => {
+						const key = stage === "revision" ? "memoryRevisionPrompt" : "memoryReviewPrompt"
 						return (
 							<Stack key={stage} gap="xs">
 								<Textarea
-									label={stage === "splitting" ? "Splitting prompt" : "Consolidation prompt"}
+									label={stage === "revision" ? "Revision prompt" : "Review prompt"}
 									autosize
 									minRows={10}
 									value={draft[key] ?? effective?.[`${stage}Prompt`] ?? ""}

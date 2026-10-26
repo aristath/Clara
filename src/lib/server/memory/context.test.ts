@@ -10,7 +10,8 @@ import { loadRecollections } from "./context"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import * as config from "./markdown-config"
 import { createMemoryRecord } from "./records"
-import { splitMemoryCapture } from "./splitting-capture"
+import { publishRevisions } from "./revision-publication"
+import { finishConsolidation } from "./consolidation-ledger"
 
 let root: string, server: Server, settings: Settings, files: FileChatStore, engine: MarkdownMemoryEngine
 let inputs: string[]
@@ -112,7 +113,7 @@ it("reopens an old conversation with today's Myra memories and reuses its messag
 	expect(recalled.has(latest.id)).toBe(true)
 	expect(recalled.has(reply.id)).toBe(true)
 })
-it("finds a split child even when it no longer has the parent's ID", async () => {
+it("recalls every final subject after a multi-subject revision without historical ID repair", async () => {
 	const captureEngine = new MarkdownMemoryEngine(
 		engine.root,
 		{ baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
@@ -122,12 +123,16 @@ it("finds a split child even when it no longer has the parent's ID", async () =>
 	const original = await createMemoryRecord(captureEngine, { body: "Myra teaches piano. The bike is blue." })
 	const message = files.appendMessage("chat", "user", "Tell me about Myra.")!
 	await loadRecollections("chat", settings, files)
-	await splitMemoryCapture(settings, original.id, () =>
-		Promise.resolve([
-			{ text: "The bike is blue.", taxonomies: {} },
-			{ text: "Myra teaches piano.", taxonomies: {} },
-		]),
-	)
+	await publishRevisions(captureEngine, await captureEngine.run("get", { id: original.id }), [], {
+		memories: [
+			{ subject: "Bicycle", aliases: [], replaces: [], text: "The bike is blue.", taxonomies: {} },
+			{ subject: "Myra", aliases: [], replaces: [], text: "Myra teaches piano.", taxonomies: {} },
+		],
+		unchanged: [],
+		needs_context: [],
+	})
+	await finishConsolidation(captureEngine)
+
 	const recalled = (await loadRecollections("chat", settings, files)).get(message.id)!
 	expect(recalled.some((m) => m.content === "Myra teaches piano." && m.id !== original.id)).toBe(true)
 	expect(recalled.some((m) => m.id === original.id)).toBe(false)
@@ -239,4 +244,37 @@ it("does not publish an embedding for a message edited while embedding was in fl
 	await loadRecollections("chat", settings, files)
 	expect(inputs).toContain("An unrelated updated topic")
 	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
+})
+it("recalls the complete compiled account, including its context cost, after merging fragments", async () => {
+	const old = new MarkdownMemoryEngine(engine.root)
+	const one = await createMemoryRecord(old, { body: "Myra teaches piano." }),
+		two = await createMemoryRecord(old, { body: "Myra plays bass." })
+	const message = files.appendMessage("chat", "user", "Myra’s music")!
+	const before = (await loadRecollections("chat", settings, files)).get(message.id)!
+	expect(before).toHaveLength(2)
+	const captureEngine = new MarkdownMemoryEngine(
+		engine.root,
+		{ baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
+		"test",
+	)
+	const incoming = await createMemoryRecord(captureEngine, { body: "Myra also plays guitar." })
+	const complete =
+		"Myra teaches piano, plays bass, and also plays guitar. " +
+		"Her detailed musical history remains part of this account. ".repeat(70)
+	await publishRevisions(
+		captureEngine,
+		await engine.run("get", { id: incoming.id }),
+		await Promise.all([one, two].map((m) => engine.run("get", { id: m.id }))),
+		{
+			memories: [{ subject: "Myra", aliases: [], replaces: [one.id, two.id], text: complete, taxonomies: {} }],
+			unchanged: [],
+			needs_context: [],
+		},
+	)
+	await finishConsolidation(engine)
+	const after = (await loadRecollections("chat", settings, files)).get(message.id)!
+	expect(after).toHaveLength(1)
+	expect(after[0].content).toBe(complete)
+	expect(after[0].content.length).toBeGreaterThan(before.reduce((sum, m) => sum + m.content.length, 0))
+	expect(inputs.some((text) => text.includes("Her detailed musical history"))).toBe(true)
 })

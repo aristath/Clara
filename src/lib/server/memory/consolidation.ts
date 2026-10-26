@@ -1,291 +1,247 @@
 import type { Settings } from "@clara/shared"
+import { fetchModelContextWindow } from "../integrations/llm"
+import { resolvePlanningContextWindow, estimateRequestSafetyTokens, contextSafetyMargin } from "../chat/context-budget"
+import { llmString } from "../llm/strings"
+import { revisionResponseFormat } from "./revision-schema"
 import { markdownMemoryEngine } from "./markdown-config"
-import type { MarkdownMemoryEngine, EngineDocument, MarkdownRecord, MemoryValue } from "./markdown-engine"
+import type { EngineDocument } from "./markdown-engine"
 import { memoryText } from "./records"
-import { memoryBody, originalAccounts } from "./user-history"
-import type { OriginalAccount } from "./accounts"
-import type { ContextSource } from "./source-context"
-import { digest, publicationDigest } from "./record-digest"
-import { memoryId } from "./identity"
+import { revisionCandidates, subjectLabels, subjectKey, textLabels } from "./revision-candidates"
 import {
-	commitConsolidation,
-	memoryLock,
+	memoryReviser,
+	type RevisionRequest,
+	type RevisionInput,
+	type RevisionPlan,
+	type RevisionAccount,
+} from "./revision-model"
+import { publishRevisions, validateRevisionPlan } from "./revision-publication"
+import { digest } from "./record-digest"
+import {
 	readConsolidation,
-	writeConsolidation,
+	finishConsolidation,
 	resolveMemoryId,
+	memoryLock,
+	writeConsolidation,
 } from "./consolidation-ledger"
-import { memoryJudge, type MemoryJudge, type ConsolidationDecision } from "./consolidation-judge"
 
-const unique = <T>(items: T[]): T[] => [...new Map(items.map((item) => [digest(item), item])).values()]
-function mergeExtra(a: Record<string, unknown> = {}, b: Record<string, unknown> = {}): Record<string, unknown> {
-	const result = { ...a }
-	for (const [key, value] of Object.entries(b)) {
-		if (["operation_sha256", "publication_sha256", "capture_sha256"].includes(key)) continue
-		if (!Object.hasOwn(result, key))
-			Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true })
-		else if (digest(result[key]) !== digest(value)) {
-			if (Array.isArray(result[key]) && Array.isArray(value))
-				result[key] = unique([...(result[key] as unknown[]), ...(value as unknown[])])
-			else if (
-				result[key] &&
-				value &&
-				typeof result[key] === "object" &&
-				typeof value === "object" &&
-				!Array.isArray(result[key]) &&
-				!Array.isArray(value)
-			)
-				result[key] = mergeExtra(result[key] as Record<string, unknown>, value as Record<string, unknown>)
-			else throw new Error("Distinct memory metadata must remain separate")
-		}
-	}
-	return result
+export interface RevisionDraftCache {
+	key?: string
+	plan?: RevisionPlan
 }
-function mergedRecord(
-	existing: EngineDocument,
-	incoming: EngineDocument,
-	decision: ConsolidationDecision,
-): MarkdownRecord & { id: string } {
-	const winner = decision.action === "KEEP_EXISTING" ? existing.record : incoming.record
-	if (existing.record.kind && incoming.record.kind && existing.record.kind !== incoming.record.kind)
-		throw new Error("Different memory kinds must remain separate")
-	for (const [key, values] of Object.entries(existing.record.taxonomies ?? {})) {
-		const other = incoming.record.taxonomies?.[key]
-		if (!other?.length) continue
-		// Descriptive text labels can differ without conflicting; preserve their union.
-		const structured = values.filter((value) => value.type !== "text")
-		const otherStructured = other.filter((value) => value.type !== "text")
-		if (!structured.length || !otherStructured.length) continue
-		const a = new Set(structured.map(digest)),
-			b = new Set(otherStructured.map(digest))
-		if (![...a].every((v) => b.has(v)) && ![...b].every((v) => a.has(v)))
-			throw new Error("Conflicting labels must remain separate")
-	}
-	const sources = unique([...(existing.record.sources ?? []), ...(incoming.record.sources ?? [])])
-	const accounts = unique([
-		...originalAccounts(existing.record.body ?? "", existing.record.sources),
-		...originalAccounts(incoming.record.body ?? "", incoming.record.sources),
-	]) as OriginalAccount[]
-	const context = sources.filter(
-		(s) => s.kind === "context" && typeof s.sha256 === "string",
-	) as unknown as ContextSource[]
-	const text = decision.action === "COMBINE" ? decision.memory! : memoryText(winner)
-	const taxonomies: Record<string, MemoryValue[]> = Object.create(null) as Record<string, MemoryValue[]>
-	for (const record of [existing.record, incoming.record])
-		for (const [key, values] of Object.entries(record.taxonomies ?? {}))
-			taxonomies[key] = unique([...(taxonomies[key] ?? []), ...values])
-	const record: MarkdownRecord & { id: string } = {
-		...winner,
-		id:
-			decision.action === "COMBINE"
-				? memoryId(`combine:${existing.hash}:${incoming.hash}:${digest(text)}`)
-				: winner.id,
-		kind: winner.kind ?? existing.record.kind ?? incoming.record.kind,
-		body: memoryBody({ title: winner.title, memory: text }, accounts, context),
-		sources,
-		taxonomies,
-		links: unique([...(existing.record.links ?? []), ...(incoming.record.links ?? [])]),
-		extra: mergeExtra(winner.extra, winner === existing.record ? incoming.record.extra : existing.record.extra),
-	}
-	if (decision.action === "COMBINE") {
-		delete record.extra!.operation_sha256
-		delete record.extra!.capture_sha256
-		delete record.created_at
-		delete record.updated_at
-	}
-	record.extra!.publication_sha256 = publicationDigest(record)
-	return record
-}
-function replaceReferences(
-	record: MarkdownRecord & { id: string },
-	retired: Set<string>,
-	target: string,
-): MarkdownRecord & { id: string } {
-	const value = (v: MemoryValue): MemoryValue =>
-		v.type === "reference" && retired.has(v.ref)
-			? { ...v, ref: target }
-			: v.type === "list"
-				? { ...v, items: v.items?.map(value) }
-				: v
+const account = (doc: EngineDocument): RevisionAccount => {
+	const { subject, aliases, ...taxonomies } = doc.record.taxonomies ?? {}
+	const name = textLabels(subject)[0]
 	return {
-		...record,
-		...(record.links
-			? { links: unique(record.links.map((l) => (retired.has(l.target) ? { ...l, target } : l))) }
-			: {}),
-		...(record.taxonomies
-			? {
-					taxonomies: Object.fromEntries(
-						Object.entries(record.taxonomies).map(([k, vs]) => [k, unique(vs.map(value))]),
-					),
-				}
-			: {}),
+		id: doc.record.id,
+		text: memoryText(doc.record),
+		...(name ? { subject: name, aliases: textLabels(aliases) } : {}),
+		taxonomies,
 	}
 }
-
-export interface ConsolidationProposal {
-	decision: ConsolidationDecision
-	requested: ConsolidationDecision
-	coverage: ConsolidationDecision[]
-	record?: MarkdownRecord & { id: string }
-}
-/** Pure comparison and evidence planning, shared by the worker and read-only audits. */
-export async function proposeConsolidation(
-	existing: EngineDocument,
-	incoming: EngineDocument,
-	judge: MemoryJudge,
-	signal?: AbortSignal,
-): Promise<ConsolidationProposal> {
-	const requested = await judge(memoryText(existing.record), memoryText(incoming.record), signal)
-	const coverage: ConsolidationDecision[] = []
-	signal?.throwIfAborted()
-	if (requested.action === "KEEP_BOTH") return { requested, decision: requested, coverage }
-	if (requested.action === "COMBINE")
-		for (const source of [existing, incoming]) {
-			const checked = await judge(requested.memory!, memoryText(source.record), signal)
-			coverage.push(checked)
-			if (checked.action !== "KEEP_EXISTING")
-				return {
-					requested,
-					coverage,
-					decision: { action: "KEEP_BOTH", reason: "The combined text did not preserve both memories." },
-				}
-		}
-	try {
-		return { requested, coverage, decision: requested, record: mergedRecord(existing, incoming, requested) }
-	} catch {
-		return {
-			requested,
-			coverage,
-			decision: { action: "KEEP_BOTH", reason: "Their metadata cannot be combined without losing distinctions." },
-		}
-	}
-}
-
-/** Applies only decisions rooted in a newly queued capture; there is no historical sweep. */
-export async function consolidatePair(
-	engine: MarkdownMemoryEngine,
-	capture: string,
-	existing: EngineDocument,
-	incoming: EngineDocument,
-	judge: MemoryJudge,
-	signal?: AbortSignal,
-): Promise<ConsolidationDecision> {
-	const proposal = await proposeConsolidation(existing, incoming, judge, signal)
-	const decision = proposal.decision
-	if (!proposal.record) return decision
-	let merged = proposal.record
-	const retiring = [existing, incoming].filter((d) => d.record.id !== merged.id)
-	const retired = new Set(retiring.map((d) => d.record.id))
-	merged = replaceReferences(merged, retired, merged.id)
-	merged.extra!.publication_sha256 = publicationDigest(merged)
-	const winner = [existing, incoming].find((d) => d.record.id === merged.id)
-	const writes = [{ record: merged, ...(winner ? { before: winner.hash } : {}) }]
-	// Preserve graph and typed references while the records they name are replaced.
-	const page = await engine.run("query", { limit: Number.MAX_SAFE_INTEGER }, { signal })
-	const documents = await engine.run(
-		"get-many",
-		{ ids: page.items.map((h) => h.id).filter((id) => id !== merged.id && !retired.has(id)) },
-		{ signal },
+const defaults = (settings: Settings) => [
+	settings.memoryStore?.revisionPrompt?.trim()
+		? settings.memoryStore.revisionPrompt
+		: llmString("memory.revision.write"),
+	settings.memoryStore?.reviewPrompt?.trim()
+		? settings.memoryStore.reviewPrompt
+		: llmString("memory.revision.review"),
+]
+/** Reserve enough room for the full draft, previous accounts, review and a complete reply. */
+export function revisionInputFits(settings: Settings, input: RevisionInput, window: number): boolean {
+	const prompts = defaults(settings)
+	const instructions = Math.max(
+		...prompts.map((prompt) => estimateRequestSafetyTokens([{ role: "system", content: prompt }])),
 	)
-	for (const doc of documents.items) {
-		const changed = replaceReferences(doc.record, retired, merged.id)
-		if (digest(changed) !== digest(doc.record)) {
-			if (changed.extra?.operation_sha256)
-				changed.extra = { ...changed.extra, publication_sha256: publicationDigest(changed) }
-			writes.push({ record: changed, before: doc.hash })
-		}
-	}
-	signal?.throwIfAborted()
-	await commitConsolidation(engine, {
-		capture,
-		writes,
-		pending: {
-			...Object.fromEntries([existing.record.id, incoming.record.id].map((id) => [id, null])),
-			[merged.id]: { ...readConsolidation(engine.root).pending[capture], stage: "unconsolidated", retryAt: 0 },
-		},
-		retire: retiring.map((d) => ({
-			id: d.record.id,
-			hash: d.hash,
-			target: merged.id,
-			created_at: d.record.created_at,
-			updated_at: d.record.updated_at,
-			...(typeof d.record.extra?.operation_sha256 === "string"
-				? { operation: d.record.extra.operation_sha256 }
-				: {}),
-		})),
-	})
-	await finishCapture(engine, merged.id, undefined, signal)
-	return decision
+	const data = estimateRequestSafetyTokens([{ role: "user", content: JSON.stringify(input) }])
+	const contract = estimateRequestSafetyTokens([
+		{ role: "user", content: JSON.stringify(revisionResponseFormat(input.existing).json_schema.schema) },
+	])
+	return instructions + contract + data * 3 + contextSafetyMargin(window) < window
 }
 
+/** The only durable work item is the original capture. Drafts are volatile until reviewed publication. */
 export async function processMemoryCapture(
 	settings: Settings,
 	capture: string,
 	signal?: AbortSignal,
-	judge = memoryJudge(settings),
+	request?: RevisionRequest,
 	beforeRequest: () => void = () => undefined,
+	cache: RevisionDraftCache = {},
 ): Promise<void> {
 	const engine = markdownMemoryEngine(settings)
-	const pending = readConsolidation(engine.root).pending
-	if (!pending[capture]) return
+	if (readConsolidation(engine.root).transaction) {
+		await finishConsolidation(engine, signal, beforeRequest)
+		return
+	}
+	if (!readConsolidation(engine.root).pending[capture]) return
 	const target = resolveMemoryId(engine.root, capture)
 	if (target !== capture) {
-		await finishCapture(engine, capture, undefined, signal)
-		return
-	}
-	let incoming: EngineDocument
-	try {
-		incoming = await engine.run("get", { id: capture }, { signal })
-	} catch (error) {
-		if (error && typeof error === "object" && "code" in error && error.code === "not_found") {
-			await finishCapture(engine, capture, undefined, signal)
-			return
+		beforeRequest()
+		let exists = true
+		try {
+			await engine.run("get", { id: target }, { signal })
+		} catch (error) {
+			if (error && typeof error === "object" && "code" in error && error.code === "not_found") exists = false
+			else throw error
 		}
-		throw error
-	}
-	const candidates = await engine.run("query", { limit: Number.MAX_SAFE_INTEGER }, { signal })
-	const eligible = candidates.items
-		.filter(
-			(hit) =>
-				hit.id !== capture &&
-				(!pending[hit.id] || pending[hit.id].stage === "unconsolidated") &&
-				resolveMemoryId(engine.root, hit.id) === hit.id,
-		)
-		.map((hit) => hit.id)
-	if (!eligible.length) {
-		await finishCapture(engine, capture, incoming.hash, signal)
+		if (exists) {
+			beforeRequest()
+			await engine.run("embed", { ids: [target] }, { signal })
+		}
+		await memoryLock(engine.root, () => {
+			const ledger = readConsolidation(engine.root)
+			delete ledger.pending[capture]
+			writeConsolidation(engine.root, ledger)
+		})
 		return
 	}
+
 	beforeRequest()
-	const results = await engine.run(
-		"search",
-		{ text: memoryText(incoming.record), mode: "semantic", limit: 1, filter: { ids: eligible } },
-		{ signal },
+	const window = resolvePlanningContextWindow(
+		settings.contextSize,
+		await fetchModelContextWindow(
+			settings.llmBaseUrl,
+			settings.llmApiKey,
+			settings.defaultModel,
+			signal ?? new AbortController().signal,
+		),
 	)
-	if (results.degraded?.length || results.mode !== "semantic")
-		throw new Error("Semantic candidate retrieval unavailable; captures retained")
-	const closest = results.items.find((hit) => hit.id !== capture && resolveMemoryId(engine.root, hit.id) === hit.id)
-	if (closest) {
-		signal?.throwIfAborted()
-		if (resolveMemoryId(engine.root, capture) === capture) {
-			const old = await engine.run("get", { id: closest.id }, { signal })
-			await consolidatePair(engine, capture, old, incoming, judge, signal)
+	const revise = request ?? memoryReviser(settings, window)
+	let selected = await revisionCandidates(engine, capture, signal, [], beforeRequest)
+	const searched: string[] = [],
+		states = new Map<string, number>()
+	const checked = async (
+		input: RevisionInput,
+		documents: EngineDocument[],
+		draftCache: RevisionDraftCache = cache,
+	): Promise<RevisionPlan> => {
+		const key = digest({
+			input,
+			hashes: documents.map((d) => d.hash),
+			incoming: selected.incoming.hash,
+			prompts: defaults(settings),
+			model: settings.defaultModel,
+		})
+		let proposed = draftCache.key === key ? draftCache.plan : undefined
+		if (!proposed) {
+			beforeRequest()
+			proposed = await revise(input, undefined, signal, window)
+			draftCache.key = key
+			draftCache.plan = proposed
 		}
+		if (proposed.needs_context.length) return proposed
+		beforeRequest()
+		const reviewed = await revise(input, proposed, signal, window)
+		if (!reviewed.needs_context.length) validateRevisionPlan(reviewed, documents)
+		return reviewed
 	}
-	await finishCapture(engine, capture, incoming.hash, signal)
-}
-async function finishCapture(
-	engine: MarkdownMemoryEngine,
-	capture: string,
-	expectedHash?: string,
-	signal?: AbortSignal,
-) {
-	await memoryLock(engine.root, async () => {
-		const ledger = readConsolidation(engine.root)
-		if (!ledger.pending[capture]) return
-		if (expectedHash && (await engine.raw("get", { id: capture })).hash !== expectedHash)
-			throw new Error("Memory changed; process it again")
-		await engine.raw("embed", { ids: [capture] }, { signal })
-		delete ledger.pending[capture]
-		writeConsolidation(engine.root, ledger)
-	})
+	for (;;) {
+		const input: RevisionInput = {
+			incoming: account(selected.incoming),
+			existing: selected.documents.map(account),
+			searched: [...searched],
+		}
+		const state = digest({
+			incoming: input.incoming,
+			existing: input.existing,
+			hashes: selected.documents.map((d) => d.hash),
+		})
+		const visits = (states.get(state) ?? 0) + 1
+		// One retry can tell the model that its requested search found no further accounts.
+		if (visits > 2)
+			throw new Error(
+				"Revision requested more context without finding new accounts; incoming account remains pending",
+			)
+		states.set(state, visits)
+		let plan: RevisionPlan
+		if (revisionInputFits(settings, input, window)) plan = await checked(input, selected.documents)
+		else {
+			// A large candidate set is routed in temporary reviewed groups, never persisted as fragments.
+			const routing: RevisionInput = { incoming: input.incoming, existing: [], searched: [], routing: true }
+			if (!revisionInputFits(settings, routing, window))
+				throw new Error("Incoming account exceeds the model context; it remains pending")
+			const portions = await checked(routing, [], {})
+			if (
+				portions.needs_context.length ||
+				portions.unchanged.length ||
+				portions.memories.some((m) => m.replaces.length)
+			)
+				throw new Error("Invalid focused routing result")
+			const combined: RevisionPlan = { memories: [], unchanged: [], needs_context: [] },
+				previous = new Map<string, EngineDocument>()
+			for (const portion of portions.memories) {
+				const routed: EngineDocument = {
+					...selected.incoming,
+					record: {
+						...selected.incoming.record,
+						body: portion.text,
+						taxonomies: {
+							...portion.taxonomies,
+							subject: [{ type: "text", text: portion.subject }],
+							aliases: portion.aliases.map((text) => ({ type: "text", text })),
+						},
+					},
+				}
+				const found = await revisionCandidates(
+					engine,
+					capture,
+					signal,
+					[portion.subject, ...portion.aliases],
+					beforeRequest,
+					routed,
+				)
+				// Direct known subjects take priority over merely similar accounts when context is constrained.
+				const labels = new Set([portion.subject, ...portion.aliases].map(subjectKey))
+				const direct = found.documents.filter((d) =>
+					[
+						...subjectLabels(d),
+						...(d.record.taxonomies?.people ?? []).flatMap((v) =>
+							v.type === "text" && v.text ? [v.text] : [],
+						),
+					].some((l) => labels.has(subjectKey(l))),
+				)
+				const docs = direct.length ? direct : found.documents
+				const focus: RevisionInput = {
+					incoming: input.incoming,
+					focus: { subject: portion.subject, text: portion.text },
+					existing: docs.map(account),
+					searched: [portion.subject, ...portion.aliases],
+				}
+				if (!revisionInputFits(settings, focus, window))
+					throw new Error(
+						`A subject exceeds the model context (${docs.length} accounts, ${JSON.stringify(focus).length} characters, ${window} tokens); its complete incoming account remains pending`,
+					)
+				const reviewed = await checked(focus, docs, {})
+				combined.memories.push(...reviewed.memories)
+				combined.unchanged.push(...reviewed.unchanged)
+				combined.needs_context.push(...reviewed.needs_context)
+				for (const doc of docs) previous.set(doc.record.id, doc)
+			}
+			plan = {
+				...combined,
+				unchanged: [...new Set(combined.unchanged)].filter(
+					(id) => !combined.memories.some((m) => m.replaces.includes(id)),
+				),
+				needs_context: [...new Set(combined.needs_context)],
+			}
+			selected = { incoming: selected.incoming, documents: [...previous.values()] }
+		}
+		signal?.throwIfAborted()
+		if (plan.needs_context.length) {
+			const additional = plan.needs_context.filter((q) => !searched.some((s) => subjectKey(s) === subjectKey(q)))
+			if (!additional.length)
+				throw new Error("Revision could not resolve its requested context; account remains pending")
+			searched.push(...additional)
+			selected = await revisionCandidates(engine, capture, signal, searched, beforeRequest)
+			delete cache.key
+			delete cache.plan
+			continue
+		}
+		await publishRevisions(engine, selected.incoming, selected.documents, plan, signal)
+		delete cache.key
+		delete cache.plan
+		beforeRequest()
+		await finishConsolidation(engine, signal, beforeRequest)
+		return
+	}
 }

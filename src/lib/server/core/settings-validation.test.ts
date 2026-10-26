@@ -514,7 +514,7 @@ describe("settings scope enforcement", () => {
 	})
 })
 
-it.each(["splittingPrompt", "consolidationPrompt"] as const)("validates the optional memory %s", (field) => {
+it.each(["revisionPrompt", "reviewPrompt"] as const)("validates the optional memory %s", (field) => {
 	expect(
 		validateDeviceSettings({
 			mcpServers: [],

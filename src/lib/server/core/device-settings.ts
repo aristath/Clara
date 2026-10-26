@@ -61,8 +61,8 @@ const fieldTypes = {
 	postRunHook: { playbookId: "string" },
 	soulUpdate: { enabled: "boolean" },
 	memoryStore: {
-		splittingPrompt: "string",
-		consolidationPrompt: "string",
+		revisionPrompt: "string",
+		reviewPrompt: "string",
 		backend: "string",
 		mem0: {
 			userId: "string",

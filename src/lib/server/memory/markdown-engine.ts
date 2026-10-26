@@ -325,8 +325,8 @@ export class MarkdownMemoryEngine {
 					}
 					const parsed = JSON.parse(Buffer.concat(stdout).toString("utf8")) as { results?: unknown[] }
 					resolve((command === "search" ? parsed.results?.[0] : parsed) as EngineCommands[C][1])
-				} catch {
-					reject(new Error(`Memory engine returned invalid JSON (exit ${code})`))
+				} catch (error) {
+					reject(new Error(`Memory engine returned invalid JSON (exit ${code})`, { cause: error }))
 				}
 			})
 			child.stdin.end(payload)

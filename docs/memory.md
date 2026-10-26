@@ -217,7 +217,7 @@ Automatic recall controls recollections placed beside individual messages in mod
 It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
 Embedding settings apply to semantic/hybrid retrieval in the unified collection;
 writes, lexical searches and taxonomy queries do not need embeddings. The page
-has no vector-database or history controls. The consolidation prompt is editable in the same Memory settings page. Existing
+has no vector-database or history controls. The revision and review prompts are editable in the same Memory settings page. Existing
 configuration keys remain readable for compatibility and are not reconstructed
 by the form.
 

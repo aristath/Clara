@@ -273,7 +273,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 			...(backend === undefined ? {} : { backend }),
 			mem0,
 			...Object.fromEntries(
-				["splittingPrompt", "consolidationPrompt"].flatMap((key) =>
+				["revisionPrompt", "reviewPrompt"].flatMap((key) =>
 					memoryStore[key] === undefined ? [] : [[key, asString(memoryStore[key], `memoryStore.${key}`)]],
 				),
 			),

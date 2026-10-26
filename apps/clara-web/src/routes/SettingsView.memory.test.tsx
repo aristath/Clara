@@ -38,7 +38,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
 		vi.spyOn(clara.memory, "configuration").mockResolvedValue({
 			collections: { normal: "/data/ordinary/records" },
-			consolidationPrompt: "Default comparison instruction.",
+			reviewPrompt: "Default comparison instruction.",
 			defaults: {
 				scope: "inherited-user",
 				collection: "inherited-collection",
@@ -86,7 +86,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		expect([...selector.options].some((option) => option.value === "mem0")).toBe(false)
 		expect(view.container.textContent?.includes("Memory storage is unavailable")).toBe(backend !== "markdown")
 		const promptLabel = [...view.container.querySelectorAll("label")].find(
-			(l) => l.textContent === "Consolidation prompt",
+			(l) => l.textContent === "Review prompt",
 		)!
 		const prompt = document.getElementById(promptLabel.htmlFor) as HTMLTextAreaElement
 		expect(prompt.value).toBe("Default comparison instruction.")
@@ -131,17 +131,15 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		editWorkspace(view.container, "/tmp/prompt-edit")
 		act(() => saveButton.click())
 		await settle()
-		expect(save.mock.calls.at(-1)?.[0].memoryStore?.consolidationPrompt).toBe(
-			"Preserve every feeling and uncertainty.",
-		)
+		expect(save.mock.calls.at(-1)?.[0].memoryStore?.reviewPrompt).toBe("Preserve every feeling and uncertainty.")
 		const reset = [...view.container.querySelectorAll("button")].find(
-			(b) => b.textContent === "Use default consolidation prompt",
+			(b) => b.textContent === "Use default review prompt",
 		)!
 		act(() => reset.click())
 		editWorkspace(view.container, "/tmp/prompt-reset")
 		act(() => saveButton.click())
 		await settle()
-		expect(save.mock.calls.at(-1)?.[0].memoryStore).not.toHaveProperty("consolidationPrompt")
+		expect(save.mock.calls.at(-1)?.[0].memoryStore).not.toHaveProperty("reviewPrompt")
 	},
 )
 

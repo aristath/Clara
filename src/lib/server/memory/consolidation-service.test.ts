@@ -1,112 +1,107 @@
-import { beginAgentWork } from "../core/agent-busy"
-import { callBuiltinTool, getBuiltinToolCatalog } from "../tools/registry"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { createServer, type Server } from "node:http"
-import { runWithUserContext } from "../core/users"
+import type { Settings } from "@clara/shared"
 import * as users from "../core/users"
 import * as settingsModule from "../core/settings"
+import * as llm from "../integrations/llm"
 import { markdownMemoryEngine } from "./markdown-config"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { createMemoryRecord, memoryText } from "./records"
 import { readConsolidation } from "./consolidation-ledger"
 import { MemoryConsolidator } from "./consolidation-service"
-import type { Settings } from "@clara/shared"
-
 let server: Server,
 	settings: Settings,
 	requests: Record<string, unknown>[],
-	failEmbeddings = false,
-	holdModel = false,
-	holdEmbeddings = false
-let entered: () => void = () => undefined
+	hold: boolean,
+	release: () => void,
+	time: number,
+	busy: boolean
+let completion: "normal" | "empty" | "interrupted" | "length" | "malformed-review" = "normal"
 const workers: MemoryConsolidator[] = []
-let releaseModel: () => void = () => undefined,
-	releaseEmbeddings: () => void = () => undefined
 beforeEach(async () => {
+	completion = "normal"
 	requests = []
-	failEmbeddings = false
-	holdModel = false
-	holdEmbeddings = false
+	hold = false
+	release = () => undefined
+	time = 0
+	busy = false
 	server = createServer((req, res) => {
 		let text = ""
-		req.on("data", (b: Buffer) => {
-			text += b.toString()
+		req.on("data", (bytes: Buffer) => {
+			text += bytes.toString()
 		})
 		req.on("end", () => {
 			const body = JSON.parse(text) as Record<string, unknown>
 			if (req.url?.endsWith("/embeddings")) {
-				const reply = () => {
-					res.setHeader("content-type", "application/json")
-					if (failEmbeddings) {
-						res.statusCode = 503
-						res.end("{}")
-						return
-					}
-					const inputs = Array.isArray(body.input) ? body.input : [body.input]
-					res.end(
-						JSON.stringify({
-							data: inputs.map((input, index) => ({
-								index,
-								embedding: String(input).includes("dog") ? [1, 0] : [0, 1],
-							})),
-						}),
-					)
-				}
-				if (holdEmbeddings) {
-					releaseEmbeddings = reply
-					entered()
-				} else reply()
+				const inputs = Array.isArray(body.input) ? body.input : [body.input]
+				res.setHeader("content-type", "application/json")
+				res.end(JSON.stringify({ data: inputs.map((_input, index) => ({ index, embedding: [1, 0] })) }))
 				return
 			}
 			requests.push(body)
-			entered()
 			const reply = () => {
-				const messages = body.messages as { content: string }[]
-				const splitting = !messages[1].content.startsWith("{")
-				const pair = splitting
-					? undefined
-					: (JSON.parse(messages[1].content) as { existing: string; new: string })
-				const action = pair?.existing.includes("dog") && pair?.new.includes("dog") ? "KEEP_NEW" : "KEEP_BOTH"
-				const result = splitting
-					? [{ text: messages[1].content, taxonomies: {} }]
-					: { action, reason: "Synthetic comparison" }
-				res.writeHead(200, { "content-type": "text/event-stream" })
+				if (res.writableEnded || res.destroyed) return
+				const payload = JSON.parse((body.messages as { content: string }[])[1].content) as {
+					incoming: { text: string }
+					existing: { id: string; text: string }[]
+					proposed?: unknown
+				}
+				const result = {
+					memories: [
+						{
+							subject: "Rowan’s dog",
+							aliases: [],
+							replaces: payload.existing.map((m) => m.id),
+							text: "Rowan’s dog died around 2011; he is unsure and still misses him.",
+							taxonomies: {},
+						},
+					],
+					unchanged: [],
+					needs_context: [],
+				}
+				res.writeHead(200, { "content-type": "application/json" })
 				res.end(
-					"data: " +
-						JSON.stringify({
-							id: "comparison",
-							object: "chat.completion.chunk",
-							choices: [
-								{
-									index: 0,
-									delta: { content: JSON.stringify(result) },
-									finish_reason: "stop",
+					JSON.stringify({
+						id: "revision",
+						object: "chat.completion",
+						choices: [
+							{
+								index: 0,
+								message: {
+									role: "assistant",
+									content:
+										completion === "empty"
+											? ""
+											: completion === "malformed-review" && payload.proposed
+												? '{"memories":[{\n' + JSON.stringify(result)
+												: JSON.stringify(result),
 								},
-							],
-						}) +
-						"\n\ndata: [DONE]\n\n",
+								finish_reason:
+									completion === "interrupted" ? null : completion === "length" ? "length" : "stop",
+							},
+						],
+					}),
 				)
 			}
-			if (holdModel) releaseModel = reply
+			if (hold) release = reply
 			else reply()
 		})
 	})
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-	const address = server.address()
-	if (!address || typeof address === "string") throw new Error("No test port")
-	const url = `http://127.0.0.1:${address.port}/v1`
+	const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`
 	settings = {
 		llmBaseUrl: url,
-		llmApiKey: "test",
+		llmApiKey: "local",
 		defaultModel: "main-model",
+		contextSize: 32768,
 		workspace: "/tmp",
 		mcpServers: [],
 		memoryStore: {
 			backend: "markdown",
-			consolidationPrompt: "Use the four agreed actions. Return JSON.",
-			splittingPrompt: "Split into standalone memories with metadata.",
+			revisionPrompt: "Write reviewed person and topic accounts.",
+			reviewPrompt: "Review all input contributions.",
 			mem0: {
-				userId: "consolidation-worker",
+				userId: "revision-worker",
 				collectionName: crypto.randomUUID(),
 				embeddingBaseUrl: url,
 				embeddingModel: "test",
@@ -114,216 +109,203 @@ beforeEach(async () => {
 			},
 		},
 	}
-	vi.spyOn(users, "loadProfiles").mockResolvedValue([{ id: "consolidation-worker", label: "Synthetic" }])
+	vi.spyOn(users, "loadProfiles").mockResolvedValue([{ id: "revision-worker", label: "Synthetic" }])
 	vi.spyOn(settingsModule, "loadSettings").mockImplementation(() => Promise.resolve(settings))
+	vi.spyOn(llm, "fetchModelContextWindow").mockResolvedValue(32768)
 })
 afterEach(async () => {
+	release()
 	await Promise.all(workers.splice(0).map((w) => w.stop()))
 	vi.restoreAllMocks()
 	server.closeAllConnections()
 	await new Promise<void>((resolve) => server.close(() => resolve()))
 })
-function worker(busy?: () => boolean) {
-	const w = new MemoryConsolidator(busy, Date.now, 0)
+function worker(idleMs = 300000) {
+	const w = new MemoryConsolidator(
+		() => busy,
+		() => time,
+		idleMs,
+	)
 	workers.push(w)
 	return w
 }
 async function seed() {
-	return runWithUserContext("consolidation-worker", async () => {
+	return users.runWithUserContext("revision-worker", async () => {
 		const e = markdownMemoryEngine(settings),
 			old = new MarkdownMemoryEngine(e.root)
-		const historical = await createMemoryRecord(old, { body: "An unrelated historical memory about apples." })
-		const a = await createMemoryRecord(old, { body: "Rowan's dog died." }, { original_account: "My dog died." })
-		const b = await createMemoryRecord(
+		const existing = await createMemoryRecord(old, { body: "Rowan’s dog died." })
+		const incoming = await createMemoryRecord(
 			e,
-			{ body: "Rowan's dog died around 2011; he is unsure and still misses him." },
+			{ body: "Rowan’s dog died around 2011; he is unsure and still misses him." },
 			{ original_account: "Around 2011. I still miss him." },
 		)
-		return { e, a, b, historical }
+		return { e, existing, incoming }
 	})
 }
-it("runs new captures through embedding candidates and the main model without Clara's context or tools", async () => {
-	const { e, a, b, historical } = await seed()
-	const active = worker()
-	await active.tick()
-	expect(readConsolidation(e.root).pending[b.id].stage).toBe("unconsolidated")
-	await active.tick()
-	expect((await e.run("stats", undefined)).records).toBe(2)
-	expect(memoryText((await e.run("get", { id: a.id })).record)).toContain("still misses")
-	expect((await e.run("get", { id: historical.id })).record.id).toBe(historical.id)
-	expect(readConsolidation(e.root).pending[b.id]).toBeUndefined()
-	const readBack = await callBuiltinTool("memory_read", { id: a.id })
-	expect(JSON.stringify(readBack)).toContain("still misses")
-	expect(JSON.stringify(readBack)).not.toContain("consolidation")
-	const advanced = await callBuiltinTool("memory_record", { action: "read", ids: [a.id] })
-	expect(JSON.stringify(advanced)).not.toContain("requested_id")
-	expect(JSON.stringify(advanced)).not.toContain("consolidation")
-	expect(getBuiltinToolCatalog().some((t) => t.name.includes("consolidat"))).toBe(false)
-	expect(requests.length).toBeGreaterThan(0)
+it("acknowledges captures immediately, waits five idle minutes, and uses two isolated xhigh requests", async () => {
+	const { e, existing, incoming } = await seed(),
+		w = worker()
+	expect(memoryText((await e.run("get", { id: incoming.id })).record)).toContain("still misses")
+	time = 299999
+	await w.tick()
+	expect(requests).toHaveLength(0)
+	time = 300000
+	await w.tick()
+	expect(requests).toHaveLength(2)
+	expect(readConsolidation(e.root).pending).toEqual({})
+	expect(memoryText((await e.run("get", { id: existing.id })).record)).toContain("around 2011")
 	for (const [index, request] of requests.entries()) {
 		expect(request.model).toBe("main-model")
-		expect(request.tools).toBeUndefined()
 		expect(request.reasoning_effort).toBe("xhigh")
-		expect(request.chat_template_kwargs).toBeUndefined()
-		expect(request.messages).toHaveLength(2)
-		expect((request.messages as { content: string }[])[0].content).toBe(
-			index === 0 ? settings.memoryStore!.splittingPrompt : settings.memoryStore!.consolidationPrompt,
+		expect(request.stream).toBe(false)
+		expect(request).not.toHaveProperty("stream_options")
+		expect(request).not.toHaveProperty("temperature")
+		expect(request.response_format).toMatchObject({
+			type: "json_schema",
+			json_schema: { name: "memory_revision", strict: true },
+		})
+		expect(request.response_format).toMatchObject({
+			json_schema: {
+				schema: {
+					properties: {
+						memories: {
+							items: {
+								properties: {
+									aliases: { type: "array", items: { type: "string" } },
+									replaces: { items: { enum: [existing.id] } },
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+
+		expect(request.tools).toBeUndefined()
+		const messages = request.messages as { role: string; content: string }[]
+		expect(messages).toHaveLength(2)
+		expect(messages[0].content).toBe(
+			index ? settings.memoryStore!.reviewPrompt : settings.memoryStore!.revisionPrompt,
 		)
+		expect(messages[1].content).not.toContain("SOUL")
+		expect(messages[1].content).not.toContain("CONTEXT.md")
+		expect(JSON.parse(messages[1].content) as object).toHaveProperty("incoming")
+		expect((JSON.parse(messages[1].content) as { output_schema: unknown }).output_schema).toEqual(
+			(request.response_format as { json_schema: { schema: unknown } }).json_schema.schema,
+		)
+		if (index) expect(JSON.parse(messages[1].content) as object).toHaveProperty("proposed")
 	}
-	settings = {
-		...settings,
-		memoryStore: { ...settings.memoryStore, consolidationPrompt: "An edited comparison prompt." },
-	}
-	await runWithUserContext("consolidation-worker", () =>
-		createMemoryRecord(e, { body: "A new memory about another subject." }),
-	)
-	await worker().tick()
-	await worker().tick()
-	expect((requests.at(-1)!.messages as { content: string }[])[0].content).toBe("An edited comparison prompt.")
 })
-it("defers failed retrieval durably and resumes consolidation without splitting again", async () => {
-	const { e, a, b } = await seed()
-	await worker().tick()
-	failEmbeddings = true
-	await worker().tick()
-	expect(requests).toHaveLength(1)
-	expect((await e.run("stats", undefined)).records).toBe(3)
-	const pending = readConsolidation(e.root).pending[b.id]
-	expect(pending.stage).toBe("unconsolidated")
-	expect(pending.retryAt).toBeGreaterThan(Date.now())
-	failEmbeddings = false
-	await worker().tick(pending.retryAt + 1)
-	expect(readConsolidation(e.root).pending[b.id]).toBeUndefined()
-	expect((await e.run("get", { id: a.id })).record.id).toBe(b.id)
-	expect(requests).toHaveLength(2)
-})
-it("yields to foreground work and aborts active inference on shutdown without losing the capture", async () => {
-	const { e, b } = await seed()
-	await worker(() => true).tick()
-	expect(requests).toHaveLength(0)
-	holdModel = true
-	const active = worker()
-	const requested = new Promise<void>((resolve) => {
-		entered = resolve
-	})
-	const running = active.tick()
-	await requested
-	await active.stop()
+it("finishes a request after foreground activity, retains its volatile draft and waits before review", async () => {
+	const { e, existing, incoming } = await seed(),
+		w = worker()
+	hold = true
+	time = 300000
+	const running = w.tick()
+	await vi.waitFor(() => expect(requests).toHaveLength(1))
+	busy = true
+	settings.memoryStore!.reviewPrompt = "A newly edited review prompt."
+	release()
+	hold = false
 	await running
-	expect(readConsolidation(e.root).pending[b.id]).toBeDefined()
-	expect((await e.run("stats", undefined)).records).toBe(3)
-	holdModel = false
-	await worker().tick()
-	await worker().tick()
-	expect(readConsolidation(e.root).pending[b.id]).toBeUndefined()
-})
-
-it("lets an in-flight embedding request finish, then pauses before model inference", async () => {
-	const { e, b } = await seed()
-	const active = worker()
-	await active.tick()
-	holdEmbeddings = true
-	const requested = new Promise<void>((resolve) => {
-		entered = resolve
-	})
-	const running = active.tick()
-	await requested
-	const finish = beginAgentWork("chat", "foreground-priority-test")
-	try {
-		holdEmbeddings = false
-		releaseEmbeddings()
-		await running
-		expect(requests).toHaveLength(1) // Only the prior splitting request.
-		expect(readConsolidation(e.root).pending[b.id].stage).toBe("unconsolidated")
-		expect((await createMemoryRecord(e, { body: "A foreground capture remains usable." })).id).toBeDefined()
-	} finally {
-		finish()
-	}
-})
-
-it("finishes a running split after foreground activity, without queuing consolidation", async () => {
-	const { e, b } = await seed()
-	const active = worker()
-	holdModel = true
-	const requested = new Promise<void>((resolve) => {
-		entered = resolve
-	})
-	const running = active.tick()
-	await requested
-	const finish = beginAgentWork("chat", "split-in-flight")
-	try {
-		releaseModel()
-		await running
-		expect(readConsolidation(e.root).pending[b.id].stage).toBe("unconsolidated")
-		await active.tick()
-		expect(requests).toHaveLength(1)
-	} finally {
-		finish()
-	}
-})
-
-it("waits five idle minutes, resetting the interval after foreground work ends", async () => {
-	await seed()
-	let now = 0
-	const active = new MemoryConsolidator(undefined, () => now)
-	workers.push(active)
-	now = 299999
-	await active.tick()
-	expect(requests).toHaveLength(0)
-	const finish = beginAgentWork("chat", "idle-reset")
-	now = 400000
-	finish()
-	now = 699999
-	await active.tick()
-	expect(requests).toHaveLength(0)
-	now = 700000
-	await active.tick()
+	expect((await e.run("get", { id: existing.id })).record.body).toBe("Rowan’s dog died.")
+	expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
 	expect(requests).toHaveLength(1)
+	busy = false
+	await w.tick()
+	time += 299999
+	await w.tick()
+	expect(requests).toHaveLength(1)
+	time++
+	await w.tick()
+	// A changed review prompt invalidates the cached draft deliberately.
+	expect(requests).toHaveLength(3)
+	expect((requests[2].messages as { content: string }[])[0].content).toBe("A newly edited review prompt.")
+	expect(readConsolidation(e.root).pending).toEqual({})
 })
-
-it("finishes after the closest other memory returns KEEP_BOTH without trying a fallback", async () => {
-	const { e, incoming } = await runWithUserContext("consolidation-worker", async () => {
-		const e = markdownMemoryEngine(settings),
-			raw = new MarkdownMemoryEngine(e.root)
-		await createMemoryRecord(raw, { body: "A historical memory about apples." })
-		await createMemoryRecord(raw, { body: "Rowan's dog died." })
-		await createMemoryRecord(raw, { body: "Another memory about a dog." })
-		const incoming = await createMemoryRecord(e, { body: "Another distinct memory about apples." })
-		return { e, incoming }
-	})
-	await worker().tick()
-	await worker().tick()
+it("reuses a finished draft when only foreground activity interrupted the workflow", async () => {
+	const { e, incoming } = await seed(),
+		w = worker()
+	hold = true
+	time = 300000
+	const running = w.tick()
+	await vi.waitFor(() => expect(requests).toHaveLength(1))
+	busy = true
+	release()
+	hold = false
+	await running
+	busy = false
+	await w.tick()
+	time += 300000
+	await w.tick()
 	expect(requests).toHaveLength(2)
-	const pair = JSON.parse((requests[1].messages as { content: string }[])[1].content) as {
-		existing: string
-		new: string
-	}
-	expect(pair.existing).toBe("A historical memory about apples.")
-	expect(pair.new).toBe("Another distinct memory about apples.")
 	expect(readConsolidation(e.root).pending[incoming.id]).toBeUndefined()
-	expect((await e.run("stats", undefined)).records).toBe(4)
 })
-
-it("bounds a stalled model request at ten minutes and retains its provisional capture for retry", async () => {
-	const { e, b } = await seed()
-	const deadline = new AbortController()
-	const timeout = AbortSignal.timeout.bind(AbortSignal)
-	const durations: number[] = []
+it("aborts held inference on shutdown and leaves its capture pending for a restarted worker", async () => {
+	const { e, incoming } = await seed(),
+		w = worker(0)
+	hold = true
+	const running = w.tick()
+	await vi.waitFor(() => expect(requests).toHaveLength(1))
+	await w.stop()
+	await running
+	expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
+	expect(memoryText((await e.run("get", { id: incoming.id })).record)).toContain("still misses")
+	release()
+	hold = false
+	time += 60000
+	await worker(0).tick(time)
+	expect(readConsolidation(e.root).pending).toEqual({})
+})
+it("bounds each held model request by ten minutes and defers timed out work without losing it", async () => {
+	const original = AbortSignal.timeout.bind(AbortSignal),
+		durations: number[] = []
 	vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
 		durations.push(ms)
-		return ms === 600000 ? deadline.signal : timeout(ms)
+		return original(ms === 600000 ? 50 : ms)
 	})
-	holdModel = true
-	const active = worker()
-	const requested = new Promise<void>((resolve) => {
-		entered = resolve
-	})
-	const running = active.tick()
-	await requested
-	deadline.abort(new DOMException("Memory request timed out", "TimeoutError"))
-	await running
+	const { e, incoming, existing } = await seed()
+	hold = true
+	await worker(0).tick()
 	expect(durations).toContain(600000)
-	expect(readConsolidation(e.root).pending[b.id]).toMatchObject({ stage: "provisional" })
-	expect((await e.run("stats", undefined)).records).toBe(3)
-	expect(readConsolidation(e.root).transaction).toBeUndefined()
+	expect(readConsolidation(e.root).pending[incoming.id].retryAt).toBeGreaterThan(0)
+	expect((await e.run("get", { id: existing.id })).record.body).toBe("Rowan’s dog died.")
+	expect((await e.run("get", { id: incoming.id })).record.body).toContain("still misses")
+})
+
+it.each(["empty", "interrupted", "length"] as const)(
+	"keeps %s model replies pending without publishing or starting review",
+	async (reply) => {
+		const { e, existing, incoming } = await seed()
+		completion = reply
+		await worker(0).tick()
+		expect(requests).toHaveLength(1)
+		expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
+		expect(memoryText((await e.run("get", { id: existing.id })).record)).toBe("Rowan’s dog died.")
+		expect(memoryText((await e.run("get", { id: incoming.id })).record)).toContain("still misses")
+	},
+)
+
+it("automatically retries a failed review after cooldown, reusing its completed draft and publishing once", async () => {
+	const { e, existing, incoming } = await seed(),
+		w = worker(0)
+	const before = await e.run("get", { id: existing.id })
+	completion = "malformed-review"
+	await w.tick()
+	expect(requests).toHaveLength(2)
+	expect(readConsolidation(e.root).pending[incoming.id].retryAt).toBe(60000)
+	expect((await e.run("get", { id: existing.id })).hash).toBe(before.hash)
+	expect(memoryText((await e.run("get", { id: incoming.id })).record)).toContain("still misses")
+	completion = "normal"
+	time = 59999
+	await w.tick()
+	expect(requests).toHaveLength(2)
+	time++
+	await w.tick()
+	expect(requests).toHaveLength(3)
+	expect(JSON.parse((requests[2].messages as { content: string }[])[1].content)).toHaveProperty("proposed")
+	expect(readConsolidation(e.root).pending[incoming.id]).toBeUndefined()
+	expect(memoryText((await e.run("get", { id: existing.id })).record)).toContain("around 2011")
+	await w.tick()
+	expect(requests).toHaveLength(3)
 })

@@ -12,8 +12,8 @@ export async function GET() {
 	const config = normalizeMem0Config(settings)
 	const defaults = normalizeMem0Config({ ...settings, memoryStore: undefined })
 	return json({
-		splittingPrompt: llmString("memory.splitting"),
-		consolidationPrompt: llmString("memory.consolidation.judge"),
+		revisionPrompt: llmString("memory.revision.write"),
+		reviewPrompt: llmString("memory.revision.review"),
 		collections: {
 			normal: markdownMemoryRoot(config),
 		},

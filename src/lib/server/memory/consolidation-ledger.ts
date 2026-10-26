@@ -5,7 +5,6 @@ import { digest, publicationDigest } from "./record-digest"
 import type { EngineDocument, MarkdownRecord, MarkdownMemoryEngine, EngineCommands } from "./markdown-engine"
 
 export interface PendingCapture {
-	stage?: "provisional" | "unconsolidated"
 	owner: string
 	retryAt: number
 	error?: string
@@ -21,9 +20,14 @@ export interface ConsolidationTransaction {
 	retire: { id: string; hash: string; target: string; operation?: string; created_at?: string; updated_at?: string }[]
 	capture: string
 	pending?: Record<string, PendingCapture | null>
+	/** Read dependencies, including the pending source; publication rejects any stale input. */
+	checks?: { id: string; hash: string }[]
+	/** Refreshed before pending work is acknowledged; retries finish the same publication. */
+	embed?: string[]
+	published?: boolean
 }
 interface Ledger {
-	version: 1
+	version: 2
 	pending: Record<string, PendingCapture>
 	transaction?: ConsolidationTransaction
 }
@@ -42,14 +46,26 @@ export async function memoryLock<T>(root: string, work: () => T | Promise<T>): P
 export function readConsolidation(root: string): Ledger {
 	if (!existsSync(path(root)))
 		return {
-			version: 1,
+			version: 2,
 			pending: Object.create(null) as Record<string, PendingCapture>,
 		}
-	const value = readChatRecord<Ledger>(path(root))
-	if (value?.version !== 1 || !value.pending) throw new Error("Invalid memory consolidation ledger")
+	const value = readChatRecord<Omit<Ledger, "version"> & { version: number }>(path(root))
+	if (![1, 2].includes(value?.version ?? 0) || !value?.pending) throw new Error("Invalid memory consolidation ledger")
+	// Both former stages are pending inputs. Already-split records are integrated as they stand.
+	const pendingJob = (job: PendingCapture): PendingCapture => ({
+		owner: job.owner,
+		retryAt: job.retryAt,
+		...(job.error ? { error: job.error } : {}),
+	})
+	const pending = Object.fromEntries(Object.entries(value.pending).map(([id, job]) => [id, pendingJob(job)]))
+	if (value.transaction?.pending)
+		value.transaction.pending = Object.fromEntries(
+			Object.entries(value.transaction.pending).map(([id, job]) => [id, job ? pendingJob(job) : null]),
+		)
 	return {
 		...value,
-		pending: Object.assign(Object.create(null) as Record<string, PendingCapture>, value.pending),
+		version: 2,
+		pending: Object.assign(Object.create(null) as Record<string, PendingCapture>, pending),
 	}
 }
 export function writeConsolidation(root: string, ledger: Ledger): void {
@@ -100,6 +116,7 @@ export async function recoverConsolidation(
 ): Promise<void> {
 	const tx = ledger.transaction
 	if (!tx) return
+	if (tx.published) return
 	for (const write of tx.writes) {
 		const current = await find(engine, write.record.id)
 		if (current && publicationDigest(current.record) === publicationDigest(write.record)) continue
@@ -126,18 +143,57 @@ export async function recoverConsolidation(
 			updated_at: retired.updated_at,
 		})
 	}
+	// Network inference never belongs in read-time recovery. Published accounts remain
+	// readable/editable while an embedding refresh is deferred.
+	if (tx.embed?.length) {
+		tx.published = true
+		writeConsolidation(engine.root, ledger)
+		return
+	}
+	finishTransaction(engine.root, ledger)
+}
+function finishTransaction(root: string, ledger: Ledger): void {
+	const tx = ledger.transaction!
 	for (const [id, job] of Object.entries(tx.pending ?? {})) {
 		if (job) ledger.pending[id] = job
 		else delete ledger.pending[id]
 	}
 	delete ledger.transaction
-	writeConsolidation(engine.root, ledger)
+	writeConsolidation(root, ledger)
+}
+
+export async function finishConsolidation(
+	engine: MarkdownMemoryEngine,
+	signal?: AbortSignal,
+	beforeRequest: () => void = () => undefined,
+): Promise<void> {
+	const tx = await memoryLock(engine.root, async () => {
+		await recoverConsolidation(engine)
+		return readConsolidation(engine.root).transaction
+	})
+	if (!tx?.published) return
+	const ids: string[] = []
+	for (const id of tx.embed ?? []) if (await find(engine, id)) ids.push(id)
+	if (ids.length) {
+		beforeRequest()
+		await engine.run("embed", { ids }, { signal })
+	}
+	await memoryLock(engine.root, () => {
+		const ledger = readConsolidation(engine.root)
+		if (!ledger.transaction) return
+		if (digest(ledger.transaction) !== digest(tx)) throw new Error("Memory publication changed")
+		finishTransaction(engine.root, ledger)
+	})
 }
 export async function commitConsolidation(engine: MarkdownMemoryEngine, tx: ConsolidationTransaction): Promise<void> {
 	await memoryLock(engine.root, async () => {
 		await recoverConsolidation(engine)
 		const ledger = readConsolidation(engine.root)
+		if (ledger.transaction) throw new Error("A published revision is awaiting embedding refresh")
 		if (!ledger.pending[tx.capture]) throw new Error("Capture is no longer pending")
+		for (const input of tx.checks ?? [])
+			if ((await find(engine, input.id))?.hash !== input.hash)
+				throw new Error("Memory changed or was deleted; prepare its revision again")
 		for (const old of tx.retire)
 			if ((await engine.raw("get", { id: old.id })).hash !== old.hash)
 				throw new Error("Memory changed; compare it again")
@@ -169,7 +225,7 @@ export async function memoryOperation<C extends keyof EngineCommands>(
 				const ledger = readConsolidation(engine.root)
 				if (!readMemoryAlias(engine.root, record.id)) {
 					if (!ledger.pending[record.id] && !(await find(engine, record.id)))
-						ledger.pending[record.id] = { owner, stage: "provisional", retryAt: 0 }
+						ledger.pending[record.id] = { owner, retryAt: 0 }
 					writeConsolidation(engine.root, ledger)
 				}
 			}
