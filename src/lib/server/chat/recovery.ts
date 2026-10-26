@@ -6,7 +6,7 @@ import { allChatRunRecords } from "../observability/chat-run-history.ts"
 /** One startup pass preserves durable partial output and removes only empty placeholders. */
 export function recoverFileChats(files: FileChatStore = chatStore(), now = Date.now()): void {
 	for (const chat of files.list()) {
-		placeDocument(files.directory, chat.metadata.id, chat.metadata.archived_at !== null)
+		placeDocument(files.directory, chat.metadata)
 		for (const message of chat.messages) {
 			if (message.state !== "streaming") continue
 			if (messageHasContent(message.content) || Object.keys(message.actions ?? {}).length)

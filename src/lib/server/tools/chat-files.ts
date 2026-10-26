@@ -24,7 +24,10 @@ function target(path: string, files: FileChatStore) {
 	if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`))
 		throw new Error("Path must be a chat Markdown file inside your chats folder")
 	const parts = inside.split(sep)
-	if (!(parts.length === 1 || (parts.length === 2 && parts[0] === "archived")) || !parts.at(-1)!.endsWith(".md"))
+	if (
+		!(parts.length === 1 || (parts.length === 2 && ["archived", "workers"].includes(parts[0]))) ||
+		!parts.at(-1)!.endsWith(".md")
+	)
 		throw new Error("Only chat Markdown files are accessible")
 	const id = parts.at(-1)!.slice(0, -3)
 	const canonical = files.path(id)
