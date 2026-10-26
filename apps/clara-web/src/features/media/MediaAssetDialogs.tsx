@@ -1,3 +1,4 @@
+import { RegenerateMediaButton } from "./RegenerateMediaButton"
 import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { SpeechPlayer } from "../chat/messages/SpeechPlayer"
 import {
@@ -281,6 +282,7 @@ function AssetDialogs({
 						)}
 						<Group justify="space-between">
 							<Group gap="xs">
+								<RegenerateMediaButton asset={preview} />
 								<Button
 									component={concealed ? "button" : "a"}
 									disabled={concealed}

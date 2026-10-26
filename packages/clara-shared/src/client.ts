@@ -757,6 +757,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		media: {
+			regenerate: (id: string, requestId: string) =>
+				request<MediaGenerationJob>(
+					`/api/media/${encodeURIComponent(id)}/regenerate`,
+					jsonInit("POST", { requestId }),
+				),
 			generationCatalog: () => request<MediaGenerationCatalog>("/api/media-generations?catalog=1"),
 			generations: () => request<{ jobs: MediaGenerationJob[] }>("/api/media-generations"),
 			generate: (input: MediaGenerationRequest) =>

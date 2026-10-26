@@ -1,3 +1,4 @@
+import { canRegenerateMedia } from "./media-regeneration"
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
@@ -330,6 +331,7 @@ export function assetFromRecord(row: MediaRecord): Asset {
 		people: row.people,
 		tags: row.tags,
 		nsfw: row.nsfw ?? false,
+		...(canRegenerateMedia(row.mimeType, row.provenance) ? { canRegenerate: true } : {}),
 	}
 }
 

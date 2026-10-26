@@ -59,6 +59,25 @@ uncertain network response reuses its request ID. Interrupted jobs retain that
 system's recovery rules; an unknown image outcome is shown explicitly rather than
 silently generating a duplicate.
 
+## Regenerate with a new seed
+
+Generated images and videos with complete saved settings offer **Regenerate with
+new seed** on their card and in the preview. This queues a new asset using the
+saved model, prompt, identity/style settings, dimensions, sampling controls and
+reference inputs, with a fresh random seed. It does not replace the original or
+create a chat. Follow progress, cancel, and open the new result under **Creations**.
+A retry after an uncertain response reuses the same request ID.
+
+Clara's shared generated outputs can also be regenerated into your own library;
+their original ownership and private session/job context stay unchanged.
+Uploaded files, video preview thumbnails and older files without sufficient settings
+do not offer regeneration. Missing reference files
+cause a visible generation failure rather than silently generating without them.
+
+`POST /api/media/:id/regenerate` accepts `{ "requestId": "<UUID>" }` and returns
+a durable creation receipt with HTTP 202. The server reads saved generation inputs
+from an asset visible to the current user; clients cannot replace them through this endpoint.
+
 ## Descriptions, people and tags
 
 Use **Edit details** on a file to edit its filename, free-text description, and
