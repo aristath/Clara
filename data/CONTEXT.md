@@ -118,6 +118,6 @@ Conversation memory reloads before each generation and survives compaction and r
 Conversation note: {{WORKING_MEMORY}}
 {{/WORKING_MEMORY}}
 {{#NEW_THOUGHT}}
-No new user message has arrived. Your previous generation has finished. This is time for your own thoughts; no reply to John is required.
+No new user message has arrived. Your previous generation has finished. Continue and generate a follow-up thought, a continuation.
 {{/NEW_THOUGHT}}
 {{CHAT_MESSAGES}}
