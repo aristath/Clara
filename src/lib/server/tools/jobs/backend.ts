@@ -1,3 +1,4 @@
+import { invocationFingerprint } from "./invocation"
 import { loadSettings } from "../../core/settings"
 import { expandSettings } from "../../core/workspace"
 import { acquireMcpPool } from "../../integrations/mcp-pool"
@@ -112,6 +113,8 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 			}
 		return completeVideo(status, {
 			tool: job.name,
+			invocation_id: `${job.owner.runId}:${job.callId}`,
+			request_sha256: invocationFingerprint(job.args),
 			job_id: job.id,
 			session_id: job.owner.sessionId ?? null,
 			prompt: typeof job.args.prompt === "string" ? job.args.prompt : null,

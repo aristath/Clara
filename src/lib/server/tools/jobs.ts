@@ -1,7 +1,34 @@
-import { type BuiltinTool, requiredStringArg, optionalFiniteNumberArg } from "./types"
+import {
+	type BuiltinTool,
+	type ToolContext,
+	type ToolResult,
+	requiredStringArg,
+	optionalFiniteNumberArg,
+} from "./types"
 import { toolJobStatus, waitForToolJob, cancelToolJob } from "./jobs/service"
+import { materializeToolResult } from "../chat/tool-result-files"
 import { projectToolResult, jobResultId } from "./result-context"
 
+function completedOutput(result: ToolResult, ctx: ToolContext | undefined, id: string): ToolResult {
+	if (!ctx?.modelFacing) return result
+	const saved = materializeToolResult({
+		sessionId: ctx.sessionId,
+		messageId: ctx.messageId,
+		toolCallId: ctx.invocationId ?? id,
+		result: JSON.stringify(result),
+		maxContextBytes: 6000,
+	})
+	if (saved.file)
+		return {
+			...projectToolResult(result, saved.file.id, 6000),
+			resultId: saved.file.id,
+			attachments: result.attachments,
+			artifacts: result.artifacts,
+		}
+	return Buffer.byteLength(JSON.stringify(result)) <= 6000
+		? result
+		: { ok: result.ok, text: saved.contextResult, attachments: result.attachments, artifacts: result.artifacts }
+}
 export const toolJobTools: BuiltinTool[] = [
 	{
 		name: "tool_job_status",
@@ -64,13 +91,7 @@ export const toolJobTools: BuiltinTool[] = [
 				ctx?.signal,
 				seconds === undefined ? undefined : seconds * 1000,
 			)
-			return {
-				...(ctx?.modelFacing
-					? projectToolResult(result, jobResultId(requiredStringArg(args.job_id, "job_id")), 6_000)
-					: result),
-				resultId: jobResultId(String(args.job_id)),
-				resultUpdatedAt: result.resultUpdatedAt,
-			}
+			return completedOutput(result, ctx, String(args.job_id))
 		},
 	},
 	{
@@ -96,11 +117,7 @@ export const toolJobTools: BuiltinTool[] = [
 				data: {
 					job_id: job.id,
 					status: job.status,
-					result_id: jobResultId(job.id),
-					result:
-						job.result && ctx?.modelFacing
-							? projectToolResult(job.result, jobResultId(job.id), 6_000)
-							: job.result,
+					result: job.result ? completedOutput(job.result, ctx, job.id) : null,
 				},
 			}
 		},

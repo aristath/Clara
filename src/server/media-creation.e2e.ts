@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -6,6 +6,7 @@ import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 import type { MediaGenerationJob, MediaGenerationCatalog, Asset } from "@clara/shared"
+import { invocationFingerprint } from "$lib/server/tools/jobs/invocation"
 import type { ToolJob } from "$lib/server/tools/jobs/store"
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page, photo: Asset
 const releases = new Map<string, () => void>(),
@@ -54,7 +55,19 @@ beforeAll(async () => {
 					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
 					"base64",
 				),
-				{ filename: "created-image.png", mimeType: "image/png", source: "tool" },
+				{
+					filename: "created-image.png",
+					mimeType: "image/png",
+					source: "tool",
+					provenance: {
+						tool: job.name,
+						prompt: String(job.args.prompt),
+						job_id: job.id,
+						invocation_id: `${job.owner.runId}:${job.callId}`,
+						request_sha256: invocationFingerprint(job.args),
+						parameters: { ...job.args, seed: 123 },
+					},
+				},
 			)
 			return {
 				ok: true,
@@ -163,6 +176,25 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 					.status,
 		)
 		.toBe("succeeded")
+	await expect.poll(() => existsSync(join(root, "users/user-1/tool-jobs/items", job.id.slice(0, 2), job.id))).toBe(false)
+	expect(
+		((await (await context.request.get("/api/media-generations")).json()) as { jobs: MediaGenerationJob[] }).jobs,
+	).toEqual([])
+	const completedRetry = await context.request.post("/api/media-generations", { data: input })
+	expect(completedRetry.status()).toBe(202)
+	expect(await completedRetry.json()).toMatchObject({
+		id: job.id,
+		status: "succeeded",
+		assetIds: [expect.any(String)],
+	})
+	expect(executed.filter((j) => j.id === job.id)).toHaveLength(1)
+	expect(
+		(
+			await context.request.post("/api/media-generations", {
+				data: { ...input, prompt: "Changed after completion" },
+			})
+		).status(),
+	).toBe(400)
 })
 it("creates on a phone, survives closing and reload, shows the result and supports video references and cancellation", async () => {
 	await page.goto("/app/media")
@@ -191,8 +223,9 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	const job = jobs.find((j) => j.prompt === "Misty forest from the library")!
 	await expect.poll(() => releases.has(job.id)).toBe(true)
 	releases.get(job.id)!()
-	await page.getByRole("button", { name: "View image", exact: true }).first().waitFor()
-	await page.getByRole("button", { name: "View image", exact: true }).first().click()
+	await page.getByRole("button", { name: "Preview created-image.png", exact: true }).first().waitFor()
+	await page.reload()
+	await page.getByRole("button", { name: "Preview created-image.png", exact: true }).first().click()
 	await dialog.locator("img").waitFor()
 	await dialog.getByRole("button", { name: "Close preview" }).click()
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
@@ -210,13 +243,10 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	expect(video.name).toBe("generate_video")
 	expect(video.args.start_frame).toBe(photo.id)
 	await page.getByRole("button", { name: "Cancel video creation", exact: true }).click()
+	await expect.poll(async () => (await context.request.get(`/api/media-generations/${video.id}`)).status()).toBe(404)
 	await expect
-		.poll(
-			async () =>
-				((await (await context.request.get(`/api/media-generations/${video.id}`)).json()) as MediaGenerationJob)
-					.status,
-		)
-		.toBe("cancelled")
+		.poll(() => existsSync(join(root, "users/user-1/tool-jobs/items", video.id.slice(0, 2), video.id)))
+		.toBe(false)
 	await page.setViewportSize({ width: 1280, height: 900 })
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()

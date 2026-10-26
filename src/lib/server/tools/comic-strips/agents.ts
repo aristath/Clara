@@ -4,6 +4,7 @@ import { loadSettings } from "../../core/settings"
 import { createLLMClient } from "../../integrations/llm"
 import type { ToolJobStore, ToolJob } from "../jobs/store"
 import type { ToolResult } from "../types"
+import { publishedComic } from "./published"
 import { ComicStore, type ComicRecord } from "./store"
 import { parseComicPlan, numberedSceneCount } from "./spec"
 import { parseComicReview } from "./coordinator"
@@ -43,7 +44,8 @@ export async function executeComicAgent(job: ToolJob, jobs: ToolJobStore, signal
 	let decode: (value: Record<string, unknown>) => Record<string, unknown>
 	if (job.name === "comic_story_plan") {
 		let previous: ComicRecord | null = null
-		if (record.request.reuse_from) previous = new ComicStore(jobs).get(record.request.reuse_from)
+		if (record.request.reuse_from)
+			previous = new ComicStore(jobs).get(record.request.reuse_from) ?? publishedComic(record.request.reuse_from)
 		if (
 			previous?.version === 2 &&
 			previous.request?.story === record.request.story &&

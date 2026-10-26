@@ -29,7 +29,7 @@ completion. The job owns a separate cancellation signal, so ordinary chat comple
 does not stop detached work. Use `tool_job_status`, `tool_job_wait`, or
 `tool_job_cancel` for explicit follow-up. Cancellation cannot undo completed external actions.
 
-`depends_on` accepts up to 100 existing job IDs in the user's ledger. Resource
+`depends_on` accepts up to 100 existing pending job IDs. Resource
 keys serialize shared GPU/browser or per-user mail/phone work where configured.
 Admission is persisted before acknowledgement; reusing a run/call identity with
 different arguments is rejected. Do not resubmit an accepted action to poll it.
@@ -38,10 +38,18 @@ different arguments is rejected. Do not resubmit an accepted action to poll it.
 
 The user's file-backed `tool-jobs/` directory owns the job ledger and durable
 failure/resume delivery state. See [storage](tool-job-storage.md).
-Jobs retain
-owner/session/run, call identity, arguments, resource/dependency keys, result,
-external operation references, timestamps, and delivery state. Statuses are
-queued, running, pending, succeeded, failed, cancelled, or unknown.
+Only unfinished work is retained. A job holds owner/session/run, call identity,
+arguments, resource/dependency keys, external references and delivery state while
+queued, running or pending. On completion its result is handed to the caller,
+conversation or media library, then the entire job directory and indexes are
+removed. Failed, cancelled and unknown outcomes follow the same rule. There is
+no completed-job archive or receipt store. Generated assets retain their own
+prompt, settings and provenance.
+
+If a finished child is needed by an unfinished workflow, its outcome becomes
+that parent's progress checkpoint and disappears with the parent. A chat response
+still awaiting dispatch is a separate minimal pending continuation; it retains
+only routing and a bounded outcome hint, and is removed after acknowledgement.
 
 [Executor](../src/lib/server/tools/jobs/executor.ts) and
 [backend](../src/lib/server/tools/jobs/backend.ts) distinguish local completion
@@ -78,7 +86,9 @@ the status read succeeded. Inspect `data.status` and the available `data.result`
 `queued`, `running`, and `pending` are nonterminal. `succeeded`, `failed`,
 `cancelled`, and `unknown` are terminal; `unknown` requires checking the external
 target before retrying its action. `tool_job_wait` returns the terminal tool
-result, including attachments, plus a retained result reference. Cancellation
+result, including attachments. Large model-facing results use the normal
+conversation-owned result cache. Once handoff finishes the job ID no longer
+resolves; use the conversation or generated media. Cancellation
 can return a still-pending job while its backend is stopping. Check the returned
 status before claiming it stopped.
 
@@ -91,14 +101,15 @@ dependency options. These controls are for workflow integrations; ordinary revea
 
 ## Bounded model context
 
-The ledger retains complete typed results, arguments, external operation receipts,
-and attachments. Model-facing output is a bounded projection; workflow execution
+Pending jobs retain their complete typed arguments, progress and external handles.
+Completed results belong to their caller, the conversation and saved assets. Model-facing output is a bounded projection; workflow execution
 still receives full typed data. The legacy `streamWithTools` adapter also uses
 the shared materializer, bounded wire projection, and final request preflight.
 Large iteration pages use one total byte budget,
 return the actual `next_offset`, and reference exact stored iteration output.
 
-`read_tool_result` accepts these session-owned references:
+`read_tool_result` accepts these session-owned references while the owning job or
+parent workflow remains pending:
 
 - `job:<job-id>:result` for the exact saved result JSON;
 - `job:<job-id>:arguments` for the original normalized arguments;
@@ -112,14 +123,17 @@ cannot cause paging to skip entries. Unknown/failed/pending jobs take priority w
 a new manifest is created. The originating task message ID, bounded previews, exact statuses,
 result/argument/record references, and status totals provide action awareness even when most output is omitted.
 
-`chats/.recovery/` stores stable file manifests of job IDs only. File records
-track which checkpoint and job-result versions reached a successful model step;
+`chats/.recovery/` stores manifests of pending job IDs and observed versions.
+Completed IDs, obsolete manifests and legacy job-consumption sidecars are pruned;
+there is no separate completed-job consumption history. These manifests track
+which checkpoint and job-result versions reached a successful model step;
 unpresented entries are not marked incorporated. Recovery data is persisted in the
 canonical assistant transcript before dispatch and supplied as an observation,
 with trusted recovery instructions kept in the initial system message. Failed
 steps keep the durable outbox/restart checkpoint available for another attempt.
-Matching accepted calls in a recovery run reuse saved outcomes instead of executing
-again; unknown outcomes require target inspection. This guard applies after normal
+Matching still-pending accepted calls are reused instead of executing again.
+Completed results already belong to the conversation; unknown outcomes require
+target inspection. This guard applies after normal
 schema coercion and execution-option removal, under the existing permission scope.
 Job control and result retrieval remain available for fresh status and output reads.
 The queue uses metadata-only queries during restart admission, avoiding full-result
@@ -196,8 +210,9 @@ parent failure event rather than an event for each direct tool iteration.
 
 Use `tool_job_status` for progress, `tool_job_wait` for the terminal result, and
 `tool_job_cancel` to stop further work and request child cancellation. Use
-`loop_results(job_id, offset, limit)` to read stored iteration status, child/worker
-references, and results. The default page size is 20, with a maximum of 100.
+`loop_results(job_id, offset, limit)` to read iteration status, child/worker
+references, and results while the parent is pending. The final result carries
+`data.results` with each iteration's typed output; completed checkpoints are removed. The default page size is 20, with a maximum of 100.
 Coordinator admission is resumable; a started mutation whose outcome is unknown
 is never automatically replayed. Queued iteration checkpoints resume admission
 before the workflow can complete. Ancestor waits, cancellation, dependencies, and

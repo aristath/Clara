@@ -3,7 +3,14 @@ import { JobStorageError } from "./records"
 import { RuntimeShutdownError } from "../../core/shutdown"
 import { errorMessage } from "@clara/shared"
 import type { ToolResult } from "../types"
-import { ToolJobStore, terminalJobStatuses, type ToolJob, type ToolJobMetadata, type ExternalJob } from "./store"
+import {
+	COMPLETION_NOTICE,
+	ToolJobStore,
+	terminalJobStatuses,
+	type ToolJob,
+	type ToolJobMetadata,
+	type ExternalJob,
+} from "./store"
 import { resultJobStatus } from "./outcome"
 
 export interface JobBackend {
@@ -40,6 +47,7 @@ export class ToolJobExecutor {
 				for (const key of job.resources) resourceOwners.set(key, job.id)
 	}
 	async recover(dispatch = true): Promise<void> {
+		this.store.pruneFinished()
 		if (!this.failuresRecovered) {
 			this.store.recoverFailures()
 			this.failuresRecovered = true
@@ -78,6 +86,7 @@ export class ToolJobExecutor {
 				if (this.backend.holdPendingResources?.(job))
 					for (const key of job.resources) resourceOwners.set(key, job.id)
 			for (const job of this.store.listMetadata(["queued", "pending"])) {
+				if (job.name === COMPLETION_NOTICE) continue
 				try {
 					if (job.status === "queued" && job.resources.length && !jobResourceStateAvailable()) continue
 					if (this.active.has(job.id)) continue
@@ -155,6 +164,7 @@ export class ToolJobExecutor {
 					console.error(`Tool job ${job.id} scheduling will retry:`, errorMessage(error))
 				}
 			}
+			this.store.pruneFinished()
 			if (this.backend.deliver)
 				for (const job of this.store.undelivered()) {
 					try {
@@ -248,53 +258,92 @@ export class ToolJobExecutor {
 	}
 
 	async wait(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolJob> {
-		const started = Date.now()
-		for (;;) {
-			signal?.throwIfAborted()
-			const job = this.store.getMetadata(id)
-			if (!job) throw new Error("Tool job not found")
-			if (terminalJobStatuses.includes(job.status)) return this.store.get(id)!
-			if (timeoutMs !== undefined && Date.now() - started >= timeoutMs)
-				throw new Error("Tool job is still running; waiting timed out. Do not submit a duplicate.")
-			await this.tick()
-			await new Promise<void>((resolve) => {
-				const done = () => {
-					clearTimeout(timer)
-					signal?.removeEventListener("abort", done)
-					resolve()
+		signal?.throwIfAborted()
+		return new Promise<ToolJob>((resolve, reject) => {
+			let timer: ReturnType<typeof setTimeout> | undefined
+			let stopped = false
+			const cleanup = () => {
+				stopped = true
+				if (timer) clearTimeout(timer)
+				unsubscribe()
+				signal?.removeEventListener("abort", abort)
+			}
+			const done = (job: ToolJob) => {
+				cleanup()
+				resolve(job)
+			}
+			const fail = (error: unknown) => {
+				cleanup()
+				reject(error instanceof Error ? error : new Error(String(error)))
+			}
+			const abort = () => fail(signal?.reason ?? new Error("Waiting cancelled"))
+			const unsubscribe = this.store.onCompletion(id, done)
+			const started = Date.now()
+			const poll = async () => {
+				if (stopped) return
+				try {
+					const job = this.store.getMetadata(id)
+					if (!job)
+						throw new Error(
+							"Tool job is no longer pending; its output belongs to the caller or media library",
+						)
+					if (terminalJobStatuses.includes(job.status)) {
+						done(this.store.get(id)!)
+						return
+					}
+					if (timeoutMs !== undefined && Date.now() - started >= timeoutMs)
+						throw new Error("Tool job is still running; waiting timed out. Do not submit a duplicate.")
+					await this.tick()
+					if (!stopped) timer = setTimeout(() => void poll(), 25)
+				} catch (error) {
+					fail(error)
 				}
-				const timer = setTimeout(done, 25)
-				signal?.addEventListener("abort", done, { once: true })
-			})
-		}
+			}
+			signal?.addEventListener("abort", abort, { once: true })
+			void poll()
+		})
 	}
 	async cancel(id: string): Promise<ToolJob> {
 		const job = this.store.get(id)
 		if (!job) throw new Error("Tool job not found")
 		if (terminalJobStatuses.includes(job.status)) return job
-		this.store.requestCancellation(id)
-		this.active.get(id)?.abort.abort()
-		if (job.external.length) await this.backend.cancelExternal?.(job)
-		// A running handler may be uninterruptible. Preserve its reported outcome
-		// rather than falsely claiming that an external side effect was undone.
-		const active = this.active.get(id)
-		if (active) await active.promise
-		const current = this.store.get(id)!
-		if (!terminalJobStatuses.includes(current.status)) {
-			const lateExternal = current.external.filter(
-				(external) => !job.external.some((old) => old.kind === external.kind && old.id === external.id),
-			)
-			if (lateExternal.length) await this.backend.cancelExternal?.({ ...current, external: lateExternal })
-			if (current.external.length && this.backend.poll) {
-				const outcome = await this.backend.poll(current, new AbortController().signal)
-				if (outcome) this.store.finish(id, resultJobStatus(outcome, true), outcome)
-				// The external service may still be stopping. Keep its handle until
-				// observation proves a terminal state; never claim it was undone.
-			} else this.store.finish(id, "cancelled", { ok: false, text: "Tool job cancelled." })
+		if (job.name === COMPLETION_NOTICE) {
+			const event = this.store.files.get(id)?.event
+			if (event) this.store.dismissFailure(event.id)
+			return { ...job, status: "cancelled", result: { ok: false, text: "Pending continuation cancelled." } }
 		}
-		const result = this.store.get(id)!
-		if (terminalJobStatuses.includes(result.status)) this.release(result)
-		return result
+		let completed: ToolJob | undefined
+		const unsubscribe = this.store.onCompletion(id, (job) => {
+			completed = job
+		})
+		try {
+			this.store.requestCancellation(id)
+			this.active.get(id)?.abort.abort()
+			if (job.external.length) await this.backend.cancelExternal?.(job)
+			// A running handler may be uninterruptible. Preserve its reported outcome
+			// rather than falsely claiming that an external side effect was undone.
+			const active = this.active.get(id)
+			if (active) await active.promise
+			const current = this.store.get(id) ?? completed
+			if (!current) throw new Error("Tool job is no longer pending")
+			if (!terminalJobStatuses.includes(current.status)) {
+				const lateExternal = current.external.filter(
+					(external) => !job.external.some((old) => old.kind === external.kind && old.id === external.id),
+				)
+				if (lateExternal.length) await this.backend.cancelExternal?.({ ...current, external: lateExternal })
+				if (current.external.length && this.backend.poll) {
+					const outcome = await this.backend.poll(current, new AbortController().signal)
+					if (outcome) this.store.finish(id, resultJobStatus(outcome, true), outcome)
+					// The external service may still be stopping. Keep its handle until
+					// observation proves a terminal state; never claim it was undone.
+				} else this.store.finish(id, "cancelled", { ok: false, text: "Tool job cancelled." })
+			}
+			const result = this.store.get(id) ?? completed ?? current
+			if (terminalJobStatuses.includes(result.status)) this.release(result)
+			return result
+		} finally {
+			unsubscribe()
+		}
 	}
 	async shutdown(): Promise<void> {
 		this.stopped = true

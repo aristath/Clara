@@ -7,6 +7,7 @@ import type { ChatRun } from "./run-state"
 import type OpenAI from "openai"
 import { currentUserId } from "../core/users"
 import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
+import { COMPLETION_NOTICE } from "../tools/jobs/store"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
 import { getChatRun } from "./run-state"
 import { getChatRunRecord } from "../observability/chat-run-history"
@@ -37,7 +38,9 @@ export function toolJobResumeMessages(
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	if (!ids.length) return []
 	const store = existingToolJobExecutor()?.store ?? getToolJobStore()
-	const id = createToolCheckpoint(store, ids, sessionId, currentUserId())
+	const pending = ids.filter((id) => store.getMetadata(id) !== null)
+	if (!pending.length) return []
+	const id = createToolCheckpoint(store, pending, sessionId, currentUserId())
 	return [
 		{
 			role: "system",
@@ -69,24 +72,32 @@ export function takeToolJobFailures(
 		available.map((event) => event.id),
 	)
 	if (!events.length) return { ids: [], messages: [] }
-	const id = createToolCheckpoint(
-		store,
-		events.map((event) => event.jobId),
-		run.sessionId,
-		currentUserId(),
-	)
+	const outcomes = events.map((event) => {
+		const job = store.getMetadata(event.jobId)!
+		const args = job.name === COMPLETION_NOTICE ? store.getArguments(job.id)! : null
+		return {
+			tool: args?.tool ?? job.name,
+			status: args?.status ?? job.status,
+			message: args?.message ?? store.getSummary(job.id)?.outcomePreview ?? "See the result in the conversation.",
+			originating_message_id: job.owner.messageId ?? null,
+		}
+	})
+	const text = JSON.stringify(outcomes)
 	return {
-		ids: events.map((e) => e.id),
-		jobIds: events.map((e) => e.jobId),
+		ids: events.map((event) => event.id),
+		jobIds: [],
 		messages: [
 			{
 				role: "system",
 				name: "clara_runtime",
-				content: checkpointMessage(store, id, run.sessionId, budget),
+				content:
+					"Background work has finished. Its outputs belong to the conversation and media library. Continue from the saved outputs.\n" +
+					text.slice(0, Math.max(256, budget - 256)),
 			},
 		],
 	}
 }
+
 export function acknowledgeToolJobFailures(ids: number[], runId: string): void {
 	existingToolJobExecutor()?.store.ackFailures(ids, runId)
 }

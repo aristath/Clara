@@ -212,7 +212,7 @@ export class ComicCoordinator {
 					if (!review.accepted) {
 						if (!visual || attempt >= 3) {
 							record.status = "failed"
-							record.error = `Scene ${scene.id} did not pass visual review: ${review.reason}. Saved candidates remain available; reuse_from can repair the unfinished story.`
+							record.error = `Scene ${scene.id} did not pass visual review: ${review.reason}. Saved candidates remain available; use their asset IDs to repair the story.`
 							this.strips.save(record)
 							return this.failure(record)
 						}

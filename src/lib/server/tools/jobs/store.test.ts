@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { testJobStore, corruptJobPayloads } from "./test-support"
+import { testJobStore, corruptJobPayloads, patchJob } from "./test-support"
 import { terminalJobStatuses, type ToolJobStore, type JobStatus } from "./store"
 import { closeJobFiles } from "./files"
 import { ToolJobStore as Store } from "./store"
@@ -36,7 +36,7 @@ it("returns only terminal undelivered jobs, in insertion order, preserving store
 		expect(job).not.toHaveProperty("result")
 		expect(job).not.toHaveProperty("args")
 		store.markDelivered(job.id)
-		expect(store.getResult(job.id)?.text).toBe("Saved output")
+		expect(store.getMetadata(job.id)).toBeNull()
 	}
 	expect(store.undelivered()).toEqual([])
 })
@@ -45,17 +45,18 @@ it("rebuilds metadata once and polls only the active inventory without payload r
 	for (let i = 0; i < 80; i++) {
 		const job = create(store, `history-${i}`)
 		store.finish(job.id, "succeeded", { ok: true, text: "Historical output ".repeat(2000) })
-		store.markDelivered(job.id)
+		patchJob(store, job.id, { deliveredAt: Date.now() })
 		corruptJobPayloads(store, job.id)
 	}
 	const queued = create(store, "active")
 	closeJobFiles(store.root)
 	const reopened = new Store(store.root)
-	const get = vi.spyOn(reopened.files, "get")
+	const get = vi.spyOn(reopened, "getResult")
+	reopened.pruneFinished()
 	expect(reopened.undelivered()).toEqual([])
 	expect(reopened.listMetadata(["queued"]).map((job) => job.id)).toEqual([queued.id])
-	expect(get).toHaveBeenCalledTimes(1)
-	expect(reopened.listMetadata()).toHaveLength(81)
+	expect(get).not.toHaveBeenCalled()
+	expect(reopened.listMetadata()).toHaveLength(1)
 })
 it("reads scheduling metadata without reading argument or result bodies", () => {
 	const store = testJobStore(),
@@ -94,7 +95,7 @@ it("keeps call identity, claims, failure retries and independent result delivery
 	expect(reopened.files.get(job.id)?.event).toMatchObject({ status: "queued", attempts: 1 })
 	expect(reopened.undelivered()).toHaveLength(1)
 	reopened.markDelivered(job.id)
-	expect(reopened.getResult(job.id)?.text).toBe("Original failure")
+	expect(reopened.getResult(job.id)).toBeNull()
 	expect(reopened.hasUnfinishedEvents("chat")).toBe(true)
 })
 it("repairs a damaged metadata copy and preserves damaged bytes", () => {

@@ -929,7 +929,7 @@ it("honors generation permissions and rejects missing input before creating work
 	expect(generations).toHaveLength(before)
 })
 
-it("recovers child and image results after workspace cleanup even when their parent call checkpoints are lost", async () => {
+it("resumes image work from its unfinished playbook checkpoint after completed child jobs are retired", async () => {
 	selection = JSON.stringify([ids.best, ids.second])
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
@@ -971,8 +971,15 @@ it("recovers child and image results after workspace cleanup even when their par
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		for (const key of Object.keys(cache)) if (key !== "call:0") delete cache[key]
-		writeFileSync(checkpoint, JSON.stringify(cache))
+		expect(Object.keys(cache).length).toBeGreaterThan(1)
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		await expect
+			.poll(() =>
+				getToolJobExecutor()
+					.store.listMetadata()
+					.filter((job) => job.owner.runId === runId),
+			)
+			.toEqual([])
 		const before = generations.length,
 			agentBefore = requests.length
 		const registryPath = join(root, "users/user-1/reference-entities.json")
@@ -996,7 +1003,7 @@ it("recovers child and image results after workspace cleanup even when their par
 	settingChoices.delete(scene)
 })
 
-it("retains an uncertain generation receipt instead of submitting a duplicate on recovery", async () => {
+it("uses the playbook checkpoint to avoid repeating an uncertain image action after its job is removed", async () => {
 	selection = JSON.stringify([ids.best, ids.second])
 	unknownGeneration = true
 	let failed: Awaited<ReturnType<typeof generateClara>>
@@ -1010,19 +1017,20 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const job = getToolJobExecutor()
-			.store.list()
-			.find((item) => item.name === "generate_image" && item.owner.runId === failed.runId)!
-		expect(job.status).toBe("unknown")
-		expect(job.result?.data).toMatchObject({ image_job_id: "uncertain-image-job", outcomeUnknown: true })
+		await expect
+			.poll(() =>
+				getToolJobExecutor()
+					.store.listMetadata()
+					.filter((job) => job.owner.runId === failed.runId),
+			)
+			.toEqual([])
 		const checkpoint = join(
 			root,
 			"playbooks/artifacts/generate-clara-image/.work",
 			`orchestrator.${failed.runId}.json`,
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		delete cache[job.callId.split("/").at(-1)!]
-		writeFileSync(checkpoint, JSON.stringify(cache))
+		expect(Object.values(cache).join("\n")).toContain("uncertain")
 		const before = generations.length
 		const { executePlaybook } = await import("$lib/server/playbooks/executor")
 		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
@@ -1192,7 +1200,7 @@ it("rejects missing prompts, invalid seeds, and denied video permissions without
 	expect(videoGenerations).toHaveLength(before)
 })
 
-it("recovers video and generated starting-frame results after cleanup even when parent checkpoints are missing", async () => {
+it("resumes video and starting-frame work from the unfinished playbook checkpoint without completed jobs", async () => {
 	selection = "default"
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
@@ -1237,8 +1245,15 @@ it("recovers video and generated starting-frame results after cleanup even when 
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		for (const key of Object.keys(cache)) if (key !== "call:0") delete cache[key]
-		writeFileSync(checkpoint, JSON.stringify(cache))
+		expect(Object.keys(cache).length).toBeGreaterThan(1)
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		await expect
+			.poll(() =>
+				getToolJobExecutor()
+					.store.listMetadata()
+					.filter((job) => job.owner.runId === runId),
+			)
+			.toEqual([])
 		const before = videoGenerations.length,
 			agentBefore = requests.length
 		let replayed: string | undefined
@@ -1252,7 +1267,7 @@ it("recovers video and generated starting-frame results after cleanup even when 
 	settingChoices.delete(scene)
 })
 
-it("retains an uncertain video receipt and does not resubmit on recovery", async () => {
+it("uses the playbook checkpoint to avoid repeating an uncertain video action after its job is removed", async () => {
 	selection = "default"
 	unknownVideo = true
 	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
@@ -1266,18 +1281,20 @@ it("retains an uncertain video receipt and does not resubmit on recovery", async
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const job = getToolJobExecutor()
-			.store.list()
-			.find((job) => job.name === "generate_video" && job.owner.runId === failed.runId)!
-		expect(job.status).toBe("unknown")
+		await expect
+			.poll(() =>
+				getToolJobExecutor()
+					.store.listMetadata()
+					.filter((job) => job.owner.runId === failed.runId),
+			)
+			.toEqual([])
 		const checkpoint = join(
 			root,
 			"playbooks/artifacts/generate-clara-video/.work",
 			`orchestrator.${failed.runId}.json`,
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		delete cache[job.callId.split("/").at(-1)!]
-		writeFileSync(checkpoint, JSON.stringify(cache))
+		expect(Object.values(cache).join("\n")).toContain("uncertain")
 		const before = videoGenerations.length
 		const { executePlaybook } = await import("$lib/server/playbooks/executor")
 		const { getPlaybook } = await import("$lib/server/playbooks/definitions")

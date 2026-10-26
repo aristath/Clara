@@ -3,6 +3,7 @@ import { jobFiles, type JobFiles } from "./files.ts"
 import { JobStorageError, object } from "./records.ts"
 import {
 	terminalJobStatuses,
+	COMPLETION_NOTICE,
 	type ToolJob,
 	type ToolJobMetadata,
 	type JobStatus,
@@ -34,6 +35,18 @@ export function jobSummary(args: Record<string, unknown>, result: ToolResult | n
 		})),
 	}
 }
+interface CallOutcome {
+	id: string
+	callId: string
+	name: string
+	runId: string
+	sessionId?: string
+	iteration?: number
+	args: Record<string, unknown>
+	result: ToolResult | null
+	status: JobStatus
+	at: number
+}
 function metadata(record: JobRecord): ToolJobMetadata {
 	const {
 		revision: _revision,
@@ -43,6 +56,7 @@ function metadata(record: JobRecord): ToolJobMetadata {
 		summary: _summary,
 		event: _event,
 		comicTimestamps: _comicTimestamps,
+		callOutcomeIds: _callOutcomeIds,
 		...meta
 	} = record
 	return structuredClone(meta)
@@ -55,22 +69,74 @@ export class ToolJobStore {
 		this.root = root
 		this.files = jobFiles(root, legacySources)
 	}
+	private callOutcomes(parentId: string): CallOutcome[] {
+		return (this.files.read(parentId, "call-results.json")?.value as CallOutcome[] | undefined) ?? []
+	}
+	private completedCalls(parentId?: string): ToolJob[] {
+		const parents = parentId
+			? [this.files.get(parentId)].filter((row) => row !== null)
+			: this.files.list(["queued", "running", "pending"])
+		return parents
+			.filter((parent) => parent.callOutcomeIds?.length)
+			.flatMap((parent) =>
+				this.callOutcomes(parent.id).map((call) => ({
+					id: call.id,
+					callId: call.callId,
+					name: call.name,
+					args: call.args,
+					result: call.result,
+					status: call.status,
+					owner: {
+						...parent.owner,
+						runId: call.runId,
+						sessionId: call.sessionId,
+						parentJobId: parent.id,
+						parentIteration: call.iteration,
+						messageId: undefined,
+					},
+					mode: "wait" as const,
+					resources: [],
+					dependencies: [],
+					external: [],
+					createdAt: call.at,
+					updatedAt: call.at,
+					deliveredAt: call.at,
+				})),
+			)
+	}
+	private completedCall(id: string): ToolJob | null {
+		const parent = this.files.list(["queued", "running", "pending"]).find((row) => row.callOutcomeIds?.includes(id))
+		return parent ? (this.completedCalls(parent.id).find((call) => call.id === id) ?? null) : null
+	}
+	onCompletion(id: string, listener: (job: ToolJob) => void): () => void {
+		return this.files.onCompletion(id, () => {
+			const job = this.get(id)
+			if (job) listener(job)
+		})
+	}
 	getMetadata(id: string): ToolJobMetadata | null {
 		const row = this.files.get(id)
-		return row ? metadata(row) : null
+		if (row) return metadata(row)
+		const call = this.completedCall(id)
+		if (!call) return null
+		const { args: _args, result: _result, ...meta } = call
+		return meta
 	}
 	getSummary(id: string): JobSummary | null {
-		return this.files.get(id)?.summary ?? null
+		return (
+			this.files.get(id)?.summary ??
+			(this.completedCall(id) ? jobSummary(this.completedCall(id)!.args, this.completedCall(id)!.result) : null)
+		)
 	}
 	getArguments(id: string): Record<string, unknown> | null {
 		const row = this.files.read(id, "args.json")
-		if (!row) return null
+		if (!row) return this.completedCall(id)?.args ?? null
 		if (!object(row.value)) throw new JobStorageError("Tool job arguments unavailable")
 		return row.value
 	}
 	getResult(id: string): ToolResult | null {
 		const meta = this.files.get(id)
-		if (!meta) return null
+		if (!meta) return this.completedCall(id)?.result ?? null
 		if (meta.resultRevision === null) return null
 		const row = this.files.read(id, "result.json")
 		if (
@@ -94,7 +160,12 @@ export class ToolJobStore {
 	}
 	sessionJobs(sessionId: string): ToolJobMetadata[] {
 		this.files.requireInventory(sessionId)
-		return this.files.list(undefined, sessionId).map(metadata)
+		return [
+			...this.files.list(undefined, sessionId).map(metadata),
+			...this.completedCalls()
+				.filter((call) => call.owner.sessionId === sessionId)
+				.map(({ args: _args, result: _result, ...meta }) => meta),
+		]
 	}
 	latestCall(callId: string, sessionId: string): ToolJobMetadata | undefined {
 		return this.sessionJobs(sessionId).findLast((row) => row.callId === callId)
@@ -113,21 +184,27 @@ export class ToolJobStore {
 	}
 	children(parentId: string, sessionId?: string, iteration?: number): ToolJob[] {
 		this.files.requireInventory(sessionId)
-		const rows = sessionId ? this.sessionJobs(sessionId) : this.listMetadata()
-		return rows
-			.filter(
-				(row) =>
-					row.owner.parentJobId === parentId &&
-					(iteration === undefined || row.owner.parentIteration === iteration),
-			)
-			.map((row) => this.get(row.id)!)
+		const rows = this.files.list(undefined, sessionId).map(metadata)
+		return [
+			...rows.filter((row) => row.owner.parentJobId === parentId).map((row) => this.get(row.id)!),
+			...this.completedCalls(parentId),
+		].filter(
+			(row) =>
+				row.owner.parentJobId === parentId &&
+				(sessionId === undefined || row.owner.sessionId === sessionId) &&
+				(iteration === undefined || row.owner.parentIteration === iteration),
+		)
 	}
 	create(
 		input: Omit<ToolJob, "id" | "status" | "result" | "external" | "createdAt" | "updatedAt" | "deliveredAt">,
 	): ToolJob {
 		for (const dependency of input.dependencies) this.assertNotAncestor(input.owner.parentJobId, dependency)
 		const key = `${input.owner.runId}:${input.callId}`
-		const old = this.files.byCall(key)
+		const old =
+			this.files.byCall(key) ??
+			(input.owner.parentJobId ? this.completedCalls(input.owner.parentJobId) : []).find(
+				(call) => `${call.owner.runId}:${call.callId}` === key,
+			)
 		if (old) {
 			if (old.name !== input.name || JSON.stringify(this.getArguments(old.id)) !== JSON.stringify(input.args))
 				throw new Error("Tool-call ID reused for different arguments")
@@ -247,7 +324,9 @@ export class ToolJobStore {
 			)
 				row.event = this.newEvent(row, "failure")
 		})
-		return this.get(id)!
+		const completed = this.get(id)!
+		this.files.notifyCompletion(id)
+		return completed
 	}
 	undelivered(): ToolJobMetadata[] {
 		return this.files.list(undefined, undefined, true).map(metadata)
@@ -256,6 +335,103 @@ export class ToolJobStore {
 		this.change(id, (row) => {
 			row.deliveredAt = Date.now()
 		})
+		this.removeFinished(id)
+	}
+	/** Finished results are handed off, never retained as job history. */
+	removeFinished(id: string): void {
+		const row = this.files.get(id)
+		if (!row || !terminalJobStatuses.includes(row.status) || row.deliveredAt === null) return
+		if (row.event && row.event.status !== "done") this.transferContinuation(row)
+		const unfinished = this.files.list(["queued", "running", "pending"])
+		if (unfinished.some((child) => child.owner.parentJobId === id)) return
+		const parent = row.owner.parentJobId ? this.files.get(row.owner.parentJobId) : null
+		if (parent && !terminalJobStatuses.includes(parent.status)) {
+			const job = this.get(id)!
+			const calls = this.callOutcomes(parent.id).filter((call) => call.callId !== job.callId)
+			calls.push({
+				id: job.id,
+				callId: job.callId,
+				name: job.name,
+				runId: job.owner.runId,
+				sessionId: job.owner.sessionId,
+				iteration: job.owner.parentIteration,
+				args: job.args,
+				result: job.result,
+				status: job.status,
+				at: job.updatedAt,
+			})
+			this.saveCheckpoint(parent.id, { "call-results.json": calls })
+		}
+		for (const dependent of unfinished) {
+			if (!dependent.dependencies.includes(id)) continue
+			if (row.status === "succeeded")
+				this.change(dependent.id, (next) => {
+					next.dependencies = next.dependencies.filter((key) => key !== id)
+				})
+			else
+				this.finish(dependent.id, "failed", {
+					ok: false,
+					text: "A prerequisite tool job did not succeed; this action was not executed.",
+				})
+		}
+		this.files.removeCompleted(id)
+		if (parent && terminalJobStatuses.includes(parent.status)) this.removeFinished(parent.id)
+	}
+	private transferContinuation(source: JobRecord): void {
+		const event = source.event!
+		const id = `notice-${event.id}`
+		if (this.files.get(id)) return
+		const args = {
+			origin_job_id: source.id,
+			tool: source.name,
+			status: source.status,
+			message: source.summary.outcomePreview,
+		}
+		this.files.commit(
+			{
+				id,
+				callId: `notice-${event.id}`,
+				callKey: `notice:${source.id}`,
+				name: COMPLETION_NOTICE,
+				mode: "async",
+				owner: {
+					userId: source.owner.userId,
+					sessionId: source.owner.sessionId,
+					runId: source.owner.runId,
+					workspace: source.owner.workspace,
+					messageId: source.owner.messageId,
+					continuation: source.owner.continuation,
+					profile: source.owner.profile,
+				},
+				resources: [],
+				dependencies: [],
+				status: "pending",
+				external: [],
+				revision: 0,
+				order: this.files.reserve("order"),
+				createdAt: event.createdAt,
+				updatedAt: Date.now(),
+				deliveredAt: null,
+				resultRevision: null,
+				summary: jobSummary(args, null),
+				event: { ...event, jobId: id },
+			},
+			{ "args.json": args },
+		)
+	}
+	private completeContinuation(id: string): void {
+		if (this.files.get(id)?.name !== COMPLETION_NOTICE) return
+		this.change(id, (row) => {
+			row.status = "succeeded"
+			row.deliveredAt = Date.now()
+		})
+		this.files.removeCompleted(id)
+	}
+	pruneFinished(): void {
+		for (const row of this.files.list()) {
+			if (row.name === COMPLETION_NOTICE && row.event?.status === "done") this.completeContinuation(row.id)
+			else if (terminalJobStatuses.includes(row.status) && row.deliveredAt !== null) this.removeFinished(row.id)
+		}
 	}
 	private newEvent(row: JobRecord, kind: FailureEvent["kind"]): FailureRecord {
 		return {
@@ -304,20 +480,23 @@ export class ToolJobStore {
 		return claimed
 	}
 	ackFailures(ids: number[], runId: string): void {
-		for (const row of this.files.eventJobs())
-			if (row.event && ids.includes(row.event.id))
-				this.change(row.id, (next) => {
-					if (next.event?.runId !== runId) return false
-					next.event.status = "done"
-				})
+		for (const row of this.files.eventJobs()) {
+			if (!row.event || !ids.includes(row.event.id) || row.event.runId !== runId) continue
+			this.change(row.id, (next) => {
+				next.event!.status = "done"
+			})
+			this.completeContinuation(row.id)
+		}
+		this.pruneFinished()
 	}
 	dismissFailure(id: number): void {
-		const row = this.files.eventJobs().find((job) => job.event?.id === id)
-		if (row)
-			this.change(row.id, (next) => {
-				if (next.event?.status !== "queued") return false
-				next.event.status = "done"
-			})
+		const row = this.files.eventJobs().find((job) => job.event?.id === id && job.event.status === "queued")
+		if (!row) return
+		this.change(row.id, (next) => {
+			next.event!.status = "done"
+		})
+		this.completeContinuation(row.id)
+		this.pruneFinished()
 	}
 	recoverFailures(): void {
 		for (const row of this.files.eventJobs())
@@ -351,6 +530,8 @@ export class ToolJobStore {
 		this.change(
 			id,
 			(row) => {
+				if (Array.isArray(writes["call-results.json"]))
+					row.callOutcomeIds = (writes["call-results.json"] as CallOutcome[]).map((call) => call.id)
 				if (summary) row.summary.comic = summary
 				if ("comic.json" in writes)
 					row.comicTimestamps = {

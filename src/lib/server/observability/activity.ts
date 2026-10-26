@@ -26,6 +26,13 @@ let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 let heartbeatMs = initialHeartbeatMs
 
 export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
+	return broadcastActivity(event, true)
+}
+/** Completion notifications are handed to connected clients without retaining job history. */
+export function emitTransientActivity(event: Record<string, unknown>): ActivityEnvelope {
+	return broadcastActivity(event, false)
+}
+function broadcastActivity(event: Record<string, unknown>, retain: boolean): ActivityEnvelope {
 	const type = typeof event.type === "string" && event.type.trim() ? event.type : "activity"
 	const ts = new Date().toISOString()
 	const envelope: ActivityEnvelope = {
@@ -35,8 +42,10 @@ export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
 		event: { ...event, type, ts },
 	}
 
-	events.push(envelope)
-	while (events.length > bufferSize) events.shift()
+	if (retain) {
+		events.push(envelope)
+		while (events.length > bufferSize) events.shift()
+	}
 
 	for (const listener of listeners) {
 		try {

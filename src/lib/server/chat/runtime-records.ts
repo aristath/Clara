@@ -6,6 +6,7 @@ export interface ToolCheckpointRecord {
 	job_ids: string[]
 	created_at: number
 	presented: boolean
+	versions?: Record<string, number[]>
 }
 export function checkpointRecordPath(id: string, root: string): string {
 	if (!/^checkpoint:[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint ID")

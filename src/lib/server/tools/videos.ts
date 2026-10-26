@@ -1,3 +1,4 @@
+import { invocationFingerprint } from "./jobs/invocation"
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
@@ -345,6 +346,7 @@ async function generate(
 	const completed = await waitForVideo(id, ctx?.signal)
 	return (await completeVideo(completed, {
 		tool: clara ? "generate_clara_animation" : "generate_video",
+		...(ctx?.invocationId ? { invocation_id: ctx.invocationId, request_sha256: invocationFingerprint(args) } : {}),
 		prompt: typeof args.prompt === "string" ? args.prompt : null,
 		job_id: ctx?.parentJobId ?? null,
 		session_id: ctx?.sessionId ?? null,

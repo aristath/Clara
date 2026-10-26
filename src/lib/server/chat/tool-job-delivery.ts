@@ -8,14 +8,26 @@ import { getAsset } from "./assets"
 import { toolResultToText } from "../tools/types"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
-import { emitActivity } from "../observability/activity"
+import { emitActivity, emitTransientActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { actionNeedsResult } from "../shortcodes/continuation"
 
 /** Durable, idempotent projection; shortcode recipes can opt into a result continuation. */
 // eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
-	if (!job.owner.sessionId || !job.owner.messageId) return true
+	if (!job.owner.sessionId || !job.owner.messageId) {
+		if (!job.owner.sessionId && job.owner.runId.startsWith("media-library:")) {
+			const result = getToolJobStore().getResult(job.id)
+			emitTransientActivity({
+				type: "media.creation.completed",
+				userId: currentUserId(),
+				status: job.status,
+				message: result?.ok === false ? result.text.slice(0, 1000) : "Media created.",
+				assetIds: (result?.attachments ?? []).filter((ref) => !ref.speech).map((ref) => ref.assetId),
+			})
+		}
+		return true
+	}
 	const row = chatStore()
 		.messages(job.owner.sessionId, { includeStreaming: true })
 		.find((message) => message.id === job.owner.messageId)

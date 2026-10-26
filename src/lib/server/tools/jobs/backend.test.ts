@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
+import { invocationFingerprint } from "./invocation"
 import type { ToolJob } from "./store"
 const mocks = vi.hoisted(() => ({
 	status: vi.fn(),
@@ -56,6 +57,8 @@ it("preserves the original generating tool job and session when a background vid
 	expect(mocks.completeVideo).toHaveBeenCalledWith(completed, {
 		tool: "generate_clara_animation",
 		job_id: "job",
+		invocation_id: "run:call",
+		request_sha256: invocationFingerprint(pending.args),
 		session_id: "chat",
 		prompt: "Clara waves.",
 		parameters: { prompt: "Clara waves.", seed: 42 },

@@ -138,7 +138,7 @@ describe("durable bounded tool context", () => {
 		for (let i = 0; i < 3; i++)
 			expect(
 				reuseAcceptedToolJob(store, [job.id], "chat", "user-1", "send", { body: "message", to: "person" }),
-			).toMatchObject({ ok: true, data: { receipt: "exact-receipt" }, resultId: `job:${job.id}:result` })
+			).toMatchObject({ ok: true, data: { receipt: "exact-receipt" } })
 		expect(store.list()).toHaveLength(1)
 		expect(reuseAcceptedToolJob(store, [job.id], "chat", "user-1", "send", { body: "different" })).toBeUndefined()
 		const unknown = create("charge", { amount: 100 })
@@ -216,7 +216,7 @@ describe("durable bounded tool context", () => {
 		patchJob(store, job.id, { updatedAt: originalVersion + 1 })
 		acknowledgeToolCheckpoints([observation])
 		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(0)
-		acknowledgeToolCheckpoints([`Saved result: job:${job.id}:result; version=${originalVersion + 1}.`])
+		acknowledgeToolCheckpoints([checkpointMessage(store, id, "chat", 4_000)])
 		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(1)
 	})
 })

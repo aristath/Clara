@@ -193,7 +193,7 @@ it.each([
 	await executor.wait(String(ack.data?.job_id))
 	await vi.waitFor(async () => {
 		await executor.tick()
-		expect(executor.store.get(String(ack.data?.job_id))?.deliveredAt).not.toBeNull()
+		expect(executor.store.get(String(ack.data?.job_id))).toBeNull()
 	})
 	const row = fixtureAllRows(chatStore())
 		.filter((row) => row.id === owner.messageId)
@@ -306,7 +306,7 @@ it("does not enqueue a second resume when queue recovery already supplied the wa
 	await waiting
 	await vi.waitFor(async () => {
 		await executor.tick()
-		expect(executor.store.get(job.id)?.deliveredAt).not.toBeNull()
+		expect(executor.store.get(job.id)).toBeNull()
 	})
 	expect(executor.store.failures()).toEqual([])
 })
@@ -415,7 +415,6 @@ it("cancels a run without loading already-delivered results from history", async
 	})
 	executor.store.finish(old.id, "succeeded", { ok: true, text: "Historical output" })
 	executor.store.markDelivered(old.id)
-	corruptJobPayloads(service.getToolJobExecutor().store, old.id)
 	const job = executor.store.create({
 		name: "action",
 		args: {},
@@ -427,7 +426,7 @@ it("cancels a run without loading already-delivered results from history", async
 	})
 	await service.cancelRunToolJobs(owner.runId)
 	expect(executor.store.getMetadata(job.id)?.status).toBe("cancelled")
-	expect(executor.store.getMetadata(old.id)?.status).toBe("succeeded")
+	expect(executor.store.getMetadata(old.id)).toBeNull()
 })
 it("allows waiting playbooks to coordinate without consuming ordinary tool worker slots", async () => {
 	let finish!: () => void
