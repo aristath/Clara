@@ -102,6 +102,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		settings.llmBaseUrl = connection.baseUrl
 		settings.llmApiKey = connection.apiKey
 	}
+	if (isInnerProfile(profile)) settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
