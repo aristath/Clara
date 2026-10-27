@@ -49,8 +49,6 @@ export interface ToolContext {
 	modelFacing?: boolean
 	/** Runtime-owned observation budget, including the paging envelope. */
 	maxResultBytes?: number
-	/** Internal strip child jobs save speech without playing it. */
-	mediaGenerationOnly?: boolean
 	signal?: AbortSignal
 	skills?: Skill[]
 	sessionId?: string

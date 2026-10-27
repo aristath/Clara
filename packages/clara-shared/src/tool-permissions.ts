@@ -73,7 +73,7 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 				"display_attention",
 				"generate_image",
 				"edit_image",
-				"generate_comic_strip",
+				"media_stitch_videos",
 				"generate_video",
 				"generate_clara_animation",
 			])

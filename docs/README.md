@@ -104,7 +104,6 @@ current feature guide and inspect the actual operation's result.
 - [Subconscious inspector](subconscious-inspector.md) — read-only private thinking, execution and saved-request inspection.
 - [Subconscious model](subconcious.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
-- [Comic strips](comic-strips.md) — durable story generation and JSON manifests.
 - [Videos](videos.md) — general video generation and Clara's visual animations.
 - [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
 - [Media metadata](media-metadata.md): file sidecars, recovery.

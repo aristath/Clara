@@ -578,37 +578,6 @@ describe("automatic audio attachments", () => {
 		await page.close()
 	})
 
-	it("keeps standalone narration playable while excluding its recipe from library listings", async () => {
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		const { speechTools } = await import("$lib/server/tools/speech")
-		const result = await runWithUserContext("user-1", () =>
-			speechTools
-				.find((tool) => tool.name === "generate_speech")!
-				.execute({ text: "Standalone narration" }, { mediaGenerationOnly: true }),
-		)
-		if (typeof result === "string") throw new Error("Missing narration result")
-		const id = result.attachments![0].assetId
-		expect(result.attachments![0].speech).toBeUndefined()
-		const library = await api("/api/media")
-		expect(((await library.json()) as { items: { id: string }[] }).items.some((item) => item.id === id)).toBe(false)
-		const ogg = await api(`/api/assets/${id}?stream=1`)
-		expect(ogg.headers.get("content-type")).toBe("audio/ogg")
-		expect(Buffer.from(await ogg.arrayBuffer()).toString("ascii", 0, 4)).toBe("OggS")
-		const page = await context.newPage()
-		await page.goto("/app/chat")
-		expect(
-			await page.evaluate(async (url) => {
-				const audio = new Audio(url)
-				return new Promise<boolean>((resolve, reject) => {
-					audio.onended = () => resolve(audio.ended)
-					audio.onerror = () => reject(new Error(audio.error?.message ?? "Native speech failed"))
-					void audio.play().catch(reject)
-				})
-			}, `/api/assets/${id}?stream=1`),
-		).toBe(true)
-		await page.close()
-	})
-
 	it("retains a completed audio when the later model turn is cancelled and replayed", async () => {
 		const { response, sessionId, assistantId } = await start()
 		const before = (await rows(sessionId)).find((row) => row.id === assistantId)!

@@ -78,9 +78,8 @@ reason; opening it retries connection without disturbing healthy servers.
 - Memory/chat: semantic memory, deterministic ID queries, previous-chat search,
   and exact message retrieval from conversation files. See [memory](memory.md).
 - Images: `generate_image`, `edit_image`, `attach_image`, `view_image`. See [images](images.md).
-- Comic strips: `generate_comic_strip`, `comic_strip_get`. See [comic strips](comic-strips.md).
 - Videos: `generate_video`, `generate_clara_animation`. See [videos](videos.md).
-- Media library: `media_list`, `media_get`, `media_update`, `get_available_assets_tags`, `save_media`. See [media library](media-library.md).
+- Media library: `media_list`, `media_get`, `media_extract_frames`, `media_stitch_videos`, `media_update`, `get_available_assets_tags`, `save_media`. See [media library](media-library.md).
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).

@@ -18,7 +18,6 @@ describe("serveReactAppPath", () => {
 		const dist = join(root, "apps", "clara-web", "dist")
 		await mkdir(join(dist, "assets"), { recursive: true })
 		await writeFile(join(dist, "index.html"), '<div id="root"></div>', "utf-8")
-		await writeFile(join(dist, "comic-player.html"), '<main id="comic-player"></main>', "utf-8")
 		await writeFile(join(dist, "assets", "app.js"), "console.log('ok')", "utf-8")
 		await mkdir(join(root, "static"), { recursive: true })
 		await writeFile(join(root, "static", "robots.txt"), "User-agent: *", "utf-8")
@@ -64,14 +63,6 @@ describe("serveReactAppPath", () => {
 		expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable")
 		await expect(response.text()).resolves.toContain("console.log")
 	})
-	it("serves the isolated player entry instead of the React shell", async () => {
-		const { serveReactAppPath } = await import("./react-app")
-		const response = await serveReactAppPath("comic-player.html")
-		expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8")
-		expect(response.headers.get("Cache-Control")).toBe("no-store")
-		await expect(response.text()).resolves.toContain('id="comic-player"')
-	})
-
 	it("serves runtime JSON config", async () => {
 		const { serveReactAppPath } = await import("./react-app")
 		const response = await serveReactAppPath("clara-web.config.json")

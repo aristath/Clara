@@ -18,7 +18,6 @@ import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { documentationTools } from "./docs"
 import { imageTools } from "./images"
-import { comicStripTools } from "./comic-strips"
 import { videoTools } from "./videos"
 import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
@@ -78,7 +77,6 @@ const tools: BuiltinTool[] = [
 	...playbookTools,
 	...imageTools,
 	...videoTools,
-	...comicStripTools,
 	...mediaTools,
 	...speechTools,
 	...soundTools,
@@ -163,14 +161,14 @@ const toolCategories: Record<string, string> = {
 	edit_image: "Images",
 	attach_image: "Images",
 	view_image: "Images",
-	generate_comic_strip: "Comic strips",
-	comic_strip_get: "Comic strips",
 	generate_video: "Videos",
 	generate_clara_animation: "Videos",
 	save_media: "Media",
 	media_list: "Media",
 	get_available_assets_tags: "Media",
 	media_get: "Media",
+	media_extract_frames: "Media",
+	media_stitch_videos: "Media",
 	media_update: "Media",
 	speech_inputs: "Voice",
 	transcribe_audio: "Voice",

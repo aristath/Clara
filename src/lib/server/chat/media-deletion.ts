@@ -56,40 +56,10 @@ function allRecords(): MediaRecord[] {
 		)
 }
 function ownedAssets(record: MediaRecord): string[] {
-	const ids = [...(record.ownedAssetIds ?? [])]
-	if (record.mimeType !== "application/vnd.clara.comic-strip+json") return ids
-	const path = join(userDataDir(), "assets", record.storageKey)
-	const value = JSON.parse(readFileSync(path, "utf8")) as {
-		schema?: string
-		version?: number
-		scenes?: { id: string; asset_id?: string; narration_asset_id?: string }[]
-		recipe?: { scenes?: { id: string; asset_id?: string; narration?: { asset_id?: string } }[] }
-	}
-	if (
-		value.schema !== "clara.comic-strip" ||
-		value.version !== 1 ||
-		!Array.isArray(value.scenes) ||
-		!Array.isArray(value.recipe?.scenes)
-	)
-		return ids
-	for (const scene of value.scenes) {
-		const intent = value.recipe.scenes.find((item) => item.id === scene.id)
-		if (!intent) continue
-		if (!intent.asset_id && scene.asset_id) ids.push(scene.asset_id)
-		if (!intent.narration?.asset_id && scene.narration_asset_id) ids.push(scene.narration_asset_id)
-	}
-	return ids.filter(safeMediaName)
+	return (record.ownedAssetIds ?? []).filter(safeMediaName)
 }
 function referencesRecord(record: MediaRecord, id: string): boolean {
-	if (JSON.stringify(record).includes(id)) return true
-	if (record.mimeType === "application/vnd.clara.comic-strip+json") {
-		const owners = readdirSync(USERS_DIR, { withFileTypes: true }).filter((e) => e.isDirectory())
-		for (const owner of owners) {
-			const path = join(USERS_DIR, owner.name, "assets", record.storageKey)
-			if (existsSync(path) && readFileSync(path, "utf8").includes(id)) return true
-		}
-	}
-	return false
+	return JSON.stringify(record).includes(id)
 }
 function parseDeletion(value: unknown): Deletion {
 	const d = value as Deletion

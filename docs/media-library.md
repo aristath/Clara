@@ -8,7 +8,7 @@ edit-details, and delete actions.
 
 The primary profile also sees Clara's generated creative outputs, labelled
 **Clara · subconscious**. Images, edited images, animation/video, generated audio,
-and comic strips remain owned by Clara's private profile; the library reads them
+and assembled movies remain owned by Clara's private profile; the library reads them
 without copying or moving them. Shared items support preview, download, and links.
 Only their owner can edit or delete them. Other profiles do not gain this access.
 Uploaded references, inspected/attached images, documents, voice-clone inputs,
@@ -153,7 +153,36 @@ Workspace files remain available through Clara Files.
   The primary profile can read Clara's shared creative outputs too; their private
   session/job references and unrelated parameters remain unavailable. Editing
   still requires ownership.
-- Both tools accept `fields`: a nonempty array of exactly the fields to return,
+- `media_extract_frames(id, frames?)` saves actual video frames as reusable PNGs.
+  `id` is an accessible video/animation asset ID, not a path or URL. Omit `frames`
+  to get `["first", "last"]`, or select any distinct positions from `first`,
+  `middle`, and `last`. Each result in `data.frames` has `frame`, `asset_id`,
+  `url`, `path`, and dimensions. The images are also attached to the
+  result; inspect one with `view_image({"asset_id":"FRAME_ID"})`, or pass its
+  ID to an image/video generator as a reference. Extraction runs on the CPU,
+  and reuses saved frames on repeat calls.
+  It neither regenerates the video nor loads a model. For both ends, use
+  `media_extract_frames({"id":"VIDEO_ID"})`; for only the ending image, use
+  `media_extract_frames({"id":"VIDEO_ID","frames":["last"]})`.
+- `media_stitch_videos(ids, include_audio?, filename?)` joins at least two existing
+  clips in the given order into one saved MP4. Repeated IDs repeat a clip. The
+  first clip determines dimensions and frame rate; other clips fit without
+  stretching, with black padding when needed. Audio is kept by default, with
+  silence for clips without it; `include_audio:false` makes the movie silent.
+  Audio is trimmed/padded to each clip's video duration. Source clips stay intact.
+  The result includes `asset_id`, `url`, `path`, `duration_seconds`, and dimensions. Repeating the same request reuses the saved movie.
+  Processing uses the CPU and no model. Example:
+  `media_stitch_videos({"ids":["CLIP_1","CLIP_2"],"filename":"garden-walk.mp4"})`.
+
+For a short movie, generate the opening image and animate it with `<video>`.
+Extract that clip's `last` frame and supply its returned `asset_id` as
+`start_frame` on the next `<video>` (WAN supports this). Repeat for further
+shots, then pass their video asset IDs to `media_stitch_videos` in playback
+order. Supply each next clip's motion and scene description yourself; extraction
+and stitching do not invent new events or add transitions. MiniMax reference-video
+conditioning is different from WAN's exact starting-frame conditioning.
+
+- `media_list` and `media_get` accept `fields`: a nonempty array of exactly the fields to return,
   such as `["id", "description"]` or `["id", "filename", "people", "tags"]`.
   Use `["all"]` alone for everything. Available fields are `id`, `filename`,
   `description`, `people`, `tags`, `path`, `url`, `width`, `height`, `mimeType`,

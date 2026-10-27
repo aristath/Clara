@@ -156,13 +156,13 @@ it("keeps shared media mutations in the owner profile and invalidates cached rea
 	})
 })
 
-it("includes animations, audio and comic expressions without relying on filenames", async () => {
+it("includes animations, audio and movies without relying on filenames", async () => {
 	const ids = await runWithUserContext("clara", async () => {
 		const saved = []
 		for (const [tool, mimeType] of [
 			["generate_clara_animation", "video/mp4"],
 			["generate_speech", "audio/wav"],
-			["generate_comic_strip", "application/vnd.clara.comic-strip+json"],
+			["media_stitch_videos", "video/mp4"],
 			["edit_image", "image/png"],
 		])
 			saved.push(
@@ -173,7 +173,9 @@ it("includes animations, audio and comic expressions without relying on filename
 	})
 	await runWithUserContext("user-1", async () => {
 		for (const id of ids) expect(getAsset(id)?.origin).toBe("clara-subconscious")
-		expect((await listMedia({ kind: "video" })).items.map((item) => item.id)).toEqual([ids[0]])
+		expect((await listMedia({ kind: "video" })).items.map((item) => item.id).sort()).toEqual(
+			[ids[0], ids[2]].sort(),
+		)
 	})
 })
 
@@ -189,24 +191,5 @@ it("prefers an owned record over a shared id collision, including cached image r
 		expect(getAsset(expressionId)?.readOnly).toBeUndefined()
 		expect(getAssetPath(expressionId)).toContain(join("user-1", "assets"))
 		expect((await listMedia({})).items.filter((item) => item.id === expressionId)).toHaveLength(1)
-	})
-})
-
-it("shows the original comic story without exposing unrelated planning metadata", async () => {
-	const comic = await runWithUserContext("clara", () =>
-		saveAssetBuffer(Buffer.from("{}"), {
-			filename: "story.json",
-			mimeType: "application/vnd.clara.comic-strip+json",
-			source: "tool",
-			provenance: {
-				tool: "generate_comic_strip",
-				parameters: { request: { story: "A walk through the garden." }, private_thought: "PRIVATE_THOUGHT" },
-			},
-		}),
-	)
-	await runWithUserContext("user-1", async () => {
-		const details = await getMediaLibraryDetails(comic.id)
-		expect(details).toMatchObject({ requestedPrompt: "A walk through the garden.", generationPrompt: null })
-		expect(JSON.stringify(details)).not.toContain("PRIVATE_THOUGHT")
 	})
 })

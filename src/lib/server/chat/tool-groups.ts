@@ -10,7 +10,6 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 	Autonomy: "Choose when to return during self-directed time",
 	Chat: "Create conversations, search previous chats and read messages",
 	"Chat files": "Read and edit literal conversation archives",
-	"Comic strips": "Generate and retrieve comic strips",
 	Context: "Run subagents and load skills",
 	"Conversation memory": "Read and write persistent notes for this conversation",
 	Cooking: "Explore ingredients, dishes, pairings and recipes",

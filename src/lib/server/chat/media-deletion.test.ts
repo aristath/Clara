@@ -108,32 +108,6 @@ it("keeps shared backend files until the last library owner is removed", async (
 	await deleteAsset(b.id)
 	expect(fetch).toHaveBeenCalledOnce()
 })
-it("cleans a legacy comic's generated scenes while preserving reused assets", async () => {
-	const generated = await asset("generated.png", "image/png"),
-		reused = await asset("uploaded.png", "image/png")
-	const manifest = {
-		schema: "clara.comic-strip",
-		version: 1,
-		scenes: [
-			{ id: "new", asset_id: generated.id },
-			{ id: "reused", asset_id: reused.id },
-		],
-		recipe: {
-			scenes: [
-				{ id: "new", prompt: "A tree" },
-				{ id: "reused", asset_id: reused.id },
-			],
-		},
-	}
-	const comic = await saveAssetBuffer(Buffer.from(JSON.stringify(manifest)), {
-		filename: "comic.json",
-		mimeType: "application/vnd.clara.comic-strip+json",
-	})
-	created.push(comic.id)
-	await deleteAsset(comic.id)
-	expect(getAsset(generated.id)).toBeNull()
-	expect(getAsset(reused.id)).not.toBeNull()
-})
 it("protects an output still being imported by pending backend work", async () => {
 	const image = await asset("image.png", "image/png", "0123456789abcdef0123456789abcdef")
 	references.pending = "backend 0123456789abcdef0123456789abcdef"
