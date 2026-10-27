@@ -24,7 +24,7 @@ export function thoughtWorkPending(id: string): boolean {
 		.some(
 			(job) =>
 				!terminalJobStatuses.includes(job.status) ||
-				(job.mode === "async" && job.deliveredAt === null && job.status !== "cancelled") ||
+				(job.deliveredAt === null && job.status !== "cancelled") ||
 				["queued", "running"].includes(getToolJobStore().files.get(job.id)?.event?.status ?? ""),
 		)
 }

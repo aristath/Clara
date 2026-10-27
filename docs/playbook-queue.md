@@ -27,8 +27,7 @@ priority. Requests specifying `eligibleAt` or `eligible_at` are rejected because
 delayed playbook scheduling is no longer supported.
 
 For normal conversation use, call `run_playbook` instead of constructing queue
-requests. It waits for the final result by default; an async tool job can be
-requested explicitly. Use `read_playbook_run` to inspect an accepted run.
+requests. It waits for the final result. Use `read_playbook_run` to inspect an existing run.
 Authoring, exact inputs, cancellation, and helper behavior are documented in
 [playbooks](playbooks.md).
 

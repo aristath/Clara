@@ -192,15 +192,18 @@ message content or compaction. See [memory](memory.md#automatic-recall-and-chat-
 
 Every run initially exposes only `tools_list`. Its description lists the available logical groups. Listing a group loads all its permitted schemas; new group listings replace unused candidates and model-invoked tools remain visible for that run. A later run starts with discovery alone.
 Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
-normalization. Wait/async execution and accepted-job completion are described in
-[tool jobs](tool-jobs.md); acceptance does not mean a detached action finished.
+normalization. Every tool call waits for its result before the next model generation.
+See [tool jobs](tool-jobs.md) for durable execution and recovery.
 See [tools](tools.md).
 
 [assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) handles streamed
 native tool deltas and local-model XML recovery when native calls are absent.
 Reasoning provider fields are wrapped in `<think>` tags for the text view.
 Tool errors return to the model as tool results; cancellation remains separate.
-The orchestrator bounds a chat run to 100 tool iterations. It does not inject keyword-triggered tool-use demands or force continuation of an unfinished conversation goal.
+The orchestrator bounds a chat run to 100 tool iterations. The original configurable
+tool-intent guard supplies request notices and at most two corrective continuations
+when an action claim has no executed tool or inline action. Private thinking retains
+its original exemption. Conversation goals remain removed.
 Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
 
 ## Multipart messages and assets

@@ -175,7 +175,6 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 				{
 					items: [2, 3],
 					body: { tool: "mcp__test__counter", args: { value: { $loop: "item" } } },
-					_execution: { mode: "wait" },
 				},
 			],
 		] as const
@@ -184,7 +183,7 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 		if (step === 1) delta.content = "Reading the source.\n"
 	} else if (prompt === "media-worker") {
 		if (step === 0) delta = call("tools_list", { group: "images" }, step)
-		else if (step === 1) delta = call("generate_image", { prompt: "sample", _execution: { mode: "wait" } }, step)
+		else if (step === 1) delta = call("generate_image", { prompt: "sample" }, step)
 	} else if (prompt.startsWith("repeat-media")) {
 		if (users.length === 1 && step === 0) delta = call("tools_list", { group: "images" }, step)
 		else if (users.length === 1 && step === 1)
@@ -192,7 +191,6 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 				"generate_image",
 				{
 					prompt: "first iteration only",
-					_execution: { mode: prompt.startsWith("repeat-media-async") ? "async" : "wait" },
 				},
 				step,
 			)
@@ -201,24 +199,23 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 			(message) => typeof message.content === "string" && message.content.includes("test action failed"),
 		)
 		if (followup) {
-			if (step === 0) delta = call("tools_list", { group: "images" }, 2)
-			else if (step === 1)
-				delta = call("generate_image", { prompt: "failure follow-up", _execution: { mode: "async" } }, 3)
+			if (step === 2) delta = call("tools_list", { group: "images" }, 2)
+			else if (step === 3) delta = call("generate_image", { prompt: "failure follow-up" }, 3)
 		} else {
 			if (step === 0) delta = call("tools_list", { group: "mcp:test" }, 0)
-			else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, 1)
+			else if (step === 1) delta = call("mcp__test__counter", { value: 1 }, 1)
 		}
 	} else if (prompt.startsWith("repeat-failure")) {
 		if (users.length === 1) throw new Error("first iteration failed")
 		delta = { content: '{"done":true,"continued":true}' }
 	} else if (
-		prompt === "async-child" &&
+		prompt === "waiting-child" &&
 		!request.messages.some(
 			(message) => typeof message.content === "string" && message.content.includes("test action failed"),
 		)
 	) {
 		if (step === 0) delta = call("tools_list", { group: "mcp:test" }, step)
-		else if (step === 1) delta = call("mcp__test__counter", { value: 1, _execution: { mode: "async" } }, step)
+		else if (step === 1) delta = call("mcp__test__counter", { value: 1 }, step)
 	}
 	yield {
 		id: "test",
@@ -228,15 +225,26 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 		choices: [{ index: 0, delta, logprobs: null, finish_reason: delta.tool_calls ? "tool_calls" : "stop" }],
 	}
 }
-async function dispatch(
-	name: string,
-	args: Record<string, unknown>,
-	mode: "async" | "wait" = "async",
-): Promise<ToolResult> {
+async function dispatch(name: string, args: Record<string, unknown>): Promise<ToolResult> {
 	return service.dispatchToolJob({
 		name,
 		args,
-		mode,
+		callId: "root",
+		owner: {
+			userId: currentUserId(),
+			runId: "parent-run",
+			sessionId: "parent",
+			profile: "chat",
+			workspace: mocks.dir,
+		},
+		resources: [],
+		dependencies: [],
+	})
+}
+function enqueue(name: string, args: Record<string, unknown>) {
+	return service.enqueueToolJob({
+		name,
+		args,
 		callId: "root",
 		owner: {
 			userId: currentUserId(),
@@ -256,7 +264,6 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 		name: "write_file",
 		args: { path, content: "original" },
 		callId: "original",
-		mode: "async",
 		owner: { userId: currentUserId(), sessionId: "parent", runId: "original-run", workspace: mocks.dir },
 		resources: [],
 		dependencies: [],
@@ -270,14 +277,17 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 			release: () => Promise.resolve(),
 		},
 	})
+	const delivery = await import("../../chat/tool-job-delivery")
+	const holdDelivery = vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
 	for (let i = 0; i < 3; i++) {
-		const reused = await exposure.dispatch!(
-			"write_file",
-			{ content: "original", path, _execution: { mode: "async" } },
-			`new-call-${i}`,
-			{ sessionId: "parent", runId: `resumed-${i}`, workspace: mocks.dir, recoveryJobIds: [job.id] },
-		)
-		expect(reused).toMatchObject({ ok: true, data: { job_id: job.id } })
+		const reused = await exposure.dispatch!("write_file", { content: "original", path }, `new-call-${i}`, {
+			sessionId: "parent",
+			runId: `resumed-${i}`,
+			workspace: mocks.dir,
+			recoveryJobIds: [job.id],
+		})
+		expect(reused).toMatchObject({ ok: true })
+		expect(reused).not.toHaveProperty("execution")
 	}
 	await expect(
 		exposure.dispatch!("write_file", { path, content: "original" }, "wrong-session", {
@@ -288,6 +298,8 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 		}),
 	).rejects.toThrow("does not belong")
 	expect(store.listMetadata().filter((row) => row.name === "write_file")).toHaveLength(1)
+	expect(readFileSync(path, "utf8")).toBe("original")
+	holdDelivery.mockRestore()
 })
 it("bounds job controls and loop pages while keeping canonical results available", async () => {
 	const store = service.getToolJobExecutor().store
@@ -296,7 +308,6 @@ it("bounds job controls and loop pages while keeping canonical results available
 		name: "foreach",
 		args: {},
 		callId: "large",
-		mode: "wait",
 		owner,
 		resources: [],
 		dependencies: [],
@@ -350,11 +361,11 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect((directRows[0].result.data!.large as string).length).toBe(20000)
 })
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
-	const result = await dispatch(
-		"spawn_agent",
-		{ prompt: "worker-all-tools", system_prompt: "WORKER_MARKER", reasoning_effort: "xhigh" },
-		"wait",
-	)
+	const result = await dispatch("spawn_agent", {
+		prompt: "worker-all-tools",
+		system_prompt: "WORKER_MARKER",
+		reasoning_effort: "xhigh",
+	})
 	expect(result).toMatchObject({ ok: true, data: { json: { done: true } } })
 	expect(mocks.call).toHaveBeenCalledTimes(3)
 	expect(mocks.call.mock.calls.map((args: unknown[]) => args[0])).toEqual([
@@ -402,11 +413,11 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 	expect(service.getToolJobExecutor().store.failures()).toHaveLength(0)
 }, 30000)
 it("executes direct tool loops with no model inference and returns paginated stored results", async () => {
-	const result = await dispatch(
-		"foreach",
-		{ items: [1, 2, 3], concurrency: 2, body: { tool: "mcp__test__counter", args: { value: { $loop: "item" } } } },
-		"wait",
-	)
+	const result = await dispatch("foreach", {
+		items: [1, 2, 3],
+		concurrency: 2,
+		body: { tool: "mcp__test__counter", args: { value: { $loop: "item" } } },
+	})
 	expect(result).toMatchObject({ ok: true, data: { completed: 3 } })
 	expect(mocks.create).not.toHaveBeenCalled()
 	const { callBuiltinTool } = await import("../registry")
@@ -424,11 +435,11 @@ it("executes direct tool loops with no model inference and returns paginated sto
 	})
 }, 15000)
 it("continues repeated agent work after an error while retaining its conversation", async () => {
-	const result = await dispatch(
-		"repeat",
-		{ count: 2, on_error: "continue", body: { prompt: "repeat-failure {{index}}" } },
-		"wait",
-	)
+	const result = await dispatch("repeat", {
+		count: 2,
+		on_error: "continue",
+		body: { prompt: "repeat-failure {{index}}" },
+	})
 	expect(result).toMatchObject({ ok: false, data: { completed: 2, failed: 1 } })
 	const store = service.getToolJobExecutor().store
 	const rows = runtime.workflowCoordinator(store).iterations.list(String(result.data?.job_id))
@@ -437,7 +448,7 @@ it("continues repeated agent work after an error while retaining its conversatio
 	expect(rows[1].result?.data?.json).toEqual({ done: true, continued: true })
 	expect(mocks.create).toHaveBeenCalledTimes(2)
 }, 15000)
-it("keeps a worker pending until its accepted async child has actually finished", async () => {
+it("keeps a worker waiting until its tool has actually finished", async () => {
 	let finish!: (value: unknown) => void
 	mocks.call.mockImplementation(
 		() =>
@@ -445,16 +456,15 @@ it("keeps a worker pending until its accepted async child has actually finished"
 				finish = resolve
 			}),
 	)
-	const ack = await dispatch("spawn_agent", { prompt: "async-child" })
-	const executor = service.getToolJobExecutor()
+	const waiting = dispatch("spawn_agent", { prompt: "waiting-child" })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce(), { timeout: 5000 })
-	await vi.waitFor(() => expect(requests).toHaveLength(3))
-	expect(executor.store.get(String(ack.data?.job_id))?.status).toBe("pending")
+	expect(requests).toHaveLength(2)
 	finish({ content: [{ type: "text", text: "completed" }] })
-	expect((await executor.wait(String(ack.data?.job_id))).status).toBe("succeeded")
+	expect((await waiting).ok).toBe(true)
+	expect(requests).toHaveLength(3)
 }, 15000)
 it("resumes an accepted worker after executor restart without running the model twice", async () => {
-	const ack = await dispatch("spawn_agent", { prompt: "simple-result" })
+	const admitted = enqueue("spawn_agent", { prompt: "simple-result" })
 	await vi.waitFor(
 		() =>
 			expect(
@@ -467,7 +477,7 @@ it("resumes an accepted worker after executor restart without running the model 
 	queue.stopChatMessageQueue()
 	await service.stopToolJobs()
 	queue.startChatMessageQueue()
-	const completed = await service.getToolJobExecutor().wait(String(ack.data?.job_id))
+	const completed = await service.getToolJobExecutor().wait(admitted.id)
 	expect(completed.status).toBe("succeeded")
 	expect(mocks.create).toHaveBeenCalledOnce()
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
@@ -479,7 +489,6 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		name: "spawn_agent",
 		args: { prompt: "simple-result" },
 		callId: "root",
-		mode: "wait",
 		owner: {
 			userId: currentUserId(),
 			runId: "parent-run",
@@ -522,14 +531,10 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 }, 15000)
 it("inherits the caller's tool permissions in direct loop actions", async () => {
 	mocks.denied = ["write_file"]
-	const result = await dispatch(
-		"foreach",
-		{
-			items: ["attempt"],
-			body: { tool: "write_file", args: { path: join(mocks.dir, "source.txt"), content: { $loop: "item" } } },
-		},
-		"wait",
-	)
+	const result = await dispatch("foreach", {
+		items: ["attempt"],
+		body: { tool: "write_file", args: { path: join(mocks.dir, "source.txt"), content: { $loop: "item" } } },
+	})
 	expect(result.ok).toBe(false)
 	expect(readFileSync(join(mocks.dir, "source.txt"), "utf8")).toBe("FILE_MARKER")
 }, 15000)
@@ -549,8 +554,8 @@ it("cancels a running agent loop and does not start later iterations", async () 
 			})
 		},
 	)
-	const ack = await dispatch("foreach", { items: [1, 2, 3], body: { prompt: "blocked {{index}}" } })
-	const id = String(ack.data?.job_id)
+	const admitted = enqueue("foreach", { items: [1, 2, 3], body: { prompt: "blocked {{index}}" } })
+	const id = admitted.id
 	await vi.waitFor(() => expect(requests).toHaveLength(1), { timeout: 5000 })
 	await service.cancelToolJob(id)
 	const completed = await service.getToolJobExecutor().wait(id, undefined, 5000)
@@ -559,7 +564,7 @@ it("cancels a running agent loop and does not start later iterations", async () 
 	expect(runtime.workflowCoordinator(service.getToolJobExecutor().store).iterations.list(id)).toHaveLength(1)
 }, 15000)
 it("carries a worker's generated image back to its caller", async () => {
-	const result = await dispatch("spawn_agent", { prompt: "media-worker" }, "wait")
+	const result = await dispatch("spawn_agent", { prompt: "media-worker" })
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	const workerId = String(result.data?.session_id)
 	const rows = fixtureAllRows(chatStore())
@@ -572,45 +577,33 @@ it("carries a worker's generated image back to its caller", async () => {
 	}[]
 	expect(rows.some((row) => row.content.includes('"assetId":"worker-image"'))).toBe(true)
 }, 15000)
-it.each(["wait", "async"])(
-	"keeps repeat child results separate with %s image generation",
-	async (mode) => {
-		const result = await dispatch(
-			"repeat",
-			{ count: 2, body: { prompt: "repeat-media-" + mode + " {{index}}" } },
-			"wait",
-		)
-		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
-		const rows = result.data?.results as { result?: import("../types").ToolResult }[]
-		expect(rows).toHaveLength(2)
-		expect(rows[0].result?.attachments).toMatchObject([{ assetId: "worker-image" }])
-		expect(rows[0].result?.data?.child_job_ids).toHaveLength(1)
-		expect(rows[1].result?.attachments).toBeUndefined()
-		expect(rows[1].result?.data?.child_job_ids).toEqual([])
-		const secondRequest = requests.find(
-			(request) =>
-				request.messages.filter(
-					(message) =>
-						message.role === "user" &&
-						!isRuntimeObservation(message) &&
-						typeof message.content === "string",
-				).length === 2,
-		)!
-		expect(
-			secondRequest.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n"),
-		).toContain('"kind":"tool_result","name":"generate_image"')
-		expect(
-			secondRequest.messages.some(
+it("keeps repeat child results separate with waiting image generation", async () => {
+	const result = await dispatch("repeat", { count: 2, body: { prompt: "repeat-media {{index}}" } })
+	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
+	const rows = result.data?.results as { result?: import("../types").ToolResult }[]
+	expect(rows).toHaveLength(2)
+	expect(rows[0].result?.attachments).toMatchObject([{ assetId: "worker-image" }])
+	expect(rows[0].result?.data?.child_job_ids).toHaveLength(1)
+	expect(rows[1].result?.attachments).toBeUndefined()
+	expect(rows[1].result?.data?.child_job_ids).toEqual([])
+	const secondRequest = requests.find(
+		(request) =>
+			request.messages.filter(
 				(message) =>
-					message.role === "assistant" &&
-					message.tool_calls?.some(
-						(tool) => tool.type === "function" && tool.function.name === "generate_image",
-					),
-			),
-		).toBe(false)
-	},
-	15000,
-)
+					message.role === "user" && !isRuntimeObservation(message) && typeof message.content === "string",
+			).length === 2,
+	)!
+	expect(secondRequest.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain(
+		'"kind":"tool_result","name":"generate_image"',
+	)
+	expect(
+		secondRequest.messages.some(
+			(message) =>
+				message.role === "assistant" &&
+				message.tool_calls?.some((tool) => tool.type === "function" && tool.function.name === "generate_image"),
+		),
+	).toBe(false)
+}, 15000)
 it("keeps jobs from a failure follow-up in their originating repeat iteration", async () => {
 	let finish!: (value: unknown) => void
 	mocks.call.mockImplementation(
@@ -619,43 +612,34 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 				finish = resolve
 			}),
 	)
-	const ack = await dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
+	const waiting = dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
-	await vi.waitFor(() =>
-		expect(
-			queuedRecords()
-				.map(({ status }) => ({ status }))
-				.at(0),
-		).toEqual({
-			status: "done",
-		}),
-	)
+	expect(requests).toHaveLength(2)
 	finish({ isError: true, content: [{ type: "text", text: "test action failed" }] })
 	const store = service.getToolJobExecutor().store
-	const completed = await service.getToolJobExecutor().wait(String(ack.data?.job_id), undefined, 10000)
-	expect(completed.status).toBe("succeeded")
-	const rows = completed.result?.data?.results as { result?: import("../types").ToolResult }[]
+	const completed = await waiting
+	expect(completed.ok).toBe(true)
+	const rows = completed.data?.results as { result?: import("../types").ToolResult }[]
 	expect(rows[0].result).toMatchObject({
 		attachments: [{ assetId: "worker-image" }],
 	})
 	expect(rows[0].result?.data?.child_job_ids).toHaveLength(2)
-	await vi.waitFor(() => expect(store.files.get(completed.id)?.archived).toBe(true))
-	expect(store.children(completed.id)).toEqual([])
+	await vi.waitFor(() => expect(store.files.get(String(completed.data?.job_id))?.archived).toBe(true))
+	expect(store.children(String(completed.data?.job_id))).toEqual([])
 	expect(rows[1].result?.attachments).toBeUndefined()
 	expect(rows[1].result?.data?.child_job_ids).toEqual([])
 }, 15000)
 it("carries direct loop outputs back to the caller without invoking a model", async () => {
-	const result = await dispatch(
-		"foreach",
-		{ items: ["sample"], body: { tool: "generate_image", args: { prompt: { $loop: "item" } } } },
-		"wait",
-	)
+	const result = await dispatch("foreach", {
+		items: ["sample"],
+		body: { tool: "generate_image", args: { prompt: { $loop: "item" } } },
+	})
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	expect(mocks.create).not.toHaveBeenCalled()
 }, 15000)
-it("routes background child failure into the worker context and acknowledges it once", async () => {
+it("returns a child failure in the worker context without an extra failure continuation", async () => {
 	mocks.call.mockResolvedValue({ isError: true, content: [{ type: "text", text: "test action failed" }] })
-	const result = await dispatch("spawn_agent", { prompt: "async-child" }, "wait")
+	const result = await dispatch("spawn_agent", { prompt: "waiting-child" })
 	expect(result.ok).toBe(true)
 	const rows = service
 		.getToolJobExecutor()
@@ -681,16 +665,15 @@ it("defaults subagents to the lowest configured level rather than the parent's c
 	})
 	mocks.reasoningLevels = ["quick", "deep"]
 	mocks.defaultReasoningEffort = "deep"
-	const result = await dispatch("spawn_agent", { prompt: "effort-default" }, "wait")
+	const result = await dispatch("spawn_agent", { prompt: "effort-default" })
 	expect(result.ok).toBe(true)
 	expect(requests[0].reasoning_effort).toBe("quick")
 })
 it("persists an explicit reasoning level in repeated workers and uses it on every request", async () => {
-	const result = await dispatch(
-		"repeat",
-		{ count: 2, body: { prompt: "effort-loop {{index}}", reasoning_effort: "medium" } },
-		"wait",
-	)
+	const result = await dispatch("repeat", {
+		count: 2,
+		body: { prompt: "effort-loop {{index}}", reasoning_effort: "medium" },
+	})
 	expect(result).toMatchObject({ ok: true, data: { completed: 2 } })
 	expect(requests).toHaveLength(2)
 	for (const request of requests) expect(request.reasoning_effort).toBe("medium")
@@ -704,17 +687,16 @@ it("persists an explicit reasoning level in repeated workers and uses it on ever
 	expect(JSON.parse(rows[0].meta)).toMatchObject({ reasoning_effort: "medium", system: { iteration: 1 } })
 })
 it("uses the requested effort for each foreach worker", async () => {
-	const result = await dispatch(
-		"foreach",
-		{ items: [1, 2], body: { prompt: "effort-item {{item}}", reasoning_effort: "medium" } },
-		"wait",
-	)
+	const result = await dispatch("foreach", {
+		items: [1, 2],
+		body: { prompt: "effort-item {{item}}", reasoning_effort: "medium" },
+	})
 	expect(result.ok).toBe(true)
 	for (const request of requests) expect(request.reasoning_effort).toBe("medium")
 })
 it("omits worker effort when the configured model has no reasoning levels", async () => {
 	mocks.reasoningLevels = []
-	await dispatch("spawn_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" }, "wait")
+	await dispatch("spawn_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" })
 	expect(requests[0]).not.toHaveProperty("reasoning_effort")
 })
 it("forwards programmatic subagent choices through the durable worker job", async () => {

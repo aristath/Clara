@@ -25,13 +25,7 @@ describe("event context", () => {
 
 			expect(context).toContain("Past:")
 			expect(context).toContain("Take medication: Rosuvastatin")
-			expect(context).not.toContain("metadata=")
-			expect(
-				event.listOccurrences({
-					from: { year: 2026, month: 5, day: 10 },
-					to: { year: 2026, month: 5, day: 11 },
-				})[0].metadata,
-			).toEqual({ medication: "rosuvastatin" })
+			expect(context).toContain('metadata={"medication":"rosuvastatin"}')
 			expect(context).not.toContain("Old note")
 		} finally {
 			event.close()

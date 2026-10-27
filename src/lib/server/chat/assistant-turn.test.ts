@@ -305,7 +305,7 @@ describe("streamAssistantTurn", () => {
 		expect(result.hasVisibleContent).toBe(false)
 	})
 
-	it("preserves every emitted call when a backend ignores parallel_tool_calls", async () => {
+	it("executes only the first call when a backend ignores parallel_tool_calls", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([
 				{
@@ -336,9 +336,8 @@ describe("streamAssistantTurn", () => {
 			tokenSeq: 0,
 		})
 
-		expect(result.toolCalls).toHaveLength(2)
+		expect(result.toolCalls).toHaveLength(1)
 		expect(result.toolCalls[0]?.function?.name).toBe("first_tool")
-		expect(result.toolCalls[1]?.function?.name).toBe("second_tool")
 	})
 
 	it("closes an open think block before appending the loop retry marker", async () => {

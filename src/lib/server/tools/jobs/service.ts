@@ -10,7 +10,6 @@ import { ToolJobExecutor } from "./executor"
 import { type ToolJob, type JobOwner } from "./store"
 import { normalizeOutcome, externalJobs } from "./outcome"
 import type { ToolResult } from "../types"
-import { resolveExecutionMode, type ExecutionMode } from "../execution-policy"
 import { errorMessage } from "@clara/shared"
 import { isCoordinatorTool, workflowNames } from "../workflows/spec"
 import { COMIC_AGENT_TOOLS } from "../comic-strips/coordinator"
@@ -67,35 +66,32 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	return executor
 }
 
-export async function dispatchToolJob(input: {
+interface ToolJobRequest {
 	name: string
 	args: Record<string, unknown>
 	callId: string
-	mode: ExecutionMode
 	owner: JobOwner
 	resources: string[]
 	dependencies: string[]
 	signal?: AbortSignal
 	execute?: (signal: AbortSignal) => Promise<string | ToolResult>
-}): Promise<ToolResult> {
+}
+
+/** Admission for the media-library HTTP workflow; model tool calls use dispatchToolJob and wait. */
+export function enqueueToolJob(input: ToolJobRequest): ToolJob {
 	input.signal?.throwIfAborted()
-	resolveExecutionMode(input.name, input.args, { mode: input.mode })
 	if (input.owner.userId !== currentUserId()) throw new Error("Tool job owner does not match the execution context")
 	const executor = getToolJobExecutor()
 	const job = executor.store.create(input)
 	if (input.execute && job.status === "queued") overrides.set(job.id, input.execute)
-	// Admission and storage finish before the acknowledgement. Execution owns
-	// its own signal; normal chat completion does not cancel detached jobs.
+	startToolJobs()
 	void executor.tick().catch((error: unknown) => console.error("Tool queue failed:", errorMessage(error)))
-	if (input.mode === "async") {
-		startToolJobs()
-		return {
-			ok: true,
-			text: "Tool job accepted. Completion is pending; do not submit a duplicate.",
-			execution: { mode: "async", jobId: job.id, status: "accepted" },
-			data: { status: "accepted", job_id: job.id },
-		}
-	}
+	return job
+}
+
+export async function dispatchToolJob(input: ToolJobRequest): Promise<ToolResult> {
+	const job = enqueueToolJob(input)
+	const executor = getToolJobExecutor()
 	const abort = () => {
 		if (input.name === "run_playbook" && input.signal?.reason instanceof RuntimeShutdownError) return
 		void executor
@@ -105,6 +101,7 @@ export async function dispatchToolJob(input: {
 	input.signal?.addEventListener("abort", abort, { once: true })
 	try {
 		const completed = await executor.wait(job.id, input.signal)
+		await executor.acknowledgeFailure(job.id)
 		return {
 			...(completed.result ?? { ok: false, text: `Tool job ${completed.status}.` }),
 		}
@@ -128,7 +125,9 @@ function requireOwnedJob(id: string): void {
 }
 export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolResult> {
 	requireOwnedJob(id)
-	const job = await getToolJobExecutor().wait(id, signal, timeoutMs)
+	const executor = getToolJobExecutor()
+	const job = await executor.wait(id, signal, timeoutMs)
+	await executor.acknowledgeFailure(id)
 	return {
 		...(job.result ?? { ok: false, text: `Tool job ${job.status}.` }),
 	}

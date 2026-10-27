@@ -24,9 +24,7 @@ publish all Markdown modules and their manifest together in a numbered folder.
 
 ## How Clara changes identity
 
-Native `propose_identity_edit` calls wait for the saved verdict. Existing async
-workflow callers receive a job ID and can inspect it through [tool jobs](tool-jobs.md).
-Acceptance alone does not establish approval or publication.
+`propose_identity_edit` waits for the saved verdict. Completion alone does not establish approval; inspect the verdict before claiming publication.
 
 Discover the identity tools with `tools_list({"group":"identity"})`. Call
 `read_identity({"key":"soul"})` to read every module belonging to the calling voice, its ordered

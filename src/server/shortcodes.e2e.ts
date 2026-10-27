@@ -361,7 +361,7 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 		JSON.stringify({
 			...pulse,
 			continue_on_result: true,
-			tool_call_args: { ...pulse.tool_call_args, _execution: { mode: "wait" } },
+			tool_call_args: pulse.tool_call_args,
 		}),
 	)
 	const { id: sessionId } = (await (
@@ -575,7 +575,7 @@ it("keeps own-thought guidance after a new inline action's result", async () => 
 		JSON.stringify({
 			...pulse,
 			continue_on_result: true,
-			tool_call_args: { ...pulse.tool_call_args, _execution: { mode: "wait" } },
+			tool_call_args: pulse.tool_call_args,
 		}),
 	)
 	const { id: sessionId } = (await (
@@ -759,7 +759,7 @@ it("plays every SFX in response order and waits for a breathing loop before its 
 				messages: [{ role: "user", content: "Perform three sounds." }],
 			}),
 		})
-		expect(await response.text()).not.toContain('"type":"error"')
+		const completion = response.text()
 		const { runWithUserContext } = await import("$lib/server/core/users")
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
 		const jobs = () =>
@@ -768,7 +768,7 @@ it("plays every SFX in response order and waits for a breathing loop before its 
 					.store.sessionJobs(sessionId)
 					.filter((job) => job.name === "play_sfx"),
 			)
-		expect(jobs()).toHaveLength(3)
+		await waitFor(() => Promise.resolve(jobs().length === 3))
 		await waitFor(() => Promise.resolve(soundPlayback.play.mock.calls.length === 1))
 		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual(["first-sound"])
 		releaseFirst()
@@ -785,6 +785,7 @@ it("plays every SFX in response order and waits for a breathing loop before its 
 		expect(messageIds[0]).toEqual(expect.any(Number))
 		expect(new Set(messageIds).size).toBe(1)
 		releaseLoop()
+		expect(await completion).not.toContain('"type":"error"')
 		await waitFor(() => Promise.resolve(jobs().every((job) => job.status === "succeeded")))
 		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual([
 			"first-sound",

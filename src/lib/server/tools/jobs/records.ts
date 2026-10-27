@@ -18,7 +18,6 @@ export function parseJob(value: unknown): JobRecord {
 		typeof value.callKey !== "string" ||
 		typeof value.callId !== "string" ||
 		typeof value.name !== "string" ||
-		!["async", "wait"].includes(value.mode as string) ||
 		!object(value.owner) ||
 		typeof value.owner.userId !== "string" ||
 		typeof value.owner.runId !== "string" ||
@@ -63,7 +62,9 @@ export function parseJob(value: unknown): JobRecord {
 		)
 	)
 		throw new Error("Invalid tool job record")
-	return structuredClone(value as unknown as JobRecord)
+	// Old stored jobs may carry a mode. It no longer controls execution or delivery.
+	const { mode: _legacyMode, ...record } = value
+	return structuredClone(record as unknown as JobRecord)
 }
 export interface Payload {
 	revision: number

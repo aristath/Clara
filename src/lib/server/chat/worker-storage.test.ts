@@ -99,7 +99,6 @@ it("recovers worker actions and exact message results after a cold reopen", asyn
 		name: "read_doc",
 		args: { path: "storage.md" },
 		callId: "call",
-		mode: "wait" as const,
 		owner: { userId: files.userId, sessionId: id, messageId: message.id, runId: "run", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],

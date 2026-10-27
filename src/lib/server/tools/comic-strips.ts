@@ -55,7 +55,6 @@ export const comicStripTools: BuiltinTool[] = [
 				name: "generate_comic_strip",
 				args,
 				callId: randomUUID(),
-				mode: "async",
 				owner: {
 					userId: currentUserId(),
 					sessionId: ctx?.sessionId,

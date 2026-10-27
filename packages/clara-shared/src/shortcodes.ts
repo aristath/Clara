@@ -87,9 +87,25 @@ export function shortcodeReceiptText(
 /** Historical intent lives in runtime data, never reconstructed assistant speech. */
 export function inlineActionData(call: ToolCallPart, parts: readonly MessagePart[]): string {
 	const raw = call.shortcode!.raw
-	const body = raw.replace(/^<[^>]*>/, "").replace(/<\/[^>]*>$/, "")
-	const visible =
-		call.shortcode!.visible ?? (!!body && parts.some((part) => part.type === "text" && part.text.includes(body)))
+	// Find the opening delimiter without mistaking a quoted property value for it.
+	let quote = "",
+		end = -1
+	for (let i = 1; i < raw.length; i++) {
+		const ch = raw[i]
+		if (quote) {
+			if (ch === quote) quote = ""
+		} else if (ch === '"' || ch === "'") quote = ch
+		else if (ch === ">") {
+			end = i
+			break
+		}
+	}
+	const body = end < 0 ? "" : raw.slice(end + 1).replace(new RegExp(`</${call.shortcode!.name}\\s*>?$`, "i"), "")
+	const spoken = parts
+		.filter((p) => p.type === "text")
+		.map((p) => p.text)
+		.join("")
+	const visible = call.shortcode!.visible ?? (!!body && spoken.includes(body))
 	return runtimeJson({
 		kind: "inline_action",
 		name: call.shortcode!.name,

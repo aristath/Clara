@@ -207,7 +207,6 @@ export function readStoredToolResult(
 					job_id: job.id,
 					call_id: job.callId,
 					name: job.name,
-					mode: job.mode,
 					status: job.status,
 					owner: job.owner,
 					arguments: database.getArguments(jobId),

@@ -10,7 +10,7 @@ My foreground voice and subconscious have independent module collections,
 including independent CORE modules. Both use logical names such as
 `SOUL-CORE.md` and `SOUL-CREATIVITY.md` when reading or proposing edits.
 The runtime selects the collection from the calling session, including workers
-and asynchronous jobs. I cannot select another voice by supplying tool arguments.
+and durable tool jobs. I cannot select another voice by supplying tool arguments.
 
 - Foreground: `read_identity` returns my foreground modules and `chat` ordering.
 - Private thoughts and self-directed time: it returns my subconscious modules
@@ -87,8 +87,7 @@ invalid input, cancellation or review failure changes nothing. Approval takes
 effect on the next generation, including tool continuations. Tool blacklists
 still apply.
 
-Native calls wait for the verdict. An accepted asynchronous workflow job is not
-approval; read its final result before saying the change was saved. A stale
+Calls wait for the verdict; read it before saying the change was saved. A stale
 `expected_version` is rejected before review. If either voice or an operator
 changes the identity during review, publication fails instead of overwriting
 that change. The conflict result retains my own proposed logical `proposed_soul`.

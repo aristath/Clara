@@ -49,13 +49,12 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 			id: "review-job",
 			name: "generate_image",
 			callId: "call-image",
-			mode: "async",
 			status: "succeeded",
 			owner: { userId: currentUserId(), sessionId: session.id, messageId: assistant.id, runId: "old-run" },
 			updatedAt: 1,
 		} as ToolJobMetadata)
 		expect(chatStore().messages(session.id)[1].content.parts).toContainEqual(
-			expect.objectContaining({ type: "tool_result", id: "job-result:review-job" }),
+			expect.objectContaining({ type: "tool_result", id: "call-image" }),
 		)
 	})
 })

@@ -78,7 +78,6 @@ export class ToolJobStore {
 						parentIteration: call.iteration,
 						messageId: undefined,
 					},
-					mode: "wait" as const,
 					resources: [],
 					dependencies: [],
 					external: [],
@@ -154,12 +153,12 @@ export class ToolJobStore {
 	latestCall(callId: string, sessionId: string): ToolJobMetadata | undefined {
 		return this.sessionJobs(sessionId).findLast((row) => row.callId === callId)
 	}
-	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "mode" | "status" | "owner">[] {
-		return this.files.forRun(runId, sessionId).map(({ id, mode, status, owner }) => ({ id, mode, status, owner }))
+	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "status" | "owner">[] {
+		return this.files.forRun(runId, sessionId).map(({ id, status, owner }) => ({ id, status, owner }))
 	}
-	recoveryStatus(id: string): Pick<ToolJob, "mode" | "status"> | undefined {
+	recoveryStatus(id: string): Pick<ToolJob, "status"> | undefined {
 		const row = this.getMetadata(id)
-		return row ? { mode: row.mode, status: row.status } : undefined
+		return row ? { status: row.status } : undefined
 	}
 	list(statuses?: JobStatus[]): ToolJob[] {
 		return this.listMetadata(statuses).map((row) => this.get(row.id)!)
@@ -200,7 +199,6 @@ export class ToolJobStore {
 		const record: JobRecord = {
 			name: input.name,
 			callId: input.callId,
-			mode: input.mode,
 			owner: input.owner,
 			resources: input.resources,
 			dependencies: input.dependencies,
@@ -299,8 +297,8 @@ export class ToolJobStore {
 			if (terminalJobStatuses.includes(row.status)) return false
 			row.status = status
 			if (
-				row.mode === "async" &&
 				row.owner.sessionId &&
+				!row.owner.parentJobId &&
 				(status === "failed" || status === "unknown") &&
 				!row.event
 			)
@@ -381,7 +379,6 @@ export class ToolJobStore {
 				callId: `notice-${event.id}`,
 				callKey: `notice:${source.id}`,
 				name: COMPLETION_NOTICE,
-				mode: "async",
 				owner: {
 					userId: source.owner.userId,
 					sessionId: source.owner.sessionId,
@@ -496,7 +493,7 @@ export class ToolJobStore {
 	}
 	enqueueResume(id: string): void {
 		this.change(id, (row) => {
-			if (!row.owner.sessionId || row.event) return false
+			if (!row.owner.sessionId || (row.event && row.event.status !== "done")) return false
 			row.event = this.newEvent(row, "resume")
 		})
 	}

@@ -207,7 +207,7 @@ describe("run-scoped tool exposure", () => {
 				runId: "run",
 				workspace: "/tmp",
 			}),
-		).rejects.toThrow("immediate wait")
+		).rejects.toThrow("Execution modes were removed")
 	})
 
 	it("includes disconnected sources with explicitly permitted child names under default-deny", async () => {
@@ -293,6 +293,15 @@ describe("run-scoped tool exposure", () => {
 			expect.arrayContaining(["memory_search", "memory_read", "memory_update", "memory_delete"]),
 		)
 		expect(names(exposure.visibleTools())).not.toContain("memory_record")
+	})
+	it("retains the used chat tool without retaining unrelated chat operations", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		await exposure.execute("tools_list", { group: "chat" })
+		exposure.completeStep!(["read_chat_messages"])
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toContain("read_chat_messages")
+		expect(names(exposure.visibleTools())).not.toContain("create_chat")
+		expect(names(exposure.visibleTools())).not.toContain("next_chat_message")
 	})
 
 	it("reports partial discovery and retries an offline source without losing local tools", async () => {
@@ -448,7 +457,7 @@ describe("run-scoped tool exposure", () => {
 					runId: "run",
 					workspace: "/tmp",
 				}),
-			).rejects.toThrow("requires wait execution")
+			).rejects.toThrow("Execution modes were removed")
 		},
 	)
 	it("routes colliding MCP names through their exact resolved binding", async () => {

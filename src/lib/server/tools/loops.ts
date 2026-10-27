@@ -100,7 +100,6 @@ function loopTool(name: "foreach" | "repeat"): BuiltinTool {
 				name,
 				args,
 				callId: randomUUID(),
-				mode: "wait",
 				owner: {
 					userId: currentUserId(),
 					profile: ctx?.profile,

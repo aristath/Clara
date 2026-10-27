@@ -3,7 +3,6 @@ import { getBuiltinToolDefinitions } from "./registry"
 import {
 	executionResources,
 	normalizedExecutionArguments,
-	resolveExecutionMode,
 	splitExecutionArguments,
 	toolExecutionPolicy,
 } from "./execution-policy"
@@ -16,49 +15,27 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 	})
 	for (const d of definitions)
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)
-	expect(toolExecutionPolicy("himalaya_message_tags_update").mode).toBe("async")
-	expect(toolExecutionPolicy("himalaya_message_tags_search").mode).toBe("wait")
+	expect(toolExecutionPolicy("himalaya_message_tags_update").resource).toBe("mail")
+	expect(toolExecutionPolicy("himalaya_message_tags_search").resource).toBe("mail")
 	expect(policies).not.toHaveProperty("himalaya_configure")
-	expect(toolExecutionPolicy("mcp__new_server__unknown").mode).toBe("wait")
+	expect(toolExecutionPolicy("mcp__new_server__unknown")).toEqual({})
 })
 
-it.each([
-	["generate_image", {}, "async"],
-	["generate_speech", {}, "async"],
-	["set_status", {}, "async"],
-	["create_speech_clone_prompt", {}, "async"],
-	["mcp__firefox__new_page", {}, "wait"],
-	["himalaya_message_reply", {}, "wait"],
-	["himalaya_message_reply", { send: true }, "async"],
-	["himalaya_message_compose", { save: "drafts" }, "async"],
-	["himalaya_mailbox_create", { name: "Invoices" }, "async"],
-	["himalaya_message_tags_update", { message_ids: ["1"], add: ["invoices"] }, "async"],
-	["mcp__firefox__screenshot_page", {}, "wait"],
-	["mcp__firefox__screenshot_page", { saveTo: "/tmp/file.png" }, "async"],
-	["run_shell", { command: "echo x" }, "wait"],
-	["spawn_agent", {}, "wait"],
-	["foreach", {}, "async"],
-	["repeat", {}, "async"],
-	["loop_results", {}, "wait"],
-])("resolves %s according to its actual argument contract", (name, args, mode) => {
-	expect(resolveExecutionMode(name, args as Record<string, unknown>, {})).toBe(mode)
+it.each(["wait", "async", "later"])("rejects the removed execution mode %s", (mode) => {
+	expect(() => splitExecutionArguments({ _execution: { mode } })).toThrow("Execution modes were removed")
 })
 
-it("coerces documented representations before resolving the conditional mode", () => {
+it("coerces documented representations without any argument-sensitive execution mode", () => {
 	const definition = getBuiltinToolDefinitions().find(
 		(d) => d.type === "function" && d.function.name === "himalaya_message_compose",
 	)!
 	const args = normalizedExecutionArguments(definition, { send: "True" })
 	expect(args.send).toBe(true)
-	expect(resolveExecutionMode("himalaya_message_compose", args, {})).toBe("async")
 })
 
 it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
-	"requires wait execution internally for %s without advertising scheduling controls",
+	"exposes %s without execution-mode controls",
 	(name) => {
-		expect(resolveExecutionMode(name, {}, {})).toBe("wait")
-		expect(resolveExecutionMode(name, {}, { mode: "wait", depends_on: ["prerequisite"] })).toBe("wait")
-		expect(() => resolveExecutionMode(name, {}, { mode: "async" })).toThrow("requires wait execution")
 		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
 		if (definition.type !== "function") throw new Error("Expected a function tool")
 		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
@@ -89,12 +66,11 @@ it.each([
 it("keeps execution controls separate from provider business arguments and permits explicit dependencies", () => {
 	const { args, options } = splitExecutionArguments({
 		text: "hello",
-		_execution: { mode: "wait", depends_on: ["job-1"] },
+		_execution: { depends_on: ["job-1"] },
 	})
 	expect(args).toEqual({ text: "hello" })
-	expect(resolveExecutionMode("generate_speech", args, options)).toBe("wait")
 	expect(options.depends_on).toEqual(["job-1"])
-	expect(() => splitExecutionArguments({ _execution: { mode: "later" } })).toThrow(/async or wait/)
+	expect(() => splitExecutionArguments({ _execution: { mode: "later" } })).toThrow(/Execution modes were removed/)
 	expect(() => splitExecutionArguments({ _execution: { depends_on: "job-1" } })).toThrow(/array/)
 	expect(() => splitExecutionArguments({ _execution: { retry: true } })).toThrow(/Unknown/)
 })

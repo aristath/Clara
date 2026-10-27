@@ -25,7 +25,6 @@ function fixture() {
 			name,
 			args,
 			callId: `call-${seq++}`,
-			mode: "wait",
 			owner: { userId: "ari", sessionId: "chat", runId: "original", workspace: "/tmp" },
 			resources: [],
 			dependencies: [],

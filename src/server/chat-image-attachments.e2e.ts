@@ -20,7 +20,7 @@ let baseURL: string
 let cookie = ""
 let turn = 0
 let multiple = false
-let background = false
+let holdGeneration = false
 let releaseGeneration: (() => void) | undefined
 let releaseFinal: (() => void) | undefined
 
@@ -92,7 +92,7 @@ beforeAll(async () => {
 	}))
 	vi.doMock("$lib/server/integrations/imagegen", () => ({
 		generateImage: async () => {
-			if (background)
+			if (holdGeneration)
 				await new Promise<void>((resolve) => {
 					releaseGeneration = resolve
 				})
@@ -114,7 +114,6 @@ beforeAll(async () => {
 										{
 											name: "generate_image",
 											args: {
-												_execution: { mode: background ? "async" : "wait" },
 												prompt: "a square",
 												filename: "generated.png",
 												alt: "Generated square",
@@ -125,7 +124,6 @@ beforeAll(async () => {
 													{
 														name: "edit_image",
 														args: {
-															_execution: { mode: "wait" },
 															input_path: join(claraDir, "reference.png"),
 															instruction: "make it blue",
 															filename: "edited.png",
@@ -135,7 +133,6 @@ beforeAll(async () => {
 													{
 														name: "attach_image",
 														args: {
-															_execution: { mode: "wait" },
 															path: join(claraDir, "reference.png"),
 															filename: "existing.png",
 															alt: "Existing square",
@@ -144,7 +141,7 @@ beforeAll(async () => {
 												]
 											: []),
 									].slice(current - 2, current - 1)
-						if (background && current === 2)
+						if (holdGeneration && current === 2)
 							yield { choices: [{ index: 0, delta: { content: "Generating the image." } }] }
 						yield {
 							choices: [
@@ -233,17 +230,17 @@ afterAll(async () => {
 })
 
 describe("automatic image attachments", () => {
-	it("continues after async admission and delivers the later image without waking the completed model run", async () => {
+	it("waits for image completion before the model continues and preserves the attachment after reload", async () => {
 		turn = 0
 		multiple = false
-		background = true
+		holdGeneration = true
 		releaseGeneration = undefined
 		releaseFinal = undefined
 		const page = await context.newPage()
 		try {
 			await page.goto("/app/chat")
 			await page.getByRole("button", { name: "New chat", exact: true }).click()
-			await page.getByLabel("Message").fill("Make an image in the background.")
+			await page.getByLabel("Message").fill("Make an image.")
 			const [response] = await Promise.all([
 				page.waitForResponse(
 					(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat/queue"),
@@ -253,25 +250,23 @@ describe("automatic image attachments", () => {
 			const {
 				message: { sessionId },
 			} = (await response.json()) as { message: { sessionId: string } }
-			await waitFor(
-				async () =>
-					Boolean(releaseGeneration) &&
-					Boolean(releaseFinal) &&
-					JSON.stringify(await rows(sessionId)).includes("Tool job accepted."),
-			)
-			expect(turn).toBe(3)
-			expect(images((await rows(sessionId)).find((row) => row.role === "assistant")!)).toHaveLength(0)
-			finishModelTurn()
-			await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
+			await waitFor(() => Boolean(releaseGeneration))
+			expect(turn).toBe(2)
+			expect(releaseFinal).toBeUndefined()
+			expect(JSON.stringify(await rows(sessionId))).not.toContain("Tool job accepted.")
+			expect((await rows(sessionId)).flatMap(images)).toHaveLength(0)
 			finishGeneration()
+			await waitFor(() => Boolean(releaseFinal))
 			await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
 			expect(turn).toBe(3)
+			finishModelTurn()
+			await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
 			await page.reload()
 			await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
 		} finally {
 			finishModelTurn()
 			finishGeneration()
-			background = false
+			holdGeneration = false
 			await page.close()
 		}
 	})

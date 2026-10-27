@@ -1,5 +1,4 @@
 import type { ToolPermissionProfileId } from "$lib/types/settings"
-import type { ExecutionMode } from "../execution-policy"
 import type { ToolResult } from "../types"
 
 /** Internal work that remains pending until Clara consumes a delivered result. */
@@ -29,7 +28,6 @@ export interface ToolJob {
 	callId: string
 	name: string
 	args: Record<string, unknown>
-	mode: ExecutionMode
 	owner: JobOwner
 	resources: string[]
 	dependencies: string[]

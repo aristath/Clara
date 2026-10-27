@@ -69,8 +69,7 @@ Workers are retained for recovery and inspection but omitted from chat lists,
 phone sync, and chat-completion notifications. Their microphone and automatic
 speech playback preferences are disabled.
 
-Native `spawn_agent` calls wait; explicit internal workflow scheduling can return an accepted
-job ID. The result becomes terminal after the worker and its child jobs settle.
+`spawn_agent` waits for the worker and its child jobs to settle before returning its result.
 Successful background completion does not trigger a parent model turn. See
 [tool jobs](tool-jobs.md) for cancellation, recovery, and loop contracts.
 The [contextual implementation](../src/lib/server/tools/contextual.ts) also exposes

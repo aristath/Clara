@@ -3,7 +3,6 @@ import { projectSystemContext } from "./system-context"
 import { loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
 import { executeShortcode } from "../shortcodes/runtime"
-import { ReadProgress, recoveryText } from "./loop-recovery"
 import { innerObservations, thoughtState } from "../inner-voice/store"
 import { isInnerThoughtMetadata, parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatStore } from "./file-store"
@@ -50,6 +49,7 @@ import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 
+const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
@@ -120,7 +120,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		})
 
 		let tools = initialTools
-		const readProgress = new ReadProgress()
 		const continuedResults = new Set<string>()
 		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const resultBudget = resultContextBudget(effectiveContextWindow)
@@ -223,7 +222,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		while (true) {
 			if (run.steeringQueue.length) {
 				continuedResults.clear()
-				readProgress.reset()
 			}
 			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
 			if (signal.aborted) {
@@ -231,13 +229,18 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				finishRun(run, "cancelled")
 				return
 			}
-			iterations++
+			if (iterations++ >= MAX_TOOL_ITERATIONS) {
+				terminalError = `tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
+				emitRunError(run, terminalError)
+				break
+			}
 			// Steer messages queued while the previous turn was in flight are injected
 			// here, at the step boundary, so the next LLM call sees them. Splitting the
 			// assistant message keeps transcript order: pre-steer text stays on the old
 			// row, the steer's user message lands between, and the continuation streams
-			// into the fresh row. Useful long work is not a loop merely because it has
-			// many steps; cancellation and concrete repetition recovery remain available.
+			// into the fresh row. The iteration cap is checked first so a steer queued on
+			// the final allowed iteration stays queued (deferred) instead of being
+			// "delivered" into a run that then errors out.
 			const steered = drainSteeringQueue(run)
 			// A model/tool exchange is complete even while the user-visible run continues.
 			if (
@@ -531,24 +534,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					tagMessageReference(message, { sessionId: run.sessionId, messageId: run.assistantMessageId }),
 				),
 			)
-			const stagnant = turn.toolCalls.some(
-				(call) =>
-					call.function?.name &&
-					readProgress.observe(
-						call.function.name,
-						call.function.arguments ?? "{}",
-						toolResultMessages.filter(
-							(message) => message.role === "tool" && message.tool_call_id === call.id,
-						),
-					),
-			)
-			if (stagnant) {
-				const content = recoveryText(currentMessages)
-				currentMessages = currentMessages.filter(
-					(message) => !(message.role === "system" && message.name === "clara_recovery"),
-				)
-				currentMessages.push({ role: "system", name: "clara_recovery", content })
-			}
 			tools = toolExposure?.visibleTools() ?? tools
 		}
 

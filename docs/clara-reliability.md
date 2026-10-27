@@ -15,14 +15,13 @@ failures and unknown outcomes return. Results from one generation are collected
 together. Continuing does not require another visible reply. An identical action result already
 delivered in the same continuation chain does not trigger another generation. Cancelled work does
 not resume, and durable delivery remains idempotent. Native calls wait for their
-actual result; every emitted call receives handling, even when a backend ignores
-its request to emit only one call.
+actual result. The runtime enforces the original limit of one native tool call per model step.
 
 `memory_read()` can read back the single confirmed save in the current response.
 An explicit ID selects another memory. Missing, ambiguous or uncertain saves
 never supply an inferred ID. The harness retains hashes after search/read so
 ordinary updates and deletion keep concurrency protection without exposing hashes
-as model parameters. The small memory, conversation-note and chat tool families stay available once used, including during repair and read-back. An advanced record caller retains its explicit contract.
+as model parameters. The small memory and conversation-note families stay available once used, including during repair and read-back. Chat tools retain only the operations actually used. An advanced record caller retains its explicit contract.
 
 The original current request remains available after a short continuation such as
 Proceed. The existing conversation note reloads outside compaction, including
@@ -51,17 +50,17 @@ External services retain their domain contracts and permissions.
 
 The audit applied these decisions across that surface:
 
-| Surface                                       | Decision                                                                                                                                                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every built-in and MCP schema                 | Remove the injected scheduling object and repeated execution paragraph; keep scheduling and resource/dependency coordination internal.                                                                   |
-| Memory                                        | Give ordinary operations direct arguments; move structured filters, full records, vocabulary and graphs into memory-details. Preserve internal compatibility and existing denials.                       |
-| Conversation and working notes                | Keep exact ID retrieval and archive tools; add a reader with an internal bookmark rather than model-managed offsets. Reuse the existing conversation note.                                               |
-| Files, shell and scratchpads                  | Keep paths and write content explicit. Wait for native results; do not invent missing write content.                                                                                                     |
-| Images, video, voice, presence and status     | Keep expressive choices and existing generation capabilities. Inline execution owns backend selection, receipts and quiet success policy.                                                                |
-| Events, todos, automations and administration | Retain domain choices and advanced concurrency contracts. Remove long TODO descriptions, synchronization metadata and recipe-administration procedures from ambient context. Detail remains retrievable. |
-| Playbooks, agents and loops                   | Keep explicit delegation/workflow inputs and their advanced internal scheduling compatibility. Ordinary chat is not stopped merely for passing 100 useful steps.                                         |
-| Identity and permissions                      | Keep reviewed identity publication, ownership and explicit denials. Retain the original tool-intent guard, its editable notices, Settings controls and runtime checks.                                   |
-| External MCP services                         | Keep meaningful service arguments and existing descriptions. Apply the shared scheduling cleanup without silently changing another service's API.                                                        |
+| Surface                                       | Decision                                                                                                                                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every built-in and MCP schema                 | Wait for every tool result; remove execution modes while retaining resource and prerequisite coordination.                                                                         |
+| Memory                                        | Give ordinary operations direct arguments; move structured filters, full records, vocabulary and graphs into memory-details. Preserve internal compatibility and existing denials. |
+| Conversation and working notes                | Keep exact ID retrieval and archive tools; add a reader with an internal bookmark rather than model-managed offsets. Reuse the existing conversation note.                         |
+| Files, shell and scratchpads                  | Keep paths and write content explicit. Wait for native results; do not invent missing write content.                                                                               |
+| Images, video, voice, presence and status     | Keep expressive choices and existing generation capabilities. Inline execution owns backend selection, receipts and quiet success policy.                                          |
+| Events, todos, automations and administration | Retain domain choices and advanced concurrency contracts. Restore TODO descriptions, event metadata, and operational context safeguards from before the simplification.            |
+| Playbooks, agents and loops                   | Keep delegation and workflow inputs. Restore the original 100-step overall chat limit; each tool call waits for completion.                                                        |
+| Identity and permissions                      | Keep reviewed identity publication, ownership and explicit denials. Retain the original tool-intent guard, its editable notices, Settings controls and runtime checks.             |
+| External MCP services                         | Keep meaningful service arguments and existing descriptions. Await their results without changing another service's API.                                                           |
 
 The existing argument normalizer remains responsible for clear representations.
 Ordinary memory tools reject unknown fields with a concise signature correction;
@@ -82,13 +81,18 @@ remain. Recalled memory text appears once at its latest relevant source, and a
 context-free continuation does not independently recall unrelated memories.
 Canonical chats, underlying reminders, events and saved evidence are preserved.
 
-Recovery replaces generic self-analysis invitations with the current request,
-conversation note and latest result. Repeated unchanged reads prompt orientation;
-advancing pages and job polling do not count as stagnation. If unchanged
-navigation repeats after concrete recovery, the run stops with its request,
-results and reading position intact.
+The original short, escalating output-loop recovery messages are restored. The
+default permits ten retries, configurable with `CLARA_LOOP_GUARD_MAX_RETRIES`;
+the strongest stopping message is reserved for the final retry. The detector's
+existing repetition thresholds remain unchanged. The uncalibrated repeated-read
+hard stop is removed; the original 100-step run limit is restored. The current
+request and conversation note remain available independently of recovery wording.
 
-## Measurements
+## Historical measurements
+
+These measurements describe the original simplification experiment before the
+restoration. They are not measurements of the current templates or evidence for
+the recovery retry default.
 
 A controlled comparison used the same synthetic identity, conversation note,
 reader position, ten reminders and calendar occurrence against the starting

@@ -112,9 +112,8 @@ to obtain the missing text.
 
 ## Execution policy
 
-Ordinary native calls wait for their result; operational schemas do not expose
-scheduling controls. Existing workflows retain internal scheduling support. An accepted detached job is not
-a completed action. See [tool jobs](tool-jobs.md) for policy, persistence,
+Native and inline-action calls wait for their result before the next model generation.
+Execution modes have been removed. Internal workflow prerequisites and resource ordering remain. See [tool jobs](tool-jobs.md) for policy, persistence,
 resource ordering, recovery, and terminal result delivery.
 
 ## Argument normalization
@@ -233,8 +232,7 @@ recovery-manifest result explicitly reports `offsetUnit: "jobs"` instead.
 Both readers accept at most 16000 characters per request, with additional
 model-output bounds. `write_file` replaces the file by default or appends with
 `append: true`; create its parent directory separately before writing.
-Native `write_file` calls wait for completion. Existing asynchronous workflow callers wait for
-its accepted job before reading, validating, or running the newly written file.
+`write_file` waits for completion before reading, validating, or running the newly written file.
 `list_directory` requires `path` and returns a text listing of immediate names;
 it has no recursive or pagination argument.
 

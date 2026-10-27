@@ -19,7 +19,7 @@ export function cycleCompletedAt(scope: AutonomyScope, cycle: NonNullable<Autono
 			jobs.some(
 				(job) =>
 					!terminalJobStatuses.includes(job.status) ||
-					(job.mode === "async" && job.deliveredAt === null && job.status !== "cancelled") ||
+					(job.deliveredAt === null && job.status !== "cancelled") ||
 					["queued", "running"].includes(store.files.get(job.id)?.event?.status ?? ""),
 			)
 		)

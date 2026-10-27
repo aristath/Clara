@@ -18,14 +18,10 @@ function setup(backend: JobBackend, path = ":memory:", concurrency = 8) {
 	executors.push(executor)
 	return { db, store, executor }
 }
-function create(
-	store: ToolJobStore,
-	options: Partial<Pick<ToolJob, "callId" | "mode" | "resources" | "dependencies">> = {},
-) {
+function create(store: ToolJobStore, options: Partial<Pick<ToolJob, "callId" | "resources" | "dependencies">> = {}) {
 	return store.create({
 		name: "action",
 		args: { value: 1 },
-		mode: "async",
 		callId: "call-1",
 		owner: { userId: "ari", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
 		resources: [],
@@ -412,7 +408,6 @@ it("retains an accepted blocking playbook job across graceful shutdown and resum
 	const job = first.store.create({
 		name: "run_playbook",
 		args: { playbook_id: "capture" },
-		mode: "wait",
 		callId: "capture",
 		owner: { userId: "ari", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
 		resources: [],

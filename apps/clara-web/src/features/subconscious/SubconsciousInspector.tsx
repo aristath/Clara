@@ -350,7 +350,7 @@ function Execution({ detail: d, onSelect }: { detail: SubconsciousDetail; onSele
 						{j.name} · {j.status}
 					</Text>
 					<Text size="sm">
-						{j.id} · {j.mode} · {time(j.createdAt)} to {time(j.updatedAt)}
+						{j.id} · {time(j.createdAt)} to {time(j.updatedAt)}
 					</Text>
 					<Text size="sm">
 						Result delivered: {j.deliveredAt === null ? "Not delivered" : time(j.deliveredAt)}

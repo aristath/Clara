@@ -12,8 +12,6 @@ export interface ToolResult {
 	/** Internal canonical output reference; ignored by typed workflow consumers. */
 	resultId?: string
 	resultUpdatedAt?: number
-	/** Runtime-owned receipt, not inferred from provider output text. */
-	execution?: { mode: "async"; jobId: string; status: "accepted" }
 	data?: Record<string, unknown>
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 	/** Saved assets to attach to the assistant message, independently of model text. */

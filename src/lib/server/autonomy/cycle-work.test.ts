@@ -23,7 +23,6 @@ it("waits for live chat, async tool work, result delivery, and ordinary continua
 			name: "read_doc",
 			args: { path: "autonomy.md" },
 			callId: "async-job",
-			mode: "async",
 			owner: { userId: "clara", runId: run.id, sessionId, workspace: "/tmp" },
 			resources: [],
 			dependencies: [],

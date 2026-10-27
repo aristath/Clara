@@ -3,7 +3,7 @@ import { videoTools, completeVideo } from "./videos"
 import { submitVideo, videoJobStatus, waitForVideo } from "../integrations/videogen"
 import { saveAssetFile } from "../chat/assets"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
-import { executionResources, resolveExecutionMode } from "./execution-policy"
+import { executionResources } from "./execution-policy"
 import { resolve } from "node:path"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -64,10 +64,9 @@ beforeEach(() => {
 })
 afterEach(() => vi.resetAllMocks())
 
-it("exposes two discoverable GPU tools with distinct contracts and background defaults", () => {
+it("exposes two discoverable GPU tools with distinct contracts and resource coordination", () => {
 	for (const name of ["generate_video", "generate_clara_animation"]) {
 		expect(getBuiltinToolCatalog().find((t) => t.name === name)?.category).toBe("Videos")
-		expect(resolveExecutionMode(name, {}, {})).toBe("async")
 		expect(executionResources(name, {}, "ari")).toEqual(executionResources("generate_image", {}, "ari"))
 	}
 	const definition = getBuiltinToolDefinitions().find(

@@ -106,7 +106,7 @@ ignored checkout `.env` through the MCP adapter.
   otherwise Core uses its local HTTP port. See [messages.ts](../src/lib/server/chat/messages.ts).
 
 The repeat guard supports `CLARA_LOOP_GUARD=off`, `CLARA_LOOP_GUARD_ACTION`
-(`heal` or `log`, default `heal`), `CLARA_LOOP_GUARD_MAX_RETRIES` (3),
+(`heal` or `log`, default `heal`), `CLARA_LOOP_GUARD_MAX_RETRIES` (10),
 `CLARA_LOOP_GUARD_WINDOW_BYTES` (262144), `CLARA_LOOP_GUARD_REPEATS` (30), and
 `CLARA_LOOP_GUARD_CHECK_INTERVAL_MS` (5000). Rate-limit recovery uses
 `CLARA_LLM_RATE_LIMIT_MAX_RETRIES` (8) and `CLARA_LLM_RATE_LIMIT_COOLDOWN_MS` (65000).

@@ -203,6 +203,12 @@ export class ToolJobExecutor {
 			}
 		}
 	}
+	async acknowledgeFailure(id: string): Promise<void> {
+		await this.save(() => {
+			const event = this.store.files.get(id)?.event
+			if (event?.kind === "failure") this.store.dismissFailure(event.id)
+		})
+	}
 	private async run(job: ToolJob, signal: AbortSignal): Promise<void> {
 		let result: ToolResult
 		try {

@@ -15,9 +15,7 @@ A new installation starts with `{ "text": "", "updatedAt": 0 }`.
 
 ## Setting status from Clara
 
-Native `set_status` calls return the saved status. Successful inline presence
-and status updates do not require another generation. Existing async workflow
-callers can inspect their job through [tool jobs](tool-jobs.md).
+`set_status` returns the saved status. Successful inline presence and status updates do not require another generation.
 
 Discover `set_status` with `tools_list({"group":"status"})`, then call
 `set_status({"text":"☀️ Curious"})`. It requires a nonempty `text` string and

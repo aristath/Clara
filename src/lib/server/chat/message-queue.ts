@@ -215,7 +215,7 @@ export async function processChatMessageQueue(): Promise<void> {
 					throw new Error(
 						"An accepted recovery job is unavailable; inspect the saved conversation before retrying",
 					)
-				if (jobs.some((job) => job!.mode === "wait" && !terminalJobStatuses.includes(job!.status))) {
+				if (jobs.some((job) => !terminalJobStatuses.includes(job!.status))) {
 					workers.delete(key)
 					continue
 				}

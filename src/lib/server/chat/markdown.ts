@@ -99,7 +99,6 @@ export function serializeAction(id: string, action: StoredAction): string {
 			external: [],
 			event: null,
 			deliveredAt: null,
-			mode: "wait",
 		}))
 			if (JSON.stringify(meta[key]) === JSON.stringify(value)) delete meta[key]
 		const owner = meta.owner as { runId: string }
