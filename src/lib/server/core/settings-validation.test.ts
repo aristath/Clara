@@ -2,6 +2,25 @@ import { describe, it, expect } from "vitest"
 import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
 import { defaultWorkspace } from "./workspace"
 
+it("validates guard settings including editable notices", () => {
+	const guard = {
+		enabled: false,
+		preTurnPhrases: [],
+		postTurnPhrases: ["Doing it now"],
+		preTurnNotice: "Before {{matches}}",
+		postTurnNotice: "After {{matches}}",
+	}
+	expect(
+		validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [],
+			toolIntentGuard: guard,
+		}).toolIntentGuard,
+	).toEqual(guard)
+})
+
 describe("presence context count", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	it.each([0, 1, 20])("accepts %i entries", (presenceContextMessages) => {
