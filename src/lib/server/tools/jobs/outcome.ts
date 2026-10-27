@@ -80,8 +80,6 @@ export function normalizeOutcome(name: string, raw: string | ToolResult): ToolRe
 
 export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 	const data = result.data
-	if (job.name === "generate_comic_strip" && data?.comic_strip_id === job.id)
-		return [{ kind: "comic_strip", id: job.id }]
 	if (["generate_video", "generate_clara_animation"].includes(job.name) && typeof data?.video_job_id === "string")
 		return [{ kind: "video", id: data.video_job_id }]
 	if (workflowNames.has(job.name) && data?.workflow_id === job.id) return [{ kind: "workflow", id: job.id }]

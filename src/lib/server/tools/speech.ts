@@ -184,11 +184,11 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 		xVectorOnly !== undefined
 	)
 		throw new Error("Reference audio, prompt and x_vector_only_mode require clone mode")
-	const embedded = !!ctx?.sessionId && !ctx.mediaGenerationOnly
+	const embedded = !!ctx?.sessionId
 	const filename = stringArgOr(args.filename, "filename", "clara-speech.json")
 	if (!embedded && (!filename.toLowerCase().endsWith(".json") || filename.includes("/") || filename.includes("\\")))
 		throw new Error("filename must be a JSON filename without a path")
-	const autoPlay = !ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false
+	const autoPlay = loadDeviceSettings().audioAutoPlay !== false
 	// Resolve delivery defaults; persist only words and voice/delivery choices.
 	// Replay uses the current service with fresh sampling, without a model lock.
 	if (input.reference_audio) {

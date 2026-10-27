@@ -34,7 +34,6 @@ import { queryKeys } from "../query-keys"
 import { MediaCreateDialog, mediaGenerationsKey } from "../features/media/MediaCreateDialog"
 import { RegenerateMediaButton } from "../features/media/RegenerateMediaButton"
 import { MediaGenerations } from "../features/media/MediaGenerations"
-import { COMIC_MIME } from "../features/comic-strip/manifest"
 import {
 	MediaAssetDialogs,
 	MediaIcon,
@@ -299,11 +298,7 @@ export function MediaLibrary() {
 											<div className="artifact-file-icon">
 												<MediaIcon asset={asset} />
 												<Text size="xs" c="dimmed">
-													{asset.mimeType === COMIC_MIME
-														? "Comic strip"
-														: mediaKind(asset) === "other"
-															? "File"
-															: mediaKind(asset)}
+													{mediaKind(asset) === "other" ? "File" : mediaKind(asset)}
 												</Text>
 											</div>
 										)}

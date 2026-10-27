@@ -182,8 +182,7 @@ reading progress, project versions, or the established facts of a fictional
 world. External tools can maintain exact state while Clara handles conversation
 and creative participation.
 
-Clara's [images](images.md), [comic strips](comic-strips.md),
-[videos](videos.md), and [media library](media-library.md) provide relevant
+Clara's [images](images.md), [videos](videos.md), and [media library](media-library.md) provide relevant
 creative foundations. Activity-specific integrations would connect those
 outputs into something that can be resumed and developed together.
 

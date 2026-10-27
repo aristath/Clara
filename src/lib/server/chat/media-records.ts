@@ -27,16 +27,6 @@ export interface MediaProvenance {
 /** Original creative input, before a generator adds identity/style or expands a story. */
 export function requestedMediaPrompt(provenance: MediaProvenance | null | undefined): string | null {
 	if (typeof provenance?.parameters?.prompt === "string") return provenance.parameters.prompt
-	const request = provenance?.parameters?.request
-	if (
-		provenance?.tool === "generate_comic_strip" &&
-		request &&
-		typeof request === "object" &&
-		!Array.isArray(request)
-	) {
-		const story = (request as Record<string, unknown>).story
-		if (typeof story === "string") return story
-	}
 	return typeof provenance?.prompt === "string" ? provenance.prompt : null
 }
 

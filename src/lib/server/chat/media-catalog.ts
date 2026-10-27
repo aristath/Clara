@@ -27,8 +27,8 @@ function isExpression(record: MediaRecord): boolean {
 	return (
 		record.source === "tool" &&
 		typeof tool === "string" &&
-		(tool.startsWith("generate_") || tool === "edit_image") &&
-		(/^(image|audio|video)\//.test(record.mimeType) || record.mimeType === "application/vnd.clara.comic-strip+json")
+		(tool.startsWith("generate_") || tool === "edit_image" || tool === "media_stitch_videos") &&
+		/^(image|audio|video)\//.test(record.mimeType)
 	)
 }
 

@@ -17,14 +17,12 @@ import {
 	TagsInput,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { BookOpen, Download, Eye, File, FileText, Film, Images, Monitor, Music2, Pencil, Trash2 } from "lucide-react"
+import { Download, Eye, File, FileText, Film, Images, Monitor, Music2, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { formatFileSize, type Asset, type MediaKind } from "@clara/shared"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane, errorMessage } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
-import { ComicStripPlayer } from "@/features/comic-strip/ComicStripPlayer"
-import { COMIC_MIME } from "@/features/comic-strip/manifest"
 
 export type MediaAction = "preview" | "edit" | "delete"
 export interface MediaSelection {
@@ -187,7 +185,7 @@ function AssetDialogs({
 				opened={!!preview}
 				onClose={onClose}
 				title={preview?.filename}
-				size={preview?.mimeType === COMIC_MIME ? "min(1100px, 96vw)" : "lg"}
+				size="lg"
 				centered
 			>
 				{preview && (
@@ -504,10 +502,7 @@ export function mediaKind(asset: Asset): MediaKind {
 				: "other"
 }
 export function MediaIcon({ asset, size = 36 }: { asset: Asset; size?: number }) {
-	const Icon =
-		asset.mimeType === COMIC_MIME
-			? BookOpen
-			: { image: Images, audio: Music2, video: Film, other: FileText }[mediaKind(asset)]
+	const Icon = { image: Images, audio: Music2, video: Film, other: FileText }[mediaKind(asset)]
 	return <Icon size={size} strokeWidth={1.5} />
 }
 export function downloadUrl(asset: Asset) {
@@ -563,15 +558,13 @@ function MediaPrompts({ asset }: { asset: Asset }) {
 }
 
 function MediaPreview({ asset }: { asset: Asset }) {
-	const isComic = asset.mimeType === COMIC_MIME
 	const isText = /^(text\/|application\/(?:json|[^;]*\+json|xml|[^;]*\+xml))/i.test(asset.mimeType)
 	const textQuery = useQuery({
 		queryKey: [...queryKeys.assets, "preview", asset.id],
 		queryFn: () => clara.media.preview(asset.id),
-		enabled: isText && !isComic,
+		enabled: isText,
 	})
 	const kind = mediaKind(asset)
-	if (isComic) return <ComicStripPlayer key={asset.id} assetId={asset.id} title={asset.filename} />
 	if (kind === "image")
 		return <Image src={asset.url} alt={asset.filename} fit="contain" className="media-full-image" />
 	if (kind === "audio")

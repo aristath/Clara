@@ -252,12 +252,13 @@ export async function saveAssetFile(
 	mimeType: string,
 	provenance?: MediaProvenance,
 	nsfw = false,
+	id: string = randomUUID(),
 ): Promise<Asset> {
+	if (!safeMediaName(id)) throw new Error("Invalid asset ID")
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
 	assertRealDirectory(assetDir())
 	await mkdir(assetDir(), { recursive: true })
-	const id = randomUUID()
 	const storageKey = id + (extensionForMime(mimeType) ?? extname(filename).toLowerCase())
 	const destination = join(assetDir(), storageKey)
 	let copied = false

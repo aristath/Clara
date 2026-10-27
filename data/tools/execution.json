@@ -23,7 +23,6 @@
 	"chat_read_file": {},
 	"chat_search_files": {},
 	"chat_write_file": {},
-	"comic_strip_get": {},
 	"conversation_memory_read": {},
 	"conversation_memory_write": {},
 	"cooking_closest_modes": {},
@@ -61,7 +60,6 @@
 	"generate_clara_animation": {
 		"resource": "gpu"
 	},
-	"generate_comic_strip": {},
 	"generate_speech": {
 		"resource": "speech"
 	},
@@ -503,6 +501,8 @@
 	"mcp__weather__get_weather_byDateTimeRange": {},
 	"mcp__weather__get_weather_details": {},
 	"media_get": {},
+	"media_extract_frames": {},
+	"media_stitch_videos": {},
 	"media_list": {},
 	"media_update": {},
 	"memory_graph": {},

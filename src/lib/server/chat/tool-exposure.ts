@@ -1,5 +1,4 @@
 import type OpenAI from "openai"
-import { validateComicRequest } from "../tools/comic-strips"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
@@ -245,7 +244,6 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
-			if (name === "generate_comic_strip") validateComicRequest(normalized)
 			if (
 				[
 					"tool_job_status",
@@ -258,7 +256,6 @@ export function createRunToolExposure(input: {
 					"chat_write_file",
 					"chat_list_files",
 					"chat_search_files",
-					"comic_strip_get",
 				].includes(name)
 			) {
 				if (options.depends_on?.length) throw new Error("Job control tools require an immediate wait result")
@@ -316,10 +313,7 @@ export function createRunToolExposure(input: {
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					(!workflowNames.has(name) &&
-						name !== "run_playbook" &&
-						name !== "propose_identity_edit" &&
-						name !== "generate_comic_strip") ||
+					(!workflowNames.has(name) && name !== "run_playbook" && name !== "propose_identity_edit") ||
 					name === "set_status"
 						? (signal) =>
 								binding.execute(
