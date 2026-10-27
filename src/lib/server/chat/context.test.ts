@@ -662,6 +662,7 @@ it.each(["thought", "self-directed", "delegated"])(
 		expect(prepared.subconsciousModel).toBe(true)
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
+		expect(prepared.settings.toolIntentGuard?.enabled).toBe(false)
 		if (kind !== "delegated") {
 			expect(prepared.systemMessages[0].content).toContain("INNER_SOUL_MARKER")
 			expect(prepared.systemMessages[0].content).not.toContain("PRIVATE_USER_MARKER")
@@ -676,9 +677,11 @@ it.each(["thought", "self-directed", "delegated"])(
 it("switches only a foreground chat's model and connection, retaining foreground context and permissions", async () => {
 	const { loadSettings } = await import("../core/settings")
 	const { createLLMClient, fetchModelContextWindow } = await import("../integrations/llm")
+	const { defaultToolIntentGuard } = await import("@clara/shared")
 	const original = {
 		...settings,
 		innerVoiceModel: "configured-subconscious",
+		toolIntentGuard: { ...defaultToolIntentGuard(), enabled: true },
 	}
 	const prepare = () =>
 		prepareChatExecutionContext({ sessionId: "brain-chat", messages: [], signal: new AbortController().signal })
@@ -707,6 +710,7 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		expect(sub.toolContext.profile).toBe("chat")
 		expect(sub.contextFrame.template.path).toContain("CONTEXT.md")
 		expect(sub.systemMessages[0].content).toContain("FOREGROUND_USER")
+		expect(sub.settings.toolIntentGuard?.enabled).toBe(true)
 		expect(normal.settings.defaultModel).toBe("model")
 		expect(original.defaultModel).toBe("model")
 		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
