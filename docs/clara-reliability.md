@@ -4,7 +4,8 @@ Clara uses one ordinary action path: inline elements request the actions they
 represent, and their results establish what happened. New memories use
 `<remember>`. The memory group provides search, read, update and deletion; the
 separate memory-details group retains structured records, labels and relationships.
-There is no keyword-based demand for tools and no conversation goal lifecycle.
+The original configurable tool-intent guard checks claimed actions against inline
+elements or tools. There is no conversation goal lifecycle.
 
 ## What the harness keeps
 
@@ -59,7 +60,7 @@ The audit applied these decisions across that surface:
 | Images, video, voice, presence and status     | Keep expressive choices and existing generation capabilities. Inline execution owns backend selection, receipts and quiet success policy.                                                                |
 | Events, todos, automations and administration | Retain domain choices and advanced concurrency contracts. Remove long TODO descriptions, synchronization metadata and recipe-administration procedures from ambient context. Detail remains retrievable. |
 | Playbooks, agents and loops                   | Keep explicit delegation/workflow inputs and their advanced internal scheduling compatibility. Ordinary chat is not stopped merely for passing 100 useful steps.                                         |
-| Identity and permissions                      | Keep reviewed identity publication, ownership and explicit denials. Remove the keyword guard, its editable notices, Settings controls and runtime injections.                                            |
+| Identity and permissions                      | Keep reviewed identity publication, ownership and explicit denials. Retain the original tool-intent guard, its editable notices, Settings controls and runtime checks.                                   |
 | External MCP services                         | Keep meaningful service arguments and existing descriptions. Apply the shared scheduling cleanup without silently changing another service's API.                                                        |
 
 The existing argument normalizer remains responsible for clear representations.

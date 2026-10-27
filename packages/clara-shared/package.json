@@ -21,6 +21,7 @@
 		"./settings-form": "./src/settings-form.ts",
 		"./slash-commands": "./src/slash-commands.ts",
 		"./streams": "./src/streams.ts",
+		"./tool-intent-guard": "./src/tool-intent-guard.ts",
 		"./tool-permissions": "./src/tool-permissions.ts",
 		"./tool-trace": "./src/tool-trace.ts",
 		"./types": "./src/types.ts",

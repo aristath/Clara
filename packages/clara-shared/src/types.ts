@@ -498,6 +498,13 @@ export interface ToolPermissionProfileSettings {
 export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
 }
+export interface ToolIntentGuardSettings {
+	enabled: boolean
+	preTurnPhrases: string[]
+	postTurnPhrases: string[]
+	preTurnNotice: string
+	postTurnNotice: string
+}
 export interface ToolCatalogItem {
 	name: string
 	description: string
@@ -575,6 +582,7 @@ export interface DeviceSettings {
 	activityHeartbeatMs?: number
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
+	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
 	postRunHook?: {
 		playbookId: string
