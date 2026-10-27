@@ -29,7 +29,6 @@ function root(jobs: ToolJobStore, name: string, args: Record<string, unknown>, c
 		name,
 		args,
 		callId,
-		mode: "async",
 		owner: { userId: "user-1", sessionId: "chat", runId: "parent", profile: "chat", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],
@@ -96,7 +95,6 @@ it("waits for actual tool completion, then processes sequential items with inher
 	const first = workflow.iterations.list(job.id)[0]
 	expect(jobs.get(first.childId!)).toMatchObject({
 		args: { id: 4 },
-		mode: "wait",
 		owner: { userId: "user-1", profile: "chat", parentJobId: job.id },
 	})
 	expect(jobs.get(first.childId!)?.owner.sessionId).toBe("chat")
@@ -357,7 +355,6 @@ it("relinks an admitted child after interruption without creating another execut
 		name: "mutation",
 		args: {},
 		callId: "iteration:0",
-		mode: "wait",
 		owner: { ...job.owner, runId: job.id, messageId: undefined, parentJobId: job.id, parentIteration: 0 },
 		resources: [],
 		dependencies: [],

@@ -82,8 +82,8 @@ separate from `visual-identity` text recipes.
 
 ## Delivery and recovery
 
-Run these playbooks through `run_playbook` and follow `read_playbook_run` when a
-run is asynchronous. Successful generation returns one saved media attachment
+Run these playbooks through `run_playbook`, which waits for the final result. Use
+`read_playbook_run` to inspect an existing run. Successful generation returns one saved media attachment
 and its metadata. Accepted backend jobs are observed by stable ID, never
 regenerated to poll. Cancellation stops the worker owned by that job. Each run
 uses its own folder under `@/playbooks/artifacts/<playbook-id>/<run-id>`; successful

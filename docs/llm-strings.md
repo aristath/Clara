@@ -64,7 +64,7 @@ before a definition is shown to the model.
 When changing base context instructions, edit `data/CONTEXT.md`. For other new
 model-facing text in TypeScript, add a stable key to `data/llm-strings.json` and read it with `llmString()` or `maybeLlmString()` from `src/lib/server/llm/strings.ts`.
 
-Tool execution retains internal scheduling controls; it does not add the reserved `_execution` schema
-through [execution-policy.ts](../src/lib/server/tools/execution-policy.ts).
+Tool calls wait for completion. Internal prerequisite controls and resource ordering
+are defined in [execution-policy.ts](../src/lib/server/tools/execution-policy.ts); there is no execution mode.
 Internal controls are documented in [tool jobs](tool-jobs.md). Adding a built-in description key
 updates the generated [tool inventory](tool-catalog.md) checks.

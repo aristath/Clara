@@ -31,7 +31,6 @@ export interface InspectedJob {
 	name: string
 	sessionId: string
 	status: string
-	mode: string
 	createdAt: number
 	updatedAt: number
 	deliveredAt: number | null

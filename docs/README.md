@@ -96,7 +96,7 @@ current feature guide and inspect the actual operation's result.
 - [Tools](tools.md) and [generated tool catalog](tool-catalog.md).
 - [Case lighting](lighting.md) — native LED control and reusable animations, transitions and loops.
 - [Tool-job storage](tool-job-storage.md) — per-job files and recovery.
-- [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
+- [Tool jobs](tool-jobs.md) — completion, dependencies, resource ordering, and recovery.
 - [Generate speech](qwen-tts.md) — examples, voice selection, expression controls, pauses and vocal sounds.
 - [Single GPU media](single-gpu-media.md) — router queues, CUDA workers, deployment and recovery.
 - [Qwen3-TTS runtime](qwen-tts-runtime.md) — installation, service operation and verification.

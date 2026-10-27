@@ -16,7 +16,6 @@ interface CheckpointEntry {
 	shortcode?: string
 	job_id: string
 	tool: string
-	mode: string
 	status: string
 	originating_message_id: number | null
 	outcome_preview: string | null
@@ -124,7 +123,6 @@ export function checkpointPage(
 					}
 				: {}),
 			tool: row.name,
-			mode: row.mode,
 			status: row.status,
 			originating_message_id: row.owner.messageId ?? null,
 			arguments_preview: summary.argumentsPreview,

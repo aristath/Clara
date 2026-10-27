@@ -146,7 +146,6 @@ function jobSummary(job: JobRecord): InspectedJob {
 		name: job.name,
 		sessionId: job.owner.sessionId!,
 		status: job.status,
-		mode: job.mode,
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 		deliveredAt: job.deliveredAt,

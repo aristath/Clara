@@ -12,7 +12,7 @@ import { readImageRecipe } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 import { imageTools } from "../tools/images"
 import { videoTools } from "../tools/videos"
-import { dispatchToolJob, cancelToolJob } from "../tools/jobs/service"
+import { enqueueToolJob, cancelToolJob } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { executionResources } from "../tools/execution-policy"
 import { loadSettings } from "../core/settings"
@@ -414,11 +414,10 @@ async function dispatchMediaGeneration(
 		return output
 	}
 	const settings = await loadSettings()
-	const result = await dispatchToolJob({
+	const job = enqueueToolJob({
 		name,
 		args,
 		callId: "create",
-		mode: "async",
 		owner: {
 			userId: currentUserId(),
 			runId: PREFIX + requestId,
@@ -427,22 +426,7 @@ async function dispatchMediaGeneration(
 		resources: executionResources(name, args, currentUserId()),
 		dependencies: [],
 	})
-	const id = result.execution?.jobId
-	if (!id) throw new Error("Creation returned no job receipt")
-	const job = getToolJobStore().get(id)
-	return job
-		? creationView(job)
-		: {
-				id,
-				kind: name === "generate_image" ? "image" : "video",
-				model: String(args.model),
-				prompt: String(args.prompt),
-				status: "queued",
-				createdAt: Date.now(),
-				updatedAt: Date.now(),
-				assetIds: [],
-				error: null,
-			}
+	return creationView(job)
 }
 
 export async function regenerateMedia(id: string, requestId: unknown): Promise<MediaGenerationJob> {

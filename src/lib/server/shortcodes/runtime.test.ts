@@ -240,7 +240,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(job.name).toBe("set_status")
 		expect(
 			messages.messages.some(
-				(m) => m.role === "system" && typeof m.content === "string" && m.content.includes("pending"),
+				(m) => m.role === "system" && typeof m.content === "string" && m.content.includes("completed"),
 			),
 		).toBe(true)
 		expect(readClaraStatus().text).toBe(value.content)
@@ -386,7 +386,6 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			name: "set_status",
 			args: { text: "uncertain" },
 			callId: "sc-stable",
-			mode: "async",
 			owner: { userId: currentUserId(), runId: "interrupted", workspace: "/tmp" },
 			resources: [],
 			dependencies: [],

@@ -9,7 +9,6 @@ const input = (callId: string) => ({
 	name: "generate_image",
 	args: { prompt: callId },
 	callId,
-	mode: "wait" as const,
 	owner: { userId: "user-1", runId: "run", workspace: "/tmp" },
 	resources: [],
 	dependencies: [],
@@ -114,7 +113,6 @@ it("removes the completed action while retaining only its unfinished chat contin
 	const store = testJobStore(),
 		job = store.create({
 			...input("failure"),
-			mode: "async",
 			owner: { ...input("failure").owner, sessionId: "chat", messageId: 3 },
 		})
 	store.finish(job.id, "failed", { ok: false, text: "Generation failed" })

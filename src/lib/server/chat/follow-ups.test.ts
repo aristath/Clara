@@ -99,7 +99,6 @@ it("starts the countdown after the complete turn and pending jobs/result deliver
 			id: "speech",
 			createdAt: 10_001,
 			updatedAt: 20_000,
-			mode: "async",
 			status: "running",
 			deliveredAt: null,
 		} as ToolJobMetadata,

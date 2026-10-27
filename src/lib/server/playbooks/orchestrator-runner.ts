@@ -443,7 +443,6 @@ export async function* runOrchestrator(
 								name,
 								args,
 								callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-								mode: "wait",
 								owner: {
 									userId: currentUserId(),
 									runId,

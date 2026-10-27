@@ -6,33 +6,31 @@ state requires separate verification. [execution-policy.ts](../src/lib/server/to
 [policy data](../data/tools/execution.json), and [job service](../src/lib/server/tools/jobs/service.ts)
 own the contract.
 
-## Wait, async, and prerequisites
+## Completion and prerequisites
 
-Ordinary native calls wait for their actual result. The model-facing schemas do
-not add scheduling controls to every capability. Inline action scheduling is
-owned by the harness: memory and requested work return their results for
-continuation; successful presence, sound, speech and inner-thought actions stay
-quiet. Failures and unknown outcomes return for consideration. A result
-continuation may finish without another visible reply.
+Every native tool call and inline action waits for its actual result before the
+next model generation. There is no execution mode and no accepted-job response
+from a tool call. Long-running provider work is polled by the harness until it
+finishes. For `run_playbook`, the result means the durable playbook finished,
+including its child work, rather than merely entering a queue.
 
-Existing integrations and deterministic workflows retain the internal reserved
-`_execution` object, with `mode` (`wait` or `async`) and `depends_on` (job IDs).
-Unknown controls and malformed prerequisites fail validation. Internal default
-policies remain tool-specific; memory operations always require wait execution.
-These controls are implementation compatibility, not ordinary model arguments.
+Memory saves and requested inline work return their results for continuation;
+successful presence, sound, speech and inner-thought actions stay quiet. Failures
+and unknown outcomes return for consideration. A continuation may finish silently.
 
-Wait returns the completed result and permits a dependent reasoning step.
-For `run_playbook`, completion means the durable playbook finished, with its
-final output, not merely that it entered the queue. Async
-returns a runtime-owned accepted receipt with `job_id`; acceptance is not successful
-completion. The job owns a separate cancellation signal, so ordinary chat completion
-does not stop detached work. Use `tool_job_status`, `tool_job_wait`, or
-`tool_job_cancel` for explicit follow-up. Cancellation cannot undo completed external actions.
+Internal deterministic workflows retain `_execution.depends_on` for prerequisite
+job IDs. `_execution.mode` is rejected. Prerequisites and resource reservations
+remain independent of model execution: GPU/browser and per-user mail/phone work
+retain their existing serialization. A dependency does not substitute its output
+into another call's arguments.
 
-`depends_on` accepts up to 100 existing pending job IDs. Resource
-keys serialize shared GPU/browser or per-user mail/phone work where configured.
-Admission is persisted before acknowledgement; reusing a run/call identity with
-different arguments is rejected. Do not resubmit an accepted action to poll it.
+The media-library HTTP workflow queues its own generation request and reports its
+progress to the UI. This is independent of LLM tool execution; it does not expose
+an alternative tool-call mode.
+
+Admission is persisted before execution. Reusing a run/call identity with
+different arguments is rejected. Recovery waits for matching existing work instead
+of submitting it again. Cancellation cannot undo completed external actions.
 
 ## Persistence, recovery, and delivery
 
@@ -66,17 +64,17 @@ discovery, and transcript contracts. Backend-specific cancellation and cleanup l
 
 ### Exact follow-up calls for Clara
 
-An async acceptance response supplies `data.job_id`; it may also carry
-`execution.jobId`. This is the **Clara tool job ID**, not the backend image/video
-ID, a playbook ID, or a chat message ID. Keep it and call:
+A job ID from existing work, a recovery reference, or the media library can be
+inspected while it remains pending. It is not a backend image/video ID, playbook
+ID, or chat message ID. Use the exact returned identifier:
 
 ```json
-{ "job_id": "accepted-clara-job-id" }
+{ "job_id": "clara-job-id" }
 ```
 
 That object is accepted by `tool_job_status` and `tool_job_cancel`. To wait,
 call `tool_job_wait` with
-`{"job_id":"accepted-clara-job-id","timeout_seconds":60}`. The timeout is an
+`{"job_id":"clara-job-id","timeout_seconds":60}`. The timeout is an
 optional nonnegative number of seconds, with no wait deadline when omitted.
 A wait timeout reports that the job is still running; it neither cancels it nor
 authorizes a duplicate submission. Continue observing that same ID.
@@ -96,8 +94,7 @@ Ordinary native tool calls already wait when their result is
 needed for the next step. `depends_on` delays execution until existing
 prerequisite jobs settle successfully; it does not substitute their results into
 arguments. Read their outputs explicitly to construct dependent arguments.
-Immediate conversation/job-control tools reject unsupported async or
-dependency options. These controls are for workflow integrations; ordinary revealed schemas omit them.
+Immediate conversation/job-control tools reject unsupported dependency options. These controls are for workflow integrations; ordinary revealed schemas omit them.
 
 ## Bounded model context
 
@@ -175,7 +172,7 @@ If that choice becomes unavailable, the worker falls back to the lowest current
 level. An empty configured list omits reasoning effort. Nested workers default
 to the lowest too, unless their caller supplies a choice. Direct tool bodies do not
 add an extra agent run. Their results are recorded only after actual execution or tracked
-external work finishes, even if that tool normally defaults to async.
+external work finishes, including tools backed by a remote job.
 
 ```json
 {
@@ -208,7 +205,7 @@ available under `data.json`. Equality compares JSON values and types. A missing
 path is an error; reaching the limit without matching the condition fails.
 `on_error: "stop"` is the default and prevents admitting further iterations after
 failure; already-started work settles. `"continue"` processes the remaining work
-while retaining failures in the final outcome. An async loop emits one aggregate
+while retaining failures in the final outcome. A loop returns one aggregate
 parent failure event rather than an event for each direct tool iteration.
 
 Use `tool_job_status` for progress, `tool_job_wait` for the terminal result, and
@@ -225,5 +222,5 @@ Saved attachment and artifact references flow through worker and loop results
 to the caller, with duplicate references removed. They do not require another
 generation call. Repeated workers retain their conversation, while each iteration's
 child job IDs, attachments, and artifacts include only work owned by that iteration,
-including background failure follow-ups. For conditional agent loops, `data.json` parses the final text
+including recovery after interruption. For conditional agent loops, `data.json` parses the final text
 block after tool activity, so earlier progress text does not corrupt the JSON.

@@ -59,11 +59,11 @@ it("injects enabled metadata beside SFX guidance and refreshes it without changi
 		const input = { settings, workspace: "/tmp", exposure: exposure() }
 		const first = await prepareSystemContext(input)
 		const text = first.render()
-		expect(text).toContain("Available sound presets")
+		expect(text).toContain("### Available vocal sound presets")
 		expect(text).toContain(
 			JSON.stringify([{ name: "visible-preset", description: "Brief amusement, literal {{USER}}", loop: false }]),
 		)
-		expect(text).toContain("<sfx>name</sfx>")
+		expect(text).toContain("no catalogue lookup is needed")
 		expect(text).not.toContain("private-component")
 		expect(text).not.toContain(saved.recordings[0].file)
 		saved.presets[1].description = "Updated description"
@@ -75,7 +75,7 @@ it("injects enabled metadata beside SFX guidance and refreshes it without changi
 		expect(first.render()).toBe(text)
 		updated.presets[1].enabled = false
 		await saveSoundCatalog(updated)
-		expect((await prepareSystemContext(input)).render()).not.toContain("Available sound presets")
+		expect((await prepareSystemContext(input)).render()).not.toContain("Available vocal sound presets")
 	})
 })
 it("keeps catalogue data user-scoped and out of denied, disabled and tool-only contexts", async () => {
@@ -109,7 +109,7 @@ it("omits an unreadable catalogue without blocking a conversation", async () => 
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		try {
 			const frame = await prepareSystemContext({ settings, workspace: "/tmp", exposure: exposure() })
-			expect(frame.render()).not.toContain("Available sound presets")
+			expect(frame.render()).not.toContain("Available vocal sound presets")
 			expect(warn).toHaveBeenCalledWith("sound catalog context lookup skipped:", expect.any(String))
 		} finally {
 			warn.mockRestore()

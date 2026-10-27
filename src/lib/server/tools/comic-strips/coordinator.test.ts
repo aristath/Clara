@@ -103,7 +103,6 @@ function root(
 		name: "generate_comic_strip",
 		args,
 		callId: "story",
-		mode: "async",
 		owner: { userId: "test", sessionId: "chat", runId: "run", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],

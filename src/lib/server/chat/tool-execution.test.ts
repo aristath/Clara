@@ -166,7 +166,7 @@ describe("executeToolCalls", () => {
 		})
 		expect(toolExposure.dispatch).toHaveBeenCalledWith(
 			"read_tool_result",
-			{ _execution: { mode: "wait" } },
+			{},
 			"call-read_tool_result",
 			expect.objectContaining({ sessionId: "chat", maxContextBytes: 7_812 }),
 		)
@@ -460,7 +460,7 @@ describe("executeToolCalls", () => {
 	})
 })
 
-it("waits for native results internally while leaving inline scheduling to the harness", async () => {
+it("dispatches native and inline calls without an execution mode", async () => {
 	const toolExposure = exposure()
 	toolExposure.dispatch = vi.fn().mockResolvedValue({ ok: true, text: "Saved." })
 	for (const inlineAction of [false, true]) {
@@ -474,7 +474,7 @@ it("waits for native results internally while leaving inline scheduling to the h
 		})
 		expect(toolExposure.dispatch).toHaveBeenLastCalledWith(
 			"write_file",
-			inlineAction ? {} : { _execution: { mode: "wait" } },
+			inlineAction ? {} : {},
 			"call-write_file",
 			expect.objectContaining({ runId: "run" }),
 		)

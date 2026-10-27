@@ -9,7 +9,6 @@ function create(store: ToolJobStore, callId: string) {
 	return store.create({
 		name: "action",
 		args: { prompt: callId },
-		mode: "async",
 		callId,
 		owner: { userId: "user-1", sessionId: "chat", runId: "run", workspace: "/tmp" },
 		resources: [],

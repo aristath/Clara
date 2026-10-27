@@ -230,7 +230,6 @@ it("preserves accepted actions across repeated failed-run retries, including act
 			name: "write_file",
 			args: { action: attempt },
 			callId: `action-${attempt}`,
-			mode: "wait",
 			owner: { userId: currentUserId(), sessionId: "a", runId: active.run.id, workspace: "/tmp" },
 			resources: [],
 			dependencies: [],
@@ -258,7 +257,6 @@ it("waits for accepted wait jobs even when the user retries an ordinary failed r
 		name: "action",
 		args: {},
 		callId: "pending",
-		mode: "wait",
 		owner: { userId: currentUserId(), sessionId: "a", runId: runs[0].run.id, workspace: "/tmp" },
 		resources: [],
 		dependencies: [],
@@ -329,7 +327,6 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	const job = store.create({
 		name: "himalaya_message_send",
 		args: { recipient: "example" },
-		mode: "wait",
 		callId: "send",
 		owner: { userId: currentUserId(), sessionId: "a", runId: "origin", workspace: "/tmp" },
 		resources: [],
@@ -356,7 +353,6 @@ it("retains the recovery checkpoint if the resumed run is itself interrupted", a
 	const job = store.create({
 		name: "action",
 		args: {},
-		mode: "async",
 		callId: "accepted",
 		owner: { userId: currentUserId(), sessionId: "a", runId: "older", workspace: "/tmp" },
 		resources: [],
@@ -368,11 +364,17 @@ it("retains the recovery checkpoint if the resumed run is itself interrupted", a
 		options: JSON.stringify({ resumeJobIds: [job.id] }),
 	})
 	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(JSON.parse(queuedRecords().find((row) => row.id === item.id)!.options)).toMatchObject({
+		resumeJobIds: [job.id],
+	})
+	store.finish(job.id, "succeeded", { ok: true, text: "Recovered result" })
+	await queue.processChatMessageQueue()
 	expect(mocks.start).toHaveBeenCalledWith(
 		expect.objectContaining({ messages: [], resumeJobIds: [job.id] }),
 		expect.any(String),
 	)
-	expect(store.get(job.id)?.status).toBe("queued")
+	expect(store.get(job.id)?.status).toBe("succeeded")
 })
 it("observes a pending external action across a disk restart without submitting it again", async () => {
 	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-job-recovery-"))
@@ -387,7 +389,6 @@ it("observes a pending external action across a disk restart without submitting 
 	const job = firstStore.create({
 		name: "himalaya_message_send",
 		args: {},
-		mode: "wait",
 		callId: "send",
 		owner: {
 			userId: currentUserId(),

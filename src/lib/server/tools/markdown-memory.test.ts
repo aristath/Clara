@@ -9,7 +9,6 @@ import * as settingsModule from "../core/settings"
 import { markdownMemoryEngine } from "../memory/markdown-config"
 import { callBuiltinTool, getBuiltinToolDefinitions } from "./registry"
 import { runWithUserContext } from "../core/users"
-import { toolExecutionPolicy } from "./execution-policy"
 import { toolResultToText, type ToolResult } from "./types"
 
 const settings: Settings = {
@@ -284,7 +283,6 @@ describe("Markdown memory tools", () => {
 					(tool) => tool.type === "function" && tool.function.name === name,
 				)
 				expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
-				expect(toolExecutionPolicy(name).mode).toBe("wait")
 				await expect(call(name, {})).rejects.toThrow("Select Markdown files in Settings > Memory")
 			}
 		},

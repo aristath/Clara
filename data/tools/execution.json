@@ -1,999 +1,607 @@
 {
-	"attach_image": {
-		"mode": "async"
-	},
+	"attach_image": {},
 	"automation_add": {
-		"mode": "async",
 		"resource": "automations"
 	},
 	"automation_archive": {
-		"mode": "async",
 		"resource": "automations"
 	},
 	"automation_change": {
-		"mode": "async",
 		"resource": "automations"
 	},
 	"automation_history": {
-		"mode": "wait",
 		"resource": "automations"
 	},
 	"automation_query": {
-		"mode": "wait",
 		"resource": "automations"
 	},
-	"autonomy_rest": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"chat_follow_up": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"call_subconcious": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"create_chat": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"chat_list_files": {
-		"mode": "wait"
-	},
-	"chat_read_file": {
-		"mode": "wait"
-	},
-	"chat_search_files": {
-		"mode": "wait"
-	},
-	"chat_write_file": {
-		"mode": "wait"
-	},
-	"comic_strip_get": {
-		"mode": "wait"
-	},
-	"conversation_memory_read": {
-		"mode": "wait"
-	},
-	"conversation_memory_write": {
-		"mode": "wait"
-	},
-	"cooking_closest_modes": {
-		"mode": "wait"
-	},
-	"cooking_compare_perspectives": {
-		"mode": "wait"
-	},
-	"cooking_compare_targets": {
-		"mode": "wait"
-	},
-	"cooking_cultural_profile": {
-		"mode": "wait"
-	},
-	"cooking_dish_analysis": {
-		"mode": "wait"
-	},
-	"cooking_find_pairings": {
-		"mode": "wait"
-	},
-	"cooking_ingredient_profile": {
-		"mode": "wait"
-	},
-	"cooking_ingredient_search": {
-		"mode": "wait"
-	},
-	"cooking_list_targets": {
-		"mode": "wait"
-	},
-	"cooking_morph": {
-		"mode": "wait"
-	},
-	"cooking_neighbors": {
-		"mode": "wait"
-	},
-	"cooking_pairing_score": {
-		"mode": "wait"
-	},
-	"cooking_pareto_navigate": {
-		"mode": "wait"
-	},
+	"autonomy_rest": {},
+	"chat_follow_up": {},
+	"call_subconcious": {},
+	"create_chat": {},
+	"chat_list_files": {},
+	"chat_read_file": {},
+	"chat_search_files": {},
+	"chat_write_file": {},
+	"comic_strip_get": {},
+	"conversation_memory_read": {},
+	"conversation_memory_write": {},
+	"cooking_closest_modes": {},
+	"cooking_compare_perspectives": {},
+	"cooking_compare_targets": {},
+	"cooking_cultural_profile": {},
+	"cooking_dish_analysis": {},
+	"cooking_find_pairings": {},
+	"cooking_ingredient_profile": {},
+	"cooking_ingredient_search": {},
+	"cooking_list_targets": {},
+	"cooking_morph": {},
+	"cooking_neighbors": {},
+	"cooking_pairing_score": {},
+	"cooking_pareto_navigate": {},
 	"edit_image": {
-		"mode": "async",
 		"resource": "gpu"
 	},
 	"event_item_add": {
-		"mode": "async",
 		"resource": "events"
 	},
 	"event_item_change": {
-		"mode": "async",
 		"resource": "events"
 	},
 	"event_item_remove": {
-		"mode": "async",
 		"resource": "events"
 	},
 	"event_item_show": {
-		"mode": "wait",
 		"resource": "events"
 	},
 	"event_query": {
-		"mode": "wait",
 		"resource": "events"
 	},
-	"foreach": {
-		"mode": "async"
-	},
+	"foreach": {},
 	"generate_clara_animation": {
-		"mode": "async",
 		"resource": "gpu"
 	},
-	"generate_comic_strip": {
-		"mode": "async"
-	},
+	"generate_comic_strip": {},
 	"generate_speech": {
-		"mode": "async",
 		"resource": "speech"
 	},
 	"generate_image": {
-		"mode": "async",
 		"resource": "gpu"
 	},
 	"generate_video": {
-		"mode": "async",
 		"resource": "gpu"
 	},
-	"get_available_assets_tags": {
-		"mode": "wait"
-	},
-	"speech_voices": {
-		"mode": "wait"
-	},
+	"get_available_assets_tags": {},
+	"speech_voices": {},
 	"himalaya_account_list": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_attachment_download": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_attachment_list": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_envelope_list": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_envelope_search": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_flag_add": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_flag_remove": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_mailbox_create": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_mailbox_delete": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_mailbox_list": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_mailbox_rename": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_message_compose": {
-		"mode": "conditional",
 		"resource": "mail"
 	},
 	"himalaya_message_copy": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_message_delete": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_message_forward": {
-		"mode": "conditional",
 		"resource": "mail"
 	},
 	"himalaya_message_move": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_message_read": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_message_reply": {
-		"mode": "conditional",
 		"resource": "mail"
 	},
 	"himalaya_message_reply_all": {
-		"mode": "conditional",
 		"resource": "mail"
 	},
 	"himalaya_message_send": {
-		"mode": "async",
 		"resource": "mail"
 	},
 	"himalaya_message_tags_get": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_message_tags_search": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"himalaya_message_tags_update": {
-		"mode": "async",
 		"resource": "mail"
 	},
-	"control_lighting": {
-		"mode": "wait"
-	},
-	"led_animation_play": {
-		"mode": "wait"
-	},
-	"led_animation_save": {
-		"mode": "wait"
-	},
-	"led_animations": {
-		"mode": "wait"
-	},
-	"led_set": {
-		"mode": "wait"
-	},
-	"led_status": {
-		"mode": "wait"
-	},
-	"led_stop": {
-		"mode": "wait"
-	},
+	"control_lighting": {},
+	"led_animation_play": {},
+	"led_animation_save": {},
+	"led_animations": {},
+	"led_set": {},
+	"led_status": {},
+	"led_stop": {},
 	"list_directory": {
-		"mode": "wait",
 		"resource": "files"
 	},
-	"list_docs": {
-		"mode": "wait"
-	},
-	"list_playbooks": {
-		"mode": "wait"
-	},
-	"listen_to_speech": {
-		"mode": "wait"
-	},
-	"load_skill": {
-		"mode": "wait"
-	},
-	"loop_results": {
-		"mode": "wait"
-	},
-	"mcp__emy__get_alerts": {
-		"mode": "wait"
-	},
-	"mcp__emy__get_climate_records": {
-		"mode": "wait"
-	},
-	"mcp__emy__get_forecast": {
-		"mode": "wait"
-	},
-	"mcp__emy__get_marine": {
-		"mode": "wait"
-	},
-	"mcp__emy__get_warnings": {
-		"mode": "wait"
-	},
-	"mcp__emy__list_locations": {
-		"mode": "wait"
-	},
+	"list_docs": {},
+	"list_playbooks": {},
+	"listen_to_speech": {},
+	"load_skill": {},
+	"loop_results": {},
+	"mcp__emy__get_alerts": {},
+	"mcp__emy__get_climate_records": {},
+	"mcp__emy__get_forecast": {},
+	"mcp__emy__get_marine": {},
+	"mcp__emy__get_warnings": {},
+	"mcp__emy__list_locations": {},
 	"mcp__firefox__accept_dialog": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__clear_console_messages": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__clear_snapshot": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__click_by_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__close_page": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__dismiss_dialog": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__drag_by_uid_to_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__evaluate_script": {
-		"mode": "conditional",
 		"resource": "browser"
 	},
 	"mcp__firefox__fill_by_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__fill_form_by_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__get_firefox_info": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__get_firefox_output": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__get_network_request": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__hover_by_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__install_extension": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__list_console_messages": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__list_network_requests": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__list_pages": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__navigate_history": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__navigate_page": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__new_page": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__resolve_uid_to_selector": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__restart_firefox": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__screenshot_by_uid": {
-		"mode": "conditional",
 		"resource": "browser"
 	},
 	"mcp__firefox__screenshot_page": {
-		"mode": "conditional",
 		"resource": "browser"
 	},
 	"mcp__firefox__select_page": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__set_viewport_size": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__take_snapshot": {
-		"mode": "wait",
 		"resource": "browser"
 	},
 	"mcp__firefox__uninstall_extension": {
-		"mode": "async",
 		"resource": "browser"
 	},
 	"mcp__firefox__upload_file_by_uid": {
-		"mode": "async",
 		"resource": "browser"
 	},
-	"mcp__searxng__searxng_instance_info": {
-		"mode": "wait"
-	},
-	"mcp__searxng__searxng_search_suggestions": {
-		"mode": "wait"
-	},
-	"mcp__searxng__searxng_web_search": {
-		"mode": "wait"
-	},
-	"mcp__searxng__web_url_read": {
-		"mode": "wait"
-	},
+	"mcp__searxng__searxng_instance_info": {},
+	"mcp__searxng__searxng_search_suggestions": {},
+	"mcp__searxng__searxng_web_search": {},
+	"mcp__searxng__web_url_read": {},
 	"mcp__sentinel__ai_artifact_file_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_artifact_files_list": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_artifact_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_artifact_search": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_history_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_models_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_prompt": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_research_run": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_status_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__ai_units_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__backup_status_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__cashflow_summary_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__exchange_rates_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__forecast_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__forecast_status_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__job_history_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__job_run": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__job_schedule_update": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__job_schedules_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__job_status_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__markets_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_alignment_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_composition_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_performance_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_period_stats_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_plan_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__portfolio_projection_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__securities_list": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__securities_overview_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__securities_search": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_add": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_broker_info_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_buy": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_prices_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_prices_sync": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_remove": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_sell": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__security_update": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__sentinel_status": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__setting_set": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__settings_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__strategy_settings_set": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_create": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_delete": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_file_delete": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_file_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_file_save": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_files_list": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_meta_update": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_run_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_run_stop": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_runs_enqueue": {
-		"mode": "async",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_runs_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__task_validate": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__tasks_list": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__sentinel__trades_get": {
-		"mode": "wait",
 		"resource": "sentinel"
 	},
 	"mcp__wallet__create_account": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__create_budget": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__create_category": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__create_label": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__create_records": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__delete_documents": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_accounts": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_budgets": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_categories": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_client_profile": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_entity": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_labels": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_records": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_records_aggregation": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__get_references": {
-		"mode": "wait",
 		"resource": "wallet"
 	},
 	"mcp__wallet__patch_accounts": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__patch_budgets": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__patch_categories": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__patch_labels": {
-		"mode": "async",
 		"resource": "wallet"
 	},
 	"mcp__wallet__patch_records": {
-		"mode": "async",
 		"resource": "wallet"
 	},
-	"mcp__weather__convert_time": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_air_quality": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_air_quality_details": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_current_datetime": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_current_weather": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_timezone_info": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_weather_byDateTimeRange": {
-		"mode": "wait"
-	},
-	"mcp__weather__get_weather_details": {
-		"mode": "wait"
-	},
-	"media_get": {
-		"mode": "wait"
-	},
-	"media_list": {
-		"mode": "wait"
-	},
-	"media_update": {
-		"mode": "wait"
-	},
-	"memory_graph": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_query": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_record": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_vocabulary": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"notify_user": {
-		"mode": "async"
-	},
-	"presence_read": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"presence_write": {
-		"mode": "wait",
-		"waitOnly": true
-	},
+	"mcp__weather__convert_time": {},
+	"mcp__weather__get_air_quality": {},
+	"mcp__weather__get_air_quality_details": {},
+	"mcp__weather__get_current_datetime": {},
+	"mcp__weather__get_current_weather": {},
+	"mcp__weather__get_timezone_info": {},
+	"mcp__weather__get_weather_byDateTimeRange": {},
+	"mcp__weather__get_weather_details": {},
+	"media_get": {},
+	"media_list": {},
+	"media_update": {},
+	"memory_graph": {},
+	"memory_query": {},
+	"memory_record": {},
+	"memory_vocabulary": {},
+	"notify_user": {},
+	"presence_read": {},
+	"presence_write": {},
 	"propose_identity_edit": {
-		"mode": "async",
 		"resource": "identity"
 	},
-	"read_identity": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"read_chat_messages": {
-		"mode": "wait"
-	},
-	"read_doc": {
-		"mode": "wait"
-	},
+	"read_identity": {},
+	"read_chat_messages": {},
+	"read_doc": {},
 	"read_file": {
-		"mode": "wait",
 		"resource": "files"
 	},
-	"read_playbook_run": {
-		"mode": "wait"
-	},
+	"read_playbook_run": {},
 	"read_tool_result": {
-		"mode": "wait",
 		"resource": "files"
 	},
-	"read_url": {
-		"mode": "wait"
-	},
-	"repeat": {
-		"mode": "async"
-	},
-	"run_playbook": {
-		"mode": "wait"
-	},
-	"run_shell": {
-		"mode": "conditional"
-	},
-	"save_media": {
-		"mode": "wait"
-	},
+	"read_url": {},
+	"repeat": {},
+	"run_playbook": {},
+	"run_shell": {},
+	"save_media": {},
 	"scratchpad_json_read": {
-		"mode": "wait",
 		"resource": "scratchpad"
 	},
 	"scratchpad_json_write": {
-		"mode": "async",
 		"resource": "scratchpad"
 	},
 	"scratchpad_list": {
-		"mode": "wait",
 		"resource": "scratchpad"
 	},
 	"scratchpad_read": {
-		"mode": "wait",
 		"resource": "scratchpad"
 	},
 	"scratchpad_write": {
-		"mode": "async",
 		"resource": "scratchpad"
 	},
-	"search_previous_chats": {
-		"mode": "wait"
-	},
-	"select_identity_references": {
-		"mode": "wait"
-	},
-	"set_status": {
-		"mode": "async"
-	},
+	"search_previous_chats": {},
+	"select_identity_references": {},
+	"set_status": {},
 	"shortcode_recipes": {
-		"mode": "wait",
-		"waitOnly": true,
 		"resource": "shortcodes"
 	},
-	"spawn_agent": {
-		"mode": "conditional"
-	},
-	"speech_inputs": {
-		"mode": "wait"
-	},
+	"spawn_agent": {},
+	"speech_inputs": {},
 	"todo_add": {
-		"mode": "async",
 		"resource": "todos"
 	},
 	"todo_change": {
-		"mode": "async",
 		"resource": "todos"
 	},
 	"todo_complete": {
-		"mode": "async",
 		"resource": "todos"
 	},
 	"todo_query": {
-		"mode": "wait",
 		"resource": "todos"
 	},
 	"todo_remove": {
-		"mode": "async",
 		"resource": "todos"
 	},
 	"todo_show": {
-		"mode": "wait",
 		"resource": "todos"
 	},
-	"tool_job_cancel": {
-		"mode": "wait"
-	},
-	"tool_job_status": {
-		"mode": "wait"
-	},
-	"tool_job_wait": {
-		"mode": "wait"
-	},
-	"transcribe_audio": {
-		"mode": "wait"
-	},
-	"view_image": {
-		"mode": "wait"
-	},
+	"tool_job_cancel": {},
+	"tool_job_status": {},
+	"tool_job_wait": {},
+	"transcribe_audio": {},
+	"view_image": {},
 	"write_file": {
-		"mode": "async",
 		"resource": "files"
 	},
 	"create_speech_clone_prompt": {
-		"mode": "async",
 		"resource": "speech"
 	},
-	"inner_thought_start": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"inner_thought_return": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"inner_thought_terminate": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"inner_thought_source": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"inner_thought_sessions": {
-		"mode": "wait",
-		"waitOnly": true
-	},
+	"inner_thought_start": {},
+	"inner_thought_return": {},
+	"inner_thought_terminate": {},
+	"inner_thought_source": {},
+	"inner_thought_sessions": {},
 	"play_sfx": {
-		"mode": "async",
 		"resource": "audio-playback"
 	},
-	"sound_catalog": {
-		"mode": "wait"
-	},
-	"stop_sfx": {
-		"mode": "wait"
-	},
-	"next_chat_message": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_search": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_read": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_update": {
-		"mode": "wait",
-		"waitOnly": true
-	},
-	"memory_delete": {
-		"mode": "wait",
-		"waitOnly": true
-	},
+	"sound_catalog": {},
+	"stop_sfx": {},
+	"next_chat_message": {},
+	"memory_search": {},
+	"memory_read": {},
+	"memory_update": {},
+	"memory_delete": {},
 	"display_set": {
-		"mode": "wait",
 		"resource": "display"
 	},
 	"display_attention": {
-		"mode": "wait",
 		"resource": "display"
 	},
-	"display_status": {
-		"mode": "wait"
-	}
+	"display_status": {}
 }

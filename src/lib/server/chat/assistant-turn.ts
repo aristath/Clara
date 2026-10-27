@@ -289,7 +289,10 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	if (streamError && !recoveredParserError) throw streamError
 	// Backends are instructed not to batch calls, but enforce the invariant here as
 	// well so XML recovery or a non-conforming provider cannot bypass it.
-	toolCalls = toolCalls.filter((call) => call?.function?.name).sort((a, b) => a.index - b.index)
+	toolCalls = toolCalls
+		.filter((call) => call?.function?.name)
+		.sort((a, b) => a.index - b.index)
+		.slice(0, 1)
 
 	if (lastUsage)
 		emitContextUsage(input.run, {

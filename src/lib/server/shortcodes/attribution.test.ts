@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { MessagePart } from "@clara/shared"
+import { inlineActionData, type MessagePart, type ToolCallPart } from "@clara/shared"
 import { toPlanningWireMessages, messageParamText } from "../chat/messages"
 import { compactSegments } from "../chat/compact-view"
 const imageParts: MessagePart[] = [
@@ -15,6 +15,29 @@ const imageParts: MessagePart[] = [
 ]
 const observation = (content: string) => JSON.parse(content.split("\n")[1]) as Record<string, unknown>
 describe("inline action attribution in model history", () => {
+	it.each(['"', "'"])("preserves a visible split body after a quoted > attribute (%s)", (quote) => {
+		const call: ToolCallPart = {
+			...(imageParts[1] as ToolCallPart),
+			shortcode: {
+				...(imageParts[1] as ToolCallPart).shortcode!,
+				raw: `<image prompt=${quote}a > b${quote}>The kitchen at dusk</image>`,
+			},
+		}
+		const parts: MessagePart[] = [
+			{ type: "text", text: "The kitchen " },
+			{ type: "text", text: "at dusk" },
+			call,
+			imageParts[2],
+		]
+		const intent = JSON.parse(inlineActionData(call, parts)) as Record<string, unknown>
+		expect(intent).toMatchObject({ call_id: call.id, content_ref: call.id })
+		expect(intent).not.toHaveProperty("expression")
+		const result = compactSegments({ role: "assistant", content: { parts } })
+		const outcome = result
+			.filter((segment) => segment.type === "marker")
+			.map((segment) => JSON.parse(segment.text) as Record<string, unknown>)
+		expect(outcome).toContainEqual(expect.objectContaining({ content_ref: call.id, status: "completed" }))
+	})
 	it("retains hidden expression and one receipt as data without inventing assistant words or native calls", () => {
 		const wire = toPlanningWireMessages({ role: "assistant", content: { parts: imageParts } })
 		expect(wire.map((m) => m.role)).toEqual(["assistant", "system", "system"])

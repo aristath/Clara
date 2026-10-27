@@ -101,7 +101,6 @@ export class ComicCoordinator {
 				name,
 				args,
 				callId: key,
-				mode: "wait",
 				owner: { ...job.owner, runId: job.id, parentJobId: job.id, messageId: undefined },
 				resources: executionResources(name, args, job.owner.userId),
 				dependencies: [],

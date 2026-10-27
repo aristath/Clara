@@ -32,7 +32,6 @@ function job(external: ToolJob["external"]): ToolJob {
 		callId: "call",
 		name: "action",
 		args: {},
-		mode: "async",
 		owner: { userId: "user", runId: "run", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],

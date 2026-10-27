@@ -63,7 +63,6 @@ describe("file-owned tool results", () => {
 				name: "unfinished",
 				args: {},
 				callId: "ongoing",
-				mode: "wait",
 				owner: { userId: "user-1", sessionId: "s1", runId: "ongoing", workspace: root },
 				resources: [],
 				dependencies: [],

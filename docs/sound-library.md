@@ -142,9 +142,8 @@ breathing state as usual. The last loop returns to default breathing on expiry.
 
 The shared inline-action system maps this hidden body to `play_sfx`. Playback
 validates the complete sequence, snapshots the chosen recordings and renders
-sample-accurate silence before starting host playback. `play_sfx` defaults to
-async execution. An accepted job is pending; a completed receipt means the
-one-shot performance finished. For a looping preset called alone, completion
+sample-accurate silence before starting host playback. `play_sfx` waits for the
+one-shot performance to finish before returning its completed receipt. For a looping preset called alone, completion
 confirms startup; the loop continues independently until its duration expires or it is replaced. Inspect the
 existing job instead of requesting it again.
 Chat renders a saved `<sfx>` action as a text-sized amber **▶** inline in the response. Clicking it

@@ -3,7 +3,6 @@ import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
 import { normalizeToolCallHistory } from "./tool-call-history"
 import { fallbackSystemMessages, rejectsSystemMessages } from "./system-message-fallback"
-import { recoveryText } from "../chat/loop-recovery"
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 
@@ -25,7 +24,7 @@ export interface LoopProtectedChatOptions {
 	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
 }
 
-const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 3)
+const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 10)
 const DEFAULT_ACTION = envAction(process.env.CLARA_LOOP_GUARD_ACTION)
 const DEFAULT_RATE_LIMIT_RETRIES = envInt("CLARA_LLM_RATE_LIMIT_MAX_RETRIES", 8)
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = envInt("CLARA_LLM_RATE_LIMIT_COOLDOWN_MS", 65_000)
@@ -115,7 +114,8 @@ export async function* streamLoopProtectedChatCompletion(
 			const willRetry = attempt < maxRetries
 			await options.onLoopDetected?.({ error: loop.error, attempt, willRetry })
 			if (!willRetry) throw loop.error
-			injectCorrective(request, attempt)
+			const recoveryStage = attempt >= 2 && attempt === maxRetries - 1 ? 2 : Math.min(attempt, 1)
+			injectCorrective(request, recoveryStage)
 			if (systemFallbackUsed) request.messages = fallbackSystemMessages(request.messages) ?? request.messages
 			attempt++
 			continue
@@ -328,11 +328,18 @@ function scanChoices(choices: Map<number, ChoiceState>) {
 	return null
 }
 
-function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, _attempt: number) {
+function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, attempt: number) {
 	const messages = [...request.messages]
-	const content = recoveryText(messages)
-	const previous = messages.findIndex((message) => "name" in message && message.name === "clara_recovery")
-	if (previous >= 0) messages.splice(previous, 1)
-	messages.push({ role: "system", name: "clara_recovery", content })
+	messages.push({ role: "system", name: "clara_control", content: correctiveText(attempt) })
 	request.messages = messages
+}
+
+function correctiveText(attempt: number): string {
+	if (attempt === 0) {
+		return "Runtime recovery: The previous attempt entered a thinking/output loop. Step back and continue without restating analysis you've already done. No tool call is required."
+	}
+	if (attempt === 1) {
+		return "Runtime recovery: Two attempts have looped. Keep the next response brief and avoid repeating the same reasoning."
+	}
+	return "Runtime recovery: The loop repeated again. Stop repeating the same reasoning. A brief response or stopping is appropriate."
 }

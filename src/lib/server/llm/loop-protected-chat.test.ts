@@ -19,6 +19,43 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
+	it.each([6, 11])(
+		"steers through more than three loops and respects the ten-retry limit (loops=%s)",
+		async (loops) => {
+			const notices: string[] = []
+			let attempts = 0
+			const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+				const last = request.messages.at(-1)
+				if (last?.role === "system" && last.name === "clara_control" && typeof last.content === "string")
+					notices.push(last.content)
+				const content = attempts++ < loops ? "loop ".repeat(3) : "Recovered."
+				return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content } }] }]))
+			})
+			const client = { chat: { completions: { create } } } as unknown as OpenAI
+			const response = drain(
+				streamLoopProtectedChatCompletion(
+					client,
+					{
+						model: "model",
+						messages: [{ role: "user", content: "Continue the work." }],
+						stream: true,
+					},
+					{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
+				),
+			)
+			if (loops > 10) {
+				await expect(response).rejects.toBeInstanceOf(LLMOutputLoopError)
+				expect(create).toHaveBeenCalledTimes(11)
+				expect(notices.at(-1)).toContain("Stop repeating")
+			} else {
+				expect((await response).at(-1)?.choices[0].delta.content).toBe("Recovered.")
+				expect(create).toHaveBeenCalledTimes(7)
+				expect(notices.some((notice) => notice.includes("Stop repeating"))).toBe(false)
+			}
+			expect(notices[0]).toContain("Step back")
+			expect(notices[1]).toContain("Keep the next response brief")
+		},
+	)
 	it.each([true, false])("preserves valid tool rounds around a malformed round (streaming=%s)", async (streaming) => {
 		const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 			{ role: "system", content: "Base" },

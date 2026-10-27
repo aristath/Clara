@@ -14,6 +14,7 @@ export function todoContext(handle?: TodoHandle): string {
 				JSON.stringify({
 					id: item.id,
 					title: item.title,
+					description: item.description,
 					...(item.dueAt ? { due: item.dueAt } : {}),
 				}),
 			)

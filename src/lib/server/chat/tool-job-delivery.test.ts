@@ -44,7 +44,6 @@ function job(): ToolJobMetadata {
 		id: "job-1",
 		callId: "call-1",
 		name: "generate_image",
-		mode: "async",
 		status: "succeeded",
 		updatedAt: 1,
 		owner: { userId: "user-1", sessionId: "a", messageId, runId: "old-run" },
@@ -66,19 +65,37 @@ it("publishes an owned notification after updating an older row, exactly once", 
 		content: string
 	}
 	expect(normalizeContent(saved.content).parts).toContainEqual(
-		expect.objectContaining({ id: "job-result:job-1", type: "tool_result" }),
+		expect.objectContaining({ id: "call-1", type: "tool_result" }),
 	)
 	await deliverToolJob(job())
 	expect(mocks.activity).toHaveBeenCalledTimes(1)
 })
-it("uses the existing stream for a current-row completion without asking clients to reload history", async () => {
+it("defers to a running caller rather than projecting a second result", async () => {
 	mocks.run = { status: "running", assistantMessageId: messageId }
-	await deliverToolJob(job())
-	expect(mocks.emit).toHaveBeenCalledOnce()
+	expect(await deliverToolJob(job())).toBe(false)
+	expect(mocks.emit).not.toHaveBeenCalled()
 	expect(mocks.activity).not.toHaveBeenCalled()
 })
+it("finishes a historical pending receipt without confusing its acknowledgement with the result", async () => {
+	chatStore().updateMessage("a", messageId, (message) => {
+		message.content.parts.push({
+			type: "tool_result",
+			id: "call-1",
+			name: "generate_image",
+			result: 'Tool job accepted. Completion is pending.\n[data]\n{"job_id":"job-1"}',
+		})
+	})
+	await deliverToolJob(job())
+	await deliverToolJob(job())
+	const parts = chatStore()
+		.messages("a")
+		.find((message) => message.id === messageId)!.content.parts
+	expect(parts.filter((part) => part.type === "tool_result" && part.id === "call-1")).toHaveLength(1)
+	expect(parts.filter((part) => part.type === "tool_result" && part.id === "job-result:job-1")).toHaveLength(1)
+	expect(mocks.activity).toHaveBeenCalledOnce()
+})
 it.each([false, true])(
-	"returns requested image results even without a recipe continuation flag (%s)",
+	"delivers an orphaned image receipt without scheduling a duplicate continuation (%s)",
 	async (continueOnResult) => {
 		chatStore().updateMessage("a", messageId, (message) => {
 			message.content = normalizeContent({
@@ -107,6 +124,6 @@ it.each([false, true])(
 		expect(receipt).toMatchObject({
 			shortcode: { name: "image", callId: "call-1", status: "completed", jobId: "job-1" },
 		})
-		expect(mocks.resume).toHaveBeenCalledTimes(1)
+		expect(mocks.resume).not.toHaveBeenCalled()
 	},
 )

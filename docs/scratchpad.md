@@ -37,9 +37,7 @@ current facts take precedence over historical notes.
 
 ## Scratchpad files
 
-Native scratchpad and conversation-memory calls wait for completion. Existing
-async workflow callers must inspect their accepted job before depending on
-a write; see [tool jobs](tool-jobs.md).
+Scratchpad and conversation-memory calls wait for completion before dependent work proceeds.
 
 Scratchpad files live under `~/.clara/scratchpad/<user-id>/`. They can contain
 thoughts, ideas, conversational notes, lists, drafts, detailed references or

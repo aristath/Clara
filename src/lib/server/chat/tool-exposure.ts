@@ -18,12 +18,7 @@ import {
 	filterToolsForProfile,
 	type ToolPermissionScope,
 } from "../tools/permissions"
-import {
-	splitExecutionArguments,
-	normalizedExecutionArguments,
-	resolveExecutionMode,
-	executionResources,
-} from "../tools/execution-policy"
+import { splitExecutionArguments, normalizedExecutionArguments, executionResources } from "../tools/execution-policy"
 import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
@@ -195,7 +190,7 @@ export function createRunToolExposure(input: {
 			const workingGroups = new Set(
 				calledTools.flatMap((name) => {
 					const category = bindings.get(name)?.catalog.category
-					return category && ["Memory", "Conversation memory", "Chat"].includes(category) ? [category] : []
+					return category && ["Memory", "Conversation memory"].includes(category) ? [category] : []
 				}),
 			)
 			const retained = [
@@ -236,8 +231,7 @@ export function createRunToolExposure(input: {
 			const { recoveryJobIds, maxContextBytes, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (discoveryNames.has(name)) {
-				if (options.mode === "async" || options.depends_on?.length)
-					throw new Error("Discovery tools require an immediate wait result")
+				if (options.depends_on?.length) throw new Error("Discovery tools require an immediate wait result")
 				return exposure.execute(name, args)
 			}
 			syncMcpBindings()
@@ -267,8 +261,7 @@ export function createRunToolExposure(input: {
 					"comic_strip_get",
 				].includes(name)
 			) {
-				if (options.mode === "async" || options.depends_on?.length)
-					throw new Error("Job control tools require an immediate wait result")
+				if (options.depends_on?.length) throw new Error("Job control tools require an immediate wait result")
 				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
 					const { getToolJobExecutor } = await import("../tools/jobs/service")
 					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
@@ -289,8 +282,7 @@ export function createRunToolExposure(input: {
 				}
 				return binding.execute(normalized, input.signal)
 			}
-			const mode = resolveExecutionMode(name, normalized, options)
-			const { dispatchToolJob, getToolJobExecutor } = await import("../tools/jobs/service")
+			const { dispatchToolJob, getToolJobExecutor, waitForToolJob } = await import("../tools/jobs/service")
 			const accepted = recoveryJobIds?.length
 				? reuseAcceptedToolJob(
 						getToolJobExecutor().store,
@@ -301,13 +293,18 @@ export function createRunToolExposure(input: {
 						normalized,
 					)
 				: undefined
-			if (accepted) return accepted
+			if (accepted) {
+				const jobId = accepted.data?.job_id
+				return typeof jobId === "string" &&
+					["queued", "running", "pending"].includes(String(accepted.data?.status))
+					? waitForToolJob(jobId, input.signal)
+					: accepted
+			}
 			const userId = currentUserId()
 			return dispatchToolJob({
 				name,
 				args: normalized,
 				callId,
-				mode,
 				owner: {
 					...jobOwner,
 					userId,
@@ -319,8 +316,7 @@ export function createRunToolExposure(input: {
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					(mode === "wait" &&
-						!workflowNames.has(name) &&
+					(!workflowNames.has(name) &&
 						name !== "run_playbook" &&
 						name !== "propose_identity_edit" &&
 						name !== "generate_comic_strip") ||

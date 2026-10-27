@@ -414,7 +414,6 @@ describe("chat execution", () => {
 				name: "himalaya_message_send",
 				args: {},
 				callId: "send",
-				mode: "wait",
 				owner: { userId: currentUserId(), sessionId: "chat", runId: "original", workspace: "/tmp" },
 				resources: [],
 				dependencies: [],
@@ -1367,7 +1366,7 @@ describe("chat execution steering", () => {
 	)
 })
 
-it("allows more than one hundred advancing reads without declaring a loop", async () => {
+it("stops at the original one hundred step limit without delivering a queued steer", async () => {
 	vi.clearAllMocks()
 	mocks.streamAssistantTurn.mockReset()
 	const { executeChatRun } = await import("./execution")
@@ -1386,10 +1385,19 @@ it("allows more than one hundred advancing reads without declaring a loop", asyn
 		Promise.resolve([{ role: "tool", tool_call_id: `page-${index}`, content: `Original message ${index}` }]),
 	)
 	const run = fakeRun()
+	mocks.executeToolCalls.mockImplementation(() => {
+		if (index === 100)
+			run.steeringQueue.push({
+				messageId: 900,
+				content: { version: 2, parts: [{ type: "text", text: "Continue after the limit" }] },
+			})
+		return Promise.resolve([{ role: "tool", tool_call_id: `page-${index}`, content: `Original message ${index}` }])
+	})
 	await executeChatRun(run, { messages: [{ role: "user", content: "Check each original message." }] })
-	expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(106)
-	expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
-	expect(mocks.emitRunError).not.toHaveBeenCalled()
+	expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(100)
+	expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", "tool-call loop exceeded 100 iterations")
+	expect(mocks.emitRunError).toHaveBeenCalledWith(run, "tool-call loop exceeded 100 iterations")
+	expect(run.steeringQueue).toHaveLength(1)
 })
 
 it.each([false, true])(

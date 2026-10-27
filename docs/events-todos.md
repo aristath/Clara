@@ -23,9 +23,7 @@ schedule an event or reminder. Schemas: [event tools](../src/lib/server/tools/ev
 
 ### Exact event calls for Clara
 
-Native event and todo calls return their completed results. Existing async
-workflow callers inspect the accepted job through [tool jobs](tool-jobs.md).
-The item and occurrence shapes below describe completed results.
+Event and todo calls return their completed results. The item and occurrence shapes below describe completed results. Their descriptions and metadata remain available in automatic context.
 
 Discover an event tool with `tools_list({"group":"events"})` when needed. For a timed appointment,
 call `event_item_add` with:

@@ -177,7 +177,6 @@ beforeAll(async () => {
 		name: "memory_query",
 		args: { query: "garden associations" },
 		callId: "query",
-		mode: "async",
 		owner: { userId: "clara", sessionId: "thought-garden", runId: "run-latest", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],

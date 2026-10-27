@@ -171,7 +171,6 @@ export async function runAgentJob(prompt: string, options: import("../types").Ag
 			...(options.systemPrompt ? { system_prompt: options.systemPrompt } : {}),
 		},
 		callId: randomUUID(),
-		mode: "wait",
 		owner: {
 			userId: currentUserId(),
 			runId: randomUUID(),

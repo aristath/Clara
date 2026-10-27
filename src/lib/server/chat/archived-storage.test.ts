@@ -55,7 +55,6 @@ it("finds accepted and completed actions in an archived chat after a cold reopen
 		name: "read_doc",
 		args: { path: "storage.md" },
 		callId: "call",
-		mode: "wait" as const,
 		owner: { userId: files.userId, sessionId: "chat", messageId: message.id, runId: "run", workspace: "/tmp" },
 		resources: [],
 		dependencies: [],

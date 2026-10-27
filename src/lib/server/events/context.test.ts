@@ -25,13 +25,7 @@ describe("event context", () => {
 
 			expect(context).toContain("Past:")
 			expect(context).toContain("Review project: Project planning")
-			expect(context).not.toContain("metadata=")
-			expect(
-				event.listOccurrences({
-					from: { year: 2026, month: 5, day: 10 },
-					to: { year: 2026, month: 5, day: 11 },
-				})[0].metadata,
-			).toEqual({ project: "project-planning" })
+			expect(context).toContain('metadata={"project":"project-planning"}')
 			expect(context).not.toContain("Old note")
 		} finally {
 			event.close()

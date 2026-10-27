@@ -150,7 +150,6 @@ beforeAll(async () => {
 										{
 											name: "generate_speech",
 											args: {
-												_execution: { mode: "wait" },
 												text: "Hello from Clara.",
 												filename: "generated.json",
 											},

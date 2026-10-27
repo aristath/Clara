@@ -61,9 +61,7 @@ complete argument shapes and bounds.
 
 ## Writing and maintaining rules with tools
 
-Native automation calls wait for their actual result. Existing async workflow
-callers inspect their job through [tool jobs](tool-jobs.md). Use the returned
-rule ID for subsequent edits, never the accepted job ID.
+Automation calls wait for their actual result. Use the returned rule ID for subsequent edits.
 
 Discover the relevant tool with `tools_list({"group":"automations"})`. `automation_add` requires `name`,
 `trigger`, `action`, and `authority`; the JSON above is its argument object.

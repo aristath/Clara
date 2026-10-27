@@ -139,7 +139,6 @@ export class WorkflowCoordinator {
 								name: body.tool,
 								args,
 								callId: "iteration:" + row.index,
-								mode: "wait",
 								owner: {
 									...job.owner,
 									runId: job.id,
