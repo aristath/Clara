@@ -10,8 +10,8 @@ import { patchMemoryRecord } from "$lib/server/memory/records"
 
 // Exercise real store selection and HTTP error serialization, without a database mock.
 afterEach(() => vi.restoreAllMocks())
-it.each([undefined, "mem0"] as const)("exposes an actionable setup error over HTTP for backend %s", async (backend) => {
-	vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: { backend } } as Settings)
+it("exposes an actionable setup error over HTTP when no backend is selected", async () => {
+	vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: {} } as Settings)
 	const handlers = [
 		() => stats(),
 		() => list({ url: new URL("http://test/api/memory/memories") } as Parameters<typeof list>[0]),

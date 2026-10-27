@@ -10,7 +10,7 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
-it.each([undefined, "mem0", "markdown"] as const)(
+it.each([undefined, "markdown"] as const)(
 	"resolves saved paths and inherited defaults without initializing backend %s or exposing credentials",
 	async (backend) => {
 		vi.stubEnv("MEM0_USER_ID", "inherited-scope")

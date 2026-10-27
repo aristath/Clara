@@ -1,5 +1,6 @@
 import { firstNonEmpty } from "@clara/shared"
 import { withAbortTimeout } from "./core/timeout.ts"
+import { clampInt } from "./records"
 
 export const DEFAULT_EMBEDDING_BASE_URL = "http://127.0.0.1:18200/v1"
 export const DEFAULT_EMBEDDING_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
@@ -29,13 +30,6 @@ interface EmbeddingSettings {
 	}
 }
 
-interface MemoryEmbeddingConfig {
-	embeddingBaseUrl?: string
-	embeddingApiKey?: string
-	embeddingModel: string
-	embeddingDims?: number
-}
-
 interface EmbeddingResponse {
 	data?: { embedding?: unknown }[]
 }
@@ -63,23 +57,13 @@ export function embeddingConfigFromSettings(
 		baseUrl: firstNonEmpty(raw.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
 		apiKey: raw.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
 		model: firstNonEmpty(raw.embeddingModel, process.env.MEM0_EMBEDDING_MODEL) ?? DEFAULT_EMBEDDING_MODEL,
-		dimensions: raw.embeddingDims ?? intFromEnv(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
+		dimensions: raw.embeddingDims ?? positiveIntFromEnv(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
 		timeoutMs: clampInt(
 			options.timeoutMs ?? settings.memoryContext?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS,
 			100,
 			120_000,
+			DEFAULT_EMBEDDING_TIMEOUT_MS,
 		),
-	}
-}
-
-export function embeddingConfigFromMemoryConfig(config: MemoryEmbeddingConfig, timeoutMs?: number): EmbeddingConfig {
-	return {
-		baseUrl:
-			firstNonEmpty(config.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
-		apiKey: config.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
-		model: config.embeddingModel,
-		dimensions: config.embeddingDims,
-		timeoutMs,
 	}
 }
 
@@ -154,6 +138,12 @@ export async function embedTextBatch(
 	}
 }
 
+function positiveIntFromEnv(value: string | undefined): number | undefined {
+	if (value === undefined || value.trim() === "") return undefined
+	const number = Number(value)
+	return Number.isInteger(number) && number > 0 ? number : undefined
+}
+
 function normalizeEmbedding(value: unknown, expectedDimensions: number | undefined, index: number): number[] {
 	if (!Array.isArray(value)) throw new Error(`Embedding response did not include data[${index}].embedding`)
 	const vector = value.map((item) => Number(item))
@@ -164,15 +154,4 @@ function normalizeEmbedding(value: unknown, expectedDimensions: number | undefin
 		throw new Error(`Embedding dimension mismatch: got ${vector.length}, expected ${expectedDimensions}`)
 	}
 	return vector
-}
-
-function intFromEnv(value: string | undefined): number | undefined {
-	if (value === undefined || value.trim() === "") return undefined
-	const number = Number(value)
-	return Number.isInteger(number) && number > 0 ? number : undefined
-}
-
-function clampInt(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, Math.floor(value)))
 }

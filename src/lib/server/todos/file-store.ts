@@ -62,24 +62,16 @@ export class TodoFileStore {
 	private recovering = false
 	private initializing = false
 	private retryAt = 0
-	private readonly legacySource?: string
-	constructor(root: string, legacySource?: string) {
+	constructor(root: string) {
 		this.root = root
-		this.legacySource = legacySource
 		this.records = new TodoRecords(root)
 	}
 	ensure(): void {
 		assertRealDirectory(this.root)
 		const fresh = !existsSync(this.root) || readdirSync(this.root).length === 0
-		if (fresh && this.legacySource && existsSync(this.legacySource))
-			throw new Error("Todo migration is required before using file storage")
 		this.initializing ||= fresh
 		// Resume a fresh installation interrupted before its guard, without resetting allocated state.
-		if (
-			!this.initializing &&
-			!existsSync(join(this.root, "initialized")) &&
-			!(this.legacySource && existsSync(this.legacySource))
-		) {
+		if (!this.initializing && !existsSync(join(this.root, "initialized"))) {
 			const directories = ["active", "archived", "operations", "outbox"]
 			const allowed = new Set([...directories, "state.json", "state.json.bak"])
 			if (
@@ -96,11 +88,7 @@ export class TodoFileStore {
 						readTodoJson(join(this.root, name), parseState),
 					)
 					this.initializing = states.every(
-						(state) =>
-							state.revision === 0 &&
-							state.nextId === 1 &&
-							state.sortHighWater === 0 &&
-							!state.migrationFingerprint,
+						(state) => state.revision === 0 && state.nextId === 1 && state.sortHighWater === 0,
 					)
 				}
 			}
@@ -117,7 +105,7 @@ export class TodoFileStore {
 		}
 		const guard = lstatSync(join(this.root, "initialized"), { throwIfNoEntry: false })
 		if (!guard?.isFile() || guard.isSymbolicLink())
-			throw new Error("Todo initialization/migration is incomplete; restore or finish it before use")
+			throw new Error("Todo initialization is incomplete; restore or finish it before use")
 		for (const path of ["active", "archived", "operations", "outbox"]) {
 			assertRealDirectory(join(this.root, path))
 			if (!lstatSync(join(this.root, path), { throwIfNoEntry: false })?.isDirectory())

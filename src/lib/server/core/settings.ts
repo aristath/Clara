@@ -18,6 +18,7 @@ import {
 	normalizeToolIntentGuard,
 	normalizeToolPermissions,
 } from "@clara/shared"
+import { isRecord } from "../records"
 import {
 	DEFAULT_BROWSER_SEARCH_BASE_URL,
 	DEFAULT_URL_SUMMARIZER_BASE_URL,
@@ -134,10 +135,6 @@ async function loadJson(path: string): Promise<Record<string, unknown>> {
 	}
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function isMissingPathError(err: unknown): boolean {
 	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
@@ -217,8 +214,7 @@ function pickSoulUpdate(value: unknown): DeviceSettings["soulUpdate"] | undefine
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
 	const backend = value.backend
-	if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
-		throw new Error("memoryStore.backend must be mem0 or markdown")
+	if (backend !== undefined && backend !== "markdown") throw new Error("memoryStore.backend must be markdown")
 	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
 	return mem0 ||
 		backend !== undefined ||

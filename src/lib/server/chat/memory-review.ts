@@ -4,6 +4,7 @@ import { sessionIsPrivate } from "./privacy.ts"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
 import { formatLocalDateTime } from "@clara/shared"
 import { displayText, parseStoredContent } from "../../types/chat.ts"
+import { clampInt } from "../records"
 
 const DEFAULT_LIMIT = 4
 const DEFAULT_WINDOW_MESSAGES = 16
@@ -38,10 +39,10 @@ export interface ListReviewCandidateOptions {
 
 export function listChatMemoryReviewCandidates(options: ListReviewCandidateOptions = {}): ChatMemoryReviewCandidate[] {
 	const files = options.files ?? chatStore()
-	const limit = clampInt(options.limit ?? DEFAULT_LIMIT, 1, 20)
-	const windowMessages = clampInt(options.windowMessages ?? DEFAULT_WINDOW_MESSAGES, 2, 80)
-	const maxTranscriptChars = clampInt(options.maxTranscriptChars ?? DEFAULT_MAX_TRANSCRIPT_CHARS, 1000, 50_000)
-	const olderThanMinutes = clampInt(options.olderThanMinutes ?? DEFAULT_OLDER_THAN_MINUTES, 1, 60 * 24 * 30)
+	const limit = clampInt(options.limit ?? DEFAULT_LIMIT, 1, 20, 1)
+	const windowMessages = clampInt(options.windowMessages ?? DEFAULT_WINDOW_MESSAGES, 2, 80, 2)
+	const maxTranscriptChars = clampInt(options.maxTranscriptChars ?? DEFAULT_MAX_TRANSCRIPT_CHARS, 1000, 50_000, 1000)
+	const olderThanMinutes = clampInt(options.olderThanMinutes ?? DEFAULT_OLDER_THAN_MINUTES, 1, 60 * 24 * 30, 1)
 	const cutoff = (options.now ?? Date.now()) - olderThanMinutes * 60_000
 
 	const sessions = files
@@ -135,9 +136,4 @@ function normalizeText(text: string): string {
 function truncate(text: string, max: number): string {
 	if (text.length <= max) return text
 	return `${text.slice(0, Math.max(0, max - 1)).trim()}…`
-}
-
-function clampInt(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, Math.floor(value)))
 }

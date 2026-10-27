@@ -25,9 +25,9 @@ afterEach(() => {
 })
 
 describe("createMemoryStore", () => {
-	it.each([undefined, "mem0"] as const)("never falls back to Mem0 for backend %s", (backend) => {
+	it("requires an explicit Markdown backend selection", () => {
 		// Check before and after caching a supported store; stale caches cannot bypass selection.
-		const unsupported = { ...baseSettings, memoryStore: { backend } }
+		const unsupported = { ...baseSettings, memoryStore: { backend: undefined } }
 		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
 		createMemoryStore(baseSettings)
 		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
@@ -138,54 +138,6 @@ describe("createMemoryStore", () => {
 			memoryStore: {
 				backend: "markdown",
 				mem0: { ...baseSettings.memoryStore?.mem0, embeddingApiKey: "other-key" },
-			},
-		})
-		expect(a).not.toBe(b)
-	})
-
-	it("returns a new instance when the LLM model changes", () => {
-		const a = createMemoryStore(baseSettings)
-		const b = createMemoryStore({
-			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, llmModel: "other-llm-model" },
-			},
-		})
-		expect(a).not.toBe(b)
-	})
-
-	it("returns a new instance when the vector store provider changes", () => {
-		const a = createMemoryStore(baseSettings)
-		const b = createMemoryStore({
-			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, vectorStoreProvider: "qdrant" },
-			},
-		})
-		expect(a).not.toBe(b)
-	})
-
-	it("returns a new instance when the pgvector connection details change", () => {
-		const a = createMemoryStore({
-			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: {
-					...baseSettings.memoryStore?.mem0,
-					vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "clara_memories" },
-				},
-			},
-		})
-		const b = createMemoryStore({
-			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: {
-					...baseSettings.memoryStore?.mem0,
-					vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "clara_memories" },
-				},
 			},
 		})
 		expect(a).not.toBe(b)

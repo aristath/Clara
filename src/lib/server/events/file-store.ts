@@ -58,30 +58,26 @@ export const outboxRelativePath = (id: string) => `outbox/${createHash("sha256")
 export class EventFileStore {
 	readonly root: string
 	readonly records: EventRecords
-	private readonly legacySource?: string
 	private pending = new Map<string, EventOperation>()
 	private recovering = false
 	private retryAt = 0
 	private recoveryWarnings: string[] = []
 	private index: { items: EventRecord[]; warnings: string[]; refreshAt: number } | undefined
-	constructor(root: string, legacySource?: string) {
+	constructor(root: string) {
 		this.root = root
-		this.legacySource = legacySource
 		this.records = new EventRecords(root)
 	}
 	ensure(): void {
 		assertRealDirectory(this.root)
 		const fresh = !existsSync(this.root) || readdirSync(this.root).length === 0
-		if (fresh && this.legacySource && existsSync(this.legacySource))
-			throw new Error("Event migration is required before using file storage")
 		if (fresh) {
 			for (const name of ["items", "operations", "outbox"])
 				mkdirSync(join(this.root, name), { recursive: true, mode: 0o700 })
 			this.records.write("state.json", { revision: 0, nextId: 1 }, parseState)
 			writeAtomicFile(join(this.root, "initialized"), "initialized\n")
 		}
-		// Resume only an unmistakably empty new installation. A migration always supplies its source guard.
-		if (!existsSync(join(this.root, "initialized")) && !(this.legacySource && existsSync(this.legacySource))) {
+		// Resume only an unmistakably empty new installation.
+		if (!existsSync(join(this.root, "initialized"))) {
 			const allowed = new Set(["items", "operations", "outbox", "state.json", "state.json.bak"])
 			const empty =
 				readdirSync(this.root).every((name) => allowed.has(name)) &&
@@ -93,9 +89,7 @@ export class EventFileStore {
 				const copies = ["state.json", "state.json.bak"]
 					.filter((name) => existsSync(join(this.root, name)))
 					.map((name) => readEventJson(join(this.root, name), parseState))
-				if (
-					copies.every((state) => state.revision === 0 && state.nextId === 1 && !state.migrationFingerprint)
-				) {
+				if (copies.every((state) => state.revision === 0 && state.nextId === 1)) {
 					for (const name of ["items", "operations", "outbox"])
 						mkdirSync(join(this.root, name), { recursive: true, mode: 0o700 })
 					this.records.write("state.json", { revision: 0, nextId: 1 }, parseState)
@@ -105,7 +99,7 @@ export class EventFileStore {
 		}
 		const guard = lstatSync(join(this.root, "initialized"), { throwIfNoEntry: false })
 		if (!guard?.isFile() || guard.isSymbolicLink())
-			throw new Error("Event initialization/migration is incomplete; restore or finish it before use")
+			throw new Error("Event initialization is incomplete; restore or finish it before use")
 		for (const name of ["items", "operations", "outbox"]) {
 			assertRealDirectory(join(this.root, name))
 			if (!lstatSync(join(this.root, name), { throwIfNoEntry: false })?.isDirectory())

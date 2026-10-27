@@ -10,10 +10,7 @@ import {
 	normalizeToolPermissions,
 } from "@clara/shared"
 import { defaultWorkspace } from "./workspace"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
+import { isRecord } from "../records"
 
 function asString(value: unknown, field: string): string {
 	if (typeof value !== "string") throw new Error(`${field} must be a string`)
@@ -248,8 +245,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		const memoryStore = input.memoryStore
 		// Retain legacy settings for editing; runtime operations require explicit Markdown selection.
 		const backend = input.memoryStore.backend
-		if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
-			throw new Error("memoryStore.backend must be mem0 or markdown")
+		if (backend !== undefined && backend !== "markdown") throw new Error("memoryStore.backend must be markdown")
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
 		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
 		for (const key of [

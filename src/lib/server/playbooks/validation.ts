@@ -1,3 +1,4 @@
+import { clampInt, isRecord } from "../records"
 import type {
 	DefinitionLintResult,
 	PlaybookDefinition,
@@ -17,10 +18,6 @@ export function validatePlaybookRunAs(value: unknown): PlaybookDefinition["runAs
 	if (value === undefined || value === null) return undefined
 	if (value === "caller" || value === "global") return value
 	throw new Error('runAs must be "caller" or "global"')
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function asString(value: unknown, field: string): string {
@@ -45,10 +42,6 @@ function asBoolean(value: unknown, field: string): boolean {
 	return value
 }
 
-function clampInt(value: number, min: number, max: number): number {
-	return Math.max(min, Math.min(max, Math.floor(value)))
-}
-
 function validateId(value: unknown, field: string): string {
 	const id = asString(value, field).trim()
 	if (!ID_RE.test(id)) {
@@ -67,7 +60,7 @@ function assertKnownKeys(value: Record<string, unknown>, allowed: Set<string>, c
 function validateTimeout(value: unknown, field: string, fallback = 0): number {
 	if (value === undefined || value === null || value === "") return fallback
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a number`)
-	return clampInt(value, 0, 3600)
+	return clampInt(value, 0, 3600, 0)
 }
 
 function validateResumePolicy(value: unknown, field: string): StepResumePolicy | undefined {
@@ -135,7 +128,7 @@ function validateStringArray(value: unknown, field: string): string[] | undefine
 function optionalInt(value: unknown, field: string, min: number, max: number): number | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a number`)
-	return clampInt(value, min, max)
+	return clampInt(value, min, max, min)
 }
 
 function validateSchedule(value: unknown): string | null {
@@ -152,7 +145,7 @@ function validateSchedulePolicy(value: unknown): PlaybookSchedulePolicy | undefi
 	const policy: PlaybookSchedulePolicy = {}
 	const staleAfter = value.staleAfterSeconds
 	if (typeof staleAfter === "number" && Number.isFinite(staleAfter)) {
-		policy.staleAfterSeconds = clampInt(staleAfter, 0, 365 * 24 * 60 * 60)
+		policy.staleAfterSeconds = clampInt(staleAfter, 0, 365 * 24 * 60 * 60, 0)
 	}
 	const runWhen = value.runWhen
 	if (runWhen === "idle" || runWhen === "immediate") {
@@ -161,7 +154,7 @@ function validateSchedulePolicy(value: unknown): PlaybookSchedulePolicy | undefi
 		throw new Error('schedulePolicy.runWhen must be "idle" or "immediate"')
 	}
 	if (typeof value.priority === "number" && Number.isFinite(value.priority)) {
-		policy.priority = clampInt(value.priority, -1000, 1000)
+		policy.priority = clampInt(value.priority, -1000, 1000, -1000)
 	}
 	return Object.keys(policy).length > 0 ? policy : undefined
 }

@@ -14,13 +14,10 @@ export interface TodoState {
 	revision: number
 	nextId: number
 	sortHighWater: number
-	migrationFingerprint?: string
-	migrationComplete?: boolean
 }
-export const isObject = (v: unknown): v is Record<string, unknown> =>
-	Boolean(v) && typeof v === "object" && !Array.isArray(v)
-export const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
-export const positiveId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0
+import { finiteNumber as finite, isRecord as isObject, positiveId } from "../records.ts"
+
+export { finite, isObject, positiveId }
 const nullableId = (v: unknown) => v === null || positiveId(v)
 const nullableTime = (v: unknown) => v === null || finite(v)
 export function parseTodo(value: unknown): TodoRecord {

@@ -10,7 +10,7 @@ export type MemoryContextForm = MemoryContextSettings
 export type MemoryStoreSettings = NonNullable<Settings["memoryStore"]>
 
 export interface MemoryStoreForm {
-	backend?: "mem0" | "markdown"
+	backend?: "markdown"
 	userId: string
 	collectionName: string
 	vectorStoreConfigText: string
