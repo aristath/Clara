@@ -1,4 +1,16 @@
-import { existsSync, readdirSync, mkdirSync, lstatSync, rmSync, readFileSync } from "node:fs"
+import {
+	existsSync,
+	readdirSync,
+	mkdirSync,
+	lstatSync,
+	rmSync,
+	readFileSync,
+	renameSync,
+	openSync,
+	closeSync,
+	fsyncSync,
+	constants,
+} from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { assertRealDirectory, writeAtomicFile } from "../../files/atomic.ts"
@@ -451,6 +463,43 @@ export class PlaybookFiles {
 					),
 				].sort()
 			: []
+	}
+	/** Retire complete record directories before removing bytes; interrupted removal stays outside the inventory. */
+	removeCompletedRecords(paths: string[]): void {
+		this.assertAdmissionSafe()
+		if (this.staging || this.deferred.size) throw new PlaybookStorageError("Playbook saves are still pending")
+		const trash = join(this.root, "expired")
+		assertRealDirectory(trash)
+		mkdirSync(trash, { recursive: true, mode: 0o700 })
+		for (const name of readdirSync(trash)) {
+			if (!/^(queue|runs)-[a-f0-9]{64}$/.test(name))
+				throw new PlaybookStorageError("Invalid expired playbook record")
+			assertRealDirectory(join(trash, name))
+			rmSync(join(trash, name), { recursive: true, force: true })
+		}
+		for (const path of paths) {
+			if (!/^(queue|runs)\/[a-f0-9]{2}\/[a-f0-9]{64}$/.test(path))
+				throw new PlaybookStorageError("Invalid playbook expiration path")
+			const source = join(this.root, path)
+			assertRealDirectory(source)
+			const target = join(trash, path.replace(/\/[a-f0-9]{2}\//, "-"))
+			renameSync(source, target)
+			const meta = path + "/meta.json"
+			this.queueMeta.delete(meta)
+			this.runMeta.delete(meta)
+			this.activeQueueMeta.delete(meta)
+			this.activeRunMeta.delete(meta)
+			// Publish removal durably before erasing the recoverable directory.
+			for (const directory of [dirname(source), trash]) {
+				const fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY)
+				try {
+					fsyncSync(fd)
+				} finally {
+					closeSync(fd)
+				}
+			}
+			rmSync(target, { recursive: true, force: true })
+		}
 	}
 	close(): void {
 		if (this.timer) clearTimeout(this.timer)
