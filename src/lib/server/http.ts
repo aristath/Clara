@@ -1,8 +1,7 @@
 import { error } from "$lib/server/http-kit"
+import { isRecord } from "$lib/server/records"
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
+export { isRecord }
 
 export async function readJsonBody(request: Request): Promise<unknown> {
 	try {

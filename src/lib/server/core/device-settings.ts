@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { CLARA_DIR } from "./paths.ts"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import type { DeviceSettings } from "@clara/shared"
+import { isRecord } from "../records"
 
 type FieldType = "object" | "array" | "string" | "boolean" | "number" | "strings" | "stringRecord"
 interface FieldTypes {
@@ -91,10 +92,6 @@ const fieldTypes = {
 		},
 	},
 } satisfies Record<Exclude<keyof DeviceSettings, "activityHeartbeatMs">, FieldType | FieldTypes>
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value)
-}
 
 function validField(value: unknown, type: FieldType): boolean {
 	if (type === "array") return Array.isArray(value)

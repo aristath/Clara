@@ -102,7 +102,7 @@ describe("Clara Markdown memory integration", () => {
 	})
 	it("requires explicit Markdown selection without changing stored settings", () => {
 		expect(() => createMemoryStore({ ...markdownSettings, memoryStore: {} })).toThrow("Select Markdown files")
-		expect(() => markdownMemoryEngine({ ...markdownSettings, memoryStore: { backend: "mem0" } })).toThrow(
+		expect(() => markdownMemoryEngine({ ...markdownSettings, memoryStore: { backend: undefined } })).toThrow(
 			"Select Markdown files",
 		)
 		expect(createMemoryStore(markdownSettings)).toBeInstanceOf(MarkdownMemoryStore)

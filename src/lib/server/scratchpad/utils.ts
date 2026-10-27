@@ -14,10 +14,7 @@ export async function atomicWriteFile(path: string, content: string) {
 	}
 }
 
-export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) return fallback
-	return Math.max(min, Math.min(max, Math.trunc(value)))
-}
+export { clampInt } from "../records"
 
 export function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms))

@@ -51,10 +51,7 @@ export interface TodoHandle {
 }
 export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): TodoHandle {
 	if (root === ":memory:") root = join(CLARA_DIR, ".test-todos", randomUUID())
-	const files = new TodoFileStore(
-			root,
-			root === join(CLARA_DIR, "shared", "todos") ? join(CLARA_DIR, "todos.sqlite") : undefined,
-		),
+	const files = new TodoFileStore(root),
 		outbox = new TodoOutbox(files)
 	const publicItem = ({ revision: _, successorId: __, dependentIds: ___, ...item }: TodoRecord): TodoItem =>
 		structuredClone(item)

@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 
-it.each([undefined, "mem0", "markdown"] as const)(
+it.each([undefined, "markdown"] as const)(
 	"preserves backend %s until Markdown is explicitly selected, without discarding scope or legacy settings",
 	async (backend) => {
 		const settings: Settings = {
@@ -83,7 +83,6 @@ it.each([undefined, "mem0", "markdown"] as const)(
 			expect(content).not.toContain(retired)
 		const selector = view.container.querySelector<HTMLSelectElement>("select")!
 		expect(selector.value).toBe(backend === "markdown" ? "markdown" : "")
-		expect([...selector.options].some((option) => option.value === "mem0")).toBe(false)
 		expect(view.container.textContent?.includes("Memory storage is unavailable")).toBe(backend !== "markdown")
 		const promptLabel = [...view.container.querySelectorAll("label")].find(
 			(l) => l.textContent === "Review prompt",

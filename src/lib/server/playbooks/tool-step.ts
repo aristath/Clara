@@ -8,6 +8,7 @@ import { assertToolAllowed, type ToolPermissionScope } from "../tools/permission
 import { substitute } from "./substitute"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
+import { isRecord } from "../records"
 
 type ToolStep = Extract<ExecutionStep, { type: "tool" }>
 const EXACT_JSON_TEMPLATE_RE = /^\{\{[^}]+\.json\??\}\}$/
@@ -17,10 +18,6 @@ export interface PreparedToolStep {
 	args: Record<string, unknown>
 	playbookCwd: string
 	usesPlaybookCwd?: boolean
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function substituteArgValue(value: unknown, outputs: Map<string, string>, itemStack: string[]): unknown {

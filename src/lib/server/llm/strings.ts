@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type OpenAI from "openai"
 import { appRoot } from "../core/app-root"
+import { isRecord } from "../records"
 
 type LlmStringVars = Record<string, string | number | boolean | null | undefined>
 
@@ -76,8 +77,4 @@ function renderLlmString(stringKey: string, template: string, vars: LlmStringVar
 		const value = vars[key]
 		return value === undefined || value === null ? "" : String(value)
 	})
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }

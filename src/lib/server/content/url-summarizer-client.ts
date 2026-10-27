@@ -1,5 +1,6 @@
 import { firstNonEmpty } from "@clara/shared"
 import { DEFAULT_URL_SUMMARIZER_BASE_URL } from "$lib/types/settings"
+import { isRecord } from "../records"
 
 export { DEFAULT_URL_SUMMARIZER_BASE_URL }
 
@@ -120,8 +121,4 @@ function numberField(value: Record<string, unknown>, field: string): number {
 
 function cacheStatusField(value: unknown): ArticleReadResult["cacheStatus"] {
 	return value === "hit" || value === "refreshed" ? value : "miss"
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }

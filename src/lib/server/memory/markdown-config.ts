@@ -4,7 +4,7 @@ import { error } from "../http-kit"
 import { llmString } from "../llm/strings"
 import type { Settings } from "$lib/types/settings"
 import { userDataDir, sanitizeUserId, currentUserId } from "../core/users"
-import { normalizeMem0Config } from "./mem0/config"
+import { memoryScopeConfig } from "./config"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { DEFAULT_EMBEDDING_BASE_URL } from "../embeddings"
 
@@ -19,7 +19,7 @@ export function requireMarkdownMemory(settings: Settings): void {
 /** Reuse the configured ordinary-memory scope and embedding service during the transition. */
 export function markdownMemoryEngine(settings: Settings): MarkdownMemoryEngine {
 	requireMarkdownMemory(settings)
-	const config = normalizeMem0Config(settings)
+	const config = memoryScopeConfig(settings)
 	const root = markdownMemoryRoot(config)
 	return new MarkdownMemoryEngine(
 		root,

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync, readdirSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createEventStore } from "./store"
-import { EventFileStore, outboxRelativePath } from "./file-store"
+import { outboxRelativePath } from "./file-store"
 import { eventRelativePath } from "./records"
 
 const roots: string[] = []
@@ -172,12 +172,8 @@ describe("event files and recovery", () => {
 		expect(() => createEventStore(path).createItem(input)).toThrow()
 		expect(events.getItem(1)).toBeTruthy()
 	})
-	it("guards legacy and incomplete stores from becoming empty authoritative calendars", () => {
+	it("guards incomplete stores from becoming empty authoritative calendars", () => {
 		const path = root()
-		writeFileSync(join(path, "events.sqlite"), "legacy")
-		expect(() => new EventFileStore(join(path, "shared/events"), join(path, "events.sqlite")).snapshot()).toThrow(
-			"migration is required",
-		)
 		mkdirSync(join(path, "shared/events/items/0000"), { recursive: true })
 		writeFileSync(join(path, "shared/events/items/0000/1.json"), "broken")
 		expect(() => createEventStore(join(path, "shared/events")).queryItems({})).toThrow("incomplete")

@@ -274,19 +274,16 @@ describe("Markdown memory tools", () => {
 		})
 	})
 
-	it.each([undefined, "mem0"] as const)(
-		"exposes documented blocking contracts and rejects unsupported backend %s",
-		async (backend) => {
-			vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: { backend } })
-			for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"]) {
-				const definition = getBuiltinToolDefinitions().find(
-					(tool) => tool.type === "function" && tool.function.name === name,
-				)
-				expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
-				await expect(call(name, {})).rejects.toThrow("Select Markdown files in Settings > Memory")
-			}
-		},
-	)
+	it("exposes documented blocking contracts and rejects a missing backend selection", async () => {
+		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: { backend: undefined } })
+		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"]) {
+			const definition = getBuiltinToolDefinitions().find(
+				(tool) => tool.type === "function" && tool.function.name === name,
+			)
+			expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
+			await expect(call(name, {})).rejects.toThrow("Select Markdown files in Settings > Memory")
+		}
+	})
 
 	it("uses indexed queries, compact hits, selected reads, CAS edits, vocabulary and references through the actual registry", async () => {
 		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)

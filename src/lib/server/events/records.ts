@@ -12,13 +12,10 @@ export interface EventRecord extends EventItem {
 export interface EventState {
 	revision: number
 	nextId: number
-	migrationFingerprint?: string
-	migrationComplete?: boolean
 }
-export const isObject = (v: unknown): v is Record<string, unknown> =>
-	Boolean(v) && typeof v === "object" && !Array.isArray(v)
-export const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
-export const positiveId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0
+import { finiteNumber as finite, isRecord as isObject, positiveId } from "../records.ts"
+
+export { finite, isObject, positiveId }
 export function parseEvent(value: unknown): EventRecord {
 	if (
 		!isObject(value) ||
@@ -45,10 +42,7 @@ export function parseState(value: unknown): EventState {
 		!isObject(value) ||
 		!positiveId(value.nextId) ||
 		!Number.isSafeInteger(value.revision) ||
-		(value.revision as number) < 0 ||
-		(value.migrationComplete !== undefined && typeof value.migrationComplete !== "boolean") ||
-		(value.migrationFingerprint !== undefined &&
-			(typeof value.migrationFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(value.migrationFingerprint)))
+		(value.revision as number) < 0
 	)
 		throw new Error("Invalid event allocation state; restore it before creating events")
 	return structuredClone(value as unknown as EventState)

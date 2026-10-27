@@ -13,6 +13,7 @@ import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
 import { saveAssetBuffer, sniffMime } from "../chat/assets"
 import type { ToolResult } from "../tools/types"
+import { isRecord } from "../records"
 
 interface McpCallResult {
 	text: string
@@ -349,10 +350,6 @@ function mcpSchemaDescriptionKey(context: { serverName: string; toolName: string
 function cloneRecord(value: unknown): Record<string, unknown> | null {
 	if (!isRecord(value)) return null
 	return structuredClone(value)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 export async function callMCPTool(

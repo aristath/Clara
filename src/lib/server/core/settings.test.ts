@@ -102,8 +102,12 @@ describe("settings ownership", () => {
 		const { memoryStore: _memoryStore, ...olderClient } = selected
 		saveDeviceSettings(olderClient)
 		expect(loadDeviceSettings().memoryStore).toEqual(selected.memoryStore)
-		saveDeviceSettings({ ...selected, memoryStore: { ...selected.memoryStore, backend: "mem0" } })
-		expect(loadDeviceSettings().memoryStore?.backend).toBe("mem0")
+		expect(() =>
+			saveDeviceSettings({
+				...selected,
+				memoryStore: { ...selected.memoryStore, backend: "mem0" as "markdown" },
+			}),
+		).toThrow("memoryStore.backend must be markdown")
 	})
 
 	it("does not apply retired memory prompts to new roles and removes them on an explicit settings save", async () => {
