@@ -62,7 +62,7 @@ export class ChatFileError extends Error {
 }
 
 export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
-	const latest = chat.messages.findLast((message) => message.state === "final" && message.kind !== "summary")
+	const latest = chat.messages.findLast((message) => message.state === "final")
 	return {
 		...chat.metadata,
 		meta: JSON.stringify(chat.metadata.meta),
@@ -305,11 +305,7 @@ export class FileChatStore {
 			const finalized = new Set(
 				previousMessages?.filter((message) => message.state === "final").map((message) => message.id),
 			)
-			if (
-				chat.messages.some(
-					(message) => message.state === "final" && message.kind !== "summary" && !finalized.has(message.id),
-				)
-			)
+			if (chat.messages.some((message) => message.state === "final" && !finalized.has(message.id)))
 				publishMessageFinalized(this, chat.metadata.id)
 			publishSessionChange()
 		}
@@ -416,15 +412,10 @@ export class FileChatStore {
 		return previous
 	}
 
-	messages(
-		sessionId: string,
-		options: { includeStreaming?: boolean; includeSummaries?: boolean } = {},
-	): FileChatMessage[] {
+	messages(sessionId: string, options: { includeStreaming?: boolean } = {}): FileChatMessage[] {
 		return (
 			this.read(sessionId)?.messages.filter(
-				(message) =>
-					(options.includeStreaming === true || message.state === "final") &&
-					(options.includeSummaries === true || message.kind !== "summary"),
+				(message) => options.includeStreaming === true || message.state === "final",
 			) ?? []
 		)
 	}
@@ -457,7 +448,6 @@ export class FileChatStore {
 			content: normalizeContent(content),
 			created_at: now,
 			state,
-			kind: "raw",
 			finalized_at: state === "final" ? now : null,
 			...(options.requestId ? { request_id: options.requestId } : {}),
 		}

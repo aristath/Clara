@@ -106,7 +106,7 @@ On `clara.local`, run:
 
 ```sh
 bash scripts/provision-clara-streaming-voice.sh
-python3 scripts/configure-clara-streaming-voice.py
+install -m 644 scripts/qwen3-asr-cpu.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 # After active recognition/image/speech jobs and chats finish:
 systemctl --user restart clara-media-b60.service
@@ -116,10 +116,8 @@ systemctl --user restart clara.service
 curl --fail http://127.0.0.1:8894/v1/asr
 ```
 
-The configure script installs the CPU unit and updates the TTS gateway. Clara
-routes recognition to `baseURL` in `data/audio.json`; the gateway
-also forwards its legacy ASR routes independently of the GPU reservation when
-`QWEN_ASR_DEVICE=cpu`. `GET /v1/asr`, `POST /v1/audio/transcriptions` and
+Clara routes recognition to `baseURL` in `data/audio.json`. The TTS gateway
+also forwards its ASR routes to the CPU recognition service independently of the GPU reservation. `GET /v1/asr`, `POST /v1/audio/transcriptions` and
 `WS /v1/asr/stream` are loopback-only endpoints.
 Authenticated microphone APIs are `GET /api/audio/inputs`, `POST /api/audio/record`
 with `{device}` for a five-second draft test, and `DELETE /api/audio/record` to

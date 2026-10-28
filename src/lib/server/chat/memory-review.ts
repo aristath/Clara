@@ -68,13 +68,7 @@ export function listChatMemoryReviewCandidates(options: ListReviewCandidateOptio
 	for (const session of sessions) {
 		if (candidates.length >= limit) break
 		const messages = session.messages
-			.filter(
-				(m) =>
-					m.id > session.reviewed_through_id &&
-					m.created_at < cutoff &&
-					m.kind !== "summary" &&
-					m.state === "final",
-			)
+			.filter((m) => m.id > session.reviewed_through_id && m.created_at < cutoff && m.state === "final")
 			.slice(0, windowMessages)
 			.map((m) => ({ ...m, content: JSON.stringify(m.content) }))
 		if (!messages.length) continue

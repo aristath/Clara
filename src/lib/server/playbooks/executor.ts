@@ -8,7 +8,6 @@ import {
 	type PlaybookExecutionResumeState,
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
-import type { RunLogger } from "../observability/run-logs"
 import type { PlaybookDefinition, PlaybookStep } from "$lib/types/playbook"
 
 function orderedSteps(steps: PlaybookStep[]): PlaybookStep[] {
@@ -140,7 +139,6 @@ export async function* executePlaybook(
 	playbook: PlaybookDefinition,
 	settings: Settings,
 	signal?: AbortSignal,
-	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	reasoningEffort?: string | null,
 	resume?: PlaybookExecutionResumeState,
@@ -151,7 +149,6 @@ export async function* executePlaybook(
 		playbookToExecutionTarget(playbook),
 		settings,
 		signal,
-		logger,
 		initialOutputs,
 		reasoningEffort,
 		resume,

@@ -206,3 +206,16 @@ it("does not install process lifecycle handlers when connecting the pool", async
 	expect(["SIGINT", "SIGTERM", "beforeExit"].map((event) => process.listenerCount(event))).toEqual(before)
 	await lease.release()
 })
+
+it("reconnects when JSON process inputs change without closing an in-use connection", async () => {
+	connectMock.mockImplementation((config: MCPServerConfig) => Promise.resolve(handle(config.name)))
+	const first = await acquireMcpPool([{ name: "search", command: "native", env: { SEARXNG_URL: "http://one" } }])
+	const previous = first.handles()[0]
+	const next = await acquireMcpPool([{ name: "search", command: "native", env: { SEARXNG_URL: "http://two" } }])
+	expect(connectMock).toHaveBeenCalledTimes(2)
+	expect(next.handles()[0]).not.toBe(previous)
+	expect(disconnectMock).not.toHaveBeenCalledWith(previous)
+	await first.release()
+	expect(disconnectMock).toHaveBeenCalledWith(previous)
+	await next.release()
+})

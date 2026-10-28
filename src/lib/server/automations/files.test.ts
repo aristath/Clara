@@ -69,10 +69,7 @@ it("repairs one damaged copy, preserves damaged bytes, and erases payloads on pr
 		readdirSync(join(root, relativeRecord("events", "unsafe/../id"))).some((name) => name.endsWith(".damaged")),
 	).toBe(false)
 })
-it("does not initialize empty over a legacy source or admit a second writer", () => {
-	const source = join(root, ".state.sqlite")
-	writeFileSync(source, "backup")
-	expect(() => new AutomationFiles(join(root, "blocked"), source).ensure()).toThrow("migration is required")
+it("does not admit a second live writer", () => {
 	const files = automationFiles(join(root, "new"))
 	files.ensure()
 	const other = new AutomationFiles(join(root, "new"))

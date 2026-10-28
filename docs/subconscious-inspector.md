@@ -5,8 +5,8 @@ in the bottom resource bar, or focusing it and pressing Enter or Space. It remai
 available while the subconscious is idle or its model is unavailable. The activity
 indicator also includes context processing, which may have no private conversation.
 
-The primary account is selected by the existing `CLARA_USER_ID` /
-`CLARA_DEFAULT_USER` configuration. Other accounts see the activity indicator but
+The primary account is selected by `server.defaultUserId` in
+[runtime settings](../data/runtime.json). Other accounts see the activity indicator but
 cannot open the inspector. Every inspection endpoint independently requires a
 valid primary-account browser login; service credentials and identity headers do
 not grant inspection access.

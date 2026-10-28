@@ -1,5 +1,5 @@
+import runtime from "../lib/server/core/runtime-config.ts"
 import { serve, type ServerType } from "@hono/node-server"
-import { firstNonEmpty } from "@clara/shared"
 import { app } from "./app"
 import {
 	DEFAULT_BODY_SIZE_LIMIT_BYTES,
@@ -25,8 +25,8 @@ export interface StartClaraServerOptions {
 }
 
 export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
-	const port = options.port ?? (Number(process.env.PORT) || 3000)
-	const hostname = options.hostname ?? firstNonEmpty(process.env.HOST) ?? "0.0.0.0"
+	const port = options.port ?? runtime.server.port
+	const hostname = options.hostname ?? runtime.server.hostname
 	let shuttingDown = false
 
 	const server = serve(

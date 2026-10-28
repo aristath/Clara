@@ -1,7 +1,7 @@
+import runtime from "../core/runtime-config.ts"
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, openSync, closeSync, writeSync } from "node:fs"
-import { homedir } from "node:os"
+import { mkdirSync, openSync, closeSync, writeSync } from "node:fs"
 import { join } from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import { currentUserId, userDataDir } from "../core/users"
@@ -43,10 +43,7 @@ export interface HimalayaRunOptions {
 }
 
 export function himalayaBinary(): string {
-	if (process.env.CLARA_HIMALAYA_BIN?.trim()) return process.env.CLARA_HIMALAYA_BIN.trim()
-	for (const path of [join(homedir(), ".local/bin/himalaya"), join(homedir(), ".cargo/bin/himalaya")])
-		if (existsSync(path)) return path
-	return "himalaya"
+	return runtime.himalayaBinary
 }
 
 /** Execute argv directly. Native Himalaya owns mail semantics and backend validation. */

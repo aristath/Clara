@@ -35,7 +35,7 @@
 		"format": "prettier --write . && ruff format . && ruff check --fix .",
 		"format:check": "prettier --check .",
 		"prepare": "lefthook install",
-		"memory:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -o ../.bin/memory github.com/aristath/go-md-memory-engine/cmd/memory",
+		"memory:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -o ../.bin/memory ./memory",
 		"pretest": "npm run tools:build",
 		"pretest:coverage": "npm run tools:build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe",
@@ -47,7 +47,6 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@testing-library/jest-dom": "^6.9.1",
-		"@types/better-sqlite3": "^7.6.13",
 		"@types/node": "^25.6.0",
 		"@types/ws": "^8.18.1",
 		"@vitest/coverage-v8": "^4.1.5",
@@ -65,7 +64,6 @@
 	"dependencies": {
 		"@hono/node-server": "^2.0.4",
 		"@modelcontextprotocol/sdk": "^1.29.0",
-		"better-sqlite3": "^12.9.0",
 		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
 		"jsonrepair": "^3.14.0",
@@ -82,7 +80,6 @@
 		"fast-uri": "^3.1.2"
 	},
 	"allowScripts": {
-		"better-sqlite3@12.9.0": true,
 		"node-pty@1.1.0": true
 	}
 }

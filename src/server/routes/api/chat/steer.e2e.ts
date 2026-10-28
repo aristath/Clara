@@ -159,7 +159,6 @@ describe("chat steer (api e2e)", () => {
 
 		const started = await api("/api/chat", {
 			method: "POST",
-			headers: { "x-clara-chat-stream": "structured" },
 			body: JSON.stringify({
 				sessionId,
 				messages: [{ role: "user", content: { version: 1, parts: [{ type: "text", text: "do the thing" }] } }],
@@ -268,7 +267,6 @@ describe("chat steer (api e2e)", () => {
 
 		const started = await api("/api/chat", {
 			method: "POST",
-			headers: { "x-clara-chat-stream": "structured" },
 			body: JSON.stringify({
 				sessionId,
 				messages: [

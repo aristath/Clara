@@ -7,8 +7,7 @@ are retained; cron and freshness scheduling have been removed.
 The queue worker executes one top-level playbook at a time, ordered by descending
 priority and then creation order, under the stored run-as identity. Durable child
 playbooks execute within their parent rather than waiting behind it. Chat activity does not block
-explicitly requested work. Configured post-run hooks remain completion callbacks
-for queued playbooks, with the original deduplication behavior.
+explicitly requested work.
 
 On startup, interrupted explicitly requested work is recovered and resumed from
 its checkpoints. A changed playbook definition fails the resumed run instead of

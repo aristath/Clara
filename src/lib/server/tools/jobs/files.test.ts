@@ -5,7 +5,6 @@ import { ToolJobStore } from "./store"
 import { testJobStore } from "./test-support"
 import { closeJobFiles, jobResourceStateAvailable } from "./files"
 import { ToolJobExecutor } from "./executor"
-import { parseJob } from "./records"
 import * as atomic from "../../files/atomic"
 import { FileChatStore } from "../../chat/file-store"
 import { fixtureSession } from "../../chat/file-test-support"
@@ -21,17 +20,6 @@ afterEach(() => {
 	vi.restoreAllMocks()
 	vi.useRealTimers()
 	closeJobFiles()
-})
-it.each(["async", "wait"])("reads an older job without retaining its removed mode (%s)", (mode) => {
-	const store = testJobStore()
-	const job = store.create(input())
-	const record = store.files.get(job.id)!
-	const restored = parseJob({ ...record, mode })
-	const current = parseJob(record)
-	expect(restored).toEqual(current)
-	const { args: _args, result: _result, ...metadata } = job
-	expect(restored).toMatchObject(metadata)
-	expect(restored).not.toHaveProperty("mode")
 })
 it("commits a terminal outcome and its failure event together in the owning Markdown file", () => {
 	const store = testJobStore(),

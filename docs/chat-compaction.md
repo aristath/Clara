@@ -133,26 +133,21 @@ current settings; other conversations prepare new summaries when opened in the w
 another message is sent there. Results produced during a model/prompt change are discarded. Old
 pipeline records are also invalidated by a version bump.
 
-The subconscious model uses `SUBCONCIOUS_BASE_URL` (falling back to the configured LLM base URL), with
-`SUBCONCIOUS_API_KEY` or the configured API key. Model discovery uses the same connection's
+The subconscious model uses the saved LLM base URL and API key. Model discovery uses the same connection's
 router `/api/models` and `/api/aliases` endpoints. No local Python worker or
 separate compression model is needed. Compaction requests disable thinking and
 use temperature zero and a 256-token output limit, matching qualification.
 
 Shutdown cancels queued/in-flight compaction. Each background message has a
 two-minute inference deadline before falling back and retrying.
-`CLARA_CHAT_COMPACTION=off` disables background compaction and compact context
-selection without removing originals or derived files. Saving compaction settings
-does not override this operational switch.
 
 ## Verification
 
 Normal tests use isolated files and model doubles. Explicit real-model
-qualification uses only synthetic messages:
+qualification uses only synthetic messages. Set `compactionLive` to `"1"` in
+`.test-config.json`, with the model connection configured in Settings:
 
 ```sh
-CLARA_COMPACTION_LIVE=1 \
-SUBCONCIOUS_BASE_URL=http://127.0.0.1:8080/v1 \
 npx vitest run src/lib/server/chat/compaction.live.test.ts
 ```
 

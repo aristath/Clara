@@ -20,8 +20,6 @@ import type {
 } from "./types.ts"
 import { formatLocalDateTime } from "./local-datetime.ts"
 
-export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
-export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
 export const CHAT_STREAM_LIVENESS_HEADER = "X-Clara-Chat-Liveness"
 export const CHAT_STREAM_HEARTBEAT_MS = 10_000
 export const CHAT_STREAM_IDLE_TIMEOUT_MS = 45_000

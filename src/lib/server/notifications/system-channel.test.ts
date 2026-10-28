@@ -40,7 +40,6 @@ it("retains the latest five assistant notifications and excludes user replies", 
 			content: textContent("My reply"),
 			created_at: 2000,
 			state: "final",
-			kind: "raw",
 			finalized_at: 2000,
 		})
 	})

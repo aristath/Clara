@@ -6,7 +6,6 @@ import { createHash } from "node:crypto"
 import type { Settings } from "$lib/types/settings"
 import { getAppHandle } from "../core/app-store"
 import { currentUserId } from "../core/users"
-import { startRunLog } from "../observability/run-logs"
 import { getPlaybook, lintPlaybook } from "./definitions"
 import { playbookContentHash } from "./hash"
 import { normalizePlaybookInputs } from "./input-values"
@@ -101,7 +100,6 @@ export async function runNestedPlaybook(request: {
 			playbook,
 			request.settings,
 			{ abort },
-			startRunLog(playbook.id, playbook.name, id),
 			(line) => {
 				const event = JSON.parse(line.slice(6)) as ExecutionEvent
 				if (event.type === "node:token") request.onEvent(event)

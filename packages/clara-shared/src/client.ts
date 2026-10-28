@@ -64,14 +64,7 @@ import type {
 	VoiceListenerStatus,
 } from "./types.ts"
 import type { SoundCatalog, SoundPreview } from "./sounds.ts"
-import {
-	STRUCTURED_CHAT_STREAM_HEADER,
-	STRUCTURED_CHAT_STREAM_VALUE,
-	CHAT_STREAM_LIVENESS_HEADER,
-	CHAT_STREAM_IDLE_TIMEOUT_MS,
-	ChatStreamInterruptedError,
-	readChatStream,
-} from "./streams.ts"
+import { CHAT_STREAM_IDLE_TIMEOUT_MS, ChatStreamInterruptedError, readChatStream } from "./streams.ts"
 
 export interface ClaraClientOptions {
 	baseUrl?: string
@@ -592,7 +585,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
-						[STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE,
 					},
 					body: JSON.stringify({
 						messages: input.messages,
@@ -621,7 +613,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				if (options.allowRecent) query.set("includeRecent", "1")
 				const response = await requestChatStream(`/api/chat?${query}`, {
 					signal,
-					headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
 				})
 				if (response.status === 204) return null
 				if (!response.ok) throw await errorFromResponse(response)
@@ -926,7 +917,7 @@ function readStreamHeaders(response: Response): ChatRunStream {
 	const originalAssistantMessageId = Number(response.headers.get("X-Chat-Original-Assistant-Message-Id") ?? "")
 	return {
 		body,
-		...(response.headers.get(CHAT_STREAM_LIVENESS_HEADER) === "1" ? { requiresEndEvent: true } : {}),
+		requiresEndEvent: true,
 		runId: response.headers.get("X-Chat-Run-Id"),
 		assistantMessageId: Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null,
 		originalAssistantMessageId:

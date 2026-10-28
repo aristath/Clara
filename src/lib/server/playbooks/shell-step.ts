@@ -61,10 +61,6 @@ export function assertShellStepSucceeded(result: ShellStepResult): void {
 	}
 }
 
-export function shellCommandLog(step: PreparedShellStep): string {
-	return step.command + (step.cwd ? `\n(cwd: ${step.cwd})` : "")
-}
-
 export function shellStartText(step: PreparedShellStep): string {
 	return `${HR}\n[SHELL]\n$ ${step.command}\n${step.cwd ? `(cwd: ${step.cwd})\n` : ""}${HR}\n`
 }

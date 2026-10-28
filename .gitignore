@@ -42,3 +42,6 @@ coverage/
 
 # External Go tools built from tools/go.mod
 /.bin/
+
+# Local opt-in model and browser qualification settings
+.test-config.json

@@ -1,3 +1,5 @@
+import runtime from "../core/runtime-config"
+const originalFfmpeg = runtime.media.ffmpeg
 import { execFile } from "node:child_process"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -79,6 +81,7 @@ async function probe(id: string) {
 	})
 }
 beforeAll(async () => {
+	runtime.media.ffmpeg = "ffmpeg"
 	fixtures = await mkdtemp(join(tmpdir(), "clara-video-fixtures-"))
 	const colors = join(fixtures, "colors.mp4"),
 		yellow = join(fixtures, "portrait.mp4")
@@ -133,6 +136,7 @@ afterEach(async () => {
 	await rm(state.root, { recursive: true, force: true })
 })
 afterAll(async () => {
+	runtime.media.ffmpeg = originalFfmpeg
 	await rm(fixtures, { recursive: true, force: true })
 })
 

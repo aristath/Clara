@@ -8,7 +8,6 @@ import type { PlaybookDefinition } from "$lib/types/playbook"
 import { executePlaybook, playbookToExecutionTarget } from "./executor"
 import type { ExecutionStep, PlaybookExecutionResumeState } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
-import type { RunLogger } from "../observability/run-logs"
 import { emitToLiveRunStream, finishLiveRunStream } from "./live-run-streams"
 import { emitPlaybookActivity, emitPlaybookExecutionActivity } from "./activity"
 import {
@@ -121,7 +120,6 @@ export async function pumpRun(
 	playbook: PlaybookDefinition,
 	settings: Settings,
 	entry: { abort: AbortController },
-	logger: RunLogger,
 	write: (line: string) => void,
 	options: PumpRunOptions,
 ): Promise<"done" | "error" | "cancelled"> {
@@ -228,7 +226,6 @@ export async function pumpRun(
 		emitPlaybookExecutionActivity(activityRunId, playbook, ev)
 		finishLiveRunStream(id, "error")
 		emitPlaybookActivity(activityRunId, playbook, "playbook.failed", { error: message })
-		await logger.finish(status)
 		try {
 			onFinished?.()
 		} catch (err) {
@@ -266,7 +263,6 @@ export async function pumpRun(
 			playbook,
 			settings,
 			entry.abort.signal,
-			logger,
 			serializePlaybookInputs(initialOutputs),
 			reasoningEffort,
 			resume,
@@ -362,7 +358,6 @@ export async function pumpRun(
 		)
 		emitPlaybookActivity(activityRunId, playbook, "playbook.failed", { error: message })
 	} finally {
-		await logger.finish(status)
 		try {
 			onFinished?.()
 		} catch (err) {

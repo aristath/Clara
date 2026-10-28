@@ -1,3 +1,5 @@
+import runtime from "../core/runtime-config"
+const originalBinary = runtime.himalayaBinary
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -28,10 +30,11 @@ else { let input=[]; process.stdin.on("data", x => input.push(x)); process.stdin
 `,
 	)
 	chmodSync(binary, 0o700)
-	vi.stubEnv("CLARA_HIMALAYA_BIN", binary)
+	runtime.himalayaBinary = binary
 })
 afterEach(async () => {
 	await shutdownHimalaya()
+	runtime.himalayaBinary = originalBinary
 	vi.unstubAllEnvs()
 	rmSync(state.root, { recursive: true, force: true })
 })
@@ -97,7 +100,7 @@ describe("Himalaya process transport", () => {
 		expect(himalayaProcessStatus(last.data?.processId as string).data?.running).toBe(false)
 	})
 	it("reports a missing binary and validates input before starting a process", async () => {
-		vi.stubEnv("CLARA_HIMALAYA_BIN", join(state.root, "missing"))
+		runtime.himalayaBinary = join(state.root, "missing")
 		expect(await runHimalaya(["--version"])).toMatchObject({ ok: false, data: { exitCode: -1 } })
 		await expect(runHimalaya([], { stdin: "a", stdin_base64: "YQ==" })).rejects.toThrow("not both")
 		await expect(runHimalaya([], { stdin_base64: "invalid" })).rejects.toThrow("canonical Base64")

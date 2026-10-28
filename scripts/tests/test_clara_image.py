@@ -17,6 +17,11 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 1024, 608)
 
 
 class ImageTests(unittest.TestCase):
+    def setUp(self):
+        router = patch.object(image, "ROUTER", "")
+        router.start()
+        self.addCleanup(router.stop)
+
     def test_delete_removes_terminal_job_outputs_and_copied_references_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

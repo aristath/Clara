@@ -31,7 +31,6 @@ export async function loadRecollections(
 		.filter(
 			(m) =>
 				m.state === "final" &&
-				m.kind !== "summary" &&
 				(!messageIds || messageIds.has(m.id)) &&
 				!(internal && m.role === "user") &&
 				config[m.role].limit > 0 &&

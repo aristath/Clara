@@ -10,13 +10,13 @@ Core owns `~/.clara/shared/todos/`:
 - `archived/<year>/<id>.json`: archived tasks grouped by `archivedAt`'s UTC
   calendar year, padded to four digits. Archive/restore moves retain the ID.
 - `state.json`: the next unused numeric ID and ordering high-water mark, plus
-  bounded revision/migration control. Deleted or reserved IDs are never reused.
+  bounded revision control. Deleted or reserved IDs are never reused.
 - `operations/<uuid>.json`: complete, short-lived redo records for interrupted
   mutations. These are removed after task files and events are materialized.
 - `outbox/<sha256-event-id>.json`: todo automation delivery/retry state and
   deduplication receipts, using the existing dispatcher's 30-day delivered
   receipt retention. Pending events are never removed by retention.
-- `initialized`: the completed initialization/migration guard.
+- `initialized`: the completed initialization guard.
 
 Each task retains the public `TodoItem` fields plus an internal revision,
 recurrence-successor ID, and reciprocal dependent IDs. These task-owned

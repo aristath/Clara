@@ -1,0 +1,37 @@
+{
+	"server": {
+		"hostname": "0.0.0.0",
+		"port": 3000,
+		"defaultUserId": "ari",
+		"internalMediaBaseUrl": "http://127.0.0.1:3000"
+	},
+	"services": {
+		"ttsBaseUrl": "http://127.0.0.1:8898",
+		"imageBaseUrl": "http://127.0.0.1:1234",
+		"videoBaseUrl": "http://127.0.0.1:8896",
+		"gpuRouterUrl": "http://127.0.0.1:8080",
+		"inferenceGpuReleaseUrl": "http://127.0.0.1:8080/api/backends/sycl/release-idle"
+	},
+	"media": {
+		"ffmpeg": "/var/home/aristath/.local/lib/clara-media/bin/ffmpeg",
+		"ffprobe": "ffprobe",
+		"imageTimeoutMs": 1800000,
+		"ttsTimeoutMs": 900000
+	},
+	"audio": {
+		"wakeRoot": "clara-wakeword"
+	},
+	"intelMetricsPaths": ["/run/host/run/clara/gpu-metrics.json", "/run/clara/gpu-metrics.json"],
+	"himalayaBinary": "/var/home/aristath/.local/bin/himalaya",
+	"speech": {
+		"root": "~/qwen3-tts-cpu",
+		"engine": "~/qwen3-tts-cpu/engine/qwen_tts",
+		"python": "~/qwen3-tts-cpu/.venv/bin/python",
+		"threads": 6,
+		"port": 8898,
+		"voice": "Vivian"
+	},
+	"recognition": {
+		"root": "~/qwen3-asr-b60"
+	}
+}

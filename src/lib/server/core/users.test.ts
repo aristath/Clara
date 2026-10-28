@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,33 +9,6 @@ afterEach(() => {
 	vi.resetModules()
 	vi.doUnmock("./paths.ts")
 	for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-function currentUserFromFreshProcess(env: Record<string, string>): string {
-	return execFileSync(
-		process.execPath,
-		["-e", 'import("./src/lib/server/core/users.ts").then((m) => console.log(m.currentUserId()))'],
-		{
-			cwd: process.cwd(),
-			env: { ...process.env, ...env },
-			encoding: "utf8",
-		},
-	).trim()
-}
-
-describe("currentUserId defaults", () => {
-	it("honors CLARA_USER_ID in standalone Node processes", () => {
-		expect(currentUserFromFreshProcess({ CLARA_USER_ID: "Maria" })).toBe("maria")
-	})
-
-	it("falls back to CLARA_DEFAULT_USER when no active shell user is supplied", () => {
-		expect(
-			currentUserFromFreshProcess({
-				CLARA_USER_ID: "",
-				CLARA_DEFAULT_USER: "Nikos",
-			}),
-		).toBe("nikos")
-	})
 })
 
 describe("loadProfiles", () => {

@@ -62,9 +62,7 @@ export function parseJob(value: unknown): JobRecord {
 		)
 	)
 		throw new Error("Invalid tool job record")
-	// Old stored jobs may carry a mode. It no longer controls execution or delivery.
-	const { mode: _legacyMode, ...record } = value
-	return structuredClone(record as unknown as JobRecord)
+	return structuredClone(value as unknown as JobRecord)
 }
 export interface Payload {
 	revision: number

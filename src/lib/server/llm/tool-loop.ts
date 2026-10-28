@@ -33,8 +33,6 @@ export type ToolLoopChunk =
 	| { kind: "tool-result"; name: string; result: string }
 	| { kind: "done"; result: string }
 
-type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
-
 export interface StreamWithToolsOptions {
 	/** Data-only prompts neither advertise nor execute tools. Defaults to true. */
 	useTools?: boolean
@@ -44,7 +42,6 @@ export interface StreamWithToolsOptions {
 	temperature?: number
 	signal?: AbortSignal
 	toolCtx?: ToolContext
-	logFn?: ToolLoopLogFn
 	workspace?: string
 	playbookId?: string
 	playbookCwd?: string
@@ -60,7 +57,7 @@ export interface StreamWithToolsOptions {
 const DEFAULT_MAX_TOOL_ROUNDS = 40
 
 /**
- * Drives the legacy tool loop over the shared agent engine. This is a thin
+ * Drives playbook model requests over the shared agent engine. This is a thin
  * adapter: it builds the system prompt, tool list, transport, and tool runner,
  * then maps the engine's events onto the `ToolLoopChunk` stream its consumers
  * expect. Tool-call parsing is the backend's job (native `tool_calls`); there is
@@ -238,11 +235,9 @@ export async function* streamWithTools(
 		} else if (event.kind === "tool-start") {
 			const args = event.call.arguments
 			yield { kind: "tool-call", name: event.call.name, args }
-			opts?.logFn?.("tool_call", event.call.name, args)
 		} else if (event.kind === "tool-result") {
 			const result = typeof event.message.content === "string" ? event.message.content : ""
 			yield { kind: "tool-result", name: event.call.name, result }
-			opts?.logFn?.("tool_result", event.call.name, result)
 		}
 		next = await agent.next()
 	}
@@ -251,6 +246,5 @@ export async function* streamWithTools(
 	if (result.stoppedReason === "max_rounds") {
 		throw new Error(llmString("tool_errors.tool_loop.max_rounds", { max_rounds: maxRounds }))
 	}
-	opts?.logFn?.("llm_response", undefined, result.content)
 	yield { kind: "done", result: result.content }
 }

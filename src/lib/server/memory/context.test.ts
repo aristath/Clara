@@ -204,7 +204,6 @@ it("rebuilds 600 message recalls in one catalogue operation and reuses all embed
 			content: { version: 1, parts: [{ type: "text", text: `Myra discussion ${i}` }] },
 			created_at: i + 1,
 			state: "final",
-			kind: "raw",
 			finalized_at: i + 1,
 		}))
 	})

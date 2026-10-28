@@ -104,11 +104,11 @@ it("persists the topbar advanced-tools toggle per chat and starts new chats with
 	await page.setViewportSize({ width: 360, height: 844 })
 	await page.goto(`${baseURL}/app/chat`)
 	const topbar = page.locator(".app-topbar")
-	const enable = topbar.getByRole("button", { name: "Enable advanced tools", exact: true })
+	const enable = topbar.getByRole("button", { name: "Enable file writes and shell", exact: true })
 	await enable.waitFor()
 	expect(await enable.getAttribute("aria-pressed")).toBe("false")
 	await enable.click()
-	const disable = topbar.getByRole("button", { name: "Disable advanced tools", exact: true })
+	const disable = topbar.getByRole("button", { name: "Disable file writes and shell", exact: true })
 	await disable.waitFor()
 	expect(await disable.getAttribute("aria-pressed")).toBe("true")
 	expect(await (await context.request.get(`/api/sessions/${voiceSessionId}`)).json()).toMatchObject({

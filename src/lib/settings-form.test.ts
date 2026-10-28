@@ -36,11 +36,10 @@ describe("deviceSettingsFromSettings", () => {
 				generic: { enabled: false, intervalMs: 1000, minIdleMs: 2000 },
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
 			},
-			postRunHook: { playbookId: "after-run" },
 			memoryStore: { userId: "ari" },
 			contextSize: 8192,
 			workspace: "/tmp/clara-workspace",
-			memoryContext: { enabled: false, limit: 3 },
+			memoryContext: { enabled: false },
 		}
 
 		expect(deviceSettingsFromSettings(settings, { defaultModel: "new-model" })).toEqual({
@@ -55,7 +54,6 @@ describe("deviceSettingsFromSettings", () => {
 			toolPermissions: settings.toolPermissions,
 			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
-			postRunHook: settings.postRunHook,
 			memoryStore: settings.memoryStore,
 		})
 	})
@@ -63,9 +61,7 @@ describe("deviceSettingsFromSettings", () => {
 
 describe("contextual memory settings", () => {
 	it("uses separate defaults, ignoring obsolete leading-recall limits", () => {
-		expect(
-			memoryContextFromSettings({ ...baseSettings, memoryContext: { limit: 5, maxChars: 2000, minScore: 0.2 } }),
-		).toEqual({
+		expect(memoryContextFromSettings({ ...baseSettings, memoryContext: {} })).toEqual({
 			enabled: true,
 			user: { limit: 3, minScore: 0.5 },
 			assistant: { limit: 1, minScore: 0.8 },

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { normalizeDisplayContent, reasoningSegments, type MessagePart } from "@clara/shared"
+import { normalizeContent, reasoningSegments, type MessagePart } from "@clara/shared"
 import { emitActivity } from "../observability/activity.ts"
 import { readChatState, saveChatState } from "./document.ts"
 import type { FileChatMessage, MarkdownChat } from "./markdown.ts"
@@ -12,9 +12,9 @@ interface ReadState {
 
 /** Public output only: changes to thoughts and tool receipts do not create unread replies. */
 export function publicReplyToken(message: FileChatMessage): string | null {
-	if (message.role !== "assistant" || message.state !== "final" || message.kind === "summary") return null
+	if (message.role !== "assistant" || message.state !== "final") return null
 	let thinking = false
-	const parts = normalizeDisplayContent(message.content).parts.flatMap<MessagePart>((part) => {
+	const parts = normalizeContent(message.content).parts.flatMap<MessagePart>((part) => {
 		if (part.type === "text") {
 			const segments = reasoningSegments((thinking ? "<think>" : "") + part.text)
 			thinking = segments.at(-1)?.unclosed === true

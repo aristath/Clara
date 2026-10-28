@@ -63,13 +63,6 @@ export interface JobSummary {
 	path: string | null
 	assetIds: string[]
 	artifacts: { id?: string; path?: string; url?: string }[]
-	comic?: {
-		phase?: string
-		current_scene?: string
-		total_scenes: number
-		accepted_scenes: number
-		failure_reason: string | null
-	}
 }
 export interface JobRecord extends ToolJobMetadata {
 	archived?: boolean
@@ -82,5 +75,4 @@ export interface JobRecord extends ToolJobMetadata {
 	summary: JobSummary
 	event: FailureRecord | null
 	callOutcomeIds?: string[]
-	comicTimestamps?: { createdAt: number; updatedAt: number }
 }

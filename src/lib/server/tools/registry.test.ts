@@ -26,7 +26,8 @@ it("discovers native LED controls without Advanced Tools or a loaded skill", () 
 it("exposes documentation tools with descriptions even when Advanced Tools is off", () => {
 	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
 	const names = definitions.map((tool) => (tool.type === "function" ? tool.function.name : ""))
-	expect(names).not.toContain("read_file")
+	for (const name of ["read_file", "list_directory"]) expect(names).toContain(name)
+	for (const name of ["write_file", "run_shell"]) expect(names).not.toContain(name)
 	for (const name of ["list_docs", "read_doc"]) {
 		expect(names).toContain(name)
 		const tool = definitions.find((tool) => tool.type === "function" && tool.function.name === name)!

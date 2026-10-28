@@ -1,3 +1,4 @@
+import runtime from "../src/lib/server/core/runtime-config.ts"
 /** Install the live recipe and add the SOUL habit without replacing concurrent edits. */
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -6,12 +7,12 @@ import { fileURLToPath } from "node:url"
 import { writeAtomicFile } from "../src/lib/server/files/atomic.ts"
 
 const root = join(homedir(), ".clara")
-const base = process.env.CLARA_BASE_URL ?? "http://127.0.0.1:3000"
+const base = runtime.server.internalMediaBaseUrl
 const token = JSON.parse(readFileSync(join(root, "shared/service-auth.json"), "utf8")).token
 const headers = {
 	"content-type": "application/json",
 	"x-clara-service-token": token,
-	"x-clara-service-user": process.env.CLARA_PRESENCE_USER ?? "ari",
+	"x-clara-service-user": runtime.server.defaultUserId,
 }
 const recipePath = join(root, "shortcodes/presence.json")
 const recipe = readFileSync(fileURLToPath(new URL("../data/shortcodes/presence.json", import.meta.url)), "utf8")

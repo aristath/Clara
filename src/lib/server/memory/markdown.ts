@@ -14,7 +14,6 @@ import {
 	type MemoryValue,
 } from "./markdown-engine"
 import { normalizeMemoryStoreMetadata } from "./provenance"
-import { queryCompatibleIds } from "./markdown-query"
 import type {
 	MemoryStore,
 	MemoryStoreInput,
@@ -23,7 +22,6 @@ import type {
 	MemoryListOptions,
 	MemorySearchOptions,
 	MemoryMetadataFilters,
-	MemoryIdQueryOptions,
 } from "./store"
 
 /** Adapter for Clara's existing API/UI, recall, deduplication and autonomy callers. */
@@ -206,10 +204,6 @@ export class MarkdownMemoryStore implements MemoryStore {
 	async delete(id: string) {
 		const document = await this.document(id)
 		if (document) await this.engine.run("delete", { id, expected_hash: document.hash })
-	}
-
-	async queryIds(options: MemoryIdQueryOptions) {
-		return queryCompatibleIds(this.engine, options)
 	}
 
 	async pickRandomSeeds(limit: number, options?: { userId?: string }) {

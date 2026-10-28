@@ -249,13 +249,7 @@ function InspectionMessage({ message: m }: { message: InspectedMessage }) {
 	return (
 		<article className="subconscious-entry" data-message-id={m.id}>
 			<Group justify="space-between">
-				<Text fw={600}>
-					{m.kind === "summary"
-						? "Archived summary"
-						: m.role === "assistant"
-							? "Subconscious"
-							: "Saved input"}
-				</Text>
+				<Text fw={600}>{m.role === "assistant" ? "Subconscious" : "Saved input"}</Text>
 				<Text size="sm" c="dimmed">
 					{time(m.created_at)} · #{m.id} · {m.state}
 				</Text>

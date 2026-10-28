@@ -101,41 +101,6 @@ describe("audio output settings", () => {
 	)
 })
 
-describe("validateDeviceSettings — postRunHook round-trip", () => {
-	it("preserves postRunHook when present in input", () => {
-		const result = validateDeviceSettings({
-			llmBaseUrl: "http://localhost:8080/v1",
-			llmApiKey: "local",
-			defaultModel: "qwen",
-			mcpServers: [],
-			postRunHook: { playbookId: "soul-update" },
-		})
-		expect(result.postRunHook).toEqual({ playbookId: "soul-update" })
-	})
-
-	it("omits postRunHook when not present in input", () => {
-		const result = validateDeviceSettings({
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			mcpServers: [],
-		})
-		expect(result.postRunHook).toBeUndefined()
-	})
-
-	it("throws when postRunHook is malformed", () => {
-		expect(() =>
-			validateDeviceSettings({
-				llmBaseUrl: "",
-				llmApiKey: "",
-				defaultModel: "",
-				mcpServers: [],
-				postRunHook: { playbookId: 123 },
-			}),
-		).toThrow()
-	})
-})
-
 describe("validateDeviceSettings — required fields", () => {
 	it("throws when device settings are incomplete", () => {
 		expect(() =>
@@ -413,18 +378,12 @@ describe("validateDeviceSettings — shared context policy", () => {
 			contextSize: 0,
 			memoryContext: {
 				enabled: false,
-				limit: 6,
-				minScore: 0.42,
-				maxChars: 1800,
 				timeoutMs: 1200,
 			},
 		})
 
 		expect(result.memoryContext).toEqual({
 			enabled: false,
-			limit: 6,
-			minScore: 0.42,
-			maxChars: 1800,
 			timeoutMs: 1200,
 		})
 	})
@@ -456,7 +415,7 @@ describe("validateDeviceSettings — memoryStore", () => {
 				userId: " ari ",
 				collectionName: " memories ",
 
-				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+				embeddingModel: "BAAI/bge-m3",
 				embeddingBaseUrl: "http://localhost:8080/v1",
 				embeddingApiKey: "embedding-key",
 				embeddingDims: 768.8,
@@ -469,7 +428,7 @@ describe("validateDeviceSettings — memoryStore", () => {
 			userId: "ari",
 			collectionName: "memories",
 
-			embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+			embeddingModel: "BAAI/bge-m3",
 			embeddingBaseUrl: "http://localhost:8080/v1",
 			embeddingApiKey: "embedding-key",
 			embeddingDims: 768,

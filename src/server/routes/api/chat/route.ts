@@ -13,11 +13,10 @@ import {
 	startPersistentChatRun,
 	type ChatRequestBody,
 } from "$lib/server/chat/runner"
-import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 
-export function GET({ request, url }: RequestEvent) {
+export function GET({ url }: RequestEvent) {
 	cleanupRecentChatRuns()
 	const runId = url.searchParams.get("runId")
 	const sessionId = url.searchParams.get("sessionId")
@@ -29,7 +28,7 @@ export function GET({ request, url }: RequestEvent) {
 	if (!run) return new Response(null, { status: 204 })
 	if (run.sessionId && !getChatSession(run.sessionId)) return new Response(null, { status: 204 })
 	if (run.sessionId && chatSessionIsLocked(run.sessionId)) error(423, "Session is locked")
-	return streamChatRun(run, wantsStructuredChatStream(request), readAfterEventIndex(url))
+	return streamChatRun(run, readAfterEventIndex(url))
 }
 
 function readAfterEventIndex(url: URL): number {
@@ -48,7 +47,6 @@ export function DELETE({ url }: RequestEvent) {
 
 export async function POST({ request }: RequestEvent) {
 	cleanupRecentChatRuns()
-	const structured = wantsStructuredChatStream(request)
 	const body = (await readJsonBody(request)) as ChatRequestBody
 	// Scheduling provenance belongs to the server-side follow-up dispatcher.
 	delete body.followUp
@@ -62,7 +60,7 @@ export async function POST({ request }: RequestEvent) {
 	if (!sessionId) {
 		const run = createEphemeralChatRun()
 		void executeChatRun(run, body)
-		return streamChatRun(run, structured)
+		return streamChatRun(run)
 	}
 
 	if (!getChatSession(sessionId)) error(404, "Session not found")
@@ -79,9 +77,5 @@ export async function POST({ request }: RequestEvent) {
 	}
 	const { run, completion } = startPersistentChatRun({ ...body, sessionId })
 	void completion
-	return streamChatRun(run, structured)
-}
-
-function wantsStructuredChatStream(request: Request): boolean {
-	return request.headers.get(STRUCTURED_CHAT_STREAM_HEADER) === STRUCTURED_CHAT_STREAM_VALUE
+	return streamChatRun(run)
 }

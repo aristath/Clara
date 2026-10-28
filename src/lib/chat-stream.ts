@@ -1,6 +1,4 @@
 export {
-	STRUCTURED_CHAT_STREAM_HEADER,
-	STRUCTURED_CHAT_STREAM_VALUE,
 	encodeChatStreamEvent,
 	parseChatContextUsage,
 	parseChatStreamLine,

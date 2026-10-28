@@ -15,7 +15,6 @@ switch (process.env.OPERATION) {
 			"model",
 			"start_frame",
 			"end_frame",
-			"reference_image",
 			"negative_prompt",
 			"sampler",
 			"scheduler",
@@ -91,7 +90,6 @@ switch (process.env.OPERATION) {
 			)
 				throw new Error("Invalid switch_step")
 			for (const key of [
-				"reference_image",
 				"reference_images",
 				"reference_videos",
 				"reference_audios",

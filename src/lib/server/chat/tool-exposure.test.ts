@@ -58,6 +58,47 @@ function searchHandle(name = "searxng"): MCPClientHandle {
 }
 
 describe("run-scoped tool exposure", () => {
+	it.each(["inner_thought", "inner_autonomy"] as const)(
+		"allows file discovery and reads in %s while retaining default write and shell denials",
+		async (profile) => {
+			const exposure = createRunToolExposure({
+				permissionScope: { profile, settings: {} },
+				mcpLease: lease({}),
+				mcpServers: [],
+			})
+			const files = result(await exposure.execute("tools_list", { group: "files" })).tools.map(
+				(tool) => tool.name,
+			)
+			expect(files).toEqual(expect.arrayContaining(["read_file", "list_directory"]))
+			for (const name of ["write_file", "run_shell"]) {
+				expect(inventory(exposure)).not.toContain(name)
+				await expect(exposure.execute(name, {})).rejects.toThrow("denied")
+			}
+		},
+	)
+
+	it.each(["read_file", "list_directory"])(
+		"still honors an explicit %s denial without advanced tools",
+		async (name) => {
+			const exposure = createRunToolExposure({
+				permissionScope: {
+					profile: "chat",
+					settings: {
+						toolPermissions: { profiles: { chat: { default: "allow", tools: { [name]: "deny" } } } },
+					},
+				},
+				mcpLease: lease({}),
+				mcpServers: [],
+			})
+			expect(inventory(exposure)).not.toContain(name)
+			const files = result(await exposure.execute("tools_list", { group: "files" })).tools.map(
+				(tool) => tool.name,
+			)
+			expect(files).not.toContain(name)
+			await expect(exposure.execute(name, {})).rejects.toThrow("denied")
+		},
+	)
+
 	it("advertises the permitted group guide immediately without connecting or revealing operational schemas", () => {
 		const ensureConnected = vi.fn(() => Promise.resolve(null))
 		const exposure = createRunToolExposure({
@@ -188,7 +229,7 @@ describe("run-scoped tool exposure", () => {
 						profiles: {
 							chat: {
 								default: "deny",
-								tools: { event_query: "allow", inner_thought_start: "deny", call_subconcious: "deny" },
+								tools: { event_query: "allow", inner_thought_start: "deny" },
 							},
 						},
 					},

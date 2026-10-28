@@ -93,7 +93,7 @@ let service:
 	| undefined
 
 export function startChatCompaction(): void {
-	if (service || process.env.CLARA_CHAT_COMPACTION === "off") return
+	if (service) return
 	const queue = new ChatCompactor({ subconcious: compactionSubconcious })
 	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
 	const timer = setInterval(() => {
@@ -105,7 +105,7 @@ export function startChatCompaction(): void {
 
 /** Opening one chat activates only its missing summaries, without delaying transcript loading. */
 export function queueChatCompaction(store: FileChatStore, id: string): boolean {
-	if (!service || process.env.CLARA_CHAT_COMPACTION === "off") return false
+	if (!service) return false
 	service.queue.schedule(store, id, false)
 	return true
 }

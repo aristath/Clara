@@ -202,17 +202,6 @@ fn initialize(connection: &Connection) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_article_cache_last_accessed ON article_cache(last_accessed);
         "#,
     )?;
-    let has_version = connection
-        .prepare("PRAGMA table_info(article_cache)")?
-        .query_map([], |row| row.get::<_, String>(1))?
-        .collect::<rusqlite::Result<Vec<_>>>()?
-        .iter()
-        .any(|column| column == "extraction_version");
-    if !has_version {
-        connection.execute_batch(
-            "ALTER TABLE article_cache ADD COLUMN extraction_version INTEGER NOT NULL DEFAULT 0",
-        )?;
-    }
     Ok(())
 }
 
@@ -315,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn migrates_legacy_cache_and_retries_old_failures_once() {
+    fn retries_failures_from_older_extraction_versions_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cache.sqlite");
         let url = "https://example.com/README.md";
@@ -326,7 +315,7 @@ mod tests {
                 .connection
                 .lock()
                 .unwrap()
-                .execute_batch("ALTER TABLE article_cache DROP COLUMN extraction_version")
+                .execute_batch("UPDATE article_cache SET extraction_version = 0")
                 .unwrap();
         }
         let store = Store::open(&path).unwrap();

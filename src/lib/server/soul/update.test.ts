@@ -1,15 +1,9 @@
+import * as appRootModule from "../core/app-root"
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-	composeSoul,
-	coreSoul,
-	isolateSoulDefinition,
-	soulView,
-	validateSoulDefinition,
-	type SoulDefinition,
-} from "@clara/shared"
+import { composeSoul, coreSoul, validateSoulDefinition, soulView, type SoulDefinition } from "@clara/shared"
 import {
 	isSoulUpdateEnabled,
 	msUntilNextRun,
@@ -193,17 +187,6 @@ vi.mock("../instructions/agents", () => ({
 	),
 }))
 
-vi.mock("../observability/run-logs", () => ({
-	startRunLog: vi.fn(() => ({
-		runId: "test-run",
-		runDir: "/tmp/test-run",
-		log: vi.fn(),
-		stepLogPath: () => "/tmp/test-run/step.log",
-		flush: () => Promise.resolve(),
-		finish: vi.fn(() => Promise.resolve()),
-	})),
-}))
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -218,7 +201,7 @@ describe("soul update pipeline", () => {
 		state.behavior = defaultBehavior
 		state.deviceSettings = { llmBaseUrl: "http://llm.test/v1", llmApiKey: "k", defaultModel: "test-model" }
 		state.identity.content = "SOUL v1"
-		delete state.identity.soulDefinition
+		state.identity.soulDefinition = coreSoul("SOUL v1")
 		state.identity.versions = [{ version: 1, content: "SOUL v1", updatedAt: 1 }]
 		state.identity.saved.length = 0
 		state.identity.corruptSave = false
@@ -357,16 +340,23 @@ describe("soul update pipeline", () => {
 	})
 	it("reviews only the foreground modules and ordering, preserving the private identity", async () => {
 		const original: SoulDefinition = {
-			modules: { "SOUL-CORE.md": "Exact core\r\n  ", "SOUL-INNER.md": "Inner voice", "SOUL-UNUSED.md": "Unused" },
+			modules: {
+				"SOUL-CORE.md": "Exact core\r\n  ",
+				"SOUL-INNER.md": "Inner voice",
+				"SOUL-UNUSED.md": "Unused",
+				"SOUL-CORE-SUBCONSCIOUS.md": "Exact core\r\n  ",
+				"SOUL-INNER-SUBCONSCIOUS.md": "Inner voice",
+				"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused",
+			},
 			compositions: {
 				chat: ["SOUL-CORE.md"],
-				subconscious: ["SOUL-CORE.md", "SOUL-INNER.md"],
-				autonomy: ["SOUL-CORE.md"],
+				subconscious: ["SOUL-CORE-SUBCONSCIOUS.md", "SOUL-INNER-SUBCONSCIOUS.md"],
+				autonomy: ["SOUL-CORE-SUBCONSCIOUS.md"],
 			},
 		}
 		state.identity.soulDefinition = original
 		const draft = { ...soulView(original, "front"), compositions: { chat: ["SOUL-INNER.md", "SOUL-CORE.md"] } }
-		const expected = isolateSoulDefinition(original)
+		const expected = validateSoulDefinition(original)
 		expected.compositions.chat = draft.compositions.chat
 		state.llmQueue.push(
 			"SUMMARIES",
@@ -383,7 +373,7 @@ describe("soul update pipeline", () => {
 		expect(markCalls()).toHaveLength(1)
 	})
 	it("scopes private scheduled drafts and MAGI to the subconscious, preserving foreground words", async () => {
-		const original = isolateSoulDefinition(coreSoul("Front words"))
+		const original = validateSoulDefinition(coreSoul("Front words"))
 		original.modules["SOUL-CORE-SUBCONSCIOUS.md"] = "Private words"
 		state.identity.soulDefinition = original
 		state.llmQueue.push(
@@ -462,13 +452,13 @@ describe("renderPrompt", () => {
 		try {
 			mkdirSync(join(dir, "data", "soul"), { recursive: true })
 			writeFileSync(join(dir, "data", "soul", "test-prompt.md"), "{{a}} and {{b}} and {{a}}", "utf8")
-			process.env.CLARA_APP_ROOT = dir
+			vi.spyOn(appRootModule, "appRoot").mockReturnValue(dir)
 			expect(renderPrompt("test-prompt.md", { a: "X", b: { n: 1 } })).toBe('X and {"n":1} and X')
 			expect(renderPrompt("test-prompt.md", { a: "My words include {{b}}", b: "replacement" })).toBe(
 				"My words include {{b}} and replacement and My words include {{b}}",
 			)
 		} finally {
-			delete process.env.CLARA_APP_ROOT
+			vi.mocked(appRootModule.appRoot).mockRestore()
 			rmSync(dir, { recursive: true, force: true })
 		}
 	})

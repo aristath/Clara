@@ -1,3 +1,5 @@
+import runtime from "../core/runtime-config"
+const original = structuredClone(runtime)
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { speechAudio, speechVoices } from "./tts"
 async function generateSpeech(
@@ -22,6 +24,8 @@ function setup(body = audio + done) {
 	fetchMock.mockResolvedValue(new Response(body, { headers: { "content-type": "application/x-ndjson" } }))
 }
 afterEach(() => {
+	Object.assign(runtime.services, original.services)
+	Object.assign(runtime.media, original.media)
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 	vi.resetAllMocks()
@@ -71,13 +75,13 @@ describe("CPU streaming speech", () => {
 	it("checks cancellation and timeout configuration before submitting", async () => {
 		setup()
 		await expect(generateSpeech(input, AbortSignal.abort())).rejects.toThrow()
-		vi.stubEnv("TTS_TIMEOUT_MS", "invalid")
-		await expect(generateSpeech(input)).rejects.toThrow("TTS_TIMEOUT_MS")
+		runtime.media.ttsTimeoutMs = 0
+		await expect(generateSpeech(input)).rejects.toThrow("ttsTimeoutMs")
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 	it("reads capabilities from the configured CPU backend", async () => {
 		setup()
-		vi.stubEnv("TTS_BASE_URL", "http://tts:8898/")
+		runtime.services.ttsBaseUrl = "http://tts:8898/"
 		fetchMock.mockResolvedValue(Response.json({ device: "cpu", streaming: true }))
 		expect(await speechVoices()).toEqual({ device: "cpu", streaming: true })
 		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8898/v1/voices")

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
+import runtime from "../src/lib/server/core/runtime-config.ts"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
 const SERVICE_TOKEN_HEADER = "x-clara-service-token"
-const baseUrl = process.env.CLARA_BASE_URL || process.argv[3] || "http://localhost:3000"
+const baseUrl = process.argv[3] ?? runtime.server.internalMediaBaseUrl
 const playbookId = process.argv[2]
 const serviceAuthPath = join(homedir(), ".clara", "shared", "service-auth.json")
 

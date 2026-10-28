@@ -11,8 +11,6 @@ export interface FileChatMessage {
 	content: MessageContent
 	created_at: number
 	state: "streaming" | "final"
-	/** Old summaries remain archived during migration, but never enter rolling context. */
-	kind?: "raw" | "summary"
 	finalized_at?: number | null
 	request_id?: string
 	reaction?: string
@@ -522,7 +520,6 @@ function validateMessage(message: FileChatMessage, sessionId: string): void {
 		message.session_id !== sessionId ||
 		!["user", "assistant"].includes(message.role) ||
 		!["streaming", "final"].includes(message.state) ||
-		(message.kind !== undefined && !["raw", "summary"].includes(message.kind)) ||
 		!Number.isSafeInteger(message.created_at) ||
 		!Number.isFinite(new Date(message.created_at).getTime()) ||
 		![1, 2, 3].includes(message.content.version) ||

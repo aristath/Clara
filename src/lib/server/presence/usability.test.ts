@@ -1,3 +1,4 @@
+import testConfig from "../../../../tests/config.ts"
 /** Opt-in real model check: documentation plus an outcome, with sandboxed storage. */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -12,7 +13,7 @@ import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
 import presenceRecipe from "../../../../data/shortcodes/presence.json"
 import { presenceStore } from "./store"
 
-it.skipIf(!process.env.CLARA_PRESENCE_MODEL_URL)(
+it.skipIf(!testConfig.presenceModel_URL)(
 	"Clara can use the documentation to write inline and retrieve an older entry",
 	async () => {
 		await runWithUserContext("presence-usability", async () => {
@@ -24,8 +25,8 @@ it.skipIf(!process.env.CLARA_PRESENCE_MODEL_URL)(
 					`usability-between-${i}`,
 					Date.now() - 3_600_000 + i,
 				)
-			const base = process.env.CLARA_PRESENCE_MODEL_URL!
-			const model = process.env.CLARA_PRESENCE_MODEL ?? "default"
+			const base = testConfig.presenceModel_URL!
+			const model = testConfig.presenceModel ?? "default"
 			const tools = getBuiltinToolDefinitions().filter(
 				(t) => t.type === "function" && ["presence_read", "presence_write"].includes(t.function.name),
 			)

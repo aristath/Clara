@@ -2,12 +2,12 @@
 
 Each login profile owns its SOUL and USER independently.
 Private thinking under the internal `clara` scope uses the main profile's
-subconscious SOUL collection: `CLARA_USER_ID`, then `CLARA_DEFAULT_USER`,
-defaulting to `ari`. It does not load that user's USER document. Foreground and
+subconscious SOUL collection, selected by `server.defaultUserId` in
+[runtime settings](../data/runtime.json). It does not load that user's USER document. Foreground and
 subconscious have separate modules, including CORE. Private physical files end
 in `-SUBCONSCIOUS.md`; model tools use logical names and select the correct
 collection automatically. See [SOUL modules](soul-modules.md) for authoring,
-ordering, physical storage and exact migration.
+ordering and physical storage.
 Revisions live in `~/.clara/users/<user-id>/identity/soul/` and `identity/user/`.
 USER and historical single-document SOUL revisions use numbered Markdown files.
 Each contains a JSON metadata header (version, original
