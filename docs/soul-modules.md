@@ -12,8 +12,8 @@ including independent CORE modules. Both use logical names such as
 The runtime selects the collection from the calling session, including workers
 and durable tool jobs. I cannot select another voice by supplying tool arguments.
 
-- Foreground: `read_identity` returns my foreground modules and `chat` ordering.
-- Private thoughts and self-directed time: it returns my subconscious modules
+- Foreground: `read_identity` lists my foreground modules and `chat` ordering.
+- Private thoughts and self-directed time: it lists my subconscious modules
   and the `subconscious` and `autonomy` orderings. These two private modes share
   their own module collection, while keeping independently ordered selections.
 
@@ -25,26 +25,30 @@ Other login profiles still have independent identities. Private thinking under
 
 ## How I read and edit
 
-Discover the identity tools with `tools_list({"group":"identity"})`, then call:
+My selected SOUL modules are already in context. I can propose a change directly;
+reading again is optional. To discover modules, use `read_identity({"key":"soul"})`.
+It returns only my own logical module names (including unused modules), ordered
+`compositions`, and instructions for reading selected text. It does not return
+module bodies or version numbers.
+
+To read a module, use:
 
 ```json
-{ "key": "soul" }
+{ "key": "soul", "modules": ["SOUL-CREATIVITY.md"] }
 ```
 
-That is `read_identity`. It returns `version`, `modules` with all my own module
-texts (including unused modules), and `compositions` with my available ordered
-lists. My currently injected context might contain only some of those modules.
-Read referenced result pages if the result is paged.
+This returns only the requested module text and my ordered compositions. I can
+explicitly select several distinct modules when needed. Unknown names and empty
+selections are rejected. Read referenced result pages if selected text is paged.
 
-I use `propose_identity_edit` with the returned version, my rationale, and only
-the logical modules or lists I want to change. Module values are the complete
-intended Markdown text, or `null` to remove a module. For example, in a private
-thinking session, if version 42 was returned:
+I use `propose_identity_edit` with my rationale and only the logical modules or
+lists I want to change. Module values are complete intended Markdown text, or
+`null` to remove a module. I do not pass versions; the harness handles publication
+and concurrent edits. For example, in a private thinking session:
 
 ```json
 {
   "key": "soul",
-  "expected_version": 42,
   "modules": {
     "SOUL-CREATIVITY.md": "The complete words I have chosen for this module."
   },
@@ -87,11 +91,12 @@ invalid input, cancellation or review failure changes nothing. Approval takes
 effect on the next generation, including tool continuations. Tool blacklists
 still apply.
 
-Calls wait for the verdict; read it before saying the change was saved. A stale
-`expected_version` is rejected before review. If either voice or an operator
-changes the identity during review, publication fails instead of overwriting
+Calls wait for the verdict; read it before saying the change was saved. The
+harness snapshots the current identity when the proposal starts. If either voice
+or an operator changes it during review, publication fails instead of overwriting
 that change. The conflict result retains my own proposed logical `proposed_soul`.
-Read again, reconcile and submit against the new version.
+I can inspect the affected modules, reconsider and submit again, without passing
+version numbers or repeating the original action blindly.
 
 ## Storage and operator editing
 

@@ -176,14 +176,32 @@ describe("voice-scoped SOUL proposals", () => {
 			const voice = profile === "chat" ? "front" : "subconscious"
 			expect(result).toMatchObject({
 				ok: true,
-				data: { key: "soul", version: 1, ...soulView(definition, voice) },
+				data: {
+					key: "soul",
+					modules: Object.keys(soulView(definition, voice).modules),
+					compositions: soulView(definition, voice).compositions,
+				},
 			})
-			expect(JSON.stringify(result)).not.toContain(profile === "chat" ? "Private core" : "My exact core")
+			expect(JSON.stringify(result)).not.toContain("Private core")
+			expect(JSON.stringify(result)).not.toContain("My exact core")
+			expect(result).toHaveProperty("text", expect.stringContaining("modules"))
+			expect(result).not.toHaveProperty("data.version")
+			const selected = await api.callContextualTool(
+				"read_identity",
+				{ key: "soul", modules: ["SOUL-CORE.md", "SOUL-UNUSED.md"] },
+				{ profile },
+			)
+			expect(selected).toHaveProperty("data.modules", {
+				"SOUL-CORE.md": profile === "chat" ? "My exact core\r\n  " : "Private core",
+				"SOUL-UNUSED.md": "Unused",
+			})
+			expect(JSON.stringify(selected)).not.toContain(profile === "chat" ? "Private core" : "My exact core")
 			expect(JSON.stringify(result)).not.toContain("-SUBCONSCIOUS.md")
 			const tool = api
 				.getContextualToolDefinitions({ profile, agentRunner: () => Promise.resolve(APPROVE) })
 				.find((t) => t.type === "function" && t.function.name === "propose_identity_edit")!
 			if (tool.type !== "function") throw new Error("Missing tool")
+			expect(tool.function.parameters!.properties).not.toHaveProperty("expected_version")
 			const properties = tool.function.parameters!.properties as Record<string, { properties: object }>
 			expect(Object.keys(properties.compositions.properties)).toEqual(
 				profile === "chat" ? ["chat"] : ["subconscious", "autonomy"],
@@ -204,7 +222,6 @@ describe("voice-scoped SOUL proposals", () => {
 					"propose_identity_edit",
 					{
 						key: "soul",
-						expected_version: 1,
 						rationale: "I have grown.",
 						modules: { "SOUL-CORE.md": "My changed words\r\n  ", "SOUL-CREATIVITY.md": "A new preference" },
 						compositions: { [inner ? "subconscious" : "chat"]: ["SOUL-CREATIVITY.md", "SOUL-CORE.md"] },
@@ -240,7 +257,6 @@ describe("voice-scoped SOUL proposals", () => {
 				"propose_identity_edit",
 				{
 					key: "soul",
-					expected_version: 1,
 					modules: { "SOUL-CORE.md": "Private change" },
 					rationale: "Reason",
 				},
@@ -271,7 +287,6 @@ describe("voice-scoped SOUL proposals", () => {
 				"propose_identity_edit",
 				{
 					key: "soul",
-					expected_version: 1,
 					rationale: "Reason",
 					...edits,
 				},
@@ -289,7 +304,7 @@ describe("voice-scoped SOUL proposals", () => {
 			api.saveSoulDefinition(original, 0)
 			const out = await api.callContextualTool(
 				"propose_identity_edit",
-				{ key: "soul", expected_version: 1, modules: { "SOUL-INNER.md": "Changed" }, rationale: "Reason" },
+				{ key: "soul", modules: { "SOUL-INNER.md": "Changed" }, rationale: "Reason" },
 				{ profile: "inner_thought", agentRunner: () => Promise.resolve(verdict) },
 			)
 			expect(out).toMatchObject({ ok: false })
@@ -302,7 +317,7 @@ describe("voice-scoped SOUL proposals", () => {
 		api.saveSoulDefinition(original, 0)
 		const out = await api.callContextualTool(
 			"propose_identity_edit",
-			{ key: "soul", expected_version: 1, modules: { "SOUL-INNER.md": "Private draft" }, rationale: "Reason" },
+			{ key: "soul", modules: { "SOUL-INNER.md": "Private draft" }, rationale: "Reason" },
 			{
 				profile: "inner_thought",
 				agentRunner: () => {
@@ -324,23 +339,19 @@ describe("voice-scoped SOUL proposals", () => {
 			"My private preference",
 		)
 	})
-	it("rejects stale or missing revisions and cancellation without writing", async () => {
+	it("cancels review without publishing a new revision", async () => {
 		const api = await fresh()
-		api.saveSoulDefinition(split(), 0)
-		const agentRunner = vi.fn(() => Promise.resolve(APPROVE))
-		const args = { key: "soul", modules: { "SOUL-INNER.md": "Changed" }, rationale: "Reason" }
-		await expect(api.callContextualTool("propose_identity_edit", args, { agentRunner })).rejects.toThrow(
-			"expected_version",
-		)
-		expect(
-			await api.callContextualTool("propose_identity_edit", { ...args, expected_version: 0 }, { agentRunner }),
-		).toMatchObject({ ok: false, data: { decision: "outdated" } })
-		expect(agentRunner).not.toHaveBeenCalled()
+		const original = split()
+		api.saveSoulDefinition(original, 0)
 		const controller = new AbortController()
 		await expect(
 			api.callContextualTool(
 				"propose_identity_edit",
-				{ ...args, expected_version: 1 },
+				{
+					key: "soul",
+					modules: { "SOUL-INNER.md": "Changed" },
+					rationale: "Reason",
+				},
 				{
 					signal: controller.signal,
 					agentRunner: () => {
@@ -351,6 +362,34 @@ describe("voice-scoped SOUL proposals", () => {
 			),
 		).rejects.toThrow()
 		expect(api.nextIdentityVersion("soul")).toBe(2)
+		expect(api.readIdentity("soul")!.soulDefinition).toEqual(original)
+	})
+	it.each([
+		[],
+		["SOUL-MISSING.md"],
+		["SOUL-CORE-SUBCONSCIOUS.md"],
+		["SOUL-CORE.md", "SOUL-CORE.md"],
+		[null],
+		"SOUL-CORE.md",
+		null,
+	])("rejects invalid module selections without dumping module text: %j", async (selection) => {
+		const api = await fresh()
+		api.saveSoulDefinition(split(), 0)
+		await expect(api.callContextualTool("read_identity", { key: "soul", modules: selection })).rejects.toThrow(
+			"modules must select",
+		)
+	})
+	it("reads USER without versions and rejects SOUL selections for USER", async () => {
+		const api = await fresh()
+		api.saveIdentity("user", "User details", 0)
+		expect(await api.callContextualTool("read_identity", { key: "user" })).toEqual({
+			ok: true,
+			text: "Your USER document.",
+			data: { key: "user", content: "User details" },
+		})
+		await expect(
+			api.callContextualTool("read_identity", { key: "user", modules: ["SOUL-CORE.md"] }),
+		).rejects.toThrow("modules applies only")
 	})
 	it("keeps USER private while allowing subconscious identity changes", async () => {
 		const api = await fresh()

@@ -257,8 +257,10 @@ The [Playbooks UI](playbooks.md) edits Markdown definitions and folder orchestra
 - `spawn_agent` requires `agentRunner`; it accepts a prompt and optional named
   agent/custom system prompt.
 - `load_skill` requires a nonempty enabled skill list; it returns the selected instructions.
-- `read_identity` reads the current revision and all SOUL modules and ordered
-  context compositions belonging to the calling voice, or the active profile's USER text. It needs no agent runner.
+- `read_identity` lists the calling voice's SOUL module names and ordering by default;
+  an explicit `modules` selection returns only those module texts. It can also read
+  the active profile's USER text. Reading is optional before proposing changes,
+  and versioning is internal. It needs no agent runner.
 - `propose_identity_edit` requires `agentRunner`; an approved MAGI verdict creates
   a new identity version. SOUL module and JSON ordering changes are one reviewed
   proposal; MAGI receives that voice's complete before/after definition automatically.
