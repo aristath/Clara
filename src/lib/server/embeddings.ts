@@ -3,8 +3,8 @@ import { withAbortTimeout } from "./core/timeout.ts"
 import { clampInt } from "./records.ts"
 
 export const DEFAULT_EMBEDDING_BASE_URL = "http://127.0.0.1:18200/v1"
-export const DEFAULT_EMBEDDING_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
-export const DEFAULT_EMBEDDING_DIMS = 768
+export const DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3"
+export const DEFAULT_EMBEDDING_DIMS = 1024
 const DEFAULT_EMBEDDING_TIMEOUT_MS = 30_000
 
 export interface EmbeddingConfig {
@@ -40,10 +40,7 @@ export class EmbeddingBatchTooLargeError extends Error {
 }
 
 export function embeddingBaseUrl(config: Pick<EmbeddingConfig, "baseUrl">): string {
-	return (firstNonEmpty(config.baseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL).replace(
-		/\/+$/,
-		"",
-	)
+	return (firstNonEmpty(config.baseUrl) ?? DEFAULT_EMBEDDING_BASE_URL).replace(/\/+$/, "")
 }
 
 export function embeddingConfigFromSettings(
@@ -52,10 +49,10 @@ export function embeddingConfigFromSettings(
 ): EmbeddingConfig {
 	const raw = settings.memoryStore ?? {}
 	return {
-		baseUrl: firstNonEmpty(raw.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
-		apiKey: raw.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
-		model: firstNonEmpty(raw.embeddingModel, process.env.MEM0_EMBEDDING_MODEL) ?? DEFAULT_EMBEDDING_MODEL,
-		dimensions: raw.embeddingDims ?? positiveIntFromEnv(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
+		baseUrl: firstNonEmpty(raw.embeddingBaseUrl) ?? DEFAULT_EMBEDDING_BASE_URL,
+		apiKey: raw.embeddingApiKey ?? "local",
+		model: firstNonEmpty(raw.embeddingModel) ?? DEFAULT_EMBEDDING_MODEL,
+		dimensions: raw.embeddingDims ?? DEFAULT_EMBEDDING_DIMS,
 		timeoutMs: clampInt(
 			options.timeoutMs ?? settings.memoryContext?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS,
 			100,
@@ -134,12 +131,6 @@ export async function embedTextBatch(
 		const right = await embedTextBatch(texts.slice(mid), config, embedder)
 		return [...left, ...right]
 	}
-}
-
-function positiveIntFromEnv(value: string | undefined): number | undefined {
-	if (value === undefined || value.trim() === "") return undefined
-	const number = Number(value)
-	return Number.isInteger(number) && number > 0 ? number : undefined
 }
 
 function normalizeEmbedding(value: unknown, expectedDimensions: number | undefined, index: number): number[] {

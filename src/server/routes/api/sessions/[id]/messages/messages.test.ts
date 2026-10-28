@@ -95,9 +95,6 @@ describe("messages route — bumps session.updated_at", () => {
 	it("GET exposes finalized and durable in-progress raw messages but not empty placeholders", async () => {
 		const raw = fixtureMessage(files, SESSION_ID, "user", "visible", 1001)
 		const summary = fixtureMessage(files, SESSION_ID, "assistant", "hidden summary", 1002)
-		files.update(SESSION_ID, (chat) => {
-			chat.messages.find((m) => m.id === summary)!.kind = "summary"
-		})
 		const unfinished = fixtureMessage(files, SESSION_ID, "assistant", "unfinished", 1003, "streaming")
 		fixtureMessage(files, SESSION_ID, "assistant", '{"version":1,"parts":[]}', 1004, "streaming")
 		const response = await GET(makeEvent())
@@ -105,20 +102,14 @@ describe("messages route — bumps session.updated_at", () => {
 			id: number
 			content: unknown
 		}[]
-		expect(messages.map((message) => message.id)).toEqual([raw, unfinished])
+		expect(messages.map((message) => message.id)).toEqual([raw, summary, unfinished])
 	})
-	it.each(["PUT", "DELETE"] as const)(
-		"%s changes the file transcript without retaining legacy summaries",
-		async (method) => {
-			const source = fixtureMessage(files, SESSION_ID, "assistant", "old summary", 1001)
-			files.update(SESSION_ID, (chat) => {
-				chat.messages.find((m) => m.id === source)!.kind = "summary"
-			})
-			if (method === "PUT") await PUT(makeEvent({ messages: [{ role: "user", content: "replacement" }] }))
-			else await DELETE(makeEvent())
-			expect(files.read(SESSION_ID)?.messages.some((m) => m.kind === "summary")).toBe(false)
-		},
-	)
+	it.each(["PUT", "DELETE"] as const)("%s replaces the complete original transcript", async (method) => {
+		const source = fixtureMessage(files, SESSION_ID, "assistant", "old summary", 1001)
+		if (method === "PUT") await PUT(makeEvent({ messages: [{ role: "user", content: "replacement" }] }))
+		else await DELETE(makeEvent())
+		expect(files.read(SESSION_ID)?.messages.some((m) => m.id === source)).toBe(false)
+	})
 	it("GET /messages does not modify updated_at", async () => {
 		await GET(makeEvent())
 		const row = files.session(SESSION_ID) as {

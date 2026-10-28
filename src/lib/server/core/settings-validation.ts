@@ -77,17 +77,13 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 			headers,
 		}
 	}
-	let env: Record<string, string> | undefined
-	if (value.env !== undefined) {
-		env = asStringRecord(value.env, `mcpServers[${index}].env`)
-	}
 	return {
 		name,
 		...discovery,
 		transport: "stdio",
 		command: asString(value.command, `mcpServers[${index}].command`).trim(),
 		args: value.args === undefined ? undefined : asStringArray(value.args, `mcpServers[${index}].args`),
-		env,
+		env: value.env === undefined ? undefined : asStringRecord(value.env, `mcpServers[${index}].env`),
 	}
 }
 
@@ -121,11 +117,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: DeviceSettings["memoryContext"] = {}
 		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
-		if (typeof input.memoryContext.limit === "number")
-			memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
-		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
-		if (typeof input.memoryContext.maxChars === "number")
-			memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
 		if (typeof input.memoryContext.timeoutMs === "number")
 			memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
 		for (const side of ["user", "assistant"] as const) {
@@ -233,9 +224,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	}
 	if (input.autonomy !== undefined) {
 		result.autonomy = normalizeAutonomySettings(input.autonomy)
-	}
-	if (isRecord(input.postRunHook)) {
-		result.postRunHook = { playbookId: asString(input.postRunHook.playbookId, "postRunHook.playbookId") }
 	}
 	if (isRecord(input.soulUpdate)) {
 		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }

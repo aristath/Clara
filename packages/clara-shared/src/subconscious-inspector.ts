@@ -14,7 +14,6 @@ export interface InspectedSession {
 }
 export interface InspectedMessage extends Message {
 	state: "streaming" | "final"
-	kind?: "raw" | "summary"
 	content: MessageContent
 }
 export interface InspectedRun {

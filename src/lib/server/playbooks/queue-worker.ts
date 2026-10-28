@@ -2,8 +2,6 @@ import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { getPlaybook } from "./definitions"
 import { loadSettings } from "../core/settings"
-import { startRunLog } from "../observability/run-logs"
-import { fireHook } from "./post-run-hook"
 import { playbookContentHash } from "./hash"
 import { getAppHandle, type WorkItem } from "../core/app-store"
 import { runWithUserContext } from "../core/users"
@@ -68,7 +66,6 @@ async function runQueuedPlaybook(item: WorkItem) {
 				return
 			}
 
-			let logger: ReturnType<typeof startRunLog> | null = null
 			let status: "done" | "error" | "cancelled" = "done"
 			let error: string | null = null
 			try {
@@ -114,13 +111,11 @@ async function runQueuedPlaybook(item: WorkItem) {
 								workItemId: item.id,
 							}),
 				)
-				logger = startRunLog(runKey, playbook.name, item.id)
 				const runStatus = await pumpRun(
 					item.id,
 					playbook,
 					settings,
 					{ abort },
-					logger,
 					() => {
 						/* no per-token side effect needed for queued runs */
 					},
@@ -153,11 +148,6 @@ async function runQueuedPlaybook(item: WorkItem) {
 			} finally {
 				if (!(abort.signal.reason instanceof RuntimeShutdownError))
 					await persistPlaybookChange(() => getAppHandle().finishWorkItem(item.id, status, error))
-				const hookId = settings.postRunHook?.playbookId
-				const runLogId = logger?.runId
-				if (runLogId && hookId && hookId !== playbook.id && !isManualPlaybookScheduleId(item.scheduleId)) {
-					await fireHook(hookId, runLogId)
-				}
 			}
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err)

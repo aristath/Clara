@@ -115,14 +115,12 @@ describe("subconscious model-only compaction", () => {
 })
 
 it("routes the configured model through the subconscious model connection with thinking disabled", async () => {
-	vi.stubEnv("SUBCONCIOUS_BASE_URL", "http://router.test/v1")
-	vi.stubEnv("SUBCONCIOUS_API_KEY", "test-key")
 	const fetch = vi
 		.fn<typeof globalThis.fetch>()
 		.mockResolvedValue(Response.json({ choices: [{ message: { content: "Gist." }, finish_reason: "stop" }] }))
 	vi.stubGlobal("fetch", fetch)
 	await compactionSubconcious("Summarize.\n\nMessage.", signal, "gemma-cpu")
-	expect(fetch.mock.calls[0][0]).toBe("http://router.test/v1/chat/completions")
+	expect(fetch.mock.calls[0][0]).toBe("http://localhost:8080/v1/chat/completions")
 	expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 		model: "gemma-cpu",
 		messages: [{ role: "user", content: "Summarize.\n\nMessage." }],

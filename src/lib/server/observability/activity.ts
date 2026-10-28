@@ -10,12 +10,8 @@ export interface ActivityEnvelope {
 
 export type ActivityListener = (event: ActivityEnvelope) => void
 
-const DEFAULT_BUFFER_SIZE = 5000
-// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty env value must fall through to the default; `??` would keep "" and yield Number("") = 0
-const bufferSize = Math.max(100, Number(process.env.ACTIVITY_BUFFER_SIZE || DEFAULT_BUFFER_SIZE))
-const initialHeartbeatMs = normalizeActivityHeartbeatMs(
-	process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
-)
+const bufferSize = 5000
+const initialHeartbeatMs = DEFAULT_ACTIVITY_HEARTBEAT_MS
 
 let instance = randomUUID()
 let nextSeq = 1

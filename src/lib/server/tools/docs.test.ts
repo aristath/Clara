@@ -1,3 +1,4 @@
+import * as appRootModule from "../core/app-root"
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,7 +11,7 @@ const read = documentationTools.find((tool) => tool.name === "read_doc")!
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "clara-docs-"))
-	vi.stubEnv("CLARA_APP_ROOT", root)
+	vi.spyOn(appRootModule, "appRoot").mockReturnValue(root)
 	mkdirSync(join(root, "docs", "history"), { recursive: true })
 	writeFileSync(join(root, "docs", "README.md"), "# Documentation\n\nStart here.\n")
 	writeFileSync(join(root, "docs", "history", "README.md"), "# History\n")
@@ -21,7 +22,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-	vi.unstubAllEnvs()
+	vi.restoreAllMocks()
 	rmSync(root, { recursive: true, force: true })
 })
 

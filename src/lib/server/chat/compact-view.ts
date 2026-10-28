@@ -3,7 +3,6 @@ import {
 	normalizeContent,
 	inlineActionData,
 	runtimeJson,
-	stripToolTraceBlocks,
 	type MessagePart,
 	type ToolCallPart,
 	type ToolResultPart,
@@ -271,18 +270,17 @@ export function compactContextMessages(
 	})
 }
 
-/** Model output must never import its own reasoning or legacy tool traces. */
+/** Model output must never import its own reasoning. */
 export function cleanCompactOutput(output: string): string {
 	let text = reasoningSegments(output, true)
 		.filter((s) => s.type === "MESSAGE")
 		.map((s) => s.body)
 		.join("")
 		.trim()
-	text = stripToolTraceBlocks(text)
-	text = text.replace(
-		/^(?:here(?:'s| is) (?:an? |the )?(?:even )?(?:shorter|shortened|compressed|compacted|concise|revised)(?: version| message| text)?|(?:shorter|shortened|compressed|compacted|revised)(?: version| message| text))\s*:\s*/i,
-		"",
-	)
+		.replace(
+			/^(?:here(?:'s| is) (?:an? |the )?(?:even )?(?:shorter|shortened|compressed|compacted|concise|revised)(?: version| message| text)?|(?:shorter|shortened|compressed|compacted|revised)(?: version| message| text))\s*:\s*/i,
+			"",
+		)
 	if (/^```(?:text|markdown)?\s*\n[\s\S]*\n```$/.test(text)) text = text.replace(/^```[^\n]*\n|\n```$/g, "").trim()
 	if (/^(["“])[\s\S]*["”]$/.test(text)) text = text.slice(1, -1).trim()
 	return text

@@ -1,5 +1,4 @@
 import { testJobStore } from "../jobs/test-support"
-import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,7 +7,6 @@ import { ToolJobStore } from "../jobs/store"
 import { WorkflowCoordinator, type WorkflowBackend } from "./coordinator"
 import { parseWorkflow, renderPrompt, substitute } from "./spec"
 
-const databases: Database.Database[] = []
 const dirs: string[] = []
 const signal = new AbortController().signal
 function setup(
@@ -18,11 +16,9 @@ function setup(
 		agentResult: () => Promise.resolve(null),
 	},
 ) {
-	const db = new Database(path)
-	databases.push(db)
 	const jobs = testJobStore(path)
 	const workflow = new WorkflowCoordinator(jobs, backend)
-	return { jobs, workflow, db }
+	return { jobs, workflow }
 }
 function root(jobs: ToolJobStore, name: string, args: Record<string, unknown>, callId = "root") {
 	const job = jobs.create({
@@ -42,7 +38,6 @@ function succeed(jobs: ToolJobStore, id: string, data: Record<string, unknown> =
 }
 afterEach(() => {
 	vi.restoreAllMocks()
-	for (const db of databases.splice(0)) if (db.open) db.close()
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -152,14 +147,13 @@ it.each(["stop", "continue"])(
 it("resumes from disk without repeating completed or uncertain actions", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-workflow-"))
 	dirs.push(dir)
-	const path = join(dir, "jobs.db")
+	const path = join(dir, "jobs")
 	const first = setup(path)
 	const job = root(first.jobs, "foreach", { items: [1, 2, 3], body: { tool: "mutation" } })
 	await first.workflow.poll(job, signal)
 	succeed(first.jobs, first.workflow.iterations.list(job.id)[0].childId!)
 	await first.workflow.poll(job, signal)
 	const secondChild = first.workflow.iterations.list(job.id)[1].childId!
-	first.db.close()
 	const next = setup(path)
 	await next.workflow.poll(next.jobs.get(job.id)!, signal)
 	expect(next.jobs.list()).toHaveLength(3)
@@ -178,11 +172,10 @@ it.each([
 ])("resumes an unlinked final checkpoint for %s after reopening the database", async (name, args) => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-workflow-queued-"))
 	dirs.push(dir)
-	const path = join(dir, "jobs.db")
+	const path = join(dir, "jobs")
 	const first = setup(path)
 	const job = root(first.jobs, name, args)
 	first.workflow.iterations.ensure(job.id, 0)
-	first.db.close()
 	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 1 }))
 	const next = setup(path, {
 		startAgent,

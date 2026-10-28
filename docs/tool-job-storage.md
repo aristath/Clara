@@ -22,7 +22,7 @@ necessary routing and execution information, external handles when relevant,
 and an understandable outcome with asset references. Structured fields use one
 compact JSON header; outcome text is ordinary Markdown immediately below it or in the referenced original result part.
 Inputs are named `input`, structured outputs `outcome`. On handoff, matching original call/result fields become hash-checked references instead of duplicate payloads; typed result readers reconstruct those fields exactly. Summaries derivable from
-these fields are rebuilt when read. Temporary workflow/comic progress and child
+these fields are rebuilt when read. Temporary workflow progress and child
 outcomes remain only while their parent needs them.
 
 The underlying runtime can project typed arguments/results and scheduling

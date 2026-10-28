@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { appRoot, findAppRoot } from "./app-root"
+import { findAppRoot } from "./app-root"
 
 const tempRoots: string[] = []
 
@@ -21,13 +21,5 @@ describe("app root resolution", () => {
 		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
 
 		expect(findAppRoot(join(root, "src", "lib", "server"))).toBe(root)
-	})
-
-	it("honors an explicit CLARA_APP_ROOT override", () => {
-		const root = mkdtempSync(join(tmpdir(), "clara-app-root-override-"))
-		tempRoots.push(root)
-		vi.stubEnv("CLARA_APP_ROOT", root)
-
-		expect(appRoot()).toBe(root)
 	})
 })

@@ -31,7 +31,6 @@ history, skill/agent selection, owned attachments, and explicit privacy unlock.
 The web renders Markdown headings, lists, emphasis, links, and code, with
 collapsible reasoning and canonical tool disclosures. Streaming accumulates ordered
 content parts directly. Historical inline tool traces pass through a read-only
-[display adapter](../packages/clara-shared/src/display-content.ts).
 Persisted messages are not rewritten.
 The web transcript initially renders ten visible messages, with **Load more**
 revealing earlier groups of ten while preserving the reading position. This

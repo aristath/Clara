@@ -7,7 +7,7 @@ placement belong to the router; the alias spelling is intentional.
 ## Asking my inner voice
 
 From a normal conversation, use `<inner-thought>a self-contained thought</inner-thought>`.
-The discoverable `call_subconcious({"prompt":"a self-contained thought"})` tool
+The discoverable `inner_thought_start({"content":"a self-contained thought"})` tool
 starts the same kind of private thinking session. It is no longer a bare text
 completion utility and accepts only `prompt`.
 
@@ -42,10 +42,8 @@ keeps mechanical media work separate from Clara's own thinking.
 
 ## Connection and scheduling
 
-`SUBCONCIOUS_BASE_URL` optionally selects the OpenAI-compatible base including
-`/v1`; otherwise Clara uses `llmBaseUrl`. `SUBCONCIOUS_API_KEY` optionally supplies
-a separate key, otherwise `llmApiKey` is used. Model discovery uses this connection
-too. The production unit points it at the local inference-router.
+The subconscious uses the saved `llmBaseUrl` and `llmApiKey` settings. Model
+discovery uses the same connection.
 
 Core serializes its background inference requests. Foreground compaction takes
 priority over queued inner work at request boundaries; active inference is not
@@ -56,24 +54,6 @@ backend loading. Media handoff follows its normal configuration.
 
 Unit tests cover source-bound creation, delivery, permission inheritance and
 separate mechanical transport controls. The opt-in synthetic private thought test
-is `src/lib/server/inner-voice/live.test.ts`; set `CLARA_INNER_LIVE_URL` only after
+is `src/lib/server/inner-voice/live.test.ts`; set `innerLiveUrl` in `.test-config.json` only after
 coordinating real-model testing. `scripts/tests/live_clara_subconcious.mjs` runs
 that isolated qualification. No real-model test runs in ordinary checks.
-
-## Upgrading existing installations
-
-Before starting this revision, stop Core and playbook writers. Existing local
-`identity-seeds/playbook.js` overrides may still use the former bare model tool.
-With Node 24, dry-run and apply their targeted conversion:
-
-```sh
-node scripts/migrate-identity-reference-tool.mjs --root /var/home/aristath/.clara
-node scripts/migrate-identity-reference-tool.mjs --root /var/home/aristath/.clara --apply
-```
-
-The conversion replaces only the known mechanical reference-selection call,
-preserves all other script text, and backs up the original privately under
-`shared/private-thinking-migration-backups/`. An unfamiliar customized call stops
-conversion for review; it is never guessed or overwritten. Subsequent runs report
-`not-needed`. Unmodified shipped playbooks use the new helper immediately.
-No SOUL, HEARTBEAT, chat, memory or private transcript is changed.

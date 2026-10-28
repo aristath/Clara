@@ -227,56 +227,6 @@ describe("Clara Markdown memory integration", () => {
 		expect((await store.get(saved.id))?.content).toBe(visible.content)
 	})
 
-	it("preserves deterministic ID query substring, tag, date, sorting and operator behavior", async () => {
-		const store = new MarkdownMemoryStore(settings("ids"))
-		const a = await store.store({
-			content: "Dimitra records a song",
-			tags: ["music", "family"],
-			metadata: { domain: "personal", year: 2008, as_of: "2008-06" },
-		})
-		await store.store({
-			content: "Eleni visits the garden",
-			tags: ["garden"],
-			metadata: { domain: "personal", year: 2010, as_of: "2010" },
-		})
-		expect(
-			await store.queryIds({
-				text: "RECORDS A",
-				tagsAll: ["music"],
-				tagsNone: ["garden"],
-				dateFrom: "2008",
-				dateTo: "2009",
-			}),
-		).toEqual([a.id])
-		for (const [op, value] of [
-			["eq", "2008"],
-			["ne", "2009"],
-			["contains", "008"],
-			["starts_with", "20"],
-			["ends_with", "08"],
-			["gte", "2008"],
-			["lte", "2008"],
-			["gt", "2007"],
-			["lt", "2009"],
-			["in", ["2008"]],
-			["not_in", ["2010"]],
-			["exists", undefined],
-		] as const) {
-			const ids = await store.queryIds({
-				tagsAny: ["music"],
-				where: [
-					{ field: "year", op, value: Array.isArray(value) ? [...value] : (value as string | undefined) },
-				],
-			})
-			expect(ids, op).toEqual([a.id])
-		}
-		expect(await store.queryIds({ tagsAll: ["music"], where: [{ field: "missing", op: "not_exists" }] })).toEqual([
-			a.id,
-		])
-		expect(await store.queryIds({ sort: [{ field: "year", direction: "asc" }], limit: 1 })).toEqual([a.id])
-		expect(await store.queryIds({ limit: 0 })).toEqual([])
-	})
-
 	it("reads file edits and never imports previous memory directories", async () => {
 		const store = new MarkdownMemoryStore(settings("manual"))
 		const old = join(userDataDir("markdown-tests"), "legacy", "memories")

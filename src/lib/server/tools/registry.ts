@@ -98,7 +98,6 @@ const toolCategories: Record<string, string> = {
 	presence_write: "Presence",
 	presence_read: "Presence",
 	foreach: "Loops",
-	call_subconcious: "Models",
 	select_identity_references: "Media",
 	repeat: "Loops",
 	loop_results: "Loops",

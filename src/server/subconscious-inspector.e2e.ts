@@ -15,7 +15,6 @@ let root: string,
 	other: BrowserContext,
 	page: Page,
 	jobId: string
-const savedEnv = process.env.CLARA_USER_ID
 const inference = vi.fn(() => {
 	throw new Error("Inspector must not create an inference client")
 })
@@ -23,7 +22,10 @@ const requestText = "Exact saved identity\n<clara_recollection>Saved memory, not
 const longResult = "Complete stored output. ".repeat(2000) + "END OF COMPLETE RESULT"
 const primaryId = "operator"
 beforeAll(async () => {
-	process.env.CLARA_USER_ID = primaryId
+	vi.doMock("$lib/server/core/runtime-config", async (original) => {
+		const { default: runtime } = await original<typeof import("$lib/server/core/runtime-config")>()
+		return { default: { ...runtime, server: { ...runtime.server, defaultUserId: primaryId } } }
+	})
 	root = mkdtempSync(join(tmpdir(), "clara-subconscious-inspector-"))
 	mkdirSync(join(root, "shared"), { recursive: true })
 	writeFileSync(
@@ -238,8 +240,7 @@ afterAll(async () => {
 	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
 	;(await import("$lib/server/tools/jobs/files")).closeJobFiles()
 	if (root) rmSync(root, { recursive: true, force: true })
-	if (savedEnv === undefined) delete process.env.CLARA_USER_ID
-	else process.env.CLARA_USER_ID = savedEnv
+	vi.doUnmock("$lib/server/core/runtime-config")
 	for (const name of ["$lib/server/core/paths", "$lib/server/integrations/llm", "$lib/server/integrations/mcp-pool"])
 		vi.doUnmock(name)
 })

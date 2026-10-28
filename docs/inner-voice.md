@@ -88,8 +88,7 @@ Independent private thoughts do not require either autonomy lane to be enabled.
 ## Permissions and settings
 
 Settings → Automation → **Inner voice model** selects the router alias/model;
-the default is `subconcious`. The subconscious model connection uses SUBCONCIOUS_BASE_URL/SUBCONCIOUS_API_KEY if configured,
-otherwise the ordinary inference-router connection. The foreground model selection
+the default is `subconcious`. The subconscious model connection uses the saved LLM address and API key. The foreground model selection
 is independent. One inner inference request runs at a time. Foreground subconscious model work,
 including message compaction, takes priority over queued inner requests at the next
 request boundary; active inference is not cancelled for scheduling.
@@ -144,5 +143,3 @@ files. An installation marker preserves later edits or deliberate deletions. All
 recipes retain the existing validation, defaults, receipts and revision workflow.
 
 Context capacity ceilings, per-message compaction and recall limits/thresholds/timeouts use shared device settings, just as foreground chats do. The selected model’s advertised capacity still bounds its context. Private conversations and memory access retain their existing ownership.
-
-`call_subconcious({"prompt":"thought"})` is another foreground entry point to a full source-bound private thought session. It returns a started receipt, while her chosen contribution is delivered later through the same mechanism as `<inner-thought>`. It is not available from playbooks or other inner sessions.

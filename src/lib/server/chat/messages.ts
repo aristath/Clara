@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { contentText, normalizeContent, type ExternalContextPart } from "$lib/types/chat"
 import { getAsset, getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
@@ -11,7 +12,6 @@ import {
 	isTemporalVisualMimeType,
 	modelCapabilitiesFor,
 	modelSupportsMultimodalInput,
-	stripToolTraceBlocks,
 	type ToolCallPart,
 	type ToolResultPart,
 } from "@clara/shared"
@@ -53,10 +53,6 @@ interface ToOpenAIMessageOptions {
 	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
-export function stripToolAnnotations(text: string): string {
-	return stripToolTraceBlocks(text)
-}
-
 export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam): string {
 	const content = "content" in message ? message.content : null
 	if (typeof content === "string") return content
@@ -80,7 +76,7 @@ export async function toOpenAIMessage(
 ): Promise<OpenAI.Chat.ChatCompletionMessageParam> {
 	const content = normalizeContent(message.content)
 	if (message.role === "assistant") {
-		const text = stripToolAnnotations(contentText(content))
+		const text = contentText(content).trim()
 		return { role: "assistant", content: text || null }
 	}
 
@@ -168,11 +164,7 @@ async function nativeVideoUrl(context: ExternalContextPart): Promise<string | nu
 	try {
 		const file = await inspectWorkspaceFile(context.uri)
 		if (!isTemporalVisualMimeType(file.mimeType)) return null
-		const configuredBaseValue = process.env.CLARA_INTERNAL_MEDIA_BASE_URL?.trim()
-		const configuredBase = configuredBaseValue?.length ? configuredBaseValue : undefined
-		const configuredPort = Number(process.env.PORT)
-		const internalPort = Number.isFinite(configuredPort) && configuredPort > 0 ? configuredPort : 3000
-		const base = (configuredBase ?? `http://127.0.0.1:${internalPort}`).replace(/\/$/, "")
+		const base = runtime.server.internalMediaBaseUrl.replace(/\/$/, "")
 		return `${base}/api/chat/media?path=${encodeURIComponent(file.path)}&user=${encodeURIComponent(currentUserId())}`
 	} catch {
 		return null
@@ -402,7 +394,7 @@ function assistantWireMessages(
 	for (let index = 0; index < content.parts.length; index += 1) {
 		const part = content.parts[index]
 		if (part.type === "text") {
-			pendingText += stripToolAnnotations(part.text)
+			pendingText += part.text.trim()
 			continue
 		}
 		if (part.type === "audio") {

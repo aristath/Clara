@@ -344,7 +344,7 @@ the calling chat's transcript, previous prompt responses, or the chat's SOUL
 instructions. Supply all task-specific instructions and evidence they need in
 the prompt file, `context`, or `systemPrompt`.
 
-`call_subconcious` starts source-bound private thinking from a foreground conversation and is unavailable as a playbook text-completion step. The shipped identity-image pipeline uses the mechanical `select_identity_references` helper; see [subconscious model](subconcious.md).
+`inner_thought_start` starts source-bound private thinking from a foreground conversation and is unavailable as a playbook text-completion step. The shipped identity-image pipeline uses the mechanical `select_identity_references` helper; see [subconscious model](subconcious.md).
 
 ```javascript
 const context = JSON.parse(
@@ -937,13 +937,6 @@ edits.
 The active deduplication key prevents duplicate queued/running work. The default
 owner is `clara`. `eligibleAt` and `eligible_at` are rejected: delayed scheduling
 has been removed. Do not treat this endpoint as a cron scheduler.
-
-Device settings may configure `postRunHook: { "playbookId": "..." }`. For queued
-(non-manual) runs, the original completion hook enqueues the configured playbook
-once per step log, with a deduplication key. Inputs include `run_id`, `step_id`,
-`step_label`, `step_path`, and `step_log_path`. Errors are logged without changing
-the parent result. It is a completion callback, not a timer. Manual tool/UI runs
-do not fire the hook; a hook does not call itself.
 
 ## HTTP interfaces
 

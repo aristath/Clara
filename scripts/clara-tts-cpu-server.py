@@ -14,6 +14,7 @@ from contextlib import aclosing, asynccontextmanager, suppress
 from pathlib import Path
 
 from anyio import CancelScope
+from clara_config import CONFIG
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -31,8 +32,8 @@ from qwen_speech.contract import (
     validate_input,
 )
 
-ENGINE = Path(os.environ.get("QWEN_TTS_ENGINE", str(Path.home() / "qwen3-tts-cpu/engine/qwen_tts")))
-THREADS = int(os.environ.get("QWEN_TTS_CPU_THREADS", "6"))
+ENGINE = Path(CONFIG["speech"]["engine"]).expanduser()
+THREADS = CONFIG["speech"]["threads"]
 RATE = 24000
 MAX_BYTES = 32 * 1024 * 1024
 gate = asyncio.Lock()
@@ -477,7 +478,7 @@ async def clone_prompt(values: CloneReference, request: Request):
     async with gate:
         await stop_resident()
         process = await asyncio.create_subprocess_exec(
-            os.environ.get("QWEN_TTS_PYTHON", str(ROOT / ".venv/bin/python")),
+            str(Path(CONFIG["speech"]["python"]).expanduser()),
             str(Path(__file__).with_name("qwen3-tts-worker.py")),
             "--parent",
             str(os.getpid()),
@@ -517,4 +518,4 @@ async def clone_prompt(values: CloneReference, request: Request):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("QWEN_TTS_PORT", "8898")))
+    uvicorn.run(app, host="127.0.0.1", port=CONFIG["speech"]["port"])

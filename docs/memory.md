@@ -185,15 +185,14 @@ native tools, and the build dependency. There is no backend selector or storage 
 
 Memory scope is shared by default, independently of local profile IDs.
 `memoryStore.userId` and `memoryStore.collectionName` select the scope and collection.
-Saved nonblank values take precedence over the existing deployment variables
-`MEM0_USER_ID`/`MEM0_COLLECTION`, then defaults `clara` and `clara_memories`.
+Unset values use `clara` and `clara_memories`.
 Changing scope or collection selects different files without moving or deleting
 records. Diagnose apparent missing memory by checking effective configuration,
 collection, record files, and filter scope before attempting repair.
 Defaults/precedence are in [memory configuration](../src/lib/server/memory/config.ts)
 and [configuration](configuration.md).
 Embeddings default to
-`ibm-granite/granite-embedding-311m-multilingual-r2`, 768 dimensions, at
+`BAAI/bge-m3`, 1024 dimensions, at
 `http://127.0.0.1:18200/v1`. The memory engine receives the resolved provider
 configuration for semantic/hybrid search. Other Core embedding operations use
 the shared [embeddings client](../src/lib/server/embeddings.ts).
@@ -204,8 +203,8 @@ the shared [embeddings client](../src/lib/server/embeddings.ts).
 search. Storage shows the saved unified collection location, resolved by the
 same code as the engine. Editing scope or
 collection selects another location; it never moves records. Fields left blank
-inherit server configuration. Saving unrelated settings preserves absent overrides.
-Clearing an explicit override restores environment/default resolution.
+use the built-in defaults. Saving unrelated settings preserves absent overrides.
+Clearing an explicit override restores the defaults.
 
 Automatic recall controls recollections placed beside individual messages in model context.
 It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
@@ -327,9 +326,8 @@ associations. Ordinary requests query the current catalogue; no persistent chat
 embedding cache or recall-association sidecar is recreated.
 
 Shared device settings apply across foreground chats and private thinking. They use `memoryContext.enabled`, `.user.limit`, `.user.minScore`,
-`.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Legacy top-level
-`limit`, `minScore`, and `maxChars` remain readable for older clients but do not
-control contextual recall; absent role settings use the new defaults.
+`.assistant.limit`, `.assistant.minScore`, and `.timeoutMs`. Absent role settings
+use the defaults.
 Turning recall off removes automatic recollections from requests while preserving
 reusable message vectors. Explicit memory tools and taxonomy discovery remain available.
 An unavailable embedding service reports recall failure; lexical fallback scores

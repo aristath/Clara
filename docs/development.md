@@ -90,3 +90,20 @@ Follow [documentation maintenance](documentation.md). API handlers and tool
 schemas generate complete inventories, while behavior, storage ownership, and
 operations require source review. Keep acceptance snapshots dated and tied to
 SHAs; a historical passing suite is not a current release check.
+
+## Local qualification settings
+
+Optional live-model checks read the ignored `.test-config.json` in the checkout.
+Ordinary tests skip these checks unless the corresponding setting is supplied.
+For example:
+
+```json
+{
+  "innerLiveUrl": "http://127.0.0.1:8080/v1",
+  "compactionLive": "1",
+  "himalayaTestBin": "/absolute/path/to/himalaya"
+}
+```
+
+Application settings remain in `~/.clara/shared/settings.json` and
+[operational settings](../data/runtime.json). Tests do not use environment overrides.

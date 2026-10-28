@@ -86,8 +86,7 @@ export function latestChatMessageAt(userIds = knownUserIds()): number | null {
 					isInternalSessionMetadata(JSON.stringify(chat.metadata.meta))
 				)
 					continue
-				for (const message of chat.messages)
-					if (message.kind !== "summary") timestamp = Math.max(timestamp ?? 0, message.created_at)
+				for (const message of chat.messages) timestamp = Math.max(timestamp ?? 0, message.created_at)
 			}
 			if (timestamp !== null && (latest === null || timestamp > latest)) latest = timestamp
 		} catch {

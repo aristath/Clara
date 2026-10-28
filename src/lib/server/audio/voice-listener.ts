@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { spawn, type ChildProcess } from "node:child_process"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
@@ -199,13 +200,13 @@ async function start(listener: Listener, wake: Wake, device: string) {
 	const microphone = device ? inputs.find((input) => input.id === device) : inputs.find((input) => input.isDefault)
 	if (!microphone?.available || microphone.muted)
 		throw new Error("The selected microphone is unavailable or muted. Choose another microphone in Settings.")
-	const root = process.env.CLARA_WAKE_ROOT ?? resolve(homedir(), "clara-wakeword")
+	const root = resolve(homedir(), runtime.audio.wakeRoot)
 	const detector = spawn(
 		resolve(root, ".venv/bin/python"),
 		[resolve(process.cwd(), "scripts/clara-voice-detector.py")],
 		{
 			stdio: ["pipe", "pipe", "ignore"],
-			env: { ...process.env, CLARA_WAKE_ROOT: root, CLARA_PARENT_PID: String(process.pid) },
+			env: { ...process.env, CLARA_PARENT_PID: String(process.pid) },
 		},
 	)
 	listener.children.push(detector)

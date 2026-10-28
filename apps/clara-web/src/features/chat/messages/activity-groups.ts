@@ -1,5 +1,5 @@
 import {
-	normalizeDisplayContent,
+	normalizeContent,
 	reasoningSegments,
 	shortcodeReceipt,
 	type LocalChatMessage,
@@ -95,7 +95,7 @@ export function groupMessageActivities(
 			rows.push({ ...row, parts: source.message.content.parts, activityOnly: false })
 			continue
 		}
-		const context = normalizeDisplayContent(source.message.content).parts
+		const context = normalizeContent(source.message.content).parts
 		const items = tokens(context)
 		if (
 			!items.some((item) => item.kind === "thinking" || item.part.type !== "text" || item.part.text.trim()) &&

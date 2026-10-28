@@ -92,6 +92,8 @@ beforeAll(async () => {
 	writeFileSync(join(corePlaybookDir, "summarize.md"), "Summarize the supplied context.\n")
 	copyFileSync(join(process.cwd(), "data", "llm-strings.json"), join(fixtureAppRoot, "data", "llm-strings.json"))
 
+	copyFileSync(join(process.cwd(), "data/runtime.json"), join(fixtureAppRoot, "data/runtime.json"))
+
 	// Isolate ALL data under a temp dir.
 	vi.resetModules()
 	vi.doMock("$lib/server/core/app-root", () => ({ appRoot: () => fixtureAppRoot }))

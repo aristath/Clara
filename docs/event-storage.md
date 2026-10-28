@@ -10,13 +10,13 @@ Events are shared device-wide records. Core owns `~/.clara/shared/events/`:
   `items/0000/123.json`, ID 1000 uses `items/0001/1000.json`. Dates never determine
   placement, and rescheduling retains the ID and path.
 - `state.json`: the next unused numeric ID, internal revision and bounded
-  migration receipt. Reserved/deleted IDs are never reused.
+  revision state. Reserved/deleted IDs are never reused.
 - `operations/<uuid>.json`: complete short-lived redo records containing an
   event mutation and its automation events. Completed records are removed.
 - `outbox/<sha256-event-id>.json`: retained delivery receipts, pending events,
   attempt counts, next attempt times, errors and delivery times. The existing
   dispatcher retains delivered receipts for 30 days; pending events are not pruned.
-- `initialized`: the completed initialization/migration guard.
+- `initialized`: the completed initialization guard.
 
 Each event retains title, description, all-day flag, date parts, duration,
 recurrence, arbitrary metadata, creation/update timestamps and an internal
@@ -36,7 +36,7 @@ remain projections of the todo files, never duplicate event records.
 
 Core is the single writer. Mutations are synchronous, so overlapping API/tool/
 phone requests apply sequentially against current records. Do not run a second
-Core or manual/migration writers against the same tree. ID reservations precede
+Core or manual writers against the same tree. ID reservations precede
 logical publication and may leave gaps. Publishing a complete redo record commits
 the logical mutation. Until materialization finishes, reads overlay that record,
 subsequent writes wait, and recovery retries on later accesses/dispatcher polls
@@ -54,7 +54,7 @@ An unreadable event does not hide healthy neighbors. Valid replicas or last-good
 memory copies remain readable; incomplete results carry warnings. The calendar
 shows a notice and retries every three seconds while warnings remain; tools
 return warnings too. Malformed bytes are preserved before repair writes replace
-them. Missing initialization or an incomplete migration is never accepted as an
+them. Missing initialization or incomplete initialization is never accepted as an
 empty authoritative calendar. Creation requires both allocation copies to be
 readable because a missing copy could conceal a higher ID reservation.
 

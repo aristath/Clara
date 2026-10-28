@@ -60,7 +60,7 @@ export function sourcePrompt(source: ThoughtSource, files = chatStore(source.use
 		}
 	}
 	if (!args || typeof args !== "object" || Array.isArray(args)) return null
-	const field = call.name === "inner_thought_start" ? "content" : call.name === "call_subconcious" ? "prompt" : null
+	const field = call.name === "inner_thought_start" ? "content" : null
 	const content = field ? (args as Record<string, unknown>)[field] : undefined
 	return typeof content === "string" && hash(content) === source.promptHash ? content : null
 }

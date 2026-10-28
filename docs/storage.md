@@ -3,7 +3,7 @@
 The data root is `~/.clara`, derived from the process owner's home in
 [paths.ts](../src/lib/server/core/paths.ts). `@/` always expands to it.
 The user's `workspace` preference does not redirect databases or Clara Files.
-`CLARA_APP_ROOT` changes the checkout/resource root, not the data root.
+The checkout/resource root is resolved from the running application.
 
 ## Device-wide state
 
@@ -27,7 +27,6 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 - `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts.
   Exact tool-result overflow lives in its owning conversation Markdown file.
 
-- `run-logs/<run-id>/`: detailed artifacts created when the run logger is used.
 - `edge/cloudflare-proxy.json`: the existing tunnel origin service configuration.
 - `audio-transcripts/`: private host transcription cache.
 - `Incoming/Web/` and `Incoming/Android/`: legacy workspace attachments; existing links remain readable.
@@ -55,7 +54,6 @@ See [Markdown chats](markdown-chats.md).
 
 Automation rules, runs, event delivery live
 in `users/<user-id>/automations/`. [Automation storage](automation-storage.md).
-The legacy automation tables remain untouched backups.
 
 Existing retired phone directories and historical backups remain untouched archival data; the wrapper does not initialize, read or synchronize them.
 
@@ -82,7 +80,7 @@ SHA-256-named Markdown files, with the engine's local indexes and optional
 embedding cache beside them. The default scope and collection are `clara` and
 `clara_memories`. These settings need not match the signed-in profile; local
 profiles do not imply per-profile memory isolation. Markdown is authoritative,
-indexes are derived, and PostgreSQL/Mem0 is not the current memory backend.
+indexes are derived.
 See [memory](memory.md) and [engine maintenance](markdown-memory-engine.md).
 
 The Rust URL summarizer owns `~/.clara-url-summarizer/content.sqlite` and its

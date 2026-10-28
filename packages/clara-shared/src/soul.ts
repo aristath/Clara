@@ -25,8 +25,8 @@ export class SoulValidationError extends Error {
 
 export function coreSoul(content: string): SoulDefinition {
 	return {
-		modules: { [SOUL_CORE]: content },
-		compositions: { chat: [SOUL_CORE], subconscious: [SOUL_CORE], autonomy: [SOUL_CORE] },
+		modules: { [SOUL_CORE]: content, [SOUL_SUBCONSCIOUS_CORE]: content },
+		compositions: { chat: [SOUL_CORE], subconscious: [SOUL_SUBCONSCIOUS_CORE], autonomy: [SOUL_SUBCONSCIOUS_CORE] },
 	}
 }
 
@@ -53,8 +53,10 @@ export function validateSoulDefinition(value: unknown): SoulDefinition {
 		if (!Array.isArray(names) || names.some((name) => typeof name !== "string" || !Object.hasOwn(modules, name)))
 			return fail(`${mode} must list existing module filenames in order`)
 		if (new Set(names).size !== names.length) return fail(`${mode} includes a module more than once`)
-		const core = mode !== "chat" && names.includes(SOUL_SUBCONSCIOUS_CORE) ? SOUL_SUBCONSCIOUS_CORE : SOUL_CORE
+		const core = mode === "chat" ? SOUL_CORE : SOUL_SUBCONSCIOUS_CORE
 		if (!names.includes(core)) return fail(`${mode} must include ${core}`)
+		if (names.some((name) => isSubconsciousModule(name) !== (mode !== "chat")))
+			return fail(`${mode} can only include its own voice's SOUL modules`)
 	}
 	return {
 		modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))),
@@ -69,43 +71,9 @@ export function composeSoul(definition: SoulDefinition, mode: SoulMode = "chat")
 	return definition.compositions[mode].map((name) => definition.modules[name]).join("\n\n")
 }
 
-/** Upgrade shared definitions without rewriting text or changing any assembled context. */
-export function isolateSoulDefinition(value: SoulDefinition): SoulDefinition {
-	const definition = validateSoulDefinition(value)
-	const privateModes = soulVoiceModes("subconscious")
-	const legacy =
-		!Object.hasOwn(definition.modules, SOUL_SUBCONSCIOUS_CORE) ||
-		privateModes.some((mode) => definition.compositions[mode].some((name) => !isSubconsciousModule(name)))
-	if (legacy) {
-		for (const [name, content] of Object.entries(definition.modules)) {
-			if (isSubconsciousModule(name)) continue
-			const target = subconsciousModule(name)
-			if (Object.hasOwn(definition.modules, target)) {
-				if (
-					definition.modules[target] !== content &&
-					privateModes.some((mode) => definition.compositions[mode].includes(name))
-				)
-					throw new SoulValidationError(`Cannot migrate ${name}: ${target} already contains different words`)
-			} else definition.modules[target] = content
-		}
-		for (const mode of privateModes)
-			definition.compositions[mode] = definition.compositions[mode].map((name) =>
-				isSubconsciousModule(name) ? name : subconsciousModule(name),
-			)
-	}
-	for (const mode of SOUL_MODES) {
-		const inner = mode !== "chat"
-		const core = inner ? SOUL_SUBCONSCIOUS_CORE : SOUL_CORE
-		if (!definition.compositions[mode].includes(core)) throw new SoulValidationError(`${mode} must include ${core}`)
-		if (definition.compositions[mode].some((name) => isSubconsciousModule(name) !== inner))
-			throw new SoulValidationError(`${mode} can only include its own voice's SOUL modules`)
-	}
-	return validateSoulDefinition(definition)
-}
-
 /** Logical authoring view: neither voice receives the other's files or ordering lists. */
 export function soulView(value: SoulDefinition, voice: SoulVoice): SoulView {
-	const definition = isolateSoulDefinition(value)
+	const definition = validateSoulDefinition(value)
 	const inner = voice === "subconscious"
 	return {
 		modules: Object.fromEntries(

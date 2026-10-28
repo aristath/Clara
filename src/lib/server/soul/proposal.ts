@@ -1,6 +1,6 @@
 import {
 	coreSoul,
-	isolateSoulDefinition,
+	validateSoulDefinition,
 	soulView,
 	soulVoiceModes,
 	subconsciousModule,
@@ -20,7 +20,7 @@ export function proposedSoul(
 	args: Record<string, unknown>,
 	voice: SoulVoice = "front",
 ): SoulDefinition {
-	const current = isolateSoulDefinition(original?.soulDefinition ?? coreSoul(original?.content ?? ""))
+	const current = validateSoulDefinition(original?.soulDefinition ?? coreSoul(""))
 	const view = soulView(current, voice)
 	if (args.content !== undefined) {
 		if (args.modules !== undefined || args.compositions !== undefined)
@@ -73,7 +73,7 @@ export function proposedSoul(
 	for (const mode of SOUL_MODES)
 		if (compositions[mode].some((name) => isSubconsciousModule(name) !== (mode !== "chat")))
 			throw new Error("A composition can only reference its own voice's modules")
-	return isolateSoulDefinition({ modules, compositions })
+	return validateSoulDefinition({ modules, compositions })
 }
 
 export function soulChanges(current: SoulView, proposed: SoulView): string {

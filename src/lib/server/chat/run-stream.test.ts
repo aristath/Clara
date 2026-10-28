@@ -18,7 +18,7 @@ afterEach(() => {
 
 it("sends transport heartbeats during a quiet run and cancels subscriptions without stopping generation", async () => {
 	vi.useFakeTimers()
-	const response = streamChatRun(run, true),
+	const response = streamChatRun(run),
 		reader = response.body!.getReader()
 	expect(response.headers.get(CHAT_STREAM_LIVENESS_HEADER)).toBe("1")
 	expect(new TextDecoder().decode((await reader.read()).value)).toBe("\n")
@@ -37,12 +37,12 @@ it("sends transport heartbeats during a quiet run and cancels subscriptions with
 
 it("replays only missing events and sends completion even for an already finished run", async () => {
 	emitRunText(run, "First")
-	const first = streamChatRun(run, true)
+	const first = streamChatRun(run)
 	finishRun(run, "done")
 	const wire = await first.text()
 	expect(wire).toContain('"eventIndex":0')
 	expect(wire).toContain(CHAT_STREAM_END_LINE)
-	const resumed = streamChatRun(run, true, 0)
+	const resumed = streamChatRun(run, 0)
 	await expect(
 		readChatStream(resumed.body!, {
 			requireEndEvent: true,
@@ -53,10 +53,13 @@ it("replays only missing events and sends completion even for an already finishe
 	expect(run.listeners.size).toBe(0)
 })
 
-it("preserves the plaintext API response without transport markers", async () => {
+it("uses structured events without protocol negotiation", async () => {
 	const response = streamChatRun(run)
-	emitRunText(run, "Plain reply")
+	emitRunText(run, "A reply")
 	finishRun(run, "done")
-	expect(response.headers.has(CHAT_STREAM_LIVENESS_HEADER)).toBe(false)
-	await expect(response.text()).resolves.toBe("Plain reply")
+	expect(response.headers.get("Content-Type")).toContain("application/x-ndjson")
+	await expect(readChatStream(response.body!, { requireEndEvent: true })).resolves.toEqual({
+		type: "message",
+		content: textContent("A reply"),
+	})
 })

@@ -11,6 +11,8 @@ import sys
 import time
 from pathlib import Path
 
+from clara_config import CONFIG
+
 # Arm this before importing Torch: a crashed/restarted gateway must never leave
 # an orphaned decoder occupying the shared GPU. Linux kills us with the parent.
 if __name__ == "__main__":
@@ -42,7 +44,7 @@ def transcribe(data):
     duration = len(samples) / rate
     if not 0 < duration <= 1800:
         raise ValueError("ASR audio must be at most 30 minutes")
-    root = Path(os.environ.get("QWEN_ASR_ROOT", str(Path.home() / "qwen3-asr-b60")))
+    root = Path(CONFIG["recognition"]["root"]).expanduser()
     current = Qwen3ASRModel.from_pretrained(
         str(root / "model"),
         device_map="xpu:0",

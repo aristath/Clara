@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { speechInput } from "@clara/shared/speech"
 import { spawn } from "node:child_process"
 import { Readable } from "node:stream"
@@ -13,7 +14,7 @@ export async function speechMediaResponse(id: string, request: Request): Promise
 	const controller = new AbortController()
 	const signal = AbortSignal.any([request.signal, controller.signal])
 	const encoder = spawn(
-		process.env.MEDIA_FFMPEG ?? "ffmpeg",
+		runtime.media.ffmpeg,
 		[
 			"-hide_banner",
 			"-loglevel",

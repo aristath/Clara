@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { currentUserId, runWithUserContext, userDataDir } from "../core/users"
@@ -78,11 +79,7 @@ function parseDeletion(value: unknown): Deletion {
 	return d
 }
 async function removeBackend(b: Backend) {
-	const base = (
-		b.kind === "image"
-			? (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234")
-			: (process.env.VIDEOGEN_BASE_URL ?? "http://127.0.0.1:8896")
-	).replace(/\/$/, "")
+	const base = (b.kind === "image" ? runtime.services.imageBaseUrl : runtime.services.videoBaseUrl).replace(/\/$/, "")
 	const path = b.kind === "image" ? "/sdcpp/v1/jobs/" : "/jobs/"
 	const response = await fetch(base + path + encodeURIComponent(b.id), {
 		method: "DELETE",

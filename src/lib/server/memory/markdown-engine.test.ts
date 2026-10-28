@@ -1,13 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { runWithUserContext } from "../core/users"
 import { MarkdownMemoryEngine, MemoryEngineError, userMemoryEngine } from "./markdown-engine"
-
-afterEach(() => {
-	delete process.env.MEMORY_EMBEDDING_BASE
-	delete process.env.MEMORY_EMBEDDING_MODEL
-})
 
 describe("external Markdown memory engine", () => {
 	it("stores exact accounts, discovers taxonomies, queries typed metadata and protects conflicting edits", async () => {
@@ -89,8 +84,6 @@ describe("external Markdown memory engine", () => {
 		const batch = await engine.run("get-many", { ids: ["account", "missing"] })
 		expect(batch.items.map((item) => item.record.id)).toEqual(["account"])
 		expect(batch.missing).toEqual(["missing"])
-		process.env.MEMORY_EMBEDDING_BASE = "http://127.0.0.1:1/v1"
-		process.env.MEMORY_EMBEDDING_MODEL = "unreachable"
 		const result = await engine.run("search", { text: "recording", mode: "semantic" })
 		expect(result.mode).toBe("lexical")
 		expect(result.degraded?.length).toBeGreaterThan(0)

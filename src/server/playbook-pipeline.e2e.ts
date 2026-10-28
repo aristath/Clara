@@ -80,18 +80,6 @@ await run("finish.mjs");
 			},
 		}),
 	}))
-	vi.doMock("$lib/server/observability/run-logs", () => ({
-		startRunLog: (_id: string, _name: string, runId: string) => ({
-			runId,
-			runDir: join(root, "logs", runId),
-			log: () => {
-				/* Structural events are persisted by the real runner in the isolated database. */
-			},
-			stepLogPath: () => "",
-			flush: () => Promise.resolve(),
-			finish: () => Promise.resolve(),
-		}),
-	}))
 })
 
 afterAll(async () => {
@@ -100,7 +88,6 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/core/settings")
 	vi.doUnmock("$lib/server/integrations/llm")
-	vi.doUnmock("$lib/server/observability/run-logs")
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 

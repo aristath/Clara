@@ -482,6 +482,7 @@ export interface MCPServerConfig {
 	transport?: "stdio" | "http" | "http-adapter"
 	command?: string
 	args?: string[]
+	/** Process inputs stored in settings JSON, for external MCP servers. */
 	env?: Record<string, string>
 	url?: string
 	headers?: Record<string, string>
@@ -536,10 +537,6 @@ export interface DeviceSettings {
 	contextSize?: number
 	memoryContext?: {
 		enabled?: boolean
-		/** Legacy leading-recall options; retained for older clients, no longer used. */
-		limit?: number
-		minScore?: number
-		maxChars?: number
 		user?: {
 			limit?: number
 			minScore?: number
@@ -587,9 +584,6 @@ export interface DeviceSettings {
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
-	postRunHook?: {
-		playbookId: string
-	}
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: {
 		enabled?: boolean
@@ -1076,9 +1070,6 @@ export interface DiagnosticsResponse {
 		defaultModel?: string | null
 		contextSize?: number
 		workspace?: string
-		postRunHook?: {
-			playbookId?: string | null
-		} | null
 		memoryContext?: DeviceSettings["memoryContext"] | null
 	}
 	llm?: {

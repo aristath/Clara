@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { normalizeContent, stripToolTraceBlocks, reasoningSegments, runtimeJson } from "@clara/shared"
+import { normalizeContent, reasoningSegments, runtimeJson } from "@clara/shared"
 import type { FileChatMessage } from "./markdown"
 import type OpenAI from "openai"
 
@@ -28,7 +28,7 @@ export function recallText(message: Pick<FileChatMessage, "role" | "content">): 
 							.map((s) => s.body)
 							.join("")
 					: part.text
-			return [stripToolTraceBlocks(visible)]
+			return [visible]
 		})
 		.join("\n")
 		.trim()

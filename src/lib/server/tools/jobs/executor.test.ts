@@ -1,5 +1,4 @@
 import { testJobStore, corruptJobPayloads, patchJob } from "./test-support"
-import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,16 +6,13 @@ import { afterEach, expect, it, vi } from "vitest"
 import { ToolJobStore, type ToolJob } from "./store"
 import { ToolJobExecutor, type JobBackend } from "./executor"
 
-const databases: Database.Database[] = []
 const executors: ToolJobExecutor[] = []
 const directories: string[] = []
 function setup(backend: JobBackend, path = ":memory:", concurrency = 8) {
-	const db = new Database(path)
-	databases.push(db)
 	const store = testJobStore(path)
 	const executor = new ToolJobExecutor(store, backend, concurrency)
 	executors.push(executor)
-	return { db, store, executor }
+	return { store, executor }
 }
 function create(store: ToolJobStore, options: Partial<Pick<ToolJob, "callId" | "resources" | "dependencies">> = {}) {
 	return store.create({
@@ -139,7 +135,6 @@ it("fails a child requiring its waiting ancestor's resource instead of deadlocki
 })
 afterEach(async () => {
 	for (const executor of executors.splice(0)) await executor.shutdown()
-	for (const db of databases.splice(0)) if (db.open) db.close()
 	for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -167,12 +162,11 @@ it("acknowledges durable work without awaiting execution and deduplicates its or
 it("preserves accepted jobs on disk and refuses to repeat actions interrupted after they started", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-jobs-"))
 	directories.push(dir)
-	const path = join(dir, "jobs.sqlite")
+	const path = join(dir, "jobs")
 	const first = setup({ execute: () => Promise.resolve({ ok: true, text: "sent" }) }, path)
 	const queued = create(first.store)
 	const started = create(first.store, { callId: "started" })
 	first.store.claim(started.id)
-	first.db.close()
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "sent" }))
 	const second = setup({ execute }, path)
 	await second.executor.recover()
@@ -334,13 +328,12 @@ it("preserves a genuine failure racing with a cancellation request", async () =>
 it("restores cancellation intent after reopening the job ledger", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-job-cancel-"))
 	directories.push(dir)
-	const path = join(dir, "jobs.sqlite")
+	const path = join(dir, "jobs")
 	const first = setup({ execute: () => Promise.resolve({ ok: true, text: "Unused" }) }, path)
 	const job = create(first.store)
 	first.store.claim(job.id)
 	first.store.pending(job.id, [{ kind: "himalaya", id: "external" }], { ok: true, text: "Pending" })
 	first.store.requestCancellation(job.id)
-	first.db.close()
 	const cancelExternal = vi.fn(() => Promise.resolve())
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not repeat" }))
 	const second = setup(

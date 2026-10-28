@@ -2,18 +2,19 @@
 
 import http.client
 import json
-import os
 import socket
 import threading
 from contextlib import suppress
 from urllib.parse import urlsplit
 
-ROUTER = os.environ.get("CLARA_GPU_ROUTER_URL", "").rstrip("/")
+from clara_config import CONFIG
+
+ROUTER = CONFIG["services"]["gpuRouterUrl"].rstrip("/")
 
 
 def run_media(worker, payload, cancelled, timeout=10800):
     if not ROUTER:
-        raise RuntimeError("CLARA_GPU_ROUTER_URL is not configured")
+        raise RuntimeError("GPU router URL is not configured in data/runtime.json")
     url = urlsplit(ROUTER)
     if url.scheme != "http":
         raise RuntimeError("GPU router must use the local HTTP endpoint")

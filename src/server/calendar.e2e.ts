@@ -1,3 +1,4 @@
+import testConfig from "../../tests/config.ts"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -114,8 +115,8 @@ describe("calendar (browser e2e)", () => {
 		await page.getByRole("dialog").waitFor({ state: "hidden" })
 		expect(await page.locator(".calendar-screen").textContent()).toContain("Calendar todo")
 		expect(await page.locator(".calendar-screen").textContent()).not.toContain("urgent")
-		if (process.env.CLARA_E2E_SCREENSHOT) {
-			await page.screenshot({ path: process.env.CLARA_E2E_SCREENSHOT, fullPage: true })
+		if (testConfig.e2eScreenshot) {
+			await page.screenshot({ path: testConfig.e2eScreenshot, fullPage: true })
 		}
 
 		const rangeResponse = await context.request.get(

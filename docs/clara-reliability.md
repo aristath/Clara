@@ -82,7 +82,7 @@ context-free continuation does not independently recall unrelated memories.
 Canonical chats, underlying reminders, events and saved evidence are preserved.
 
 The original short, escalating output-loop recovery messages are restored. The
-default permits ten retries, configurable with `CLARA_LOOP_GUARD_MAX_RETRIES`;
+default permits ten retries;
 the strongest stopping message is reserved for the final retry. The detector's
 existing repetition thresholds remain unchanged. The uncalibrated repeated-read
 hard stop is removed; the original 100-step run limit is restored. The current
@@ -117,7 +117,7 @@ captured model request was replayed identically.
 
 The opt-in [live model scenarios](../src/server/clara-simplification.live.e2e.ts)
 exercise capture/read-back/correction and traversal of compacted history followed
-by Proceed, using isolated Core data. Set `CLARA_LIVE_MODEL_URL` to the configured
+by Proceed, using isolated Core data. Set `liveModelUrl` in `.test-config.json` to the configured
 OpenAI-compatible endpoint and run that file with the e2e configuration. Ordinary
 repository tests do not contact a live model. Small model trials establish the
 observed cases, not a guarantee that Clara will never make another mistake.

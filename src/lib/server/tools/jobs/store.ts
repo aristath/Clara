@@ -36,7 +36,6 @@ function metadata(record: JobRecord): ToolJobMetadata {
 		resultRevision: _resultRevision,
 		summary: _summary,
 		event: _event,
-		comicTimestamps: _comicTimestamps,
 		callOutcomeIds: _callOutcomeIds,
 		archived: _archived,
 		input_ref: _inputRef,
@@ -511,18 +510,12 @@ export class ToolJobStore {
 	readCheckpoint<T>(id: string, path: string): T | null {
 		return (this.files.read(id, path)?.value as T | undefined) ?? null
 	}
-	saveCheckpoint(id: string, writes: Record<string, unknown>, summary?: JobSummary["comic"]): void {
+	saveCheckpoint(id: string, writes: Record<string, unknown>): void {
 		this.change(
 			id,
 			(row) => {
 				if (Array.isArray(writes["call-results.json"]))
 					row.callOutcomeIds = (writes["call-results.json"] as CallOutcome[]).map((call) => call.id)
-				if (summary) row.summary.comic = summary
-				if ("comic.json" in writes)
-					row.comicTimestamps = {
-						createdAt: row.comicTimestamps?.createdAt ?? Date.now(),
-						updatedAt: Date.now(),
-					}
 			},
 			writes,
 		)

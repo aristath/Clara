@@ -45,7 +45,6 @@ describe("execution engine — step types", () => {
 			settings,
 			undefined,
 			undefined,
-			undefined,
 			"medium",
 		))
 			events.push(event)
@@ -142,7 +141,6 @@ describe("execution engine — step types", () => {
 			for await (const event of executeExecutionTarget(
 				withTestPlaybookCwd(target),
 				{ ...settings, workspace },
-				undefined,
 				undefined,
 				{ source: samplePath },
 			))

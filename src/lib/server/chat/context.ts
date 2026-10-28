@@ -112,16 +112,15 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const latestUser = sourceMessages.findLast((message) => message.role === "user")
 	const requestMessageIds = [...new Set([request?.id, latestUser?.id].filter((id): id is number => !!id))]
 	const compaction = resolveChatCompaction(settings.chatCompaction)
-	const compactedMessages =
-		input.sessionId && process.env.CLARA_CHAT_COMPACTION !== "off"
-			? compactContextMessages(
-					sourceMessages,
-					chatStore().directory,
-					input.sessionId,
-					compaction.recentMessages,
-					compactionFingerprint(compaction),
-				)
-			: sourceMessages
+	const compactedMessages = input.sessionId
+		? compactContextMessages(
+				sourceMessages,
+				chatStore().directory,
+				input.sessionId,
+				compaction.recentMessages,
+				compactionFingerprint(compaction),
+			)
+		: sourceMessages
 	// Keep the completed response available when starting another thought.
 	const messages = compactedMessages.map((message) =>
 		message.id === input.newThoughtMessageId || (message.role === "user" && requestMessageIds.includes(message.id!))
@@ -319,13 +318,11 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 export function resolveRunMessages(
 	messages: IncomingChatMessage[],
 	sessionId?: string,
-	load: (id: string) => Pick<FileChatMessage, "id" | "role" | "content" | "kind">[] = (id) =>
-		chatStore().messages(id),
+	load: (id: string) => Pick<FileChatMessage, "id" | "role" | "content">[] = (id) => chatStore().messages(id),
 ): IncomingChatMessage[] {
 	if (!sessionId) return messages
 	const resolved: IncomingChatMessage[] = []
 	for (const message of load(sessionId)) {
-		if (message.kind === "summary") continue
 		resolved.push({
 			id: message.id,
 			role: message.role === "user" ? "user" : "assistant",

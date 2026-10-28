@@ -48,17 +48,6 @@ const settings: Settings = {
 	workspace: "/tmp",
 }
 
-function logger() {
-	return {
-		runId: "log-run",
-		runDir: "/tmp/run",
-		log: vi.fn(),
-		stepLogPath: vi.fn(),
-		flush: vi.fn(() => Promise.resolve()),
-		finish: vi.fn(() => Promise.resolve()),
-	}
-}
-
 beforeEach(() => {
 	executePlaybookMock.mockReset()
 	playbookToExecutionTargetMock.mockReset()
@@ -87,7 +76,7 @@ describe("pumpRun durable playbook run persistence", () => {
 			abort.abort(new RuntimeShutdownError())
 			yield { type: "node:error", id: "save", label: "Save", error: "Service shutdown" }
 		})
-		await pumpRun("shutdown-run", playbook, settings, { abort }, logger(), vi.fn(), {
+		await pumpRun("shutdown-run", playbook, settings, { abort }, vi.fn(), {
 			durablePlaybookRunId: "shutdown-run",
 			initialOutputs: { sources: [{ session_id: "chat", message_id: 7 }] },
 		})
@@ -97,7 +86,7 @@ describe("pumpRun durable playbook run persistence", () => {
 			),
 		).toBe(false)
 		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(expect.objectContaining({ status: "interrupted" }))
-		expect(executePlaybookMock.mock.calls[0][4]).toEqual({ sources: '[{"session_id":"chat","message_id":7}]' })
+		expect(executePlaybookMock.mock.calls[0][3]).toEqual({ sources: '[{"session_id":"chat","message_id":7}]' })
 	})
 
 	it("updates app-level playbook run lifecycle and events when a playbook run exists", async () => {
@@ -113,7 +102,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbook,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			vi.fn(),
 			{
 				reasoningEffort: "medium",
@@ -211,7 +199,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbookWithStep,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			vi.fn(),
 			{ durablePlaybookRunId: "run-1" },
 		)
@@ -286,7 +273,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbookWithLoop,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			vi.fn(),
 			{ durablePlaybookRunId: "run-loop" },
 		)
@@ -333,23 +319,14 @@ describe("pumpRun durable playbook run persistence", () => {
 			yield { type: "node:complete", id: "read", label: "Read", output: "new read" }
 		})
 
-		await pumpRun(
-			"playbook:daily-research",
-			playbook,
-			settings,
-			{ abort: new AbortController() },
-			logger(),
-			vi.fn(),
-			{
-				durablePlaybookRunId: "run-resume",
-			},
-		)
+		await pumpRun("playbook:daily-research", playbook, settings, { abort: new AbortController() }, vi.fn(), {
+			durablePlaybookRunId: "run-resume",
+		})
 
 		expect(executePlaybookMock).toHaveBeenCalledWith(
 			playbook,
 			settings,
 			expect.any(AbortSignal),
-			expect.any(Object),
 			undefined,
 			"xhigh",
 			{ completedOutputs: new Map([["fetch", "cached article list"]]) },
@@ -385,7 +362,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbook,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			write,
 			{ durablePlaybookRunId: "run-resume" },
 		)
@@ -440,7 +416,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbookWithStep,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			write,
 			{ durablePlaybookRunId: "run-resume" },
 		)
@@ -475,7 +450,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbook,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			vi.fn(),
 			{ durablePlaybookRunId: "run-1" },
 		)
@@ -519,7 +493,7 @@ describe("pumpRun durable playbook run persistence", () => {
 
 		const write = vi.fn()
 		await expect(
-			pumpRun("playbook:daily-research", playbook, settings, { abort: new AbortController() }, logger(), write, {
+			pumpRun("playbook:daily-research", playbook, settings, { abort: new AbortController() }, write, {
 				reasoningEffort: "medium",
 				durablePlaybookRunId: "missing-run",
 			}),
@@ -545,7 +519,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			playbook,
 			settings,
 			{ abort: new AbortController() },
-			logger(),
 			write,
 			{ durablePlaybookRunId: "run-1" },
 		)
@@ -578,10 +551,10 @@ it("recovers a nested inner permission scope from durable run metadata instead o
 	executePlaybookMock.mockImplementation(function* () {
 		yield { type: "done" }
 	})
-	await pumpRun("private-child", playbook, settings, { abort: new AbortController() }, logger(), vi.fn(), {
+	await pumpRun("private-child", playbook, settings, { abort: new AbortController() }, vi.fn(), {
 		durablePlaybookRunId: "private-child",
 	})
-	expect(executePlaybookMock.mock.calls[0][7]).toMatchObject({
+	expect(executePlaybookMock.mock.calls[0][6]).toMatchObject({
 		toolPermissionScope: { profile: "inner_thought", sessionId: "inner_private" },
 	})
 })

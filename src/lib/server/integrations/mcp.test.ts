@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
 import { toolResultToText } from "../tools/types"
@@ -11,7 +8,6 @@ vi.mock("../chat/assets", async (original) => ({
 	saveAssetBuffer: vi.fn(),
 }))
 import {
-	__mcpTestHooks,
 	callMCPTool,
 	callMCPToolByRawName,
 	canonicalMcpToolName,
@@ -103,8 +99,6 @@ function throwingMcpHandle(error: Error, markUnhealthy = vi.fn()): MCPClientHand
 afterEach(() => {
 	vi.mocked(saveAssetBuffer).mockReset()
 	vi.unstubAllGlobals()
-	delete process.env.BUDGETBAKERS_MCP_TOKEN
-	__mcpTestHooks.resetDotenvCache()
 	sdkMocks.connectedTransports.length = 0
 	sdkMocks.streamableTransports.length = 0
 	sdkMocks.failConnect = false
@@ -298,6 +292,18 @@ describe("MCP OpenAI tool conversion", () => {
 	})
 })
 
+it("passes saved JSON process inputs to a stdio server without merging Clara's environment", async () => {
+	const inputs = { SEARXNG_URL: "http://search.test:8888", DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus" }
+	const handles = await connectAllMCPServers([
+		{ name: "native", transport: "stdio", command: "native-mcp", args: ["--stdio"], env: inputs },
+	])
+	expect(handles).toHaveLength(1)
+	expect(sdkMocks.connectedTransports[0]).toMatchObject({
+		opts: { command: "native-mcp", args: ["--stdio"], env: inputs },
+	})
+	expect((sdkMocks.connectedTransports[0] as { opts: { env: object } }).opts.env).toEqual(inputs)
+})
+
 describe("HTTP MCP transport", () => {
 	it("retains MCP descriptions for compact capability discovery", async () => {
 		sdkMocks.tools = [
@@ -316,15 +322,13 @@ describe("HTTP MCP transport", () => {
 		expect(getMcpToolCatalog(handles)[0].description).toBe("Read account records without changing them.")
 	})
 
-	it("connects remote HTTP MCP servers through the SDK with resolved headers", async () => {
-		process.env.BUDGETBAKERS_MCP_TOKEN = "wallet-token"
-
+	it("connects remote HTTP MCP servers through the SDK with saved headers", async () => {
 		const handles = await connectAllMCPServers([
 			{
 				name: "wallet",
 				transport: "http",
 				url: "https://mcp.wallet.budgetbakers.com",
-				headers: { Authorization: "Bearer ${BUDGETBAKERS_MCP_TOKEN}" },
+				headers: { Authorization: "Bearer wallet-token" },
 			},
 		])
 
@@ -364,29 +368,6 @@ describe("HTTP MCP transport", () => {
 			total: 3,
 			accounts: [{ name: "Cash", currencyCode: "EUR" }],
 		})
-	})
-
-	it("resolves MCP header placeholders from the repo .env file", () => {
-		const originalCwd = process.cwd()
-		const dir = mkdtempSync(join(tmpdir(), "clara-mcp-env-"))
-		try {
-			process.chdir(dir)
-			writeFileSync(join(dir, ".env"), "BUDGETBAKERS_MCP_TOKEN=from-dotenv\n", "utf-8")
-			__mcpTestHooks.resetDotenvCache()
-
-			expect(__mcpTestHooks.resolvedHeaders({ Authorization: "Bearer ${BUDGETBAKERS_MCP_TOKEN}" })).toEqual({
-				Authorization: "Bearer from-dotenv",
-			})
-		} finally {
-			process.chdir(originalCwd)
-			rmSync(dir, { recursive: true, force: true })
-		}
-	})
-
-	it("fails clearly when MCP header placeholders are unset", () => {
-		expect(() => __mcpTestHooks.resolvedHeaders({ Authorization: "Bearer ${MISSING_MCP_TOKEN}" })).toThrow(
-			/MISSING_MCP_TOKEN/,
-		)
 	})
 
 	it("keeps the legacy HTTP adapter path header-aware", async () => {

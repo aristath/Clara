@@ -1,3 +1,4 @@
+import testConfig from "../../tests/config.ts"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -7,7 +8,7 @@ import { resolveChatCompaction } from "@clara/shared"
 import type OpenAI from "openai"
 
 // Opt-in real inference, isolated Core state. No production chats or memories are touched.
-describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her configured model", () => {
+describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured model", () => {
 	let directory: string,
 		baseURL: string,
 		cookie = "",
@@ -16,7 +17,7 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 		model: string
 		turns: { name: string; milliseconds: number; calls: string[]; errors: string[] }[]
 		modelOutputs: { content: string; retries: number }[]
-	} = { model: process.env.CLARA_LIVE_MODEL ?? "default", turns: [], modelOutputs: [] }
+	} = { model: testConfig.liveModel ?? "default", turns: [], modelOutputs: [] }
 	const content = (text: string) => ({ version: 2, parts: [{ type: "text", text }] })
 	const api = (path: string, init?: RequestInit) =>
 		fetch(baseURL + path, { ...init, headers: { cookie, "content-type": "application/json", ...init?.headers } })
@@ -99,8 +100,8 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 		const settings = await api("/api/settings/device", {
 			method: "POST",
 			body: JSON.stringify({
-				llmBaseUrl: process.env.CLARA_LIVE_MODEL_URL,
-				llmApiKey: process.env.CLARA_LIVE_MODEL_KEY ?? "local",
+				llmBaseUrl: testConfig.liveModel_URL,
+				llmApiKey: testConfig.liveModel_KEY ?? "local",
 				defaultModel: report.model,
 				contextSize: 250000,
 				chatCompaction: resolveChatCompaction({ recentMessages: 12 }),
@@ -132,8 +133,7 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 			if ("closeAllConnections" in server) server.closeAllConnections()
 			await new Promise<void>((resolve) => server.close(() => resolve()))
 		}
-		if (process.env.CLARA_LIVE_REPORT)
-			writeFileSync(process.env.CLARA_LIVE_REPORT, JSON.stringify(report, null, 2) + "\n")
+		if (testConfig.liveReport) writeFileSync(testConfig.liveReport, JSON.stringify(report, null, 2) + "\n")
 		if (directory) rmSync(directory, { recursive: true, force: true })
 		vi.doUnmock("$lib/server/core/paths")
 		vi.doUnmock("$lib/server/memory/context")
@@ -155,7 +155,6 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 		const before = chatStore("ari").messages(id).at(-1)!.id
 		const response = await api("/api/chat", {
 			method: "POST",
-			headers: { "x-clara-chat-stream": "structured" },
 			body: JSON.stringify({ sessionId: id, messages: [] }),
 		})
 		expect(response.ok).toBe(true)
@@ -174,11 +173,8 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 		const calls = parts
 			.filter((part) => part.type === "tool_call")
 			.map((part) => (part.type === "tool_call" ? (part.shortcode?.name ?? part.name) : ""))
-		if (process.env.CLARA_LIVE_REPORT)
-			writeFileSync(
-				process.env.CLARA_LIVE_REPORT + `.${report.turns.length}.json`,
-				JSON.stringify(parts, null, 2),
-			)
+		if (testConfig.liveReport)
+			writeFileSync(testConfig.liveReport + `.${report.turns.length}.json`, JSON.stringify(parts, null, 2))
 		report.turns.push({ name, milliseconds: Date.now() - started, calls, errors })
 		expect(events.filter((event) => event.type === "error")).toEqual([])
 		// Tool mistakes may be repaired. Assertions below require actual saves and verified

@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { currentUserId, userDataDir, sanitizeUserId } from "../core/users"
 import { automationFiles, type AutomationFiles } from "./files"
@@ -185,10 +184,9 @@ const TERMINAL_STATUSES = new Set<AutomationRunStatus>([
 ])
 export function createAutomationStore(
 	root = join(userDataDir(currentUserId()), "automations"),
-	legacy?: string,
 	userId = currentUserId(),
 ): AutomationStore {
-	const files = automationFiles(root, legacy)
+	const files = automationFiles(root)
 	const store: AutomationStore = {
 		files,
 		userId,
@@ -426,15 +424,7 @@ export function getAutomationStore(userId = currentUserId()): AutomationStore {
 	let store = userStores.get(id)
 	if (!store) {
 		const directory = userDataDir(id)
-		store = createAutomationStore(
-			join(directory, "automations"),
-			existsSync(join(directory, ".state.sqlite"))
-				? join(directory, ".state.sqlite")
-				: existsSync(join(directory, ".sessions.sqlite"))
-					? join(directory, ".sessions.sqlite")
-					: undefined,
-			id,
-		)
+		store = createAutomationStore(join(directory, "automations"), id)
 		userStores.set(id, store)
 	}
 	return store

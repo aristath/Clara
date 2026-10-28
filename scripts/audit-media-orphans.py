@@ -103,7 +103,7 @@ def inventory(home):
             if not path.is_file() or path.suffix not in {".json", ".md"}:
                 continue
             relative = path.relative_to(data).parts
-            if "assets" in relative or "artifacts" in relative or "run-logs" in relative:
+            if "assets" in relative or "artifacts" in relative:
                 continue
             text = source(path)
             references.append(text)

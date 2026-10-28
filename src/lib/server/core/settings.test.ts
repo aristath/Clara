@@ -95,7 +95,7 @@ describe("settings ownership", () => {
 		const memoryStore = {
 			userId: "ari",
 			collectionName: "personal",
-			embeddingModel: "granite",
+			embeddingModel: "BAAI/bge-m3",
 			embeddingDims: 768,
 			duplicateThreshold: 0,
 		}
@@ -107,7 +107,7 @@ describe("settings ownership", () => {
 		expect(loadDeviceSettings().memoryStore).toEqual(memoryStore)
 	})
 
-	it("carries existing Markdown scope and embedding overrides into flat settings without retaining retired fields", async () => {
+	it("uses only canonical flat Markdown settings", async () => {
 		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
 		const config = {
 			userId: "ari",
@@ -116,24 +116,11 @@ describe("settings ownership", () => {
 			embeddingBaseUrl: "http://embed/v1",
 			embeddingApiKey: "test-key",
 			embeddingDims: 384,
-			duplicateThreshold: 0.94,
 		}
-		seedDeviceSettings({
-			memoryStore: {
-				backend: "markdown",
-				mem0: {
-					...config,
-					vectorStoreProvider: "pgvector",
-					vectorStoreConfig: { host: "obsolete" },
-					infer: true,
-				},
-				reviewPrompt: "Keep uncertainty.",
-			},
-		})
-		const loaded = loadDeviceSettings()
-		expect(loaded.memoryStore).toEqual({ ...config, reviewPrompt: "Keep uncertainty." })
-		saveDeviceSettings(loaded)
-		expect(persistedDeviceSettings().memoryStore).toEqual(loaded.memoryStore)
+		seedDeviceSettings({ memoryStore: config })
+		expect(loadDeviceSettings().memoryStore).toEqual(config)
+		saveDeviceSettings(loadDeviceSettings())
+		expect(persistedDeviceSettings().memoryStore).toEqual(config)
 	})
 
 	it("does not apply retired memory prompts to new roles and removes them on an explicit settings save", async () => {
@@ -179,13 +166,11 @@ describe("settings ownership", () => {
 		rmSync(mockState.root, { recursive: true, force: true })
 	})
 
-	it("uses environment defaults only for absent values and retains explicit empty credentials and zero/false settings", async () => {
-		vi.stubEnv("LLM_BASE_URL", "http://environment/v1")
-		vi.stubEnv("LLM_API_KEY", "environment-key")
+	it("uses defaults only for absent values and retains explicit empty credentials and zero/false settings", async () => {
 		const { loadDeviceSettings } = await import("./settings")
 		expect(loadDeviceSettings()).toMatchObject({
-			llmBaseUrl: "http://environment/v1",
-			llmApiKey: "environment-key",
+			llmBaseUrl: "http://localhost:8080/v1",
+			llmApiKey: "local",
 		})
 		seedDeviceSettings({
 			llmBaseUrl: "",
@@ -319,7 +304,6 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "search", command: "node" }],
-			postRunHook: { playbookId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
@@ -340,7 +324,6 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "search", command: "node" }],
-			postRunHook: { playbookId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },

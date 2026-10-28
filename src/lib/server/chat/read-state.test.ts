@@ -108,8 +108,8 @@ describe("chat read state", () => {
 				{ type: "tool_result", id: "t", name: "read_file", result: "Done" },
 			],
 		})
-		files.appendMessage("chat", "assistant", "[calling tools: read_file]")
-		expect(pending(files)).toEqual({})
+		const literal = files.appendMessage("chat", "assistant", "[calling tools: read_file]")!
+		expect(pending(files)).toEqual({ [literal.id]: publicReplyToken(literal) })
 		expect(publicReplyToken(message(20, "```html\n<think>literal code</think>\n```"))).not.toBeNull()
 	})
 	it("leaves offscreen replies unread when another reply is acknowledged", () => {

@@ -229,7 +229,7 @@ describe("run-scoped tool exposure", () => {
 						profiles: {
 							chat: {
 								default: "deny",
-								tools: { event_query: "allow", inner_thought_start: "deny", call_subconcious: "deny" },
+								tools: { event_query: "allow", inner_thought_start: "deny" },
 							},
 						},
 					},

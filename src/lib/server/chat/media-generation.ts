@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { createHash } from "node:crypto"
 import type {
 	MediaGenerationCatalog,
@@ -145,12 +146,8 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 		video = readVideoRecipe(),
 		warnings: string[] = []
 	const [images, videos] = await Promise.allSettled([
-		capabilities<ImageCapabilities>(
-			(process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "") + "/sdcpp/v1/capabilities",
-		),
-		capabilities<VideoCapabilities>(
-			(process.env.VIDEOGEN_BASE_URL ?? "http://127.0.0.1:8896").replace(/\/$/, "") + "/health",
-		),
+		capabilities<ImageCapabilities>(runtime.services.imageBaseUrl.replace(/\/$/, "") + "/sdcpp/v1/capabilities"),
+		capabilities<VideoCapabilities>(runtime.services.videoBaseUrl.replace(/\/$/, "") + "/health"),
 	])
 	if (images.status === "rejected") warnings.push("Image service availability could not be checked.")
 	if (videos.status === "rejected") warnings.push("Video service availability could not be checked.")
