@@ -20,7 +20,17 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 			description: "",
 			parameters: {
 				type: "object",
-				properties: { key: { type: "string", enum: identityKeys, description: "" } },
+				additionalProperties: false,
+				properties: {
+					key: { type: "string", enum: identityKeys, description: "" },
+					modules: {
+						type: "array",
+						items: { type: "string" },
+						minItems: 1,
+						uniqueItems: true,
+						description: "",
+					},
+				},
 				required: ["key"],
 			},
 		},
@@ -67,7 +77,6 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 					properties: {
 						key: { type: "string", enum: identityKeys, description: "" },
 						content: { type: "string", description: "" },
-						expected_version: { type: "integer", minimum: 0, description: "" },
 						modules: {
 							type: "object",
 							additionalProperties: { type: ["string", "null"] },
@@ -131,18 +140,30 @@ export async function callContextualTool(
 				text: "Private thinking has its own SOUL modules, not another profile's USER document.",
 			}
 		const identity = readIdentity(key)
+		if (key === "user") {
+			if (args.modules !== undefined) throw new Error("modules applies only to SOUL")
+			return { ok: true, text: "Your USER document.", data: { key, content: identity?.content ?? "" } }
+		}
+		const view = soulView(identity?.soulDefinition ?? coreSoul(identity?.content ?? ""), callerVoice(ctx))
+		const available = Object.keys(view.modules)
+		if (
+			args.modules !== undefined &&
+			(!Array.isArray(args.modules) ||
+				!args.modules.length ||
+				args.modules.some((name: unknown) => typeof name !== "string" || !Object.hasOwn(view.modules, name)) ||
+				new Set(args.modules).size !== args.modules.length)
+		)
+			throw new Error(`modules must select distinct names from your SOUL: ${available.join(", ")}`)
+		const selected = args.modules as string[] | undefined
 		return {
 			ok: true,
-			text:
-				key === "soul"
-					? "Your own SOUL modules and ordered context compositions. Use these logical filenames when proposing edits; the runtime keeps the two voices separate."
-					: "Your USER document.",
+			text: selected
+				? "Your selected SOUL modules. You can propose changes directly with propose_identity_edit; omitted modules stay unchanged."
+				: 'Your SOUL module names and ordering. To read module text, call read_identity with modules, for example {"key":"soul","modules":["SOUL-CREATIVITY.md"]}. Reading is optional when you already have the text you need in context.',
 			data: {
 				key,
-				version: identity?.version ?? 0,
-				...(key === "soul"
-					? soulView(identity?.soulDefinition ?? coreSoul(identity?.content ?? ""), callerVoice(ctx))
-					: { content: identity?.content ?? "" }),
+				modules: selected ? Object.fromEntries(selected.map((name) => [name, view.modules[name]])) : available,
+				compositions: view.compositions,
 			},
 		}
 	}
@@ -185,13 +206,6 @@ export async function callContextualTool(
 		const original = readIdentity(target)
 		const rationale = requiredStringArg(args.rationale, "rationale")
 		const modular = args.modules !== undefined || args.compositions !== undefined
-		if (
-			(args.expected_version !== undefined || modular) &&
-			(!Number.isSafeInteger(args.expected_version) || (args.expected_version as number) < 0)
-		)
-			throw new Error("Read read_identity first and pass its version as expected_version")
-		if (args.expected_version !== undefined && args.expected_version !== (original?.version ?? 0))
-			return { ok: false, text: new IdentityConflictError().message, data: { decision: "outdated" } }
 		if (target === "user" && modular) throw new Error("USER uses content; modules/compositions apply only to SOUL")
 		const voice = callerVoice(ctx)
 		const definition = target === "soul" ? proposedSoul(original, args, voice) : undefined

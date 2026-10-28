@@ -26,13 +26,15 @@ publish all Markdown modules and their manifest together in a numbered folder.
 
 `propose_identity_edit` waits for the saved verdict. Completion alone does not establish approval; inspect the verdict before claiming publication.
 
-Discover the identity tools with `tools_list({"group":"identity"})`. Call
-`read_identity({"key":"soul"})` to read every module belonging to the calling voice, its ordered
-compositions and the current revision. Clara controls both module content and the
-JSON ordering stored in `manifest.json`; operator editing is not a prerequisite.
+The selected SOUL is already in Clara's context; another read is optional.
+`read_identity({"key":"soul"})` lists only her own logical module names, ordered
+compositions, and instructions for requesting text. To read selected modules,
+use `read_identity({"key":"soul","modules":["SOUL-CREATIVITY.md"]})`.
+Only the selected text is returned, including unused modules when requested.
+Clara controls module content and ordering; operator editing is not a prerequisite.
 
 Use `propose_identity_edit` for a model-initiated change. For SOUL, supply
-`expected_version` from that read, `rationale`, and the `modules` and/or
+`rationale` and the `modules` and/or
 `compositions` to change. Omitted modules and context lists are preserved. Each
 supplied module is its complete Markdown text; `null` removes it. Each supplied
 composition is the complete ordered filename list for that context. Removing a
@@ -45,14 +47,14 @@ coherent proposal with the existing 2-of-3 mechanism. An approved change publish
 all modules and ordering atomically as one revision. Rejection, invalid input,
 cancellation or a review error leaves everything unchanged. If another writer
 edits during review, the conflict result retains the complete `proposed_soul`;
-read the new identity, reconcile and propose again. No foreground approval is
+optionally read the affected modules, reconcile and propose again. No foreground approval is
 required for a subconscious proposal. Inner contexts permit reviewed SOUL
 proposals by default while filesystem writes and shell remain denied. An explicit
 stored tool blacklist is still respected.
 
 USER remains a single document: `read_identity({"key":"user"})` returns its
-version and text; propose `key: "user"`, `content` (the complete new text),
-`rationale`, and optionally `expected_version`. `content` also works for a
+text; propose `key: "user"`, `content` (the complete new text), and
+`rationale`. The harness handles versioning and concurrent-edit protection internally. `content` also works for a
 CORE-only SOUL, but is rejected for a modular SOUL to prevent flattening it.
 Only `soul` and `user` are accepted as keys. Private thinking can read and edit
 its own SOUL modules, not foreground modules or another profile's USER document.

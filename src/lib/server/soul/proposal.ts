@@ -28,7 +28,7 @@ export function proposedSoul(
 		if (typeof args.content !== "string") throw new Error("content must be text")
 		if (Object.keys(view.modules).length !== 1)
 			throw new Error(
-				"This SOUL has multiple modules. Read it with read_identity, then propose modules/compositions.",
+				"This SOUL has multiple modules. Propose changes with modules and/or compositions; read_identity can list or read modules if needed.",
 			)
 		args = { modules: { [SOUL_CORE]: args.content } }
 	}
