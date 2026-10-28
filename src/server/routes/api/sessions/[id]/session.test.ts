@@ -161,7 +161,7 @@ describe("session route", () => {
 	it.each(["true", 1, null])("rejects malformed advanced tools preference: %j", async (value) => {
 		await expect(PUT(makeEvent({ advanced_tools_enabled: value }))).rejects.toMatchObject({ status: 400 })
 	})
-	it("hides disabled capabilities and revokes revealed tools when switched off, including workers", async () => {
+	it("keeps file reads available while gating and revoking writes and shell, including workers", async () => {
 		const scope = { profile: "chat" as const, settings: {}, sessionId: SESSION_ID }
 		const exposure = createRunToolExposure({
 			permissionScope: scope,
@@ -186,10 +186,25 @@ describe("session route", () => {
 				}
 			).tools.map((tool) => tool.name)
 		expect(await search("run_shell")).toEqual([])
-		expect(await search("write_file")).toEqual([])
+		expect(await search("write_file")).toEqual(expect.arrayContaining(["read_file", "list_directory"]))
+		expect(await search("write_file")).not.toContain("write_file")
+		expect(toolResultToText(await exposure.execute("read_file", { path: files.path(SESSION_ID) }))).toContain(
+			SESSION_ID,
+		)
+		expect(toolResultToText(await exposure.execute("list_directory", { path: files.directory }))).toContain(
+			`${SESSION_ID}.md`,
+		)
 		await expect(exposure.execute("run_shell", { command: "must not execute" })).rejects.toThrow(
 			"requires advanced tools",
 		)
+		for (const name of ["write_file", "run_shell"])
+			await expect(
+				exposure.dispatch!(name, {}, `blocked-${name}`, {
+					runId: "blocked",
+					sessionId: SESSION_ID,
+					workspace: files.directory,
+				}),
+			).rejects.toThrow("requires advanced tools")
 		await PUT(makeEvent({ advanced_tools_enabled: true }))
 		expect(await search("run_shell")).toContain("run_shell")
 		expect(await search("write_file")).toContain("write_file")
@@ -220,7 +235,14 @@ describe("session route", () => {
 			).toThrow("denied")
 			await PUT(makeEvent({ advanced_tools_enabled: false }))
 			expect(sessionAdvancedToolsEnabled("advanced-worker")).toBe(false)
-			expect(await search("write_file")).toEqual([])
+			expect(await search("write_file")).toEqual(expect.arrayContaining(["read_file", "list_directory"]))
+			expect(await search("write_file")).not.toContain("write_file")
+			for (const name of ["read_file", "list_directory"])
+				expect(() => assertToolAllowed({ ...scope, sessionId: "advanced-worker" }, name)).not.toThrow()
+			for (const name of ["write_file", "run_shell"])
+				expect(() => assertToolAllowed({ ...scope, sessionId: "advanced-worker" }, name)).toThrow(
+					"requires advanced tools",
+				)
 			await expect(
 				exposure.execute("write_file", { path: "must-not-write", content: "blocked" }),
 			).rejects.toThrow("requires advanced tools")

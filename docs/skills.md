@@ -43,6 +43,7 @@ Use a useful display name and a description that says when to select it, followe
 by concrete instructions, exact tool arguments where needed, and completion
 checks. Inspect any existing overlay before replacing it. Set `disabled: true`
 in frontmatter to hide it. Filesystem edits require Advanced Tools and permission;
+reading files and listing directories require only tool permission.
 wait for file-write jobs before loading a new skill. New files can take up to five seconds to appear in cached lists. UI/API saves
 invalidate that cache immediately.
 

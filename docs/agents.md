@@ -36,7 +36,8 @@ To create an agent, create `@/agents/` if necessary with `run_shell`, then use
 agent, copy its complete Markdown file into that same override path, retaining
 its filename ID, then edit the copy. Inspect an existing override before writing.
 Removing an override restores the core definition; there is no disabled-agent
-overlay flag. These filesystem tools require Advanced Tools and permission.
+overlay flag. File writes and shell commands require Advanced Tools and
+permission; reading files and listing directories require only tool permission.
 Wait for filesystem write jobs to finish before using a new definition.
 New files may take up to five seconds to appear in cached metadata lists.
 

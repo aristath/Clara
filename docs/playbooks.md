@@ -23,9 +23,10 @@ interchangeable.
    This lists IDs, names, and descriptions; it does not return source files or
    input schemas. Read the effective definition before changing or calling an
    unfamiliar playbook.
-2. Use `list_directory`, `read_file`, `write_file`, and `run_shell` to inspect
-   and author definitions. These tools require Advanced Tools in the chat and
-   the relevant tool permissions. `list_docs` and `read_doc` read documentation;
+2. Use `list_directory` and `read_file` to inspect definitions without enabling
+   Advanced Tools. Authoring with `write_file` or `run_shell` requires the
+   per-chat file-write/shell toggle. All four tools respect tool permissions.
+   `list_docs` and `read_doc` read documentation;
    they cannot edit playbooks. There is no dedicated create/edit playbook tool.
 3. Store new definitions in `@/playbooks/`, the device-wide user definition
    directory. For a new folder, first create it with `run_shell`, then write
