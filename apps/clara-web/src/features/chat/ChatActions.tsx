@@ -141,7 +141,7 @@ export function ChatActions({
 				/>
 			)}
 			<IconButton
-				aria-label={advancedToolsEnabled ? "Disable advanced tools" : "Enable advanced tools"}
+				aria-label={advancedToolsEnabled ? "Disable file writes and shell" : "Enable file writes and shell"}
 				aria-pressed={advancedToolsEnabled}
 				variant={advancedToolsEnabled ? "filled" : "subtle"}
 				disabled={advancedToolsDisabled}

@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtemp, rm, stat } from "node:fs/promises"
@@ -23,7 +24,7 @@ async function inspectVideo(assetId: string, signal?: AbortSignal): Promise<Vide
 	const asset = getAssetWithSha256(assetId)
 	if (!asset?.mimeType.startsWith("video/")) throw new Error("Source must be an accessible video asset")
 	const { stdout } = await exec(
-		process.env.MEDIA_FFPROBE ?? "ffprobe",
+		runtime.media.ffprobe,
 		[
 			"-v",
 			"error",
@@ -78,7 +79,7 @@ export async function extractVideoFrame(assetId: string, frame: VideoFrame, sign
 		const { duration } = await inspectVideo(assetId, signal)
 		const seek = frame === "middle" ? duration / 2 : frame === "last" ? Math.max(0, duration - 1) : 0
 		const { stdout } = await exec(
-			process.env.MEDIA_FFMPEG ?? "ffmpeg",
+			runtime.media.ffmpeg,
 			[
 				"-v",
 				"error",
@@ -196,7 +197,7 @@ export async function stitchVideos(
 		try {
 			const output = join(temp, "movie.mp4")
 			await exec(
-				process.env.MEDIA_FFMPEG ?? "ffmpeg",
+				runtime.media.ffmpeg,
 				[
 					"-v",
 					"error",

@@ -145,7 +145,7 @@ Unit tests use mocks and isolated subprocess fixtures. Optional native tests use
 local Maildir and a local SMTP capture server, never real mail accounts:
 
 ```bash
-CLARA_HIMALAYA_TEST_BIN="$HOME/.local/bin/himalaya" npx vitest run src/lib/server/tools/himalaya.native.test.ts
+npx vitest run src/lib/server/tools/himalaya.native.test.ts
 ```
 
 Upstream references: [v2.2.1 release](https://github.com/pimalaya/himalaya/releases/tag/v2.2.1),

@@ -400,19 +400,10 @@ function schedulerDependencies(input: Partial<AutomationSchedulerDependencies>):
 		subscribeRefresh: input.subscribeRefresh ?? subscribeAutomationScheduleRefresh,
 		setTimer: input.setTimer ?? ((callback, delay) => setTimeout(callback, delay)),
 		clearTimer: input.clearTimer ?? ((handle) => clearTimeout(handle)),
-		catchupMs: boundedDuration(input.catchupMs ?? envDuration("CLARA_AUTOMATION_CATCHUP_MS", DEFAULT_CATCHUP_MS)),
-		maxRescanMs: boundedDuration(
-			input.maxRescanMs ?? envDuration("CLARA_AUTOMATION_RESCAN_MS", DEFAULT_MAX_RESCAN_MS),
-		),
+		catchupMs: boundedDuration(input.catchupMs ?? DEFAULT_CATCHUP_MS),
+		maxRescanMs: boundedDuration(input.maxRescanMs ?? DEFAULT_MAX_RESCAN_MS),
 		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),
 	}
-}
-
-function envDuration(name: string, fallback: number): number {
-	const raw = process.env[name]
-	if (!raw) return fallback
-	const parsed = Number(raw)
-	return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback
 }
 
 function boundedDuration(value: number): number {

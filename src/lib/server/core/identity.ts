@@ -7,7 +7,7 @@ import {
 	isSubconsciousModule,
 	SOUL_MODULE_NAME,
 	type ToolPermissionProfileId,
-	isolateSoulDefinition,
+	validateSoulDefinition,
 	coreSoul,
 	isCoreOnlySoul,
 	SOUL_CORE,
@@ -68,7 +68,7 @@ export function nextIdentityVersion(target: IdentityTarget, userId = currentUser
 }
 
 export function readIdentityRevision(directory: string, version: number): IdentityVersion {
-	if (existsSync(soulRevisionPath(directory, version))) return readSoulRevision(directory, version)
+	if (basename(directory) === "soul") return readSoulRevision(directory, version)
 	const path = revisionPath(directory, version)
 	if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
 		throw new Error("Identity revisions must be regular files")
@@ -93,7 +93,7 @@ export function readIdentityRevision(directory: string, version: number): Identi
 	return { version, updatedAt: metadata.updatedAt as number, content }
 }
 
-/** Used by migration too: one complete revision, published without overwriting history. */
+/** Publish a complete revision without overwriting history. */
 export function writeIdentityRevision(directory: string, revision: IdentityVersion): void {
 	if (
 		!Number.isSafeInteger(revision.version) ||
@@ -183,7 +183,7 @@ export function saveIdentity(
 			throw new SoulValidationError(
 				"This SOUL has multiple modules or context-specific compositions. Whole-document replacement is unavailable; edit its modules together instead. Use read_identity and propose_identity_edit; read soul-modules.md.",
 			)
-		const definition = isolateSoulDefinition(current?.soulDefinition ?? coreSoul(content))
+		const definition = validateSoulDefinition(current?.soulDefinition ?? coreSoul(content))
 		definition.modules[inner ? SOUL_SUBCONSCIOUS_CORE : SOUL_CORE] = content
 		return saveSoulDefinition(definition, expectedVersion, userId, force)
 	}
@@ -215,8 +215,7 @@ export function restoreIdentity(
 	userId = currentUserId(),
 ): IdentityVersion {
 	const revision = readIdentityRevision(identityDirectory(target, userId), version)
-	if (target === "soul")
-		return saveSoulDefinition(revision.soulDefinition ?? coreSoul(revision.content), expectedVersion, userId, true)
+	if (target === "soul") return saveSoulDefinition(revision.soulDefinition!, expectedVersion, userId, true)
 	return saveIdentity(target, revision.content, expectedVersion, userId, true)
 }
 
@@ -241,7 +240,7 @@ export function saveSoulDefinition(
 	userId = currentUserId(),
 	force = false,
 ): IdentityVersion {
-	const definition = isolateSoulDefinition(value)
+	const definition = validateSoulDefinition(value)
 	userId = identityOwner("soul", userId)
 	const nextVersion = nextIdentityVersion("soul", userId)
 	const current = readIdentity("soul", userId)
@@ -263,47 +262,6 @@ export function saveSoulDefinition(
 	return revision
 }
 
-/** Publish independent voice copies, preserving every byte, order and historical revision. */
-export function migrateSoulModules(
-	userId = currentUserId(),
-	subconsciousModules: Record<string, string> = {},
-): {
-	status: "missing" | "already-modular" | "migrated"
-	version?: number
-} {
-	const current = readIdentity("soul", userId)
-	if (!current) return { status: "missing" }
-	const before = current.soulDefinition ?? coreSoul(current.content)
-	const definition = isolateSoulDefinition(before)
-	for (const [name, content] of Object.entries(subconsciousModules)) {
-		if (!isSubconsciousModule(name) || typeof content !== "string")
-			throw new SoulValidationError("Imported files must be SOUL-NAME-SUBCONSCIOUS.md Markdown modules")
-		definition.modules[name] = content
-	}
-	if (current.soulDefinition && JSON.stringify(definition) === JSON.stringify(current.soulDefinition))
-		return { status: "already-modular", version: current.version }
-	if (composeSoul(before, "chat") !== composeSoul(definition, "chat"))
-		throw new Error("SOUL migration would change foreground text")
-	for (const mode of ["subconscious", "autonomy"] as const) {
-		const expected = definition.compositions[mode]
-			.map((name, index) => subconsciousModules[name] ?? before.modules[before.compositions[mode][index]])
-			.join("\n\n")
-		if (expected !== composeSoul(definition, mode))
-			throw new Error(`SOUL migration would unexpectedly change ${mode}`)
-	}
-	const saved = saveSoulDefinition(definition, current.version, userId)
-	const verified = readIdentityRevision(identityDirectory("soul", userId), saved.version).soulDefinition!
-	for (const mode of ["chat", "subconscious", "autonomy"] as const)
-		if (composeSoul(definition, mode) !== composeSoul(verified, mode))
-			throw new Error(`SOUL migration did not preserve intended ${mode} text`)
-	for (const [name, content] of Object.entries(before.modules))
-		if (verified.modules[name] !== (subconsciousModules[name] ?? content))
-			throw new Error(`SOUL migration changed ${name}`)
-	for (const [name, content] of Object.entries(subconsciousModules))
-		if (verified.modules[name] !== content) throw new Error(`SOUL migration changed imported ${name}`)
-	return { status: "migrated", version: saved.version }
-}
-
 export function identitySnapshot(userId = currentUserId()): Identity & {
 	versions: Record<IdentityTarget, number>
 	nextVersions: Record<IdentityTarget, number>
@@ -312,7 +270,7 @@ export function identitySnapshot(userId = currentUserId()): Identity & {
 		user = readIdentity("user", userId)
 	return {
 		soul: soul?.content ?? "",
-		soulDefinition: isolateSoulDefinition(soul?.soulDefinition ?? coreSoul(soul?.content ?? "")),
+		soulDefinition: validateSoulDefinition(soul?.soulDefinition ?? coreSoul("")),
 		user: user?.content ?? "",
 		versions: { soul: soul?.version ?? 0, user: user?.version ?? 0 },
 		nextVersions: { soul: nextIdentityVersion("soul", userId), user: nextIdentityVersion("user", userId) },

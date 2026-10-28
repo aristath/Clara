@@ -568,10 +568,7 @@ it("carries a worker's generated image back to its caller", async () => {
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	const workerId = String(result.data?.session_id)
 	const rows = fixtureAllRows(chatStore())
-		.filter(
-			(row) =>
-				row.session_id === workerId && row.role === "assistant" && row.state === "final" && row.kind === "raw",
-		)
+		.filter((row) => row.session_id === workerId && row.role === "assistant" && row.state === "final")
 		.map(({ content }) => ({ content })) as {
 		content: string
 	}[]

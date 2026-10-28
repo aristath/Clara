@@ -19,7 +19,6 @@ vi.mock("../executor", () => ({
 		_p: unknown,
 		_s: unknown,
 		_a: unknown,
-		_l: unknown,
 		_i: unknown,
 		_r: unknown,
 		resume: { completedOutputs: Map<string, string> } | undefined,
@@ -68,18 +67,10 @@ it("holds the completion event through a failed disk save and reuses it on resta
 		contextSize: 0,
 		workspace: root,
 	} satisfies Settings
-	const logger = () => ({
-		runId: "log",
-		runDir: root!,
-		log: vi.fn(),
-		stepLogPath: vi.fn(),
-		flush: vi.fn(() => Promise.resolve()),
-		finish: vi.fn(() => Promise.resolve()),
-	})
 	const write = vi.fn(() => {
 		throw new Error("disconnected viewer")
 	})
-	const running = pumpRun("run", playbook, settings, { abort: new AbortController() }, logger(), write, {
+	const running = pumpRun("run", playbook, settings, { abort: new AbortController() }, write, {
 		durablePlaybookRunId: "run",
 	})
 	await vi.advanceTimersByTimeAsync(4000)
@@ -91,7 +82,7 @@ it("holds the completion event through a failed disk save and reuses it on resta
 	const reopened = createAppStore(root)
 	__setAppHandleForTests(reopened)
 	expect(
-		await pumpRun("run", playbook, settings, { abort: new AbortController() }, logger(), vi.fn(), {
+		await pumpRun("run", playbook, settings, { abort: new AbortController() }, vi.fn(), {
 			durablePlaybookRunId: "run",
 		}),
 	).toBe("done")

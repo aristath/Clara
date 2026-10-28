@@ -36,8 +36,8 @@ const modelContextWindowCache = new Map<string, CachedModelContextWindow>()
 
 export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	return new OpenAI({
-		baseURL: baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
-		apiKey: apiKey ?? process.env.LLM_API_KEY ?? "local",
+		baseURL: baseUrl ?? "http://localhost:8080/v1",
+		apiKey: apiKey ?? "local",
 		timeout: llmTimeoutMs(),
 		fetch: (async (url: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
 			const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url
@@ -51,10 +51,7 @@ export function createLLMClient(baseUrl?: string, apiKey?: string) {
 }
 
 function llmTimeoutMs(): number {
-	const raw = process.env.CLARA_LLM_TIMEOUT_MS
-	if (!raw) return 30 * 60 * 1000
-	const parsed = Number.parseInt(raw, 10)
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : 30 * 60 * 1000
+	return 30 * 60 * 1000
 }
 
 export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutMs = 2000): Promise<LLMHealth> {
@@ -88,7 +85,7 @@ export async function fetchModelContextWindow(
 	const timeoutSignal = AbortSignal.timeout(Math.max(1, timeoutMs))
 	const discoverySignal = AbortSignal.any([signal, timeoutSignal])
 	const discoveredContexts = await fetchRouterModelContexts(baseUrl, apiKey, discoverySignal)
-	const cacheKey = `${baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1"}\n${model}`
+	const cacheKey = `${baseUrl ?? "http://localhost:8080/v1"}\n${model}`
 	if (discoveredContexts !== null) {
 		const discovered = discoveredContexts.contexts[model]
 		if (discovered) {
@@ -131,11 +128,11 @@ async function fetchCompatibleModelContext(
 	signal: AbortSignal,
 ): Promise<number | undefined> {
 	try {
-		const raw = baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1"
+		const raw = baseUrl ?? "http://localhost:8080/v1"
 		const url = new URL(raw)
 		url.pathname = `${url.pathname.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}`
 		const headers: Record<string, string> = {}
-		const effectiveApiKey = apiKey ?? process.env.LLM_API_KEY ?? "local"
+		const effectiveApiKey = apiKey ?? "local"
 		if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`
 		const response = await fetch(url.toString(), { headers, signal })
 		if (!response.ok) return undefined
@@ -160,7 +157,7 @@ export async function fetchRouterModelContexts(
 	if (!url) return null
 	try {
 		const headers: Record<string, string> = {}
-		const effectiveApiKey = apiKey ?? process.env.LLM_API_KEY ?? "local"
+		const effectiveApiKey = apiKey ?? "local"
 		if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`
 		const response = await fetch(`${url}/api/models`, { headers, signal })
 		if (!response.ok) return null
@@ -231,7 +228,7 @@ function addAliasValues<T>(values: Record<string, T>, rows: unknown[]): Record<s
 }
 
 function routerApiUrl(baseUrl: string | undefined): string | null {
-	const raw = baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1"
+	const raw = baseUrl ?? "http://localhost:8080/v1"
 	try {
 		const url = new URL(raw)
 		url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/v1$/i, "") || "/"

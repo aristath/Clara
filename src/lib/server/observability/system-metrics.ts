@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { execFile } from "node:child_process"
 import { readFile, readdir, realpath } from "node:fs/promises"
 import { cpus, freemem, totalmem } from "node:os"
@@ -214,9 +215,7 @@ export function parseIntelSnapshot(value: unknown, now = Date.now()): IntelMetri
 
 async function intelMetrics(): Promise<IntelMetric[]> {
 	let error = "Intel host telemetry service is unavailable"
-	const paths = process.env.CLARA_INTEL_METRICS_PATH
-		? [process.env.CLARA_INTEL_METRICS_PATH]
-		: ["/run/host/run/clara/gpu-metrics.json", "/run/clara/gpu-metrics.json"]
+	const paths = runtime.intelMetricsPaths
 	for (const path of paths) {
 		try {
 			const raw = await readFile(path, "utf8")

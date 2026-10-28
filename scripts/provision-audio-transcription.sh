@@ -10,8 +10,8 @@ readonly whisper_commit="a91dd3be72f70dd1b3cb6e252f35fa17b93f596c"
 readonly model_sha256="1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
 readonly model_url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin"
 
-whisper_root="${CLARA_WHISPER_SOURCE_DIR:-${HOME:?}/whisper.cpp}"
-model_path="${CLARA_WHISPER_MODEL:-${HOME:?}/.local/share/clara/models/whisper/ggml-small.bin}"
+whisper_root="${1:-${HOME:?}/whisper.cpp}"
+model_path="${2:-${HOME:?}/.local/share/clara/models/whisper/ggml-small.bin}"
 build_dir="${whisper_root}/build"
 
 for command in git cmake curl sha256sum getconf; do

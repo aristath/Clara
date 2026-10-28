@@ -42,7 +42,7 @@ describe("Markdown memory settings serialization", () => {
 		expect(saved).toEqual({ ...before.memoryStore, embeddingModel: "new" })
 		expect(source).toEqual(before)
 	})
-	it("clears explicit overrides so the server can resolve its environment and defaults", () => {
+	it("clears explicit overrides so the server can resolve its defaults", () => {
 		const source = settings({ userId: "user-1", embeddingModel: "old", embeddingDims: 768, embeddingApiKey: "key" })
 		expect(
 			memoryStoreFromDraft(
@@ -91,4 +91,18 @@ it.each(["revision", "review"] as const)("saves and resets the %s prompt indepen
 		expect(memoryStoreFromDraft({ ...memorySettingsDraft(custom), [draftField]: reset }, custom)).toEqual(
 			source.memoryStore,
 		)
+})
+
+it("round-trips a selected embedding model and dimensions through Settings", () => {
+	const source = settings({ userId: "user-1", embeddingModel: "BAAI/bge-m3", embeddingDims: 1024 })
+	const saved = memoryStoreFromDraft(
+		{ ...memorySettingsDraft(source), embeddingModel: "another-model", embeddingDimensions: "384" },
+		source,
+	)
+	expect(saved).toEqual({ userId: "user-1", embeddingModel: "another-model", embeddingDims: 384 })
+	expect(memorySettingsDraft(settings(saved))).toMatchObject({
+		embeddingModel: "another-model",
+		embeddingDimensions: "384",
+		memoryScope: "user-1",
+	})
 })

@@ -262,7 +262,7 @@ it("queues only an explicitly opened chat, newest first, and reuses valid record
 		queueChatCompaction(files, "opened-chat")
 		await vi.advanceTimersByTimeAsync(2000)
 		expect(subconcious).toHaveBeenCalledTimes(2)
-		vi.stubEnv("CLARA_CHAT_COMPACTION", "off")
+		await stopChatCompaction()
 		expect(queueChatCompaction(files, "opened-chat")).toBe(false)
 	} finally {
 		await stopChatCompaction()

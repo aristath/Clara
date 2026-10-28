@@ -5,7 +5,7 @@ import { getChatRunRecord } from "../../observability/chat-run-history"
 import { currentUserId } from "../../core/users"
 import { queueChatMessage, startChatMessageQueue } from "../../chat/message-queue"
 import { getChatRun, abortChatRun, hasRunningChatRun } from "../../chat/run-state"
-import { normalizeContent, stripToolTraceBlocks, textContent } from "@clara/shared"
+import { normalizeContent, textContent } from "@clara/shared"
 import { WorkflowCoordinator } from "./coordinator"
 import { renderPrompt, type WorkflowBody } from "./spec"
 import { type Iteration, WorkflowStore } from "./store"
@@ -114,7 +114,10 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 		.parts.filter((part) => part.type === "text")
 		.map((part) => part.text)
 	const clean = (value: string) =>
-		stripToolTraceBlocks(value.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*$/g, "")).trim()
+		value
+			.replace(/<think>[\s\S]*?<\/think>/g, "")
+			.replace(/<think>[\s\S]*$/g, "")
+			.trim()
 	const text = clean(texts.join(""))
 	const finalText = clean(texts.at(-1) ?? "")
 	const data: Record<string, unknown> = {

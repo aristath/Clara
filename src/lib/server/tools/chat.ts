@@ -145,8 +145,6 @@ export function readChatMessages(
 	const session = files.session(sessionId)
 	if (!session) throw new Error("Conversation not found")
 	if (sessionIsLocked(session, files.userId, files)) throw new Error("Session is locked")
-	if (args.summary_id !== undefined)
-		throw new Error("Automatic summaries are retired; read the original Markdown conversation")
 	const selection = requestedMessageSelection(args)
 	const allRows = files.messages(sessionId)
 	const indexes = new Map(allRows.map((row, index) => [row.id, index]))

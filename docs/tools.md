@@ -83,7 +83,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).
-- Models: `call_subconcious` to start a full private thought from a foreground conversation. Mechanical identity-image selection uses `select_identity_references`. See [subconscious model](subconcious.md).
+- Models: `inner_thought_start` to start a full private thought from a foreground conversation. Mechanical identity-image selection uses `select_identity_references`. See [subconscious model](subconcious.md).
 - Email: the focused Himalaya command set and reply/tag helpers.
   See [Himalaya](himalaya.md).
 - Notifications/status/identity: messages in the web Notifications conversation, visible assistant status, and
@@ -235,6 +235,12 @@ model-output bounds. `write_file` replaces the file by default or appends with
 `list_directory` requires `path` and returns a text listing of immediate names;
 it has no recursive or pagination argument.
 
+`read_file` and `list_directory` are available without enabling Advanced Tools.
+The per-chat “file writes and shell” toggle gates `write_file` and `run_shell`;
+it starts off in new chats. Explicit tool-permission denials still apply to all
+four tools. Delegated chat workers inherit their source chat's toggle, while
+private thinking profiles retain their default file-write and shell denials.
+
 Host shell/file capabilities use the Clara service owner's OS authority.
 `run_shell` has a 30-second default timeout; explicit `timeout` seconds are
 floored/clamped to 0–3600, and 0 disables its timeout. Its stdout/stderr buffer
@@ -291,8 +297,7 @@ MCP servers are configured in settings:
 ```
 
 Remote MCP servers that speak streamable HTTP can be configured directly with
-headers. Header values support `${ENV_VAR}` placeholders resolved from the
-Clara process environment or the ignored repo `.env` file:
+headers. Header values are saved literally in the settings JSON:
 
 ```json
 {
@@ -302,12 +307,18 @@ Clara process environment or the ignored repo `.env` file:
       "transport": "http",
       "url": "https://mcp.wallet.budgetbakers.com",
       "headers": {
-        "Authorization": "Bearer ${BUDGETBAKERS_MCP_TOKEN}"
+        "Authorization": "Bearer YOUR_TOKEN"
       }
     }
   ]
 }
 ```
+
+Stdio server process inputs, such as a SearXNG endpoint or D-Bus session address,
+remain in that server's `env` object in the settings JSON. Clara passes those
+explicit values to the external process. It does not read configuration from
+its shell environment or expand `.env` placeholders. The settings editor
+preserves these inputs when editing a server's name, command, or description.
 
 Older local HTTP adapters that expose Clara's `/tools` and `/call` shape use
 `"transport": "http-adapter"`.

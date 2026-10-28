@@ -37,13 +37,12 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 	const tools: Record<string, ToolPermissionValue> = {}
 	for (const name of [
 		"inner_thought_start",
-		"call_subconcious",
 		"inner_thought_return",
 		"inner_thought_terminate",
 		"inner_thought_source",
 	])
 		tools[name] =
-			name === "inner_thought_start" || name === "call_subconcious"
+			name === "inner_thought_start"
 				? profile === "chat"
 					? "allow"
 					: "deny"

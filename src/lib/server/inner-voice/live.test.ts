@@ -1,11 +1,12 @@
+import testConfig from "../../../../tests/config.ts"
 // Opt-in, synthetic model test. Vitest's isolated home prevents access to installed Clara data.
 import { expect, it, vi } from "vitest"
 import { mkdirSync, copyFileSync, statSync } from "node:fs"
 import { join } from "node:path"
-const config = vi.hoisted(() => ({
-	url: process.env.CLARA_INNER_LIVE_URL,
-	template: process.env.CLARA_INNER_LIVE_TEMPLATE,
-}))
+const config = {
+	url: testConfig.innerLiveUrl,
+	template: testConfig.innerLiveTemplate,
+}
 vi.mock("../core/settings", () => ({
 	loadSettings: () =>
 		Promise.resolve({

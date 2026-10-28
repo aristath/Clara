@@ -27,8 +27,6 @@ const getPlaybookMock = vi.hoisted(() => vi.fn())
 const listPlaybooksMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
-const startRunLogMock = vi.hoisted(() => vi.fn())
-const fireHookMock = vi.hoisted(() => vi.fn())
 
 vi.mock("../core/app-store", () => ({
 	getAppHandle: () => appHandle,
@@ -49,14 +47,6 @@ vi.mock("../core/settings", () => ({
 
 vi.mock("../core/agent-busy", () => ({
 	isAgentBusy: isAgentBusyMock,
-}))
-
-vi.mock("../observability/run-logs", () => ({
-	startRunLog: startRunLogMock,
-}))
-
-vi.mock("../playbooks/post-run-hook", () => ({
-	fireHook: fireHookMock,
 }))
 
 const playbook: PlaybookDefinition = {
@@ -121,15 +111,6 @@ function resetMocks() {
 	listPlaybooksMock.mockReturnValue([])
 	loadSettingsMock.mockResolvedValue({ defaultModel: "test-model" })
 	pumpRunMock.mockResolvedValue("done")
-	fireHookMock.mockReset()
-	startRunLogMock.mockImplementation((_runKey: string, _playbookName: string, runId = "run") => ({
-		runId: String(runId),
-		runDir: "/tmp/run",
-		log: vi.fn(),
-		stepLogPath: vi.fn(),
-		flush: vi.fn(() => Promise.resolve()),
-		finish: vi.fn(() => Promise.resolve()),
-	}))
 }
 
 async function loadQueueWorker() {
@@ -262,8 +243,6 @@ describe("playbook queue worker", () => {
 
 		await ensurePlaybookQueueStarted()
 		await settleQueueWorker()
-
-		expect(startRunLogMock).toHaveBeenCalledWith("playbook:daily-research", "Daily Research", "work-1")
 		expect(appHandle.createPlaybookRun).toHaveBeenCalledWith(
 			expect.objectContaining({
 				id: "work-1",
@@ -281,7 +260,6 @@ describe("playbook queue worker", () => {
 			playbook,
 			expect.objectContaining({ defaultModel: "test-model" }),
 			expect.objectContaining({ abort: expect.any(AbortController) as unknown as AbortController }),
-			expect.objectContaining({ runId: "work-1" }),
 			expect.any(Function),
 			expect.objectContaining({
 				reasoningEffort: "medium",
@@ -338,7 +316,7 @@ describe("playbook queue worker", () => {
 			reasoningEffort: "xhigh",
 		})
 		getPlaybookMock.mockReturnValue(playbook)
-		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model", postRunHook: { playbookId: "soul-update" } })
+		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model" })
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.getPlaybookRun.mockReturnValueOnce(null).mockReturnValue({ id: "manual-run", error: null })
@@ -363,27 +341,9 @@ describe("playbook queue worker", () => {
 			playbook,
 			expect.objectContaining({ defaultModel: "test-model" }),
 			expect.any(Object),
-			expect.any(Object),
 			expect.any(Function),
 			expect.objectContaining({ reasoningEffort: "xhigh", ignoreAgentIdle: true }),
 		)
-		expect(fireHookMock).not.toHaveBeenCalled()
-	})
-
-	it("queues the post-run hook after queued work finishes", async () => {
-		const item = workItem({ id: "queued-run", scheduleId: "playbook:daily-research:queue" })
-		getPlaybookMock.mockReturnValue({ ...playbook, schedule: "0 * * * *" })
-		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model", postRunHook: { playbookId: "soul-update" } })
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getPlaybookRun.mockReturnValueOnce(null).mockReturnValue({ id: "queued-run", error: null })
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(fireHookMock).toHaveBeenCalledWith("soul-update", "queued-run")
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("queued-run", "done", null)
 	})
 
 	it("rejects an interrupted LLM-based capture before replaying it under deterministic capture", async () => {

@@ -122,8 +122,12 @@ describe("SettingsView HEARTBEAT.md editor", () => {
 		await flushUi()
 		expect(identity).toHaveBeenNthCalledWith(2, {
 			soul: {
-				modules: { "SOUL-CORE.md": "Following soul edit" },
-				compositions: { chat: ["SOUL-CORE.md"], subconscious: ["SOUL-CORE.md"], autonomy: ["SOUL-CORE.md"] },
+				modules: { "SOUL-CORE.md": "Following soul edit", "SOUL-CORE-SUBCONSCIOUS.md": "Soul\n" },
+				compositions: {
+					chat: ["SOUL-CORE.md"],
+					subconscious: ["SOUL-CORE-SUBCONSCIOUS.md"],
+					autonomy: ["SOUL-CORE-SUBCONSCIOUS.md"],
+				},
 			},
 			expectedVersions: { soul: 7, user: 4 },
 		})

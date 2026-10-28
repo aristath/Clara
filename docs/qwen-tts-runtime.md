@@ -23,7 +23,7 @@ per-request token budget. Input is one validated JSON line per generation. Outpu
 is bounded length-prefixed PCM followed by explicit status and codec-frame count.
 VoiceDesign and Base generation use disposable CLI processes on demand, releasing
 CustomVoice first and restoring it afterward. Clone-prompt extraction similarly
-runs its CPU SDK worker exclusively. `QWEN_TTS_CPU_THREADS` configures the thread
+runs its CPU SDK worker exclusively. `speech.threads` in [runtime settings](../data/runtime.json) configures the thread
 count. Cancellation reaps the active child before releasing admission; parent-death
 signals prevent orphan workers. An interrupted resident voice reloads on next use.
 
@@ -39,7 +39,7 @@ speech settings from that owned, unlocked chat, including a message still stream
 accepts replay instructions from the browser. Removing the message or chat removes
 its replay data. Media-library deletion cannot break chat speech.
 
-Standalone narration (such as comic scenes) retains internal speech data
+Standalone narration retains internal speech data
 because it has no chat message to own it. This internal data is excluded from
 media-library lists and tag vocabulary. Explicit native playback still streams
 regenerated Ogg/Opus through `?stream=1`; ordinary recordings remain normal media.

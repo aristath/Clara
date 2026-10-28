@@ -33,6 +33,10 @@ configured text identities. Its `entities` defaults to the recipe's subjects;
 then the image tool. No identity or home images are selected automatically.
 The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
 
+The `<image>` guide tells Clara that the pipeline supplies her configured
+appearance. Her prompt describes the scene, pose, clothing, lighting and framing;
+appearance details are needed only for a deliberate change.
+
 `visual-identity/recipe.json` contains the shared appearance descriptions. Clara
 can edit this through the existing playbook file tools; no separate profile file
 or Core modification is needed. The exact text and its recipe hash are returned
@@ -92,10 +96,10 @@ resizing or pixel operations use an image-processing program and `attach_image`.
 
 ## Backend configuration
 
-`IMAGEGEN_BASE_URL` defaults to the gateway at `http://127.0.0.1:1234`; the private
+`services.imageBaseUrl` in [runtime settings](../data/runtime.json) selects the gateway at `http://127.0.0.1:1234`; the private
 job service listens on 1235. The client queries per-model capabilities and checks
 model and RTX 3090 CUDA runtime identity before submitting once. Model defaults
-belong to the playbook recipe, not an environment variable. `IMAGEGEN_TIMEOUT_MS`
+belong to the playbook recipe, not an environment variable. `media.imageTimeoutMs` in runtime settings
 defaults to 30 minutes including queue time, with a one-hour maximum.
 
 The gateway and job service hold no GPU model. The inference-router drains GPU

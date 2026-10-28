@@ -2,7 +2,6 @@ import type OpenAI from "openai"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
-import type { StepLogFn } from "../observability/run-logs"
 import { streamWithTools } from "../llm/tool-loop"
 import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
 import { HR } from "./execution-format"
@@ -18,7 +17,6 @@ export interface YieldTokensOptions {
 	signal?: AbortSignal
 	toolCtx?: ToolContext
 	toolPermissionScope?: ToolPermissionScope
-	logFn?: StepLogFn
 	workspace?: string
 	playbookId?: string
 	playbookCwd?: string
@@ -43,7 +41,6 @@ export async function* yieldTokens(
 		yield tok(`${HR}\n[SYSTEM]\n${opts.systemPrompt}\n`)
 	}
 	yield tok(`${HR}\n[PROMPT]\n${prompt}\n${HR}\n[RESPONSE]\n`)
-	opts?.logFn?.("user_prompt", undefined, prompt)
 
 	let result = ""
 	let lastToolResult = ""

@@ -248,36 +248,17 @@ export class MarkdownMemoryEngine {
 			})
 		}
 		assertRealDirectory(this.root)
-		const args = ["-root", this.root]
-		// Do not inherit embedding environment defaults into deterministic operations.
-		const env = {
-			...process.env,
-			MEMORY_EMBEDDING_BASE: "",
-			MEMORY_EMBEDDING_MODEL: "",
-			MEMORY_EMBEDDING_API_KEY: "",
-		}
-		if (
+		const embedding =
 			this.embedding &&
 			((command === "search" && (input as EngineRecall).mode !== "lexical") ||
 				command === "search-many" ||
 				command === "embed")
-		) {
-			const e = this.embedding
-			args.push("-embedding-base", e.baseUrl, "-embedding-model", e.model)
-			for (const [flag, value] of [
-				["dimensions", e.dimensions],
-				["batch-size", e.batchSize],
-				["chunk-runes", e.chunkRunes],
-				["timeout", e.timeoutSeconds],
-			] as const) {
-				if (value !== undefined) args.push(`-embedding-${flag}`, String(value))
-			}
-			env.MEMORY_EMBEDDING_API_KEY = e.apiKey ?? ""
-		}
-		args.push(command === "search" ? "search-many" : command)
+				? this.embedding
+				: null
+		payload = `{"root":${JSON.stringify(this.root)},"command":${JSON.stringify(command === "search" ? "search-many" : command)},"embedding":${JSON.stringify(embedding)},"input":${payload ?? "{}"}}`
 		const binary = join(appRoot(), ".bin", "memory")
 		return new Promise((resolve, reject) => {
-			const child = spawn(binary, args, { env, stdio: ["pipe", "pipe", "pipe"] })
+			const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"] })
 			const stdout: Buffer[] = [],
 				stderr: Buffer[] = []
 			let failure: Error | undefined

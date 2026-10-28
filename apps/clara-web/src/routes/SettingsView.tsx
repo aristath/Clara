@@ -97,10 +97,6 @@ export function SettingsView() {
 		queryKey: queryKeys.health,
 		queryFn: () => clara.health.get(),
 	})
-	const playbooksQuery = useQuery({
-		queryKey: queryKeys.playbooks.all,
-		queryFn: () => clara.playbooks.list(),
-	})
 	const toolsQuery = useQuery({
 		queryKey: queryKeys.tools,
 		queryFn: () => clara.tools.catalog(),
@@ -174,16 +170,6 @@ export function SettingsView() {
 		const current = [draft?.defaultModel].filter((model): model is string => Boolean(model))
 		return [...new Set([...current, ...models])].map((model) => ({ value: model, label: model }))
 	}, [draft?.defaultModel, healthQuery.data?.llm?.models])
-	const playbookOptions = useMemo(() => {
-		const playbooks = playbooksQuery.data ?? []
-		const current = draft?.postRunHookPlaybookId
-			? [{ value: draft.postRunHookPlaybookId, label: `${draft.postRunHookPlaybookId} (current)` }]
-			: []
-		const options = playbooks.map((playbook) => ({ value: playbook.id, label: playbook.name }))
-		const byValue = new Map([...current, ...options].map((option) => [option.value, option]))
-		return [{ value: "", label: "None" }, ...byValue.values()]
-	}, [draft?.postRunHookPlaybookId, playbooksQuery.data])
-
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
 			if (!settingsQuery.data) throw new Error("Settings not loaded")
@@ -285,7 +271,6 @@ export function SettingsView() {
 			identityQuery.refetch(),
 			heartbeatQuery.refetch(),
 			healthQuery.refetch(),
-			playbooksQuery.refetch(),
 			toolsQuery.refetch(),
 		])
 	}
@@ -745,13 +730,6 @@ export function SettingsView() {
 									value={draft.workspace}
 									onChange={(event) => patch({ workspace: event.currentTarget.value })}
 								/>
-								<Select
-									label="Post-run hook playbook"
-									searchable
-									data={playbookOptions}
-									value={draft.postRunHookPlaybookId}
-									onChange={(value) => patch({ postRunHookPlaybookId: value ?? "" })}
-								/>
 							</Stack>
 						</Card>
 					</SimpleGrid>
@@ -1067,7 +1045,6 @@ export function ToolAdministration({
 	const [transport, setTransport] = useState<"stdio" | "http" | "http-adapter">("stdio")
 	const [command, setCommand] = useState("")
 	const [args, setArgs] = useState("")
-	const [env, setEnv] = useState("")
 	const [url, setUrl] = useState("")
 	const [headers, setHeaders] = useState("")
 	const duplicateName = servers.some((server, index) => index !== editingIndex && server.name === name.trim())
@@ -1150,8 +1127,8 @@ export function ToolAdministration({
 						transport: "stdio",
 						command: command.trim(),
 						args: parseMcpArgs(args),
-						env: parseEnvironment(env),
 					}
+		if (editingIndex !== null && next.transport === "stdio") next.env = servers[editingIndex]?.env
 		if (editingIndex !== null && servers[editingIndex]?.group) next.group = servers[editingIndex].group
 		if (editingIndex === null) onServersChange([...servers, next])
 		else onServersChange(servers.map((server, index) => (index === editingIndex ? next : server)))
@@ -1173,7 +1150,6 @@ export function ToolAdministration({
 		setTransport(server.transport ?? (server.url ? "http" : "stdio"))
 		setCommand(server.command ?? "")
 		setArgs(server.args?.join("\n") ?? "")
-		setEnv(formatEnvironment(server.env))
 		setUrl(server.url ?? "")
 		setHeaders(formatHeaders(server.headers))
 		setEditorOpened(true)
@@ -1187,7 +1163,6 @@ export function ToolAdministration({
 		setTransport("stdio")
 		setCommand("")
 		setArgs("")
-		setEnv("")
 		setUrl("")
 		setHeaders("")
 	}
@@ -1490,15 +1465,6 @@ export function ToolAdministration({
 								description="One argument per line"
 								onChange={(event) => setArgs(event.currentTarget.value)}
 							/>
-							<Textarea
-								className="mcp-wide"
-								label="Environment"
-								value={env}
-								autosize
-								minRows={2}
-								description="One NAME=value entry per line"
-								onChange={(event) => setEnv(event.currentTarget.value)}
-							/>
 						</>
 					)}
 					<Group className="mcp-editor-actions" justify="flex-end" gap="xs">
@@ -1722,7 +1688,6 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		contextSize: settings.contextSize ?? 0,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
-		postRunHookPlaybookId: settings.postRunHook?.playbookId ?? "",
 		soulDefinition: structuredClone(identity.soulDefinition ?? coreSoul(identity.soul ?? "")),
 		user: identity.user ?? "",
 		heartbeatInstructions,
@@ -1811,7 +1776,6 @@ function payloadFromDraft(
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
 		memoryStore: memoryStoreFromDraft(draft, source),
 	}
-	if (draft.postRunHookPlaybookId) device.postRunHook = { playbookId: draft.postRunHookPlaybookId }
 
 	const preferences: UserPreferences = {
 		defaultBreathingPreset: draft.defaultBreathingPreset,
@@ -1865,22 +1829,6 @@ function parseHeaders(value: string): Record<string, string> | undefined {
 function formatHeaders(value: Record<string, string> | undefined): string {
 	return Object.entries(value ?? {})
 		.map(([name, content]) => `${name}: ${content}`)
-		.join("\n")
-}
-
-function parseEnvironment(value: string): Record<string, string> | undefined {
-	const environment: Record<string, string> = {}
-	for (const line of value.split(/\r?\n/)) {
-		const index = line.indexOf("=")
-		if (index <= 0) continue
-		environment[line.slice(0, index).trim()] = line.slice(index + 1).trim()
-	}
-	return Object.keys(environment).length ? environment : undefined
-}
-
-function formatEnvironment(value: Record<string, string> | undefined): string {
-	return Object.entries(value ?? {})
-		.map(([name, content]) => `${name}=${content}`)
 		.join("\n")
 }
 

@@ -3,7 +3,7 @@
 Three Markdown files own the leading context for their respective modes:
 
 - `data/CONTEXT.md`: foreground conversations, user-reminder autonomy, and the existing tool/playbook renderer.
-- `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, including those started by `call_subconcious`.
+- `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, started through `inner_thought_start`.
 - `data/CONTEXT_SUBCONSCIOUS_AUTONOMY.md`: Clara's self-directed private time.
 
 The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, heartbeat instructions and inline recipes remain in their authoritative stores.
@@ -288,10 +288,6 @@ Current profile's configured recent unique presence entries, newest first with r
 ### `{{DISCOVERY_TOOL_NAMES}}`
 
 JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tools_list"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
-
-### `{{MEMORY_CONFIGURED}}`
-
-Always true: Markdown storage needs no backend selection. Retained for existing custom templates; independent of the automatic-recall master switch.
 
 ### `{{MEMORY_TAXONOMIES}}`
 

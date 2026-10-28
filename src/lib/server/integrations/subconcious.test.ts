@@ -1,9 +1,12 @@
+import runtime from "../core/runtime-config"
+const originalReleaseUrl = runtime.services.inferenceGpuReleaseUrl
 import { afterEach, expect, it, vi } from "vitest"
 import { callSubconcious, releaseGpuForMedia } from "./subconcious"
 vi.mock("../core/settings", () => ({
 	loadSettings: () => Promise.resolve({ llmBaseUrl: "http://router.test/v1", llmApiKey: "test-key" }),
 }))
 afterEach(() => {
+	runtime.services.inferenceGpuReleaseUrl = originalReleaseUrl
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 })
@@ -83,9 +86,10 @@ it("does not start cancelled work and forwards cancellation during inference", a
 it("requests only the configured idle GPU release endpoint", async () => {
 	const fetch = vi.fn().mockResolvedValue(Response.json({ released: [] }))
 	vi.stubGlobal("fetch", fetch)
+	runtime.services.inferenceGpuReleaseUrl = ""
 	await releaseGpuForMedia()
 	expect(fetch).not.toHaveBeenCalled()
-	vi.stubEnv("INFERENCE_GPU_RELEASE_URL", "http://router.test/release-idle")
+	runtime.services.inferenceGpuReleaseUrl = "http://router.test/release-idle"
 	await releaseGpuForMedia()
 	expect(fetch).toHaveBeenCalledOnce()
 	fetch.mockResolvedValueOnce(new Response(null, { status: 409 }))

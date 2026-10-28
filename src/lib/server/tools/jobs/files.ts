@@ -43,7 +43,7 @@ const allActions = (chat: MarkdownChat) => [
 const pending = (row: JobRecord) => ["queued", "running", "pending"].includes(row.status)
 const hash = (text: string) => createHash("sha256").update(text).digest("hex")
 const validPayload = (path: string) =>
-	/^(args|result|comic|call-results)\.json$/.test(path) || /^iterations\/\d+\/(meta|result)\.json$/.test(path)
+	/^(args|result|call-results)\.json$/.test(path) || /^iterations\/\d+\/(meta|result)\.json$/.test(path)
 
 /** Actions live in their owning conversation; standalone work owns one small Markdown document. */
 export class JobFiles {
@@ -81,7 +81,7 @@ export class JobFiles {
 			for (const { id, path } of documentFiles(this.chats)) this.loadOwner(path, id)
 			if (existsSync(this.root))
 				for (const name of readdirSync(this.root)) {
-					if (!name.endsWith(".md")) throw new JobStorageError("Action storage requires migration")
+					if (!name.endsWith(".md")) throw new JobStorageError("Unexpected file in action storage")
 					const id = name.slice(0, -3)
 					this.loadOwner(this.standalone(id), null)
 				}

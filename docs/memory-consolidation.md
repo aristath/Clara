@@ -139,14 +139,14 @@ actual prompts against synthetic accounts in a disposable local catalogue. It
 reads configured inference settings and can use an operator-supplied embedding
 URL. It waits for idle inference before requests and never writes to the source
 settings or a production catalogue. Run it only when explicitly enabled with
-`CLARA_MEMORY_REVISION_LIVE` and `CLARA_MEMORY_REVISION_SETTINGS`.
+`memoryRevisionLive` in `.test-config.json` and `memoryRevisionSettings` in `.test-config.json`.
 
-A private sequential case can be exercised with `CLARA_MEMORY_REVISION_CASE`
+A private sequential case can be exercised with `memoryRevisionCase` in `.test-config.json`
 pointing to a JSON file containing `base`, `incoming`, `expectedSubject`, optional
 `expectedAccountCount`, and `preservePatterns`. The records remain outside the
 repository. Each capture is revised and reviewed before the next is introduced.
 The test fails on the first request or publication failure rather than repairing
-outputs or manually retrying until success. `CLARA_MEMORY_REVISION_REPORT` selects
+outputs or manually retrying until success. `memoryRevisionReport` in `.test-config.json` selects
 a local JSON report containing every supplied input, proposal and reviewed result.
 This path uses the same settings and optional embedding URL as the synthetic live
 test. No production catalogue is opened for writing.

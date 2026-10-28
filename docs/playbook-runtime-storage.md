@@ -16,7 +16,7 @@ Per-user tool jobs keep the original playbook run ID when waiting or reattaching
 - `runs/.../events/<timestamp>-<global-ID>.json`: complete structural event payloads, in original chronological/ID order.
 - `state.json`: bounded order/event/revision allocation state, including the migrated SQLite sequence high-water.
 - `pending/<operation-ID>.json`: short-lived recoverable transactions; removed after all records are durable.
-- `initialized`: verified initialization/migration guard.
+- `initialized`: verified initialization guard.
 - `writer.json`: exclusive Core ownership, recording PID and Linux process start identity.
 
 Exact IDs remain inside records; slashes and loop paths never become filesystem
@@ -27,7 +27,7 @@ private; symlinks and non-regular records are rejected.
 
 One Core process may write this root. Store handles share a process-wide writer
 across module reloads. A second live process is rejected; a dead PID/start identity
-can be reclaimed. Operators must serialize service starts and offline migration.
+can be reclaimed. Operators must serialize service starts and offline maintenance.
 An ambiguous ownership file must be restored from backup while Core is stopped;
 Core must not guess that another writer is absent.
 

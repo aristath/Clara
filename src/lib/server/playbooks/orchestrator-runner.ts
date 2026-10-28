@@ -6,7 +6,6 @@ import { basename, join } from "node:path"
 import { createRequire } from "node:module"
 import type OpenAI from "openai"
 import type { ExecutionEvent } from "./execution-types"
-import type { StepLogFn } from "../observability/run-logs"
 import type { ToolPermissionScope } from "../tools/permissions"
 import type { ToolContext } from "../tools/registry"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -162,7 +161,6 @@ export interface OrchestratorRuntime {
 	stepId: string
 	stepLabel: string
 	loopPath: string
-	logFn: StepLogFn
 	initialOutputs?: Record<string, string>
 	checkpoint?: OrchestratorCheckpoint
 }
@@ -210,7 +208,6 @@ export async function* runOrchestrator(
 		model,
 		signal,
 		stepControl,
-		logFn,
 		initialOutputs,
 		checkpoint,
 	} = runtime
@@ -243,8 +240,6 @@ export async function* runOrchestrator(
 			}
 		}
 
-		logFn("orchestrator_prompt", undefined, `Prompt: ${stepName} (${file})`)
-
 		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
 		try {
 			const promptReasoningEffort =
@@ -273,7 +268,6 @@ export async function* runOrchestrator(
 				signal: callSignal,
 				toolCtx: promptToolContext,
 				toolPermissionScope,
-				logFn,
 				workspace,
 				playbookId,
 				playbookCwd: workDir,
@@ -304,7 +298,6 @@ export async function* runOrchestrator(
 		const ext = file.split(".").pop()?.toLowerCase()
 		const interp = ext === "js" || ext === "mjs" ? "node" : ext === "py" ? "python" : ext === "sh" ? "sh" : "node"
 		const cmd = `${interp} ${shellEscape(scriptFile)}`
-		logFn("orchestrator_run", undefined, `Running: ${cmd}`)
 		// Start from the shared orchestrator env (so process.env edits propagate), then
 		// layer the Clara vars and any per-call overrides on top.
 		const env = {
@@ -332,7 +325,6 @@ export async function* runOrchestrator(
 		args?: Record<string, unknown>,
 		options?: { timeoutSeconds?: number },
 	): Promise<string> {
-		logFn("orchestrator_tool", name, JSON.stringify(args ?? {}, null, 2))
 		assertToolAllowed(toolPermissionScope, name)
 
 		const timeoutSeconds = options?.timeoutSeconds
@@ -390,7 +382,6 @@ export async function* runOrchestrator(
 		const callKey = `call:${callIndex++}`
 		const cached = checkpoint?.get(callKey)
 		if (cached !== undefined) {
-			logFn("orchestrator_replay", undefined, `Replaying cached ${kind} ${label} (${callKey})`)
 			lastOutput = cached
 			return cached
 		}
@@ -423,7 +414,6 @@ export async function* runOrchestrator(
 			JSON.parse(
 				await checkpointed("tool-result", name, async (callKey) => {
 					assertToolAllowed(toolPermissionScope, name)
-					logFn("orchestrator_tool", name, JSON.stringify(args))
 					const execute = async (callSignal?: AbortSignal, parentJobId?: string) => {
 						const result = await callBuiltinTool(name, args, {
 							...toolContext,
@@ -470,17 +460,24 @@ export async function* runOrchestrator(
 		playbook: { id: playbookId, dir: playbookDir, cwd: workDir, runId },
 	}
 
-	// A fresh vm context has no working `console` (output is silently dropped), so route
-	// console.* through logFn to keep orchestrator status messages visible in the run log.
-	const formatArg = (a: unknown): string => {
-		if (typeof a === "string") return a
+	// Console progress travels with the run's structured events, never a separate file log.
+	const formatArg = (value: unknown): string => {
+		if (typeof value === "string") return value
 		try {
-			return JSON.stringify(a)
+			return JSON.stringify(value)
 		} catch {
-			return String(a)
+			return String(value)
 		}
 	}
-	const consoleLog = (...args: unknown[]): void => logFn("orchestrator_log", undefined, args.map(formatArg).join(" "))
+	const consoleLog = (...args: unknown[]): void => {
+		const text = args.map(formatArg).join(" ")
+		eventQueue.push({
+			type: "node:token",
+			id: runtime.stepId,
+			text: `${text}\n`,
+			...(runtime.loopPath ? { loopPath: runtime.loopPath } : {}),
+		})
+	}
 	const sandboxConsole = { log: consoleLog, info: consoleLog, warn: consoleLog, error: consoleLog, debug: consoleLog }
 
 	// Inherit the real process (argv, cwd, platform, …) but shadow env with the shared,

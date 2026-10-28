@@ -66,7 +66,6 @@ async function start() {
 	const { id: sessionId } = (await session.json()) as { id: string }
 	const response = await api("/api/chat", {
 		method: "POST",
-		headers: { "x-clara-chat-stream": "structured" },
 		body: JSON.stringify({
 			sessionId,
 			messages: [{ role: "user", content: { version: 1, parts: [{ type: "text", text: "Make an image." }] } }],
@@ -348,9 +347,7 @@ describe("automatic image attachments", () => {
 			.find((event) => event?.type === "image")
 		if (imageEvent?.type !== "image") throw new Error("Image missing from stream")
 		expect(imageEvent.assetId).toBe(images(before)[0].assetId)
-		const replay = await api(`/api/chat?sessionId=${sessionId}&runId=${response.headers.get("X-Chat-Run-Id")}`, {
-			headers: { "x-clara-chat-stream": "structured" },
-		})
+		const replay = await api(`/api/chat?sessionId=${sessionId}&runId=${response.headers.get("X-Chat-Run-Id")}`, {})
 		expect(await replay.text()).toContain(imageEvent.assetId)
 		expect(images((await rows(sessionId)).find((row) => row.id === assistantId)!)).toEqual(images(before))
 	})

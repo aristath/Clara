@@ -4,16 +4,19 @@
 import base64
 import io
 import json
-import os
+import sys
 import wave
 from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from clara_config import CONFIG
+
 
 def main():
-    base = os.environ.get("TTS_BASE_URL", "http://127.0.0.1:8898")
-    output = Path(os.environ.get("QWEN_TTS_CHECK_OUTPUT", "qwen-tts-qualification"))
+    base = CONFIG["services"]["ttsBaseUrl"]
+    output = Path(sys.argv[1] if len(sys.argv) > 1 else "qwen-tts-qualification")
     output.mkdir(parents=True, exist_ok=True)
     with httpx.Client(base_url=base, timeout=900) as client:
         info = client.get("/v1/voices").raise_for_status().json()

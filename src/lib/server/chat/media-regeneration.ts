@@ -36,7 +36,6 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 				"reference_image_size",
 				"start_frame",
 				"end_frame",
-				"reference_image",
 				"reference_images",
 				"reference_videos",
 				"reference_audios",
@@ -62,7 +61,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		if (model === "wan-remix" && typeof p.start_frame !== "string")
 			throw new Error("The saved starting frame is unavailable")
 		const count =
-			["reference_image", "start_frame", "end_frame"].filter((k) => typeof p[k] === "string").length +
+			["start_frame", "end_frame"].filter((k) => typeof p[k] === "string").length +
 			["reference_images", "reference_videos", "reference_audios"].reduce(
 				(n, k) => n + (Array.isArray(p[k]) ? p[k].length : 0),
 				0,

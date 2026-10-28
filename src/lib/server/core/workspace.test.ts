@@ -203,21 +203,6 @@ describe("expandSettings", () => {
 		expect(out.mcpServers[0].args).toEqual(["-y", "fs-mcp", `${CLARA}/raw`])
 	})
 
-	it("expands ~/ in mcpServers env values", () => {
-		const out = expandSettings({
-			...base,
-			mcpServers: [
-				{
-					name: "toolbox",
-					command: "npx",
-					args: [],
-					env: { TOOLBOX_DB_PATH: "~/toolbox.db" },
-				},
-			],
-		})
-		expect(out.mcpServers[0].env?.TOOLBOX_DB_PATH).toBe(`${HOME}/toolbox.db`)
-	})
-
 	it("expands @/ in mcpServers command", () => {
 		const out = expandSettings({
 			...base,

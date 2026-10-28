@@ -7,7 +7,7 @@ import type { MarkdownMemoryEngine, EngineDocument, EngineResults } from "$lib/s
 import { POST } from "./route"
 
 const configuration = {
-	memoryStore: {},
+	memoryStore: { embeddingModel: "preview-fixture", embeddingDims: 768 },
 	memoryContext: {
 		enabled: true,
 		user: { limit: 3, minScore: 0.6 },

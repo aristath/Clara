@@ -41,7 +41,10 @@ it("lists every available image style in the how-to without a catalog lookup", (
 	)
 	expect(text).not.toMatch(/ComfyUI|ModelSamplingSD3|recipe\.json|ReID|mapped arguments|default=null|VAEDecode/)
 	const mediaGuidance = text.slice(text.indexOf(recipe("image").usage!))
-	expect(mediaGuidance.length).toBeLessThan(4000)
+	for (const name of ["image", "video"])
+		expect(recipe(name).usage).toContain("The pipeline supplies my configured appearance")
+	expect(recipe("video").usage).toContain("Leave ordinary breathing and incidental motion implicit")
+	expect(mediaGuidance.length).toBeLessThan(5000)
 })
 it("executes the documented anime shortcode with the same inherited defaults", () => {
 	const r = recipe("image"),

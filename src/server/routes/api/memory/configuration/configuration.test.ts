@@ -10,13 +10,7 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
-it("resolves saved paths and inherited defaults without initializing storage or exposing credentials", async () => {
-	vi.stubEnv("MEM0_USER_ID", "inherited-scope")
-	vi.stubEnv("MEM0_COLLECTION", "inherited-collection")
-	vi.stubEnv("MEM0_EMBEDDING_MODEL", "inherited-model")
-	vi.stubEnv("MEM0_EMBEDDING_BASE_URL", "http://inherited/v1")
-	vi.stubEnv("MEM0_EMBEDDING_API_KEY", "secret-environment-key")
-	vi.stubEnv("MEM0_EMBEDDING_DIMS", "1024")
+it("resolves saved paths and built-in defaults without initializing storage or exposing credentials", async () => {
 	vi.spyOn(settings, "loadSettings").mockResolvedValue({
 		memoryStore: {
 			userId: "configured-scope",
@@ -30,9 +24,13 @@ it("resolves saved paths and inherited defaults without initializing storage or 
 	expect(one.collections.normal).toBe(two.collections.normal)
 	expect(existsSync(one.collections.normal)).toBe(false)
 	expect(one.defaults).toEqual({
-		scope: "inherited-scope",
-		collection: "inherited-collection",
-		embedding: { model: "inherited-model", baseUrl: "http://inherited/v1", dimensions: 1024 },
+		scope: "clara",
+		collection: "clara_memories",
+		embedding: {
+			model: "BAAI/bge-m3",
+			baseUrl: "http://127.0.0.1:18200/v1",
+			dimensions: 1024,
+		},
 	})
 	expect(one.revisionPrompt).toContain("complete revisions")
 	expect(one.reviewPrompt).toContain("previous memories")
@@ -40,8 +38,6 @@ it("resolves saved paths and inherited defaults without initializing storage or 
 })
 
 it("resolves an unset scope through the same defaults as the engine", async () => {
-	vi.stubEnv("MEM0_USER_ID", "")
-	vi.stubEnv("MEM0_COLLECTION", "")
 	vi.spyOn(settings, "loadSettings").mockResolvedValue({} as Settings)
 	const result = (await (await GET()).json()) as MemoryConfiguration
 	expect(result.defaults.scope).toBe("clara")

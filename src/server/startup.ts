@@ -1,3 +1,4 @@
+import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { startMemoryConsolidation, stopMemoryConsolidation } from "$lib/server/memory/consolidation-service"
 import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
@@ -35,7 +36,7 @@ import { startPlaybookCleanup, stopPlaybookCleanup } from "$lib/server/playbooks
 
 let started = false
 
-export function startBackgroundServices(corePort = Number(process.env.PORT) || 3000): void {
+export function startBackgroundServices(corePort = runtime.server.port): void {
 	if (started) return
 	installInnerRecipes()
 	installSoundRecipe()

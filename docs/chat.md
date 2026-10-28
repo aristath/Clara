@@ -129,10 +129,8 @@ other levels send their configured effort label. Choosing `off` does not change
 the device default or the automatic effort used by workers and playbooks. An
 empty configured level list still hides the selector and omits reasoning options.
 
-Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with
-`Content-Type: application/x-ndjson`. Without the header, the response is
-`text/plain` with inline tool/reasoning markers. There is no SSE chat-response
-transport in the HTTP API. The web app carries chat, activity, and audio-meter
+Chat responses use newline-delimited JSON with
+`Content-Type: application/x-ndjson`. The web app carries chat, activity, and audio-meter
 updates over one shared WebSocket per tab; see [web live updates](web-live-updates.md).
 The HTTP streaming endpoints remain available for other clients.
 
@@ -143,7 +141,7 @@ and [event types](../packages/clara-shared/src/types.ts) define the full shapes.
 The parser accumulates one ordered `MessageContent`; prose previews are derived
 when needed rather than building a second transcript containing tool payloads.
 Core exposes typed committed-event subscriptions. Pipe uses those subscriptions
-directly, and the HTTP adapter owns NDJSON/plaintext serialization.
+directly, and the HTTP adapter owns NDJSON serialization.
 See [API](api.md#chat-streams) for examples and headers.
 
 Reconnect through `GET /api/chat` by run/session ID and `afterEventIndex`.
@@ -251,8 +249,7 @@ The archive is unchanged by context selection. `chat_read_file`,
 owning user's chats directory. Reads and searches enforce private-chat locks;
 edits require a matching file hash and an inactive conversation. Complete tool
 arguments/results stay in the transcript while model projections remain bounded.
-`read_chat_messages` remains available for exact IDs and ranges. Archived legacy
-summaries stay in the file for safekeeping and never enter the rolling window.
+`read_chat_messages` remains available for exact IDs and ranges.
 
 ## Overflow recovery and large tool output
 

@@ -134,47 +134,6 @@ for logical modules and ordering instead of reading manifests or legacy flat
 revisions.
 
 History retains complete revisions. Operator restoration restores both voice
-collections and all lists as a new revision. Restoring old shared or flat history
-creates independent exact copies; it does not resume shared mutable modules.
+collections and all lists as a new revision. Restoration accepts complete definitions with independent voice namespaces.
 Damaged revisions fall back to an earlier complete revision, never a mixture of
 files from different revisions.
-
-## Exact migration
-
-Stop Core and manual identity writers before migration, using Core's home and
-filesystem ownership:
-
-```sh
-node scripts/migrate-soul-modules.mjs --dry-run
-node scripts/migrate-soul-modules.mjs
-node scripts/migrate-soul-modules.mjs --verify
-```
-
-`--home /path/to/test-home` selects a rehearsal home with `.clara/users/`.
-The dry run only reads. Migration adds one complete revision, copying each
-shared module's exact text to a separate suffixed file and redirecting private
-lists in their existing order. All three assembled contexts are checked for
-exact equality. Existing independent variants are preserved. An ambiguous
-collision with different text fails rather than overwriting either version.
-Already separated identities are unchanged on repeat runs.
-
-The script prints checksums, not private text. Existing history, USER, memories,
-chats and other files remain untouched. New profiles start with independent
-CORE copies containing the existing seed text unchanged.
-
-To import separately prepared private variants, first finish editing them, then
-use an explicit source directory and owner. This reads only
-`SOUL-NAME-SUBCONSCIOUS.md` regular files, leaving the source directory intact:
-
-```sh
-node scripts/migrate-soul-modules.mjs --user user-1 --subconscious-dir /path/to/prepared --dry-run
-node scripts/migrate-soul-modules.mjs --user user-1 --subconscious-dir /path/to/prepared
-node scripts/migrate-soul-modules.mjs --user user-1 --subconscious-dir /path/to/prepared --verify
-```
-
-Prepared variants replace only the corresponding private module copies in the
-new revision. Private lists keep their order and selections; a new module absent
-from those lists stays available but uninjected. Foreground words and ordering
-stay identical. Checksums verify each imported body exactly. Files added directly
-beside an older revision's manifest are not active until explicitly imported;
-the runtime never silently discovers unpublished files.

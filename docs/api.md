@@ -73,9 +73,7 @@ The GET receipt contains `playbookRunId: null` when no visible active run exists
 
 ## Chat streams
 
-Send `X-Clara-Chat-Stream: structured` for `application/x-ndjson`. Without the header,
-Core returns a `text/plain` stream with inline reasoning/tool markers.
-Both POST and reconnect GET support this distinction.
+Both POST and reconnect GET return `application/x-ndjson` chat events.
 
 Structured events are defined by [ChatStreamEvent](../packages/clara-shared/src/types.ts)
 and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). They include

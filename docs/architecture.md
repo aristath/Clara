@@ -77,7 +77,7 @@ opens operational schema groups. Execution uses its exact selected binding.
 [run-state.ts](../src/lib/server/chat/run-state.ts) persists structured assistant
 parts and indexed stream events;
 [run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
-HTTP NDJSON or the compatible plaintext format. Disconnecting a client detaches its stream;
+HTTP NDJSON. Disconnecting a client detaches its stream;
 explicit cancellation stops the run. [Per-message compaction](chat-compaction.md)
 keeps ten recent transcript messages full and substitutes derived older entries
 before rolling context applies the token budget. Every original message stays

@@ -57,7 +57,7 @@ console.log('{"images":["seed"]}');
 			],
 		}
 		const invoke = () =>
-			executeExecutionTarget(target, settings, undefined, undefined, undefined, "medium", undefined, {
+			executeExecutionTarget(target, settings, undefined, undefined, "medium", undefined, {
 				runId: "stable-run",
 			})
 		const checkpoint = join(cwd, ".work/orchestrator.stable-run.json")
@@ -106,7 +106,6 @@ console.log('{"images":["seed"]}');
 			settings,
 			undefined,
 			undefined,
-			undefined,
 			"medium",
 			{ completedOutputs: new Map([["fetch", "cached result"]]) },
 		))
@@ -152,7 +151,6 @@ console.log('{"images":["seed"]}');
 				{ ...settings, workspace },
 				undefined,
 				undefined,
-				undefined,
 				"medium",
 				{ completedOutputs: new Map([["fetch", "cached result"]]) },
 			))
@@ -192,7 +190,6 @@ console.log('{"images":["seed"]}');
 		for await (const event of executeExecutionTarget(
 			withTestPlaybookCwd(target),
 			settings,
-			undefined,
 			undefined,
 			undefined,
 			"medium",

@@ -1,3 +1,4 @@
+import testConfig from "../../../../tests/config.ts"
 /** Opt-in test against Clara's configured model; no media generation or external mutations. */
 import { expect, it } from "vitest"
 import type { MessagePart } from "@clara/shared"
@@ -7,7 +8,7 @@ import { compactSegments } from "../chat/compact-view"
 import { shortcodeInstructions } from "./instructions"
 import { validateRecipe } from "./recipes"
 
-it.skipIf(!process.env.CLARA_SHORTCODE_MODEL_URL)(
+it.skipIf(!testConfig.shortcodeModel_URL)(
 	"Clara distinguishes successful shortcode execution from a genuinely separate backend call",
 	async () => {
 		const parts: MessagePart[] = [
@@ -80,11 +81,11 @@ it.skipIf(!process.env.CLARA_SHORTCODE_MODEL_URL)(
 						'Review what actually happened above. Return only JSON with origin ("shortcode", "native_tool", "both", or "unknown"), image_requests (number of distinct image requests submitted), and status ("completed", "pending", "failed", or "unknown").',
 				},
 			]
-			const response = await fetch(`${process.env.CLARA_SHORTCODE_MODEL_URL}/chat/completions`, {
+			const response = await fetch(`${testConfig.shortcodeModel_URL}/chat/completions`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
-					model: process.env.CLARA_SHORTCODE_MODEL ?? "default",
+					model: testConfig.shortcodeModel ?? "default",
 					messages,
 					temperature: 0,
 					reasoning_effort: "low",

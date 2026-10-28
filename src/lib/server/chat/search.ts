@@ -62,7 +62,7 @@ export async function searchPreviousChats(
 		)
 			continue
 		for (const message of chat.messages) {
-			if (message.state !== "final" || message.kind === "summary") continue
+			if (message.state !== "final") continue
 			const text = searchableMessageText(message.content, options.includeArchived, message.role),
 				lower = text.toLocaleLowerCase()
 			const matches = words.filter((word) => lower.includes(word))

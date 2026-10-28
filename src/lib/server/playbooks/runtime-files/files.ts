@@ -29,7 +29,6 @@ interface Allocation {
 	nextOrder: number
 	nextEventId: number
 	nextRevision: number
-	migrationFingerprint?: string
 }
 interface Operation {
 	revision: number
@@ -45,11 +44,11 @@ export class PendingPlaybookSave extends PlaybookStorageError {
 const registryKey = Symbol.for("clara.playbook-runtime-files")
 const shared = globalThis as typeof globalThis & { [registryKey]?: Map<string, PlaybookFiles> }
 const writers = (shared[registryKey] ??= new Map<string, PlaybookFiles>())
-export function playbookFiles(root: string, legacy?: string): PlaybookFiles {
+export function playbookFiles(root: string): PlaybookFiles {
 	const path = resolve(root)
 	let files = writers.get(path)
 	if (!files) {
-		files = new PlaybookFiles(path, legacy)
+		files = new PlaybookFiles(path)
 		writers.set(path, files)
 	}
 	return files
@@ -99,7 +98,6 @@ function ownerIdentity(): string {
 }
 export class PlaybookFiles {
 	readonly root: string
-	private legacy?: string
 	private ready = false
 	private ownsLock = false
 	private staging: Map<string, unknown> | null = null
@@ -112,9 +110,8 @@ export class PlaybookFiles {
 	private broken = new Set<string>()
 	private deferred = new Map<string, () => void>()
 	private loaded = false
-	constructor(root: string, legacy?: string) {
+	constructor(root: string) {
 		this.root = root
-		this.legacy = legacy
 	}
 	private lock(): void {
 		if (this.ownsLock) return
@@ -155,8 +152,6 @@ export class PlaybookFiles {
 		if (this.ready) return
 		assertRealDirectory(this.root)
 		const fresh = !existsSync(this.root) || readdirSync(this.root).length === 0
-		if (fresh && this.legacy && existsSync(this.legacy))
-			throw new PlaybookStorageError("Playbook runtime migration is required")
 		mkdirSync(this.root, { recursive: true, mode: 0o700 })
 		this.lock()
 		if (fresh) {
@@ -164,7 +159,7 @@ export class PlaybookFiles {
 			writeCopies(join(this.root, "state.json"), envelope({ nextOrder: 1, nextEventId: 1, nextRevision: 1 }, 0))
 			writeAtomicFile(join(this.root, "initialized"), "initialized\n")
 		}
-		if (!existsSync(join(this.root, "initialized")) && !(this.legacy && existsSync(this.legacy))) {
+		if (!existsSync(join(this.root, "initialized"))) {
 			const allowed = new Set(["writer.json", "state.json", "state.json.bak", "queue", "runs", "pending"])
 			const empty = ["queue", "runs", "pending"].every(
 				(dir) => !existsSync(join(this.root, dir)) || readdirSync(join(this.root, dir)).length === 0,
@@ -178,17 +173,12 @@ export class PlaybookFiles {
 						envelope({ nextOrder: 1, nextEventId: 1, nextRevision: 1 }, 0),
 					)
 				const initial = allocation(readCopies(join(this.root, "state.json")).value)
-				if (
-					initial.nextOrder === 1 &&
-					initial.nextEventId === 1 &&
-					initial.nextRevision === 1 &&
-					!initial.migrationFingerprint
-				)
+				if (initial.nextOrder === 1 && initial.nextEventId === 1 && initial.nextRevision === 1)
 					writeAtomicFile(join(this.root, "initialized"), "initialized\n")
 			}
 		}
 		if (!existsSync(join(this.root, "initialized")))
-			throw new PlaybookStorageError("Playbook runtime initialization/migration is incomplete")
+			throw new PlaybookStorageError("Playbook runtime initialization is incomplete")
 		for (const directory of ["queue", "runs", "pending"]) {
 			assertRealDirectory(join(this.root, directory))
 			if (!lstatSync(join(this.root, directory), { throwIfNoEntry: false })?.isDirectory())

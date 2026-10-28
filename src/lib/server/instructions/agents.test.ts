@@ -8,6 +8,7 @@ const roots: string[] = []
 afterEach(() => {
 	vi.resetModules()
 	vi.doUnmock("./skills")
+	vi.doUnmock("../core/app-root")
 	vi.unstubAllEnvs()
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
@@ -38,7 +39,7 @@ skills:
 Base prompt.
 `,
 		)
-		vi.stubEnv("CLARA_APP_ROOT", root)
+		vi.doMock("../core/app-root", () => ({ appRoot: () => root }))
 		vi.doMock("./skills", () => ({
 			loadSkill: vi.fn((id: string) =>
 				Promise.resolve(
@@ -81,7 +82,7 @@ name: 42
 Base prompt.
 `,
 		)
-		vi.stubEnv("CLARA_APP_ROOT", root)
+		vi.doMock("../core/app-root", () => ({ appRoot: () => root }))
 
 		const { resolveAgent } = await import("./agents")
 
@@ -103,7 +104,7 @@ description: broken
 Skill body.
 `,
 		)
-		vi.stubEnv("CLARA_APP_ROOT", root)
+		vi.doMock("../core/app-root", () => ({ appRoot: () => root }))
 
 		const { loadSkill } = await import("./skills")
 

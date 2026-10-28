@@ -105,45 +105,11 @@ export interface MemoryListOptions {
 	offset?: number
 }
 
-export type MemoryIdQueryOperator =
-	| "eq"
-	| "ne"
-	| "contains"
-	| "starts_with"
-	| "ends_with"
-	| "gt"
-	| "gte"
-	| "lt"
-	| "lte"
-	| "exists"
-	| "not_exists"
-	| "in"
-	| "not_in"
-
-export interface MemoryIdQueryWhere {
-	field: string
-	op: MemoryIdQueryOperator
-	value?: string | number | boolean | (string | number | boolean)[]
-}
-
-export interface MemoryIdQuerySort {
-	field: string
-	direction?: "asc" | "desc"
-}
-
-export interface MemoryIdQueryOptions {
-	text?: string
-	textFields?: string[]
-	tagsAll?: string[]
-	tagsAny?: string[]
-	tagsNone?: string[]
-	where?: MemoryIdQueryWhere[]
-	dateField?: string
-	dateFrom?: string
-	dateTo?: string
-	sort?: MemoryIdQuerySort[]
-	limit?: number
-	offset?: number
+export interface MemoryStoreDiagnostics {
+	backend: string
+	baseUrl?: string
+	dbPath?: string
+	duplicateThreshold?: number
 }
 
 export interface MemorySearchOptions {
@@ -180,7 +146,6 @@ export interface MemoryStore {
 	 * [0, 1] semantic similarity for the match.
 	 */
 	searchSimilar(query: string, options?: MemorySearchOptions): Promise<MemorySearchMatch[]>
-	queryIds?(options: MemoryIdQueryOptions): Promise<string[]>
 	store(input: MemoryStoreInput): Promise<MemoryStoreResult>
 	update(id: string, input: MemoryStoreUpdateInput): Promise<MemoryRecord | null>
 	get(id: string): Promise<MemoryRecord | null>

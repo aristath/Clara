@@ -10,7 +10,10 @@
 			"default": null,
 			"omit_if_default": true,
 			"description": "wan-remix (default, silent) or minimax-h3 (with sound).",
-			"valid_options": ["wan-remix", "minimax-h3"]
+			"valid_options": [
+				"wan-remix",
+				"minimax-h3"
+			]
 		},
 		"start_frame": {
 			"type": "string",
@@ -198,12 +201,6 @@
 			"omit_if_default": true,
 			"description": "MiniMax generated audio toggle, default from recipe (true). WAN is silent and requires false."
 		},
-		"reference_image": {
-			"type": "string",
-			"default": null,
-			"omit_if_default": true,
-			"description": "MiniMax single image path or owned asset ID, prepended to reference_images; does not anchor endpoints."
-		},
 		"reference_images": {
 			"type": "array",
 			"default": null,
@@ -270,7 +267,6 @@
 		"temporal_size": "$props.temporal_size",
 		"temporal_overlap": "$props.temporal_overlap",
 		"include_audio": "$props.include_audio",
-		"reference_image": "$props.reference_image",
 		"reference_images": "$props.reference_images",
 		"reference_videos": "$props.reference_videos",
 		"reference_audios": "$props.reference_audios",
@@ -278,9 +274,9 @@
 		"reference_image_size": "$props.reference_image_size"
 	},
 	"examples": [
-		"<video>Clara turns toward the window, her short auburn hair moving gently</video>",
+		"<video>Clara turns toward the window</video>",
 		"<video start_frame=\"IMAGE_ASSET_ID\" end_frame=\"ENDING_ASSET_ID\" frames=49 steps=8>She raises her hand slowly</video>",
 		"<video model=\"minimax-h3\" entities='[]' include_audio=true>A boat drifts; gentle water sounds</video>"
 	],
-	"usage": "Use <video>Clara slowly waving by a window</video> to create and attach a short silent video of me. start_frame=\"ASSET_ID\" animates an existing image; end_frame=\"ASSET_ID\" sets the ending image. Omit start_frame to create one automatically. Images can also be local paths.\nFor anime: <video start_frame_options='{\"style\":\"retroanime\"}'>Clara waves</video>. The starting image accepts the same styles and settings as <image>; start_frame_prompt describes a different opening pose.\nUse duration_seconds=5 for length, or frames=81 fps=16 for exact timing. frames accepts 1,5,9,… and overrides duration. width/height use multiples of 16. Other controls: steps, guidance, negative_prompt, seed (-1=random), entities='[]' for scenes without my identity. Omit args for normal settings.\nmodel=\"wan-remix\" is default. For sound: <video model=\"minimax-h3\" duration_seconds=4>Clara walks beside a pond; gentle water sounds.</video>. MiniMax uses 24fps, 1–15 seconds, dimensions in multiples of 32; include_audio=false silences it. Use reference_image, reference_images (up to 9), reference_videos or reference_audios (up to 3 each; 12 files total) for MiniMax references, instead of start/end frames. reference_image_size=\"match\" or \"max\" chooses reference detail; include_reference_video_audio=false ignores reference soundtracks."
+	"usage": "Use <video>Clara slowly waving by a window</video> to create and attach a short silent video of me. start_frame=\"ASSET_ID\" animates an existing image; end_frame=\"ASSET_ID\" sets the ending image. Omit start_frame to create one automatically. Images can also be local paths.\nThe pipeline supplies my configured appearance; I do not repeat my face, hair, body or other identity details. With an existing start_frame, let the image establish appearance and the starting scene. Describe what happens next and how the camera moves; add scene details only when needed. Leave ordinary breathing and incidental motion implicit unless I specifically want to emphasize them. A sleeping loop can simply say: \"She sleeps peacefully. The camera remains still.\"\nFor anime: <video start_frame_options='{\"style\":\"retroanime\"}'>Clara waves</video>. The starting image accepts the same styles and settings as <image>; start_frame_prompt describes a different opening pose.\nUse duration_seconds=5 for length, or frames=81 fps=16 for exact timing. frames accepts 1,5,9,… and overrides duration. width/height use multiples of 16. Other controls: steps, guidance, negative_prompt, seed (-1=random), entities='[]' for scenes without my identity. Omit args for normal settings.\nmodel=\"wan-remix\" is default. For sound: <video model=\"minimax-h3\" duration_seconds=4>Clara walks beside a pond; gentle water sounds.</video>. MiniMax uses 24fps, 1–15 seconds, dimensions in multiples of 32; include_audio=false silences it. Use reference_images (up to 9), reference_videos or reference_audios (up to 3 each; 12 files total) for MiniMax references, instead of start/end frames. reference_image_size=\"match\" or \"max\" chooses reference detail; include_reference_video_audio=false ignores reference soundtracks."
 }

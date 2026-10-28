@@ -15,6 +15,8 @@ import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
+from clara_config import CONFIG
+
 FRAME_BYTES = 2560
 MODEL_NAME = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 
@@ -50,7 +52,7 @@ def main():
         raise ValueError("Invalid detector configuration")
     config = json.loads(config_line)
     wake_phrase = phrase(config.get("phrase", "Clara"))
-    root = Path(os.environ.get("CLARA_WAKE_ROOT", str(Path.home() / "clara-wakeword")))
+    root = Path.home() / CONFIG["audio"]["wakeRoot"]
     mode = config.get("mode", "wake")
     if mode not in ("wake", "always-on"):
         raise ValueError("Invalid listening mode")

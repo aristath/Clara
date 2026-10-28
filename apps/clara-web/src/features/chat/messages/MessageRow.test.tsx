@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { formatToolResultTrace, normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
+import { normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
@@ -303,12 +303,12 @@ describe("chat/MessageRow", () => {
 		expect(document.body.querySelector(".tool-receipt-panel code")?.textContent).toBe('{\n    "matches": 2\n}')
 	})
 
-	it("keeps all reasoning around a historical tool trace inside the Thinking disclosure", async () => {
+	it("keeps all reasoning around literal tool-like text inside the Thinking disclosure", async () => {
 		view = await renderUi(
 			row({
 				role: "assistant",
 				content: textContent(
-					`<think>Private before${formatToolResultTrace("search", "ok")}**Private after**</think>Public answer`,
+					`<think>Private before[calling tools: search]**Private after**</think>Public answer`,
 				),
 			}),
 		)
@@ -325,7 +325,7 @@ describe("chat/MessageRow", () => {
 		).toBe("Public answer")
 	})
 
-	it("uses the ordered trace once when stored structured tools duplicate it", async () => {
+	it("renders structured tools alongside literal text", async () => {
 		const trace = (kind: "call" | "result", detail: string) =>
 			`<!-- clara-tool-trace:start -->\nTool ${kind}: \`search\`\n\n\`\`\`text\n${detail}\n\`\`\`\n<!-- clara-tool-trace:end -->`
 		const message: LocalChatMessage = {

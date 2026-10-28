@@ -1,3 +1,4 @@
+import testConfig from "../../tests/config.ts"
 import { it, expect, vi } from "vitest"
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -13,14 +14,14 @@ import { memoryReviser } from "$lib/server/memory/revision-model"
 import { readConsolidation } from "$lib/server/memory/consolidation-ledger"
 
 /** Opt-in: configured inference, synthetic accounts and an isolated local catalogue only. */
-it.skipIf(!process.env.CLARA_MEMORY_REVISION_LIVE)(
+it.skipIf(!testConfig.memoryRevisionLive)(
 	"uses the actual writer and reviewer to revise person/topic accounts without losing their voices",
 	async () => {
-		const raw = JSON.parse(readFileSync(process.env.CLARA_MEMORY_REVISION_SETTINGS!, "utf8")) as Settings
+		const raw = JSON.parse(readFileSync(testConfig.memoryRevisionSettings!, "utf8")) as Settings
 		const remote = (value: string) => {
 			const url = new URL(value)
 			if (["127.0.0.1", "localhost"].includes(url.hostname))
-				url.hostname = process.env.CLARA_MEMORY_REVISION_HOST ?? "clara.local"
+				url.hostname = testConfig.memoryRevisionHost ?? "clara.local"
 			return url.toString().replace(/\/$/, "")
 		}
 		const settings: Settings = {
@@ -28,8 +29,7 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_LIVE)(
 			llmBaseUrl: remote(raw.llmBaseUrl),
 			memoryStore: {
 				embeddingModel: raw.memoryStore!.embeddingModel,
-				embeddingBaseUrl:
-					process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ?? remote(raw.memoryStore!.embeddingBaseUrl!),
+				embeddingBaseUrl: testConfig.memoryRevisionEmbeddingUrl ?? remote(raw.memoryStore!.embeddingBaseUrl!),
 				embeddingApiKey: raw.memoryStore!.embeddingApiKey,
 				embeddingDims: raw.memoryStore!.embeddingDims,
 			},
@@ -61,7 +61,7 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_LIVE)(
 				signal?.throwIfAborted()
 				deadline.throwIfAborted()
 				const status = (await fetch(
-					`http://${process.env.CLARA_MEMORY_REVISION_HOST ?? "clara.local"}:8080/api/status`,
+					`http://${testConfig.memoryRevisionHost ?? "clara.local"}:8080/api/status`,
 					{ signal: AbortSignal.any([deadline, ...(signal ? [signal] : [])]) },
 				).then((r) => r.json())) as {
 					models: { active_requests: number }[]
@@ -195,21 +195,21 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_LIVE)(
 )
 
 /** Optional private case data stays outside the repository; the pipeline receives one capture at a time. */
-it.skipIf(!process.env.CLARA_MEMORY_REVISION_CASE)(
+it.skipIf(!testConfig.memoryRevisionCase)(
 	"accumulates a supplied sequence without manual retries or output repairs",
 	async () => {
-		const data = JSON.parse(readFileSync(process.env.CLARA_MEMORY_REVISION_CASE!, "utf8")) as {
+		const data = JSON.parse(readFileSync(testConfig.memoryRevisionCase!, "utf8")) as {
 			base: MarkdownRecord
 			incoming: MarkdownRecord[]
 			expectedSubject: string
 			expectedAccountCount?: number
 			preservePatterns: string[]
 		}
-		const raw = JSON.parse(readFileSync(process.env.CLARA_MEMORY_REVISION_SETTINGS!, "utf8")) as Settings
+		const raw = JSON.parse(readFileSync(testConfig.memoryRevisionSettings!, "utf8")) as Settings
 		const remote = (value: string) => {
 			const u = new URL(value)
 			if (["localhost", "127.0.0.1"].includes(u.hostname))
-				u.hostname = process.env.CLARA_MEMORY_REVISION_HOST ?? "clara.local"
+				u.hostname = testConfig.memoryRevisionHost ?? "clara.local"
 			return u.toString().replace(/\/$/, "")
 		}
 		const e = raw.memoryStore!,
@@ -218,7 +218,7 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_CASE)(
 				llmBaseUrl: remote(raw.llmBaseUrl),
 				memoryStore: {
 					...e,
-					embeddingBaseUrl: process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ?? remote(e.embeddingBaseUrl!),
+					embeddingBaseUrl: testConfig.memoryRevisionEmbeddingUrl ?? remote(e.embeddingBaseUrl!),
 				},
 			}
 		const root = mkdtempSync(join(tmpdir(), "clara-sequential-case-")),
@@ -236,8 +236,7 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_CASE)(
 			),
 			seed = new MarkdownMemoryEngine(root)
 		vi.spyOn(config, "markdownMemoryEngine").mockReturnValue(engine)
-		const reportPath =
-			process.env.CLARA_MEMORY_REVISION_REPORT ?? join(tmpdir(), "clara-sequential-case-report.json")
+		const reportPath = testConfig.memoryRevisionReport ?? join(tmpdir(), "clara-sequential-case-report.json")
 		const calls: {
 				capture: string
 				stage: string
@@ -303,10 +302,9 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_CASE)(
 		const idle = async (signal?: AbortSignal) => {
 			const bounded = AbortSignal.timeout(600000)
 			for (;;) {
-				const s = (await fetch(
-					`http://${process.env.CLARA_MEMORY_REVISION_HOST ?? "clara.local"}:8080/api/status`,
-					{ signal: AbortSignal.any([bounded, ...(signal ? [signal] : [])]) },
-				).then((r) => r.json())) as {
+				const s = (await fetch(`http://${testConfig.memoryRevisionHost ?? "clara.local"}:8080/api/status`, {
+					signal: AbortSignal.any([bounded, ...(signal ? [signal] : [])]),
+				}).then((r) => r.json())) as {
 					models: { active_requests: number }[]
 					gpu_admission: { phase: string; media_job: unknown; queued_inference: number; queued_media: number }
 				}

@@ -61,7 +61,6 @@ export function postUserNotification(
 			content: textContent(text),
 			created_at: now,
 			state: "final",
-			kind: "raw",
 			finalized_at: now,
 		})
 		keys[key] = messageId
