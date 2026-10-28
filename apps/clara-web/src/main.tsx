@@ -13,8 +13,10 @@ import { AuthGate } from "./components/AuthGate"
 import { configureClaraClient } from "./client"
 import { createClaraQueryClient } from "./query-client"
 import { loadRuntimeConfig } from "./runtime-config"
+import { installRouteRecovery } from "./route-recovery"
 import { theme } from "./theme"
 
+installRouteRecovery()
 const queryClient = createClaraQueryClient()
 const runtimeConfig = await loadRuntimeConfig()
 configureClaraClient(runtimeConfig)
