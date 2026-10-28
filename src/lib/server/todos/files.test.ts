@@ -66,17 +66,10 @@ describe("file todo durability", () => {
 		expect(fs.existsSync(join(root, `active/${item.id}.json`))).toBe(true)
 		store.updateItem(item.id, { archived: true })
 		expect(fs.existsSync(join(root, `archived/2026/${item.id}.json`))).toBe(true)
-		expect(fs.existsSync(join(root, `active/${item.id}.json.bak`))).toBe(false)
 		const restarted = createTodoStore(root)
 		expect(restarted.updateItem(item.id, { archived: false })).toMatchObject({ ...item, updatedAt: Date.now() })
 		expect(restarted.queryItems()).toHaveLength(1)
-		for (const name of [
-			"state.json",
-			"state.json.bak",
-			"initialized",
-			`active/${item.id}.json`,
-			`active/${item.id}.json.bak`,
-		])
+		for (const name of ["state.json", "initialized", `active/${item.id}.json`])
 			expect(fs.statSync(join(root, name)).mode & 0o777).toBe(0o600)
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
@@ -135,7 +128,7 @@ describe("file todo durability", () => {
 		fault.before = "/active/2.json"
 		expect(store.updateItem(item.id, { done: true })?.done).toBe(true)
 		expect(store.getSuccessor(item.id)?.id).toBe(2)
-		expect(fs.readdirSync(join(root, "operations"))).toHaveLength(2)
+		expect(fs.readdirSync(join(root, "operations"))).toHaveLength(1)
 		fault.before = ""
 		const restarted = createTodoStore(root)
 		expect(restarted.snapshotItems()).toHaveLength(2)
@@ -178,7 +171,7 @@ describe("file todo durability", () => {
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
-	it("finishes interrupted dependency cleanup and deletion without resurrecting recovery copies", () => {
+	it("finishes interrupted dependency cleanup and deletion after a primary-file deletion", () => {
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const store = createTodoStore(root)
 		const dependency = store.createItem({ title: "Dependency" })
@@ -191,7 +184,7 @@ describe("file todo durability", () => {
 		vi.spyOn(store.files, "remove").mockImplementation((path) => {
 			if (path === `active/${dependency.id}.json`) {
 				fs.rmSync(join(root, path))
-				throw new Error("interrupted before removing backup")
+				throw new Error("interrupted after removing the primary")
 			}
 			remove(path)
 		})
@@ -201,7 +194,6 @@ describe("file todo durability", () => {
 		expect(restarted.getItem(dependency.id)).toBeNull()
 		expect(restarted.getItem(dependent.id)?.dependencyIds).toEqual([])
 		expect(restarted.deleteItem(dependency.id)).toBe(false)
-		expect(fs.existsSync(join(root, `active/${dependency.id}.json.bak`))).toBe(false)
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
@@ -217,7 +209,7 @@ describe("file todo durability", () => {
 		expect(() => store.createItem({ title: "Not visible" })).toThrow("before publication")
 		expect(store.snapshotItems()).toEqual([])
 		vi.restoreAllMocks()
-		fault.after = ".json.bak"
+		fault.after = ".json"
 		const item = store.createItem({ title: "Published" })
 		expect(store.getItem(item.id)?.title).toBe("Published")
 		fault.after = ""
@@ -232,16 +224,14 @@ describe("file todo durability", () => {
 		const bad = store.createItem({ title: "Recoverable" })
 		const path = `active/${bad.id}.json`
 		fs.writeFileSync(join(root, path), "damaged")
-		expect(createTodoStore(root).getItem(bad.id)?.title).toBe("Recoverable")
-		store.updateItem(bad.id, { title: "Repaired" })
-		expect(fs.readdirSync(join(root, "active")).some((name) => name.endsWith(".damaged"))).toBe(true)
-		fs.writeFileSync(join(root, path), "damaged")
-		fs.writeFileSync(join(root, path + ".bak"), "damaged")
+		expect(() => createTodoStore(root).getItem(bad.id)).toThrow()
+		expect(() => store.updateItem(bad.id, { title: "Repaired" })).toThrow()
+		expect(fs.readFileSync(join(root, path), "utf8")).toBe("damaged")
 		const restarted = createTodoStore(root)
 		const page = restarted.queryPage()
 		expect(page.items.map((item) => item.id)).toEqual([good.id])
 		expect(page.warnings).toHaveLength(1)
-		expect(() => restarted.snapshotItems()).toThrow("unavailable")
+		expect(() => restarted.snapshotItems()).toThrow()
 		fs.renameSync(join(root, "active"), join(root, "temporarily-offline"))
 		expect(() => restarted.queryPage()).toThrow("directory unavailable")
 		fs.renameSync(join(root, "temporarily-offline"), join(root, "active"))
@@ -256,7 +246,7 @@ describe("file todo durability", () => {
 		const restarted = createTodoStore(root)
 		expect(restarted.createItem({ title: "New" }).id).toBeGreaterThan(reserved.at(-1)!)
 		fs.writeFileSync(join(root, "state.json"), "bad")
-		expect(() => createTodoStore(root).createItem({ title: "Must wait" })).toThrow("allocation")
+		expect(() => createTodoStore(root).createItem({ title: "Must wait" })).toThrow()
 		expect(fs.readFileSync(join(root, "state.json"), "utf8")).toBe("bad")
 	})
 
@@ -265,9 +255,8 @@ describe("file todo durability", () => {
 		const item = store.createItem({ title: "Original" })
 		const primary = join(root, `active/${item.id}.json`)
 		fs.renameSync(primary, join(root, "outside.json"))
-		fs.rmSync(primary + ".bak")
 		fs.symlinkSync(join(root, "outside.json"), primary)
-		expect(() => createTodoStore(root).snapshotItems()).toThrow("unavailable")
+		expect(() => createTodoStore(root).snapshotItems()).toThrow()
 		fs.rmSync(primary)
 		fs.writeFileSync(join(root, "active/renamed.json"), "{}")
 		expect(store.queryPage().warnings).toHaveLength(1)

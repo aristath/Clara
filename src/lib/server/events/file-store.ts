@@ -54,7 +54,7 @@ function parseOperation(value: unknown): EventOperation {
 }
 export const outboxRelativePath = (id: string) => `outbox/${createHash("sha256").update(id).digest("hex")}.json`
 
-/** Single Core writer, synchronous mutations, complete redo records and redundant current copies. */
+/** Single Core writer, synchronous mutations, complete redo records. */
 export class EventFileStore {
 	readonly root: string
 	readonly records: EventRecords
@@ -78,7 +78,7 @@ export class EventFileStore {
 		}
 		// Resume only an unmistakably empty new installation.
 		if (!existsSync(join(this.root, "initialized"))) {
-			const allowed = new Set(["items", "operations", "outbox", "state.json", "state.json.bak"])
+			const allowed = new Set(["items", "operations", "outbox", "state.json"])
 			const empty =
 				readdirSync(this.root).every((name) => allowed.has(name)) &&
 				["items", "operations", "outbox"].every((name) => {
@@ -86,10 +86,10 @@ export class EventFileStore {
 					return !existsSync(join(this.root, name)) || readdirSync(join(this.root, name)).length === 0
 				})
 			if (empty) {
-				const copies = ["state.json", "state.json.bak"]
-					.filter((name) => existsSync(join(this.root, name)))
-					.map((name) => readEventJson(join(this.root, name), parseState))
-				if (copies.every((state) => state.revision === 0 && state.nextId === 1)) {
+				const saved = existsSync(join(this.root, "state.json"))
+					? readEventJson(join(this.root, "state.json"), parseState)
+					: null
+				if (!saved || (saved.revision === 0 && saved.nextId === 1)) {
 					for (const name of ["items", "operations", "outbox"])
 						mkdirSync(join(this.root, name), { recursive: true, mode: 0o700 })
 					this.records.write("state.json", { revision: 0, nextId: 1 }, parseState)
@@ -108,16 +108,10 @@ export class EventFileStore {
 	}
 	allocate(): number {
 		this.prepareMutation()
-		// Both copies must be readable before reserving an ID: a lost copy may have a higher high-water mark.
-		const copies = ["state.json", "state.json.bak"].map((name) => readEventJson(join(this.root, name), parseState))
 		const saved = this.records.read("state.json", parseState)
-		const id = Math.max(...copies.map((copy) => copy.nextId))
+		const id = saved.nextId
 		if (!Number.isSafeInteger(id + 1)) throw new Error("Event ID counter exhausted")
-		const state: EventState = {
-			...saved,
-			revision: Math.max(...copies.map((copy) => copy.revision)) + 1,
-			nextId: id + 1,
-		}
+		const state: EventState = { ...saved, revision: saved.revision + 1, nextId: id + 1 }
 		if (!this.records.write("state.json", state, parseState))
 			throw new Error("Event ID reservation is incomplete; please retry")
 		return id
@@ -153,8 +147,6 @@ export class EventFileStore {
 				try {
 					const operation = this.records.read(`operations/${name}`, parseOperation)
 					if (`${operation.id}.json` !== name) throw new Error("Event operation identity mismatch")
-					if (this.records.degraded.has(`operations/${name}`))
-						this.recoveryWarnings.push(`Event operation ${name} has no readable disk copy`)
 					this.pending.set(operation.id, operation)
 				} catch {
 					this.recoveryWarnings.push(`Event operation ${name} is unavailable; recovery will retry`)
@@ -174,7 +166,7 @@ export class EventFileStore {
 							(!current || current.revision <= record.revision) &&
 							!this.records.write(path, record, parseEvent)
 						)
-							throw new Error("Event recovery copy saved; primary publication will retry")
+							throw new Error("Event record published; its final directory flush will retry")
 					}
 					for (const id of operation.deletes) this.remove(eventRelativePath(id))
 					for (const event of operation.events) {
@@ -249,13 +241,11 @@ export class EventFileStore {
 				try {
 					const item = this.get(id)
 					if (item) items.push(item)
-					if (this.records.degraded.has(eventRelativePath(id)))
-						warnings.push(`Event ${id} is served from memory while storage recovers`)
 				} catch {
 					warnings.push(`Event ${id} is unavailable; its files are preserved`)
 				}
 			}
-			if (this.pending.size) warnings.push("Event changes are awaiting redundant storage publication")
+			if (this.pending.size) warnings.push("Event changes are awaiting storage publication")
 			this.index = { items, warnings, refreshAt: Date.now() + 3000 }
 		}
 		if (strict && this.index.warnings.length)
@@ -280,21 +270,16 @@ export class EventFileStore {
 	}
 	has(path: string): boolean {
 		assertRealDirectory(dirname(join(this.root, path)))
-		return Boolean(
-			lstatSync(join(this.root, path), { throwIfNoEntry: false }) ??
-			lstatSync(join(this.root, path + ".bak"), { throwIfNoEntry: false }),
-		)
+		return Boolean(lstatSync(join(this.root, path), { throwIfNoEntry: false }))
 	}
 	remove(path: string): void {
 		const full = join(this.root, path)
 		assertRealDirectory(dirname(full))
 		if (!existsSync(dirname(full))) return
-		for (const name of [full, full + ".bak"]) {
-			const info = lstatSync(name, { throwIfNoEntry: false })
-			if (info) {
-				if (!info.isFile() || info.isSymbolicLink()) throw new Error("Event records must be regular files")
-				rmSync(name)
-			}
+		const info = lstatSync(full, { throwIfNoEntry: false })
+		if (info) {
+			if (!info.isFile() || info.isSymbolicLink()) throw new Error("Event records must be regular files")
+			rmSync(full)
 		}
 		const fd = openSync(dirname(full), constants.O_RDONLY | constants.O_DIRECTORY)
 		try {
@@ -302,26 +287,26 @@ export class EventFileStore {
 		} finally {
 			closeSync(fd)
 		}
-		this.records.forget(path)
 	}
+
 	private names(directory: string, onError?: (message: string) => void): string[] {
 		const full = join(this.root, directory)
 		assertRealDirectory(full)
 		const pattern =
 			directory === "operations"
-				? /^[a-f0-9-]{36}\.json(?:\.bak)?$/
+				? /^[a-f0-9-]{36}\.json$/
 				: directory === "outbox"
-					? /^[a-f0-9]{64}\.json(?:\.bak)?$/
-					: /^[1-9][0-9]*\.json(?:\.bak)?$/
+					? /^[a-f0-9]{64}\.json$/
+					: /^[1-9][0-9]*\.json$/
 		const names = new Set<string>()
 		for (const name of readdirSync(full)) {
-			if (!/\.json(?:\.bak)?$/.test(name)) continue
+			if (!name.endsWith(".json")) continue
 			if (!pattern.test(name)) {
 				if (!onError) throw new Error(`Invalid event filename in ${directory}`)
 				onError(`Invalid event filename in ${directory}; preserved for recovery`)
 				continue
 			}
-			names.add(name.replace(/\.bak$/, ""))
+			names.add(name)
 		}
 		return [...names].sort()
 	}

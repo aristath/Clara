@@ -5,10 +5,10 @@ export {
 	key,
 	envelope,
 	readJson,
-	parseCopy,
-	writeCopies,
-	readCopies,
-	type RecordCopy,
+	parseRecord,
+	writeRecord,
+	readRecord,
+	type RecordEnvelope,
 } from "../../files/records.ts"
 export const queuePath = (id: string) => `queue/${key(id).slice(0, 2)}/${key(id)}`
 export const runPath = (id: string) => `runs/${key(id).slice(0, 2)}/${key(id)}`

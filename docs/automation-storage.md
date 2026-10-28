@@ -1,6 +1,6 @@
 # Automation storage
 
-Core owns each user’s rules, immutable run snapshots, event outbox and action effects in `users/<user-id>/automations/`. The live engine uses JSON files with private permissions and recovery copies. Rules and actions are described in [automations](automations.md).
+Core owns each user’s rules, immutable run snapshots, event outbox and action effects in `users/<user-id>/automations/`. The live engine uses one canonical JSON file per record, with private permissions and atomic writes. Rules and actions are described in [automations](automations.md).
 
 The `rules/`, `runs/`, `events/` and `effects/` collections use hashed identities and atomic record writes. Pending publications are retained for recovery. Stale revision writes conflict; duplicate event IDs cannot repeat an action. Core todo, calendar and activity events feed the same dispatcher. Each user’s dispatcher and scheduler retain the correct ownership context.
 

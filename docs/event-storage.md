@@ -20,7 +20,7 @@ Events are shared device-wide records. Core owns `~/.clara/shared/events/`:
 
 Each event retains title, description, all-day flag, date parts, duration,
 recurrence, arbitrary metadata, creation/update timestamps and an internal
-revision. The primary JSON and `.bak` are redundant current copies, not history.
+revision. Each record has one canonical JSON file, written atomically.
 Files are `0600`; newly created directories are `0700`. No browser storage or
 persistent master catalog is used.
 
@@ -41,22 +41,19 @@ logical publication and may leave gaps. Publishing a complete redo record commit
 the logical mutation. Until materialization finishes, reads overlay that record,
 subsequent writes wait, and recovery retries on later accesses/dispatcher polls
 with a three-second cooldown. Replaying an operation preserves existing delivery
-receipts and does not generate a fresh event identity. Deletion removes both
-copies before retiring the operation.
+receipts and does not generate a fresh event identity. Deletion removes the
+canonical event file before retiring the operation.
 
 A rebuildable in-memory query index refreshes within three seconds and is
 invalidated immediately by local mutations. It contains no independent durable
-truth. Manual valid file edits become visible on refresh. The redundant-record
-recovery cache is bounded to 256 entries. Prefer normal UI/API/tools; do not reset
+truth. Manual valid file edits become visible on refresh. Prefer normal UI/API/tools; do not reset
 allocation state or edit operation files.
 
-An unreadable event does not hide healthy neighbors. Valid replicas or last-good
-memory copies remain readable; incomplete results carry warnings. The calendar
-shows a notice and retries every three seconds while warnings remain; tools
-return warnings too. Malformed bytes are preserved before repair writes replace
-them. Missing initialization or incomplete initialization is never accepted as an
-empty authoritative calendar. Creation requires both allocation copies to be
-readable because a missing copy could conceal a higher ID reservation.
+An unreadable canonical event does not hide healthy neighbors. Incomplete results
+carry warnings. The calendar shows a notice and retries every three seconds while
+warnings remain; tools return warnings too. Reads leave malformed files untouched.
+Missing or incomplete initialization is never accepted as an empty authoritative
+calendar. Creation requires a valid `state.json` allocation record.
 
 Phone synchronization takes a freshly checked complete event snapshot. If it
 cannot, both events and calendar-link projections are omitted from that sync

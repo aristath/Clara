@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync, rmSync } from "node:fs"
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -34,9 +34,9 @@ const rule = {
 it("recovers an interrupted atomic cooldown/run write on restart without repeating admission", () => {
 	const store = createAutomationStore(root)
 	store.createRule(rule, 1000)
-	const original = records.writeCopies
+	const original = records.writeRecord
 	let fail = true
-	vi.spyOn(records, "writeCopies").mockImplementation((path, copy) => {
+	vi.spyOn(records, "writeRecord").mockImplementation((path, copy) => {
 		if (fail && path.includes("/rules/") && copy.revision > 1) throw new Error("disk unavailable")
 		return original(path, copy)
 	})
@@ -52,23 +52,19 @@ it("recovers an interrupted atomic cooldown/run write on restart without repeati
 	expect(reopened.getRule(rule.id)?.lastFiredAt).toBe(2000)
 	expect(reopened.listRuns(rule.id)).toHaveLength(1)
 })
-it("repairs one damaged copy, preserves damaged bytes, and erases payloads on privacy deletion", () => {
+it("reports damaged canonical payloads and erases them on privacy deletion", () => {
 	const files = automationFiles(root)
 	files.put("events", "unsafe/../id", { id: "unsafe/../id", deliveredAt: null, event: { text: "private" } }, [
 		"event",
 	])
 	const path = join(root, relativeRecord("events", "unsafe/../id"), "body.json")
 	writeFileSync(path, "damaged private bytes")
-	expect(files.read("events", "unsafe/../id")).toMatchObject({ event: { text: "private" } })
-	expect(
-		readdirSync(join(root, relativeRecord("events", "unsafe/../id"))).some((name) => name.endsWith(".damaged")),
-	).toBe(true)
+	expect(() => files.read("events", "unsafe/../id")).toThrow()
+	expect(readFileSync(path, "utf8")).toBe("damaged private bytes")
 	files.remove("events", "unsafe/../id")
 	expect(readFileSync(path, "utf8")).not.toContain("private")
-	expect(
-		readdirSync(join(root, relativeRecord("events", "unsafe/../id"))).some((name) => name.endsWith(".damaged")),
-	).toBe(false)
 })
+
 it("does not admit a second live writer", () => {
 	const files = automationFiles(join(root, "new"))
 	files.ensure()
@@ -89,7 +85,7 @@ it("polls active work and performs dedupe without reading historical bodies", ()
 		4000,
 	)
 	store.files.metadata("runs")
-	const read = vi.spyOn(records, "readCopies")
+	const read = vi.spyOn(records, "readRecord")
 	expect(store.findRunForEvent(rule.id, "new")).toBeNull()
 	expect(store.listOpenRuns()).toEqual([])
 	expect(pendingAutomationEvents(store, 4000)).toHaveLength(1)
