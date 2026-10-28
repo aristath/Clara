@@ -3,6 +3,7 @@ import { useMantineColorScheme } from "@mantine/core"
 import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { LoadingPane } from "./components/DataState"
+import { RouteErrorBoundary, RouteLoaded } from "./components/RouteErrorBoundary"
 import { confirmDiscardSettingsChanges } from "./dirty-state"
 import { Recents } from "./features/chat/sessions/Recents"
 import { SessionProvider } from "./features/chat/session-context"
@@ -58,31 +59,34 @@ export function App() {
 				onNavigate={navigateTo}
 				renderDrawerExtra={(close) => <Recents onAfterSelect={close} />}
 			>
-				<Suspense fallback={<LoadingPane label="Loading view" />}>
-					<Routes>
-						<Route path="/" element={<Navigate to="/chat" replace />} />
-						<Route path="/chat" element={<Chat />} />
-						<Route path="/overview" element={<Overview />} />
-						<Route path="/sessions" element={<Navigate to="/chat" replace />} />
-						<Route path="/archive" element={<Navigate to="/chat" replace />} />
-						<Route path="/playbooks" element={<Playbooks />} />
-						<Route path="/runs" element={<Runs />} />
-						<Route path="/files" element={<FilesView />} />
-						<Route path="/media" element={<MediaLibrary />} />
-						<Route path="/artifacts" element={<Navigate to="/media" replace />} />
-						<Route path="/profile" element={<Profile />} />
-						<Route path="/settings" element={<SettingsView />} />
-						<Route path="/memory" element={<MemoryView />} />
-						<Route path="/calendar" element={<CalendarView />} />
-						<Route path="/todos" element={<TodosView />} />
-						<Route path="/skills" element={<Skills />} />
-						<Route path="/connect" element={<Connect />} />
-						<Route path="/desktop" element={<Desktop />} />
-						<Route path="/diagnostics" element={<Diagnostics />} />
-						<Route path="/more" element={<MoreScreen />} />
-						<Route path="*" element={<Navigate to="/overview" replace />} />
-					</Routes>
-				</Suspense>
+				<RouteErrorBoundary path={location.pathname}>
+					<Suspense fallback={<LoadingPane label="Loading view" />}>
+						<Routes>
+							<Route path="/" element={<Navigate to="/chat" replace />} />
+							<Route path="/chat" element={<Chat />} />
+							<Route path="/overview" element={<Overview />} />
+							<Route path="/sessions" element={<Navigate to="/chat" replace />} />
+							<Route path="/archive" element={<Navigate to="/chat" replace />} />
+							<Route path="/playbooks" element={<Playbooks />} />
+							<Route path="/runs" element={<Runs />} />
+							<Route path="/files" element={<FilesView />} />
+							<Route path="/media" element={<MediaLibrary />} />
+							<Route path="/artifacts" element={<Navigate to="/media" replace />} />
+							<Route path="/profile" element={<Profile />} />
+							<Route path="/settings" element={<SettingsView />} />
+							<Route path="/memory" element={<MemoryView />} />
+							<Route path="/calendar" element={<CalendarView />} />
+							<Route path="/todos" element={<TodosView />} />
+							<Route path="/skills" element={<Skills />} />
+							<Route path="/connect" element={<Connect />} />
+							<Route path="/desktop" element={<Desktop />} />
+							<Route path="/diagnostics" element={<Diagnostics />} />
+							<Route path="/more" element={<MoreScreen />} />
+							<Route path="*" element={<Navigate to="/overview" replace />} />
+						</Routes>
+						<RouteLoaded path={location.pathname} />
+					</Suspense>
+				</RouteErrorBoundary>
 			</AppShell>
 		</SessionProvider>
 	)
