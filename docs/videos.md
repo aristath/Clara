@@ -21,6 +21,12 @@ image generation. Omitted `entities` inherits the video recipe's subjects;
 in `visual-identity`. No identity/home images, fixed anime style, safety negatives
 or rewritten scene prompts are added. The old seed `count` input is retired.
 
+The `<video>` guide tells Clara that the pipeline supplies her configured
+appearance. With an existing starting frame, the image establishes the appearance
+and starting scene; the prompt describes what happens next and how the camera
+moves. Ordinary breathing and incidental motion stay implicit unless she wants
+to emphasize them. For example: “She sleeps peacefully. The camera remains still.”
+
 ## WAN frame conditioning and controls
 
 `start_frame` is an owned PNG/JPEG/WebP asset ID or local path (`@/`, `~/` and

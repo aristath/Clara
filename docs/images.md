@@ -33,6 +33,10 @@ configured text identities. Its `entities` defaults to the recipe's subjects;
 then the image tool. No identity or home images are selected automatically.
 The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
 
+The `<image>` guide tells Clara that the pipeline supplies her configured
+appearance. Her prompt describes the scene, pose, clothing, lighting and framing;
+appearance details are needed only for a deliberate change.
+
 `visual-identity/recipe.json` contains the shared appearance descriptions. Clara
 can edit this through the existing playbook file tools; no separate profile file
 or Core modification is needed. The exact text and its recipe hash are returned
