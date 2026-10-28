@@ -71,12 +71,10 @@ describe("file device settings", () => {
 			autonomy: { generic: { minIdleMs: 0 } },
 			soulUpdate: { enabled: false },
 			memoryStore: {
-				mem0: {
-					embeddingApiKey: "",
-					embeddingDims: 0,
-					vectorStoreConfig: { port: "5432", extra: null },
-					futureSetting: { value: null },
-				},
+				embeddingApiKey: "",
+				embeddingDims: 0,
+				vectorStoreConfig: { port: "5432", extra: null },
+				futureSetting: { value: null },
 			},
 		}
 		store.writeDeviceSettingsRecord(config)
@@ -119,9 +117,9 @@ describe("file device settings", () => {
 		{ reasoningLevels: [123] },
 		{ wakeWord: [] },
 		{ wakeWord: { enabled: "false" } },
-		{ memoryStore: { mem0: null } },
-		{ memoryStore: { mem0: { embeddingApiKey: null } } },
-		{ memoryStore: { mem0: { llmApiKey: { invalid: "secret" } } } },
+		{ memoryStore: null },
+		{ memoryStore: { embeddingApiKey: null } },
+		{ memoryStore: { embeddingModel: { invalid: "secret" } } },
 		{ toolPermissions: { profiles: { chat: { tools: { generate_image: null } } } } },
 		{ autonomy: { generic: { enabled: "false" } } },
 		{ postRunHook: { playbookId: null } },
@@ -131,7 +129,7 @@ describe("file device settings", () => {
 		const config = {
 			llmApiKey: "retained-key",
 			mcpServers: [{ name: "retained", command: "unused" }],
-			memoryStore: { mem0: { embeddingApiKey: "retained-memory-key" } },
+			memoryStore: { embeddingApiKey: "retained-memory-key" },
 		}
 		original.writeDeviceSettingsRecord(config)
 		const damaged = JSON.stringify({ ...config, ...invalid })

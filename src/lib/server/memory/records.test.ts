@@ -15,8 +15,7 @@ const history = () => ({
 	body: "Before they met, Aristeidis saw Daphne’s Bumble profile and spontaneously super-liked her, without a plan.",
 	taxonomies: { memory_type: [{ type: "text" as const, text: "user-history" }] },
 })
-const settings = (user: string) =>
-	({ memoryStore: { backend: "markdown", mem0: { userId: user, collectionName: "unified" } } }) as Settings
+const settings = (user: string) => ({ memoryStore: { userId: user, collectionName: "unified" } }) as Settings
 function chat() {
 	const files = chatStore(),
 		id = randomUUID()

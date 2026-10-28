@@ -1,5 +1,5 @@
 import { loadSettings } from "../core/settings"
-import { requireMarkdownMemory, markdownMemoryEngine } from "../memory/markdown-config"
+import { markdownMemoryEngine } from "../memory/markdown-config"
 import type { EngineQuery } from "../memory/markdown-engine"
 import { standaloneMemory, originalAccounts } from "../memory/user-history"
 import { createMemoryRecord, patchMemoryRecord, memoryTypes, memoryText, type MemoryEvidence } from "../memory/records"
@@ -52,7 +52,6 @@ const filter = {
 
 async function selectedEngine(args: Record<string, unknown>) {
 	const settings = await loadSettings()
-	requireMarkdownMemory(settings)
 	if (Object.hasOwn(args, "collection"))
 		throw new Error("Use memory_query filters to select memories; do not supply collection")
 	return { engine: markdownMemoryEngine(settings) }

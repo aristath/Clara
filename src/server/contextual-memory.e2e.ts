@@ -131,14 +131,11 @@ beforeAll(async () => {
 		llmApiKey: "local",
 		mcpServers: [],
 		memoryStore: {
-			backend: "markdown",
-			mem0: {
-				userId: "ari",
-				collectionName: "test",
-				embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
-				embeddingModel: "fixture",
-				embeddingDims: 3,
-			},
+			userId: "ari",
+			collectionName: "test",
+			embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+			embeddingModel: "fixture",
+			embeddingDims: 3,
 		},
 	})
 	await runWithUserContext("ari", () => saveUserPreferences({ workspace: root }))

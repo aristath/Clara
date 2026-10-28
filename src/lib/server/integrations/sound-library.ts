@@ -14,7 +14,7 @@ import { appRoot } from "../core/app-root"
 import { userDataDir } from "../core/users"
 import { writeAtomicFile } from "../files/atomic"
 import { error } from "../http-kit"
-import { isRecord } from "../http"
+import { isRecord } from "../records.ts"
 
 interface StoredCatalog {
 	version: 1

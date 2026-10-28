@@ -1,5 +1,5 @@
 import { error } from "$lib/server/http-kit"
-import { isRecord } from "$lib/server/http"
+import { isRecord } from "$lib/server/records"
 import type { MemoryMetadataFilters, MemoryStoreUpdateInput } from "$lib/server/memory/store"
 
 export function memoryDetails(

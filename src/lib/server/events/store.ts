@@ -53,7 +53,7 @@ const EVENT_ROOT = join(CLARA_DIR, "shared", "events")
 export function createEventStore(root = EVENT_ROOT): EventHandle {
 	const temporary = root === ":memory:"
 	if (temporary) root = mkdtempSync(join(tmpdir(), "clara-events-"))
-	const files = new EventFileStore(root, root === EVENT_ROOT ? join(CLARA_DIR, "events.sqlite") : undefined)
+	const files = new EventFileStore(root)
 	const outbox = new EventOutbox(files)
 	const publicItem = (record: EventRecord): EventItem => ({
 		id: record.id,

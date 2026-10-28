@@ -212,7 +212,7 @@ it("reuses message vectors in memory, invalidates changed text/config and create
 	const { files } = setup()
 	const message = files.appendMessage("chat", "user", "A garden.")!
 	const settings = {
-		memoryStore: { mem0: { embeddingModel: "test", embeddingDims: 2, embeddingBaseUrl: "http://unused/v1" } },
+		memoryStore: { embeddingModel: "test", embeddingDims: 2, embeddingBaseUrl: "http://unused/v1" },
 	} as Settings
 	const embed = vi.fn((texts: string[]) => Promise.resolve(texts.map(() => [1, 0])))
 	const run = () =>
@@ -233,7 +233,7 @@ it("reuses message vectors in memory, invalidates changed text/config and create
 	})
 	await run()
 	expect(embed).toHaveBeenCalledTimes(2)
-	settings.memoryStore!.mem0!.embeddingModel = "new-model"
+	settings.memoryStore!.embeddingModel = "new-model"
 	await run()
 	expect(embed).toHaveBeenCalledTimes(3)
 	clearMessageEmbeddings(files.directory, "chat")

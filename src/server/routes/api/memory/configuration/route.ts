@@ -2,15 +2,15 @@ import { llmString } from "$lib/server/llm/strings"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS } from "$lib/server/embeddings"
 import { json } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
-import { normalizeMem0Config } from "$lib/server/memory/mem0/config"
+import { memoryScopeConfig } from "$lib/server/memory/config"
 import { markdownMemoryRoot } from "$lib/server/memory/markdown-config"
 import type { MemoryConfiguration } from "@clara/shared"
 
-/** Settings inspection must work before backend selection and must not initialize storage. */
+/** Settings inspection resolves defaults without initializing storage. */
 export async function GET() {
 	const settings = await loadSettings()
-	const config = normalizeMem0Config(settings)
-	const defaults = normalizeMem0Config({ ...settings, memoryStore: undefined })
+	const config = memoryScopeConfig(settings)
+	const defaults = memoryScopeConfig({ ...settings, memoryStore: undefined })
 	return json({
 		revisionPrompt: llmString("memory.revision.write"),
 		reviewPrompt: llmString("memory.revision.review"),

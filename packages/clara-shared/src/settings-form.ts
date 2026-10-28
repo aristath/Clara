@@ -7,31 +7,6 @@ export interface MemoryContextSettings {
 	timeoutMs: number
 }
 export type MemoryContextForm = MemoryContextSettings
-export type MemoryStoreSettings = NonNullable<Settings["memoryStore"]>
-
-export interface MemoryStoreForm {
-	backend?: "mem0" | "markdown"
-	userId: string
-	collectionName: string
-	vectorStoreConfigText: string
-	embeddingModel: string
-	embeddingBaseUrl: string
-	embeddingApiKey: string
-	embeddingDimsText: string
-	duplicateThreshold: number
-}
-
-const DEFAULT_MEM0 = {
-	userId: "ari",
-	collectionName: "clara_memories",
-	vectorStoreProvider: "pgvector",
-	embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
-	embeddingDims: 768,
-	disableHistory: true,
-	infer: false,
-	duplicateThreshold: 0.96,
-}
-
 /** Legacy leading-recall limits are ignored; role-specific recall has its own defaults. */
 export function memoryContextFromSettings(settings: Pick<Settings, "memoryContext">): MemoryContextSettings {
 	const source = settings.memoryContext ?? {}
@@ -51,69 +26,6 @@ export function memoryContextFromSettings(settings: Pick<Settings, "memoryContex
 
 export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSettings {
 	return memoryContextFromSettings({ memoryContext: form })
-}
-
-export function memoryStoreFromSettings(settings: Settings): MemoryStoreSettings {
-	const mem0 = settings.memoryStore?.mem0 ?? {}
-	return {
-		...settings.memoryStore,
-		mem0: {
-			userId: mem0.userId ?? DEFAULT_MEM0.userId,
-			collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
-			vectorStoreProvider: mem0.vectorStoreProvider ?? DEFAULT_MEM0.vectorStoreProvider,
-			vectorStoreConfig: mem0.vectorStoreConfig ?? {},
-			embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
-			embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-			embeddingApiKey: mem0.embeddingApiKey ?? "",
-			embeddingDims: mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims,
-			disableHistory: mem0.disableHistory ?? DEFAULT_MEM0.disableHistory,
-			infer: mem0.infer ?? DEFAULT_MEM0.infer,
-			duplicateThreshold: mem0.duplicateThreshold ?? DEFAULT_MEM0.duplicateThreshold,
-		},
-	}
-}
-
-export function memoryStoreFormFromSettings(settings: Settings): MemoryStoreForm {
-	const memoryStore = memoryStoreFromSettings(settings)
-	const mem0 = memoryStore.mem0 ?? {}
-	return {
-		...(memoryStore.backend === undefined ? {} : { backend: memoryStore.backend }),
-		userId: mem0.userId ?? DEFAULT_MEM0.userId,
-		collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
-		vectorStoreConfigText: JSON.stringify(mem0.vectorStoreConfig ?? {}, null, 2),
-		embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
-		embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-		embeddingApiKey: mem0.embeddingApiKey ?? "",
-		embeddingDimsText: String(mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims),
-		duplicateThreshold: mem0.duplicateThreshold ?? DEFAULT_MEM0.duplicateThreshold,
-	}
-}
-
-export function memoryStoreFromForm(form: MemoryStoreForm, strict = false): MemoryStoreSettings {
-	const embeddingDims = Number(form.embeddingDimsText)
-	return {
-		...(form.backend === undefined ? {} : { backend: form.backend }),
-		mem0: {
-			userId: form.userId.trim() || DEFAULT_MEM0.userId,
-			collectionName: form.collectionName.trim() || DEFAULT_MEM0.collectionName,
-			vectorStoreProvider: DEFAULT_MEM0.vectorStoreProvider,
-			vectorStoreConfig: parseJsonObject(
-				form.vectorStoreConfigText,
-				strict,
-				"Mem0 vector store config must be a JSON object",
-			),
-			embeddingModel: form.embeddingModel.trim() || DEFAULT_MEM0.embeddingModel,
-			embeddingBaseUrl: form.embeddingBaseUrl.trim() || undefined,
-			embeddingApiKey: form.embeddingApiKey || undefined,
-			embeddingDims: Number.isFinite(embeddingDims) && embeddingDims > 0 ? Math.floor(embeddingDims) : undefined,
-			disableHistory: DEFAULT_MEM0.disableHistory,
-			infer: DEFAULT_MEM0.infer,
-			duplicateThreshold: Math.max(
-				0,
-				Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_MEM0.duplicateThreshold)),
-			),
-		},
-	}
 }
 
 export function deviceSettingsFromSettings(
@@ -169,20 +81,4 @@ export function deviceSettingsFromSettings(
 		deviceSettings.presenceContextMessages = settings.presenceContextMessages
 
 	return deviceSettings
-}
-
-function finiteNumber(value: unknown, fallback: number): number {
-	return Number.isFinite(Number(value)) ? Number(value) : fallback
-}
-
-function parseJsonObject(value: string, strict: boolean, strictMessage: string): Record<string, unknown> {
-	if (!value.trim()) return {}
-	try {
-		const parsed: unknown = JSON.parse(value)
-		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>
-		if (strict) throw new Error(strictMessage)
-	} catch (err) {
-		if (strict) throw err instanceof Error ? err : new Error(String(err))
-	}
-	return {}
 }

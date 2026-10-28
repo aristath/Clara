@@ -29,7 +29,7 @@ const settings: Settings = {
 	llmApiKey: "local",
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: { backend: "markdown" },
+	memoryStore: {},
 }
 
 it.each(["chat", "subconscious", "autonomy"] as const)(

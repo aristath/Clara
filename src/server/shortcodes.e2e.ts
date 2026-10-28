@@ -129,7 +129,7 @@ beforeAll(async () => {
 					llmBaseUrl: "http://localhost:9",
 					llmApiKey: "e2e-key",
 					mcpServers: [],
-					memoryStore: { backend: "markdown", mem0: { userId: "ari", collectionName: "shortcode-records" } },
+					memoryStore: { userId: "ari", collectionName: "shortcode-records" },
 					memoryContext: { enabled: false },
 				}),
 			})

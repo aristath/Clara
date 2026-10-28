@@ -97,16 +97,13 @@ beforeEach(async () => {
 		workspace: "/tmp",
 		mcpServers: [],
 		memoryStore: {
-			backend: "markdown",
 			revisionPrompt: "Write reviewed person and topic accounts.",
 			reviewPrompt: "Review all input contributions.",
-			mem0: {
-				userId: "revision-worker",
-				collectionName: crypto.randomUUID(),
-				embeddingBaseUrl: url,
-				embeddingModel: "test",
-				embeddingDims: 2,
-			},
+			userId: "revision-worker",
+			collectionName: crypto.randomUUID(),
+			embeddingBaseUrl: url,
+			embeddingModel: "test",
+			embeddingDims: 2,
 		},
 	}
 	vi.spyOn(users, "loadProfiles").mockResolvedValue([{ id: "revision-worker", label: "Synthetic" }])

@@ -4,7 +4,7 @@ import type { FileChatMessage } from "../chat/markdown"
 import { isContinuation } from "../chat/continuation"
 import { embeddingConfigFromSettings } from "../embeddings"
 import { messageChunks, encodeMessageVectors, embedMessageChunks } from "../chat/message-embeddings"
-import { markdownMemoryEngine, requireMarkdownMemory } from "./markdown-config"
+import { markdownMemoryEngine } from "./markdown-config"
 import { memoryText } from "./records"
 import type { MemorySearchMatch } from "./store"
 
@@ -23,7 +23,6 @@ export async function lookupMessageMemories(settings: Settings, message: Pick<Fi
 					: "ready"
 	let matches: MemorySearchMatch[] = []
 	if (text) {
-		requireMarkdownMemory(settings)
 		const configEmbedding = embeddingConfigFromSettings(settings)
 		const vectors = encodeMessageVectors(
 			await embedMessageChunks(messageChunks(text), configEmbedding),

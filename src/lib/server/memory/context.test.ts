@@ -43,14 +43,11 @@ beforeEach(async () => {
 		workspace: "/tmp",
 		mcpServers: [],
 		memoryStore: {
-			backend: "markdown",
-			mem0: {
-				userId: "test",
-				collectionName: "ordinary",
-				embeddingBaseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
-				embeddingModel: "embedding-test",
-				embeddingDims: 2,
-			},
+			userId: "test",
+			collectionName: "ordinary",
+			embeddingBaseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
+			embeddingModel: "embedding-test",
+			embeddingDims: 2,
 		},
 		memoryContext: {
 			enabled: true,
@@ -60,7 +57,7 @@ beforeEach(async () => {
 		},
 	}
 	engine = new MarkdownMemoryEngine(join(root, "memories"), {
-		baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!,
+		baseUrl: settings.memoryStore!.embeddingBaseUrl!,
 		model: "embedding-test",
 		dimensions: 2,
 	})
@@ -116,7 +113,7 @@ it("reopens an old conversation with today's Myra memories and reuses its messag
 it("recalls every final subject after a multi-subject revision without historical ID repair", async () => {
 	const captureEngine = new MarkdownMemoryEngine(
 		engine.root,
-		{ baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
+		{ baseUrl: settings.memoryStore!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
 		"test",
 	)
 	vi.mocked(config.markdownMemoryEngine).mockReturnValue(captureEngine)
@@ -160,7 +157,7 @@ it("regenerates vectors after cache eviction and when the embedding model change
 	await loadRecollections("chat", settings, files)
 	clearMessageEmbeddings(files.directory, "chat")
 	await loadRecollections("chat", settings, files)
-	settings.memoryStore!.mem0!.embeddingModel = "replacement-model"
+	settings.memoryStore!.embeddingModel = "replacement-model"
 	await loadRecollections("chat", settings, files)
 	expect(inputs.filter((t) => t === "Myra's music")).toHaveLength(3)
 	files.delete("chat")
@@ -254,7 +251,7 @@ it("recalls the complete compiled account, including its context cost, after mer
 	expect(before).toHaveLength(2)
 	const captureEngine = new MarkdownMemoryEngine(
 		engine.root,
-		{ baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
+		{ baseUrl: settings.memoryStore!.embeddingBaseUrl!, model: "embedding-test", dimensions: 2 },
 		"test",
 	)
 	const incoming = await createMemoryRecord(captureEngine, { body: "Myra also plays guitar." })
