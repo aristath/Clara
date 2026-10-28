@@ -42,9 +42,9 @@ beforeEach(() => {
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ["m"] })
 	audioTranscriptionStatusMock.mockResolvedValue({
 		ok: true,
-		model: "whisper-small-multilingual",
-		threads: 6,
-		modelSha256: "a".repeat(64),
+		model: "Qwen3-ASR-1.7B",
+		device: "cpu",
+		models: { revision: "pinned" },
 	})
 	acquireMcpPoolMock.mockResolvedValue({
 		handles: () => [{ name: "local-toolbox", tools: [] }],
@@ -167,9 +167,9 @@ describe("/api/diagnostics", () => {
 		const body = (await (await GET()).json()) as Record<string, unknown>
 		expect(body.audioTranscription).toEqual({
 			ok: true,
-			model: "whisper-small-multilingual",
-			threads: 6,
-			modelSha256: "a".repeat(64),
+			model: "Qwen3-ASR-1.7B",
+			device: "cpu",
+			models: { revision: "pinned" },
 		})
 	})
 })

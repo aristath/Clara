@@ -1,5 +1,4 @@
-import { readFile, stat } from "node:fs/promises"
-import type { AudioTranscript } from "../audio/transcription"
+import { audioConfig } from "../audio/config"
 
 const languageCodes: Record<string, string> = {
 	chinese: "zh",
@@ -58,11 +57,7 @@ export interface RecognitionStatus {
 	defaults: RecognitionOptions
 }
 
-function baseUrl(): string {
-	return (process.env.ASR_BASE_URL ?? "http://127.0.0.1:8894").replace(/\/$/, "")
-}
-
-async function jsonResponse(response: Response): Promise<unknown> {
+async function jsonResponse(response: Response, maxBytes: number): Promise<unknown> {
 	const reader = response.body?.getReader()
 	if (!reader) throw new Error("Missing ASR response")
 	const chunks: Uint8Array[] = []
@@ -72,7 +67,7 @@ async function jsonResponse(response: Response): Promise<unknown> {
 			const { value, done } = await reader.read()
 			if (done) break
 			size += value.byteLength
-			if (size > 2 * 1024 * 1024) throw new Error("ASR response exceeds 2 MiB")
+			if (size > maxBytes) throw new Error("ASR response exceeds configured byte limit")
 			chunks.push(value)
 		}
 	} finally {
@@ -89,10 +84,13 @@ async function jsonResponse(response: Response): Promise<unknown> {
 }
 
 export async function recognitionStatus(signal?: AbortSignal): Promise<RecognitionStatus> {
-	const response = await fetch(`${baseUrl()}/v1/asr`, {
-		signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+	const config = audioConfig()
+	const response = await fetch(`${config.baseURL.replace(/\/$/, "")}/v1/asr`, {
+		signal: signal
+			? AbortSignal.any([signal, AbortSignal.timeout(config.limits.metadataTimeoutSeconds * 1000)])
+			: AbortSignal.timeout(config.limits.metadataTimeoutSeconds * 1000),
 	})
-	const value = (await jsonResponse(response)) as RecognitionStatus
+	const value = (await jsonResponse(response, config.limits.maxResponseBytes)) as RecognitionStatus
 	if (
 		!value ||
 		typeof value.ok !== "boolean" ||
@@ -100,48 +98,7 @@ export async function recognitionStatus(signal?: AbortSignal): Promise<Recogniti
 		typeof value.models?.revision !== "string"
 	)
 		throw new Error("Invalid ASR metadata")
+	if (value.models.repo !== config.model)
+		throw new Error(`Configured model ${config.model} is not loaded; restart ASR`)
 	return value
-}
-
-/** One submission, no retries. Input is privately converted to mono 16 kHz WAV. */
-export async function recognizeWav(
-	path: string,
-	options: RecognitionOptions = {},
-	signal?: AbortSignal,
-): Promise<AudioTranscript> {
-	signal?.throwIfAborted()
-	if ((await stat(path)).size > 64 * 1024 * 1024) throw new Error("Converted audio exceeds 64 MiB")
-	const bytes = await readFile(path)
-	if (bytes.length > 64 * 1024 * 1024) throw new Error("Converted audio exceeds 64 MiB")
-	const response = await fetch(`${baseUrl()}/v1/audio/transcriptions`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ audio: bytes.toString("base64"), ...options }),
-		signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(900_000)]) : AbortSignal.timeout(900_000),
-	})
-	const value = (await jsonResponse(response)) as AudioTranscript
-	if (
-		!value ||
-		typeof value.transcript !== "string" ||
-		value.transcript.length > 250_000 ||
-		!Number.isFinite(value.durationMs) ||
-		value.durationMs <= 0 ||
-		value.durationMs > 1_800_500 ||
-		!["Qwen3-ASR-0.6B", "Qwen3-ASR-1.7B"].includes(value.transcriptionModel) ||
-		!["complete", "no_speech"].includes(value.transcriptionStatus) ||
-		(value.language !== null && typeof value.language !== "string") ||
-		!Array.isArray(value.segments) ||
-		value.segments.some(
-			(s) =>
-				!s ||
-				typeof s.text !== "string" ||
-				!Number.isFinite(s.startMs) ||
-				!Number.isFinite(s.endMs) ||
-				s.startMs < 0 ||
-				s.endMs <= s.startMs ||
-				s.endMs > value.durationMs,
-		)
-	)
-		throw new Error("Invalid ASR transcript")
-	return { ...value, language: recognitionLanguageCode(value.language) }
 }

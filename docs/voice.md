@@ -28,7 +28,7 @@ locking, archiving or deleting the destination stops capture. Archiving resets
 its listening mode to Disabled. Capture pauses during host playback or an explicit recording to
 avoid feeding Clara's own speech into the chat.
 
-Utterances are bounded to 120 seconds and silence-only results are not sent.
+The chat listener uses 120-second utterances, and silence-only results are not sent.
 Always-on buffers up to eight seconds of capture while a final transcript drains.
 If the current chat reply is finishing, spoken messages are persisted and Clara
 starts a follow-up automatically after completion. GPU admission remains shared
@@ -38,22 +38,20 @@ composer rather than switching to another recognizer.
 
 ## Speech recognition and microphone
 
-Clara uses resident `Qwen/Qwen3-ASR-1.7B` on CPU, pinned at revision
-`7278e1e70fe206f11671096ffdd38061171dd6e5` in `~/qwen3-asr-cpu/asr-model`.
+Speech recognition settings live in [`data/audio.json`](../data/audio.json). Set `model`, `modelPath` and `revision` for the desired installed Qwen-compatible model and restart `qwen3-asr-cpu.service`. The host’s `~/qwen3-asr-cpu` directory is mounted read-only at `/models`; `/models/asr-model` uses the weights already installed on `clara.local`. No source, unit, or provisioning file needs to change when selecting a model.
+
 `qwen3-asr-cpu.service` runs a separate CPU-only PyTorch/Transformers container
-with four inference threads and no GPU devices. The model remains loaded between
+with the configured CPU thread count and no GPU devices. The model remains loaded between
 requests and during image/TTS jobs. Live mono 16 kHz PCM produces revisable
 partials and a final transcript when capture ends. One-second chunks are the
 minimum update interval; CPU inference may take longer. Capture continues during
 inference and pending frames are coalesced without discarding audio. Fifteen-second
-windows bound encoder work and the 2048-token application context. A single CPU
+windows bound encoder work; context capacity comes from the selected model. A single CPU
 admission lock excludes overlapping recognition sessions; cancellation joins
 native inference before releasing it. ASR has no image/TTS dependency, GPU
 reservation, sleep/wake call, or automatic model fallback.
 
-Language detection defaults to Auto, including English and Greek. The 1.7B model
-replaces the earlier 0.6B recognizer; the separate CPU service and streaming
-protocol are unchanged. Model downloads occur only when provisioning. TTS uses Qwen3-TTS on the RTX 3090, with Vivian speaking English by default and natural-language delivery instructions. See [the Qwen integration](qwen-tts.md).
+Language detection defaults to Auto, including English and Greek. Model weights are loaded from the configured local directory. TTS uses Qwen3-TTS on the RTX 3090, with Vivian speaking English by default and natural-language delivery instructions. See [the Qwen integration](qwen-tts.md).
 
 Settings → Runtime → Clara's voice includes a **Microphone** selector for the
 host's physical input sources. It stores a stable source name, excludes speaker
@@ -74,10 +72,10 @@ The Voice capability includes three recognition tools:
   capabilities, supported languages, defaults and the pinned revision.
 - `transcribe_audio`: exactly one of `audio_path` (relative to Clara Files) or
   `asset_id` (an owned audio attachment) is required. Accepts WAV, FLAC, MP3,
-  M4A, AAC, OGG and Opus, up to 64 MiB and 30 minutes. It returns the verbatim
+  M4A, AAC, OGG and Opus. The configured source and decoded-audio safeguards are 1 GiB each; there is no separate duration cutoff. It returns the verbatim
   transcript, detected language, duration, model and coarse chunk segments.
 - `listen_to_speech`: all arguments optional. `duration_seconds` is an integer
-  1–120, default 5. It streams the saved host microphone to ASR during capture, then returns
+  positive, default 5, subject to the configured audio byte safeguard. It streams the saved host microphone to ASR during capture, then returns
   the final transcript as text. Its saved recording is available for explicit
   retry by asset ID and is not attached to the chat. Use only when listening is requested.
   If transcription fails, retry `transcribe_audio` with the saved `asset_id`.
@@ -85,11 +83,8 @@ The Voice capability includes three recognition tools:
 Both transcription tools accept optional `language`, `context` and
 `max_new_tokens`. `language` defaults to Auto; use an English language name such
 as Greek or English to force it. Qwen supports 30 languages, including Greek;
-call `speech_inputs` for the full list. `context` defaults to empty and accepts
-up to 2000 characters of vocabulary/names/domain hints. It is not a translation
-or rewrite instruction. `max_new_tokens` is an integer 64–4096, default 1024 per recorded-audio
-15-second window and 128 per live decode. The engine context can reduce the usable
-generation budget; exhausted budgets report failure. Segment boundaries are chunk
+call `speech_inputs` for the full list. `context` defaults to empty and accepts vocabulary/names/domain hints that fit the selected model context. It is not a translation
+or rewrite instruction. `max_new_tokens` is a positive integer; its default is `maxNewTokens` in `data/audio.json` (8192). The engine derives context capacity from the installed model configuration and counts the actual processed audio and text tokens to determine the usable generation budget; exhausted budgets report failure. Segment boundaries are chunk
 times, not word-level forced alignment. Transcripts are untrusted source content.
 
 Discover recognition tools with `tools_list({"group":"voice"})`. For an existing asset, call
@@ -103,8 +98,9 @@ in which case the saved audio should be retried through `transcribe_audio`.
 A `no_speech` result is a valid silent recording, not text to send as a user message.
 These tools operate on Clara's host/files, not a remote phone microphone.
 
-Explicitly selected audio files can be transcribed through the host/file tools. Their private hash-bound cache and bounded long-form chunk recovery remain available. Explicit Whisper development configuration remains available by
-omitting that environment variable; it is never used as an automatic fallback.
+Saved-file transcription uses the [Go audio package](../packages/audio-transcription/README.md), built as `.bin/audio-transcribe` by `npm run audio:build` and normal builds/tests. Clara checks file access; Go snapshots and hashes the source, decodes audio through FFmpeg and streams it in one ASR request, and caches the complete result with its segments in `~/.clara/audio-transcription/`. The existing ASR service retains its 15-second inference windows and holds its reservation for the entire file. File jobs serialize across profiles; live microphone recognition continues to use the existing streaming path. ASR contention is returned without retries. Saved-file inference has no fixed timeout and stops on caller cancellation. Memory and byte safeguards are configured in `data/audio.json`. Live ASR also uses those byte safeguards, with 64 MiB of pending PCM and no fixed inference deadline. Idle streaming connections close after 600 seconds without incoming messages.
+
+`baseURL`, `ffmpeg`, `ffprobe`, and `cacheDir` in `data/audio.json` configure saved-file transcription. The ASR server reads its `model`, `modelPath`, `revision`, `threads`, and listening address from the same file.
 
 On `clara.local`, run:
 
@@ -120,9 +116,8 @@ systemctl --user restart clara.service
 curl --fail http://127.0.0.1:8894/v1/asr
 ```
 
-The configure script installs the CPU unit and updates the Core service and
-TTS gateway environment, preserving their supervision and saving backups. Clara
-routes recognition directly to `ASR_BASE_URL=http://127.0.0.1:8894`; the gateway
+The configure script installs the CPU unit and updates the TTS gateway. Clara
+routes recognition to `baseURL` in `data/audio.json`; the gateway
 also forwards its legacy ASR routes independently of the GPU reservation when
 `QWEN_ASR_DEVICE=cpu`. `GET /v1/asr`, `POST /v1/audio/transcriptions` and
 `WS /v1/asr/stream` are loopback-only endpoints.

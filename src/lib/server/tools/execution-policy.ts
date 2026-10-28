@@ -38,6 +38,7 @@ export function executionResources(name: string, args: Record<string, unknown>, 
 	const resource = toolExecutionPolicy(name).resource
 	if (!resource) return []
 	if (resource === "gpu") return ["host:gpu-b60"]
+	if (resource === "asr") return ["host:asr-files"]
 	if (resource === "browser") return ["host:firefox"]
 	if (resource === "sentinel" || resource === "wallet") return [`server:${resource}`]
 	if (resource === "mail") return [`${userId}:mail:${resourceValue(args.account)}`]

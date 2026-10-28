@@ -17,9 +17,9 @@ beforeEach(() => {
 	loadSettingsMock.mockReset().mockResolvedValue({ llmBaseUrl: "http://llm/v1", llmApiKey: "local" })
 	audioTranscriptionStatusMock.mockReset().mockResolvedValue({
 		ok: true,
-		model: "whisper-small-multilingual",
-		threads: 6,
-		modelSha256: "a".repeat(64),
+		model: "Qwen3-ASR-1.7B",
+		device: "cpu",
+		models: { revision: "pinned" },
 	})
 })
 
@@ -31,9 +31,9 @@ describe("/api/health", () => {
 			llm: { ok: true, models: ["model"] },
 			audioTranscription: {
 				ok: true,
-				model: "whisper-small-multilingual",
-				threads: 6,
-				modelSha256: "a".repeat(64),
+				model: "Qwen3-ASR-1.7B",
+				device: "cpu",
+				models: { revision: "pinned" },
 			},
 		})
 	})

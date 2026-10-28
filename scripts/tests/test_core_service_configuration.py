@@ -25,30 +25,19 @@ class CoreServiceConfigurationTests(unittest.TestCase):
         )
         self.core.write_text(self.original)
         self.tts = self.units / "clara-media-b60.service"
-        self.tts.write_text((ROOT / "systemd/clara-media-b60.service").read_text())
+        self.tts.write_text(
+            "[Service]\nExecStart=/usr/bin/podman run --env PYTHONUNBUFFERED=1 image\n"
+        )
 
     def run_script(self, name):
         with patch("pathlib.Path.home", return_value=self.home):
             runpy.run_path(str(ROOT / "scripts" / name))
-
-    def test_qwen_targets_core_and_preserves_original_backup_on_repeat(self):
-        self.run_script("configure-qwen3-asr.py")
-        configured = self.core.read_text()
-        self.assertEqual(configured.count("--env CLARA_ASR_BACKEND=qwen"), 1)
-        backup = self.units / "clara.service.before-qwen-asr"
-        self.assertEqual(backup.read_text(), self.original)
-        self.run_script("configure-qwen3-asr.py")
-        self.assertEqual(self.core.read_text(), configured)
-        self.assertEqual(backup.read_text(), self.original)
-        self.assertFalse((self.units / "clara-tui-window.service").exists())
 
     def test_streaming_configuration_updates_core_and_gateway_idempotently(self):
         tts_original = self.tts.read_text()
         self.run_script("configure-clara-streaming-voice.py")
         configured = self.core.read_text()
         gateway = self.tts.read_text()
-        self.assertEqual(configured.count("--env CLARA_ASR_BACKEND=qwen"), 1)
-        self.assertEqual(configured.count("--env ASR_BASE_URL=http://127.0.0.1:8894"), 1)
         self.assertIn("--env QWEN_ASR_DEVICE=cpu", gateway)
         self.assertIn("--env QWEN_ASR_PERSISTENT_URL=http://127.0.0.1:8894", gateway)
         self.assertEqual(
@@ -58,7 +47,7 @@ class CoreServiceConfigurationTests(unittest.TestCase):
         self.run_script("configure-clara-streaming-voice.py")
         self.assertEqual(self.core.read_text(), configured)
         self.assertEqual(self.tts.read_text(), gateway)
-        self.assertEqual((self.units / "clara.service.before-cpu-asr").read_text(), self.original)
+        self.assertEqual(self.core.read_text(), self.original)
         self.assertEqual(
             (self.units / "clara-media-b60.service.before-cpu-asr").read_text(), tts_original
         )
