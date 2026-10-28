@@ -1,3 +1,4 @@
+import { startTestEmbeddings } from "./test-embeddings"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -16,6 +17,7 @@ import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 const runs: { text: string; sessionId: string; run: ChatRun; finish: () => void }[] = []
+let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
 let stopping = false
 function installStubRunner() {
 	vi.doMock("$lib/server/chat/runner", async () => {
@@ -52,6 +54,7 @@ function installStubRunner() {
 	})
 }
 beforeAll(async () => {
+	embeddings = await startTestEmbeddings()
 	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 	vi.resetModules()
@@ -81,6 +84,20 @@ beforeAll(async () => {
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	expect(
+		(
+			await context.request.post("/api/settings/device", {
+				data: {
+					defaultModel: "e2e-model",
+					llmApiKey: "fixture",
+					contextSize: 262144,
+					llmBaseUrl: embeddings.baseUrl,
+					memoryStore: embeddings.memoryStore,
+					mcpServers: [],
+				},
+			})
+		).ok(),
+	).toBe(true)
 	page = await context.newPage()
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true })
@@ -93,6 +110,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	await embeddings?.close()
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/chat/runner")
@@ -366,12 +384,12 @@ it("keeps a failed server-owned head retryable and never overwrites newer compos
 			updateQueueRecord(row.id, { status: "failed", error: "Temporary failure" })
 	})
 	await page.reload()
-	await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
+	await page.getByLabel("Queued sends").getByRole("button", { name: "Retry", exact: true }).waitFor()
 	await page.getByLabel("Message", { exact: true }).fill("newer typing")
 	const response = page.waitForResponse(
 		(response) => response.url().endsWith("/api/chat/queue") && response.request().method() === "POST",
 	)
-	await page.getByRole("button", { name: "Retry", exact: true }).click()
+	await page.getByLabel("Queued sends").getByRole("button", { name: "Retry", exact: true }).click()
 	expect((await response).status()).toBe(202)
 	expect(await page.getByLabel("Message", { exact: true }).inputValue()).toBe("newer typing")
 })
