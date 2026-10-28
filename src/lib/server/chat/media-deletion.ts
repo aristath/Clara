@@ -42,15 +42,11 @@ function allRecords(): MediaRecord[] {
 				const dir = join(userDataDir(), "assets")
 				if (existsSync(dir))
 					for (const file of readdirSync(dir)) {
-						const match = /^(.*)\.meta\.json(?:\.bak)?$/.exec(file)
+						const match = /^(.*)\.meta\.json$/.exec(file)
 						if (!match) continue
 						const id = match[1],
 							path = join(dir, id + ".meta.json")
-						try {
-							readMediaRecordFile(path, id)
-						} catch {
-							readMediaRecordFile(path + ".bak", id)
-						}
+						readMediaRecordFile(path, id)
 					}
 				return mediaCatalog().list()
 			}),

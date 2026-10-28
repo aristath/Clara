@@ -133,7 +133,6 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 		files,
 		outbox,
 		close() {
-			files.records.clear()
 			if (temporary) rmSync(root, { recursive: true, force: true })
 		},
 		createItem(input, context) {

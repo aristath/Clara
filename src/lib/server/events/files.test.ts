@@ -24,7 +24,6 @@ afterEach(() => {
 })
 function damage(path: string) {
 	writeFileSync(path, "broken")
-	writeFileSync(path + ".bak", "broken")
 }
 
 describe("event files and recovery", () => {
@@ -55,26 +54,26 @@ describe("event files and recovery", () => {
 		expect(events.getItem(item.id)).toMatchObject({ title: "Changed", description: "Also changed" })
 		expect(events.outbox.pending()).toHaveLength(3)
 	})
-	it("uses a valid replica, isolates unreadable records, retries, and refuses incomplete sync snapshots", () => {
+	it("isolates unreadable records, retries explicit repairs, and refuses incomplete sync snapshots", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(10000)
 		const path = root()
 		const events = createEventStore(path)
 		const a = events.createItem(input)
 		events.createItem({ ...input, title: "Healthy" })
+		const original = events.files.get(a.id)!
 		writeFileSync(join(path, eventRelativePath(a.id)), "broken")
-		expect(events.getItem(a.id)?.title).toBe("Appointment")
+		expect(() => events.getItem(a.id)).toThrow()
 		damage(join(path, eventRelativePath(a.id)))
-		expect(events.queryItemsResult({}).items).toHaveLength(2)
+		expect(events.queryItemsResult({}).items).toHaveLength(1)
 		expect(() => events.snapshotItems()).toThrow("Complete event snapshot unavailable")
 		const cold = createEventStore(path)
 		const partial = cold.queryItemsResult({})
 		expect(partial.items.map((item) => item.title)).toEqual(["Healthy"])
 		expect(partial.warnings.length).toBeGreaterThan(0)
 		expect(() => cold.getItem(a.id)).toThrow()
-		const replica = events.files.get(a.id)!
-		writeFileSync(join(path, eventRelativePath(a.id)), JSON.stringify(replica))
-		writeFileSync(join(path, eventRelativePath(a.id)) + ".bak", JSON.stringify(replica))
+		const repaired = original
+		writeFileSync(join(path, eventRelativePath(a.id)), JSON.stringify(repaired))
 		vi.advanceTimersByTime(3001)
 		expect(cold.snapshotItems()).toHaveLength(2)
 	})
@@ -107,7 +106,7 @@ describe("event files and recovery", () => {
 		expect(readdirSync(join(path, "operations"))).toEqual([])
 		expect(createEventStore(path).outbox.pending()).toHaveLength(1)
 	})
-	it("recovers a partially removed event without resurrecting its backup", () => {
+	it("recovers a partially removed event after primary deletion", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(10000)
 		const path = root()
@@ -164,11 +163,11 @@ describe("event files and recovery", () => {
 				.map((entry) => entry.event.id),
 		).toEqual(["good"])
 	})
-	it("refuses to allocate IDs when either counter copy is unreadable", () => {
+	it("refuses to allocate IDs when the canonical counter is unreadable", () => {
 		const path = root()
 		const events = createEventStore(path)
 		events.createItem(input)
-		writeFileSync(join(path, "state.json.bak"), "broken")
+		writeFileSync(join(path, "state.json"), "broken")
 		expect(() => createEventStore(path).createItem(input)).toThrow()
 		expect(events.getItem(1)).toBeTruthy()
 	})

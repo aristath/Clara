@@ -58,7 +58,6 @@ export class TodoFileStore {
 	readonly root: string
 	readonly records: TodoRecords
 	private pending = new Map<string, TodoOperation>()
-	private state: TodoState | undefined
 	private recovering = false
 	private initializing = false
 	private retryAt = 0
@@ -73,7 +72,7 @@ export class TodoFileStore {
 		// Resume a fresh installation interrupted before its guard, without resetting allocated state.
 		if (!this.initializing && !existsSync(join(this.root, "initialized"))) {
 			const directories = ["active", "archived", "operations", "outbox"]
-			const allowed = new Set([...directories, "state.json", "state.json.bak"])
+			const allowed = new Set([...directories, "state.json"])
 			if (
 				readdirSync(this.root).every((name) => allowed.has(name)) &&
 				directories.every((name) => {
@@ -84,12 +83,8 @@ export class TodoFileStore {
 			) {
 				if (!this.has("state.json")) this.initializing = true
 				else {
-					const states = ["state.json", "state.json.bak"].map((name) =>
-						readTodoJson(join(this.root, name), parseState),
-					)
-					this.initializing = states.every(
-						(state) => state.revision === 0 && state.nextId === 1 && state.sortHighWater === 0,
-					)
+					const state = readTodoJson(join(this.root, "state.json"), parseState)
+					this.initializing = state.revision === 0 && state.nextId === 1 && state.sortHighWater === 0
 				}
 			}
 		}
@@ -114,34 +109,21 @@ export class TodoFileStore {
 	}
 	allocate(count: number, sortHighWater?: number): number[] {
 		this.prepareMutation()
-		// A lone cold copy might predate a published reservation. Never lower an observed counter.
-		const copies: TodoState[] = this.state ? [this.state] : []
-		for (const path of ["state.json", "state.json.bak"]) {
-			try {
-				copies.push(readTodoJson(join(this.root, path), parseState))
-			} catch {
-				if (!this.state)
-					throw new Error("Todo allocation state unavailable; restore both copies before creating tasks")
-			}
-		}
-		const saved = this.records.read("state.json", parseState)
-		this.state = {
-			...saved,
-			revision: Math.max(...copies.map((copy) => copy.revision)),
-			nextId: Math.max(...copies.map((copy) => copy.nextId)),
-			sortHighWater: Math.max(...copies.map((copy) => copy.sortHighWater)),
-		}
-		const ids = Array.from({ length: count }, (_, index) => this.state!.nextId + index)
-		const next = {
-			...this.state,
-			revision: this.state.revision + 1,
-			nextId: this.state.nextId + count,
-			sortHighWater: Math.max(this.state.sortHighWater, sortHighWater ?? this.state.sortHighWater),
-		}
-		this.records.write("state.json", next, parseState)
-		this.state = next
+		const state = this.records.read("state.json", parseState)
+		const ids = Array.from({ length: count }, (_, index) => state.nextId + index)
+		this.records.write(
+			"state.json",
+			{
+				...state,
+				revision: state.revision + 1,
+				nextId: state.nextId + count,
+				sortHighWater: Math.max(state.sortHighWater, sortHighWater ?? state.sortHighWater),
+			},
+			parseState,
+		)
 		return ids
 	}
+
 	allocation(): TodoState {
 		this.ensure()
 		return this.records.read("state.json", parseState)
@@ -192,7 +174,7 @@ export class TodoFileStore {
 							(!current || current.revision <= record.revision) &&
 							!this.records.write(target, record, parseTodo)
 						)
-							throw new Error("Todo recovery copy published; primary save will retry")
+							throw new Error("Todo publication needs its final directory flush; will retry")
 						const keep = current && current.revision > record.revision ? todoRelativePath(current) : target
 						for (const old of this.paths(record.id)) if (old !== keep) this.remove(old)
 					}
@@ -255,20 +237,15 @@ export class TodoFileStore {
 		for (const name of this.names("outbox")) yield this.records.read(`outbox/${name}`, parseTodoOutbox)
 	}
 	has(path: string): boolean {
-		return Boolean(
-			lstatSync(join(this.root, path), { throwIfNoEntry: false }) ??
-			lstatSync(join(this.root, path + ".bak"), { throwIfNoEntry: false }),
-		)
+		return Boolean(lstatSync(join(this.root, path), { throwIfNoEntry: false }))
 	}
 	remove(path: string): void {
 		const full = join(this.root, path)
 		assertRealDirectory(dirname(full))
-		for (const file of [full, full + ".bak"]) {
-			const info = lstatSync(file, { throwIfNoEntry: false })
-			if (info) {
-				if (!info.isFile() || info.isSymbolicLink()) throw new Error("Todo records must be regular files")
-				rmSync(file)
-			}
+		const info = lstatSync(full, { throwIfNoEntry: false })
+		if (info) {
+			if (!info.isFile() || info.isSymbolicLink()) throw new Error("Todo records must be regular files")
+			rmSync(full)
 		}
 		const fd = openSync(dirname(full), constants.O_RDONLY | constants.O_DIRECTORY)
 		try {
@@ -276,8 +253,8 @@ export class TodoFileStore {
 		} finally {
 			closeSync(fd)
 		}
-		this.records.forget(path)
 	}
+
 	private readPhysical(id: number): TodoRecord {
 		let best: TodoRecord | undefined, error: unknown
 		for (const path of this.paths(id))
@@ -323,19 +300,19 @@ export class TodoFileStore {
 		assertRealDirectory(path)
 		const pattern =
 			directory === "operations"
-				? /^[0-9a-f-]{36}\.json(?:\.bak)?$/
+				? /^[0-9a-f-]{36}\.json$/
 				: directory === "outbox"
-					? /^[0-9a-f]{64}\.json(?:\.bak)?$/
-					: /^[1-9][0-9]*\.json(?:\.bak)?$/
+					? /^[0-9a-f]{64}\.json$/
+					: /^[1-9][0-9]*\.json$/
 		const names = new Set<string>()
 		for (const name of readdirSync(path)) {
-			if (!/\.json(?:\.bak)?$/.test(name)) continue
+			if (!name.endsWith(".json")) continue
 			if (!pattern.test(name)) {
 				if (!onError) throw new Error(`Invalid todo record filename in ${directory}`)
 				onError(`An invalid todo record filename in ${directory} was preserved`)
 				continue
 			}
-			names.add(name.endsWith(".bak") ? name.slice(0, -4) : name)
+			names.add(name)
 		}
 		return [...names]
 	}

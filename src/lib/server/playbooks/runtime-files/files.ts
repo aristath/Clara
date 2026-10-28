@@ -16,13 +16,13 @@ import { randomUUID } from "node:crypto"
 import { assertRealDirectory, writeAtomicFile } from "../../files/atomic.ts"
 import {
 	envelope,
-	readCopies,
-	writeCopies,
+	readRecord,
+	writeRecord,
 	readJson,
 	PlaybookStorageError,
-	parseCopy,
+	parseRecord,
 	key,
-	type RecordCopy,
+	type RecordEnvelope,
 } from "./records.ts"
 
 interface Allocation {
@@ -32,7 +32,7 @@ interface Allocation {
 }
 interface Operation {
 	revision: number
-	writes: Record<string, RecordCopy>
+	writes: Record<string, RecordEnvelope>
 }
 export class PendingPlaybookSave extends PlaybookStorageError {
 	readonly retry: () => unknown
@@ -75,7 +75,7 @@ function parseOperation(value: unknown): Operation {
 	)
 		throw new PlaybookStorageError("Invalid pending playbook operation")
 	for (const record of Object.values(op.writes))
-		if (parseCopy(record).revision !== op.revision)
+		if (parseRecord(record).revision !== op.revision)
 			throw new PlaybookStorageError("Invalid pending playbook version")
 	return op
 }
@@ -156,23 +156,23 @@ export class PlaybookFiles {
 		this.lock()
 		if (fresh) {
 			for (const directory of ["queue", "runs", "pending"]) mkdirSync(join(this.root, directory), { mode: 0o700 })
-			writeCopies(join(this.root, "state.json"), envelope({ nextOrder: 1, nextEventId: 1, nextRevision: 1 }, 0))
+			writeRecord(join(this.root, "state.json"), envelope({ nextOrder: 1, nextEventId: 1, nextRevision: 1 }, 0))
 			writeAtomicFile(join(this.root, "initialized"), "initialized\n")
 		}
 		if (!existsSync(join(this.root, "initialized"))) {
-			const allowed = new Set(["writer.json", "state.json", "state.json.bak", "queue", "runs", "pending"])
+			const allowed = new Set(["writer.json", "state.json", "queue", "runs", "pending"])
 			const empty = ["queue", "runs", "pending"].every(
 				(dir) => !existsSync(join(this.root, dir)) || readdirSync(join(this.root, dir)).length === 0,
 			)
 			if (empty && readdirSync(this.root).every((name) => allowed.has(name) || name.endsWith(".tmp"))) {
 				for (const dir of ["queue", "runs", "pending"])
 					mkdirSync(join(this.root, dir), { recursive: true, mode: 0o700 })
-				if (!existsSync(join(this.root, "state.json")) && !existsSync(join(this.root, "state.json.bak")))
-					writeCopies(
+				if (!existsSync(join(this.root, "state.json")))
+					writeRecord(
 						join(this.root, "state.json"),
 						envelope({ nextOrder: 1, nextEventId: 1, nextRevision: 1 }, 0),
 					)
-				const initial = allocation(readCopies(join(this.root, "state.json")).value)
+				const initial = allocation(readRecord(join(this.root, "state.json")).value)
 				if (initial.nextOrder === 1 && initial.nextEventId === 1 && initial.nextRevision === 1)
 					writeAtomicFile(join(this.root, "initialized"), "initialized\n")
 			}
@@ -184,15 +184,13 @@ export class PlaybookFiles {
 			if (!lstatSync(join(this.root, directory), { throwIfNoEntry: false })?.isDirectory())
 				throw new PlaybookStorageError(`Playbook ${directory} inventory is missing`)
 		}
-		allocation(readCopies(join(this.root, "state.json")).value)
+		allocation(readRecord(join(this.root, "state.json")).value)
 		this.ready = true
-		for (const name of readdirSync(join(this.root, "pending"))
-			.filter((n) => n.endsWith(".json") || n.endsWith(".json.bak"))
-			.map((n) => n.replace(/\.bak$/, ""))) {
+		for (const name of readdirSync(join(this.root, "pending")).filter((n) => n.endsWith(".json"))) {
 			if (!/^[a-f0-9-]+\.json$/.test(name)) throw new PlaybookStorageError("Unknown pending playbook operation")
 			if (this.pending.has(name)) continue
 			try {
-				const op = parseOperation(readCopies(join(this.root, "pending", name)).value)
+				const op = parseOperation(readRecord(join(this.root, "pending", name)).value)
 				this.pending.set(name, op)
 				this.apply(name, op)
 			} catch (error) {
@@ -207,7 +205,7 @@ export class PlaybookFiles {
 			if (relative.startsWith("pending/")) {
 				const name = relative.slice(8)
 				try {
-					const op = parseOperation(readCopies(join(this.root, relative)).value)
+					const op = parseOperation(readRecord(join(this.root, relative)).value)
 					this.pending.set(name, op)
 					this.apply(name, op)
 				} catch {
@@ -235,7 +233,7 @@ export class PlaybookFiles {
 				}
 				for (const [name, op] of this.pending) {
 					try {
-						writeCopies(join(this.root, "pending", name), envelope(op, op.revision))
+						writeRecord(join(this.root, "pending", name), envelope(op, op.revision))
 						this.apply(name, op)
 					} catch {
 						/* Retry without holding unrelated records. */
@@ -253,20 +251,20 @@ export class PlaybookFiles {
 	private apply(name: string, op: Operation): void {
 		for (const [relative, record] of Object.entries(op.writes)) {
 			const path = join(this.root, relative)
-			let current: RecordCopy | undefined
+			let current: RecordEnvelope | undefined
 			try {
-				current = readCopies(path)
+				current = readRecord(path)
 			} catch {
 				/* Journal is the authoritative recoverable copy. */
 			}
 			if (current && current.revision > record.revision) continue
 			if (current?.revision === record.revision && current.checksum !== record.checksum)
 				throw new PlaybookStorageError("Conflicting playbook transaction")
-			writeCopies(path, record)
+			writeRecord(path, record)
 			this.index(relative, record.value)
 		}
-		// A replay is idempotent, including interruption while removing the journal copies.
-		for (const suffix of [".bak", ""]) rmSync(join(this.root, "pending", name + suffix), { force: true })
+		// A replay is idempotent, including interruption while removing the journal.
+		rmSync(join(this.root, "pending", name), { force: true })
 		this.pending.delete(name)
 		this.broken.delete(`pending/${name}`)
 	}
@@ -299,7 +297,7 @@ export class PlaybookFiles {
 						throw new PlaybookStorageError("Invalid playbook inventory entry")
 					const relative = `${kind}/${shard}/${id}/meta.json`
 					try {
-						this.index(relative, readCopies(join(this.root, relative)).value)
+						this.index(relative, readRecord(join(this.root, relative)).value)
 					} catch (error) {
 						this.broken.add(relative)
 						console.warn("Playbook record isolated:", relative, error)
@@ -350,7 +348,7 @@ export class PlaybookFiles {
 		if (!validPath(relative)) throw new PlaybookStorageError("Invalid playbook record path")
 		this.ensure()
 		if (this.staging?.has(relative)) return structuredClone(this.staging.get(relative)) as T
-		if (optional && !existsSync(join(this.root, relative)) && !existsSync(join(this.root, relative + ".bak"))) {
+		if (optional && !existsSync(join(this.root, relative))) {
 			const parent = dirname(join(this.root, relative))
 			if (
 				relative.endsWith("/meta.json") &&
@@ -360,7 +358,7 @@ export class PlaybookFiles {
 				throw new PlaybookStorageError(`Existing playbook metadata is missing: ${relative}`)
 			return null
 		}
-		return readCopies(join(this.root, relative)).value as T
+		return readRecord(join(this.root, relative)).value as T
 	}
 	write(relative: string, value: unknown): void {
 		if (!validPath(relative)) throw new Error("Invalid playbook record path")
@@ -372,11 +370,11 @@ export class PlaybookFiles {
 	}
 	allocate(field: "nextOrder" | "nextEventId" | "nextRevision"): number {
 		this.ensure()
-		const state = allocation(readCopies(join(this.root, "state.json")).value),
+		const state = allocation(readRecord(join(this.root, "state.json")).value),
 			value = state[field]
 		state[field]++
 		try {
-			writeCopies(join(this.root, "state.json"), envelope(state, state.nextRevision++))
+			writeRecord(join(this.root, "state.json"), envelope(state, state.nextRevision++))
 		} catch (error) {
 			throw new PlaybookStorageError("Playbook allocation save unavailable", { cause: error })
 		}
@@ -400,7 +398,7 @@ export class PlaybookFiles {
 					"An earlier playbook save is pending",
 					() => {
 						for (const [name, pending] of this.pending) {
-							writeCopies(join(this.root, "pending", name), envelope(pending, pending.revision))
+							writeRecord(join(this.root, "pending", name), envelope(pending, pending.revision))
 							this.apply(name, pending)
 						}
 						return this.atomic(fn)
@@ -415,7 +413,7 @@ export class PlaybookFiles {
 		}
 		this.pending.set(name, op)
 		const commit = () => {
-			writeCopies(join(this.root, "pending", name), envelope(op, revision))
+			writeRecord(join(this.root, "pending", name), envelope(op, revision))
 			this.apply(name, op)
 			return result
 		}
@@ -445,13 +443,7 @@ export class PlaybookFiles {
 		this.ensure()
 		assertRealDirectory(join(this.root, relative))
 		return existsSync(join(this.root, relative))
-			? [
-					...new Set(
-						readdirSync(join(this.root, relative))
-							.filter((n) => n.endsWith(".json") || n.endsWith(".json.bak"))
-							.map((n) => n.replace(/\.bak$/, "")),
-					),
-				].sort()
+			? [...new Set(readdirSync(join(this.root, relative)).filter((n) => n.endsWith(".json")))].sort()
 			: []
 	}
 	/** Retire complete record directories before removing bytes; interrupted removal stays outside the inventory. */

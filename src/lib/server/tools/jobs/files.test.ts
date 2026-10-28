@@ -37,7 +37,7 @@ it("commits a terminal outcome and its failure event together in the owning Mark
 	const reopened = new ToolJobStore(store.root)
 	expect(reopened.getResult(job.id)?.text).toBe("Exact failure")
 	expect(reopened.failures()).toHaveLength(1)
-	expect(readdirSync(store.files.chats).some((name) => name.includes(".bak") || name.includes(".tmp"))).toBe(false)
+	expect(readdirSync(store.files.chats).some((name) => name.includes(".tmp"))).toBe(false)
 })
 it("does not admit or execute an action when its durable acceptance fails", async () => {
 	const store = testJobStore()

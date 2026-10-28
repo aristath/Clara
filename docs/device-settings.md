@@ -12,40 +12,23 @@ settings loader. Runtime device-settings reads and writes do not access SQLite.
 User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);
 Clara's expression uses [shared status](status.md). No source database record or table is removed or updated.
 
-## Saving and recovery
+## Saving and validation
 
 The JSON contains the configuration itself, without a wrapper or history schema.
-Existing defaults, environment fallbacks, normalization, and editing contracts
-are unchanged. Explicit false, zero, empty strings, and empty arrays remain values.
-Saving publishes private, flushed files using the existing atomic-write helper.
-`settings.json.bak` retains the previous valid configuration; the initial save or
-initialization gives both files the initial configuration. Files use mode 0600.
+Explicit false, zero, empty strings, and empty arrays remain values. Saving
+validates the complete configuration, then atomically replaces `settings.json`
+with a private, flushed file using mode `0600`.
 
-Each read retries `settings.json`. Known fields, including nested fields, are
-checked for valid types before accepting a file as last-good. MCP entries require
-a string name. Partial settings and unknown fields are preserved.
-If the file cannot be read or contains malformed fields, Core uses the last valid
-configuration loaded by that process, or the backup after a restart, and warns
-without exposing credentials. Reads never repair or overwrite damaged files.
-A missing primary can also recover from the backup. Saving explicitly repairs a
-damaged primary using the recovered configuration and the user's edits. If no
-valid configuration can be recovered, reads and saves report the problem rather
-than replace damaged files with defaults. A genuinely new installation with
-neither file starts with the usual defaults.
+Each read validates the canonical file, including known nested field types. MCP
+entries require a string name; partial settings and unknown fields are preserved.
+A missing file means a new configuration. Malformed or unreadable files report an
+error, remain untouched by reads, and require explicit repair or a valid save.
 
-A failure before publication propagates an error without notifying clients or
-applying dependent runtime changes. On the first save, publishing the initial
-backup already makes the settings visible through recovery, even if the primary
-cannot be published. After settings become visible through either file, a later
-failure retains the visible settings, notifies clients, and reconciles runtime
-consumers. The save still reports that it did not finish and asks the user to retry.
-For later saves, the previous valid configuration remains in the backup.
-Device saves explicitly publish the same global
-`settings` sync hint previously supplied by SQLite. Phone snapshots retain their
-existing allowlist and never include credentials. Successful recovery or a later
-save retries the normal path; no persistent failure latch is introduced.
+A failure before publication preserves the previous configuration. A failure in
+the directory flush after publication reports that settings were applied; runtime
+reconciliation follows the visible settings, and saving may be retried.
 
 ## Shared context and recall policy
 
 `contextSize` and `memoryContext` belong to `shared/settings.json` and apply to all profiles.
-Profile preferences do not override them. The settings API writes the canonical file and its recovery copy.
+Profile preferences do not override them. The settings API atomically replaces the canonical file.

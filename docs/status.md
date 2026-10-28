@@ -34,17 +34,12 @@ publishes `status.updated` and a global `status` sync hint, without a file watch
 API/tool writes publish those notifications when the new status becomes visible.
 Synchronous file updates execute in order within Core, without an await gap.
 
-The existing atomic-file helper writes private (0600), flushed records and keeps
-`status.json.bak` as the previous valid status. The first backup contains the first
-status, so a failed first primary publication can still recover it. Errors after
-publication report that status was applied and may be retried; activity and sync
-already reflect the visible value. Failures before publication retain prior status
-and do not announce the requested update.
+The atomic-file helper publishes a single private (`0600`), flushed `status.json`.
+Errors after publication report that status was applied and may be retried;
+activity and sync already reflect the visible value. Failures before publication
+retain the previous status and do not announce the requested update.
 
-If the primary is unavailable, readers retain the latest valid process copy or
-read the backup. If neither is recoverable, reads return empty status and warn
-without stopping unrelated functionality. Reads never overwrite damaged files.
-An explicit update can repair a recoverable record; damaged regular files are
-retained as private `*.damaged` hard links before atomic replacement. A completely
-unrecoverable record requires restoring either copy first. No save replaces it
-with defaults. Directory/symlink errors do not bypass the storage boundary.
+A missing status file reads as empty status. Malformed or unreadable status
+reports an error and is left untouched by reads. An explicit update atomically
+replaces the primary file. Directory and symlink errors do not bypass the storage
+boundary.

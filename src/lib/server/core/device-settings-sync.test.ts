@@ -20,8 +20,7 @@ describe("device settings durability and reconciliation", () => {
 		{ llmApiKey: null, mcpServers: "invalid" },
 		{ mcpServers: [{ command: "unused" }] },
 		{ memoryStore: { embeddingApiKey: null } },
-	])("retains recovered credentials and servers when editing after malformed fields: %j", async (invalid) => {
-		const { POST } = await import("../../../server/routes/api/settings/device/route")
+	])("rejects malformed settings without replacing credentials or servers: %j", (invalid) => {
 		saveDeviceSettings({
 			llmBaseUrl: "http://test.invalid/v1",
 			llmApiKey: "retained-key",
@@ -34,26 +33,15 @@ describe("device settings durability and reconciliation", () => {
 		writeFileSync(path, JSON.stringify({ ...original, ...invalid }))
 		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		try {
-			const response = await POST({
-				request: new Request("http://test/api/settings/device", {
-					method: "POST",
-					body: JSON.stringify({ ...loadDeviceSettings(), defaultModel: "edited" }),
-				}),
-			} as Parameters<typeof POST>[0])
-			expect(response.status).toBe(200)
-			expect(loadDeviceSettings()).toMatchObject({
-				llmApiKey: "retained-key",
-				defaultModel: "edited",
-				mcpServers: [{ name: "retained", command: "unused" }],
-				memoryStore: { embeddingApiKey: "retained-memory-key" },
-			})
-			expect(JSON.parse(readFileSync(`${path}.bak`, "utf8"))).toEqual(original)
+			expect(() => loadDeviceSettings()).toThrow("Invalid device settings field")
+			expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...original, ...invalid })
 		} finally {
+			writeFileSync(path, JSON.stringify(original))
 			warning.mockRestore()
 		}
 	})
 
-	it.each([2, 3, 4])("reconciles only published settings after a failure at flush %i", async (failedFlush) => {
+	it.each([1, 2])("reconciles only published settings after a failure at flush %i", async (failedFlush) => {
 		const { POST } = await import("../../../server/routes/api/settings/device/route")
 		const { configureVoiceListener } = await import("../audio/voice-listener")
 		const { reconcileMcpPool } = await import("../integrations/mcp-pool")
@@ -81,20 +69,18 @@ describe("device settings durability and reconciliation", () => {
 				}),
 			} as Parameters<typeof POST>[0])
 			await expect(attempt).rejects.toThrow(
-				failedFlush === 4 ? "Settings were applied" : "Simulated flush failure",
+				failedFlush === 2 ? "Settings were applied" : "Simulated flush failure",
 			)
-			if (failedFlush === 4)
+			if (failedFlush === 2)
 				await expect(attempt).rejects.toMatchObject({
 					status: 500,
 					body: {
 						message: "Settings were applied, but saving did not finish. Please retry saving.",
 					},
 				})
-			const published = failedFlush === 4
+			const published = failedFlush === 2
 			expect(loadDeviceSettings().defaultModel).toBe(published ? "published" : "previous")
-			expect(JSON.parse(readFileSync(`${deviceSettingsPath()}.bak`, "utf8"))).toMatchObject({
-				defaultModel: "previous",
-			})
+
 			expect(vi.mocked(configureVoiceListener).mock.calls).toHaveLength(published ? 1 : 0)
 			expect(vi.mocked(reconcileMcpPool).mock.calls).toHaveLength(published ? 1 : 0)
 		} finally {
