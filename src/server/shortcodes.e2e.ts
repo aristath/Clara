@@ -182,7 +182,8 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
 	expect(system).toContain('default="Shortcode initial status"')
-	expect(system).toContain("To change an element, discover the shortcodes group")
+	expect(system).toContain("To create or change an inline element, use shortcode_recipes.")
+	expect(system).toContain('tools_list({"group":"shortcodes"}) if needed.')
 	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
 		role: string
 		content: MessageContent

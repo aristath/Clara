@@ -235,6 +235,12 @@ model-output bounds. `write_file` replaces the file by default or appends with
 `list_directory` requires `path` and returns a text listing of immediate names;
 it has no recursive or pagination argument.
 
+`read_file` and `list_directory` are available without enabling Advanced Tools.
+The per-chat “file writes and shell” toggle gates `write_file` and `run_shell`;
+it starts off in new chats. Explicit tool-permission denials still apply to all
+four tools. Delegated chat workers inherit their source chat's toggle, while
+private thinking profiles retain their default file-write and shell denials.
+
 Host shell/file capabilities use the Clara service owner's OS authority.
 `run_shell` has a 30-second default timeout; explicit `timeout` seconds are
 floored/clamped to 0–3600, and 0 disables its timeout. Its stdout/stderr buffer
