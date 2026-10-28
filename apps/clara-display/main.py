@@ -171,6 +171,9 @@ class Display:
         self.media = None
         self.pixbuf = None
         self.video = None
+        self.video_loops = 0
+        self.video_position = None
+        self.video_progress_at = time.monotonic()
         self.audio = None
         self.level = 0
         self.ready = threading.Event()
@@ -262,7 +265,14 @@ class Display:
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
 
     def snapshot(self):
-        return {**self.state, "volume": self.volume}
+        return {
+            **self.state,
+            "volume": self.volume,
+            "video_loops": self.video_loops,
+            "video_position_seconds": (
+                self.video_position / Gst.SECOND if self.video_position is not None else None
+            ),
+        }
 
     def persist(self):
         atomic_json(self.state_file, self.snapshot())
@@ -312,6 +322,9 @@ class Display:
         return self.snapshot()
 
     def render(self):
+        self.video_loops = 0
+        self.video_position = None
+        self.video_progress_at = time.monotonic()
         if self.video:
             self.video.get_bus().remove_signal_watch()
             self.video.set_state(Gst.State.NULL)
@@ -362,8 +375,47 @@ class Display:
         elif message.type == Gst.MessageType.ERROR:
             self.state["error"] = message.parse_error()[0].message
             self.ready.set()
-        elif message.type == Gst.MessageType.EOS and self.video:
-            self.video.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+        elif message.type == Gst.MessageType.EOS:
+            self.loop_video()
+
+    def loop_video(self, restart=False):
+        if restart or not self.video.seek_simple(
+            Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0
+        ):
+            # Some demuxers/decoders cannot seek after EOS. Reopen the
+            # current URI instead of leaving the display on its last frame.
+            LOG.debug("Restarting the selected media")
+            for state in (Gst.State.READY, Gst.State.PLAYING):
+                if self.video.set_state(state) == Gst.StateChangeReturn.FAILURE:
+                    self.state["error"] = "Unable to restart the selected video"
+                    self.ready.set()
+                    return
+        self.video_loops += 1
+        self.video_position = None
+        self.video_progress_at = time.monotonic()
+
+    def monitor_video(self):
+        if not self.video or self.state.get("error"):
+            return
+        known, position = self.video.query_position(Gst.Format.TIME)
+        if not known:
+            return
+        now = time.monotonic()
+        if position != self.video_position:
+            self.video_position = position
+            self.video_progress_at = now
+            return
+        known, duration = self.video.query_duration(Gst.Format.TIME)
+        # The phone's decoder can stop on the final frame without posting EOS.
+        # Only recover a stalled tail; slow decoding elsewhere is not an ending.
+        if (
+            known
+            and duration > 0
+            and duration - Gst.SECOND // 4 <= position <= duration
+            and now - self.video_progress_at >= 0.75
+        ):
+            # Seeking can block inside the hardware decoder when EOS is lost.
+            self.loop_video(restart=True)
 
     def draw(self, area, cr):
         mode = self.state["mode"]
@@ -427,6 +479,7 @@ class Display:
             self.state["gallery_current_id"] = None
 
     def tick(self):
+        self.monitor_video()
         if self.closed.is_set():
             return False
         now = time.monotonic()
