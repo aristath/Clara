@@ -129,23 +129,22 @@ describe("file-backed playbook durability", () => {
 		expect(reopened.getPlaybookStepOutput("one", "loop/0/a/../☃")).toContain("retained")
 		expect(readdirSync(join(root, "playbook-runtime", "pending"))).toEqual([])
 	})
-	it("recovers a damaged current copy and preserves its original bytes", () => {
+	it("reports a damaged canonical queue record without replacing its bytes", () => {
 		const store = fixture()
 		store.close()
 		const path = join(root, "playbook-runtime", queuePath("one"), "meta.json")
 		writeFileSync(path, "damaged bytes")
-		expect(createAppStore(root).claimNextWorkItem()?.id).toBe("one")
-		const damaged = readdirSync(join(root, "playbook-runtime", queuePath("one"))).find((name) =>
-			name.endsWith(".damaged"),
-		)!
-		expect(readFileSync(join(root, "playbook-runtime", queuePath("one"), damaged), "utf8")).toBe("damaged bytes")
+		vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		expect(() => createAppStore(root).getWorkItem("one")).toThrow("unavailable")
+		expect(readFileSync(path, "utf8")).toBe("damaged bytes")
 	})
+
 	it("isolates an unreadable queue record, continues known work and blocks ambiguous dedupe admission", () => {
 		const store = fixture()
 		store.enqueueWorkItem(input("two"))
 		store.close()
 		const path = join(root, "playbook-runtime", queuePath("one"), "meta.json")
-		for (const suffix of ["", ".bak"]) writeFileSync(path + suffix, "broken")
+		writeFileSync(path, "broken")
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const reopened = createAppStore(root)
 		expect(reopened.claimNextWorkItem()?.id).toBe("two")
@@ -174,7 +173,7 @@ describe("file-backed playbook durability", () => {
 		vi.mocked(openSync).mockClear()
 		const page = store.listPlaybookRunEvents("one", 1)
 		expect(page[0].createdAt).toBe(10)
-		expect(vi.mocked(openSync).mock.calls.filter(([path]) => String(path).includes("/events/"))).toHaveLength(2)
+		expect(vi.mocked(openSync).mock.calls.filter(([path]) => String(path).includes("/events/"))).toHaveLength(1)
 		expect(store.listPlaybookRunEvents("one", 10, page[0].id).map((event) => event.createdAt)).toEqual([20, 30])
 	})
 	it("polls an indexed active queue without opening completed history or inputs", () => {
@@ -220,14 +219,14 @@ describe("file-backed playbook durability", () => {
 		store.close()
 		const path = join(root, "playbook-runtime", stepPath("one", "save"), "meta.json"),
 			original = readFileSync(path)
-		for (const suffix of ["", ".bak"]) writeFileSync(path + suffix, "broken")
+		writeFileSync(path, "broken")
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		vi.useFakeTimers()
 		const reopened = createAppStore(root)
 		reopened.recoverInterruptedWorkItems()
 		reopened.recoverInterruptedPlaybookRuns()
 		expect(reopened.claimNextWorkItem()?.id).toBe("two")
-		for (const suffix of ["", ".bak"]) writeFileSync(path + suffix, original)
+		writeFileSync(path, original)
 		await vi.advanceTimersByTimeAsync(3100)
 		expect(reopened.getPlaybookRunStep("one", "save")).toMatchObject({
 			status: "interrupted",
@@ -255,7 +254,7 @@ describe("file-backed playbook durability", () => {
 		const store = fixture()
 		store.close()
 		const path = join(root, "playbook-runtime", runPath("one"), "meta.json")
-		for (const suffix of ["", ".bak"]) rmSync(path + suffix)
+		rmSync(path)
 		const reopened = createAppStore(root)
 		expect(() => reopened.getPlaybookRun("one")).toThrow("metadata is missing")
 		expect(() => reopened.createPlaybookRun({ ...input(), mode: "manual" })).toThrow("metadata is missing")

@@ -22,7 +22,8 @@ export function writeAtomicFile(path: string, text: string, exclusive = false, o
 	const directory = dirname(path)
 	assertRealDirectory(directory)
 	mkdirSync(directory, { recursive: true, mode: 0o700 })
-	if (existsSync(path) && (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink()))
+	const existing = lstatSync(path, { throwIfNoEntry: false })
+	if (existing && (!existing.isFile() || existing.isSymbolicLink()))
 		throw new Error("Runtime records must be regular files")
 	const temporary = `${path}.${randomUUID()}.tmp`
 	const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600)

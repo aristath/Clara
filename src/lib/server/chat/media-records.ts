@@ -139,13 +139,13 @@ export class MediaCatalog {
 	private warn(id: string): void {
 		if (this.warnings.has(id)) return
 		this.warnings.add(id)
-		console.warn(`Media metadata unavailable for ${id} in ${this.directory}; retaining recoverable data.`)
+		console.warn(`Media metadata unavailable for ${id} in ${this.directory}; the record was excluded.`)
 	}
 
 	private read(id: string): MediaRecord | null {
 		const path = this.path(id)
 		assertRealDirectory(this.directory)
-		const signature = this.signature(path) + ":" + this.signature(`${path}.bak`)
+		const signature = this.signature(path)
 		if (this.signatures.get(id) === signature) return this.records.get(id) ?? null
 		this.signatures.set(id, signature)
 		try {
@@ -153,23 +153,10 @@ export class MediaCatalog {
 			this.records.set(id, record)
 			this.warnings.delete(id)
 			return record
-		} catch (primaryError) {
-			try {
-				const backup = readMediaRecordFile(`${path}.bak`, id)
-				// The process may have a newer valid revision than the previous-revision backup.
-				const cached = this.records.get(id)
-				const record = backup.deleted ? backup : (cached ?? backup)
-				this.records.set(id, record)
-				this.warn(id)
-				return record
-			} catch (backupError) {
-				if (missing(primaryError) && missing(backupError)) {
-					this.records.delete(id)
-					return null
-				}
-				this.warn(id)
-				return this.records.get(id) ?? null
-			}
+		} catch (error) {
+			this.records.delete(id)
+			if (!missing(error)) this.warn(id)
+			return null
 		}
 	}
 
@@ -203,7 +190,7 @@ export class MediaCatalog {
 		if (!this.watcher) {
 			try {
 				this.watcher = watch(this.directory, (_event, name) => {
-					if (!name || /\.meta\.json(?:\.bak)?$/.test(name)) {
+					if (!name || name.endsWith(".meta.json")) {
 						this.dirty = true
 					}
 				})
@@ -220,7 +207,7 @@ export class MediaCatalog {
 		}
 		const ids = new Set(
 			names.flatMap((name) => {
-				const match = /^(.*)\.meta\.json(?:\.bak)?$/.exec(name)
+				const match = /^(.*)\.meta\.json$/.exec(name)
 				return match && safeMediaName(match[1]) ? [match[1]] : []
 			}),
 		)
@@ -254,7 +241,6 @@ export class MediaCatalog {
 				published = true
 				this.applied(normalized)
 			})
-			writeAtomicFile(`${path}.bak`, text, true)
 		} catch (error) {
 			if (published) throw new MediaPublishedError(error)
 			throw error
@@ -270,7 +256,6 @@ export class MediaCatalog {
 		const normalized = parseMediaRecord(text, id)
 		let published = false
 		try {
-			writeAtomicFile(`${path}.bak`, JSON.stringify(previous, null, 2) + "\n")
 			writeAtomicFile(path, text, false, () => {
 				published = true
 				this.applied(normalized)
@@ -288,8 +273,7 @@ export class MediaCatalog {
 		if (!previous) return false
 		const record = { ...previous, deleted: true }
 		const text = JSON.stringify(record, null, 2) + "\n"
-		// Both recovery sources carry the deletion before any media bytes are removed.
-		writeAtomicFile(`${this.path(id)}.bak`, text)
+		// Publish the deletion before removing media bytes so restart can finish it.
 		writeAtomicFile(this.path(id), text, false, () => this.applied(record))
 		this.finishDeletion(record)
 		return true
@@ -297,8 +281,7 @@ export class MediaCatalog {
 
 	private finishDeletion(record: MediaRecord): void {
 		rmSync(join(this.directory, record.storageKey), { force: true })
-		// Keep the deletion marker until its backup and bytes are gone; restart can finish cleanup.
-		rmSync(`${this.path(record.id)}.bak`, { force: true })
+		// Keep the deletion marker until the media bytes are gone.
 		this.flushDirectory()
 		rmSync(this.path(record.id), { force: true })
 		this.flushDirectory()

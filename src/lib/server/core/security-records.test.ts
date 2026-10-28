@@ -39,21 +39,18 @@ describe("file authentication and paired-device state", () => {
 		expect(new SecurityFiles(root).readAuth().secret).toBe(secret)
 		for (const name of ["auth", "paired-devices"] as const) {
 			const path = files.path(name)
-			expect(json(path)).toEqual(json(path + ".bak"))
 			expect(statSync(path).mode & 0o777).toBe(0o600)
-			expect(statSync(path + ".bak").mode & 0o777).toBe(0o600)
 		}
 	})
 	it("never reinitializes lost expected records or rotates credentials", () => {
 		files.readAuth()
 		for (const name of ["auth", "paired-devices"] as const) {
 			rmSync(files.path(name))
-			rmSync(files.path(name) + ".bak")
 		}
 		expect(() => new SecurityFiles(root).readAuth()).toThrow("Security state unavailable")
 		expect(statSync(securityInitializedPath(root)).mode & 0o777).toBe(0o600)
 	})
-	it("retains lockouts and revocations through restart, with a CURRENT recovery copy", () => {
+	it("retains lockouts and revocations through restart in the canonical records", () => {
 		const devices = buildPairedDevicesStore(files),
 			id = devices.registerDevice("key", "Phone", "user-1")!
 		files.updateAuth((record) => {
@@ -63,7 +60,7 @@ describe("file authentication and paired-device state", () => {
 		const restarted = new SecurityFiles(root)
 		expect(restarted.readAuth().attempts["user-1"].lockedUntil).toBe(9000)
 		expect(buildPairedDevicesStore(restarted).findDeviceByPubkey("key")).toBeNull()
-		expect(parseDeviceRegistry(json(files.path("paired-devices") + ".bak")).devices[0].revoked).toBe(1)
+		expect(parseDeviceRegistry(json(files.path("paired-devices"))).devices[0].revoked).toBe(1)
 	})
 	it("keeps public device views credential-free and preserves ownership, metadata, IDs, and re-pairing", () => {
 		const devices = buildPairedDevicesStore(files),
@@ -95,40 +92,31 @@ describe("file authentication and paired-device state", () => {
 		read.attempts["user-1"].failures = 0
 		expect(files.readAuth().attempts["user-1"].failures).toBe(3)
 	})
-	it("does not undo a published update when the recovery copy is newer than primary", () => {
+
+	it("rejects damaged authentication state without rotating or copying it", () => {
 		files.readAuth()
-		const before = readFileSync(files.path("auth"), "utf8")
-		files.updateAuth((record) => {
-			record.attempts["user-1"] = { failures: 3, lockedUntil: 9000, updatedAt: 1000 }
-		})
-		writeFileSync(files.path("auth"), before)
-		expect(new SecurityFiles(root).readAuth().attempts["user-1"].failures).toBe(3)
-	})
-	it("preserves damaged files and repairs from the latest process state on an explicit update", () => {
-		const secret = files.readAuth().secret
 		writeFileSync(files.path("auth"), "{ damaged")
-		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-		expect(files.readAuth().secret).toBe(secret)
-		files.updateAuth((record) => {
-			record.attempts["user-1"] = { failures: 1, lockedUntil: null, updatedAt: 1000 }
-		})
-		const retained = readdirSync(join(root, "shared")).find((name) => name.endsWith(".damaged"))!
-		expect(readFileSync(join(root, "shared", retained), "utf8")).toBe("{ damaged")
-		expect(new SecurityFiles(root).readAuth().secret).toBe(secret)
-		warning.mockRestore()
+		expect(() => files.readAuth()).toThrow("Security state unavailable")
+		expect(() => new SecurityFiles(root).readAuth()).toThrow("Security state unavailable")
+		expect(readFileSync(files.path("auth"), "utf8")).toBe("{ damaged")
+		expect(readdirSync(join(root, "shared")).sort()).toEqual([
+			"auth.json",
+			"paired-devices.json",
+			"security.initialized",
+		])
 	})
-	it("rejects cold recovery from an ambiguous backup instead of restoring revoked access", () => {
+
+	it("rejects unreadable device state while authentication remains readable", () => {
 		const devices = buildPairedDevicesStore(files),
 			id = devices.registerDevice("key", "Phone", "user-1")!
-		const before = readFileSync(files.path("paired-devices"), "utf8")
 		devices.revokeDevice(id)
-		writeFileSync(files.path("paired-devices") + ".bak", before)
 		writeFileSync(files.path("paired-devices"), "damaged")
 		expect(() => buildPairedDevicesStore(new SecurityFiles(root)).findDeviceByPubkey("key")).toThrow(
 			"Security state unavailable",
 		)
 		expect(files.readAuth().secret).toBeTruthy()
 	})
+
 	it("leaves state unchanged when a save fails before publication", () => {
 		const devices = buildPairedDevicesStore(files),
 			id = devices.registerDevice("key", "Phone", "user-1")!
@@ -138,22 +126,19 @@ describe("file authentication and paired-device state", () => {
 		expect(() => devices.revokeDevice(id)).toThrow("Unable to save")
 		expect(devices.findDeviceByPubkey("key")).not.toBeNull()
 	})
-	it.each(["backup", "primary"])(
-		"keeps post-publication %s failures consistent and finishes revocation cleanup",
-		(stage) => {
-			const devices = buildPairedDevicesStore(files),
-				id = devices.registerDevice("key", "Phone", "user-1")!
-			vi.spyOn(console, "warn").mockImplementation(() => undefined)
-			vi.mocked(writeAtomicFile).mockImplementation((path, text, exclusive, published) => {
-				actual.writeAtomicFile(path, text, exclusive, published)
-				if (stage === "backup" ? path.endsWith(".bak") : !path.endsWith(".bak"))
-					throw new Error("directory flush failed")
-			})
-			expect(devices.revokeDevice(id)).toBe(true)
-			expect(devices.findDeviceByPubkey("key")).toBeNull()
-			expect(buildPairedDevicesStore(new SecurityFiles(root)).findDeviceByPubkey("key")).toBeNull()
-		},
-	)
+	it("keeps published revocations consistent after a directory flush failure", () => {
+		const devices = buildPairedDevicesStore(files),
+			id = devices.registerDevice("key", "Phone", "user-1")!
+		vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		vi.mocked(writeAtomicFile).mockImplementation((...args) => {
+			actual.writeAtomicFile(...args)
+			throw new Error("directory flush failed")
+		})
+		expect(devices.revokeDevice(id)).toBe(true)
+		expect(devices.findDeviceByPubkey("key")).toBeNull()
+		expect(buildPairedDevicesStore(new SecurityFiles(root)).findDeviceByPubkey("key")).toBeNull()
+	})
+
 	it("rejects symlink records without modifying targets", () => {
 		files.readAuth()
 		rmSync(files.path("auth"))
@@ -164,22 +149,17 @@ describe("file authentication and paired-device state", () => {
 		expect(readFileSync(target, "utf8")).toBe("untouched")
 	})
 })
-
-it("retains a published revocation if the new recovery copy becomes unavailable", () => {
+it("refuses missing device state after publication rather than restoring access", () => {
 	const devices = buildPairedDevicesStore(files),
 		id = devices.registerDevice("key", "Phone", "user-1")!
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	vi.mocked(writeAtomicFile).mockImplementation((path, text, exclusive, published) => {
-		if (!path.endsWith(".bak")) throw new Error("primary unavailable")
-		actual.writeAtomicFile(path, text, exclusive, published)
-	})
 	devices.revokeDevice(id)
-	rmSync(files.path("paired-devices") + ".bak")
-	expect(devices.findDeviceByPubkey("key")).toBeNull()
+	rmSync(files.path("paired-devices"))
+	expect(() => devices.findDeviceByPubkey("key")).toThrow("Security state unavailable")
 	expect(() => buildPairedDevicesStore(new SecurityFiles(root)).findDeviceByPubkey("key")).toThrow(
 		"Security state unavailable",
 	)
 })
+
 it("retries a failed initialization guard without replacing the published secret", () => {
 	vi.mocked(writeAtomicFile).mockImplementation((path, text, exclusive, published) => {
 		if (path === securityInitializedPath(root)) throw new Error("guard unavailable")
@@ -192,16 +172,15 @@ it("retries a failed initialization guard without replacing the published secret
 	expect(new SecurityFiles(root).readAuth().secret).toBe(secret)
 	expect(statSync(securityInitializedPath(root)).mode & 0o777).toBe(0o600)
 })
-
-it("never treats a missing existing secret as an uninitialized credential", () => {
-	const secret = files.readAuth().secret
+it("never generates replacement credentials from an invalid existing secret", () => {
+	files.readAuth()
 	const record = parseAuthRecord(json(files.path("auth")))
 	writeFileSync(files.path("auth"), JSON.stringify({ ...record, secret: null }))
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	expect(files.readAuth().secret).toBe(secret)
+	expect(() => files.readAuth()).toThrow("Security state unavailable")
 	expect(() => new SecurityFiles(root).readAuth()).toThrow("Security state unavailable")
 })
-it("does not change files through a symlinked parent while preserving damage", () => {
+
+it("does not change files through a symlinked parent while updating records", () => {
 	files.readAuth()
 	const text = readFileSync(files.path("auth"), "utf8")
 	const directory = join(root, "external")

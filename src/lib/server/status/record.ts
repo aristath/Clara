@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto"
-import { constants, chmodSync, closeSync, fstatSync, linkSync, lstatSync, openSync, readFileSync } from "node:fs"
+import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { ClaraStatus } from "@clara/shared"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
@@ -42,35 +41,12 @@ export function readStatusFile(path: string): ClaraStatus {
 	}
 }
 
-const lastGood = new Map<string, ClaraStatus>()
-const warned = new Set<string>()
-const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT"
-
-/** Recovery leaves files intact and always retries the primary on the next read. */
 export function readStatusRecord(root: string): ClaraStatus {
-	const path = statusPath(root)
 	try {
-		const status = readStatusFile(path)
-		lastGood.set(path, status)
-		warned.delete(path)
-		return { ...status }
-	} catch (primaryError) {
-		let recovered = lastGood.get(path)
-		let fresh = false
-		try {
-			const backup = readStatusFile(`${path}.bak`)
-			recovered ??= backup
-			lastGood.set(path, recovered)
-		} catch (backupError) {
-			fresh = missing(primaryError) && missing(backupError)
-		}
-		if (!fresh && !warned.has(path)) {
-			console.warn(
-				`Shared status unavailable at ${path}; using ${recovered ? "last-good status" : "empty status"}. Files are retained for repair.`,
-			)
-			warned.add(path)
-		}
-		return { ...(recovered ?? EMPTY_STATUS) }
+		return readStatusFile(statusPath(root))
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { ...EMPTY_STATUS }
+		throw error
 	}
 }
 
@@ -80,46 +56,14 @@ export class StatusPublishedError extends Error {
 	}
 }
 
-/** Keep damaged regular files before an explicit update repairs them. */
-function preserveDamage(path: string): void {
-	try {
-		readStatusFile(path)
-	} catch (error) {
-		if (missing(error)) return
-		const info = lstatSync(path)
-		if (!info.isFile() || info.isSymbolicLink())
-			throw new Error("Shared status must be a regular file", { cause: error })
-		chmodSync(path, 0o600)
-		linkSync(path, `${path}.${randomUUID()}.damaged`)
-	}
-}
-
-/** No await gap: app status updates execute in order within the owning Core process. */
 export function writeStatusRecord(root: string, status: ClaraStatus): void {
-	const path = statusPath(root)
 	const text = JSON.stringify(status, null, 2) + "\n"
-	const next = parseStatus(text)
-	const previous = readStatusRecord(root)
-	const initial = !lastGood.has(path)
-	if (initial && (lstatSync(path, { throwIfNoEntry: false }) || lstatSync(`${path}.bak`, { throwIfNoEntry: false })))
-		throw new Error("No readable saved status; restore status.json or status.json.bak before updating")
-	preserveDamage(path)
-	preserveDamage(`${path}.bak`)
+	parseStatus(text)
 	let published = false
-	const applied = () => {
-		published = true
-		lastGood.set(path, next)
-		warned.delete(path)
-	}
 	try {
-		// A first backup is immediately readable if primary publication fails.
-		writeAtomicFile(
-			`${path}.bak`,
-			JSON.stringify(initial ? next : previous, null, 2) + "\n",
-			false,
-			initial ? applied : undefined,
-		)
-		writeAtomicFile(path, text, false, applied)
+		writeAtomicFile(statusPath(root), text, false, () => {
+			published = true
+		})
 	} catch (error) {
 		if (published) throw new StatusPublishedError(error)
 		throw error

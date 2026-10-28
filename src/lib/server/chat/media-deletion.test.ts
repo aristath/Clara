@@ -55,7 +55,6 @@ it("deletes the media, metadata, backup, owned preview and backend files", async
 	expect(await deleteAsset(video.id)).toBe(true)
 	for (const path of paths) {
 		expect(existsSync(path)).toBe(false)
-		expect(existsSync(path + ".bak")).toBe(false)
 	}
 	expect(fetch).toHaveBeenCalledWith(
 		"http://127.0.0.1:8896/jobs/video-job",

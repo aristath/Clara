@@ -15,14 +15,13 @@ vi.mock("../integrations/breathing-output", () => ({ applyBreathingVolume: vi.fn
 vi.mock("../integrations/breathing", () => ({ configureDefaultBreathing: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("../integrations/audio-output", () => ({ applySpeechVolume: vi.fn().mockResolvedValue(undefined) }))
 
-it("reconciles a first save published through the backup, reports the failure, and permits retry", async () => {
+it("rejects an unpublished first save without reconciliation and permits retry", async () => {
 	const { POST } = await import("../../../server/routes/api/settings/device/route")
 	const { configureVoiceListener } = await import("../audio/voice-listener")
 	const { reconcileMcpPool } = await import("../integrations/mcp-pool")
 	const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
 	const path = deviceSettingsPath()
 	expect(existsSync(path)).toBe(false)
-	expect(existsSync(`${path}.bak`)).toBe(false)
 	const body = {
 		...loadDeviceSettings(),
 		defaultModel: "initial-model",
@@ -39,16 +38,12 @@ it("reconciles a first save published through the backup, reports the failure, a
 		actual.renameSync(from, to)
 	})
 	try {
-		await expect(POST(request())).rejects.toMatchObject({
-			status: 500,
-			message: "Settings were applied, but saving did not finish. Please retry saving.",
-		})
+		await expect(POST(request())).rejects.toThrow("Simulated primary publication failure")
 		expect(existsSync(path)).toBe(false)
-		expect(JSON.parse(readFileSync(`${path}.bak`, "utf8"))).toMatchObject({ defaultModel: "initial-model" })
-		expect(loadDeviceSettings()).toMatchObject({ defaultModel: "initial-model", mcpServers: body.mcpServers })
-		expect(configureVoiceListener).toHaveBeenCalledOnce()
-		expect(reconcileMcpPool).toHaveBeenCalledOnce()
-		expect(vi.mocked(reconcileMcpPool).mock.calls[0][0]).toMatchObject(body.mcpServers)
+
+		expect(loadDeviceSettings().defaultModel).not.toBe("initial-model")
+		expect(configureVoiceListener).not.toHaveBeenCalled()
+		expect(reconcileMcpPool).not.toHaveBeenCalled()
 	} finally {
 		vi.mocked(renameSync).mockImplementation(actual.renameSync)
 		warning.mockRestore()

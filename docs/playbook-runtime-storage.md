@@ -20,10 +20,10 @@ Per-user tool jobs keep the original playbook run ID when waiting or reattaching
 - `writer.json`: exclusive Core ownership, recording PID and Linux process start identity.
 
 Exact IDs remain inside records; slashes and loop paths never become filesystem
-paths. Every data record has two current copies, revision and checksum. The
-established atomic helper flushes files and containing directories. Damaged
-regular-file bytes are preserved as `.damaged` files when repaired. Files are
-private; symlinks and non-regular records are rejected.
+paths. Every data record has one canonical JSON file with a revision and checksum.
+The atomic helper flushes files and containing directories. Unreadable records
+report errors without being modified by reads. Files are private; symlinks and
+non-regular records are rejected.
 
 One Core process may write this root. Store handles share a process-wide writer
 across module reloads. A second live process is rejected; a dead PID/start identity
@@ -42,7 +42,7 @@ timestamp use their last update.
 Linked queue items and nested runs stay together until every member has expired.
 Records still needed by unfinished tool jobs are retained as well. Unreadable inventories
 or pending saves defer cleanup. Expiration removes the whole execution record, including
-inputs, steps, outputs, events and recovery copies; playbook definitions and user assets
+inputs, steps, outputs and events; playbook definitions and user assets
 are unaffected. The Runs screen and run lookup tools therefore expose recent history only.
 Duplicate-request protection for expired run IDs ends with retention.
 

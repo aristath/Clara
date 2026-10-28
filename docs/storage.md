@@ -15,9 +15,9 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 [vocal sound library](sound-library.md).
 
 - `playbook-runtime/`: device-wide work requests, runs, step checkpoints, outputs and execution events. [Playbook storage](playbook-runtime-storage.md).
-- `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing, with current recovery copies. [Authentication storage](authentication-storage.md).
-- `shared/status.json`: shared status text and timestamp, with last-good `.bak` recovery. [Status storage](status.md).
-- `shared/settings.json`: device-wide settings, with a private last-good `.bak` copy. [Device settings](device-settings.md).
+- `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing in canonical records. [Authentication storage](authentication-storage.md).
+- `shared/status.json`: shared status text and timestamp. [Status storage](status.md).
+- `shared/settings.json`: device-wide settings. [Device settings](device-settings.md).
 - `shared/events/`: complete per-event/series JSON records, ID-range folders, allocation state, recovery operations and calendar automation delivery records. [Event storage](event-storage.md).
 - `shared/todos/`: per-task JSON, archive years, bounded allocation state, short-lived recovery operations, and todo automation delivery records. [Todo storage](todo-storage.md).
 - `shared/users.json`: profile registry and salted PIN hashes.
@@ -61,14 +61,13 @@ Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/u
 
 Chat actions and their outcomes live in the owning conversation. Standalone
 pending actions live in `users/<user-id>/actions/<action-id>.md`; completed assets
-retain their own metadata. Neither path uses a separate job ledger or redundant
-backup files. See [action storage](tool-job-storage.md).
+retain their own metadata. Neither path uses a separate job ledger. See [action storage](tool-job-storage.md).
 
 User notices are ordinary messages in the Notifications conversation, with deduplication metadata saved atomically in that chat. See [notifications](notifications.md).
 
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `himalaya/results/`, and other feature-owned data. Context diagnostics use the transient activity stream. Conversation recall reads Markdown directly. Assets are
-described by private `<asset-id>.meta.json` sidecars alongside their bytes, with last-good `.bak` files. Historical asset archives remain untouched. Images/speech are ordinary assets; breathing WAVs
+described by private `<asset-id>.meta.json` sidecars alongside their bytes. Historical asset archives remain untouched. Images/speech are ordinary assets; breathing WAVs
 have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published
 with `save_media`. See [media metadata](media-metadata.md).

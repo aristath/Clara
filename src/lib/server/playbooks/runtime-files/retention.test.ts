@@ -120,7 +120,6 @@ describe("one-day playbook retention", () => {
 		completed("done").close()
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		writeFileSync(join(runtime(), runPath("done"), "meta.json"), "broken")
-		writeFileSync(join(runtime(), runPath("done"), "meta.json.bak"), "broken")
 		closePlaybookFiles()
 		expect(() => prune()).toThrow()
 		expect(existsSync(join(runtime(), queuePath("done")))).toBe(true)

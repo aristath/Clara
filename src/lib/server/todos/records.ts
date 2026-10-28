@@ -1,6 +1,5 @@
 import { normalizeDueAt } from "./validation.ts"
-import { randomUUID } from "node:crypto"
-import { constants, closeSync, fstatSync, openSync, readFileSync, lstatSync, chmodSync, linkSync } from "node:fs"
+import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import type { TodoItem } from "./types.ts"
@@ -103,77 +102,24 @@ export function readTodoJson<T>(path: string, parse: (value: unknown) => T): T {
 		closeSync(fd)
 	}
 }
-export function preserveTodoDamage<T>(path: string, parse: (value: unknown) => T): void {
-	assertRealDirectory(dirname(path))
-	try {
-		readTodoJson(path, parse)
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return
-		const stat = lstatSync(path)
-		if (!stat.isFile() || stat.isSymbolicLink())
-			throw new Error("Todo records must be regular files", { cause: error })
-		chmodSync(path, 0o600)
-		linkSync(path, `${path}.${randomUUID()}.damaged`)
-	}
-}
-/** Domain-local recovery cache; archived searches cannot retain the whole archive. */
+/** Records are read from and atomically written to their canonical files. */
 export class TodoRecords {
-	readonly root: string
-	private cache = new Map<string, { revision: number }>()
-	constructor(root: string) {
-		this.root = root
-	}
+	constructor(readonly root: string) {}
 	read<T extends { revision: number }>(relative: string, parse: (value: unknown) => T): T {
-		const path = join(this.root, relative)
-		let primary: T | undefined, backup: T | undefined
-		try {
-			primary = readTodoJson(path, parse)
-		} catch {
-			/* Try recovery copies. */
-		}
-		try {
-			backup = readTodoJson(path + ".bak", parse)
-		} catch {
-			/* Keep last good state. */
-		}
-		let value = primary ?? backup
-		if (backup && value && backup.revision > value.revision) value = backup
-		const previous = this.cache.get(relative) as T | undefined
-		if (previous && (!value || previous.revision > value.revision)) value = previous
-		if (!value) throw new Error(`Todo record unavailable: ${relative}`)
-		this.remember(relative, value)
-		return structuredClone(value)
+		return readTodoJson(join(this.root, relative), parse)
 	}
 	write<T extends { revision: number }>(relative: string, value: T, parse: (value: unknown) => T): boolean {
-		const path = join(this.root, relative),
-			next = parse(value),
-			text = JSON.stringify(next, null, 2) + "\n"
-		preserveTodoDamage(path, parse)
-		preserveTodoDamage(path + ".bak", parse)
+		const next = parse(value)
 		let published = false
-		const applied = () => {
-			published = true
-			this.remember(relative, next)
-		}
 		try {
-			writeAtomicFile(path + ".bak", text, false, applied)
-			writeAtomicFile(path, text, false, applied)
+			writeAtomicFile(join(this.root, relative), JSON.stringify(next, null, 2) + "\n", false, () => {
+				published = true
+			})
 			return true
 		} catch (error) {
 			if (!published) throw error
-			console.warn(`Todo record ${relative} was applied to a recovery copy; redundant save is incomplete.`)
+			console.warn(`Todo record ${relative} was applied; its final directory flush will retry.`)
 			return false
 		}
-	}
-	forget(relative: string): void {
-		this.cache.delete(relative)
-	}
-	clear(): void {
-		this.cache.clear()
-	}
-	private remember(relative: string, value: { revision: number }) {
-		this.cache.delete(relative)
-		this.cache.set(relative, structuredClone(value))
-		if (this.cache.size > 256) this.cache.delete(this.cache.keys().next().value!)
 	}
 }
