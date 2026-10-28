@@ -3,7 +3,6 @@ import {
 	Card,
 	Checkbox,
 	Code,
-	NativeSelect,
 	NumberInput,
 	PasswordInput,
 	SimpleGrid,
@@ -22,9 +21,8 @@ import { queryKeys } from "../query-keys"
 
 export function memorySettingsDraft(settings: Settings) {
 	const context = memoryContextFromSettings(settings)
-	const config = settings.memoryStore?.mem0 ?? {}
+	const config = settings.memoryStore ?? {}
 	return {
-		memoryBackend: settings.memoryStore?.backend,
 		memoryRevisionPrompt: settings.memoryStore?.revisionPrompt,
 		memoryReviewPrompt: settings.memoryStore?.reviewPrompt,
 		memoryScope: config.userId ?? "",
@@ -43,7 +41,7 @@ export function memorySettingsDraft(settings: Settings) {
 }
 export type MemorySettingsDraft = ReturnType<typeof memorySettingsDraft>
 
-/** Keep the existing wire format, but never materialize defaults or reconstruct retired settings. */
+/** Save only edited Markdown settings, leaving inherited defaults absent. */
 export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Settings): Settings["memoryStore"] {
 	const before = memorySettingsDraft(settings)
 	const fields = {
@@ -62,16 +60,13 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 	const promptsChanged = (Object.keys(promptFields) as (keyof typeof promptFields)[]).filter(
 		(key) => draft[key] !== before[key],
 	)
-	if (!changed.length && !dimensionsChanged && !promptsChanged.length && draft.memoryBackend === before.memoryBackend)
-		return settings.memoryStore
+	if (!changed.length && !dimensionsChanged && !promptsChanged.length) return settings.memoryStore
 	const store = { ...settings.memoryStore }
 	for (const key of promptsChanged) {
 		if (draft[key]?.trim()) store[promptFields[key]] = draft[key]
 		else delete store[promptFields[key]]
 	}
-	if (draft.memoryBackend !== before.memoryBackend) store.backend = draft.memoryBackend
 	if (changed.length || dimensionsChanged) {
-		store.mem0 = { ...store.mem0 }
 		for (const key of changed) {
 			const value = draft[key].trim()
 			if (key === "memoryScope" && value && !/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/.test(value))
@@ -80,17 +75,17 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 				)
 			if (key === "memoryCollection" && value && (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(value) || value === ".."))
 				throw new Error("Invalid Markdown memory collection name")
-			if (value) store.mem0[fields[key]] = value
-			else delete store.mem0[fields[key]]
+			if (value) store[fields[key]] = value
+			else delete store[fields[key]]
 		}
 		if (dimensionsChanged) {
 			const value = draft.embeddingDimensions.trim()
-			if (!value) delete store.mem0.embeddingDims
+			if (!value) delete store.embeddingDims
 			else {
 				const dimensions = Number(value)
 				if (!Number.isSafeInteger(dimensions) || dimensions < 1)
 					throw new Error("Embedding dimensions must be a positive integer")
-				store.mem0.embeddingDims = dimensions
+				store.embeddingDims = dimensions
 			}
 		}
 	}
@@ -120,21 +115,6 @@ export function MemorySettings({
 						Each memory is a Markdown file. All memories share one collection. Optional taxonomy labels help
 						organize them.
 					</Text>
-					<NativeSelect
-						label="Memory backend"
-						value={draft.memoryBackend === "markdown" ? "markdown" : ""}
-						data={[
-							{ value: "", label: "Select a backend", disabled: true },
-							{ value: "markdown", label: "Markdown files" },
-						]}
-						onChange={() => onChange({ memoryBackend: "markdown" })}
-						description="Selecting Markdown does not migrate existing records."
-					/>
-					{draft.memoryBackend !== "markdown" && (
-						<Text c="orange" size="sm">
-							Memory storage is unavailable. Select Markdown files to enable it.
-						</Text>
-					)}
 					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
 						<TextInput
 							label="Memory scope"

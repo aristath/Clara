@@ -102,14 +102,11 @@ beforeEach(async () => {
 		workspace: "/tmp",
 		mcpServers: [],
 		memoryStore: {
-			backend: "markdown",
-			mem0: {
-				userId: "test",
-				collectionName: "test",
-				embeddingBaseUrl: url,
-				embeddingModel: "test",
-				embeddingDims: 3,
-			},
+			userId: "test",
+			collectionName: "test",
+			embeddingBaseUrl: url,
+			embeddingModel: "test",
+			embeddingDims: 3,
 		},
 	}
 	engine = new MarkdownMemoryEngine(root, { baseUrl: url, model: "test", dimensions: 3 }, "test")

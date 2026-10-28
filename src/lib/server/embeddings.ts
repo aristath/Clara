@@ -1,6 +1,6 @@
 import { firstNonEmpty } from "@clara/shared"
 import { withAbortTimeout } from "./core/timeout.ts"
-import { clampInt } from "./records"
+import { clampInt } from "./records.ts"
 
 export const DEFAULT_EMBEDDING_BASE_URL = "http://127.0.0.1:18200/v1"
 export const DEFAULT_EMBEDDING_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
@@ -18,12 +18,10 @@ export interface EmbeddingConfig {
 
 interface EmbeddingSettings {
 	memoryStore?: {
-		mem0?: {
-			embeddingBaseUrl?: string
-			embeddingApiKey?: string
-			embeddingModel?: string
-			embeddingDims?: number
-		}
+		embeddingBaseUrl?: string
+		embeddingApiKey?: string
+		embeddingModel?: string
+		embeddingDims?: number
 	}
 	memoryContext?: {
 		timeoutMs?: number
@@ -52,7 +50,7 @@ export function embeddingConfigFromSettings(
 	settings: EmbeddingSettings,
 	options: { timeoutMs?: number } = {},
 ): EmbeddingConfig {
-	const raw = settings.memoryStore?.mem0 ?? {}
+	const raw = settings.memoryStore ?? {}
 	return {
 		baseUrl: firstNonEmpty(raw.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
 		apiKey: raw.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",

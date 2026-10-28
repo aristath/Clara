@@ -125,7 +125,7 @@ beforeAll(async () => {
 		llmApiKey: "local",
 		mcpServers: [],
 		presenceContextMessages: 1,
-		memoryStore: { backend: "markdown" },
+		memoryStore: {},
 	})
 	await runWithUserContext("ari", () => saveUserPreferences({ workspace: root }))
 	const { createApp } = await import("./app"),

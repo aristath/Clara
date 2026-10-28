@@ -14,7 +14,7 @@ export async function atomicWriteFile(path: string, content: string) {
 	}
 }
 
-export { clampInt } from "../records"
+export { clampInt } from "../records.ts"
 
 export function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms))

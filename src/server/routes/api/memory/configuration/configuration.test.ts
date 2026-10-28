@@ -10,46 +10,34 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
-it.each([undefined, "markdown"] as const)(
-	"resolves saved paths and inherited defaults without initializing backend %s or exposing credentials",
-	async (backend) => {
-		vi.stubEnv("MEM0_USER_ID", "inherited-scope")
-		vi.stubEnv("MEM0_COLLECTION", "inherited-collection")
-		vi.stubEnv("MEM0_EMBEDDING_MODEL", "inherited-model")
-		vi.stubEnv("MEM0_EMBEDDING_BASE_URL", "http://inherited/v1")
-		vi.stubEnv("MEM0_EMBEDDING_API_KEY", "secret-environment-key")
-		vi.stubEnv("MEM0_EMBEDDING_DIMS", "1024")
-		vi.spyOn(settings, "loadSettings").mockResolvedValue({
-			memoryStore: {
-				backend,
-				mem0: {
-					userId: "configured-scope",
-					collectionName: "configured-collection",
-					embeddingApiKey: "secret-saved-key",
-				},
-			},
-		} as Settings)
-		const one = await runWithUserContext(
-			"config-one",
-			async () => (await (await GET()).json()) as MemoryConfiguration,
-		)
-		const two = await runWithUserContext(
-			"config-two",
-			async () => (await (await GET()).json()) as MemoryConfiguration,
-		)
-		expect(one.collections.normal).toContain("/users/configured-scope/memories/configured-collection")
-		expect(one.collections.normal).toBe(two.collections.normal)
-		expect(existsSync(one.collections.normal)).toBe(false)
-		expect(one.defaults).toEqual({
-			scope: "inherited-scope",
-			collection: "inherited-collection",
-			embedding: { model: "inherited-model", baseUrl: "http://inherited/v1", dimensions: 1024 },
-		})
-		expect(one.revisionPrompt).toContain("complete revisions")
-		expect(one.reviewPrompt).toContain("previous memories")
-		expect(JSON.stringify(one)).not.toContain("secret-")
-	},
-)
+it("resolves saved paths and inherited defaults without initializing storage or exposing credentials", async () => {
+	vi.stubEnv("MEM0_USER_ID", "inherited-scope")
+	vi.stubEnv("MEM0_COLLECTION", "inherited-collection")
+	vi.stubEnv("MEM0_EMBEDDING_MODEL", "inherited-model")
+	vi.stubEnv("MEM0_EMBEDDING_BASE_URL", "http://inherited/v1")
+	vi.stubEnv("MEM0_EMBEDDING_API_KEY", "secret-environment-key")
+	vi.stubEnv("MEM0_EMBEDDING_DIMS", "1024")
+	vi.spyOn(settings, "loadSettings").mockResolvedValue({
+		memoryStore: {
+			userId: "configured-scope",
+			collectionName: "configured-collection",
+			embeddingApiKey: "secret-saved-key",
+		},
+	} as Settings)
+	const one = await runWithUserContext("config-one", async () => (await (await GET()).json()) as MemoryConfiguration)
+	const two = await runWithUserContext("config-two", async () => (await (await GET()).json()) as MemoryConfiguration)
+	expect(one.collections.normal).toContain("/users/configured-scope/memories/configured-collection")
+	expect(one.collections.normal).toBe(two.collections.normal)
+	expect(existsSync(one.collections.normal)).toBe(false)
+	expect(one.defaults).toEqual({
+		scope: "inherited-scope",
+		collection: "inherited-collection",
+		embedding: { model: "inherited-model", baseUrl: "http://inherited/v1", dimensions: 1024 },
+	})
+	expect(one.revisionPrompt).toContain("complete revisions")
+	expect(one.reviewPrompt).toContain("previous memories")
+	expect(JSON.stringify(one)).not.toContain("secret-")
+})
 
 it("resolves an unset scope through the same defaults as the engine", async () => {
 	vi.stubEnv("MEM0_USER_ID", "")

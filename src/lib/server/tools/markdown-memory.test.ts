@@ -18,7 +18,7 @@ const settings: Settings = {
 	contextSize: 0,
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: { backend: "markdown", mem0: { userId: "native-tools", collectionName: "ordinary" } },
+	memoryStore: { userId: "native-tools", collectionName: "ordinary" },
 }
 afterEach(() => vi.restoreAllMocks())
 async function call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -45,10 +45,7 @@ describe("Markdown memory tools", () => {
 	it("supports the save, find, read, correct, recategorize and forget journey with optional evidence", async () => {
 		const config = {
 			...settings,
-			memoryStore: {
-				backend: "markdown" as const,
-				mem0: { userId: "memory-journey", collectionName: "unified" },
-			},
+			memoryStore: { userId: "memory-journey", collectionName: "unified" },
 		}
 		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
 		const saved = await call("memory_record", {
@@ -107,12 +104,9 @@ describe("Markdown memory tools", () => {
 			const config: Settings = {
 				...settings,
 				memoryStore: {
-					backend: "markdown",
-					mem0: {
-						embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
-						embeddingModel: "test",
-						embeddingDims: 2,
-					},
+					embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+					embeddingModel: "test",
+					embeddingDims: 2,
 				},
 			}
 			vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
@@ -161,7 +155,7 @@ describe("Markdown memory tools", () => {
 	it("captures user-history directly through memory_record with no playbook or extra model call", async () => {
 		const config: Settings = {
 			...settings,
-			memoryStore: { backend: "markdown", mem0: { userId: "direct-history-tool", collectionName: "unified" } },
+			memoryStore: { userId: "direct-history-tool", collectionName: "unified" },
 		}
 		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
 		const result = await call("memory_record", {
@@ -200,7 +194,7 @@ describe("Markdown memory tools", () => {
 	it("pages through all matching memories across migrated scopes and supports revisiting pages", async () => {
 		const pagedSettings: Settings = {
 			...settings,
-			memoryStore: { backend: "markdown", mem0: { userId: "paging-tools", collectionName: "paged" } },
+			memoryStore: { userId: "paging-tools", collectionName: "paged" },
 		}
 		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(pagedSettings)
 		await runWithUserContext("paging-reader", async () => {
@@ -274,15 +268,16 @@ describe("Markdown memory tools", () => {
 		})
 	})
 
-	it("exposes documented blocking contracts and rejects a missing backend selection", async () => {
-		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: { backend: undefined } })
+	it("exposes documented blocking contracts and accesses Markdown without a backend selection", async () => {
+		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: undefined })
 		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"]) {
 			const definition = getBuiltinToolDefinitions().find(
 				(tool) => tool.type === "function" && tool.function.name === name,
 			)
 			expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
-			await expect(call(name, {})).rejects.toThrow("Select Markdown files in Settings > Memory")
 		}
+		await expect(call("memory_vocabulary", {})).resolves.toMatchObject({ ok: true })
+		await expect(call("memory_query", { query: {} })).resolves.toMatchObject({ ok: true })
 	})
 
 	it("uses indexed queries, compact hits, selected reads, CAS edits, vocabulary and references through the actual registry", async () => {

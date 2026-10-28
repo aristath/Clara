@@ -34,7 +34,7 @@ describe("streamWithTools", () => {
 			contextSize: 0,
 			workspace: "/tmp",
 			mcpServers: [],
-			memoryStore: { backend: "markdown" as const, mem0: { userId: "loop-vocabulary", collectionName: "test" } },
+			memoryStore: { userId: "loop-vocabulary", collectionName: "test" },
 		}
 		const configured = vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
 		try {

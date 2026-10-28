@@ -8,7 +8,7 @@ import { assertToolAllowed, type ToolPermissionScope } from "../tools/permission
 import { substitute } from "./substitute"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 type ToolStep = Extract<ExecutionStep, { type: "tool" }>
 const EXACT_JSON_TEMPLATE_RE = /^\{\{[^}]+\.json\??\}\}$/

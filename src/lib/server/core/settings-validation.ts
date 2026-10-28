@@ -10,7 +10,7 @@ import {
 	normalizeToolPermissions,
 } from "@clara/shared"
 import { defaultWorkspace } from "./workspace"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 function asString(value: unknown, field: string): string {
 	if (typeof value !== "string") throw new Error(`${field} must be a string`)
@@ -242,42 +242,25 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	}
 
 	if (isRecord(input.memoryStore)) {
-		const memoryStore = input.memoryStore
-		// Retain legacy settings for editing; runtime operations require explicit Markdown selection.
-		const backend = input.memoryStore.backend
-		if (backend !== undefined && backend !== "markdown") throw new Error("memoryStore.backend must be markdown")
-		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
-		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
+		const raw = input.memoryStore
+		const memoryStore: NonNullable<DeviceSettings["memoryStore"]> = {}
 		for (const key of [
 			"userId",
 			"collectionName",
-			"vectorStoreProvider",
-			"embedderProvider",
 			"embeddingModel",
 			"embeddingBaseUrl",
 			"embeddingApiKey",
-			"llmProvider",
-			"llmModel",
-			"llmBaseUrl",
-			"llmApiKey",
 		] as const) {
-			if (typeof raw[key] === "string") mem0[key] = raw[key].trim()
+			if (typeof raw[key] === "string") memoryStore[key] = raw[key].trim()
 		}
-		if (isRecord(raw.vectorStoreConfig)) mem0.vectorStoreConfig = raw.vectorStoreConfig
-		if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
-		if (typeof raw.disableHistory === "boolean") mem0.disableHistory = raw.disableHistory
-		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
+		for (const key of ["revisionPrompt", "reviewPrompt"] as const) {
+			if (raw[key] !== undefined) memoryStore[key] = asString(raw[key], `memoryStore.${key}`)
+		}
+		if (typeof raw.embeddingDims === "number")
+			memoryStore.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
 		if (typeof raw.duplicateThreshold === "number")
-			mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
-		result.memoryStore = {
-			...(backend === undefined ? {} : { backend }),
-			mem0,
-			...Object.fromEntries(
-				["revisionPrompt", "reviewPrompt"].flatMap((key) =>
-					memoryStore[key] === undefined ? [] : [[key, asString(memoryStore[key], `memoryStore.${key}`)]],
-				),
-			),
-		}
+			memoryStore.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
+		result.memoryStore = memoryStore
 	}
 	return result
 }

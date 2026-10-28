@@ -1,6 +1,6 @@
 import { firstNonEmpty } from "@clara/shared"
 import { DEFAULT_URL_SUMMARIZER_BASE_URL } from "$lib/types/settings"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 export { DEFAULT_URL_SUMMARIZER_BASE_URL }
 

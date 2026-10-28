@@ -6,7 +6,7 @@ import { cachedMessageEmbeddings, type MessageEmbedder } from "../chat/message-e
 import { isInternalSessionMetadata, isInnerThoughtMetadata } from "../chat/internal-sessions"
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"
-import { markdownMemoryEnabled, markdownMemoryEngine } from "./markdown-config"
+import { markdownMemoryEngine } from "./markdown-config"
 import { memoryText } from "./records"
 import { isContinuation } from "../chat/continuation"
 import { recallDecision } from "./recall"
@@ -21,7 +21,7 @@ export async function loadRecollections(
 ): Promise<Map<number, Recollection[]>> {
 	const result = new Map<number, Recollection[]>(),
 		config = memoryContextFromSettings(settings)
-	if (!config.enabled || !markdownMemoryEnabled(settings)) return result
+	if (!config.enabled) return result
 	const chat = files.read(sessionId)
 	if (!chat) return result
 	const internal =
@@ -99,7 +99,7 @@ export function prepareChatRecall(sessionId: string, files: FileChatStore = chat
 		return Promise.resolve()
 	const task = runWithUserContext(files.userId, async () => {
 		const settings = await loadSettings()
-		if (!memoryContextFromSettings(settings).enabled || !markdownMemoryEnabled(settings)) return
+		if (!memoryContextFromSettings(settings).enabled) return
 		const { prepareChatExecutionContext } = await import("../chat/context")
 		const context = await prepareChatExecutionContext({
 			sessionId,

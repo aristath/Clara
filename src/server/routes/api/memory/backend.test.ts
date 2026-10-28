@@ -10,35 +10,26 @@ import { patchMemoryRecord } from "$lib/server/memory/records"
 
 // Exercise real store selection and HTTP error serialization, without a database mock.
 afterEach(() => vi.restoreAllMocks())
-it("exposes an actionable setup error over HTTP when no backend is selected", async () => {
-	vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: {} } as Settings)
-	const handlers = [
-		() => stats(),
-		() => list({ url: new URL("http://test/api/memory/memories") } as Parameters<typeof list>[0]),
-		() =>
-			create({
-				request: new Request("http://test/api/memory/memories", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ memory: "An example." }),
-				}),
-			} as Parameters<typeof create>[0]),
-	]
-	for (const handler of handlers) {
-		const failure = await handler().then(
-			() => null,
-			(error: unknown) => error,
-		)
-		const response = responseFromThrown(failure, true)
-		expect(response.status).toBe(503)
-		const body = (await response.json()) as { message: string }
-		expect(body.message).toContain("Select Markdown files in Settings > Memory")
-	}
+it("serves Markdown memory over HTTP without selecting a backend", async () => {
+	vi.spyOn(settings, "loadSettings").mockResolvedValue({} as Settings)
+	expect((await stats()).status).toBe(200)
+	const created = await create({
+		request: new Request("http://test/api/memory/memories", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ content: "A default Markdown memory.", originalAccount: "The original words." }),
+		}),
+	} as Parameters<typeof create>[0])
+	expect(created.status).toBe(201)
+	const { id } = (await created.json()) as { id: string }
+	const listed = await list({ url: new URL("http://test/api/memory/memories") } as Parameters<typeof list>[0])
+	expect(listed.status).toBe(200)
+	expect(JSON.stringify(await listed.json())).toContain(id)
 })
 
 it("requires the version the browser read and reports a stale write as HTTP 409 without losing newer evidence", async () => {
 	const config = {
-		memoryStore: { backend: "markdown", mem0: { userId: "http-version-test", collectionName: "memories" } },
+		memoryStore: { userId: "http-version-test", collectionName: "memories" },
 	} as Settings
 	vi.spyOn(settings, "loadSettings").mockResolvedValue(config)
 	const created = await create({

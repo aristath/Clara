@@ -5,7 +5,7 @@ import { onChatMessageFinalized } from "../chat/file-store"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { acquireSubconcious } from "../integrations/subconcious-admission"
-import { markdownMemoryEnabled, markdownMemoryEngine } from "./markdown-config"
+import { markdownMemoryEngine } from "./markdown-config"
 import { processMemoryCapture, type RevisionDraftCache } from "./consolidation"
 import { memoryReviser } from "./revision-model"
 import { memoryLock, readConsolidation, writeConsolidation, recoverConsolidation } from "./consolidation-ledger"
@@ -62,7 +62,6 @@ export class MemoryConsolidator {
 			if (!this.canStart()) return
 			const processed = await runWithUserContext(owner, async () => {
 				const settings = await loadSettings()
-				if (!markdownMemoryEnabled(settings)) return false
 				const engine = markdownMemoryEngine(settings)
 				await memoryLock(engine.root, () => recoverConsolidation(engine))
 				const next = Object.entries(readConsolidation(engine.root).pending).find(
@@ -81,7 +80,7 @@ export class MemoryConsolidator {
 					try {
 						guard()
 						const current = await loadSettings()
-						if (!markdownMemoryEnabled(current) || markdownMemoryEngine(current).root !== engine.root)
+						if (markdownMemoryEngine(current).root !== engine.root)
 							throw new Error("Memory configuration changed")
 						guard()
 						// Foreground activity pauses the next request, never the one already in flight.

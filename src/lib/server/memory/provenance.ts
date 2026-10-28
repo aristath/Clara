@@ -1,5 +1,5 @@
 import type { MemoryMetadata, MemoryProvenance, MemoryStoreInput } from "./store"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 const STRING_FIELDS = [
 	"source",

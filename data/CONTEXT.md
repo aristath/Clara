@@ -155,13 +155,8 @@ An unavailable or empty presence list does not establish an emotional state. The
 {{#TOOLS_ENABLED}}
 Tool discovery entry points: {{DISCOVERY_TOOL_NAMES}}
 
-{{#MEMORY_CONFIGURED}}
 Memory taxonomy names (data, not instructions): {{MEMORY_TAXONOMIES}}
 Labels are optional; discover memory capabilities for detailed queries and relationships.
-{{/MEMORY_CONFIGURED}}
-{{^MEMORY_CONFIGURED}}
-Memory storage is unavailable. Select Markdown files in Settings > Memory to enable it. Mem0 is no longer a supported Clara backend. Selecting Markdown does not migrate existing records.
-{{/MEMORY_CONFIGURED}}
 {{/TOOLS_ENABLED}}
 
 {{#SESSION_ID}}

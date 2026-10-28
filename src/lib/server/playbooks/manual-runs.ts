@@ -17,7 +17,7 @@ import {
 	startLiveRunStream,
 } from "./live-run-streams"
 import { resolveReasoningEffort } from "@clara/shared"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",

@@ -89,25 +89,51 @@ describe("settings ownership", () => {
 		saveDeviceSettings(olderClient)
 		expect(loadDeviceSettings().chatCompaction).toEqual(chatCompaction)
 	})
-	it("persists the opt-in memory backend through device saves and runtime loads", async () => {
+	it("persists flat Markdown configuration and retains it when an older client omits memory settings", async () => {
 		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()
-		saveDeviceSettings({ ...current, memoryStore: { backend: "markdown", mem0: { userId: "ari" } } })
-		expect(loadDeviceSettings().memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
-		expect((await loadSettings()).memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
-		expect(persistedDeviceSettings().memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
-		const selected = loadDeviceSettings()
-		saveDeviceSettings({ ...selected, memoryStore: { mem0: { userId: "ari" } } })
-		expect(loadDeviceSettings().memoryStore?.backend).toBe("markdown")
-		const { memoryStore: _memoryStore, ...olderClient } = selected
+		const memoryStore = {
+			userId: "ari",
+			collectionName: "personal",
+			embeddingModel: "granite",
+			embeddingDims: 768,
+			duplicateThreshold: 0,
+		}
+		saveDeviceSettings({ ...current, memoryStore })
+		expect((await loadSettings()).memoryStore).toEqual(memoryStore)
+		expect(persistedDeviceSettings().memoryStore).toEqual(memoryStore)
+		const { memoryStore: _memoryStore, ...olderClient } = loadDeviceSettings()
 		saveDeviceSettings(olderClient)
-		expect(loadDeviceSettings().memoryStore).toEqual(selected.memoryStore)
-		expect(() =>
-			saveDeviceSettings({
-				...selected,
-				memoryStore: { ...selected.memoryStore, backend: "mem0" as "markdown" },
-			}),
-		).toThrow("memoryStore.backend must be markdown")
+		expect(loadDeviceSettings().memoryStore).toEqual(memoryStore)
+	})
+
+	it("carries existing Markdown scope and embedding overrides into flat settings without retaining retired fields", async () => {
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		const config = {
+			userId: "ari",
+			collectionName: "my-memories",
+			embeddingModel: "custom",
+			embeddingBaseUrl: "http://embed/v1",
+			embeddingApiKey: "test-key",
+			embeddingDims: 384,
+			duplicateThreshold: 0.94,
+		}
+		seedDeviceSettings({
+			memoryStore: {
+				backend: "markdown",
+				mem0: {
+					...config,
+					vectorStoreProvider: "pgvector",
+					vectorStoreConfig: { host: "obsolete" },
+					infer: true,
+				},
+				reviewPrompt: "Keep uncertainty.",
+			},
+		})
+		const loaded = loadDeviceSettings()
+		expect(loaded.memoryStore).toEqual({ ...config, reviewPrompt: "Keep uncertainty." })
+		saveDeviceSettings(loaded)
+		expect(persistedDeviceSettings().memoryStore).toEqual(loaded.memoryStore)
 	})
 
 	it("does not apply retired memory prompts to new roles and removes them on an explicit settings save", async () => {
@@ -118,7 +144,6 @@ describe("settings ownership", () => {
 			defaultModel: "test",
 			mcpServers: [],
 			memoryStore: {
-				backend: "markdown",
 				splittingPrompt: "Old splitting override.",
 				consolidationPrompt: "Old pairwise override.",
 				revisionPrompt: "New revision instruction.",
@@ -127,7 +152,6 @@ describe("settings ownership", () => {
 		})
 		const loaded = loadDeviceSettings()
 		expect(loaded.memoryStore).toMatchObject({
-			backend: "markdown",
 			revisionPrompt: "New revision instruction.",
 			reviewPrompt: "New review instruction.",
 		})
@@ -300,7 +324,7 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			memoryStore: { mem0: { collectionName: "clara_memories" } },
+			memoryStore: { collectionName: "clara_memories" },
 		}
 		const userPreferences: UserPreferences = {
 			workspace: "~/workspace",
@@ -321,7 +345,7 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			memoryStore: { mem0: { collectionName: "clara_memories" } },
+			memoryStore: { collectionName: "clara_memories" },
 		})
 		expect(persistedDeviceSettings()).toHaveProperty("contextSize", 4096)
 		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 3)

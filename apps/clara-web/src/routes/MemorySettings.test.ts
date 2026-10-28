@@ -19,45 +19,31 @@ describe("Markdown memory settings serialization", () => {
 		expect(draft.memoryScope).toBe("")
 		expect(draft.embeddingDimensions).toBe("")
 		expect(memoryStoreFromDraft(draft, source)).toBeUndefined()
-		const selected = settings({ backend: "markdown", mem0: { embeddingModel: "inherited-scope" } })
+		const selected = settings({ embeddingModel: "inherited-scope" })
 		expect(memoryStoreFromDraft(memorySettingsDraft(selected), selected)).toBe(selected.memoryStore)
 	})
 	it("writes only edited fields, without materializing the old defaults", () => {
 		const source = settings()
-		expect(
-			memoryStoreFromDraft(
-				{ ...memorySettingsDraft(source), memoryBackend: "markdown", embeddingModel: "new-model" },
-				source,
-			),
-		).toEqual({
-			backend: "markdown",
-			mem0: { embeddingModel: "new-model" },
+		expect(memoryStoreFromDraft({ ...memorySettingsDraft(source), embeddingModel: "new-model" }, source)).toEqual({
+			embeddingModel: "new-model",
 		})
 	})
-	it("preserves existing settings as opaque compatibility data and does not mutate the input", () => {
+	it("preserves unedited scope and embedding settings and does not mutate the input", () => {
 		const source = settings({
-			backend: "markdown",
-			mem0: {
-				userId: "existing",
-				collectionName: "existing-collection",
-				embeddingModel: "old",
-				embeddingDims: 768,
-				vectorStoreProvider: "other",
-				vectorStoreConfig: { host: "kept", extra: true },
-				infer: true,
-				duplicateThreshold: 0.94,
-			},
+			userId: "existing",
+			collectionName: "existing-collection",
+			embeddingModel: "old",
+			embeddingDims: 768,
+
+			duplicateThreshold: 0.94,
 		})
 		const before = structuredClone(source)
 		const saved = memoryStoreFromDraft({ ...memorySettingsDraft(source), embeddingModel: "new" }, source)
-		expect(saved).toEqual({ ...before.memoryStore, mem0: { ...before.memoryStore!.mem0, embeddingModel: "new" } })
+		expect(saved).toEqual({ ...before.memoryStore, embeddingModel: "new" })
 		expect(source).toEqual(before)
 	})
 	it("clears explicit overrides so the server can resolve its environment and defaults", () => {
-		const source = settings({
-			backend: "markdown",
-			mem0: { userId: "ari", embeddingModel: "old", embeddingDims: 768, embeddingApiKey: "key" },
-		})
+		const source = settings({ userId: "ari", embeddingModel: "old", embeddingDims: 768, embeddingApiKey: "key" })
 		expect(
 			memoryStoreFromDraft(
 				{
@@ -69,7 +55,7 @@ describe("Markdown memory settings serialization", () => {
 				},
 				source,
 			),
-		).toEqual({ backend: "markdown", mem0: {} })
+		).toEqual({})
 	})
 	it.each(["1.5", "0", "-1", "NaN", "Infinity", "9007199254740992"])(
 		"rejects invalid embedding dimensions %s",
@@ -97,7 +83,7 @@ describe("Markdown memory settings serialization", () => {
 it.each(["revision", "review"] as const)("saves and resets the %s prompt independently", (stage) => {
 	const field = `${stage}Prompt` as const
 	const draftField = stage === "revision" ? "memoryRevisionPrompt" : "memoryReviewPrompt"
-	const source = settings({ backend: "markdown", mem0: { embeddingModel: "keep" } })
+	const source = settings({ embeddingModel: "keep" })
 	const saved = memoryStoreFromDraft({ ...memorySettingsDraft(source), [draftField]: "My instruction." }, source)
 	expect(saved).toEqual({ ...source.memoryStore, [field]: "My instruction." })
 	const custom = settings(saved)

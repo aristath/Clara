@@ -6,7 +6,7 @@ import { memoryScopeConfig } from "$lib/server/memory/config"
 import { markdownMemoryRoot } from "$lib/server/memory/markdown-config"
 import type { MemoryConfiguration } from "@clara/shared"
 
-/** Settings inspection must work before backend selection and must not initialize storage. */
+/** Settings inspection resolves defaults without initializing storage. */
 export async function GET() {
 	const settings = await loadSettings()
 	const config = memoryScopeConfig(settings)
