@@ -13,7 +13,7 @@ Device settings in `~/.clara/shared/settings.json` include:
 - LLM base URL/API key, selected `defaultModel`, `innerVoiceModel`, `reasoningLevels`, and `defaultReasoningEffort`;
 - `contextSize` (default 0), `chatCompaction`, presence context count, and automatic recall policy in `memoryContext`;
 - MCP connections/metadata, tool permissions, and the tool-intent guard;
-- Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
+- Markdown memory scope/collection, embedding settings, and processing prompts;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
 - host microphone/output, autoplay, speech/breathing gains, and wake detector.
@@ -115,18 +115,22 @@ Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
 
 ## Memory and embeddings
 
-`memoryStore.backend` must explicitly select `markdown` for all memory operations. Choose **Markdown files** in **Settings > Memory**. Missing or old
-`mem0` selections remain readable for editing, but operations report that storage
-is unavailable; there is no implicit Mem0 fallback. Switching does not import or
-migrate records. See [engine integration](markdown-memory-engine.md).
+Markdown files are the only memory storage. Memory works without selecting a backend;
+**Settings > Memory** controls scope, embeddings, processing prompts and automatic recall.
+See [engine integration](markdown-memory-engine.md).
 
-`memoryStore.mem0` remains the configuration envelope for memory scope, collection,
-embedding settings and duplicate threshold. `MEM0_USER_ID` and `MEM0_COLLECTION`
+`memoryStore` directly contains `userId`, `collectionName`, `embeddingModel`,
+`embeddingBaseUrl`, `embeddingApiKey`, `embeddingDims`, `duplicateThreshold`,
+`revisionPrompt` and `reviewPrompt`. Existing saved scope and embedding overrides
+are read into this flat shape; the next settings save drops the old wrapper,
+backend selector and unused vector-store/inference fields.
+
+The existing deployment environment names `MEM0_USER_ID` and `MEM0_COLLECTION`
 provide scope/collection fallbacks. `MEM0_EMBEDDING_BASE_URL`,
 `MEM0_EMBEDDING_API_KEY`, `MEM0_EMBEDDING_MODEL`, and `MEM0_EMBEDDING_DIMS`
-configure embeddings; `OPENAI_API_KEY` is an API-key fallback. Old vector-store and
-LLM-inference options are preserved in saved settings but do not enable Mem0.
-Defaults and precedence are in [configuration normalization](../src/lib/server/memory/mem0/config.ts)
+configure embeddings; `OPENAI_API_KEY` is an API-key fallback. These names do not
+select another storage system. Defaults and precedence are in
+[configuration normalization](../src/lib/server/memory/config.ts)
 and [embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
 changing scope, collection, dimensions, or model.
 

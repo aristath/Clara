@@ -431,54 +431,50 @@ describe("validateDeviceSettings — shared context policy", () => {
 })
 
 describe("validateDeviceSettings — memoryStore", () => {
-	it("preserves an explicit backend selector and rejects misspellings without changing the default", () => {
+	it("drops retired backend and vector-store fields from saved settings", () => {
 		const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
-		expect(validateDeviceSettings({ ...base, memoryStore: { backend: "markdown" } }).memoryStore).toEqual({
-			backend: "markdown",
-			mem0: {},
-		})
-		expect(validateDeviceSettings({ ...base, memoryStore: {} }).memoryStore).toEqual({ mem0: {} })
-		expect(() => validateDeviceSettings({ ...base, memoryStore: { backend: "markdonw" } })).toThrow(
-			"memoryStore.backend",
-		)
+		expect(
+			validateDeviceSettings({
+				...base,
+				memoryStore: {
+					backend: "anything",
+					vectorStoreConfig: { host: "unused" },
+					llmModel: "unused",
+					infer: true,
+				},
+			}).memoryStore,
+		).toEqual({})
 	})
-	it("preserves Mem0 settings", () => {
+
+	it("preserves flat Markdown scope and embedding settings", () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: "",
 			llmApiKey: "",
 			defaultModel: "",
 			mcpServers: [],
 			memoryStore: {
-				mem0: {
-					userId: " user-1 ",
-					collectionName: " memories ",
-					vectorStoreConfig: { host: "localhost", port: 6333 },
-					vectorStoreProvider: "pgvector",
-					embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
-					embeddingBaseUrl: "http://localhost:8080/v1",
-					embeddingApiKey: "embedding-key",
-					embeddingDims: 768.8,
-					disableHistory: true,
-					infer: false,
-					duplicateThreshold: 1.4,
-				},
+				userId: " user-1 ",
+				collectionName: " memories ",
+
+				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+				embeddingBaseUrl: "http://localhost:8080/v1",
+				embeddingApiKey: "embedding-key",
+				embeddingDims: 768.8,
+
+				duplicateThreshold: 1.4,
 			},
 		})
 
 		expect(result.memoryStore).toEqual({
-			mem0: {
-				userId: "user-1",
-				collectionName: "memories",
-				vectorStoreConfig: { host: "localhost", port: 6333 },
-				vectorStoreProvider: "pgvector",
-				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
-				embeddingBaseUrl: "http://localhost:8080/v1",
-				embeddingApiKey: "embedding-key",
-				embeddingDims: 768,
-				disableHistory: true,
-				infer: false,
-				duplicateThreshold: 1,
-			},
+			userId: "user-1",
+			collectionName: "memories",
+
+			embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+			embeddingBaseUrl: "http://localhost:8080/v1",
+			embeddingApiKey: "embedding-key",
+			embeddingDims: 768,
+
+			duplicateThreshold: 1,
 		})
 	})
 })
@@ -540,7 +536,7 @@ it.each(["revisionPrompt", "reviewPrompt"] as const)("validates the optional mem
 			llmBaseUrl: "",
 			llmApiKey: "",
 			defaultModel: "",
-			memoryStore: { backend: "markdown", [field]: "Custom instruction" },
+			memoryStore: { [field]: "Custom instruction" },
 		}).memoryStore?.[field],
 	).toBe("Custom instruction")
 	expect(() =>
@@ -549,7 +545,7 @@ it.each(["revisionPrompt", "reviewPrompt"] as const)("validates the optional mem
 			llmBaseUrl: "",
 			llmApiKey: "",
 			defaultModel: "",
-			memoryStore: { backend: "markdown", [field]: 17 },
+			memoryStore: { [field]: 17 },
 		}),
 	).toThrow(`memoryStore.${field}`)
 })

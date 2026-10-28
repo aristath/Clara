@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type OpenAI from "openai"
 import { appRoot } from "../core/app-root"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 type LlmStringVars = Record<string, string | number | boolean | null | undefined>
 

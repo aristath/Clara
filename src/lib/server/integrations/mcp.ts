@@ -13,7 +13,7 @@ import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
 import { saveAssetBuffer, sniffMime } from "../chat/assets"
 import type { ToolResult } from "../tools/types"
-import { isRecord } from "../records"
+import { isRecord } from "../records.ts"
 
 interface McpCallResult {
 	text: string

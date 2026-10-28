@@ -25,7 +25,7 @@ function intFromEnv(value: string | undefined): number | undefined {
 
 /** Resolve the memory scope, collection, embedding settings and duplicate threshold. */
 export function memoryScopeConfig(settings: Settings): MemoryScopeConfig {
-	const raw = settings.memoryStore?.mem0 ?? {}
+	const raw = settings.memoryStore ?? {}
 	const duplicateThreshold = raw.duplicateThreshold
 	return {
 		userId: firstNonEmpty(raw.userId, env.MEM0_USER_ID) ?? SHARED_MEMORY_USER_ID,

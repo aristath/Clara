@@ -1,4 +1,4 @@
-import { clampInt, isRecord } from "../records"
+import { clampInt, isRecord } from "../records.ts"
 import type {
 	DefinitionLintResult,
 	PlaybookDefinition,

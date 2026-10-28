@@ -1,15 +1,13 @@
 import { memoryScopeConfig } from "./config"
 import { MarkdownMemoryStore } from "./markdown"
-import { requireMarkdownMemory } from "./markdown-config"
 import type { Settings } from "$lib/types/settings"
 import type { MemoryStore } from "./store"
 
 let cachedStore: MemoryStore | undefined
 let cachedKey: string | undefined
 
-/** Cache the explicitly selected Markdown store; configuration changes replace the instance. */
+/** Cache the Markdown store; configuration changes replace the instance. */
 export function createMemoryStore(settings: Settings): MemoryStore {
-	requireMarkdownMemory(settings)
 	const key = memoryStoreCacheKey(settings)
 	if (cachedStore && cachedKey === key) return cachedStore
 

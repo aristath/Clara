@@ -15,8 +15,7 @@ const history = () => ({
 	body: "At a library workshop, John saw Mary’s book recommendation and borrowed it without a plan.",
 	taxonomies: { memory_type: [{ type: "text" as const, text: "user-history" }] },
 })
-const settings = (user: string) =>
-	({ memoryStore: { backend: "markdown", mem0: { userId: user, collectionName: "unified" } } }) as Settings
+const settings = (user: string) => ({ memoryStore: { userId: user, collectionName: "unified" } }) as Settings
 function chat() {
 	const files = chatStore(),
 		id = randomUUID()

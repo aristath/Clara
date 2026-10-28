@@ -16,15 +16,12 @@ export const markdownSettings: Settings = {
 	contextSize: 0,
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: { backend: "markdown", mem0: { userId: "markdown-tests", collectionName: "ordinary" } },
+	memoryStore: { userId: "markdown-tests", collectionName: "ordinary" },
 }
 function settings(collection: string): Settings {
 	return {
 		...markdownSettings,
-		memoryStore: {
-			...markdownSettings.memoryStore,
-			mem0: { ...markdownSettings.memoryStore?.mem0, collectionName: collection },
-		},
+		memoryStore: { ...markdownSettings.memoryStore, ...markdownSettings.memoryStore, collectionName: collection },
 	}
 }
 
@@ -100,12 +97,11 @@ describe("Clara Markdown memory integration", () => {
 		).toEqual([lesson.id])
 		expect((await store.list({ filters: { kind: "missing" } })).total).toBe(0)
 	})
-	it("requires explicit Markdown selection without changing stored settings", () => {
-		expect(() => createMemoryStore({ ...markdownSettings, memoryStore: {} })).toThrow("Select Markdown files")
-		expect(() => markdownMemoryEngine({ ...markdownSettings, memoryStore: { backend: undefined } })).toThrow(
-			"Select Markdown files",
-		)
-		expect(createMemoryStore(markdownSettings)).toBeInstanceOf(MarkdownMemoryStore)
+	it("uses Markdown with no memory settings and does not change the input", () => {
+		const input = { ...markdownSettings, memoryStore: undefined }
+		expect(createMemoryStore(input)).toBeInstanceOf(MarkdownMemoryStore)
+		expect(markdownMemoryEngine(input).root).toContain("/memories/clara_memories")
+		expect(input.memoryStore).toBeUndefined()
 	})
 
 	it("serves existing CRUD and metadata contracts through authoritative Markdown without inference", async () => {
@@ -304,7 +300,7 @@ describe("Clara Markdown memory integration", () => {
 		const updated = await memoryVocabularyContext(config)
 		expect(updated).toContain('"names":["places"]')
 		expect(updated).not.toContain("Private place")
-		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toContain('"configured":false')
+		expect(await memoryVocabularyContext({ ...config, memoryStore: undefined })).toContain('"names":[]')
 	})
 
 	it("uses an explicit HTTP embedding service only for semantic recall, caches documents and exposes fallback honestly", async () => {
@@ -327,8 +323,8 @@ describe("Clara Markdown memory integration", () => {
 			const address = server.address()
 			if (!address || typeof address === "string") throw new Error("Missing embedding test address")
 			const config = settings("embeddings")
-			config.memoryStore!.mem0 = {
-				...config.memoryStore!.mem0,
+			config.memoryStore = {
+				...config.memoryStore!,
 				embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
 				embeddingModel: "test",
 				embeddingDims: 2,

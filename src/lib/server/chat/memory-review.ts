@@ -4,7 +4,7 @@ import { sessionIsPrivate } from "./privacy.ts"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
 import { formatLocalDateTime } from "@clara/shared"
 import { displayText, parseStoredContent } from "../../types/chat.ts"
-import { clampInt } from "../records"
+import { clampInt } from "../records.ts"
 
 const DEFAULT_LIMIT = 4
 const DEFAULT_WINDOW_MESSAGES = 16

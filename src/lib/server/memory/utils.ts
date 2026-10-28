@@ -1,7 +1,3 @@
-export function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 export function numberField(value: unknown): number | null {
 	if (typeof value === "number" && Number.isFinite(value)) return value
 	if (typeof value === "string" && value.trim()) {
@@ -11,4 +7,4 @@ export function numberField(value: unknown): number | null {
 	return null
 }
 
-export { clampInt } from "../records"
+export { clampInt, isRecord } from "../records.ts"

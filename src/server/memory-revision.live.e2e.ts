@@ -27,25 +27,21 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_LIVE)(
 			...raw,
 			llmBaseUrl: remote(raw.llmBaseUrl),
 			memoryStore: {
-				backend: "markdown",
-				mem0: {
-					embeddingModel: raw.memoryStore!.mem0!.embeddingModel,
-					embeddingBaseUrl:
-						process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ??
-						remote(raw.memoryStore!.mem0!.embeddingBaseUrl!),
-					embeddingApiKey: raw.memoryStore!.mem0!.embeddingApiKey,
-					embeddingDims: raw.memoryStore!.mem0!.embeddingDims,
-				},
+				embeddingModel: raw.memoryStore!.embeddingModel,
+				embeddingBaseUrl:
+					process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ?? remote(raw.memoryStore!.embeddingBaseUrl!),
+				embeddingApiKey: raw.memoryStore!.embeddingApiKey,
+				embeddingDims: raw.memoryStore!.embeddingDims,
 			},
 		}
 		const root = mkdtempSync(join(tmpdir(), "clara-revision-live-"))
 		const engine = new MarkdownMemoryEngine(
 			root,
 			{
-				baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!,
-				model: settings.memoryStore!.mem0!.embeddingModel!,
-				dimensions: settings.memoryStore!.mem0!.embeddingDims,
-				apiKey: settings.memoryStore!.mem0!.embeddingApiKey,
+				baseUrl: settings.memoryStore!.embeddingBaseUrl!,
+				model: settings.memoryStore!.embeddingModel!,
+				dimensions: settings.memoryStore!.embeddingDims,
+				apiKey: settings.memoryStore!.embeddingApiKey,
 			},
 			"isolated-live",
 		)
@@ -216,24 +212,20 @@ it.skipIf(!process.env.CLARA_MEMORY_REVISION_CASE)(
 				u.hostname = process.env.CLARA_MEMORY_REVISION_HOST ?? "clara.local"
 			return u.toString().replace(/\/$/, "")
 		}
-		const e = raw.memoryStore!.mem0!,
+		const e = raw.memoryStore!,
 			settings: Settings = {
 				...raw,
 				llmBaseUrl: remote(raw.llmBaseUrl),
 				memoryStore: {
-					backend: "markdown",
-					mem0: {
-						...e,
-						embeddingBaseUrl:
-							process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ?? remote(e.embeddingBaseUrl!),
-					},
+					...e,
+					embeddingBaseUrl: process.env.CLARA_MEMORY_REVISION_EMBEDDING_URL ?? remote(e.embeddingBaseUrl!),
 				},
 			}
 		const root = mkdtempSync(join(tmpdir(), "clara-sequential-case-")),
 			engine = new MarkdownMemoryEngine(
 				root,
 				{
-					baseUrl: settings.memoryStore!.mem0!.embeddingBaseUrl!,
+					baseUrl: settings.memoryStore!.embeddingBaseUrl!,
 					model: e.embeddingModel!,
 					dimensions: e.embeddingDims,
 					apiKey: e.embeddingApiKey,

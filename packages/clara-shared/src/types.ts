@@ -594,27 +594,13 @@ export interface DeviceSettings {
 	memoryStore?: {
 		revisionPrompt?: string
 		reviewPrompt?: string
-		/** Explicit Markdown selection is required. No automatic migration. */
-		backend?: "markdown"
-		mem0?: {
-			userId?: string
-			collectionName?: string
-			embeddingModel?: string
-			embeddingBaseUrl?: string
-			embeddingApiKey?: string
-			embeddingDims?: number
-			duplicateThreshold?: number
-			// Retained so old settings stay readable and editable; they no longer select a backend.
-			vectorStoreProvider?: string
-			vectorStoreConfig?: Record<string, unknown>
-			embedderProvider?: string
-			llmProvider?: string
-			llmModel?: string
-			llmBaseUrl?: string
-			llmApiKey?: string
-			disableHistory?: boolean
-			infer?: boolean
-		}
+		userId?: string
+		collectionName?: string
+		embeddingModel?: string
+		embeddingBaseUrl?: string
+		embeddingApiKey?: string
+		embeddingDims?: number
+		duplicateThreshold?: number
 	}
 }
 /** Availability of the existing tunnel's authenticated web origin. */

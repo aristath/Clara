@@ -291,11 +291,11 @@ JSON array of advertised discovery entry points, derived from the actual discove
 
 ### `{{MEMORY_CONFIGURED}}`
 
-Boolean indicating whether this run's settings select the Markdown memory backend. The default template uses it for configured/unconfigured guidance. Independent of the automatic-recall master switch.
+Always true: Markdown storage needs no backend selection. Retained for existing custom templates; independent of the automatic-recall master switch.
 
 ### `{{MEMORY_TAXONOMIES}}`
 
-JSON object with taxonomy `names` only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Unconfigured backend gives `{"configured":false}`; failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
+JSON object with taxonomy `names` only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
 
 ### `{{OMITTED_MESSAGES}}`
 

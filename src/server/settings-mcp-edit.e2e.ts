@@ -329,7 +329,7 @@ it("configures Markdown memory without materializing inherited settings, and pre
 	expect(await panel.innerText()).toContain(join(claraDir, "users/clara/memories/clara_memories"))
 	for (const retired of ["Duplicate threshold", "PGVector", "Advanced vector config JSON"])
 		expect(await panel.innerText()).not.toContain(retired)
-	await page.getByLabel("Memory backend", { exact: true }).selectOption("markdown")
+	expect(await page.getByLabel("Memory backend", { exact: true }).count()).toBe(0)
 	await model.fill("test-memory-embedding")
 	const saved = page.waitForResponse(
 		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
@@ -337,9 +337,9 @@ it("configures Markdown memory without materializing inherited settings, and pre
 	await page.getByRole("button", { name: "Save", exact: true }).click()
 	expect((await saved).ok()).toBe(true)
 	const device = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
-		memoryStore: { backend: string; mem0: Record<string, unknown> }
+		memoryStore: Record<string, unknown>
 	}
-	expect(device.memoryStore).toEqual({ backend: "markdown", mem0: { embeddingModel: "test-memory-embedding" } })
+	expect(device.memoryStore).toEqual({ embeddingModel: "test-memory-embedding" })
 	await page.reload()
 	await page.getByRole("tab", { name: "Memory", exact: true }).click()
 	await expect.poll(() => model.inputValue()).toBe("test-memory-embedding")
@@ -351,9 +351,9 @@ it("configures Markdown memory without materializing inherited settings, and pre
 	await page.getByRole("button", { name: "Save", exact: true }).click()
 	expect((await cleared).ok()).toBe(true)
 	const afterClear = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
-		memoryStore: { mem0: Record<string, unknown> }
+		memoryStore: Record<string, unknown>
 	}
-	expect(afterClear.memoryStore.mem0).toEqual({})
+	expect(afterClear.memoryStore).toEqual({})
 	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
 	await page.setViewportSize({ width: 1440, height: 1000 })
 	await page.screenshot({ path: "/tmp/clara-markdown-memory-settings-desktop.png", fullPage: true })

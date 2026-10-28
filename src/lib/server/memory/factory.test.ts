@@ -9,15 +9,7 @@ const baseSettings: Settings = {
 	contextSize: 0,
 	workspace: "/tmp/assistant-test",
 	mcpServers: [],
-	memoryStore: {
-		backend: "markdown",
-		mem0: {
-			userId: "user-1",
-			embeddingDims: 768,
-			infer: false,
-			disableHistory: true,
-		},
-	},
+	memoryStore: { userId: "user-1", embeddingDims: 768 },
 }
 
 afterEach(() => {
@@ -25,12 +17,11 @@ afterEach(() => {
 })
 
 describe("createMemoryStore", () => {
-	it("requires an explicit Markdown backend selection", () => {
-		// Check before and after caching a supported store; stale caches cannot bypass selection.
-		const unsupported = { ...baseSettings, memoryStore: { backend: undefined } }
-		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
-		createMemoryStore(baseSettings)
-		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
+	it("opens Markdown storage by default and reuses it without a backend selector", () => {
+		const defaults = { ...baseSettings, memoryStore: undefined }
+		const store = createMemoryStore(defaults)
+		expect(store.backend).toBe("markdown")
+		expect(createMemoryStore({ ...defaults, memoryStore: {} })).toBe(store)
 	})
 
 	it("returns the same instance for identical config", () => {
@@ -49,10 +40,7 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
-			},
+			memoryStore: { ...baseSettings.memoryStore, userId: "other" },
 		})
 		expect(a).not.toBe(b)
 	})
@@ -64,10 +52,7 @@ describe("createMemoryStore", () => {
 
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
-			},
+			memoryStore: { ...baseSettings.memoryStore, userId: "other" },
 		})
 		const disposeB = vi.fn().mockResolvedValue(undefined)
 		b.dispose = disposeB
@@ -79,10 +64,7 @@ describe("createMemoryStore", () => {
 		expect(
 			createMemoryStore({
 				...baseSettings,
-				memoryStore: {
-					backend: "markdown",
-					mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
-				},
+				memoryStore: { ...baseSettings.memoryStore, userId: "other" },
 			}),
 		).toBe(b)
 	})
@@ -91,10 +73,7 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, embeddingModel: "different-model" },
-			},
+			memoryStore: { ...baseSettings.memoryStore, embeddingModel: "different-model" },
 		})
 		expect(a).not.toBe(b)
 	})
@@ -123,10 +102,7 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, collectionName: "other_collection" },
-			},
+			memoryStore: { ...baseSettings.memoryStore, collectionName: "other_collection" },
 		})
 		expect(a).not.toBe(b)
 	})
@@ -135,10 +111,7 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, embeddingApiKey: "other-key" },
-			},
+			memoryStore: { ...baseSettings.memoryStore, embeddingApiKey: "other-key" },
 		})
 		expect(a).not.toBe(b)
 	})
@@ -146,17 +119,11 @@ describe("createMemoryStore", () => {
 	it("returns a new instance when the duplicate threshold changes", () => {
 		const a = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.96 },
-			},
+			memoryStore: { ...baseSettings.memoryStore, duplicateThreshold: 0.96 },
 		})
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: {
-				backend: "markdown",
-				mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.92 },
-			},
+			memoryStore: { ...baseSettings.memoryStore, duplicateThreshold: 0.92 },
 		})
 		expect(a).not.toBe(b)
 	})
