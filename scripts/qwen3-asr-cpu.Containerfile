@@ -3,5 +3,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libsnd
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
 RUN pip install --no-cache-dir qwen-asr==0.0.6 transformers==4.57.6 numpy==2.5.3 soundfile==0.14.0 fastapi==0.142.2 'uvicorn[standard]==0.54.0'
 RUN python -c 'import torch; from qwen_asr import Qwen3ASRModel; assert torch.version.cuda is None and not torch.xpu.is_available()'
-ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=4 ASR_CPU_THREADS=4
-ENTRYPOINT ["python", "/server.py"]
+ENTRYPOINT ["python", "-u", "/server.py"]

@@ -1,7 +1,8 @@
+import { audioConfig } from "../audio/config"
 import WebSocket from "ws"
 import type { RecognitionOptions } from "./asr"
 import { recognitionLanguageCode } from "./asr"
-import type { AudioTranscript } from "../audio/transcription"
+import type { AudioTranscript } from "../audio/types"
 
 export interface RecognitionEvent {
 	type: "partial" | "final"
@@ -17,10 +18,14 @@ export function openRecognitionStream(
 	signal?: AbortSignal,
 	onPartial?: (event: RecognitionEvent) => void,
 ) {
-	const base = process.env.ASR_BASE_URL ?? "http://127.0.0.1:8894"
+	const config = audioConfig()
+	const base = config.baseURL
 	const url = new URL(`${base.replace(/\/$/, "")}/v1/asr/stream`)
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-	const socket = new WebSocket(url, { maxPayload: 2 * 1024 * 1024, handshakeTimeout: 10_000 })
+	const socket = new WebSocket(url, {
+		maxPayload: config.limits.maxResponseBytes,
+		handshakeTimeout: config.limits.metadataTimeoutSeconds * 1000,
+	})
 	let queued: Buffer[] = [],
 		queuedBytes = 0,
 		totalBytes = 0
@@ -35,10 +40,8 @@ export function openRecognitionStream(
 	})
 	// Callers may be recording for a while before awaiting the final result.
 	void result.catch(() => undefined)
-	const deadline = setTimeout(() => fail(new Error("Streaming transcription timed out")), 150_000)
 	const abort = () => fail(new Error("Streaming transcription cancelled"))
 	const cleanup = () => {
-		clearTimeout(deadline)
 		signal?.removeEventListener("abort", abort)
 		queued = []
 		queuedBytes = 0
@@ -51,7 +54,7 @@ export function openRecognitionStream(
 		reject(error)
 	}
 	function send(frame: Buffer) {
-		if (socket.bufferedAmount > 8 * 32000) {
+		if (socket.bufferedAmount > config.limits.maxPendingAudioBytes) {
 			fail(new Error("Streaming transcription cannot keep up with the microphone"))
 			return
 		}
@@ -69,11 +72,7 @@ export function openRecognitionStream(
 				throw new Error("Invalid ASR response")
 			const event = decoded as Record<string, unknown>
 			if (event.type === "ready") {
-				if (
-					ready ||
-					typeof event.model !== "string" ||
-					!["Qwen3-ASR-0.6B", "Qwen3-ASR-1.7B"].includes(event.model)
-				)
+				if (ready || typeof event.model !== "string" || event.model !== config.model.split("/").at(-1))
 					throw new Error("Invalid ASR readiness")
 				model = event.model
 				ready = true
@@ -88,11 +87,10 @@ export function openRecognitionStream(
 				!ready ||
 				(event.type !== "partial" && event.type !== "final") ||
 				typeof event.text !== "string" ||
-				event.text.length > 250_000 ||
 				typeof event.durationMs !== "number" ||
 				!Number.isFinite(event.durationMs) ||
 				event.durationMs <= 0 ||
-				event.durationMs > 120_500 ||
+				event.durationMs > config.limits.maxAudioBytes / 32 + 1 ||
 				typeof event.model !== "string" ||
 				event.model !== model ||
 				(event.language !== null && typeof event.language !== "string")
@@ -126,20 +124,20 @@ export function openRecognitionStream(
 	return {
 		write(this: void, frame: Buffer) {
 			if (settled || finishing) return
-			if (!frame.length || frame.length % 2 || frame.length > 64000) {
+			if (!frame.length || frame.length % 2 || frame.length > config.limits.maxPendingAudioBytes) {
 				fail(new Error("Invalid microphone PCM"))
 				return
 			}
 			totalBytes += frame.length
-			if (totalBytes > 120 * 32000) {
-				fail(new Error("Streaming recording exceeds 120 seconds"))
+			if (totalBytes > config.limits.maxAudioBytes) {
+				fail(new Error("Streaming recording exceeds configured byte limit"))
 				return
 			}
 			if (ready) send(frame)
 			else {
 				queuedBytes += frame.length
-				if (queuedBytes > 8 * 32000) {
-					fail(new Error("Streaming recognition did not become ready in time"))
+				if (queuedBytes > config.limits.maxPendingAudioBytes) {
+					fail(new Error("Streaming recognition exceeds configured audio buffer"))
 					return
 				}
 				queued.push(Buffer.from(frame))

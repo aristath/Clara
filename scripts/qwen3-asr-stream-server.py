@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resident CPU Qwen3-ASR-1.7B with bounded incremental PCM sessions.
+"""Resident CPU speech recognition with bounded incremental PCM sessions.
 
 The incremental accumulated-audio/prefix-rollback strategy follows Qwen's
 Apache-2.0 streaming implementation: https://github.com/QwenLM/Qwen3-ASR
@@ -10,15 +10,15 @@ import asyncio
 import base64
 import io
 import json
-import math
-import os
 import re
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager, suppress
 from contextvars import copy_context
 from functools import partial
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 import soundfile as sf
@@ -29,10 +29,14 @@ from qwen_asr import Qwen3ASRModel
 
 engine = None
 operation = threading.Lock()
-ROOT = Path(os.environ.get("ASR_MODEL_ROOT", "/model"))
-MODEL_NAME = "Qwen3-ASR-1.7B"
-MODEL_REVISION = "7278e1e70fe206f11671096ffdd38061171dd6e5"
-LANGUAGES = json.loads((ROOT / "config.json").read_text())["support_languages"]
+CONFIG = json.loads(Path(sys.argv[1]).read_text())
+MODEL_REPO = CONFIG["model"]
+ROOT = Path(CONFIG["modelPath"])
+MODEL_NAME = MODEL_REPO.rsplit("/", 1)[-1]
+MODEL_REVISION = CONFIG["revision"]
+MODEL_CONFIG = json.loads((ROOT / "config.json").read_text())
+LANGUAGES = MODEL_CONFIG["support_languages"]
+MODEL_CONTEXT_LENGTH = MODEL_CONFIG["thinker_config"]["text_config"]["max_position_embeddings"]
 TEMPLATE = (
     "<|im_start|>system\n{context}<|im_end|>\n<|im_start|>user\n"
     "<|audio_start|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\n"
@@ -42,8 +46,8 @@ TEMPLATE = (
 class Options(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     language: str | None = None
-    context: str = Field(default="", max_length=2000)
-    max_new_tokens: int = Field(default=128, ge=64, le=4096)
+    context: str = ""
+    max_new_tokens: int = Field(default=CONFIG["maxNewTokens"], ge=1)
     chunk_seconds: float = Field(default=1.0, ge=0.5, le=2.0)
 
     def checked(self):
@@ -54,7 +58,7 @@ class Options(BaseModel):
 
 class CpuEngine:
     def __init__(self):
-        torch.set_num_threads(int(os.environ.get("ASR_CPU_THREADS", "4")))
+        torch.set_num_threads(CONFIG["threads"])
         torch.set_num_interop_threads(1)
         # Explicit placement and a CPU-only wheel make GPU allocation impossible.
         self.asr = Qwen3ASRModel.from_pretrained(
@@ -64,7 +68,7 @@ class CpuEngine:
             attn_implementation="sdpa",
             local_files_only=True,
             max_inference_batch_size=1,
-            max_new_tokens=128,
+            max_new_tokens=CONFIG["maxNewTokens"],
         )
         if any(p.device.type != "cpu" for p in self.asr.model.parameters()):
             raise RuntimeError("Recognition must use CPU exclusively")
@@ -79,6 +83,11 @@ class CpuEngine:
             .to("cpu")
             .to(torch.bfloat16)
         )
+        # The processor expands audio placeholders into their actual token count.
+        available = MODEL_CONTEXT_LENGTH - inputs["input_ids"].shape[1]
+        if available < 1:
+            raise ValueError("Recognition input exceeds the model context")
+        budget = min(budget, available)
         with torch.inference_mode():
             output = self.asr.model.generate(**inputs, max_new_tokens=budget, do_sample=False)
         tokens = output.sequences[:, inputs["input_ids"].shape[1] :]
@@ -91,9 +100,6 @@ class CpuEngine:
 
 def initialize():
     global engine
-    config = json.loads((ROOT / "config.json").read_text())
-    if config["thinker_config"]["text_config"]["hidden_size"] != 2048:
-        raise RuntimeError("Expected the provisioned Qwen3-ASR-1.7B model")
     engine = CpuEngine()
     engine.decode(TEMPLATE.format(context=""), np.zeros(16000, dtype=np.float32), 64)
 
@@ -151,12 +157,12 @@ def metadata():
         **health(),
         "gpu": "",
         "languages": LANGUAGES,
-        "models": {"repo": f"Qwen/{MODEL_NAME}", "revision": MODEL_REVISION},
-        "max_duration_seconds": 1800,
+        "models": {"repo": MODEL_REPO, "revision": MODEL_REVISION},
+        "max_audio_bytes": CONFIG["limits"]["maxAudioBytes"],
         "streaming": True,
         "stream_chunk_seconds": 1.0,
         "chunk_seconds": 15,
-        "defaults": {"language": None, "context": "", "max_new_tokens": 1024},
+        "defaults": {"language": None, "context": "", "max_new_tokens": CONFIG["maxNewTokens"]},
     }
 
 
@@ -195,15 +201,7 @@ class Incremental:
             language = next(x for x in LANGUAGES if x.lower() == self.options.language.lower())
             prompt += f"language {language}<asr_text>"
         prompt += prefix
-        # Respect the engine context as well as the requested generation budget.
-        # Failure is explicit if either budget is exhausted, never silent truncation.
-        available = (
-            2048 - len(self.tokenizer.encode(prompt)) - math.ceil(len(self.audio) / 16000 * 30) - 32
-        )
-        if available < 64:
-            raise ValueError("Recognition context is too long for the streaming engine")
-        budget = min(self.options.max_new_tokens, available)
-        self.raw = prefix + self.model.decode(prompt, self.audio, budget)
+        self.raw = prefix + self.model.decode(prompt, self.audio, self.options.max_new_tokens)
         if self.options.language:
             text, language = self.raw, self.options.language
         else:
@@ -227,58 +225,72 @@ class Incremental:
 
 
 class Recorded(Options):
-    max_new_tokens: int = Field(default=1024, ge=64, le=4096)
-    audio: str = Field(min_length=1, max_length=90_000_000)
+    audio: str = Field(min_length=1, max_length=4 * ((CONFIG["limits"]["maxAudioBytes"] + 46) // 3))
 
 
 @app.post("/v1/audio/transcriptions")
-async def transcribe(data: Recorded, request: Request):
-    data.checked()
+async def transcribe(request: Request):
     if engine is None or not operation.acquire(blocking=False):
         raise HTTPException(409, "Recognition unavailable or busy")
     started = time.monotonic()
     try:
+        # Admit before buffering: concurrent uploads must not multiply memory use.
+        body = bytearray()
+        max_body = (
+            4 * ((CONFIG["limits"]["maxAudioBytes"] + 46) // 3)
+            + CONFIG["limits"]["maxRequestBytes"]
+        )
+        async for part in request.stream():
+            if len(body) + len(part) > max_body:
+                raise HTTPException(413, "Audio exceeds configured byte limit")
+            body.extend(part)
+        data = Recorded.model_validate_json(body).checked()
+        del body
         binary = base64.b64decode(data.audio, validate=True)
-        if len(binary) > 64 * 1024 * 1024:
-            raise ValueError("Audio exceeds 64 MiB")
-        samples, rate = sf.read(io.BytesIO(binary), dtype="float32")
-        if (
-            rate != 16000
-            or samples.ndim != 1
-            or not np.isfinite(samples).all()
-            or not 0 < len(samples) <= 1800 * 16000
-        ):
-            raise ValueError("Expected bounded mono 16k WAV")
-        state = Incremental(data, engine)
-        segments = []
-        for start in range(0, len(samples), 15 * rate):
-            if await request.is_disconnected():
-                raise HTTPException(499, "Recognition cancelled")
-            chunk = samples[start : start + 15 * rate]
-            if np.max(np.abs(chunk)) < 0.00001:
-                state.duration += len(chunk) / rate
-                continue
-            event = await native_call(state.decode, chunk)
-            text = (
-                state.completed[-1]
-                if len(chunk) == 15 * rate
-                else event["text"].removeprefix(" ".join(state.completed)).strip()
-            )
-            if text:
-                segments.append(
-                    {
-                        "startMs": round(start / rate * 1000),
-                        "endMs": round((start + len(chunk)) / rate * 1000),
-                        "text": text,
-                    }
+        data.audio = ""
+        if len(binary) > CONFIG["limits"]["maxAudioBytes"] + 44:
+            raise ValueError("Audio exceeds configured byte limit")
+        recording = sf.SoundFile(io.BytesIO(binary))
+        del binary
+        with recording:
+            rate = recording.samplerate
+            frames = len(recording)
+            if (
+                rate != 16000
+                or recording.channels != 1
+                or not 0 < frames * 2 <= CONFIG["limits"]["maxAudioBytes"]
+            ):
+                raise ValueError("Expected mono 16k WAV within the configured byte limit")
+            state = Incremental(data, engine)
+            segments = []
+            for start in range(0, frames, 15 * rate):
+                if await request.is_disconnected():
+                    raise HTTPException(499, "Recognition cancelled")
+                chunk = recording.read(15 * rate, dtype="float32")
+                if not np.isfinite(chunk).all():
+                    raise ValueError("Invalid audio samples")
+                if np.max(np.abs(chunk)) < 0.00001:
+                    state.duration += len(chunk) / rate
+                    continue
+                event = await native_call(state.decode, chunk)
+                text = (
+                    state.completed[-1]
+                    if len(chunk) == 15 * rate
+                    else event["text"].removeprefix(" ".join(state.completed)).strip()
                 )
+                if text:
+                    segments.append(
+                        {
+                            "startMs": round(start / rate * 1000),
+                            "endMs": round((start + len(chunk)) / rate * 1000),
+                            "text": text,
+                        }
+                    )
         text = " ".join(x["text"] for x in segments)
-        if len(text) > 250000:
-            raise ValueError("Transcript too long")
         return {
             "transcript": text,
             "language": state.language,
-            "durationMs": round(len(samples) / rate * 1000),
+            "durationMs": round(frames / rate * 1000),
             "transcriptionModel": MODEL_NAME,
             "transcriptionStatus": "complete" if text else "no_speech",
             "segments": segments,
@@ -307,7 +319,9 @@ async def stream(websocket: WebSocket):
     finishing = False
     try:
         options = Options.model_validate_json(
-            await asyncio.wait_for(websocket.receive_text(), 5)
+            await asyncio.wait_for(
+                websocket.receive_text(), CONFIG["limits"]["metadataTimeoutSeconds"]
+            )
         ).checked()
         state = Incremental(options, engine)
         await websocket.send_json(
@@ -319,16 +333,25 @@ async def stream(websocket: WebSocket):
             nonlocal pending, total, finishing
             try:
                 while True:
-                    message = await asyncio.wait_for(websocket.receive(), 10)
+                    message = await asyncio.wait_for(
+                        websocket.receive(), CONFIG["limits"]["streamIdleTimeoutSeconds"]
+                    )
                     if message["type"] == "websocket.disconnect":
                         raise WebSocketDisconnect()
                     data = message.get("bytes")
                     if data is not None:
-                        if not 0 < len(data) <= 64000 or len(data) % 2:
+                        if (
+                            not 0 < len(data) <= CONFIG["limits"]["maxPendingAudioBytes"]
+                            or len(data) % 2
+                        ):
                             raise ValueError("Expected bounded int16 mono PCM")
                         total += len(data)
-                        if total > 120 * 32000:
-                            raise ValueError("Streaming audio exceeds 120 seconds")
+                        if total > CONFIG["limits"]["maxAudioBytes"]:
+                            raise ValueError("Streaming audio exceeds configured byte limit")
+                        if len(pending) * 2 + len(data) > CONFIG["limits"]["maxPendingAudioBytes"]:
+                            raise ValueError(
+                                "Streaming recognition exceeds configured audio buffer"
+                            )
                         pending = np.concatenate(
                             (pending, np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768)
                         )
@@ -384,11 +407,12 @@ async def stream(websocket: WebSocket):
 if __name__ == "__main__":
     import uvicorn
 
+    endpoint = urlsplit(CONFIG["baseURL"])
     uvicorn.run(
         app,
-        host="127.0.0.1",
-        port=int(os.environ.get("ASR_PORT", "8894")),
+        host=endpoint.hostname,
+        port=endpoint.port,
         log_level="warning",
-        ws_max_size=65536,
+        ws_max_size=CONFIG["limits"]["maxPendingAudioBytes"],
         ws_max_queue=16,
     )

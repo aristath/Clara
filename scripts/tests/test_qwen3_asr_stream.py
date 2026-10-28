@@ -6,7 +6,7 @@ import math
 import re
 import threading
 import unittest
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from functools import partial
 from pathlib import Path
@@ -19,7 +19,10 @@ source = ast.parse((Path(__file__).resolve().parents[1] / "qwen3-asr-stream-serv
 selected = [
     node
     for node in source.body
-    if (isinstance(node, ast.ClassDef) and node.name in {"Incremental", "Options", "Recorded"})
+    if (
+        isinstance(node, ast.ClassDef)
+        and node.name in {"Incremental", "Options", "Recorded", "CpuEngine"}
+    )
     or (isinstance(node, ast.AsyncFunctionDef) and node.name == "native_call")
     or (
         isinstance(node, ast.Assign)
@@ -27,6 +30,18 @@ selected = [
     )
 ]
 context = {
+    "CONFIG": {
+        "maxNewTokens": 8192,
+        "limits": {
+            "maxAudioBytes": 1073741824,
+            "maxRequestBytes": 4194304,
+            "metadataTimeoutSeconds": 120,
+            "streamIdleTimeoutSeconds": 600,
+            "maxPendingAudioBytes": 67108864,
+        },
+    },
+    "MODEL_CONTEXT_LENGTH": 65536,
+    "torch": SimpleNamespace(inference_mode=nullcontext, bfloat16=None),
     "np": np,
     "BaseModel": BaseModel,
     "ConfigDict": ConfigDict,
@@ -116,8 +131,8 @@ class IncrementalTests(unittest.TestCase):
 
     def test_recorded_audio_keeps_documented_budget_when_routed_directly(self):
         options, recorded = context["Options"](), context["Recorded"](audio="YQ==")
-        self.assertEqual(options.max_new_tokens, 128)
-        self.assertEqual(recorded.max_new_tokens, 1024)
+        self.assertEqual(options.max_new_tokens, 8192)
+        self.assertEqual(recorded.max_new_tokens, 8192)
         self.assertIsNone(recorded.language, "Both paths must auto-detect English and Greek")
 
     def test_partial_is_revisable_and_final_flushes_short_tail(self):
@@ -152,12 +167,13 @@ class IncrementalTests(unittest.TestCase):
         self.assertEqual(final["durationMs"], 16000)
         self.assertEqual(model.calls, [])
 
-    def test_long_context_fails_before_inference(self):
+    def test_context_and_token_requests_above_old_caps_reach_the_engine(self):
         state, model = self.state()
-        state.options.context = "x" * 2000
-        with self.assertRaisesRegex(ValueError, "context is too long"):
-            state.decode(np.ones(16000, dtype=np.float32))
-        self.assertEqual(model.calls, [])
+        state.options.context = "x" * 10000
+        state.options.max_new_tokens = 16000
+        state.decode(np.ones(16000, dtype=np.float32))
+        self.assertIn(state.options.context, model.calls[0][0])
+        self.assertEqual(model.calls[0][2], 16000)
 
     def test_segment_reset_preserves_all_completed_text_and_duration(self):
         state, model = self.state()
@@ -250,6 +266,39 @@ class StreamingCpuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent[-1]["type"], "final")
         self.assertEqual(sent[-1]["durationMs"], 4000)
         self.assertEqual(sent[-1]["model"], "Qwen3-ASR-0.6B")
+
+
+class ContextBudgetTests(unittest.TestCase):
+    def test_actual_processor_tokens_and_model_capacity_determine_budget(self):
+        calls = []
+
+        class Inputs(dict):
+            def to(self, *args):
+                return self
+
+        class Processor:
+            input_tokens = 60000
+
+            def __call__(self, **kwargs):
+                return Inputs(input_ids=np.zeros((1, self.input_tokens), dtype=np.int64))
+
+            def batch_decode(self, tokens, **kwargs):
+                return ["recognized"]
+
+        processor = Processor()
+
+        def generate(**kwargs):
+            calls.append(kwargs["max_new_tokens"])
+            return SimpleNamespace(sequences=np.zeros((1, processor.input_tokens + 1)))
+
+        engine = context["CpuEngine"].__new__(context["CpuEngine"])
+        engine.asr = SimpleNamespace(processor=processor, model=SimpleNamespace(generate=generate))
+        self.assertEqual(engine.decode("prompt", np.ones(16000), 16000), "recognized")
+        self.assertEqual(calls, [5536])
+        processor.input_tokens = 65536
+        with self.assertRaisesRegex(ValueError, "exceeds the model context"):
+            engine.decode("prompt", np.ones(16000), 16000)
+        self.assertEqual(calls, [5536])
 
 
 if __name__ == "__main__":

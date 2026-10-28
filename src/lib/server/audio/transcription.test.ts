@@ -1,431 +1,187 @@
-import { createHash } from "node:crypto"
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { createServer, type Server } from "node:http"
+import { readFileSync } from "node:fs"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { once } from "node:events"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { CLARA_DIR } from "../core/paths"
+import { transcribeAudio, audioTranscriptionStatus } from "./transcription"
 
-const roots: string[] = []
-
-afterEach(() => {
-	vi.resetModules()
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-})
-
-async function fixture(extension = ".m4a") {
-	const root = mkdtempSync(join(tmpdir(), "clara-transcription-"))
-	roots.push(root)
-	mkdirSync(join(root, "Incoming", "Android"), { recursive: true })
-	const relativePath = `Incoming/Android/voice${extension}`
-	writeFileSync(join(root, relativePath), Buffer.alloc(4_096, 7))
-	const tools = join(root, "tools")
-	mkdirSync(tools)
-	for (const name of ["ffmpeg", "ffprobe", "whisper-cli"]) {
-		writeFileSync(join(tools, name), "#!/bin/sh\nexit 0\n")
-		chmodSync(join(tools, name), 0o755)
-	}
-	const modelPath = join(root, "ggml-test.bin")
-	const model = Buffer.alloc(1024 * 1024 + 1, 3)
-	writeFileSync(modelPath, model)
-	const modelSha256 = createHash("sha256").update(model).digest("hex")
-	vi.doMock("../core/paths.ts", () => ({
-		CLARA_DIR: root,
-		USERS_DIR: join(root, "users"),
-		SHARED_DIR: join(root, "shared"),
-	}))
-	const module = await import("./transcription")
-	const config: import("./transcription").AudioTranscriptionConfig = {
-		ffmpegPath: join(tools, "ffmpeg"),
-		ffprobePath: join(tools, "ffprobe"),
-		whisperCliPath: join(tools, "whisper-cli"),
-		modelPath,
-		modelSha256,
-		modelName: "test-multilingual",
-		threads: 2,
-		conversionTimeoutMs: 10_000,
-		transcriptionTimeoutMs: 10_000,
-	}
-	return { root, relativePath, module, config }
+const configFile = vi.hoisted(() => ({ path: "" }))
+vi.mock("./config", () => ({
+	get audioConfigPath() {
+		return configFile.path
+	},
+	audioConfig: () => JSON.parse(readFileSync(configFile.path, "utf8")) as { baseURL: string; model: string },
+}))
+const assets = vi.hoisted(() => ({ getAsset: vi.fn(), getAssetPath: vi.fn() }))
+vi.mock("../chat/assets", () => assets)
+let server: Server
+let modelRepo = ""
+let submissions = 0
+let busy = false
+let block = false
+let inferenceStarted: () => void
+const transcript = {
+	transcript: "Καλημέρα",
+	language: "Greek",
+	durationMs: 1000,
+	transcriptionModel: "Qwen3-ASR-1.7B",
+	transcriptionStatus: "complete",
+	segments: [{ startMs: 0, endMs: 1000, text: "Καλημέρα" }],
 }
 
-describe("private audio transcription", () => {
-	it("uses Qwen without Whisper and separates cache entries by recognition context and revision", async () => {
-		const recognize = vi.fn().mockResolvedValue({
-			transcript: "Καλημέρα",
-			language: "el",
-			durationMs: 1000,
-			transcriptionModel: "Qwen3-ASR-0.6B",
-			transcriptionStatus: "complete",
-			segments: [{ startMs: 0, endMs: 1000, text: "Καλημέρα" }],
-		})
-		const status = vi.fn().mockResolvedValue({ ok: true, model: "Qwen3-ASR-0.6B", models: { revision: "pinned" } })
-		vi.doMock("../integrations/asr", () => ({ recognizeWav: recognize, recognitionStatus: status }))
-		try {
-			const { relativePath, module, config } = await fixture()
-			const qwen = {
-				...config,
-				backend: "qwen" as const,
-				modelName: "Qwen3-ASR-0.6B",
-				whisperCliPath: "/not-installed",
+beforeEach(async () => {
+	modelRepo = "Qwen/Qwen3-ASR-1.7B"
+	submissions = 0
+	busy = false
+	block = false
+	assets.getAsset.mockReset()
+	assets.getAssetPath.mockReset()
+	await mkdir(CLARA_DIR, { recursive: true })
+	const wav = Buffer.alloc(44 + 32000)
+	wav.write("RIFF", 0)
+	wav.writeUInt32LE(wav.length - 8, 4)
+	wav.write("WAVEfmt ", 8)
+	wav.writeUInt32LE(16, 16)
+	wav.writeUInt16LE(1, 20)
+	wav.writeUInt16LE(1, 22)
+	wav.writeUInt32LE(16000, 24)
+	wav.writeUInt32LE(32000, 28)
+	wav.writeUInt16LE(2, 32)
+	wav.writeUInt16LE(16, 34)
+	wav.write("data", 36)
+	wav.writeUInt32LE(32000, 40)
+	await writeFile(join(CLARA_DIR, "audio.wav"), wav)
+	await writeFile(join(CLARA_DIR, "note.txt"), "text")
+	server = createServer((request, response) => {
+		void (async () => {
+			response.setHeader("content-type", "application/json")
+			if (request.url === "/v1/asr") {
+				response.end(
+					JSON.stringify({
+						ok: true,
+						model: modelRepo.split("/").at(-1),
+						models: { repo: modelRepo, revision: "pinned" },
+						backend: "transformers",
+						device: "cpu",
+						languages: ["Greek", "English"],
+						defaults: { max_new_tokens: 1024, context: "" },
+						chunk_seconds: 15,
+					}),
+				)
+				return
 			}
-			const run = vi.fn((command: string, args: string[]) => {
-				if (command === config.ffprobePath)
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{ codec_type: "audio" }], format: { duration: "1" } }),
-						stderr: "",
-					})
-				writeFileSync(args.at(-1)!, Buffer.alloc(100))
-				return Promise.resolve({ stdout: "", stderr: "" })
-			})
-			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
-			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
-			expect(recognize).toHaveBeenCalledTimes(1)
-			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), {
-				config: qwen,
-				runtime: { run },
-				recognition: { context: "Clara" },
-			})
-			expect(recognize).toHaveBeenCalledTimes(2)
-			status.mockResolvedValue({ ok: true, model: "Qwen3-ASR-0.6B", models: { revision: "new-pinned" } })
-			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
-			expect(recognize).toHaveBeenCalledTimes(3)
-			expect(run.mock.calls.every(([command]) => command !== "/not-installed")).toBe(true)
-		} finally {
-			vi.doUnmock("../integrations/asr")
-		}
+			for await (const _chunk of request) {
+				/* Consume the request before simulating inference. */
+			}
+			submissions++
+			if (block) {
+				inferenceStarted()
+				return
+			}
+			response.statusCode = busy ? 409 : 200
+			response.end(
+				JSON.stringify(
+					busy ? { detail: "busy" } : { ...transcript, transcriptionModel: modelRepo.split("/").at(-1) },
+				),
+			)
+		})().catch((error: unknown) => response.destroy(error instanceof Error ? error : new Error(String(error))))
 	})
-	it("converts, transcribes, reports language, and reuses a hash-bound private cache", async () => {
-		const { root, relativePath, module, config } = await fixture()
-		const calls: string[] = []
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (command, args) => {
-				calls.push(command)
-				if (command === config.ffprobePath) {
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{ codec_type: "audio" }], format: { duration: "12.345" } }),
-						stderr: "",
-					})
-				}
-				if (command === config.ffmpegPath) {
-					writeFileSync(args.at(-1)!, Buffer.alloc(100))
-					return Promise.resolve({ stdout: "", stderr: "" })
-				}
-				const outputBase = args[args.indexOf("-of") + 1]
-				writeFileSync(
-					`${outputBase}.json`,
-					JSON.stringify({
-						result: { language: "el" },
-						transcription: [{ text: " Καλημέρα " }, { text: " Κλάρα. " }],
-					}),
-				)
-				return Promise.resolve({ stdout: "", stderr: "model output" })
+	server.listen(0, "127.0.0.1")
+	await once(server, "listening")
+	const address = server.address()
+	if (!address || typeof address === "string") throw new Error("Missing test endpoint")
+	configFile.path = join(CLARA_DIR, "audio-config.json")
+	await writeFile(
+		configFile.path,
+		JSON.stringify({
+			baseURL: `http://127.0.0.1:${address.port}`,
+			model: "Qwen/Qwen3-ASR-1.7B",
+			cacheDir: join(CLARA_DIR, "audio-transcription"),
+			ffmpeg: "/usr/bin/ffmpeg",
+			ffprobe: "/usr/bin/ffprobe",
+			limits: {
+				maxAudioBytes: 1073741824,
+				maxResponseBytes: 67108864,
+				maxRequestBytes: 4194304,
+				maxDiagnosticBytes: 1048576,
+				metadataTimeoutSeconds: 120,
+				probeTimeoutSeconds: 600,
 			},
-		}
-		const audioSha = "a".repeat(64)
+		}),
+	)
+})
+afterEach(async () => {
+	server.closeAllConnections()
+	await new Promise<void>((resolve) => server.close(() => resolve()))
+})
 
-		const first = await module.transcribeWorkspaceAudio(relativePath, audioSha, { config, runtime })
-		const second = await module.transcribeWorkspaceAudio(relativePath, audioSha, { config, runtime })
-
-		expect(first).toEqual({
-			transcript: "Καλημέρα Κλάρα.",
-			language: "el",
-			durationMs: 12_345,
-			transcriptionModel: "test-multilingual",
-			transcriptionStatus: "complete",
-		})
+describe("Go audio engine adapter", () => {
+	it("returns identical fresh and cached 1.7B transcripts, including segments", async () => {
+		const first = await transcribeAudio({ audioPath: "audio.wav" }, { language: "Greek" })
+		const second = await transcribeAudio({ audioPath: "audio.wav" }, { language: "greek", max_new_tokens: 1024 })
+		expect(first).toEqual({ ...transcript, language: "el" })
 		expect(second).toEqual(first)
-		expect(calls).toEqual([config.ffprobePath, config.ffmpegPath, config.whisperCliPath])
-		const cacheDirectory = join(root, "audio-transcripts")
-		const cacheFiles = readdirSync(cacheDirectory)
-		expect(cacheFiles).toHaveLength(1)
-		expect(statSync(cacheDirectory).mode & 0o777).toBe(0o700)
-		expect(statSync(join(cacheDirectory, cacheFiles[0])).mode & 0o777).toBe(0o600)
+		expect(submissions).toBe(1)
 	})
-
-	it("rejects non-audio workspace content before invoking any process", async () => {
-		const { relativePath, module, config } = await fixture(".txt")
-		const run = vi.fn()
-		const runtime = { run }
-
-		await expect(
-			module.transcribeWorkspaceAudio(relativePath, "b".repeat(64), { config, runtime }),
-		).rejects.toMatchObject({
-			reason: "unsupported_audio",
-		})
-		expect(run).not.toHaveBeenCalled()
+	it("selects a different model by editing the config file", async () => {
+		const first = await transcribeAudio({ audioPath: "audio.wav" })
+		const config = JSON.parse(readFileSync(configFile.path, "utf8")) as Record<string, unknown>
+		modelRepo = "example/another-model"
+		config.model = modelRepo
+		await writeFile(configFile.path, JSON.stringify(config))
+		const second = await transcribeAudio({ audioPath: "audio.wav" })
+		expect(first.transcriptionModel).toBe("Qwen3-ASR-1.7B")
+		expect(second.transcriptionModel).toBe("another-model")
+		expect(await transcribeAudio({ audioPath: "audio.wav" })).toEqual(second)
+		expect(submissions).toBe(2)
 	})
-
-	it("enforces the recording duration before conversion", async () => {
-		const { relativePath, module, config } = await fixture()
-		const run = vi.fn(() =>
-			Promise.resolve({
-				stdout: JSON.stringify({ streams: [{ codec_type: "audio" }], format: { duration: "1801" } }),
-				stderr: "",
-			}),
-		)
-		const runtime: import("./transcription").AudioTranscriptionRuntime = { run }
-
-		await expect(
-			module.transcribeWorkspaceAudio(relativePath, "c".repeat(64), { config, runtime }),
-		).rejects.toMatchObject({
-			reason: "audio_too_long",
-		})
-		expect(run).toHaveBeenCalledTimes(1)
+	it("rejects a service that has not loaded the configured model", async () => {
+		const config = JSON.parse(readFileSync(configFile.path, "utf8")) as Record<string, unknown>
+		config.model = "example/not-loaded"
+		await writeFile(configFile.path, JSON.stringify(config))
+		await expect(transcribeAudio({ audioPath: "audio.wav" })).rejects.toThrow(/not loaded/)
+		expect(submissions).toBe(0)
 	})
-
-	it("transcribes a long meeting in bounded ordered chunks and caches timestamped segments", async () => {
-		const { root, relativePath, module, config } = await fixture()
-		const calls: { command: string; args: string[] }[] = []
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (command, args) => {
-				calls.push({ command, args })
-				if (command === config.ffprobePath) {
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{}], format: { duration: "2700" } }),
-						stderr: "",
-					})
-				}
-				if (command === config.ffmpegPath) {
-					writeFileSync(args.at(-1)!, Buffer.alloc(100))
-					return Promise.resolve({ stdout: "", stderr: "" })
-				}
-				const outputBase = args[args.indexOf("-of") + 1]
-				const index = Number(outputBase.slice(-4))
-				writeFileSync(
-					`${outputBase}.json`,
-					JSON.stringify({
-						result: { language: index === 1 ? "el" : "en" },
-						transcription: [{ text: ` Part ${index + 1}. `, offsets: { from: 1_000, to: 899_000 } }],
-					}),
-				)
-				return Promise.resolve({ stdout: "", stderr: "" })
-			},
-		}
-		const audioSha = "7".repeat(64)
-
-		const first = await module.transcribeWorkspaceAudio(relativePath, audioSha, {
-			config,
-			runtime,
-			profile: "meeting",
-		})
-		const second = await module.transcribeWorkspaceAudio(relativePath, audioSha, {
-			config,
-			runtime,
-			profile: "meeting",
-		})
-
-		expect(first).toEqual({
-			transcript: "Part 1. Part 2. Part 3.",
-			language: "en",
-			durationMs: 2_700_000,
-			transcriptionModel: "test-multilingual",
-			transcriptionStatus: "complete",
-			segments: [
-				{ startMs: 1_000, endMs: 899_000, text: "Part 1." },
-				{ startMs: 901_000, endMs: 1_799_000, text: "Part 2." },
-				{ startMs: 1_801_000, endMs: 2_699_000, text: "Part 3." },
-			],
-		})
-		expect(second).toEqual(first)
-		expect(calls).toHaveLength(7)
-		expect(
-			calls.filter(({ command }) => command === config.ffmpegPath).map(({ args }) => args.slice(3, 7)),
-		).toEqual([
-			["-ss", "0.000", "-t", "900.000"],
-			["-ss", "900.000", "-t", "900.000"],
-			["-ss", "1800.000", "-t", "900.000"],
-		])
-		expect(readdirSync(join(root, "audio-transcripts"))).toEqual([
-			`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json`,
-		])
-	})
-
-	it("keeps the six-hour meeting boundary distinct from voice-note limits", async () => {
-		const { relativePath, module, config } = await fixture()
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: () =>
-				Promise.resolve({
-					stdout: JSON.stringify({ streams: [{}], format: { duration: "21601" } }),
-					stderr: "",
-				}),
-		}
-
-		await expect(
-			module.transcribeWorkspaceAudio(relativePath, "8".repeat(64), {
-				config,
-				runtime,
-				profile: "meeting",
-			}),
-		).rejects.toMatchObject({ reason: "audio_too_long" })
-	})
-
-	it("resumes long-form inference from private completed chunks after a failure", async () => {
-		const { root, relativePath, module, config } = await fixture()
-		let failSecondChunk = true
-		const whisperChunks: number[] = []
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (command, args) => {
-				if (command === config.ffprobePath) {
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{}], format: { duration: "1800" } }),
-						stderr: "",
-					})
-				}
-				if (command === config.ffmpegPath) {
-					writeFileSync(args.at(-1)!, Buffer.alloc(100))
-					return Promise.resolve({ stdout: "", stderr: "" })
-				}
-				const outputBase = args[args.indexOf("-of") + 1]
-				const index = Number(outputBase.slice(-4))
-				whisperChunks.push(index)
-				if (index === 1 && failSecondChunk) {
-					failSecondChunk = false
-					return Promise.reject(new module.AudioTranscriptionError("transcription_timeout"))
-				}
-				writeFileSync(
-					`${outputBase}.json`,
-					JSON.stringify({
-						result: { language: "en" },
-						transcription: [{ text: `Chunk ${index}.`, offsets: { from: 0, to: 899_000 } }],
-					}),
-				)
-				return Promise.resolve({ stdout: "", stderr: "" })
-			},
-		}
-		const audioSha = "6".repeat(64)
-		const options = { config, runtime, profile: "meeting" as const }
-
-		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).rejects.toMatchObject({
-			reason: "transcription_timeout",
-		})
-		const cacheRoot = join(root, "audio-transcripts")
-		expect(readdirSync(cacheRoot)).toContain(`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json.parts`)
-
-		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).resolves.toMatchObject({
-			transcript: "Chunk 0. Chunk 1.",
-		})
-		expect(whisperChunks).toEqual([0, 1, 1])
-		expect(readdirSync(cacheRoot)).toEqual([`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json`])
-	})
-
-	it("distinguishes a valid silent recording from a failed transcription", async () => {
-		const { relativePath, module, config } = await fixture()
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (command, args) => {
-				if (command === config.ffprobePath) {
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{}], format: { duration: "2" } }),
-						stderr: "",
-					})
-				}
-				if (command === config.ffmpegPath) writeFileSync(args.at(-1)!, Buffer.alloc(100))
-				else
-					writeFileSync(
-						`${args[args.indexOf("-of") + 1]}.json`,
-						JSON.stringify({ result: {}, transcription: [] }),
-					)
-				return Promise.resolve({ stdout: "", stderr: "" })
-			},
-		}
-
-		await expect(
-			module.transcribeWorkspaceAudio(relativePath, "d".repeat(64), { config, runtime }),
-		).resolves.toMatchObject({
-			transcript: "",
-			language: null,
-			transcriptionStatus: "no_speech",
-		})
-	})
-
-	it("aborts active local inference without poisoning the serialized queue", async () => {
-		const { relativePath, module, config } = await fixture()
-		const controller = new AbortController()
-		let signalInferenceStarted!: () => void
-		const inferenceStarted = new Promise<void>((resolve) => (signalInferenceStarted = resolve))
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (command, args, _timeoutMs, signal) => {
-				if (command === config.ffprobePath) {
-					return Promise.resolve({
-						stdout: JSON.stringify({ streams: [{}], format: { duration: "2" } }),
-						stderr: "",
-					})
-				}
-				if (command === config.ffmpegPath) {
-					writeFileSync(args.at(-1)!, Buffer.alloc(100))
-					return Promise.resolve({ stdout: "", stderr: "" })
-				}
-				signalInferenceStarted()
-				return new Promise((_resolve, reject) => {
-					signal?.addEventListener(
-						"abort",
-						() => reject(new module.AudioTranscriptionError("transcription_cancelled")),
-						{ once: true },
-					)
-				})
-			},
-		}
-		const pending = module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), {
-			config,
-			runtime,
-			signal: controller.signal,
-		})
-
-		await inferenceStarted
-		controller.abort()
-
-		await expect(pending).rejects.toMatchObject({ reason: "transcription_cancelled" })
-	})
-
-	it("rechecks a changed model and reports integrity failure through health", async () => {
-		const { module, config } = await fixture()
-
-		await expect(module.audioTranscriptionStatus(config)).resolves.toMatchObject({
+	it("reports the actual backend identity through the same engine", async () => {
+		expect(await audioTranscriptionStatus()).toMatchObject({
 			ok: true,
-			model: "test-multilingual",
-			modelSha256: config.modelSha256,
-		})
-		writeFileSync(config.modelPath, Buffer.alloc(1024 * 1024 + 1, 4))
-		const changed = new Date(Date.now() + 2_000)
-		utimesSync(config.modelPath, changed, changed)
-
-		await expect(module.audioTranscriptionStatus(config)).resolves.toMatchObject({
-			ok: false,
-			reason: "transcription_model_checksum_mismatch",
+			model: "Qwen3-ASR-1.7B",
+			models: { repo: "Qwen/Qwen3-ASR-1.7B", revision: "pinned" },
 		})
 	})
-
-	it("bounds queued inference and lets every queued caller cancel", async () => {
-		const { relativePath, module, config } = await fixture()
-		let markStarted!: () => void
-		const started = new Promise<void>((resolve) => (markStarted = resolve))
-		const runtime: import("./transcription").AudioTranscriptionRuntime = {
-			run: (_command, _args, _timeoutMs, signal) =>
-				new Promise((_resolve, reject) => {
-					markStarted()
-					signal?.addEventListener(
-						"abort",
-						() => reject(new module.AudioTranscriptionError("transcription_cancelled")),
-						{ once: true },
-					)
-				}),
-		}
-		const controllers = Array.from({ length: 4 }, () => new AbortController())
-		const accepted = controllers.map((controller, index) =>
-			module.transcribeWorkspaceAudio(relativePath, String(index + 1).repeat(64), {
-				config,
-				runtime,
-				signal: controller.signal,
-			}),
-		)
+	it("resolves an accessible owned asset", async () => {
+		assets.getAsset.mockReturnValue({ mimeType: "audio/wav" })
+		assets.getAssetPath.mockReturnValue(join(CLARA_DIR, "audio.wav"))
+		expect(await transcribeAudio({ assetId: "owned" })).toMatchObject({ transcript: "Καλημέρα" })
+		expect(assets.getAsset).toHaveBeenCalledWith("owned")
+	})
+	it.each([
+		{},
+		{ assetId: "owned", audioPath: "audio.wav" },
+		{ assetId: "unavailable" },
+		{ audioPath: "note.txt" },
+		{ audioPath: "../outside.wav" },
+	])("rejects inaccessible or ambiguous sources before inference: %j", async (input) => {
+		await expect(transcribeAudio(input)).rejects.toThrow()
+		expect(submissions).toBe(0)
+	})
+	it("reports contention without retrying", async () => {
+		busy = true
+		await expect(transcribeAudio({ audioPath: "audio.wav" })).rejects.toThrow(/busy/)
+		expect(submissions).toBe(1)
+	})
+	it("cancels an active Go operation and closes its backend request", async () => {
+		block = true
+		const started = new Promise<void>((resolve) => {
+			inferenceStarted = resolve
+		})
+		const controller = new AbortController()
+		const pending = transcribeAudio({ audioPath: "audio.wav" }, {}, controller.signal)
+		const outcome = expect(pending).rejects.toThrow(/cancelled/)
 		await started
-		await new Promise<void>((resolve) => setImmediate(resolve))
-
-		await expect(
-			module.transcribeWorkspaceAudio(relativePath, "9".repeat(64), { config, runtime }),
-		).rejects.toMatchObject({ reason: "transcription_busy" })
-
-		controllers.forEach((controller) => controller.abort())
-		const outcomes = await Promise.allSettled(accepted)
-		expect(outcomes).toHaveLength(4)
-		expect(outcomes.every((outcome) => outcome.status === "rejected")).toBe(true)
+		controller.abort()
+		await outcome
 	})
 })

@@ -1,12 +1,21 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { WebSocketServer } from "ws"
 import { openRecognitionStream, streamTranscript } from "./asr-stream"
 
 let server: WebSocketServer | null = null
-const original = process.env.ASR_BASE_URL
+const config = vi.hoisted(() => ({
+	baseURL: "",
+	model: "Qwen/Qwen3-ASR-0.6B",
+	limits: {
+		maxAudioBytes: 1073741824,
+		maxResponseBytes: 67108864,
+		maxPendingAudioBytes: 67108864,
+		metadataTimeoutSeconds: 120,
+	},
+}))
+vi.mock("../audio/config", () => ({ audioConfig: () => config }))
 afterEach(async () => {
-	if (original === undefined) delete process.env.ASR_BASE_URL
-	else process.env.ASR_BASE_URL = original
+	config.limits.maxPendingAudioBytes = 67108864
 	if (server) {
 		for (const socket of server.clients) socket.terminate()
 		await new Promise<void>((done) => server!.close(() => done()))
@@ -18,7 +27,7 @@ async function backend() {
 	await new Promise<void>((done) => server!.once("listening", done))
 	const address = server.address()
 	if (typeof address !== "object" || !address) throw new Error("Missing address")
-	process.env.ASR_BASE_URL = `http://127.0.0.1:${address.port}`
+	config.baseURL = `http://127.0.0.1:${address.port}`
 	return server
 }
 const event = { type: "final", text: "Καλημέρα", language: "Greek", durationMs: 1200, model: "Qwen3-ASR-0.6B" }
@@ -61,11 +70,48 @@ describe("incremental recognition transport", () => {
 			transcriptionModel: "Qwen3-ASR-0.6B",
 		})
 	})
+	it("allows long recordings and waits for slow local inference until cancellation or completion", async () => {
+		const backendServer = await backend()
+		let audioBytes = 0
+		let receiving!: () => void
+		const started = new Promise<void>((resolve) => {
+			receiving = resolve
+		})
+		backendServer.on("connection", (socket) =>
+			socket.on("message", (bytes, binary) => {
+				if (binary) {
+					audioBytes += (bytes as Buffer).length
+					if (audioBytes === 32000) receiving()
+					return
+				}
+				if (!Buffer.isBuffer(bytes)) throw new Error("Expected wire buffer")
+				const message = JSON.parse(bytes.toString("utf8")) as { type?: string }
+				if (message.type === "finish") socket.send(JSON.stringify({ ...event, durationMs: 130000 }))
+				else {
+					socket.send(JSON.stringify({ type: "ready", model: event.model }))
+				}
+			}),
+		)
+		vi.useFakeTimers()
+		const session = openRecognitionStream()
+		try {
+			session.write(Buffer.alloc(32000))
+			await started
+			await vi.advanceTimersByTimeAsync(180000)
+			for (let i = 0; i < 129; i++) session.write(Buffer.alloc(32000))
+			expect((await session.finish()).durationMs).toBe(130000)
+			expect(audioBytes).toBe(130 * 32000)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
 	it("bounds queued audio before an unavailable engine becomes ready", async () => {
 		await backend()
+		config.limits.maxPendingAudioBytes = 8 * 32000
 		const session = openRecognitionStream()
 		for (let i = 0; i < 9; i++) session.write(Buffer.alloc(32000))
-		await expect(session.result).rejects.toThrow(/ready in time/)
+		await expect(session.result).rejects.toThrow(/configured audio buffer/)
 	})
 	it("aborts the WebSocket and reports cancellation without a final transcript", async () => {
 		await backend()
