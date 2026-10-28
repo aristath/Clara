@@ -23,10 +23,8 @@ recurrence-successor ID, and reciprocal dependent IDs. These task-owned
 relationships are saved in the same operation as forward dependencies; deletion
 can therefore clean affected tasks without an archive-wide scan or a separate
 persistent index. The successor pointer prevents duplicate recurrence children.
-Each JSON record has a current `.bak` copy;
-these are recovery replicas, not task history. Files are private (`0600`), and
-new directories are `0700`. There is no persistent task catalog or browser
-storage. The bounded recovery cache holds at most 256 records.
+Each record has one canonical JSON file, written atomically with mode `0600`.
+New directories use `0700`. There is no persistent task catalog or browser storage.
 
 ## Reads, edits, and recovery
 
@@ -44,19 +42,17 @@ before publishing a redo record; failed, unpublished operations may leave gaps.
 Publishing the operation commits the logical change. Interrupted materialization
 remains visible through the operation, then retries on subsequent access and
 dispatcher polls, with a three-second recovery cooldown. Completed operation
-records and old archive/active locations are retired durably. Deletion includes
-recovery copies, preventing a backup-only task from reappearing after restart.
+records and old archive/active locations are retired durably. A completed deletion
+removes its canonical task record.
 
 Reads inspect files on each access, so valid external edits are noticed without
 a watcher. Prefer the UI/API/tools for relationships and moves. Manual edits must
 retain record identity, valid fields, consistent reciprocal relationships, and
 the revision/allocation high-water marks. Do not edit or remove operation files
 or reset allocation state. After a
-cold restart, both allocation copies must be valid before creating tasks; a
-lone copy could predate an already published ID reservation.
+cold restart, `state.json` must be valid before creating tasks.
 
-Malformed records are preserved, with `.damaged` copies retained before repair
-writes replace them. Valid backup/cache copies can keep records readable.
+Malformed canonical records are left untouched by reads.
 Listings isolate unreadable individual tasks and report warnings. Unavailable
 directories or ambiguous recovery state never become an authoritative empty
 collection. An incomplete todo snapshot is omitted from phone sync, preserving

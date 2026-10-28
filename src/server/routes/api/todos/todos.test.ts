@@ -10,7 +10,6 @@ beforeEach(() => {
 })
 afterEach(() => {
 	__setTodoHandleForTests(null)
-	todos.close()
 })
 const request = async (query: string) =>
 	GET({ url: new URL(`http://test/api/todos?${query}`) } as Parameters<typeof GET>[0]).json() as Promise<{

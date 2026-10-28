@@ -157,67 +157,26 @@ export function readDeviceSettingsFile(path: string): Record<string, unknown> {
 	}
 }
 
-const lastGood = new Map<string, Record<string, unknown>>()
-const warned = new Set<string>()
-
-function recovered(path: string, value: Record<string, unknown>, source: string): Record<string, unknown> {
-	if (!warned.has(path)) {
-		console.warn(
-			`Device settings unavailable at ${path}; using ${source}. Restore the file or save settings to repair it.`,
-		)
-		warned.add(path)
-	}
-	return structuredClone(value)
-}
-
-/** Reads retry the canonical file each time; recovery never overwrites damaged files. */
 export function readDeviceSettingsRecord(): Record<string, unknown> {
-	const path = deviceSettingsPath()
 	try {
-		const value = readDeviceSettingsFile(path)
-		lastGood.set(path, value)
-		warned.delete(path)
-		return structuredClone(value)
-	} catch (primaryError) {
-		const cached = lastGood.get(path)
-		if (cached) return recovered(path, cached, "the last valid settings loaded by this process")
-		try {
-			const value = readDeviceSettingsFile(`${path}.bak`)
-			lastGood.set(path, value)
-			return recovered(path, value, "the last-good backup")
-		} catch (backupError) {
-			if (missing(primaryError) && missing(backupError)) return {} // A new installation.
-			throw new Error(`No readable device settings at ${path}; restore settings.json or settings.json.bak`, {
-				cause: backupError,
-			})
-		}
-	}
-}
-
-/** Keep a durable previous configuration before atomically publishing the new one. */
-export function writeDeviceSettingsRecord(value: object): void {
-	const path = deviceSettingsPath()
-	const text = `${JSON.stringify(value, null, 2)}\n`
-	const next = parseDeviceSettings(text)
-	const previous = readDeviceSettingsRecord()
-	const initial = !lastGood.has(path)
-	const backup = initial ? next : previous
-	let published = false
-	const onPublished = () => {
-		published = true
-		lastGood.set(path, next)
-		warned.delete(path)
-	}
-	try {
-		// The first backup is immediately readable through recovery, even without a primary.
-		writeAtomicFile(`${path}.bak`, `${JSON.stringify(backup, null, 2)}\n`, false, initial ? onPublished : undefined)
-		writeAtomicFile(path, text, false, onPublished)
+		return readDeviceSettingsFile(deviceSettingsPath())
 	} catch (error) {
-		if (published) throw new DeviceSettingsPublishedError(error)
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return {}
 		throw error
 	}
 }
 
-function missing(error: unknown): boolean {
-	return (error as NodeJS.ErrnoException)?.code === "ENOENT"
+/** Publish the complete configuration in one atomic replacement. */
+export function writeDeviceSettingsRecord(value: object): void {
+	const text = `${JSON.stringify(value, null, 2)}\n`
+	parseDeviceSettings(text)
+	let published = false
+	try {
+		writeAtomicFile(deviceSettingsPath(), text, false, () => {
+			published = true
+		})
+	} catch (error) {
+		if (published) throw new DeviceSettingsPublishedError(error)
+		throw error
+	}
 }

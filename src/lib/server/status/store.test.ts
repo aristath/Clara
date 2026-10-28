@@ -34,7 +34,7 @@ it("starts empty without SQLite, persists Unicode privately and shares status ac
 	const status = runWithUserContext("alice", () => store.setClaraStatus("  ☀️ Curious!  ", 10))
 	expect(status).toEqual({ text: "☀️ Curious!", updatedAt: 10 })
 	expect(runWithUserContext("bob", () => store.readClaraStatus())).toEqual(status)
-	for (const file of [path(), path() + ".bak"]) expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+	expect(fs.statSync(path()).mode & 0o777).toBe(0o600)
 	expect(fs.statSync(join(root, "shared")).mode & 0o777).toBe(0o700)
 	expect(() => store.setClaraStatus(" \n ")).toThrow("status text is required")
 	vi.resetModules()
@@ -78,7 +78,7 @@ it("announces externally edited records once on reads", async () => {
 	off()
 })
 
-it.each(["initial backup", "replacement"])(
+it.each(["initial", "replacement"])(
 	"announces applied status when saving fails after %s publication",
 	async (condition) => {
 		const store = await import("./store")
@@ -90,8 +90,7 @@ it.each(["initial backup", "replacement"])(
 		const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
 		let directories = 0
 		vi.mocked(fs.fsyncSync).mockImplementation((fd) => {
-			if (actual.fstatSync(fd).isDirectory() && ++directories === (condition === "replacement" ? 2 : 1))
-				throw new Error("Directory flush failed")
+			if (actual.fstatSync(fd).isDirectory() && ++directories === 1) throw new Error("Directory flush failed")
 			actual.fsyncSync(fd)
 		})
 		expect(() => store.setClaraStatus("Applied", 2)).toThrow(StatusPublishedError)
@@ -103,38 +102,27 @@ it.each(["initial backup", "replacement"])(
 		off()
 	},
 )
-
-it("retains last-good status, preserves damaged bytes, repairs on an explicit save and recovers from backup after restart", async () => {
-	let store = await import("./store")
+it("reports damaged status and permits an explicit atomic replacement", async () => {
+	const store = await import("./store")
 	store.setClaraStatus("Previous", 1)
-	store.setClaraStatus("Latest", 2)
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	fs.writeFileSync(path(), "damaged private text")
-	expect(store.readClaraStatus().text).toBe("Latest")
+	expect(() => store.readClaraStatus()).toThrow("valid JSON")
 	expect(fs.readFileSync(path(), "utf8")).toBe("damaged private text")
-	store.setClaraStatus("Repaired", 3)
-	const archive = fs.readdirSync(join(root, "shared")).find((name) => name.endsWith(".damaged"))!
-	expect(fs.readFileSync(join(root, "shared", archive), "utf8")).toBe("damaged private text")
-	fs.unlinkSync(path())
+	store.setClaraStatus("Repaired", 2)
+	expect(store.readClaraStatus().text).toBe("Repaired")
+	expect(fs.readdirSync(join(root, "shared"))).toEqual(["status.json"])
 	vi.resetModules()
-	store = await import("./store")
-	expect(store.readClaraStatus()).toEqual({ text: "Latest", updatedAt: 2 })
-	expect(warning.mock.calls.flat().join(" ")).not.toContain("private text")
+	expect((await import("./store")).readClaraStatus().text).toBe("Repaired")
 })
 
-it("keeps unrelated reads working when both copies are broken and refuses to discard unrecoverable records", async () => {
+it("does not replace malformed status during a read", async () => {
 	fs.mkdirSync(join(root, "shared"))
 	fs.writeFileSync(path(), "broken primary")
-	fs.writeFileSync(path() + ".bak", "broken backup")
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	const store = await import("./store")
-	expect(store.readClaraStatus()).toEqual({ text: "", updatedAt: 0 })
-	expect(() => store.setClaraStatus("Replacement")).toThrow("No readable saved status")
+	expect(() => store.readClaraStatus()).toThrow()
 	expect(fs.readFileSync(path(), "utf8")).toBe("broken primary")
 	fs.writeFileSync(path(), JSON.stringify({ text: "Repaired externally", updatedAt: 5 }))
 	expect(store.readClaraStatus().text).toBe("Repaired externally")
-	store.setClaraStatus("Working again", 6)
-	expect(store.readClaraStatus().text).toBe("Working again")
 })
 
 it("does not follow symlinked status files or directories", async () => {
@@ -144,7 +132,7 @@ it("does not follow symlinked status files or directories", async () => {
 	fs.symlinkSync(outside, path())
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	const store = await import("./store")
-	expect(store.readClaraStatus().text).toBe("")
+	expect(() => store.readClaraStatus()).toThrow()
 	expect(() => store.setClaraStatus("Overwrite")).toThrow()
 	expect(JSON.parse(fs.readFileSync(outside, "utf8"))).toEqual({ text: "Outside", updatedAt: 1 })
 })

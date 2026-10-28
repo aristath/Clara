@@ -291,9 +291,8 @@ absolute paths are derived. Renaming changes only metadata. Search uses a rebuil
 per-user in-memory catalogue; filesystem notifications and periodic reconciliation
 pick up external sidecar edits. Ordinary asset operations never read SQLite.
 
-Private atomic writes keep last-good `.bak` records. Damaged metadata is isolated
-per item, with recovery from loaded data or backup; broken files are retained until
-explicit repair. Missing media bytes do not remove catalog entries. Breathing
+Private atomic writes update each canonical sidecar. Damaged metadata is isolated
+per item and excluded until explicitly repaired. Missing media bytes do not remove catalog entries. Breathing
 presets keep their existing metadata and stable IDs.
 
 See [migration and recovery](media-metadata.md) before deploying this storage change.
@@ -342,7 +341,7 @@ and accessible control labels.
 
 ## Deletion and orphan cleanup
 
-Deleting owned media removes its bytes, metadata and metadata backup. It also
+Deleting owned media removes its bytes and canonical metadata. It also
 removes exclusively owned derivatives: video previews and generated scene
 or narration assets. Independently referenced or reused media remains owned by
 its other users. Existing videos are recognised without

@@ -6,19 +6,19 @@ import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import {
 	key,
 	envelope,
-	readCopies,
-	writeCopies,
+	readRecord,
+	writeRecord,
 	readJson,
 	RecordStorageError,
-	parseCopy,
-	type RecordCopy,
+	parseRecord,
+	type RecordEnvelope,
 } from "../files/records.ts"
 export { RecordStorageError as AutomationStorageError } from "../files/records.ts"
 export type Collection = "rules" | "runs" | "events" | "effects"
 export type AutomationMeta = Record<string, unknown> & { id: string; _bodyKeys?: string[]; _deleted?: boolean }
 interface Operation {
 	revision: number
-	writes: Record<string, RecordCopy>
+	writes: Record<string, RecordEnvelope>
 }
 export class PendingAutomationSave extends RecordStorageError {
 	readonly retry: () => unknown
@@ -71,7 +71,7 @@ function operation(value: unknown): Operation {
 	)
 		throw new RecordStorageError("Invalid automation recovery operation")
 	for (const copy of Object.values(op.writes))
-		if (parseCopy(copy).revision !== op.revision)
+		if (parseRecord(copy).revision !== op.revision)
 			throw new RecordStorageError("Invalid automation operation revision")
 	return op
 }
@@ -124,7 +124,7 @@ export class AutomationFiles {
 			mkdirSync(this.root, { recursive: true, mode: 0o700 })
 			this.lock()
 			if (!existsSync(join(this.root, "initialized"))) {
-				const allowed = new Set([...kinds, "pending", "writer.json", "state.json", "state.json.bak"])
+				const allowed = new Set([...kinds, "pending", "writer.json", "state.json"])
 				if (
 					!readdirSync(this.root).every((name) => allowed.has(name) || name.endsWith(".tmp")) ||
 					[...kinds, "pending"].some(
@@ -135,9 +135,8 @@ export class AutomationFiles {
 				for (const kind of [...kinds, "pending"])
 					mkdirSync(join(this.root, kind), { recursive: true, mode: 0o700 })
 				const state = join(this.root, "state.json")
-				if (!existsSync(state) && !existsSync(state + ".bak"))
-					writeCopies(state, envelope({ nextRevision: 1 }, 0))
-				const initial = readCopies(state)
+				if (!existsSync(state)) writeRecord(state, envelope({ nextRevision: 1 }, 0))
+				const initial = readRecord(state)
 				if (initial.revision !== 0 || (initial.value as { nextRevision: number }).nextRevision !== 1)
 					throw new RecordStorageError("Ambiguous automation initialization")
 				writeAtomicFile(join(this.root, "initialized"), "initialized\n")
@@ -154,7 +153,7 @@ export class AutomationFiles {
 				if (!lstatSync(join(this.root, kind), { throwIfNoEntry: false })?.isDirectory())
 					throw new RecordStorageError(`Automation ${kind} inventory is missing`)
 			}
-			const state = readCopies(join(this.root, "state.json")).value as { nextRevision: number }
+			const state = readRecord(join(this.root, "state.json")).value as { nextRevision: number }
 			if (!Number.isSafeInteger(state.nextRevision) || state.nextRevision < 1)
 				throw new RecordStorageError("Automation allocation is unavailable")
 			this.ready = true
@@ -182,17 +181,11 @@ export class AutomationFiles {
 		this.timer.unref()
 	}
 	private recover() {
-		const names = [
-			...new Set(
-				readdirSync(join(this.root, "pending"))
-					.filter((name) => name.endsWith(".json") || name.endsWith(".json.bak"))
-					.map((name) => name.replace(/\.bak$/, "")),
-			),
-		]
+		const names = [...new Set(readdirSync(join(this.root, "pending")).filter((name) => name.endsWith(".json")))]
 		for (const name of names) {
 			if (!/^[a-f0-9-]+\.json$/.test(name)) throw new RecordStorageError("Unknown automation recovery entry")
 			try {
-				const op = operation(readCopies(join(this.root, "pending", name)).value)
+				const op = operation(readRecord(join(this.root, "pending", name)).value)
 				this.pending.set(name, op)
 				this.apply(name, op)
 			} catch (error) {
@@ -203,7 +196,7 @@ export class AutomationFiles {
 		}
 		for (const [name, op] of this.pending)
 			try {
-				writeCopies(join(this.root, "pending", name), envelope(op, op.revision))
+				writeRecord(join(this.root, "pending", name), envelope(op, op.revision))
 				this.apply(name, op)
 			} catch {
 				/* Retain returned results and retry. */
@@ -257,7 +250,7 @@ export class AutomationFiles {
 							throw new RecordStorageError("Invalid automation inventory")
 						const path = `${kind}/${first}/${second}/${hash}/meta.json`
 						try {
-							this.indexOne(path, readCopies(join(this.root, path)).value)
+							this.indexOne(path, readRecord(join(this.root, path)).value)
 						} catch (error) {
 							this.broken.add(path)
 							console.warn("Automation record isolated", path, error)
@@ -319,12 +312,12 @@ export class AutomationFiles {
 		if (this.stage?.has(path)) meta = this.stage.get(path) as AutomationMeta
 		else {
 			const absolute = join(this.root, path)
-			if (!existsSync(absolute) && !existsSync(absolute + ".bak")) {
+			if (!existsSync(absolute)) {
 				if (existsSync(dirname(absolute)))
 					throw new RecordStorageError("Existing automation metadata is missing")
 				return null
 			}
-			meta = readCopies(absolute).value as AutomationMeta
+			meta = readRecord(absolute).value as AutomationMeta
 		}
 		if (meta.id !== id) throw new RecordStorageError("Automation identity mismatch")
 		if (meta._deleted) return null
@@ -333,7 +326,7 @@ export class AutomationFiles {
 			const bodyPath = `${relativeRecord(kind, id)}/body.json`,
 				body = this.stage?.has(bodyPath)
 					? this.stage.get(bodyPath)
-					: readCopies(join(this.root, bodyPath)).value
+					: readRecord(join(this.root, bodyPath)).value
 			if (!body || typeof body !== "object" || _bodyKeys.some((key) => !Object.hasOwn(body, key)))
 				throw new RecordStorageError("Automation payload is missing")
 			return structuredClone({ ...value, ...body }) as T
@@ -366,23 +359,20 @@ export class AutomationFiles {
 	private apply(name: string, op: Operation) {
 		const changed = new Set<Collection>()
 		for (const [path, record] of Object.entries(op.writes)) {
-			let current: RecordCopy | undefined
+			let current: RecordEnvelope | undefined
 			try {
-				current = readCopies(join(this.root, path))
+				current = readRecord(join(this.root, path))
 			} catch {
 				/* A valid journal retains the intended complete record. */
 			}
 			if (current && current.revision > record.revision) continue
 			if (current?.revision === record.revision && current.checksum !== record.checksum)
-				throw new RecordStorageError("Conflicting automation recovery copies")
-			writeCopies(join(this.root, path), record)
+				throw new RecordStorageError("Conflicting automation journal revisions")
+			writeRecord(join(this.root, path), record)
 			this.indexOne(path, record.value)
 			changed.add(path.split("/")[0] as Collection)
-			if (path.endsWith("/meta.json") && (record.value as AutomationMeta)?._deleted)
-				for (const file of readdirSync(dirname(join(this.root, path))))
-					if (file.endsWith(".damaged")) rmSync(join(dirname(join(this.root, path)), file), { force: true })
 		}
-		for (const suffix of [".bak", ""]) rmSync(join(this.root, "pending", name + suffix), { force: true })
+		rmSync(join(this.root, "pending", name), { force: true })
 		this.pending.delete(name)
 		this.broken.delete(`pending/${name}`)
 		for (const kind of changed)
@@ -411,12 +401,12 @@ export class AutomationFiles {
 				return this.atomic(fn)
 			}, null)
 		const statePath = join(this.root, "state.json"),
-			state = readCopies(statePath),
+			state = readRecord(statePath),
 			allocation = state.value as { nextRevision: number },
 			revision = allocation.nextRevision
 		allocation.nextRevision++
 		try {
-			writeCopies(statePath, envelope(allocation, revision))
+			writeRecord(statePath, envelope(allocation, revision))
 		} catch (error) {
 			throw new RecordStorageError("Automation allocation save unavailable", { cause: error })
 		}
@@ -427,7 +417,7 @@ export class AutomationFiles {
 			}
 		this.pending.set(name, op)
 		const commit = () => {
-			writeCopies(join(this.root, "pending", name), envelope(op, revision))
+			writeRecord(join(this.root, "pending", name), envelope(op, revision))
 			this.apply(name, op)
 			return result
 		}

@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID } from "node:crypto"
-import { chmodSync, constants, closeSync, fstatSync, linkSync, lstatSync, openSync, readFileSync } from "node:fs"
+import { randomBytes } from "node:crypto"
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
@@ -38,7 +38,6 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const integer = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 const timestamp = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 const nullableTime = (value: unknown) => value === null || timestamp(value)
-const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT"
 const clone = <T>(value: T): T => structuredClone(value)
 
 export function parseAuthRecord(value: unknown): AuthRecord {
@@ -117,28 +116,12 @@ export function readSecurityFile<T>(path: string, parse: (value: unknown) => T):
 	}
 }
 
-export function preserveSecurityDamage(path: string, parse: (value: unknown) => unknown): void {
-	assertRealDirectory(dirname(path))
-	try {
-		readSecurityFile(path, parse)
-	} catch (error) {
-		if (missing(error)) return
-		const info = lstatSync(path)
-		if (!info.isFile() || info.isSymbolicLink())
-			throw new Error("Security records must be regular files", { cause: error })
-		chmodSync(path, 0o600)
-		linkSync(path, `${path}.${randomUUID()}.damaged`)
-	}
-}
-
 /** Only these two security records share this persistence logic. Core is their single writer. */
 export function securityInitializedPath(root: string) {
 	return join(root, "shared", "security.initialized")
 }
 
 export class SecurityFiles {
-	private cache = new Map<string, AuthRecord | DeviceRegistry>()
-	private warned = new Set<string>()
 	readonly root: string
 	constructor(root: string) {
 		this.root = root
@@ -150,15 +133,8 @@ export class SecurityFiles {
 	private initialize(): void {
 		const paths = [this.path("auth"), this.path("paired-devices")]
 		const guard = lstatSync(securityInitializedPath(this.root), { throwIfNoEntry: false })
-		// An existing record, recovery copy, guard, or process history means this is not fresh.
-		if (
-			this.cache.size ||
-			guard ||
-			paths.some(
-				(path) =>
-					lstatSync(path, { throwIfNoEntry: false }) ?? lstatSync(`${path}.bak`, { throwIfNoEntry: false }),
-			)
-		) {
+		// Existing records or the initialization guard prevent credential regeneration.
+		if (guard || paths.some((path) => lstatSync(path, { throwIfNoEntry: false }))) {
 			// Retry a guard publication that failed after both initial records became visible.
 			if (!guard && paths.every((path) => lstatSync(path, { throwIfNoEntry: false })))
 				writeAtomicFile(securityInitializedPath(this.root), "initialized\n", true)
@@ -184,32 +160,13 @@ export class SecurityFiles {
 		parse: (value: unknown) => T,
 	): T {
 		this.initialize()
-		const path = this.path(name)
-		let primary: T | undefined, backup: T | undefined
 		try {
-			primary = readSecurityFile(path, parse)
-		} catch {
-			/* Recover below without replacing damaged data. */
+			return readSecurityFile(this.path(name), parse)
+		} catch (cause) {
+			throw new Error(`Security state unavailable: ${name}; restore the saved record before authenticating`, {
+				cause,
+			})
 		}
-		try {
-			backup = readSecurityFile(`${path}.bak`, parse)
-		} catch {
-			/* Primary/cache can remain available. */
-		}
-		const cached = this.cache.get(path) as T | undefined
-		// Cold reads need both copies: a lone copy could predate an interrupted update.
-		let next = primary && (backup || cached) ? primary : cached
-		if (backup && next && backup.revision > next.revision) next = backup
-		// A published update must never be replaced by an older on-disk replica.
-		if (cached && (!next || cached.revision > next.revision)) next = cached
-		if (!next)
-			throw new Error(`Security state unavailable: ${name}; restore the saved record before authenticating`)
-		if ((!primary || !backup) && !this.warned.has(path)) {
-			console.warn(`Security record ${name} unavailable; retaining the last observed state. Files are preserved.`)
-			this.warned.add(path)
-		} else if (primary && backup) this.warned.delete(path)
-		this.cache.set(path, clone(next))
-		return clone(next)
 	}
 
 	private save<T extends AuthRecord | DeviceRegistry>(
@@ -217,24 +174,15 @@ export class SecurityFiles {
 		record: T,
 		parse: (value: unknown) => T,
 	): T {
-		const path = this.path(name),
-			next = parse(record)
-		preserveSecurityDamage(path, parse)
-		preserveSecurityDamage(`${path}.bak`, parse)
+		const next = parse(record)
 		let published = false
-		const applied = () => {
-			published = true
-			this.cache.set(path, clone(next))
-		}
 		try {
-			// Both copies hold the CURRENT state, never an older authorization snapshot.
-			const text = JSON.stringify(next, null, 2) + "\n"
-			writeAtomicFile(`${path}.bak`, text, false, applied)
-			writeAtomicFile(path, text, false, applied)
-		} catch (error) {
-			if (!published) throw new Error(`Unable to save security state: ${name}`, { cause: error })
-			// The update is visible. Let revocation cleanup/login accounting finish; retry the replica on the next update.
-			console.warn(`Security state ${name} was applied; finishing its redundant save needs retry.`)
+			writeAtomicFile(this.path(name), JSON.stringify(next, null, 2) + "\n", false, () => {
+				published = true
+			})
+		} catch (cause) {
+			if (!published) throw new Error(`Unable to save security state: ${name}`, { cause })
+			console.warn(`Security state ${name} was applied; its final directory flush failed.`)
 		}
 		return clone(next)
 	}

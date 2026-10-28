@@ -162,7 +162,7 @@ it("concurrent first inspections of an external image import once per user", asy
 	const results = await Promise.all(Array.from({ length: 8 }, () => call("view_image", { path: external })))
 	expect(new Set(results.map((result) => result.attachments?.[0].assetId)).size).toBe(1)
 	expect(count()).toBe(1)
-	expect(await readdir(join(state.root, "alice/assets"))).toHaveLength(3)
+	expect(await readdir(join(state.root, "alice/assets"))).toHaveLength(2)
 })
 
 it("concurrent imports remain scoped to their owner's library", async () => {

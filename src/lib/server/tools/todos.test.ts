@@ -19,7 +19,6 @@ describe("todo tools", () => {
 
 	afterEach(() => {
 		__setTodoHandleForTests(null)
-		todo.close()
 	})
 
 	it("adds a todo with priority, tags, and a due date", async () => {

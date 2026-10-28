@@ -1,17 +1,17 @@
-import { createHash, randomUUID } from "node:crypto"
-import { constants, openSync, closeSync, fstatSync, readFileSync, lstatSync, linkSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { assertRealDirectory, writeAtomicFile } from "./atomic.ts"
 
 export class RecordStorageError extends Error {}
-export interface RecordCopy {
+export interface RecordEnvelope {
 	revision: number
 	value: unknown
 	checksum: string
 }
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 export const key = (id: string) => digest(id)
-export function envelope(value: unknown, revision: number): RecordCopy {
+export function envelope(value: unknown, revision: number): RecordEnvelope {
 	return { revision, value, checksum: digest(JSON.stringify(value)) }
 }
 export function readJson(path: string): unknown {
@@ -24,8 +24,8 @@ export function readJson(path: string): unknown {
 		closeSync(fd)
 	}
 }
-export function parseCopy(value: unknown): RecordCopy {
-	const record = value as RecordCopy
+export function parseRecord(value: unknown): RecordEnvelope {
+	const record = value as RecordEnvelope
 	if (
 		!record ||
 		!Number.isSafeInteger(record.revision) ||
@@ -36,41 +36,14 @@ export function parseCopy(value: unknown): RecordCopy {
 		throw new RecordStorageError("Invalid file record checksum/version")
 	return record
 }
-export function writeCopies(path: string, record: RecordCopy): void {
-	parseCopy(record)
-	for (const target of [path + ".bak", path]) {
-		try {
-			parseCopy(readJson(target))
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-				const stat = lstatSync(target)
-				if (!stat.isFile() || stat.isSymbolicLink()) throw error
-				linkSync(target, `${target}.${randomUUID()}.damaged`)
-			}
-		}
-		writeAtomicFile(target, JSON.stringify(record) + "\n")
-	}
+export function writeRecord(path: string, record: RecordEnvelope): void {
+	parseRecord(record)
+	writeAtomicFile(path, JSON.stringify(record) + "\n")
 }
-export function readCopies(path: string): RecordCopy {
-	const copies: RecordCopy[] = []
-	for (const target of [path, path + ".bak"]) {
-		try {
-			copies.push(parseCopy(readJson(target)))
-		} catch {
-			/* Try the redundant current copy. */
-		}
+export function readRecord(path: string): RecordEnvelope {
+	try {
+		return parseRecord(readJson(path))
+	} catch (cause) {
+		throw new RecordStorageError(`File record unavailable: ${path}`, { cause })
 	}
-	if (!copies.length) throw new RecordStorageError(`File record unavailable: ${path}`)
-	copies.sort((a, b) => b.revision - a.revision)
-	if (copies.length === 2 && copies[0].revision === copies[1].revision && copies[0].checksum !== copies[1].checksum)
-		throw new RecordStorageError(`Conflicting file copies: ${path}`)
-	const latest = copies[0]
-	if (copies.length < 2 || copies[1].revision !== latest.revision) {
-		try {
-			writeCopies(path, latest)
-		} catch {
-			/* Retain readable state; later access retries repair. */
-		}
-	}
-	return structuredClone(latest)
 }

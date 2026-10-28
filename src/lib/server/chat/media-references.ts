@@ -65,7 +65,7 @@ export function mediaReferences(): { assets: Set<string>; pending: string } {
 				if (["assets", "chats", "actions"].includes(entry.name)) continue
 				const path = join(root, entry.name)
 				const visit = (file: string) => {
-					if (!/\.(json|md)(\.bak)?$/.test(file)) return
+					if (!/\.(json|md)$/.test(file)) return
 					const text = readFileSync(file, "utf8")
 					collect(text)
 				}

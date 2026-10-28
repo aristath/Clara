@@ -39,7 +39,6 @@ export interface TodoPage {
 export interface TodoHandle {
 	readonly files: TodoFileStore
 	readonly outbox: TodoOutbox
-	close(): void
 	createItem(input: TodoItemInput, context?: TodoMutationContext): TodoItem
 	updateItem(id: number, patch: TodoItemPatch, context?: TodoMutationContext): TodoItem | null
 	deleteItem(id: number, context?: TodoMutationContext): boolean
@@ -193,9 +192,6 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 	const handle: TodoHandle = {
 		files,
 		outbox,
-		close() {
-			files.records.clear()
-		},
 		createItem(input, context) {
 			files.prepareMutation()
 			const now = Date.now(),

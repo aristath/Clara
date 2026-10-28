@@ -61,8 +61,7 @@ it("persists private complete records, isolates returned objects, and retains mi
 	catalog.close()
 	catalog = new MediaCatalog(directory)
 	expect(catalog.list()).toEqual([record()])
-	for (const name of ["image.meta.json", "image.meta.json.bak"])
-		expect(fs.statSync(join(directory, name)).mode & 0o777).toBe(0o600)
+	for (const name of ["image.meta.json"]) expect(fs.statSync(join(directory, name)).mode & 0o777).toBe(0o600)
 })
 
 it("keeps independent concurrent patches and unknown metadata without replacing bytes or identity", async () => {
@@ -120,16 +119,15 @@ it("invalidates cached records when an external sidecar changes", async () => {
 	await vi.waitFor(() => expect(catalog.list()[0].description).toBe("Edited externally"))
 	expect(catalog.list()[0].description).toBe("Edited externally")
 })
-
-it("uses last-good memory and backup recovery without altering damaged files, then notices repair", () => {
+it("excludes damaged metadata and notices an explicit repair", () => {
 	catalog.create(record())
 	catalog.update("image", { description: "Latest" })
 	fs.writeFileSync(catalog.path("image"), "damaged private prompt")
 	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	expect(catalog.get("image")?.description).toBe("Latest")
+	expect(catalog.get("image")).toBeNull()
 	catalog.close()
 	catalog = new MediaCatalog(directory)
-	expect(catalog.list()).toEqual([record()])
+	expect(catalog.list()).toEqual([])
 	expect(fs.readFileSync(catalog.path("image"), "utf8")).toBe("damaged private prompt")
 	expect(warning.mock.calls.flat().join(" ")).not.toContain("private prompt")
 	fs.writeFileSync(catalog.path("image"), JSON.stringify({ ...record(), description: "Repaired" }))
@@ -139,7 +137,6 @@ it("uses last-good memory and backup recovery without altering damaged files, th
 it("isolates an unrecoverable item and does not overwrite its damaged files", () => {
 	catalog.create(record("healthy"))
 	fs.writeFileSync(catalog.path("damaged"), "bad")
-	fs.writeFileSync(`${catalog.path("damaged")}.bak`, "bad backup")
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	expect(catalog.list().map((item) => item.id)).toEqual(["healthy"])
 	expect(catalog.update("damaged", { description: "Replacement" })).toBeNull()
@@ -165,7 +162,7 @@ it("reports publication correctly if the directory flush fails after replacement
 	const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
 	let directories = 0
 	vi.mocked(fs.fsyncSync).mockImplementation((fd) => {
-		if (actual.fstatSync(fd).isDirectory() && ++directories === 2) throw new Error("Directory flush failed")
+		if (actual.fstatSync(fd).isDirectory() && ++directories === 1) throw new Error("Directory flush failed")
 		actual.fsyncSync(fd)
 	})
 	expect(() => catalog.update("image", { description: "Applied" })).toThrow(MediaPublishedError)
@@ -185,7 +182,7 @@ it("keeps a newly published record recoverable when its final directory flush fa
 	expect(catalog.get("image")).toEqual(record())
 })
 
-it("finishes interrupted deletion after restart without reviving the backup", async () => {
+it("finishes interrupted deletion after restart", async () => {
 	catalog.create(record())
 	fs.writeFileSync(join(directory, "image.png"), "png")
 	const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
@@ -195,8 +192,6 @@ it("finishes interrupted deletion after restart without reviving the backup", as
 	})
 	expect(() => catalog.delete("image")).toThrow("Temporarily busy")
 	expect(catalog.get("image")).toBeNull()
-	// Even if the primary is damaged during recovery, the backup also records deletion.
-	fs.writeFileSync(catalog.path("image"), "broken")
 	catalog.close()
 	catalog = new MediaCatalog(directory)
 	vi.mocked(fs.rmSync).mockImplementation(actual.rmSync)
@@ -211,7 +206,6 @@ it("finishes interrupted deletion after restart without reviving the backup", as
 it("cleans up deletion when only the primary marker remains", () => {
 	catalog.create(record())
 	fs.writeFileSync(catalog.path("image"), JSON.stringify({ ...record(), deleted: true }))
-	fs.rmSync(`${catalog.path("image")}.bak`)
 	catalog.close()
 	catalog = new MediaCatalog(directory)
 	expect(catalog.list()).toEqual([])

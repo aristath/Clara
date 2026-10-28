@@ -75,7 +75,7 @@ def inventory(home):
         sources[str(path)] = {**info, "sha256": hashlib.sha256(text.encode()).hexdigest()}
         return text
 
-    # Fail closed on unreadable ownership data. Both copies are protection roots.
+    # Fail closed on unreadable ownership data. Canonical metadata defines media ownership.
     for directory in (data / "users").glob("*/assets"):
         if directory.is_symlink():
             raise ValueError(f"Symlinked media store: {directory}")
@@ -90,9 +90,6 @@ def inventory(home):
             record["_file"] = str(directory / storage)
             records.append(record)
             metadata[str(path)] = record
-            backup = Path(str(path) + ".bak")
-            if backup.exists():
-                source(backup)
     # Canonical configuration, chats and pending tool work protect unindexed bytes.
     # Asset metadata itself must not count as an independent use of that asset.
     for root in [data / "users", data / "shared", data / "playbooks"]:
@@ -141,10 +138,9 @@ def inventory(home):
                 {"path": record["_metadata"], "reason": "missing media, still referenced"}
             )
         else:
-            for suffix in ["", ".bak"]:
-                file = Path(record["_metadata"] + suffix)
-                if file.exists():
-                    candidates[str(file)] = "unreferenced metadata with missing media"
+            file = Path(record["_metadata"])
+            if file.exists():
+                candidates[str(file)] = "unreferenced metadata with missing media"
     for directory in (data / "users").glob("*/assets"):
         for path in directory.iterdir():
             if not path.is_file() or path.is_symlink() or ".meta.json" in path.name:

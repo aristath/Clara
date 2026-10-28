@@ -19,7 +19,6 @@ afterEach(() => {
 	__setEventHandleForTests(null)
 	__setTodoHandleForTests(null)
 	events.close()
-	todos.close()
 })
 
 function request(url: string) {
@@ -53,9 +52,7 @@ describe("calendar route", () => {
 	it("serves healthy entries with warnings when one event is unreadable", async () => {
 		const a = events.createItem({ title: "Damaged", at: { year: 2026, month: 10, day: 15 } })
 		events.createItem({ title: "Healthy", at: { year: 2026, month: 10, day: 15 } })
-		for (const suffix of ["", ".bak"])
-			writeFileSync(join(events.files.root, `items/0000/${a.id}.json` + suffix), "broken")
-		events.files.records.clear()
+		writeFileSync(join(events.files.root, `items/0000/${a.id}.json`), "broken")
 		const result = (await GET(request("http://test/api/calendar")).json()) as {
 			entries: { title: string }[]
 			warnings: string[]

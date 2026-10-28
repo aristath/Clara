@@ -27,7 +27,6 @@ describe("automation time scheduler", () => {
 	afterEach(() => {
 		scheduler?.stop()
 
-		todos.close()
 		calendar.close()
 		vi.useRealTimers()
 	})
