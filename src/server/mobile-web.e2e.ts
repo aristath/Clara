@@ -1,3 +1,4 @@
+import testConfig from "../../tests/config.ts"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -19,7 +20,7 @@ let gateway: Awaited<ReturnType<typeof startRemoteProxy>>
 let successfulProofs = 0
 let unavailable = false
 let clock = 0
-const fixtureDirectory = process.env.CLARA_WRAPPER_FIXTURE_DIRECTORY
+const fixtureDirectory = testConfig.wrapperFixtureDirectory
 const contexts: BrowserContext[] = []
 
 beforeAll(async () => {
@@ -360,7 +361,13 @@ it("loads the actual website for the QR profile, isolates users and preserves na
 		}
 		return { status: response.status, text, chunks }
 	})
-	expect(stream).toMatchObject({ status: 200, text: "Local fixture reply" })
+	expect(stream.status).toBe(200)
+	expect(
+		stream.text
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line) as unknown),
+	).toEqual([{ type: "text", text: "Local fixture reply", eventIndex: 0 }, { type: "stream_end" }])
 	expect(stream.chunks).toBeGreaterThan(0)
 	await page.goto(`${origin}/app/settings`, { waitUntil: "domcontentloaded" })
 	await page.getByRole("tab", { name: "Automation", exact: true }).click()

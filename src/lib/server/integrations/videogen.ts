@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { VIDEO_MODELS, type VideoModelId } from "./video-config"
 import { setTimeout as delay } from "node:timers/promises"
 
@@ -52,7 +53,7 @@ export interface VideoJob {
 }
 
 function baseUrl(): string {
-	return (process.env.VIDEOGEN_BASE_URL ?? "http://127.0.0.1:8896").replace(/\/$/, "")
+	return runtime.services.videoBaseUrl.replace(/\/$/, "")
 }
 function jobPath(id: string): string {
 	if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error("Invalid video job ID")

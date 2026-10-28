@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 	identity: { soul: "", user: "" },
 	sessionMeta: null as string | null,
 	directory: "",
-	storedMessages: undefined as (IncomingChatMessage & { kind: "raw" })[] | undefined,
+	storedMessages: undefined as IncomingChatMessage[] | undefined,
 }))
 
 vi.mock("../memory/context", () => ({
@@ -51,11 +51,7 @@ vi.mock("./file-store", () => ({
 		read: () => null,
 		session: (id: string) =>
 			mocks.sessionMeta ? { id, name: "chat", meta: mocks.sessionMeta, archived_at: null } : null,
-		messages: () =>
-			mocks.storedMessages ?? [
-				{ id: 80, role: "assistant", content: textContent("stored summary"), kind: "summary" },
-				{ id: 81, role: "user", content: textContent("latest raw request"), kind: "raw" },
-			],
+		messages: () => mocks.storedMessages ?? [{ id: 81, role: "user", content: textContent("latest raw request") }],
 	}),
 }))
 
@@ -163,7 +159,6 @@ describe("chat context", () => {
 				id: index + 1,
 				role: index % 2 ? ("assistant" as const) : ("user" as const),
 				content: `Original visible message ${index + 1}: ` + "detail ".repeat(50),
-				kind: "raw" as const,
 			}))
 			seedArchive("compact-session")
 			writeCompactRecord(mocks.directory, "compact-session", {
@@ -271,9 +266,7 @@ describe("chat context", () => {
 
 	it("uses server-owned stored context for persistent sessions and request messages only for ephemeral runs", () => {
 		const supplied = [{ role: "user" as const, content: textContent("stale client history") }]
-		const canonical = [
-			{ id: 7, role: "user" as const, content: textContent("canonical history"), kind: "raw" as const },
-		]
+		const canonical = [{ id: 7, role: "user" as const, content: textContent("canonical history") }]
 		const load = vi.fn(() => canonical)
 
 		expect(resolveRunMessages(supplied, "session-1", load)).toEqual([
@@ -305,27 +298,6 @@ describe("chat context", () => {
 		})
 		expect(ephemeral.cleanMessages).toEqual([{ role: "user", content: "temporary prompt" }])
 		expect(ephemeral.systemMessages[0].content).not.toContain("Current conversation: session_id=")
-	})
-
-	it("omits archived summaries and uses the original raw history", () => {
-		const load = vi.fn(() => [
-			{
-				id: 80,
-				role: "assistant" as const,
-				content: textContent("The user chose the ochre option."),
-				kind: "summary" as const,
-			},
-			{
-				id: 81,
-				role: "user" as const,
-				content: textContent("What was the exact product code?"),
-				kind: "raw" as const,
-			},
-		])
-
-		const messages = resolveRunMessages([], "session-1", load)
-
-		expect(messages).toEqual([{ id: 81, role: "user", content: textContent("What was the exact product code?") }])
 	})
 
 	it("builds provider context from raw Markdown history", async () => {
@@ -599,10 +571,10 @@ it("restores only the selected response's reasoning, including when a compact vi
 	const previousCompaction = settings.chatCompaction
 	settings.chatCompaction = { ...resolveChatCompaction(), recentMessages: 0 }
 	mocks.storedMessages = [
-		{ id: 1, role: "user", content: "An earlier exchange", kind: "raw" },
-		{ id: 2, role: "assistant", content: "<think>Old thinking</think>Old answer", kind: "raw" },
-		{ id: 3, role: "user", content: "Latest exchange", kind: "raw" },
-		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer", kind: "raw" },
+		{ id: 1, role: "user", content: "An earlier exchange" },
+		{ id: 2, role: "assistant", content: "<think>Old thinking</think>Old answer" },
+		{ id: 3, role: "user", content: "Latest exchange" },
+		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer" },
 	]
 	try {
 		seedArchive("chat")
@@ -685,8 +657,6 @@ it("switches only a foreground chat's model and connection, retaining foreground
 	}
 	const prepare = () =>
 		prepareChatExecutionContext({ sessionId: "brain-chat", messages: [], signal: new AbortController().signal })
-	vi.stubEnv("SUBCONCIOUS_BASE_URL", "http://subconscious.test/v1")
-	vi.stubEnv("SUBCONCIOUS_API_KEY", "fixture-sub-key")
 	mocks.identity = { soul: "CHAT_SOUL", user: "FOREGROUND_USER" }
 	try {
 		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
@@ -698,10 +668,10 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		vi.mocked(loadSettings).mockResolvedValueOnce({ ...original })
 		const sub = await prepare()
 		expect(sub.settings.defaultModel).toBe("configured-subconscious")
-		expect(createLLMClient).toHaveBeenLastCalledWith("http://subconscious.test/v1", "fixture-sub-key")
+		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey)
 		expect(fetchModelContextWindow).toHaveBeenLastCalledWith(
-			"http://subconscious.test/v1",
-			"fixture-sub-key",
+			settings.llmBaseUrl,
+			settings.llmApiKey,
 			"configured-subconscious",
 			expect.any(AbortSignal),
 		)
@@ -729,14 +699,13 @@ it("keeps the original procedure through compaction when a later message says Pr
 	const original =
 		"Read each original message. Save missing feelings and exact names, then read back the saved content before advancing."
 	mocks.storedMessages = [
-		{ id: 1, role: "user", content: original, kind: "raw" },
+		{ id: 1, role: "user", content: original },
 		...Array.from({ length: 15 }, (_, index) => ({
 			id: index + 2,
 			role: "assistant" as const,
 			content: "An intervening audit result.",
-			kind: "raw" as const,
 		})),
-		{ id: 17, role: "user", content: "Proceed", kind: "raw" },
+		{ id: 17, role: "user", content: "Proceed" },
 	]
 	try {
 		seedArchive("procedure")

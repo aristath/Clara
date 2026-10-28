@@ -254,7 +254,7 @@ images carrying both `identity-seed` and a configured person label, including
 These tools default to `wait` and follow normal capability discovery and tool
 permissions. Presets use `breathing:<cache-filename>` IDs.
 
-New image generation/edits, speech (including batches), videos/previews, comic
+New image generation/edits, speech (including batches), videos/previews,
 manifests, and breathing presets retain generation provenance in the user's
 storage. `job_id` identifies the Clara tool job; `backend_job_id` identifies the
 image/video service job when available. Speech uses its text as `prompt` and
@@ -343,9 +343,9 @@ and accessible control labels.
 ## Deletion and orphan cleanup
 
 Deleting owned media removes its bytes, metadata and metadata backup. It also
-removes exclusively owned derivatives: video previews and generated comic scene
+removes exclusively owned derivatives: video previews and generated scene
 or narration assets. Independently referenced or reused media remains owned by
-its other users. Existing videos and comic manifests are recognised without
+its other users. Existing videos are recognised without
 requiring regeneration. Pending work prevents deleting an input it still uses.
 
 The final owner of a generated output also releases its backend job directory,

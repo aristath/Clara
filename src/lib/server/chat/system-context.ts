@@ -80,7 +80,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		DATE_TIME: formatLocalDateTimeWithWeekday(),
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
 		DISCOVERY_TOOL_NAMES: JSON.stringify(tools ? (input.exposure?.discoveryToolNames?.() ?? []) : []),
-		MEMORY_CONFIGURED: true,
 		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",
 		PLAYBOOK_ID: input.playbookId ?? "",
 		PLAYBOOK_CWD: input.playbookCwd ?? "",

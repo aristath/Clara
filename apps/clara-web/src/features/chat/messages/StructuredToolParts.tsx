@@ -30,7 +30,7 @@ export function toolCallStatus(
 	streaming: boolean,
 ): string | undefined {
 	const result = results.get(call.id)
-	if (!result) return call.id.startsWith("legacy-display-") ? undefined : streaming ? "running" : "pending"
+	if (!result) return streaming ? "running" : "pending"
 	if (result.result.startsWith("Tool job accepted.")) {
 		const jobId = /"job_id"\s*:\s*"([^"]+)"/.exec(result.result)?.[1]
 		const completed = jobId ? results.get(`job-result:${jobId}`) : undefined

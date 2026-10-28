@@ -69,6 +69,10 @@ def main():
     config = home / ".config/inference-router/media.json"
     content = json.dumps({"resident_model": "default", "workers": workers}, indent=2) + "\n"
     config.write_text(content)
+    config_path = repo / "data/runtime.json"
+    application = json.loads(config_path.read_text())
+    application["services"]["inferenceGpuReleaseUrl"] = ""
+    config_path.write_text(json.dumps(application, indent=2) + "\n")
     units = home / ".config/systemd/user"
     for name in [
         "clara-image.service",

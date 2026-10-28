@@ -1,4 +1,3 @@
-import type { ServerType } from "@hono/node-server"
 import { homedir } from "node:os"
 import { statSync } from "node:fs"
 import { spawn } from "node-pty"
@@ -6,12 +5,6 @@ import { WebSocket } from "ws"
 import { loadSettings } from "$lib/server/core/settings"
 import { runWithUserContext } from "$lib/server/core/users"
 import { expandPath } from "$lib/server/core/workspace"
-import { attachAuthenticatedWebSockets } from "./websockets"
-
-/** Kept for embedders that only need the terminal route. */
-export function attachTerminalServer(server: ServerType): () => void {
-	return attachAuthenticatedWebSockets(server, { "/api/terminal/ws": openTerminalSocket })
-}
 
 export async function openTerminalSocket(ws: WebSocket, userId: string, url: URL): Promise<void> {
 	const cwd = await runWithUserContext(userId, async () => expandPath((await loadSettings()).workspace))
@@ -31,7 +24,7 @@ function connectTerminal(ws: WebSocket, workspace: string, cols: number, rows: n
 	} catch {
 		// A workspace not created yet still gets a usable shell in the OS home.
 	}
-	const terminal = spawn(process.env.SHELL ?? "/bin/bash", ["-l"], {
+	const terminal = spawn("/bin/bash", ["-l"], {
 		name: "xterm-256color",
 		cols,
 		rows,

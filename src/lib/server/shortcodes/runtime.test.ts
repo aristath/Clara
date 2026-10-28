@@ -18,14 +18,7 @@ import { currentUserId } from "../core/users"
 import { ToolJobStore } from "../tools/jobs/store"
 import { ToolJobExecutor } from "../tools/jobs/executor"
 import { testJobStore } from "../tools/jobs/test-support"
-import {
-	normalizeDisplayContent,
-	normalizeContent,
-	contentText,
-	parseChatStreamLine,
-	appendChatMessagePart,
-	textContent,
-} from "@clara/shared"
+import { normalizeContent, contentText, parseChatStreamLine, appendChatMessagePart, textContent } from "@clara/shared"
 import { readClaraStatus } from "../status/store"
 import { loadShortcodeSnapshot } from "./snapshot"
 import { ShortcodeStore } from "./store"
@@ -149,7 +142,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			parser.finish()
 			try {
 				const receipt = await executeShortcode(value!, input)
-				expect(JSON.stringify(receipt.messages)).toContain("Private thought saved.")
+				expect(JSON.stringify(receipt.messages)).toContain("Private thought started.")
 				const source = chatStore().messages(input.run.sessionId, { includeStreaming: true })[0]
 				const call = source.content.parts.find((part) => part.type === "tool_call")!
 				expect(call.type === "tool_call" && typeof call.args).toBe("string")
@@ -264,7 +257,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(call.type === "tool_call" && call.shortcode?.raw).toBe(value.raw)
 		expect(call.type === "tool_call" && call.shortcode?.revision).toBe("version")
 		expect(contentText(saved.content)).not.toContain("<signal>")
-		expect(normalizeDisplayContent(saved.content).parts.filter((p) => p.type === "tool_call")).toHaveLength(1)
+		expect(normalizeContent(saved.content).parts.filter((p) => p.type === "tool_call")).toHaveLength(1)
 		const before = store.list().length
 		await toWireMessages(
 			{ id: saved.id, role: "assistant", content: saved.content },

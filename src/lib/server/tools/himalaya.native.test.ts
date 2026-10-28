@@ -1,3 +1,6 @@
+import testConfig from "../../../../tests/config.ts"
+import runtime from "../core/runtime-config"
+const originalBinary = runtime.himalayaBinary
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -17,7 +20,7 @@ vi.mock("../core/users", async (importOriginal) => ({
 
 // Enable explicitly for installation/deployment verification. Ordinary unit tests
 // verify transport with local fixtures and require no mail credentials or binary.
-const binary = process.env.CLARA_HIMALAYA_TEST_BIN
+const binary = testConfig.himalayaTestBin
 describe.runIf(Boolean(binary))("real Himalaya v2.2.1 tool contract", () => {
 	let root: string
 	let config: string
@@ -149,12 +152,13 @@ describe.runIf(Boolean(binary))("real Himalaya v2.2.1 tool contract", () => {
 			`#!/usr/bin/env python3\nimport os,sys\nos.execv(${JSON.stringify(binary)}, [${JSON.stringify(binary)}, ${JSON.stringify("--config=" + config)}] + sys.argv[1:])\n`,
 			{ mode: 0o700 },
 		)
-		vi.stubEnv("CLARA_HIMALAYA_BIN", wrapper)
+		runtime.himalayaBinary = wrapper
 	})
 	afterAll(async () => {
 		await shutdownHimalaya()
 		await new Promise<void>((resolve) => smtp.close(() => resolve()))
 		await new Promise<void>((resolve) => imap.close(() => resolve()))
+		runtime.himalayaBinary = originalBinary
 		vi.unstubAllEnvs()
 		rmSync(root, { recursive: true, force: true })
 	})

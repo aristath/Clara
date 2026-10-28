@@ -61,7 +61,7 @@ current feature guide and inspect the actual operation's result.
 - [Agents](agents.md) — instruction overlays and delegated runs.
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.
-- [My SOUL modules](soul-modules.md) — module files, context compositions, editing and exact migration.
+- [My SOUL modules](soul-modules.md) — module files, context compositions and editing.
 - [Inline shortcodes](shortcodes.md) — Clara-owned JSON recipes, defaults, recovery, and receipts.
 - [Vocal sound library](sound-library.md) — whole-recording labels, sequence presets, previews, and inline SFX.
 - [LLM strings](llm-strings.md) — model-facing text ownership.
@@ -124,7 +124,6 @@ current feature guide and inspect the actual operation's result.
 - [Architecture reset](architecture-reset.md) — retired task-model proposal.
 - [Code review findings, May 8](codebase-review-findings-2026-05-08.md).
 - [Date/time audit, May 12](date-time-format-audit-2026-05-12.md).
-- [One-time rename/deploy plan](clara-rename-deploy.md).
 
 The generated inventories track code changes. Human guides still need review
 when behavior, ownership, defaults, authority, or recovery changes.

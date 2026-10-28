@@ -36,11 +36,11 @@ const validPath = (path: string) =>
 const registryKey = Symbol.for("clara.automation-files")
 const shared = globalThis as typeof globalThis & { [registryKey]?: Map<string, AutomationFiles> }
 const registry = (shared[registryKey] ??= new Map<string, AutomationFiles>())
-export function automationFiles(root: string, legacy?: string) {
+export function automationFiles(root: string) {
 	const path = resolve(root)
 	let files = registry.get(path)
 	if (!files) {
-		files = new AutomationFiles(path, legacy)
+		files = new AutomationFiles(path)
 		registry.set(path, files)
 	}
 	return files
@@ -78,7 +78,6 @@ function operation(value: unknown): Operation {
 const kinds: Collection[] = ["rules", "runs", "events", "effects"]
 export class AutomationFiles {
 	readonly root: string
-	private legacy?: string
 	private ready = false
 	private owned = false
 	private indexed = false
@@ -90,9 +89,8 @@ export class AutomationFiles {
 	private stage: Map<string, unknown> | null = null
 	private timer?: ReturnType<typeof setTimeout>
 	private listeners = new Set<(kind: Collection) => void>()
-	constructor(root: string, legacy?: string) {
+	constructor(root: string) {
 		this.root = root
-		this.legacy = legacy
 	}
 	subscribe(listener: (kind: Collection) => void) {
 		this.listeners.add(listener)
@@ -123,14 +121,9 @@ export class AutomationFiles {
 		if (this.ready) return
 		try {
 			assertRealDirectory(this.root)
-			const fresh = !existsSync(this.root) || readdirSync(this.root).length === 0
-			if (fresh && this.legacy && existsSync(this.legacy))
-				throw new RecordStorageError("Automation migration is required")
 			mkdirSync(this.root, { recursive: true, mode: 0o700 })
 			this.lock()
 			if (!existsSync(join(this.root, "initialized"))) {
-				if (this.legacy && existsSync(this.legacy))
-					throw new RecordStorageError("Automation migration is incomplete")
 				const allowed = new Set([...kinds, "pending", "writer.json", "state.json", "state.json.bak"])
 				if (
 					!readdirSync(this.root).every((name) => allowed.has(name) || name.endsWith(".tmp")) ||

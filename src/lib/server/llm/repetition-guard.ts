@@ -23,22 +23,15 @@ export class LLMOutputLoopError extends Error {
 }
 
 const DEFAULT_CONFIG: LoopGuardConfig = {
-	windowBytes: envInt("CLARA_LOOP_GUARD_WINDOW_BYTES", 256 * 1024),
-	repeats: envInt("CLARA_LOOP_GUARD_REPEATS", 30),
-	checkIntervalMs: envInt("CLARA_LOOP_GUARD_CHECK_INTERVAL_MS", 5000),
-}
-
-function envInt(name: string, fallback: number): number {
-	const raw = process.env[name]
-	if (!raw) return fallback
-	const parsed = Number.parseInt(raw, 10)
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+	windowBytes: 256 * 1024,
+	repeats: 30,
+	checkIntervalMs: 5000,
 }
 
 export function createLLMOutputLoopGuard(
 	config: Partial<LoopGuardConfig> | false | undefined,
 ): LLMOutputLoopGuard | null {
-	if (config === false || process.env.CLARA_LOOP_GUARD === "off") return null
+	if (config === false) return null
 	return new LLMOutputLoopGuard({ ...DEFAULT_CONFIG, ...config })
 }
 

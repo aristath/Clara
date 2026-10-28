@@ -248,7 +248,6 @@ async function generate(
 		}
 		if (isWan) {
 			for (const key of [
-				"reference_image",
 				"reference_images",
 				"reference_videos",
 				"reference_audios",
@@ -297,8 +296,6 @@ async function generate(
 		}
 		const images: Awaited<ReturnType<typeof reference>>[] = []
 		const imagePaths = referencePaths(args.reference_images, "reference_images")
-		const legacy = optionalStringArg(args.reference_image, "reference_image")
-		if (legacy !== undefined) imagePaths.unshift(requiredStringArg(legacy, "reference_image"))
 		const videoPaths = referencePaths(args.reference_videos, "reference_videos")
 		const audioPaths = referencePaths(args.reference_audios, "reference_audios")
 		if (
@@ -383,7 +380,6 @@ const generationProperties = {
 	...Object.fromEntries(WAN_STRINGS.map((key) => [key, { type: "string", description: "" }])),
 	tiled_vae: { type: "boolean", description: "" },
 	prompt: { type: "string", description: "" },
-	reference_image: { type: "string", description: "" },
 	reference_images: { type: "array", items: { type: "string" }, maxItems: 9, description: "" },
 	reference_videos: { type: "array", items: { type: "string" }, maxItems: 3, description: "" },
 	reference_audios: { type: "array", items: { type: "string" }, maxItems: 3, description: "" },

@@ -126,7 +126,7 @@ it("snapshots Clara's shared text identity while leaving expression and setting 
 it("reconnects to an accepted job without reopening references or resubmitting", async () => {
 	vi.mocked(videoJobStatus).mockResolvedValue({ id: "stable-job", status: "running" })
 	await tool("generate_video").execute(
-		{ prompt: "scene", reference_image: "/missing/reference.jpg" },
+		{ prompt: "scene", reference_images: ["/missing/reference.jpg"] },
 		{ parentJobId: "stable-job" },
 	)
 	expect(submitVideo).not.toHaveBeenCalled()

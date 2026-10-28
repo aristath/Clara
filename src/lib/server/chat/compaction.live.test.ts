@@ -1,9 +1,10 @@
+import testConfig from "../../../../tests/config.ts"
 import { writeFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { compactMessage, compactionSubconcious } from "./compaction"
 
 /** Explicit opt-in qualification against real local models; all messages are synthetic. */
-it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
+it.skipIf(testConfig.compactionLive !== "1")(
 	"qualifies the real subconscious model pipeline on representative messages",
 	async () => {
 		const samples = [
@@ -80,7 +81,7 @@ it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
 			results.push({ name: "tool-heavy", output: toolRecord.segments, methods: toolRecord.methods })
 		} finally {
 			writeFileSync(
-				process.env.CLARA_COMPACTION_REPORT ?? "/tmp/clara-compaction-qualification.json",
+				testConfig.compactionReport ?? "/tmp/clara-compaction-qualification.json",
 				JSON.stringify(results, null, 2),
 			)
 		}

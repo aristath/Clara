@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { randomUUID } from "node:crypto"
 import { coreSoul, soulView, type SoulDefinition, type SoulVoice, type SoulView } from "@clara/shared"
 import { appRoot } from "../core/app-root"
 import { loadDeviceSettings } from "../core/settings"
@@ -13,7 +12,6 @@ import { createLLMClient } from "../integrations/llm"
 import { resolveAgent } from "../instructions/agents"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { emitActivity } from "../observability/activity"
-import { startRunLog, type RunLogger } from "../observability/run-logs"
 
 /**
  * Soul update — core in-process job (port of the former `soul-update` task).
@@ -57,7 +55,6 @@ interface PipelineDeps {
 	model: string
 	client: ReturnType<typeof createLLMClient>
 	signal: AbortSignal
-	logger: RunLogger
 }
 
 /**
@@ -72,41 +69,30 @@ export async function runSoulUpdate(
 ): Promise<SoulUpdateResult> {
 	const voice: SoulVoice = userId === CLARA_SCOPE_ID ? "subconscious" : "front"
 	return runWithUserContext(userId, async () => {
-		const logger = startRunLog("soul-update", "Soul update", randomUUID())
 		emitActivity({ type: "soul_update.started", scope: "soul", trigger, userId })
 		try {
-			const result = await runPipelineWithTimeout(logger, voice, signal)
+			const result = await runPipelineWithTimeout(voice, signal)
 			emitActivity({ type: "soul_update.finished", scope: "soul", trigger, userId, ...result })
-			await logger.finish("done")
 			return result
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			emitActivity({ type: "soul_update.error", scope: "soul", trigger, userId, error: message })
-			await logger.finish("error")
 			throw error
 		}
 	})
 }
 
-async function runPipelineWithTimeout(
-	logger: RunLogger,
-	voice: SoulVoice,
-	signal?: AbortSignal,
-): Promise<SoulUpdateResult> {
+async function runPipelineWithTimeout(voice: SoulVoice, signal?: AbortSignal): Promise<SoulUpdateResult> {
 	const controller = new AbortController()
 	const timeout = setTimeout(() => controller.abort(new Error("Soul update timed out")), SOUL_UPDATE_TOTAL_TIMEOUT_MS)
 	try {
-		return await executePipeline(
-			signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
-			logger,
-			voice,
-		)
+		return await executePipeline(signal ? AbortSignal.any([controller.signal, signal]) : controller.signal, voice)
 	} finally {
 		clearTimeout(timeout)
 	}
 }
 
-async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: SoulVoice): Promise<SoulUpdateResult> {
+async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<SoulUpdateResult> {
 	// 1. Threshold gate
 	const gate = (await runReactionsScript(
 		["count", "--threshold", String(SOUL_UPDATE_THRESHOLD)],
@@ -116,7 +102,6 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: So
 		count?: number
 	}[]
 	if (!Array.isArray(gate) || gate.length === 0) return { status: "below-threshold" }
-	logStep(logger, "count", "Threshold met", `${gate[0]?.count ?? "?"} pending reactions`)
 
 	// 2. Fetch pending reactions with context
 	const reactions = (await runReactionsScript(
@@ -142,7 +127,6 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: So
 		model: settings.model,
 		client: createLLMClient(settings.baseUrl, settings.apiKey),
 		signal,
-		logger,
 	}
 
 	// 5. Summarize reaction patterns
@@ -227,7 +211,7 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: So
 		version = saveSoulDefinition(proposedDefinition!, original.version).version
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
-		// The draft is already in the run log. Reactions stay pending for another review.
+		// Reactions stay pending for another review.
 		return { status: "identity-changed", reactions: reactions.length }
 	}
 	const verified = JSON.stringify(readIdentity("soul")?.soulDefinition) === JSON.stringify(proposedDefinition)
@@ -239,7 +223,7 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger, voice: So
 }
 
 // ---------------------------------------------------------------------------
-// Device settings (read straight from the app DB so the manual script works
+// Device settings (read from shared files so the manual script works
 // under plain Node without the $lib module alias)
 // ---------------------------------------------------------------------------
 
@@ -284,23 +268,17 @@ export function renderPrompt(file: string, context: Record<string, unknown>): st
 
 async function llmStep(deps: PipelineDeps, file: string, context: Record<string, unknown>): Promise<string> {
 	const prompt = renderPrompt(file, context)
-	logStep(deps.logger, file, "Prompt", prompt)
-	const text = await complete(deps, prompt)
-	logStep(deps.logger, file, "Response", text)
-	return text
+	return complete(deps, prompt)
 }
 
 async function magiStep(deps: PipelineDeps, file: string, context: Record<string, unknown>): Promise<string> {
 	const agent = await resolveAgent(MAGI_AGENT_ID)
 	if (!agent) throw new Error(`MAGI agent "${MAGI_AGENT_ID}" not found`)
 	const prompt = renderPrompt(file, context)
-	logStep(deps.logger, `${file} (magi)`, "Prompt", prompt)
-	const text = await complete(deps, prompt, {
+	return complete(deps, prompt, {
 		systemPrompt: agent.systemPrompt,
 		temperature: agent.temperature,
 	})
-	logStep(deps.logger, `${file} (magi)`, "Response", text)
-	return text
 }
 
 async function complete(
@@ -374,18 +352,6 @@ function runReactionsScript(args: string[], stdin?: string, signal?: AbortSignal
 async function markReactionsProcessed(reactions: unknown[], signal?: AbortSignal): Promise<void> {
 	const result = (await runReactionsScript(["mark"], JSON.stringify(reactions), signal)) as { ok?: boolean } | null
 	if (result?.ok !== true) throw new Error("Failed to mark reactions as processed")
-}
-
-// ---------------------------------------------------------------------------
-// Step logging + activity
-// ---------------------------------------------------------------------------
-
-function logStep(logger: RunLogger, stepId: string, stepLabel: string, content: string): void {
-	try {
-		logger.log({ eventType: "soul_update_step", stepId, stepLabel, content })
-	} catch {
-		// logging must never break the pipeline
-	}
 }
 
 // ---------------------------------------------------------------------------

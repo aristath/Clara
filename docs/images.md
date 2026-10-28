@@ -96,10 +96,10 @@ resizing or pixel operations use an image-processing program and `attach_image`.
 
 ## Backend configuration
 
-`IMAGEGEN_BASE_URL` defaults to the gateway at `http://127.0.0.1:1234`; the private
+`services.imageBaseUrl` in [runtime settings](../data/runtime.json) selects the gateway at `http://127.0.0.1:1234`; the private
 job service listens on 1235. The client queries per-model capabilities and checks
 model and RTX 3090 CUDA runtime identity before submitting once. Model defaults
-belong to the playbook recipe, not an environment variable. `IMAGEGEN_TIMEOUT_MS`
+belong to the playbook recipe, not an environment variable. `media.imageTimeoutMs` in runtime settings
 defaults to 30 minutes including queue time, with a one-hour maximum.
 
 The gateway and job service hold no GPU model. The inference-router drains GPU

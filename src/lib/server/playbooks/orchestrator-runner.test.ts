@@ -27,12 +27,7 @@ function memCheckpoint(cache = new Map<string, string>()): OrchestratorCheckpoin
 	}
 }
 
-function makeRuntime(
-	playbookDir: string,
-	workDir: string,
-	logs?: string[],
-	checkpoint?: OrchestratorCheckpoint,
-): OrchestratorRuntime {
+function makeRuntime(playbookDir: string, workDir: string, checkpoint?: OrchestratorCheckpoint): OrchestratorRuntime {
 	return {
 		playbookDir,
 		workDir,
@@ -49,9 +44,6 @@ function makeRuntime(
 		stepId: "orchestrator",
 		stepLabel: "orchestrator",
 		loopPath: "",
-		logFn: (eventType, _toolName, content) => {
-			logs?.push(`${eventType}:${content ?? ""}`)
-		},
 		checkpoint,
 	}
 }
@@ -62,9 +54,12 @@ async function drive(
 	logs?: string[],
 	checkpoint?: OrchestratorCheckpoint,
 ): Promise<string> {
-	const gen = runOrchestrator(join(playbookDir, "playbook.js"), makeRuntime(playbookDir, workDir, logs, checkpoint))
+	const gen = runOrchestrator(join(playbookDir, "playbook.js"), makeRuntime(playbookDir, workDir, checkpoint))
 	let r = await gen.next()
-	while (!r.done) r = await gen.next()
+	while (!r.done) {
+		if (r.value.type === "node:token") logs?.push(r.value.text)
+		r = await gen.next()
+	}
 	return r.value
 }
 
@@ -109,17 +104,13 @@ describe("runOrchestrator", () => {
 		await expect(drive(playbookDir, workDir)).rejects.toThrow(/exited with code 3/)
 	})
 
-	it("routes console.log through logFn instead of silently dropping it", async () => {
+	it("streams console progress as structured execution events", async () => {
 		const { playbookDir, workDir } = setup(`console.log("status:", { phase: "done" }); await run("probe.sh");`, {
 			"probe.sh": `#!/bin/sh\necho ok\n`,
 		})
 		const logs: string[] = []
 		await drive(playbookDir, workDir, logs)
-		expect(
-			logs.some(
-				(l) => l.startsWith("orchestrator_log:") && l.includes("status:") && l.includes('{"phase":"done"}'),
-			),
-		).toBe(true)
+		expect(logs.some((l) => l.includes("status:") && l.includes('{"phase":"done"}'))).toBe(true)
 	})
 
 	it("env overrides from run() options win over injected defaults", async () => {
@@ -196,13 +187,16 @@ describe("runOrchestrator", () => {
 			// Open the gate, then resume: count calls replay (counter stays 2), gate runs and passes.
 			writeFileSync(join(workDir, "open"), "")
 			const logs: string[] = []
-			const rt = makeRuntime(playbookDir, workDir, logs, cp)
+			const rt = makeRuntime(playbookDir, workDir, cp)
 			const gen = runOrchestrator(join(playbookDir, "playbook.js"), { ...rt, initialOutputs: env })
 			let r = await gen.next()
-			while (!r.done) r = await gen.next()
+			while (!r.done) {
+				if (r.value.type === "node:token") logs?.push(r.value.text)
+				r = await gen.next()
+			}
 			expect(readFileSync(join(workDir, "counter"), "utf8").trim().split("\n").length).toBe(2) // count replayed, not re-run
 			expect(r.value.trim()).toBe("through") // gate.sh executed fresh and returned its output
-			expect(logs.join("\n")).toContain("orchestrator_log:finished") // tail after the gate ran
+			expect(logs.join("\n")).toContain("finished") // tail after the gate ran
 		})
 	})
 })
@@ -242,12 +236,14 @@ async function driveEnv(
 	env: Record<string, string>,
 ): Promise<string> {
 	// Helper that exposes a WORK env var to run() scripts via a wrapper playbook already on disk.
-	const rt = makeRuntime(playbookDir, workDir, undefined, checkpoint)
+	const rt = makeRuntime(playbookDir, workDir, checkpoint)
 	// Inject env by pre-seeding initialOutputs (becomes process.env in the orchestrator,
 	// which propagates to run() subprocesses).
 	const gen = runOrchestrator(join(playbookDir, "playbook.js"), { ...rt, initialOutputs: env })
 	let r = await gen.next()
-	while (!r.done) r = await gen.next()
+	while (!r.done) {
+		r = await gen.next()
+	}
 	return r.value
 }
 

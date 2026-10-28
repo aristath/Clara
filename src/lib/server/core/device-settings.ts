@@ -18,9 +18,6 @@ const fieldTypes = {
 	contextSize: "number",
 	memoryContext: {
 		enabled: "boolean",
-		limit: "number",
-		minScore: "number",
-		maxChars: "number",
 		user: { limit: "number", minScore: "number" },
 		assistant: { limit: "number", minScore: "number" },
 		timeoutMs: "number",
@@ -66,7 +63,6 @@ const fieldTypes = {
 		postTurnNotice: "string",
 	},
 	autonomy: { generic: autonomyFields, user: autonomyFields },
-	postRunHook: { playbookId: "string" },
 	soulUpdate: { enabled: "boolean" },
 	memoryStore: {
 		revisionPrompt: "string",

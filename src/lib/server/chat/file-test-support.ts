@@ -58,10 +58,8 @@ export function fixtureVisibleSessions(files: FileChatStore) {
 		.map(fileSessionRecord)
 		.filter((row) => !row.archived_at && !isInternalSessionMetadata(row.meta))
 }
-export function fixtureRows(files: FileChatStore, id: string, includeStreaming = false, includeSummaries = false) {
-	return files
-		.messages(id, { includeStreaming, includeSummaries })
-		.map((m) => ({ ...m, content: JSON.stringify(m.content) }))
+export function fixtureRows(files: FileChatStore, id: string, includeStreaming = false) {
+	return files.messages(id, { includeStreaming }).map((m) => ({ ...m, content: JSON.stringify(m.content) }))
 }
 
 export function fixtureAllRows(files: FileChatStore) {

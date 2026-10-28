@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { isolateSoulDefinition, soulView, isSubconsciousModule, type SoulDefinition } from "@clara/shared"
+import { validateSoulDefinition, soulView, isSubconsciousModule, type SoulDefinition } from "@clara/shared"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -151,17 +151,24 @@ describe("spawn_agent reasoning", () => {
 })
 
 const modules = (): SoulDefinition => ({
-	modules: { "SOUL-CORE.md": "My exact core\r\n  ", "SOUL-INNER.md": "Private voice", "SOUL-UNUSED.md": "Unused" },
+	modules: {
+		"SOUL-CORE.md": "My exact core\r\n  ",
+		"SOUL-INNER.md": "Private voice",
+		"SOUL-UNUSED.md": "Unused",
+		"SOUL-CORE-SUBCONSCIOUS.md": "My exact core\r\n  ",
+		"SOUL-INNER-SUBCONSCIOUS.md": "Private voice",
+		"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused",
+	},
 	compositions: {
 		chat: ["SOUL-CORE.md"],
-		subconscious: ["SOUL-CORE.md", "SOUL-INNER.md"],
-		autonomy: ["SOUL-CORE.md", "SOUL-INNER.md"],
+		subconscious: ["SOUL-CORE-SUBCONSCIOUS.md", "SOUL-INNER-SUBCONSCIOUS.md"],
+		autonomy: ["SOUL-CORE-SUBCONSCIOUS.md", "SOUL-INNER-SUBCONSCIOUS.md"],
 	},
 })
 
 describe("voice-scoped SOUL proposals", () => {
 	const split = () => {
-		const d = isolateSoulDefinition(modules())
+		const d = validateSoulDefinition(modules())
 		d.modules["SOUL-CORE-SUBCONSCIOUS.md"] = "Private core"
 		d.modules["SOUL-INNER-SUBCONSCIOUS.md"] = "My private preference"
 		return d

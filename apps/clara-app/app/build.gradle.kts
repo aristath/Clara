@@ -4,8 +4,7 @@ import java.io.File
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 val releaseSigningFile =
 	file(
-		System.getenv("CLARA_ANDROID_SIGNING_PROPERTIES")
-			?: "${System.getProperty("user.home")}/.config/clara/android-release.properties",
+		"${System.getProperty("user.home")}/.config/clara/android-release.properties",
 	)
 val releaseSigning = Properties()
 if (releaseSigningFile.isFile) releaseSigningFile.inputStream().use(releaseSigning::load)

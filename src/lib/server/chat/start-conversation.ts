@@ -39,7 +39,6 @@ export function startConversation(input: { title: string; message: string; invoc
 						content: textContent(input.message),
 						created_at: now,
 						state: "final",
-						kind: "raw",
 						finalized_at: now,
 					},
 				],

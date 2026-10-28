@@ -198,15 +198,6 @@ describe("file-backed playbook durability", () => {
 		expect(store.getPlaybookStepOutput("one", "loop/0/a/../☃")).toContain("retained")
 		expect(vi.mocked(openSync).mock.calls.some(([path]) => String(path).includes("/events/"))).toBe(false)
 	})
-	it("refuses existing SQLite without migration and does not modify it, while pairing remains independent", () => {
-		const bytes = "retained original SQLite",
-			path = join(root, "app.sqlite")
-		writeFileSync(path, bytes)
-		const store = createAppStore(root)
-		expect(() => store.listWorkItems()).toThrow("migration is required")
-		expect(readFileSync(path, "utf8")).toBe(bytes)
-		expect(() => store.listDevices()).not.toThrow()
-	})
 	it("refuses an incomplete inventory instead of inventing an empty queue", () => {
 		const store = fixture()
 		store.close()

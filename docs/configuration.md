@@ -35,8 +35,6 @@ object assuming every omitted value will stay intact. Success is `{ "ok": true }
 read back through `GET /api/settings` to inspect effective values. Device settings
 can contain credentials: do not put their full response into chat or logs.
 
-Existing installations need the one-time [context settings migration](device-settings.md#shared-context-and-recall-policy) before starting this revision. The runtime does not read context/recall overrides from profile files.
-
 Per-chat listening settings are session metadata. Speech is available in every chat. Browser listening pause is
 stored locally per chat and included in foreground focus leases, not device settings.
 
@@ -86,34 +84,18 @@ reserve and safety margin. It never summarizes or rewrites the saved conversatio
 Older messages remain in Markdown and can be retrieved with chat file tools.
 See [chat](chat.md) for capacity checks and history retrieval.
 
-## Runtime environment
+## Runtime configuration
 
-Environment variables provide defaults or configure process adapters. Stored
-settings take precedence for settings-backed values. Clara does not generally
-load `.env` into its process; MCP header placeholders additionally read the
-ignored checkout `.env` through the MCP adapter.
+[Runtime settings](../data/runtime.json) hold the Core bind address, default profile,
+service addresses, native executable paths, and speech process settings.
+Core and the Python services read this JSON when they start. Edit the file and
+restart the affected process. There are no environment-variable overrides.
+Saved-file and live speech recognition use [`data/audio.json`](../data/audio.json).
 
-- `HOST` / `PORT`: HTTP bind, defaults `0.0.0.0` / `3000`.
-- `CLARA_USER_ID` / `CLARA_DEFAULT_USER`: default profile, fallback `user-1`.
-- `CLARA_APP_ROOT`: resource/checkout root; see [app-root.ts](../src/lib/server/core/app-root.ts).
-- `LLM_BASE_URL` / `LLM_API_KEY`: default provider address/key.
-- `CLARA_LLM_TIMEOUT_MS`: provider request timeout, default 30 minutes.
-- `ACTIVITY_HEARTBEAT_MS`: default liveness interval, 1500 ms.
-- `ACTIVITY_BUFFER_SIZE`: in-memory activity history, default 5000, minimum 100.
-- `CLARA_AUTOMATION_CATCHUP_MS`: scheduled catch-up horizon, default 24 hours.
-- `CLARA_AUTOMATION_RESCAN_MS`: maximum scheduler rescan interval, default one hour.
-- `CLARA_INTERNAL_MEDIA_BASE_URL`: provider-reachable Core origin for temporal media;
-  otherwise Core uses its local HTTP port. See [messages.ts](../src/lib/server/chat/messages.ts).
+UI-managed settings, including LLM credentials and all memory settings, remain
+in `~/.clara/shared/settings.json`. MCP headers contain their literal saved values.
 
-The repeat guard supports `CLARA_LOOP_GUARD=off`, `CLARA_LOOP_GUARD_ACTION`
-(`heal` or `log`, default `heal`), `CLARA_LOOP_GUARD_MAX_RETRIES` (10),
-`CLARA_LOOP_GUARD_WINDOW_BYTES` (262144), `CLARA_LOOP_GUARD_REPEATS` (30), and
-`CLARA_LOOP_GUARD_CHECK_INTERVAL_MS` (5000). Rate-limit recovery uses
-`CLARA_LLM_RATE_LIMIT_MAX_RETRIES` (8) and `CLARA_LLM_RATE_LIMIT_COOLDOWN_MS` (65000).
-Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
-[guarded completions](../src/lib/server/llm/loop-protected-chat.ts).
-
-## Memory and embeddings
+## Memory configuration
 
 Markdown files are the only memory storage. Memory works without selecting a backend;
 **Settings > Memory** controls scope, embeddings, processing prompts and automatic recall.
@@ -121,17 +103,11 @@ See [engine integration](markdown-memory-engine.md).
 
 `memoryStore` directly contains `userId`, `collectionName`, `embeddingModel`,
 `embeddingBaseUrl`, `embeddingApiKey`, `embeddingDims`, `duplicateThreshold`,
-`revisionPrompt` and `reviewPrompt`. Existing saved scope and embedding overrides
-are read into this flat shape; the next settings save drops the old wrapper,
-backend selector and unused vector-store/inference fields.
+`revisionPrompt` and `reviewPrompt`. Only this flat configuration is supported.
 
-The existing deployment environment names `MEM0_USER_ID` and `MEM0_COLLECTION`
-provide scope/collection fallbacks. `MEM0_EMBEDDING_BASE_URL`,
-`MEM0_EMBEDDING_API_KEY`, `MEM0_EMBEDDING_MODEL`, and `MEM0_EMBEDDING_DIMS`
-configure embeddings; `OPENAI_API_KEY` is an API-key fallback. These names do not
-select another storage system. Defaults and precedence are in
-[configuration normalization](../src/lib/server/memory/config.ts)
-and [embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
+Memory uses only these saved values and its built-in defaults. See
+[configuration normalization](../src/lib/server/memory/config.ts) and
+[embeddings.ts](../src/lib/server/embeddings.ts).
 changing scope, collection, dimensions, or model.
 
 Automatic contextual recall is configured globally in shared `memoryContext`:
@@ -160,12 +136,11 @@ shared `.clara` root, independently of `workspace`.
 
 ## Media, audio, and remote access
 
-- [Images](images.md): `IMAGEGEN_BASE_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_TIMEOUT_MS`.
-- [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, host devices, wake detection,
-  and recognition settings in [`data/audio.json`](../data/audio.json).
+- [Images](images.md): runtime service address and timeout, plus recipe model settings.
+- [Voice](voice.md): speech settings, host devices, and wake detection; recognition uses [`data/audio.json`](../data/audio.json).
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
 - [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
-- [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.
+- [Himalaya](himalaya.md): runtime executable path and provider configuration.
 - [Android web access](android-replacement.md): the existing Cloudflare origin, loopback proxy, QR pairing and device cookies.
 
 These are external runtime dependencies; enabling a setting is not evidence that

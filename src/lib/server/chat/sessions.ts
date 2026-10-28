@@ -169,7 +169,7 @@ export function updateChatSession(
 			const meta = chat.metadata
 			if (changes.name !== undefined) {
 				const name = changes.name.trim()
-				const firstUser = chat.messages.find((message) => message.role === "user" && message.kind !== "summary")
+				const firstUser = chat.messages.find((message) => message.role === "user")
 				meta.name = name || (firstUser ? fallbackChatTitle(displayText(firstUser.content)) : EMPTY_CHAT_TITLE)
 				meta.name_source = name ? "manual" : firstUser ? "fallback" : "pending"
 			}
@@ -267,7 +267,6 @@ export function replaceChatMessages(
 			content,
 			created_at: now,
 			state: "final" as const,
-			kind: "raw" as const,
 			finalized_at: now,
 		}
 	})
@@ -303,7 +302,7 @@ export function editAssistantMessage(sessionId: string, messageId: number, edits
 	if (!requireUnlockedChatSession(sessionId)) return false
 	if (hasRunningChatRun(sessionId)) error(409, "Stop the active reply before editing this conversation")
 	const store = chatStore()
-	const message = store.read(sessionId)?.messages.find((row) => row.id === messageId && row.kind !== "summary")
+	const message = store.read(sessionId)?.messages.find((row) => row.id === messageId)
 	if (!message) return false
 	if (message.role !== "assistant") error(400, "Only Clara's responses can be corrected")
 	if (message.state !== "final") error(409, "Wait for the response to finish before editing it")

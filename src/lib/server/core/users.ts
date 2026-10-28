@@ -1,14 +1,12 @@
+import runtime from "./runtime-config.ts"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { mkdirSync } from "node:fs"
 import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { firstNonEmpty } from "@clara/shared"
 import type { UserProfile } from "$lib/types/user"
 import { GLOBAL_PLAYBOOK_USER_ID, SHARED_DIR, USERS_DIR } from "./paths.ts"
 
-export const DEFAULT_USER_ID = sanitizeUserId(
-	firstNonEmpty(process.env.CLARA_USER_ID, process.env.CLARA_DEFAULT_USER) ?? "user-1",
-)
+export const DEFAULT_USER_ID = sanitizeUserId(runtime.server.defaultUserId)
 
 const storage = new AsyncLocalStorage<string>()
 

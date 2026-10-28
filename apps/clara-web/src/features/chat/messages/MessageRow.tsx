@@ -2,7 +2,6 @@ import { shortcodeReceipt } from "@clara/shared"
 import {
 	displayText,
 	normalizeContent,
-	normalizeDisplayContent,
 	type ImagePart,
 	type MessagePart,
 	type LocalChatMessage,
@@ -68,11 +67,7 @@ export function MessageRow({
 	onCancelEdit,
 	onReact,
 }: MessageRowProps) {
-	const content = useMemo(
-		() =>
-			message.role === "assistant" ? normalizeDisplayContent(message.content) : normalizeContent(message.content),
-		[message.content, message.role],
-	)
+	const content = useMemo(() => normalizeContent(message.content), [message.content])
 	const text = useMemo(() => displayText(content), [content])
 	// Receipts belong to their call, so they do not interrupt inline prose.
 	const visibleParts = content.parts.reduce<MessagePart[]>((visible, part) => {

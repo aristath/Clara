@@ -122,7 +122,7 @@ describe("file device settings", () => {
 		{ memoryStore: { embeddingModel: { invalid: "secret" } } },
 		{ toolPermissions: { profiles: { chat: { tools: { generate_image: null } } } } },
 		{ autonomy: { generic: { enabled: "false" } } },
-		{ postRunHook: { playbookId: null } },
+		{},
 		{ soulUpdate: { enabled: null } },
 	])("recovers instead of caching malformed supplied fields: %j", async (invalid) => {
 		const original = await import("./device-settings")

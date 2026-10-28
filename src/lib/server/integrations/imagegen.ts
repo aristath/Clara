@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { setTimeout as delay } from "node:timers/promises"
 import { readImageDimensions } from "../chat/assets"
 import { QWEN_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
@@ -44,8 +45,8 @@ export async function generateImage(
 	input: ImageGenerationInput,
 	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
 ): Promise<{ buffer: Buffer; jobId: string; prompt?: string; model?: string; backend?: string; seed?: number }> {
-	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
-	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
+	const baseUrl = runtime.services.imageBaseUrl.replace(/\/$/, "")
+	const timeoutMs = options.timeoutMs ?? runtime.media.imageTimeoutMs
 	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) {
 		throw new Error("IMAGEGEN_TIMEOUT_MS must be an integer from 1 to 3600000")
 	}

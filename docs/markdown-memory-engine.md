@@ -14,7 +14,7 @@ The subprocess boundary is asynchronous JSON, without a shell.
 Markdown storage is always available. There is no backend selection or opt-in.
 
 All records live in `~/.clara/users/<configured-scope>/memories/<collection>/`.
-Scope and collection retain the existing settings and environment precedence.
+Scope and collection come from the saved memory settings.
 The user must explicitly move records when selecting a different scope or collection.
 Markdown files are authoritative; `.memory/` contains disposable indexes and vectors.
 Existing IDs and file layouts remain readable. Generated new IDs are SHA-256,
@@ -67,8 +67,8 @@ external file edits or moves, an operator can explicitly check the configured
 collection from the repository root:
 
 ```sh
-.bin/memory -root /absolute/path/to/the/collection sync
-.bin/memory -root /absolute/path/to/the/collection check
+printf '%s\n' '{"root":"/absolute/path/to/the/collection","command":"sync","input":{}}' | .bin/memory
+printf '%s\n' '{"root":"/absolute/path/to/the/collection","command":"check","input":{}}' | .bin/memory
 ```
 
 Replace the path with the resolved collection from Settings > Memory or
@@ -79,7 +79,7 @@ read-only filesystem inspections. Review returned diagnostics for invalid files,
 duplicate IDs, and broken references rather than equating a successful process
 exit with complete record coverage. Duplicate IDs exclude all copies from reads.
 
-`.bin/memory -root /absolute/path/to/the/collection rebuild` reconstructs indexes
+The same JSON request with `"command":"rebuild"` reconstructs indexes
 and discards cached vectors. It does not rewrite the authoritative Markdown
 records. Semantic vectors are generated lazily by subsequent semantic/hybrid
 searches using the configured provider. A rebuild is not needed after each

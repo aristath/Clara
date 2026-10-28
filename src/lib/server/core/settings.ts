@@ -38,8 +38,8 @@ function deviceDefaults(): DeviceSettings {
 		audioAutoPlay: true,
 		speechVolume: 1,
 		breathingVolume: 0.25,
-		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
-		llmApiKey: process.env.LLM_API_KEY ?? "local",
+		llmBaseUrl: "http://localhost:8080/v1",
+		llmApiKey: "local",
 		defaultModel: "",
 		presenceContextMessages: DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 		chatCompaction: resolveChatCompaction(),
@@ -47,9 +47,7 @@ function deviceDefaults(): DeviceSettings {
 		defaultReasoningEffort: "xhigh",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
 		browserSearchBaseUrl: DEFAULT_BROWSER_SEARCH_BASE_URL,
-		activityHeartbeatMs: normalizeActivityHeartbeatMs(
-			process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
-		),
+		activityHeartbeatMs: normalizeActivityHeartbeatMs(DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
 		toolIntentGuard: defaultToolIntentGuard(),
@@ -131,7 +129,6 @@ function isMissingPathError(err: unknown): boolean {
 
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
 	const raw = input as Record<string, unknown>
-	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
@@ -186,7 +183,6 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 			: {}),
 		...(autonomy ? { autonomy } : {}),
 		...(soulUpdate ? { soulUpdate } : {}),
-		...(postRunHook ? { postRunHook } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
 }
@@ -203,8 +199,7 @@ function pickSoulUpdate(value: unknown): DeviceSettings["soulUpdate"] | undefine
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
-	// Carry saved scope/embedding overrides into the flat Markdown settings shape.
-	const raw = isRecord(value.mem0) ? { ...value.mem0, ...value } : value
+	const raw = value
 	const result: NonNullable<DeviceSettings["memoryStore"]> = {}
 	for (const key of [
 		"revisionPrompt",
@@ -221,12 +216,6 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 		if (typeof raw[key] === "number" && Number.isFinite(raw[key])) result[key] = raw[key]
 	}
 	return result
-}
-
-function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
-	if (!isRecord(value)) return undefined
-	const playbookId = typeof value.playbookId === "string" ? value.playbookId.trim() : ""
-	return playbookId ? { playbookId } : undefined
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {

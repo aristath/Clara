@@ -7,9 +7,10 @@ interface provides chat and administration; the Kotlin Android shell displays th
 
 ## Start locally
 
-Use Node.js 24 LTS and npm, with a C++ toolchain for `better-sqlite3` if its
-prebuilt binary is unavailable. Builds and development also require Go 1.27+ for
-the pinned standalone memory engine. Run commands from the repository root.
+Use Node.js 24 LTS and npm, with a C++ toolchain for native dependencies
+such as `node-pty` if their prebuilt binaries are unavailable. Builds and development
+also require Go 1.27+ for the memory engine and saved-audio transcription.
+Run commands from the repository root.
 
 ```sh
 npm ci

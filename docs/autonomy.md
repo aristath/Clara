@@ -170,7 +170,7 @@ This creates a normal visible conversation with my supplied message as the first
 assistant message. The user can reply there normally in the web UI. Do not also call `notify_user` for the same opening. A completed receipt confirms that the chat was saved, not that it was read.
 
 The recipient is automatic: generic autonomy uses the configured default user
-(`CLARA_USER_ID` / `CLARA_DEFAULT_USER`, otherwise `user-1`); a user's autonomy or
+(`server.defaultUserId` in [runtime settings](../data/runtime.json)); a user's autonomy or
 foreground chat uses that same user. I do not supply IDs. The result identifies
 the recipient and saved chat. Only my opening message is shared; my
 private autonomy history stays in its own session. No second model run starts

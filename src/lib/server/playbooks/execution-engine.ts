@@ -17,7 +17,6 @@ import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
 import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
 import { errorMessage, resolveReasoningEffort } from "@clara/shared"
-import type { RunLogger, StepLogFn } from "../observability/run-logs"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { createStepControl } from "./step-control"
 import { normalizeJsonOutput, parseYesNoAnswer } from "./step-output"
@@ -28,7 +27,6 @@ import {
 	assertShellStepSucceeded,
 	prepareShellStep,
 	runPreparedShellStep,
-	shellCommandLog,
 	shellResultText,
 	shellStartText,
 } from "./shell-step"
@@ -137,7 +135,6 @@ interface ExecutionRuntime {
 	model: string
 	mcpHandles: MCPClientHandle[]
 	signal?: AbortSignal
-	logger?: RunLogger
 	workspace: string
 	playbookId: string
 	playbookCwd: string
@@ -178,7 +175,6 @@ async function* executeSteps(
 		model,
 		mcpHandles,
 		signal,
-		logger,
 		workspace,
 		playbookId,
 		playbookCwd,
@@ -225,8 +221,6 @@ async function* executeSteps(
 			continue
 		}
 
-		const stepLog = logger?.log.bind(logger)
-
 		if (resumedOutput === undefined) {
 			const loopItem = activeLoopItem(itemStack)
 			if (durableState) {
@@ -241,11 +235,7 @@ async function* executeSteps(
 				{ type: "node:start", id: step.id, label: step.label, summary: summarizeStep(step) },
 				loopPath,
 			)
-			stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
 		}
-
-		const stepLogFn: StepLogFn = (eventType, toolName, content) =>
-			stepLog?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content })
 
 		let stepErrored = false
 		const stepControl = createStepControl(step, signal)
@@ -284,13 +274,6 @@ async function* executeSteps(
 					{ type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" },
 					loopPath,
 				)
-				stepLog?.({
-					eventType: "agent_wait",
-					stepId: step.id,
-					stepLabel: step.label,
-					loopPath,
-					content: "Waiting for agent idle before LLM work.",
-				})
 			}
 			const releaseAgentWork = await acquireAgentWork()
 			try {
@@ -314,7 +297,6 @@ async function* executeSteps(
 						signal: stepSignal,
 						toolCtx: toolContext,
 						toolPermissionScope,
-						logFn: stepLogFn,
 						workspace,
 						playbookId,
 						playbookCwd,
@@ -332,7 +314,6 @@ async function* executeSteps(
 				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "condition") {
 				let answer = resumedOutput
@@ -346,7 +327,6 @@ async function* executeSteps(
 							signal: stepSignal,
 							toolCtx: toolContext,
 							toolPermissionScope,
-							logFn: stepLogFn,
 							workspace,
 							playbookId,
 							playbookCwd,
@@ -363,13 +343,6 @@ async function* executeSteps(
 					answer = branch === "true" ? "yes" : "no"
 					outputs.set(step.id, answer)
 					lastOutput = answer
-					stepLog?.({
-						eventType: "step_end",
-						stepId: step.id,
-						stepLabel: step.label,
-						loopPath,
-						content: answer,
-					})
 					yield scopeEvent(
 						{ type: "node:complete", id: step.id, label: step.label, output: answer },
 						loopPath,
@@ -403,16 +376,13 @@ async function* executeSteps(
 					playbookCwdResolver,
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
-				stepLogFn("shell_command", undefined, shellCommandLog(shellStep))
 				const result = await stepControl.wait(runPreparedShellStep(shellStep))
 				let output = result.output
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
-				stepLogFn("shell_result", undefined, output)
 				assertShellStepSucceeded(result)
 				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "orchestrator") {
 				const { assertInnerPlaybookAllowed } = await import("../inner-voice/playbook-policy")
@@ -429,7 +399,6 @@ async function* executeSteps(
 				const orchestratorPath = orchestratorConfig.file.startsWith("/")
 					? orchestratorConfig.file
 					: join(definitionDir, orchestratorConfig.file)
-				const runLogger = logger?.log.bind(logger)
 				// Per-run checkpoint: keyed by runId so a fresh run never replays a prior
 				// run's cached calls — only a genuine resume of the same run does. Cleared
 				// on success; left in place on failure so the resumed run can replay.
@@ -466,15 +435,6 @@ async function* executeSteps(
 						stepId: step.id,
 						stepLabel: step.label,
 						loopPath,
-						logFn: (eventType, toolName, content) =>
-							runLogger?.({
-								eventType,
-								stepId: step.id,
-								stepLabel: step.label,
-								loopPath,
-								toolName,
-								content,
-							}),
 						initialOutputs: Object.fromEntries(outputs),
 						checkpoint,
 					}),
@@ -488,13 +448,6 @@ async function* executeSteps(
 				orchestratorOutput = or.value
 				outputs.set(step.id, orchestratorOutput)
 				lastOutput = orchestratorOutput
-				stepLog?.({
-					eventType: "step_end",
-					stepId: step.id,
-					stepLabel: step.label,
-					loopPath,
-					content: orchestratorOutput,
-				})
 				yield scopeEvent(
 					{ type: "node:complete", id: step.id, label: step.label, output: orchestratorOutput },
 					loopPath,
@@ -513,16 +466,13 @@ async function* executeSteps(
 					playbookCwdResolver,
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
-				stepLogFn("tool_call", toolStep.toolName, JSON.stringify(toolStep.args, null, 2))
 				let output = await stepControl.wait(
 					runPreparedToolStep(toolStep, mcpHandles, toolContext, toolPermissionScope),
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
-				stepLogFn("tool_result", toolStep.toolName, output)
 				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
@@ -535,7 +485,6 @@ async function* executeSteps(
 						signal: stepSignal,
 						toolCtx: toolContext,
 						toolPermissionScope,
-						logFn: stepLogFn,
 						workspace,
 						playbookId,
 						playbookCwd,
@@ -553,7 +502,6 @@ async function* executeSteps(
 				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "magi:output", id: step.id, label: step.label, output }, loopPath)
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "until") {
@@ -587,13 +535,6 @@ async function* executeSteps(
 						stepErrored = true
 						lastOutput = lastBodyOutput
 						const error = `Child step failed in iteration ${iter + 1}`
-						stepLog?.({
-							eventType: "step_error",
-							stepId: step.id,
-							stepLabel: step.label,
-							loopPath,
-							content: error,
-						})
 						yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error }, loopPath)
 						break
 					}
@@ -616,7 +557,6 @@ async function* executeSteps(
 								signal: stepSignal,
 								toolCtx: toolContext,
 								toolPermissionScope,
-								logFn: stepLogFn,
 								workspace,
 								playbookId,
 								playbookCwd,
@@ -642,13 +582,6 @@ async function* executeSteps(
 					const result = approved ? "approved" : `not approved after ${maxIter} iterations`
 					outputs.set(step.id, result)
 					lastOutput = result
-					stepLog?.({
-						eventType: "step_end",
-						stepId: step.id,
-						stepLabel: step.label,
-						loopPath,
-						content: result,
-					})
 					yield scopeEvent(
 						{
 							type: "node:complete",
@@ -691,16 +624,8 @@ async function* executeSteps(
 				if (childErrored) {
 					stepErrored = true
 					const error = "Child step failed"
-					stepLog?.({
-						eventType: "step_error",
-						stepId: loopStep.id,
-						stepLabel: loopStep.label,
-						loopPath,
-						content: error,
-					})
 					yield scopeEvent({ type: "node:error", id: loopStep.id, label: loopStep.label, error }, loopPath)
 				} else {
-					stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 					yield scopeEvent(
 						{
 							type: "node:complete",
@@ -715,7 +640,6 @@ async function* executeSteps(
 		} catch (err: unknown) {
 			if (signal?.aborted) return lastOutput
 			const message = errorMessage(err)
-			stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: message })
 			yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error: message }, loopPath)
 			stepErrored = true
 		} finally {
@@ -742,7 +666,6 @@ export async function* executeExecutionTarget(
 	target: ExecutionTarget,
 	settings: Settings,
 	signal?: AbortSignal,
-	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	reasoningEffort?: string | null,
 	resume?: PlaybookExecutionResumeState,
@@ -791,7 +714,6 @@ export async function* executeExecutionTarget(
 				model,
 				mcpHandles,
 				signal,
-				logger,
 				workspace,
 				playbookId,
 				playbookCwd,

@@ -12,7 +12,7 @@ Build with JDK 21 and Android SDK 36:
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Release packaging uses the existing external signing properties file, `~/.config/clara/android-release.properties`, or `CLARA_ANDROID_SIGNING_PROPERTIES`. Signing secrets and keystores stay outside this repository.
+Release packaging uses the existing external signing properties file, `~/.config/clara/android-release.properties`. Signing secrets and keystores stay outside this repository.
 
 ```sh
 ./gradlew :app:assembleRelease

@@ -24,21 +24,10 @@ export interface LoopProtectedChatOptions {
 	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
 }
 
-const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 10)
-const DEFAULT_ACTION = envAction(process.env.CLARA_LOOP_GUARD_ACTION)
-const DEFAULT_RATE_LIMIT_RETRIES = envInt("CLARA_LLM_RATE_LIMIT_MAX_RETRIES", 8)
-const DEFAULT_RATE_LIMIT_COOLDOWN_MS = envInt("CLARA_LLM_RATE_LIMIT_COOLDOWN_MS", 65_000)
-
-function envInt(name: string, fallback: number): number {
-	const raw = process.env[name]
-	if (!raw) return fallback
-	const parsed = Number.parseInt(raw, 10)
-	return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
-}
-
-function envAction(raw: string | undefined): LoopGuardAction {
-	return raw === "log" || raw === "heal" ? raw : "heal"
-}
+const DEFAULT_MAX_RETRIES = 10
+const DEFAULT_ACTION = "heal"
+const DEFAULT_RATE_LIMIT_RETRIES = 8
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 65_000
 
 export async function* streamLoopProtectedChatCompletion(
 	client: OpenAI,

@@ -1,8 +1,9 @@
+import runtime from "../core/runtime-config.ts"
 import type { SpeechInput } from "@clara/shared/speech"
 export type { SpeechInput } from "@clara/shared/speech"
 
 function baseUrl(): string {
-	return (process.env.TTS_BASE_URL ?? "http://127.0.0.1:8898").replace(/\/$/, "")
+	return runtime.services.ttsBaseUrl.replace(/\/$/, "")
 }
 
 export async function createSpeechClonePrompt(
@@ -50,9 +51,9 @@ export async function* speechAudio(
 	input: SpeechInput,
 	signal?: AbortSignal,
 ): AsyncGenerator<Buffer, Record<string, unknown>> {
-	const timeout = Number(process.env.TTS_TIMEOUT_MS ?? 900_000)
+	const timeout = runtime.media.ttsTimeoutMs
 	if (!Number.isInteger(timeout) || timeout < 1 || timeout > 900_000)
-		throw new Error("TTS_TIMEOUT_MS must be an integer from 1 to 900000")
+		throw new Error("runtime.json media.ttsTimeoutMs must be an integer from 1 to 900000")
 	const deadline = AbortSignal.timeout(timeout)
 	const combined = signal ? AbortSignal.any([signal, deadline]) : deadline
 	combined.throwIfAborted()

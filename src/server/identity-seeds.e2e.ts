@@ -133,23 +133,6 @@ beforeAll(async () => {
 			return Promise.resolve({ model: "subconcious-fixture", output, finish_reason: "stop", elapsed_ms: 1 })
 		},
 	}))
-	vi.doMock("$lib/server/observability/run-logs", () => ({
-		startRunLog: (_id: string, _name: string, runId: string) => ({
-			runId,
-			runDir: join(root, "logs", runId),
-			log: (event: { eventType: string; toolName?: string; content?: string }) => {
-				if (event.eventType === "orchestrator_tool" && event.toolName)
-					directTools.push({
-						runId,
-						name: event.toolName,
-						args: JSON.parse(event.content ?? "{}") as Record<string, unknown>,
-					})
-			},
-			stepLogPath: () => "",
-			flush: () => Promise.resolve(),
-			finish: () => Promise.resolve(),
-		}),
-	}))
 	vi.doMock("$lib/server/integrations/imagegen", async () => {
 		const original = await vi.importActual<typeof import("$lib/server/integrations/imagegen")>(
 			"$lib/server/integrations/imagegen",
@@ -353,6 +336,12 @@ beforeAll(async () => {
 			tags: ["identity-seed"],
 		})
 	})
+	const registry = await import("$lib/server/tools/registry")
+	const callBuiltinTool = registry.callBuiltinTool
+	vi.spyOn(registry, "callBuiltinTool").mockImplementation((name, args, context) => {
+		if (context?.playbookId === "identity-seeds") directTools.push({ runId: "", name, args })
+		return callBuiltinTool(name, args, context)
+	})
 })
 
 afterAll(async () => {
@@ -362,9 +351,9 @@ afterAll(async () => {
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
 	vi.doUnmock("$lib/server/integrations/llm")
 	vi.doUnmock("$lib/server/integrations/subconcious")
-	vi.doUnmock("$lib/server/observability/run-logs")
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/integrations/videogen")
+	vi.restoreAllMocks()
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -385,12 +374,14 @@ async function invokeAsCurrentUser(
 ) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const firstDirectTool = directTools.length
 	const result = (await callBuiltinTool("run_playbook", {
 		reasoning_effort: reasoningEffort,
 		playbook_id: "identity-seeds",
 		inputs: { ...inputs, prompt },
 	})) as ToolResult
 	const runId = String(result.data?.runId)
+	for (const call of directTools.slice(firstDirectTool)) call.runId = runId
 	const output = getAppHandle()
 		.listPlaybookRunEvents(runId)
 		.find((event) => event.eventType === "node:complete")?.payload as { output?: string } | undefined
@@ -613,7 +604,6 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 			executePlaybook(
 				definition,
 				settings,
-				undefined,
 				undefined,
 				{ prompt: "Writing in a notebook, seated, side braid" },
 				"medium",
@@ -954,7 +944,6 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 				definition,
 				settings,
 				undefined,
-				undefined,
 				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
 				"medium",
 				undefined,
@@ -1039,7 +1028,6 @@ it("uses the playbook checkpoint to avoid repeating an uncertain image action af
 		for await (const item of executePlaybook(
 			getPlaybook("generate-clara-image")!,
 			await loadSettings(),
-			undefined,
 			undefined,
 			serializePlaybookInputs(failed.run.inputs),
 			"medium",
@@ -1225,7 +1213,6 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 				definition,
 				settings,
 				undefined,
-				undefined,
 				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
 				"medium",
 				undefined,
@@ -1303,7 +1290,6 @@ it("uses the playbook checkpoint to avoid repeating an uncertain video action af
 		for await (const item of executePlaybook(
 			getPlaybook("generate-clara-video")!,
 			await loadSettings(),
-			undefined,
 			undefined,
 			serializePlaybookInputs(failed.run.inputs),
 			"low",

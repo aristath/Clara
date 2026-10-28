@@ -1,7 +1,7 @@
 # User profiles and authentication
 
 Profiles are local users of one Clara runtime. The default ID comes from
-`CLARA_USER_ID`, then `CLARA_DEFAULT_USER`, then `user-1`.
+`server.defaultUserId` in [runtime settings](../data/runtime.json).
 [users.ts](../src/lib/server/core/users.ts) normalizes IDs to lowercase letters,
 digits, underscores, and hyphens. The reserved `clara` scope owns internal global
 history and cannot be a login profile.

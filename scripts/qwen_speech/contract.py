@@ -3,17 +3,17 @@
 import base64
 import io
 import json
-import os
 import re
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
 import soundfile as sf
+from clara_config import CONFIG
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ROOT = Path(os.environ.get("QWEN_TTS_ROOT", str(Path.home() / "qwen3-tts-cpu")))
+ROOT = Path(CONFIG["speech"]["root"]).expanduser()
 MODEL_NAMES = {"custom": "CustomVoice", "design": "VoiceDesign", "clone": "Base"}
 LANGUAGES = [
     "Auto",
@@ -29,7 +29,7 @@ LANGUAGES = [
     "Italian",
 ]
 VOICES = ["Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee"]
-DEFAULT_VOICE = os.environ.get("QWEN_TTS_VOICE", "Vivian")
+DEFAULT_VOICE = CONFIG["speech"]["voice"]
 DEFAULT_MODE = "custom"
 DEFAULT_DESCRIPTION = (
     "An adult woman with a warm, clear, slightly husky voice and a native British English accent."

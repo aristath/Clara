@@ -159,7 +159,6 @@ async function send(sessionId: string, text: string) {
 	).toBe(true)
 	const response = await api("/api/chat", {
 		method: "POST",
-		headers: { "x-clara-chat-stream": "structured" },
 		body: JSON.stringify({ sessionId, messages: [{ role: "user", content: content(text) }] }),
 	})
 	expect(response.ok).toBe(true)

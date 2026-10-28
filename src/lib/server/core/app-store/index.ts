@@ -26,7 +26,7 @@ export function createAppStore(root = CLARA_DIR, securityRoot = root) {
 	const runtimeRoot = join(root, "playbook-runtime")
 	return {
 		...buildPairedDevicesStore(securityFiles(securityRoot)),
-		...buildPlaybookFileStore(playbookFiles(runtimeRoot, join(root, "app.sqlite"))),
+		...buildPlaybookFileStore(playbookFiles(runtimeRoot)),
 		close: () => closePlaybookFiles(runtimeRoot),
 	}
 }

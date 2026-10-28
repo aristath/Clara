@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config.ts"
 import { currentUserId } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { Agent } from "undici"
@@ -30,7 +31,7 @@ export interface SubconciousResponse {
 
 /** Release idle router backends before a media worker acquires the host GPU locks. */
 export async function releaseGpuForMedia(signal?: AbortSignal): Promise<void> {
-	const url = process.env.INFERENCE_GPU_RELEASE_URL
+	const url = runtime.services.inferenceGpuReleaseUrl
 	if (!url) return
 	const response = await fetch(url, {
 		method: "POST",
@@ -102,10 +103,7 @@ async function callSubconciousRequest(options: SubconciousOptions, signal?: Abor
 export async function subconciousConnection(): Promise<{ baseUrl: string; apiKey: string }> {
 	const settings = await loadSettings()
 	return {
-		baseUrl: (process.env.SUBCONCIOUS_BASE_URL ?? settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(
-			/\/$/,
-			"",
-		),
-		apiKey: process.env.SUBCONCIOUS_API_KEY ?? settings.llmApiKey,
+		baseUrl: (settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(/\/$/, ""),
+		apiKey: settings.llmApiKey,
 	}
 }

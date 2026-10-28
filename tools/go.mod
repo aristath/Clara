@@ -2,8 +2,6 @@ module clara.local/tools
 
 go 1.27.0
 
-tool github.com/aristath/go-md-memory-engine/cmd/memory
-
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4 // indirect

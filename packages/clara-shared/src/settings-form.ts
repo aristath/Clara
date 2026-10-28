@@ -7,7 +7,7 @@ export interface MemoryContextSettings {
 	timeoutMs: number
 }
 export type MemoryContextForm = MemoryContextSettings
-/** Legacy leading-recall limits are ignored; role-specific recall has its own defaults. */
+/** Resolve role-specific recall settings. */
 export function memoryContextFromSettings(settings: Pick<Settings, "memoryContext">): MemoryContextSettings {
 	const source = settings.memoryContext ?? {}
 	const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
@@ -69,9 +69,6 @@ export function deviceSettingsFromSettings(
 	}
 	if (settings.autonomy !== undefined) {
 		deviceSettings.autonomy = settings.autonomy
-	}
-	if (settings.postRunHook !== undefined) {
-		deviceSettings.postRunHook = settings.postRunHook
 	}
 	if (settings.memoryStore !== undefined) {
 		deviceSettings.memoryStore = settings.memoryStore

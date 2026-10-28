@@ -55,8 +55,11 @@ export const innerVoiceTools: BuiltinTool[] = [
 			},
 		},
 		execute: (args, ctx) => {
-			startThought(requiredStringArg(args.content, "content"), ctx ?? {})
-			return { ok: true, text: "Private thought saved." }
+			ctx?.signal?.throwIfAborted()
+			if (ctx?.profile && ctx.profile !== "chat")
+				throw new Error("Private thoughts start only from a foreground conversation.")
+			const sessionId = startThought(requiredStringArg(args.content, "content"), ctx ?? {})
+			return { ok: true, text: "Private thought started.", data: { status: "pending", session_id: sessionId } }
 		},
 	},
 	{

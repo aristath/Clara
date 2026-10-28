@@ -1,8 +1,9 @@
+import testConfig from "../../tests/config.ts"
 /** Opt-in, isolated synthetic private-thinking qualification. Never run against a busy model. */
 import { spawnSync } from "node:child_process"
-if (!process.env.CLARA_INNER_LIVE_URL)
+if (!testConfig.innerLiveUrl)
 	throw new Error(
-		"Set CLARA_INNER_LIVE_URL to an available inference endpoint after coordinating model testing. See docs/inner-voice.md.",
+		"Set innerLiveUrl in .test-config.json to an available inference endpoint after coordinating model testing. See docs/inner-voice.md.",
 	)
 const result = spawnSync("npx", ["vitest", "run", "src/lib/server/inner-voice/live.test.ts"], {
 	stdio: "inherit",

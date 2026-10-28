@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { build } from "vite"
 
 const repoRoot = join(import.meta.dirname, "..")
-// under the repo root so bare imports (openai, better-sqlite3, ...) resolve
+// under the repo root so bare imports (openai, ...) resolve
 // against the project's node_modules
 const tmp = mkdtempSync(join(repoRoot, ".soul-update-"))
 
@@ -41,7 +41,7 @@ try {
 			},
 			rollupOptions: {
 				// Bundle relative imports and $lib aliases; keep builtins and packages
-				// (openai, better-sqlite3, @clara/shared, ...) as runtime imports.
+				// (openai, @clara/shared, ...) as runtime imports.
 				external: (id) =>
 					id.startsWith("node:") ||
 					(!id.startsWith(".") &&

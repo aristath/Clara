@@ -44,7 +44,6 @@ export async function GET() {
 			defaultModel: model,
 			contextSize: settings.contextSize,
 			workspace: settings.workspace,
-			postRunHook: settings.postRunHook ?? null,
 			memoryContext: memoryContextFromSettings(settings),
 		},
 		llm,
