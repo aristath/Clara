@@ -141,6 +141,7 @@
 }
 
 .composer-row {
+	position: relative;
 	display: flex;
 	align-items: flex-end;
 	gap: 0.3rem;
@@ -255,8 +256,8 @@
 }
 
 /* The +, send and stop buttons read as one set: equal circles flush in the pill.
-   The asset scrim is a full-screen button — exclude it. */
-.composer-row button:not(.asset-scrim) {
+   The asset scrim and emoji suggestions have their own shapes. */
+.composer-row button:not(.asset-scrim, .emoji-suggestion) {
 	flex: none;
 	width: 2.4rem;
 	height: 2.4rem;

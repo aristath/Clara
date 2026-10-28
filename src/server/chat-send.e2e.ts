@@ -144,6 +144,51 @@ async function queued(sessionId: string) {
 	}
 }
 
+it("completes emoji names at the caret without sending, on desktop and mobile", async () => {
+	await freshSession()
+	const before = runs.length
+	const input = page.getByLabel("Message", { exact: true })
+	await input.fill("That was :facep")
+	await page.getByRole("option", { name: ":facepalm:", exact: true }).waitFor()
+	await input.press("ArrowDown")
+	await input.press("ArrowUp")
+	await input.press("Enter")
+	expect(await input.inputValue()).toBe("That was 🤦")
+	expect(runs).toHaveLength(before)
+	await input.type(" indeed")
+	expect(await input.inputValue()).toBe("That was 🤦 indeed")
+	await page.setViewportSize({ width: 390, height: 844 })
+	try {
+		await input.fill("Before :facepalm: after")
+		await input.evaluate((element: HTMLTextAreaElement) => {
+			element.setSelectionRange("Before :facep".length, "Before :facep".length)
+			document.dispatchEvent(new Event("selectionchange"))
+		})
+		await page.getByRole("option", { name: ":facepalm:", exact: true }).click()
+		expect(await input.inputValue()).toBe("Before 🤦 after")
+		await input.fill(":smile")
+		await page.getByRole("listbox", { name: "Emoji suggestions" }).waitFor()
+		expect(
+			await page
+				.getByRole("option")
+				.first()
+				.evaluate(
+					(element) =>
+						element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width,
+				),
+		).toBeGreaterThan(0.8)
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+		await page.screenshot({ path: "/tmp/clara-emoji-mobile.png", fullPage: true })
+		await input.press("Escape")
+		expect(await page.getByRole("listbox", { name: "Emoji suggestions" }).count()).toBe(0)
+		expect(await input.inputValue()).toBe(":smile")
+		expect(runs).toHaveLength(before)
+	} finally {
+		await input.fill("")
+		await page.setViewportSize({ width: 1280, height: 720 })
+	}
+})
+
 it("keeps saved reactions visible away from hover and restores the selected reaction after reload", async () => {
 	const before = runs.length
 	await freshSession()
