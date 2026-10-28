@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { recognitionTools } from "./recognition"
 import { listenToSpeech } from "../audio/listen"
-import { transcribeOwnedAudioAsset } from "../audio/transcription"
+import { transcribeAudio } from "../audio/transcription"
 import { getBuiltinToolDefinitions } from "./registry"
 
 vi.mock("../integrations/audio-input", () => ({ audioInputs: vi.fn() }))
 vi.mock("../audio/listen", () => ({ listenToSpeech: vi.fn() }))
 vi.mock("../integrations/asr", () => ({ recognitionStatus: vi.fn() }))
 vi.mock("../audio/transcription", () => ({
-	transcriptionConfig: () => ({}),
-	transcribeOwnedAudioAsset: vi.fn(),
-	transcribeWorkspaceAudio: vi.fn(),
+	transcribeAudio: vi.fn(),
 }))
 afterEach(() => vi.resetAllMocks())
 const transcribe = recognitionTools.find((t) => t.name === "transcribe_audio")!
@@ -31,29 +29,33 @@ describe("Qwen speech recognition tools", () => {
 		}
 	})
 	it("accepts an owned asset with context, language and numeric token strings", async () => {
-		vi.mocked(transcribeOwnedAudioAsset).mockResolvedValue({
+		vi.mocked(transcribeAudio).mockResolvedValue({
 			transcript: "Καλημέρα",
 			language: "Greek",
 			durationMs: 1000,
 			transcriptionModel: "Qwen3-ASR-0.6B",
 			transcriptionStatus: "complete",
+			segments: [{ startMs: 0, endMs: 1000, text: "Καλημέρα" }],
 		})
-		await transcribe.execute({ asset_id: "owned", language: "Greek", context: "Clara", max_new_tokens: "2048" })
-		expect(vi.mocked(transcribeOwnedAudioAsset).mock.calls[0][1]?.config?.backend).toBe("qwen")
-		expect(transcribeOwnedAudioAsset).toHaveBeenCalledWith(
-			"owned",
-			expect.objectContaining({
-				recognition: { language: "Greek", context: "Clara", max_new_tokens: 2048 },
-			}),
+		await transcribe.execute({
+			asset_id: "owned",
+			language: "Greek",
+			context: "Clara".repeat(1000),
+			max_new_tokens: "16000",
+		})
+		expect(transcribeAudio).toHaveBeenCalledWith(
+			{ assetId: "owned", audioPath: undefined },
+			{ language: "Greek", context: "Clara".repeat(1000), max_new_tokens: 16000 },
+			undefined,
 		)
 	})
-	it.each([{}, { audio_path: "clip.wav", asset_id: "owned" }, { asset_id: "owned", max_new_tokens: 20 }])(
-		"rejects ambiguous or invalid inputs before transcription",
-		async (args) => {
-			await expect(transcribe.execute(args)).rejects.toThrow()
-			expect(transcribeOwnedAudioAsset).not.toHaveBeenCalled()
-		},
-	)
+	it.each([
+		{ asset_id: "owned", max_new_tokens: 0 },
+		{ asset_id: "owned", max_new_tokens: 1.5 },
+	])("rejects ambiguous or invalid inputs before transcription", async (args) => {
+		await expect(transcribe.execute(args)).rejects.toThrow()
+		expect(transcribeAudio).not.toHaveBeenCalled()
+	})
 	it("retains the recording for a retry without attaching it when the GPU is busy", async () => {
 		vi.mocked(listenToSpeech).mockResolvedValue({
 			asset: { id: "saved" } as Awaited<ReturnType<typeof listenToSpeech>>["asset"],
@@ -64,7 +66,7 @@ describe("Qwen speech recognition tools", () => {
 			transcript: null,
 			error: "B60 is busy",
 		})
-		vi.mocked(transcribeOwnedAudioAsset).mockRejectedValue(new Error("B60 is busy"))
+		vi.mocked(transcribeAudio).mockRejectedValue(new Error("B60 is busy"))
 		const result = await listen.execute({})
 		expect(result).toMatchObject({
 			ok: true,

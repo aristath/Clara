@@ -1,54 +1,31 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { recognizeWav, recognitionStatus } from "./asr"
+import { afterEach, expect, it, vi } from "vitest"
+import { recognitionStatus } from "./asr"
 
-vi.mock("node:fs/promises", () => ({
-	stat: () => Promise.resolve({ size: 100 }),
-	readFile: () => Promise.resolve(Buffer.alloc(100)),
+vi.mock("../audio/config", () => ({
+	audioConfig: () => ({
+		baseURL: "http://127.0.0.1:8894",
+		model: "Qwen/Qwen3-ASR-1.7B",
+		limits: { maxResponseBytes: 67108864, metadataTimeoutSeconds: 120 },
+	}),
 }))
 afterEach(() => vi.unstubAllGlobals())
-const result = {
-	transcript: "Hello",
-	language: "English",
-	durationMs: 1000,
-	transcriptionModel: "Qwen3-ASR-0.6B",
-	transcriptionStatus: "complete",
-	segments: [{ startMs: 0, endMs: 1000, text: "Hello" }],
-}
-
-describe("Qwen recognition client", () => {
-	it("makes one private submission with context and cancellation", async () => {
-		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(result))
-		vi.stubGlobal("fetch", fetch)
-		await expect(
-			recognizeWav("private.wav", { language: "English", context: "Clara" }, new AbortController().signal),
-		).resolves.toMatchObject({ ...result, language: "en" })
-		expect(fetch).toHaveBeenCalledTimes(1)
-		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toMatchObject({
-			language: "English",
-			context: "Clara",
-		})
-	})
-	it("reports recognition contention without retrying or falling back", async () => {
-		const fetch = vi.fn(() => Promise.resolve(Response.json({ detail: "busy" }, { status: 409 })))
-		vi.stubGlobal("fetch", fetch)
-		await expect(recognizeWav("private.wav")).rejects.toThrow(/Recognition is busy/)
-		expect(fetch).toHaveBeenCalledTimes(1)
-	})
-	it.each([
-		{ ...result, segments: [{ startMs: -1, endMs: 1000, text: "bad" }] },
-		{ ...result, transcriptionModel: "whisper" },
-	])("rejects malformed transcripts or the wrong model", async (bad) => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(() => Promise.resolve(Response.json(bad))),
-		)
-		await expect(recognizeWav("private.wav")).rejects.toThrow(/Invalid ASR/)
-	})
-	it("requires pinned model identity from the backend", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(() => Promise.resolve(Response.json({ ok: true, languages: ["Greek"], models: {} }))),
-		)
-		await expect(recognitionStatus()).rejects.toThrow(/Invalid ASR/)
-	})
+it("reads pinned recognition metadata with cancellation", async () => {
+	const status = {
+		ok: true,
+		model: "Qwen3-ASR-1.7B",
+		languages: ["Greek"],
+		models: { repo: "Qwen/Qwen3-ASR-1.7B", revision: "pinned" },
+	}
+	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(status))
+	vi.stubGlobal("fetch", fetch)
+	expect(await recognitionStatus(new AbortController().signal)).toEqual(status)
+	expect(fetch).toHaveBeenCalledOnce()
+	expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
+})
+it("rejects unpinned backend metadata", async () => {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(() => Promise.resolve(Response.json({ ok: true, languages: ["Greek"], models: {} }))),
+	)
+	await expect(recognitionStatus()).rejects.toThrow(/Invalid ASR metadata/)
 })

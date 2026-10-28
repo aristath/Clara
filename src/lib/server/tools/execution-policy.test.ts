@@ -93,3 +93,9 @@ it("keeps scheduling controls out of every ordinary builtin schema", () => {
 		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
 	}
 })
+
+it("serializes file transcription across profiles without reserving the media GPU", () => {
+	expect(executionResources("transcribe_audio", {}, "user-1")).toEqual(["host:asr-files"])
+	expect(executionResources("transcribe_audio", {}, "other")).toEqual(["host:asr-files"])
+	expect(executionResources("listen_to_speech", {}, "user-1")).toEqual([])
+})

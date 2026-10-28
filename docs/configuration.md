@@ -161,8 +161,8 @@ shared `.clara` root, independently of `workspace`.
 ## Media, audio, and remote access
 
 - [Images](images.md): `IMAGEGEN_BASE_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_TIMEOUT_MS`.
-- [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, `ASR_BASE_URL`, host devices,
-  wake detection, and recorded-audio `CLARA_ASR_BACKEND`/Whisper configuration.
+- [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, host devices, wake detection,
+  and recognition settings in [`data/audio.json`](../data/audio.json).
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
 - [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
 - [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.

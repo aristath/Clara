@@ -14,14 +14,6 @@ for name, marker, flags in [
             "QWEN_ASR_DEVICE": "cpu",
         },
     ),
-    (
-        "clara.service",
-        "--env HOME=/var/home/aristath",
-        {
-            "CLARA_ASR_BACKEND": "qwen",
-            "ASR_BASE_URL": "http://127.0.0.1:8894",
-        },
-    ),
 ]:
     path = directory / name
     source = path.read_text()

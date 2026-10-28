@@ -1,3 +1,4 @@
+import { audioConfig } from "../audio/config"
 import { execFile, spawn } from "node:child_process"
 import { promisify } from "node:util"
 import { saveAssetBuffer } from "../chat/assets"
@@ -70,8 +71,12 @@ export async function recordAudioAsset(
 	signal?: AbortSignal,
 	onPcm?: (chunk: Buffer) => void,
 ) {
-	if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 120)
-		throw new Error("duration_seconds must be an integer from 1 to 120")
+	if (
+		!Number.isSafeInteger(durationSeconds) ||
+		durationSeconds < 1 ||
+		durationSeconds * 32000 > audioConfig().limits.maxAudioBytes
+	)
+		throw new Error("duration_seconds must be a positive integer within the configured audio byte limit")
 	signal?.throwIfAborted()
 	if (active) throw new Error("Clara is already recording. Stop the active recording first.")
 	const recording = { userId: currentUserId(), controller: new AbortController() }
