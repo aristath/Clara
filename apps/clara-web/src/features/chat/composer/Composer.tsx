@@ -2,7 +2,8 @@ import type { ChatAttachmentPart, VoiceListenerStatus } from "@clara/shared"
 import { Tooltip } from "@mantine/core"
 import { Brain, CircleStop, SendHorizontal, Mic, MicOff } from "lucide-react"
 import { type FormEvent, type KeyboardEvent } from "react"
-import { IconButton, Textarea } from "@/ui"
+import { IconButton } from "@/ui"
+import { EmojiTextarea } from "./EmojiTextarea"
 import { AssetMenu } from "./AssetMenu"
 import { PendingAttachments } from "./PendingAttachments"
 import { PlaybackMeter } from "./PlaybackMeter"
@@ -100,7 +101,7 @@ export function Composer({
 							{partial}
 						</output>
 					)}
-					<Textarea
+					<EmojiTextarea
 						aria-label="Message"
 						placeholder={placeholder}
 						value={draft}
