@@ -1,0 +1,11 @@
+{
+	"modelsDir": "models/epicure",
+	"limits": {
+		"maxRequestBytes": 4194304,
+		"maxResponseBytes": 67108864,
+		"maxModelBytes": 1073741824,
+		"maxPairPageBytes": 8388608,
+		"maxConcurrentQueries": 8
+	},
+	"pairPageSize": 1000
+}

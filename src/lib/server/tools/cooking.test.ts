@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest"
+import { closeCookingEngine } from "../cooking/epicure"
+import { afterAll, describe, expect, it } from "vitest"
 import { cookingTools } from "./cooking"
 import type { ToolResult } from "./types"
+
+afterAll(closeCookingEngine)
 
 const expectedNames = [
 	"cooking_ingredient_search",
@@ -24,10 +27,10 @@ function tool(name: (typeof expectedNames)[number]) {
 	return found
 }
 
-function execute(name: (typeof expectedNames)[number], args: Record<string, unknown>): ToolResult {
-	const value = tool(name).execute(args)
-	if (value instanceof Promise || typeof value === "string") throw new Error(`${name} returned an unexpected result`)
-	return value
+async function execute(name: (typeof expectedNames)[number], args: Record<string, unknown>): Promise<ToolResult> {
+	const result = await tool(name).execute(args)
+	if (typeof result === "string") throw new Error(`${name} returned an unexpected result`)
+	return result
 }
 
 describe("cooking tools", () => {
@@ -45,8 +48,8 @@ describe("cooking tools", () => {
 		expect(properties.ingredients).toMatchObject({ minItems: 2 })
 	})
 
-	it("searches ingredients and returns model provenance", () => {
-		const result = execute("cooking_ingredient_search", { query: "aubergine", limit: 5 })
+	it("searches ingredients and returns model provenance", async () => {
+		const result = await execute("cooking_ingredient_search", { query: "eggplant", limit: 5 })
 		expect(result.ok).toBe(true)
 		const results = result.data?.results as { name: string }[]
 		const model = result.data?.model as { local: boolean; vocabularySize: number }
@@ -54,8 +57,8 @@ describe("cooking tools", () => {
 		expect(model).toMatchObject({ local: true, vocabularySize: 1790 })
 	})
 
-	it("supports constrained multi-model pairing discovery", () => {
-		const result = execute("cooking_find_pairings", {
+	it("supports constrained multi-model pairing discovery", async () => {
+		const result = await execute("cooking_find_pairings", {
 			ingredients: ["tomato", "basil"],
 			perspective: "all",
 			diet: "vegan",
@@ -64,18 +67,22 @@ describe("cooking tools", () => {
 		})
 		expect(result.ok).toBe(true)
 		expect(result.data?.ingredients).toEqual(["tomato", "basil"])
-		expect(Array.isArray(result.data?.consensus)).toBe(true)
-		const singleModel = execute("cooking_find_pairings", { ingredients: ["miso"], perspective: "core", limit: 2 })
+		expect(Object.keys(result.data?.perspectives as object)).toHaveLength(3)
+		const singleModel = await execute("cooking_find_pairings", {
+			ingredients: ["miso"],
+			perspective: "core",
+			limit: 2,
+		})
 		expect(singleModel.data?.perspective).toBe("balanced")
-		expect(singleModel.data?.consensus).toEqual([])
+		expect(singleModel.data).not.toHaveProperty("consensus")
 	})
 
-	it("runs every chef operation through validated tool arguments", () => {
+	it("runs every chef operation through validated tool arguments", async () => {
 		const calls: [(typeof expectedNames)[number], Record<string, unknown>][] = [
 			["cooking_ingredient_profile", { ingredient: "miso" }],
 			["cooking_neighbors", { ingredient: "chicken", perspective: "chemistry", limit: 3 }],
 			["cooking_pairing_score", { ingredient_a: "tomato", ingredient_b: "basil" }],
-			["cooking_dish_analysis", { ingredients: ["tomato", "basil", "mozzarella"], limit: 4 }],
+			["cooking_dish_analysis", { ingredients: ["tomato", "basil", "mozzarella_cheese"], limit: 4 }],
 			["cooking_compare_perspectives", { ingredient: "saffron", limit: 4 }],
 			[
 				"cooking_morph",
@@ -109,31 +116,70 @@ describe("cooking tools", () => {
 			],
 		]
 		for (const [name, args] of calls) {
-			expect(execute(name, args).ok).toBe(true)
+			expect((await execute(name, args)).ok).toBe(true)
 		}
 	})
 
-	it("rejects malformed perspectives, targets, lists, and numeric bounds", () => {
-		expect(() => tool("cooking_neighbors").execute({ ingredient: "miso", perspective: "magic" })).toThrow()
-		expect(() => tool("cooking_find_pairings").execute({ ingredients: "miso" })).toThrow()
-		expect(() => execute("cooking_find_pairings", { ingredients: ["miso"], diet: "pescatarian" })).toThrow()
-		expect(() =>
-			tool("cooking_morph").execute({ seed: "rice", target: { kind: "direction" }, angle_degrees: 30 }),
-		).toThrow()
-		expect(() =>
-			execute("cooking_morph", {
-				seed: "rice",
-				target: { kind: "ingredient", name: "lemon" },
-				angle_degrees: 91,
-			}),
-		).toThrow()
-		expect(() =>
-			execute("cooking_compare_targets", {
-				target_a: { kind: "flavour", name: "sweet" },
-				target_b: { kind: "ingredient", name: "lemon" },
-			}),
-		).toThrow()
-		expect(() => execute("cooking_closest_modes", { ingredient: "miso", kind: "cluster" })).toThrow()
-		expect(() => tool("cooking_ingredient_search").execute({ query: "pepper", limit: 0 })).toThrow()
+	it("pages dish pairs while retaining the full summary using canonical ingredients", async () => {
+		const args = { ingredients: ["scallion", "rice", "garlic"], pair_limit: 2 }
+		const first = (await execute("cooking_dish_analysis", args)).data
+		const second = (await execute("cooking_dish_analysis", { ...args, pair_offset: 2 })).data
+		expect(first?.ingredients).toEqual(["scallion", "rice", "garlic"])
+		expect(first?.pairs).toHaveLength(2)
+		expect(first?.pairsPage).toMatchObject({ offset: 0, limit: 2, total: 3, nextOffset: 2 })
+		expect(second?.pairs).toHaveLength(1)
+		expect(second?.pairsPage).toMatchObject({ offset: 2, total: 3, nextOffset: null })
+		expect(second?.perspectives).toEqual(first?.perspectives)
+	})
+
+	it("evaluates explicit candidates and supports upstream preparation matching", async () => {
+		const result = await execute("cooking_find_pairings", {
+			ingredients: ["fresh minced ginger", "rice"],
+			candidates: ["tofu", "chicken", "miso"],
+			limit: 3,
+		})
+		expect(result.data?.ingredients).toEqual(["ginger", "rice"])
+		for (const rows of Object.values(result.data?.perspectives as Record<string, { ingredient: string }[]>)) {
+			expect(rows).toHaveLength(3)
+			expect(rows.every((row) => ["tofu", "chicken", "miso"].includes(row.ingredient))).toBe(true)
+		}
+	})
+
+	it("rejects unsupported ingredient wording instead of guessing", async () => {
+		for (const ingredient of ["scallions", "aubergine", "gigner"]) {
+			await expect(execute("cooking_neighbors", { ingredient })).rejects.toThrow(/Unknown ingredient/)
+		}
+		const result = await execute("cooking_ingredient_search", { query: "scallion" })
+		expect((result.data?.results as { name: string }[]).map((row) => row.name)).toEqual([
+			"scallion",
+			"scallion_oil",
+		])
+	})
+
+	it("rejects malformed arguments through the Go boundary", async () => {
+		const invalid: [(typeof expectedNames)[number], Record<string, unknown>][] = [
+			["cooking_neighbors", { ingredient: "miso", perspective: "magic" }],
+			["cooking_find_pairings", { ingredients: "miso" }],
+			["cooking_find_pairings", { ingredients: ["miso"], diet: "pescatarian" }],
+			["cooking_morph", { seed: "rice", target: { kind: "direction" }, angle_degrees: 30 }],
+			[
+				"cooking_compare_targets",
+				{ target_a: { kind: "flavour", name: "sweet" }, target_b: { kind: "ingredient", name: "lemon" } },
+			],
+			["cooking_closest_modes", { ingredient: "miso", kind: "cluster" }],
+			["cooking_ingredient_search", { query: "pepper", limit: 0 }],
+		]
+		for (const [name, args] of invalid) await expect(execute(name, args)).rejects.toThrow()
+	})
+	it("allows geometric rotations beyond the former 90-degree policy cutoff", async () => {
+		expect(
+			(
+				await execute("cooking_morph", {
+					seed: "rice",
+					target: { kind: "ingredient", name: "lemon" },
+					angle_degrees: 120,
+				})
+			).ok,
+		).toBe(true)
 	})
 })

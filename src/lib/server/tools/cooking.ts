@@ -1,33 +1,20 @@
-import {
-	getEpicureEngine,
-	type CookingDiet,
-	type CookingPerspective,
-	type CookingPerspectiveInput,
-	type CookingTarget,
-} from "../cooking/epicure"
+import { cookingQuery } from "../cooking/epicure"
 import { llmString } from "../llm/strings"
-import { requiredStringArg, type BuiltinTool, type ToolResult } from "./types"
+import { type BuiltinTool, type ToolResult } from "./types"
 
-const PERSPECTIVE_ALIASES: Record<string, CookingPerspective> = {
-	recipe_context: "recipe_context",
-	cooc: "recipe_context",
-	practical: "recipe_context",
-	balanced: "balanced",
-	core: "balanced",
-	chemistry: "chemistry",
-	chem: "chemistry",
-}
+const PERSPECTIVES = ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"] as const
+
 const MODE_KINDS = new Set(["binary", "continuous", "factor"])
 
 const perspectiveProperty = {
 	type: "string",
-	enum: Object.keys(PERSPECTIVE_ALIASES),
+	enum: PERSPECTIVES,
 	description: "",
 } as const
 
 const allPerspectiveProperty = {
 	type: "string",
-	enum: [...Object.keys(PERSPECTIVE_ALIASES), "all"],
+	enum: [...PERSPECTIVES, "all"],
 	description: "",
 } as const
 
@@ -36,10 +23,9 @@ const ingredientsProperty = {
 	type: "array",
 	items: { type: "string" },
 	minItems: 1,
-	maxItems: 30,
 	description: "",
 } as const
-const limitProperty = { type: "integer", minimum: 1, maximum: 50, description: "" } as const
+const limitProperty = { type: "integer", minimum: 1, description: "" } as const
 const targetProperty = {
 	type: "object",
 	properties: {
@@ -53,74 +39,6 @@ const targetProperty = {
 
 function result(data: Record<string, unknown>): ToolResult {
 	return { ok: true, text: llmString("tool_results.cooking.completed"), data }
-}
-
-function perspective(value: unknown, field: string, fallback: CookingPerspective): CookingPerspective {
-	if (value === undefined || value === null || value === "") return fallback
-	const raw = requiredStringArg(value, field).trim().toLowerCase()
-	const resolved = PERSPECTIVE_ALIASES[raw]
-	if (!resolved) throw new Error(`${field} must be recipe_context, balanced, or chemistry`)
-	return resolved
-}
-
-function perspectiveOrAll(value: unknown): CookingPerspectiveInput {
-	if (value === undefined || value === null || value === "") return "all"
-	const raw = requiredStringArg(value, "perspective").trim().toLowerCase()
-	if (raw === "all") return "all"
-	return perspective(raw, "perspective", "balanced")
-}
-
-function integer(value: unknown, field: string, fallback: number, minimum: number, maximum: number): number {
-	if (value === undefined || value === null || value === "") return fallback
-	if (!Number.isSafeInteger(value) || (value as number) < minimum || (value as number) > maximum) {
-		throw new Error(`${field} must be an integer from ${minimum} through ${maximum}`)
-	}
-	return value as number
-}
-
-function numberInRange(value: unknown, field: string, fallback: number, minimum: number, maximum: number): number {
-	if (value === undefined || value === null || value === "") return fallback
-	if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) {
-		throw new Error(`${field} must be a number from ${minimum} through ${maximum}`)
-	}
-	return value
-}
-
-function strings(value: unknown, field: string, required = false): string[] {
-	if (value === undefined || value === null) {
-		if (required) throw new Error(`${field} is required`)
-		return []
-	}
-	if (!Array.isArray(value) || (required && value.length === 0) || value.length > 30) {
-		throw new Error(`${field} must be a ${required ? "non-empty " : ""}array of at most 30 strings`)
-	}
-	return value.map((item, index) => requiredStringArg(item, `${field}[${index}]`).trim())
-}
-
-function diet(value: unknown): CookingDiet {
-	if (value === undefined || value === null || value === "") return "any"
-	const selected = requiredStringArg(value, "diet").trim().toLowerCase()
-	if (selected !== "any" && selected !== "vegetarian" && selected !== "vegan") {
-		throw new Error("diet must be any, vegetarian, or vegan")
-	}
-	return selected
-}
-
-function target(value: unknown, field: string): CookingTarget {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${field} must be an object`)
-	const record = value as Record<string, unknown>
-	const kind = requiredStringArg(record.kind, `${field}.kind`).trim()
-	if (kind !== "ingredient" && kind !== "direction" && kind !== "mode") {
-		throw new Error(`${field}.kind must be ingredient, direction, or mode`)
-	}
-	return { kind, name: requiredStringArg(record.name, `${field}.name`).trim() }
-}
-
-function optionalModeKind(value: unknown): string | undefined {
-	if (value === undefined || value === null || value === "") return undefined
-	const kind = requiredStringArg(value, "kind").trim().toLowerCase()
-	if (!MODE_KINDS.has(kind)) throw new Error("kind must be binary, continuous, or factor")
-	return kind
 }
 
 export const cookingTools: BuiltinTool[] = [
@@ -139,16 +57,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const engine = getEpicureEngine()
-			return result({
-				results: engine.searchIngredients(
-					requiredStringArg(args.query, "query").trim(),
-					integer(args.limit, "limit", 10, 1, 50),
-				),
-				model: { local: true, ...engine.info() },
-			})
-		},
+		execute: async (args, ctx) => result(await cookingQuery("ingredient_search", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_ingredient_profile",
@@ -165,8 +74,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(getEpicureEngine().ingredientProfile(requiredStringArg(args.ingredient, "ingredient"))),
+		execute: async (args, ctx) => result(await cookingQuery("ingredient_profile", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_neighbors",
@@ -187,14 +95,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().neighbors(
-					requiredStringArg(args.ingredient, "ingredient"),
-					perspective(args.perspective, "perspective", "balanced"),
-					integer(args.limit, "limit", 10, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("neighbors", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_find_pairings",
@@ -212,6 +113,8 @@ export const cookingTools: BuiltinTool[] = [
 						include_groups: ingredientsProperty,
 						exclude_groups: ingredientsProperty,
 						exclude_ingredients: ingredientsProperty,
+						candidates: ingredientsProperty,
+						candidate_query: { type: "string", description: "" },
 						limit: limitProperty,
 					},
 					required: ["ingredients"],
@@ -219,20 +122,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().findPairings(
-					strings(args.ingredients, "ingredients", true),
-					perspectiveOrAll(args.perspective),
-					integer(args.limit, "limit", 12, 1, 50),
-					{
-						diet: diet(args.diet),
-						includeGroups: strings(args.include_groups, "include_groups"),
-						excludeGroups: strings(args.exclude_groups, "exclude_groups"),
-						excludeIngredients: strings(args.exclude_ingredients, "exclude_ingredients"),
-					},
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("find_pairings", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_pairing_score",
@@ -249,13 +139,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().pairingScore(
-					requiredStringArg(args.ingredient_a, "ingredient_a"),
-					requiredStringArg(args.ingredient_b, "ingredient_b"),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("pairing_score", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_dish_analysis",
@@ -266,19 +150,18 @@ export const cookingTools: BuiltinTool[] = [
 				description: "",
 				parameters: {
 					type: "object",
-					properties: { ingredients: { ...ingredientsProperty, minItems: 2 }, limit: limitProperty },
+					properties: {
+						ingredients: { ...ingredientsProperty, minItems: 2 },
+						limit: limitProperty,
+						pair_offset: { type: "integer", minimum: 0, description: "" },
+						pair_limit: { type: "integer", minimum: 1, description: "" },
+					},
 					required: ["ingredients"],
 					additionalProperties: false,
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().analyzeDish(
-					strings(args.ingredients, "ingredients", true),
-					integer(args.limit, "limit", 10, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("dish_analysis", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_compare_perspectives",
@@ -295,13 +178,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().comparePerspectives(
-					requiredStringArg(args.ingredient, "ingredient"),
-					integer(args.limit, "limit", 10, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("compare_perspectives", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_morph",
@@ -316,7 +193,7 @@ export const cookingTools: BuiltinTool[] = [
 						seed: ingredientProperty,
 						perspective: perspectiveProperty,
 						target: targetProperty,
-						angle_degrees: { type: "number", minimum: 0, maximum: 90, description: "" },
+						angle_degrees: { type: "number", description: "" },
 						limit: limitProperty,
 					},
 					required: ["seed", "target"],
@@ -324,16 +201,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().morph(
-					requiredStringArg(args.seed, "seed"),
-					perspective(args.perspective, "perspective", "balanced"),
-					target(args.target, "target"),
-					numberInRange(args.angle_degrees, "angle_degrees", 25, 0, 90),
-					integer(args.limit, "limit", 10, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("morph", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_pareto_navigate",
@@ -355,15 +223,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().paretoNavigate(
-					requiredStringArg(args.seed, "seed"),
-					perspective(args.perspective, "perspective", "balanced"),
-					target(args.target, "target"),
-					integer(args.limit, "limit", 12, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("pareto_navigate", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_list_targets",
@@ -385,19 +245,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const kind = requiredStringArg(args.kind, "kind").trim()
-			if (kind !== "direction" && kind !== "mode") throw new Error("kind must be direction or mode")
-			const query = args.query === undefined ? "" : requiredStringArg(args.query, "query")
-			return result(
-				getEpicureEngine().listTargets(
-					perspective(args.perspective, "perspective", "balanced"),
-					kind,
-					query,
-					integer(args.limit, "limit", 20, 1, 50),
-				),
-			)
-		},
+		execute: async (args, ctx) => result(await cookingQuery("list_targets", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_closest_modes",
@@ -419,15 +267,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().closestModes(
-					requiredStringArg(args.ingredient, "ingredient"),
-					perspective(args.perspective, "perspective", "balanced"),
-					optionalModeKind(args.kind),
-					integer(args.limit, "limit", 5, 1, 50),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("closest_modes", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_cultural_profile",
@@ -444,7 +284,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => result(getEpicureEngine().culturalProfile(requiredStringArg(args.ingredient, "ingredient"))),
+		execute: async (args, ctx) => result(await cookingQuery("cultural_profile", args, ctx?.signal)),
 	},
 	{
 		name: "cooking_compare_targets",
@@ -465,13 +305,6 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) =>
-			result(
-				getEpicureEngine().compareTargets(
-					perspective(args.perspective, "perspective", "balanced"),
-					target(args.target_a, "target_a"),
-					target(args.target_b, "target_b"),
-				),
-			),
+		execute: async (args, ctx) => result(await cookingQuery("compare_targets", args, ctx?.signal)),
 	},
 ]
