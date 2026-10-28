@@ -85,6 +85,9 @@ it("groups saved continuations on desktop and mobile while keeping inspection, e
 		const groups = page.locator(".activity-group")
 		await groups.nth(1).waitFor()
 		expect(await groups.count()).toBe(2)
+		expect(await groups.nth(1).locator(":scope > summary").textContent()).toBe(
+			"tools_list • Thinking • memory_query • Thinking • memory_record",
+		)
 		const pulse = await groups.nth(1).evaluate((node) => {
 			node.setAttribute("data-processing", "true")
 			return getComputedStyle(node.querySelector(".activity-label")!).animationName

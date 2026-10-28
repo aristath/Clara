@@ -188,6 +188,10 @@ describe("chat/MessageList", () => {
 		const groups = [...view.container.querySelectorAll<HTMLDetailsElement>(".activity-group")]
 		expect(groups).toHaveLength(2)
 		expect(groups.every((group) => !group.open)).toBe(true)
+		expect(groups[0].querySelector("summary")?.textContent).toBe("Thinking")
+		expect(groups[1].querySelector("summary")?.textContent).toBe(
+			"tools_list • Thinking • memory_query • Thinking • memory_record",
+		)
 		expect(groups[0].textContent).toContain("Check the correction")
 		expect(groups[1].querySelectorAll(".activity-steps > li")).toHaveLength(5)
 		expect(groups[1].textContent).toMatch(/tools_list.*Look up.*memory_query.*Save the record.*memory_record/s)
@@ -214,9 +218,10 @@ describe("chat/MessageList", () => {
 					: [
 							thought("Plan"),
 							{ type: "tool_call", id: "query", name: "memory_query", args: {} },
-							...(step === 2
+							...(step >= 2
 								? [{ type: "tool_result" as const, id: "query", name: "memory_query", result: "Done" }]
 								: []),
+							...(step >= 2 ? [thought("Consider the result")] : []),
 						]
 			return (
 				<>
@@ -224,8 +229,8 @@ describe("chat/MessageList", () => {
 					<MessageList
 						{...props}
 						messages={[{ id: 8, role: "assistant", content: normalizeContent({ parts }) }]}
-						activeAssistantId={step < 2 ? 8 : null}
-						isRunning={step < 2}
+						activeAssistantId={step < 3 ? 8 : null}
+						isRunning={step < 3}
 					/>
 				</>
 			)
@@ -239,11 +244,40 @@ describe("chat/MessageList", () => {
 		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
 		expect(view.container.querySelector(".activity-group")).toBe(group)
 		expect(group.open).toBe(true)
-		expect(group.querySelector("summary")?.textContent).toBe("Tool call: memory_query…")
+		expect(group.querySelector("summary")?.textContent).toBe("Thinking • memory_query…")
+		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
+		expect(group.querySelector("summary")?.textContent).toBe("Thinking • memory_query • Thinking…")
 		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
 		expect(group.getAttribute("data-processing")).toBe("false")
-		expect(group.querySelector("summary")?.textContent).toBe("Thinking")
+		expect(group.querySelector("summary")?.textContent).toBe("Thinking • memory_query • Thinking")
 		expect(group.open).toBe(true)
+	})
+
+	it("shows every repeated tool invocation in the closed summary", async () => {
+		view = await renderUi(
+			<MessageList
+				{...listProps([
+					{
+						id: 9,
+						role: "assistant",
+						content: normalizeContent({
+							parts: [
+								thought("Start checking"),
+								...Array.from({ length: 10 }, (_, index) =>
+									action(`query-${index}`, "memory_query"),
+								).flat(),
+								thought("Consider what I found"),
+							],
+						}),
+					},
+				])}
+			/>,
+		)
+		const group = view.container.querySelector<HTMLDetailsElement>(".activity-group")!
+		expect(group.open).toBe(false)
+		expect(group.querySelector("summary")?.textContent).toBe(
+			["Thinking", ...Array<string>(10).fill("memory_query"), "Thinking"].join(" • "),
+		)
 	})
 
 	it("preserves inline sound controls and treats quoted thinking tags as ordinary code", async () => {
@@ -308,9 +342,10 @@ describe("chat/MessageList", () => {
 		view = await renderUi(<Background />)
 		const group = view.container.querySelector<HTMLDetailsElement>(".activity-group")!
 		expect(group.getAttribute("aria-busy")).toBe("true")
-		expect(group.querySelector("summary")?.textContent).toBe("Tool call: generate_video…")
+		expect(group.querySelector("summary")?.textContent).toBe("generate_video…")
 		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
 		expect(group.getAttribute("aria-busy")).toBe("false")
+		expect(group.querySelector("summary")?.textContent).toBe("generate_video")
 		expect(group.textContent).toContain("cancelled")
 	})
 
