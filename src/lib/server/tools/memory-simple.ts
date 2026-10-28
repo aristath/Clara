@@ -7,7 +7,7 @@ import { chatStore } from "../chat/file-store"
 import { getChatRun } from "../chat/run-state"
 import { toolResultStatus, contentText, type MessagePart } from "@clara/shared"
 import { isContinuation } from "../chat/continuation"
-import { requireMarkdownMemory, markdownMemoryEngine } from "../memory/markdown-config"
+import { markdownMemoryEngine } from "../memory/markdown-config"
 import { memoryText, patchMemoryRecord } from "../memory/records"
 import { originalAccounts } from "../memory/user-history"
 import { captureSources } from "../memory/capture-sources"
@@ -118,7 +118,6 @@ const id = { type: "string", description: "" }
 export const simpleMemoryTools: BuiltinTool[] = [
 	tool("memory_search", { text: { type: "string", description: "" } }, ["text"], async (args, ctx) => {
 		const settings = await loadSettings()
-		requireMarkdownMemory(settings)
 		const engine = markdownMemoryEngine(settings)
 		const result = await engine.run(
 			"search",
@@ -153,7 +152,6 @@ export const simpleMemoryTools: BuiltinTool[] = [
 	}),
 	tool("memory_read", { id }, [], async (args, ctx) => {
 		const settings = await loadSettings()
-		requireMarkdownMemory(settings)
 		const document = await markdownMemoryEngine(settings).run(
 			"get",
 			{ id: args.id === undefined ? savedMemoryId(ctx) : requiredStringArg(args.id, "id") },
@@ -171,7 +169,6 @@ export const simpleMemoryTools: BuiltinTool[] = [
 	}),
 	tool("memory_update", { id, text: { type: "string", description: "" } }, ["id", "text"], async (args, ctx) => {
 		const settings = await loadSettings()
-		requireMarkdownMemory(settings)
 		const memoryId = requiredStringArg(args.id, "id")
 		const sources = captureSources(ctx)
 		const receipt = await patchMemoryRecord(
@@ -191,7 +188,6 @@ export const simpleMemoryTools: BuiltinTool[] = [
 	}),
 	tool("memory_delete", { id }, ["id"], async (args, ctx) => {
 		const settings = await loadSettings()
-		requireMarkdownMemory(settings)
 		const memoryId = requiredStringArg(args.id, "id")
 		await markdownMemoryEngine(settings).run(
 			"delete",

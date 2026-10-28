@@ -103,14 +103,11 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		contextSize: 262144,
 		workspace: "/tmp",
 		memoryStore: {
-			backend: "markdown",
-			mem0: {
-				userId: "remember-owner",
-				collectionName: "inline",
-				embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
-				embeddingModel: "test",
-				embeddingDims: 2,
-			},
+			userId: "remember-owner",
+			collectionName: "inline",
+			embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+			embeddingModel: "test",
+			embeddingDims: 2,
 		},
 		mcpServers: [],
 		memoryContext: { enabled: true, user: { limit: 3, minScore: 0.5 }, assistant: { limit: 0, minScore: 0.8 } },
@@ -193,7 +190,7 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 		).not.toContain("Mary recommended")
 		const other = markdownMemoryEngine({
 			...config,
-			memoryStore: { backend: "markdown", mem0: { userId: "other-remember-owner", collectionName: "inline" } },
+			memoryStore: { userId: "other-remember-owner", collectionName: "inline" },
 		})
 		expect((await other.run("query", {})).items).toEqual([])
 		const user = files.appendMessage(run.sessionId, "user", "Which books does John prefer?")!
@@ -215,7 +212,7 @@ it("reports denied and empty captures without publishing a memory", async () => 
 		contextSize: 262144,
 		workspace: "/tmp",
 		mcpServers: [],
-		memoryStore: { backend: "markdown", mem0: { userId: "remember-denied", collectionName: "inline" } },
+		memoryStore: { userId: "remember-denied", collectionName: "inline" },
 		toolPermissions: { profiles: { chat: { default: "allow", tools: { memory_record: "deny" } } } },
 	} as Settings
 	vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)

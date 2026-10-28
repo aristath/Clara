@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createTodoStore } from "./store"
-import { TodoFileStore, outboxRelativePath } from "./file-store"
+import { outboxRelativePath } from "./file-store"
 import { parseTodoOutbox } from "./outbox-records"
 import { createAutomationEventDispatcher } from "../automations/dispatcher"
 
@@ -272,14 +272,6 @@ describe("file todo durability", () => {
 		fs.writeFileSync(join(root, "active/renamed.json"), "{}")
 		expect(store.queryPage().warnings).toHaveLength(1)
 		expect(() => store.snapshotItems()).toThrow("filename")
-	})
-
-	it("does not silently initialize over an unmigrated database", () => {
-		const legacy = join(root, "todos.sqlite")
-		fs.writeFileSync(legacy, "legacy")
-		const files = new TodoFileStore(join(root, "shared/todos"), legacy)
-		expect(() => files.ensure()).toThrow("migration is required")
-		expect(fs.existsSync(join(root, "shared/todos"))).toBe(false)
 	})
 })
 

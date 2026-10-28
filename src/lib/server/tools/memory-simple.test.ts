@@ -16,7 +16,7 @@ const settings: Settings = {
 	llmApiKey: "test",
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: { backend: "markdown" },
+	memoryStore: {},
 }
 async function call(
 	name: string,

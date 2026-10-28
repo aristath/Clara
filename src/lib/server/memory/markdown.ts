@@ -3,8 +3,8 @@ import type { Settings } from "$lib/types/settings"
 import { randomInt } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import { originalAccounts } from "./user-history"
-import { normalizeMem0Config } from "./mem0/config"
-import { clampInt, isRecord, numberField } from "./mem0/utils"
+import { memoryScopeConfig } from "./config"
+import { clampInt, isRecord, numberField } from "./utils"
 import { markdownMemoryEngine } from "./markdown-config"
 import {
 	MemoryEngineError,
@@ -32,7 +32,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 	readonly engine
 	private readonly config
 	constructor(settings: Settings) {
-		this.config = normalizeMem0Config(settings)
+		this.config = memoryScopeConfig(settings)
 		this.engine = markdownMemoryEngine(settings)
 	}
 

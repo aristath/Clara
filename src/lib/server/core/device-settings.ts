@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { CLARA_DIR } from "./paths.ts"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import type { DeviceSettings } from "@clara/shared"
+import { isRecord } from "../records.ts"
 
 type FieldType = "object" | "array" | "string" | "boolean" | "number" | "strings" | "stringRecord"
 interface FieldTypes {
@@ -70,31 +71,15 @@ const fieldTypes = {
 	memoryStore: {
 		revisionPrompt: "string",
 		reviewPrompt: "string",
-		backend: "string",
-		mem0: {
-			userId: "string",
-			collectionName: "string",
-			vectorStoreProvider: "string",
-			vectorStoreConfig: "object",
-			embedderProvider: "string",
-			embeddingModel: "string",
-			embeddingBaseUrl: "string",
-			embeddingApiKey: "string",
-			embeddingDims: "number",
-			llmProvider: "string",
-			llmModel: "string",
-			llmBaseUrl: "string",
-			llmApiKey: "string",
-			disableHistory: "boolean",
-			infer: "boolean",
-			duplicateThreshold: "number",
-		},
+		userId: "string",
+		collectionName: "string",
+		embeddingModel: "string",
+		embeddingBaseUrl: "string",
+		embeddingApiKey: "string",
+		embeddingDims: "number",
+		duplicateThreshold: "number",
 	},
 } satisfies Record<Exclude<keyof DeviceSettings, "activityHeartbeatMs">, FieldType | FieldTypes>
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value)
-}
 
 function validField(value: unknown, type: FieldType): boolean {
 	if (type === "array") return Array.isArray(value)

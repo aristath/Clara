@@ -177,27 +177,21 @@ edges. This follows stored relationships, not inferred semantic similarities.
 ## Semantic store and scope
 
 [MemoryStore](../src/lib/server/memory/store.ts) is the application boundary.
-The [factory](../src/lib/server/memory/factory.ts) requires an explicitly selected
-`memoryStore.backend: "markdown"` and caches the store by normalized configuration.
-A changed configuration disposes the old store asynchronously. The standalone Go
-engine serves all memories. See [Markdown memory
-engine](markdown-memory-engine.md) for adapters, scopes, native tools, and the build dependency.
+The [factory](../src/lib/server/memory/factory.ts) always opens Markdown storage
+and caches the store by normalized configuration. A changed configuration disposes
+the old store asynchronously. The standalone Go engine serves all memories.
+See [Markdown memory engine](markdown-memory-engine.md) for adapters, scopes,
+native tools, and the build dependency. There is no backend selector or storage opt-in.
 
-Mem0 and unspecified backend settings remain readable for configuration recovery,
-but memory operations return a setup error instead of falling back to Mem0.
-Select **Markdown files** in **Settings > Memory** to enable storage. Selecting a
-backend does not import, migrate or modify existing records.
-
-That memory scope is shared by default, independently of local profile IDs.
-The current configuration keys for that scope and collection are
-`memoryStore.mem0.userId` and `memoryStore.mem0.collectionName`; their retained
-`mem0` namespace does not select a second memory system. Saved nonblank values
-take precedence over `MEM0_USER_ID`/`MEM0_COLLECTION`, then defaults `clara` and
-`clara_memories`. Changing scope or collection can make a different subset
-visible without deleting the original records. Diagnose apparent missing memory
-by checking effective configuration, collection, record files, and filter scope
-before attempting repair. Defaults/precedence are in
-[Mem0 config](../src/lib/server/memory/mem0/config.ts) and [configuration](configuration.md).
+Memory scope is shared by default, independently of local profile IDs.
+`memoryStore.userId` and `memoryStore.collectionName` select the scope and collection.
+Saved nonblank values take precedence over the existing deployment variables
+`MEM0_USER_ID`/`MEM0_COLLECTION`, then defaults `clara` and `clara_memories`.
+Changing scope or collection selects different files without moving or deleting
+records. Diagnose apparent missing memory by checking effective configuration,
+collection, record files, and filter scope before attempting repair.
+Defaults/precedence are in [memory configuration](../src/lib/server/memory/config.ts)
+and [configuration](configuration.md).
 Embeddings default to
 `ibm-granite/granite-embedding-311m-multilingual-r2`, 768 dimensions, at
 `http://127.0.0.1:18200/v1`. The memory engine receives the resolved provider
@@ -217,19 +211,17 @@ Automatic recall controls recollections placed beside individual messages in mod
 It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
 Embedding settings apply to semantic/hybrid retrieval in the unified collection;
 writes, lexical searches and taxonomy queries do not need embeddings. The page
-has no vector-database or history controls. The revision and review prompts are editable in the same Memory settings page. Existing
-configuration keys remain readable for compatibility and are not reconstructed
-by the form.
+has no vector-database or history controls. The revision and review prompts are editable in the same Memory settings page. Only edited overrides are saved; inherited defaults remain absent.
 
 `GET /api/memory/configuration` reports saved collection locations and inherited
-non-secret defaults, including before backend selection. It does not initialize
+non-secret defaults, including when no memory settings have been saved. It does not initialize
 storage, scan records, or contact an embedding service.
 
 ## Storing and querying
 
 The model-facing interface is `memory_record`, `memory_query`,
-`memory_vocabulary`, and `memory_graph`. These tools require the selected Markdown
-backend and wait for completion; asynchronous overrides are rejected. See
+`memory_vocabulary`, and `memory_graph`. These tools always use Markdown storage
+and wait for completion; asynchronous overrides are rejected. See
 [the tool reference](tools.md#memory-tools).
 
 Creation saves a new record durably and queues background consolidation. Explicit
@@ -407,8 +399,7 @@ is evidence, not permission to perform a device action.
 Changing a semantic-memory embedding model or dimensions is an index/data
 operation. Conversation recall does not require embeddings. Back up authoritative
 Markdown memory records and private conversation files according to [storage](storage.md);
-the memory engine's `.memory/` indexes and vectors are rebuildable. PostgreSQL is
-not the selected Markdown backend's source of memory records.
+the memory engine's `.memory/` indexes and vectors are rebuildable.
 
 ## Inline memory recording
 

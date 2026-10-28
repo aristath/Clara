@@ -17,6 +17,7 @@ import {
 	startLiveRunStream,
 } from "./live-run-streams"
 import { resolveReasoningEffort } from "@clara/shared"
+import { isRecord } from "../records.ts"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -47,10 +48,6 @@ export interface ManualPlaybookRunRequest {
 
 export interface ManualPlaybookRunStart {
 	playbookRunId: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 export function activeStreamIdForPlaybook(playbookId: string): string | null {

@@ -1,4 +1,5 @@
 import type { MemoryMetadata, MemoryProvenance, MemoryStoreInput } from "./store"
+import { isRecord } from "../records.ts"
 
 const STRING_FIELDS = [
 	"source",
@@ -12,10 +13,6 @@ const STRING_FIELDS = [
 	"domain",
 	"supersededBy",
 ] as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function optionalTrimmedString(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined

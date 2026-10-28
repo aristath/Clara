@@ -18,6 +18,7 @@ import {
 	normalizeToolIntentGuard,
 	normalizeToolPermissions,
 } from "@clara/shared"
+import { isRecord } from "../records.ts"
 import {
 	DEFAULT_BROWSER_SEARCH_BASE_URL,
 	DEFAULT_URL_SUMMARIZER_BASE_URL,
@@ -83,17 +84,7 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 	writeDeviceSettingsRecord(
 		deviceSettingsFrom({
 			...settings,
-			// Older clients cannot unset the selected backend by omitting this new field.
-			memoryStore:
-				settings.memoryStore === undefined
-					? existing.memoryStore
-					: {
-							...settings.memoryStore,
-							...(settings.memoryStore.backend === undefined &&
-							existing.memoryStore?.backend !== undefined
-								? { backend: existing.memoryStore.backend }
-								: {}),
-						},
+			memoryStore: settings.memoryStore ?? existing.memoryStore,
 			reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
 			defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
 			speechVolume: settings.speechVolume ?? existing.speechVolume,
@@ -132,10 +123,6 @@ async function loadJson(path: string): Promise<Record<string, unknown>> {
 		if (isMissingPathError(err)) return {}
 		throw err
 	}
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function isMissingPathError(err: unknown): boolean {
@@ -216,21 +203,24 @@ function pickSoulUpdate(value: unknown): DeviceSettings["soulUpdate"] | undefine
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
-	const backend = value.backend
-	if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
-		throw new Error("memoryStore.backend must be mem0 or markdown")
-	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
-	return mem0 ||
-		backend !== undefined ||
-		typeof value.reviewPrompt === "string" ||
-		typeof value.revisionPrompt === "string"
-		? {
-				...(backend === undefined ? {} : { backend }),
-				...(mem0 ? { mem0 } : {}),
-				...(typeof value.revisionPrompt === "string" ? { revisionPrompt: value.revisionPrompt } : {}),
-				...(typeof value.reviewPrompt === "string" ? { reviewPrompt: value.reviewPrompt } : {}),
-			}
-		: undefined
+	// Carry saved scope/embedding overrides into the flat Markdown settings shape.
+	const raw = isRecord(value.mem0) ? { ...value.mem0, ...value } : value
+	const result: NonNullable<DeviceSettings["memoryStore"]> = {}
+	for (const key of [
+		"revisionPrompt",
+		"reviewPrompt",
+		"userId",
+		"collectionName",
+		"embeddingModel",
+		"embeddingBaseUrl",
+		"embeddingApiKey",
+	] as const) {
+		if (typeof raw[key] === "string") result[key] = raw[key]
+	}
+	for (const key of ["embeddingDims", "duplicateThreshold"] as const) {
+		if (typeof raw[key] === "number" && Number.isFinite(raw[key])) result[key] = raw[key]
+	}
+	return result
 }
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {

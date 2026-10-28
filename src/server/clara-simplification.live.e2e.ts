@@ -107,7 +107,7 @@ describe.skipIf(!process.env.CLARA_LIVE_MODEL_URL)("Clara memory with her config
 				defaultReasoningEffort: "medium",
 				reasoningLevels: ["low", "medium", "xhigh"],
 				mcpServers: [],
-				memoryStore: { backend: "markdown" },
+				memoryStore: {},
 				toolPermissions: { profiles: { chat: { default: "deny", tools } } },
 			}),
 		})

@@ -295,7 +295,7 @@ it("stores Markdown captures before comparison instead of applying the old simil
 		defaultModel: "",
 		workspace: "/tmp",
 		mcpServers: [],
-		memoryStore: { backend: "markdown", mem0: { collectionName: "queued-dedup-route" } },
+		memoryStore: { collectionName: "queued-dedup-route" },
 	})
 	const search = vi.spyOn(store, "searchSimilar")
 	const text = "A memory with\nits exact formatting and feelings."

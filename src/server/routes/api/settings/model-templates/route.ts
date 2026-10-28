@@ -1,5 +1,6 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
-import { readJsonObjectBody, isRecord } from "$lib/server/http"
+import { readJsonObjectBody } from "$lib/server/http"
+import { isRecord } from "$lib/server/records"
 import { loadSettings } from "$lib/server/core/settings"
 import { readModelTemplate, saveModelTemplate } from "$lib/server/chat/model-templates"
 

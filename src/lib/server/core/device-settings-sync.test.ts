@@ -19,7 +19,7 @@ describe("device settings durability and reconciliation", () => {
 	it.each([
 		{ llmApiKey: null, mcpServers: "invalid" },
 		{ mcpServers: [{ command: "unused" }] },
-		{ memoryStore: { mem0: { embeddingApiKey: null } } },
+		{ memoryStore: { embeddingApiKey: null } },
 	])("retains recovered credentials and servers when editing after malformed fields: %j", async (invalid) => {
 		const { POST } = await import("../../../server/routes/api/settings/device/route")
 		saveDeviceSettings({
@@ -27,7 +27,7 @@ describe("device settings durability and reconciliation", () => {
 			llmApiKey: "retained-key",
 			defaultModel: "previous",
 			mcpServers: [{ name: "retained", command: "unused" }],
-			memoryStore: { mem0: { embeddingApiKey: "retained-memory-key" } },
+			memoryStore: { embeddingApiKey: "retained-memory-key" },
 		})
 		const path = deviceSettingsPath()
 		const original = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
@@ -45,7 +45,7 @@ describe("device settings durability and reconciliation", () => {
 				llmApiKey: "retained-key",
 				defaultModel: "edited",
 				mcpServers: [{ name: "retained", command: "unused" }],
-				memoryStore: { mem0: { embeddingApiKey: "retained-memory-key" } },
+				memoryStore: { embeddingApiKey: "retained-memory-key" },
 			})
 			expect(JSON.parse(readFileSync(`${path}.bak`, "utf8"))).toEqual(original)
 		} finally {

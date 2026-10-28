@@ -69,7 +69,7 @@ vi.mock("./context", () => ({
 						llmApiKey: "",
 						workspace: "/tmp",
 						mcpServers: [],
-						memoryStore: { backend: "markdown" as const },
+						memoryStore: {},
 					},
 					context.settings,
 				),
@@ -185,7 +185,7 @@ describe("chat execution", () => {
 		mocks.generateChatTitle.mockResolvedValue("Generated title")
 		mocks.releaseMcpLease.mockResolvedValue(undefined)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
-			settings: { defaultModel: "model", contextSize: 0 },
+			settings: { defaultModel: "model", contextSize: 0, memoryContext: { enabled: false } },
 			modelContextWindow: 262144,
 			effectiveTemperature: undefined,
 			cleanMessages: [],
@@ -634,7 +634,7 @@ describe("chat execution", () => {
 			completeStep: vi.fn(),
 		}
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
-			settings: { defaultModel: "model", contextSize: 0 },
+			settings: { defaultModel: "model", contextSize: 0, memoryContext: { enabled: false } },
 			modelContextWindow: 262144,
 			effectiveTemperature: undefined,
 			cleanMessages: [],
@@ -1177,7 +1177,7 @@ describe("chat execution steering", () => {
 		mocks.contextSafetyMargin.mockReturnValue(1)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
-			settings: { defaultModel: "model", contextSize: 0 },
+			settings: { defaultModel: "model", contextSize: 0, memoryContext: { enabled: false } },
 			effectiveTemperature: undefined,
 			cleanMessages: [],
 			client: {},

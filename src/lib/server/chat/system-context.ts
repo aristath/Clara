@@ -6,7 +6,6 @@ import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
 import { formatEventContext } from "../events/context"
 import { memoryVocabularyContext } from "../memory/vocabulary-context"
-import { markdownMemoryEnabled } from "../memory/markdown-config"
 import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { soundCatalogContext } from "../integrations/sound-library"
@@ -81,7 +80,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		DATE_TIME: formatLocalDateTimeWithWeekday(),
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
 		DISCOVERY_TOOL_NAMES: JSON.stringify(tools ? (input.exposure?.discoveryToolNames?.() ?? []) : []),
-		MEMORY_CONFIGURED: markdownMemoryEnabled(input.settings),
+		MEMORY_CONFIGURED: true,
 		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",
 		PLAYBOOK_ID: input.playbookId ?? "",
 		PLAYBOOK_CWD: input.playbookCwd ?? "",

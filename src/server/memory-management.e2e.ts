@@ -55,14 +55,11 @@ beforeAll(async () => {
 		defaultModel: "unused",
 		mcpServers: [],
 		memoryStore: {
-			backend: "markdown",
-			mem0: {
-				userId: "user-1",
-				collectionName: "memories",
-				embeddingBaseUrl: `http://127.0.0.1:${port}/v1`,
-				embeddingModel: "test",
-				embeddingDims: 2,
-			},
+			userId: "user-1",
+			collectionName: "memories",
+			embeddingBaseUrl: `http://127.0.0.1:${port}/v1`,
+			embeddingModel: "test",
+			embeddingDims: 2,
 		},
 		memoryContext: {
 			enabled: true,

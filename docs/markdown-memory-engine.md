@@ -11,8 +11,7 @@ The subprocess boundary is asynchronous JSON, without a shell.
 
 ## One collection
 
-Select `memoryStore.backend: "markdown"` in Settings > Memory.
-Selecting a backend never imports, copies or migrates data automatically.
+Markdown storage is always available. There is no backend selection or opt-in.
 
 All records live in `~/.clara/users/<configured-scope>/memories/<collection>/`.
 Scope and collection retain the existing settings and environment precedence.
