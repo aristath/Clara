@@ -8,8 +8,8 @@
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "npm run memory:build && node scripts/dev.mjs",
-		"build": "npm run memory:build && npm run web:build && vite build && node scripts/copy-react-dist.mjs",
+		"dev": "npm run tools:build && node scripts/dev.mjs",
+		"build": "npm run tools:build && npm run web:build && vite build && node scripts/copy-react-dist.mjs",
 		"start": "node build/index.js",
 		"server:start": "node build/index.js",
 		"check": "tsc -p tsconfig.json --noEmit",
@@ -36,8 +36,11 @@
 		"format:check": "prettier --check .",
 		"prepare": "lefthook install",
 		"memory:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -o ../.bin/memory github.com/aristath/go-md-memory-engine/cmd/memory",
-		"pretest": "npm run memory:build",
-		"pretest:coverage": "npm run memory:build"
+		"pretest": "npm run tools:build",
+		"pretest:coverage": "npm run tools:build",
+		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe",
+		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
+		"tools:build": "npm run memory:build && npm run audio:build"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

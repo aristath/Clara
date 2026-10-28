@@ -574,7 +574,7 @@
 	"tool_job_cancel": {},
 	"tool_job_status": {},
 	"tool_job_wait": {},
-	"transcribe_audio": {},
+	"transcribe_audio": { "resource": "asr" },
 	"view_image": {},
 	"write_file": {
 		"resource": "files"

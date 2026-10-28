@@ -2,34 +2,26 @@ import { listenToSpeech } from "../audio/listen"
 import { loadDeviceSettings } from "../core/settings"
 import { audioInputs } from "../integrations/audio-input"
 import { recognitionStatus, type RecognitionOptions } from "../integrations/asr"
-import { transcriptionConfig, transcribeWorkspaceAudio, transcribeOwnedAudioAsset } from "../audio/transcription"
-import { inspectWorkspaceFile } from "../files/workspace"
-import { createHash } from "node:crypto"
-import { createReadStream } from "node:fs"
+import { transcribeAudio } from "../audio/transcription"
 import { optionalStringArg, optionalFiniteNumberArg, type BuiltinTool } from "./types"
 
 const parameters = () => ({
 	language: { type: "string", description: "" },
-	context: { type: "string", maxLength: 2000, description: "" },
-	max_new_tokens: { type: "integer", minimum: 64, maximum: 4096, description: "" },
+	context: { type: "string", description: "" },
+	max_new_tokens: { type: "integer", minimum: 1, description: "" },
 })
 
 function options(args: Record<string, unknown>): RecognitionOptions {
 	const language = optionalStringArg(args.language, "language")?.trim()
 	const context = optionalStringArg(args.context, "context")
-	if (context && context.length > 2000) throw new Error("context must be at most 2000 characters")
 	const max = optionalFiniteNumberArg(args.max_new_tokens, "max_new_tokens")
-	if (max !== undefined && (!Number.isInteger(max) || max < 64 || max > 4096))
-		throw new Error("max_new_tokens must be an integer from 64 to 4096")
+	if (max !== undefined && (!Number.isSafeInteger(max) || max < 1))
+		throw new Error("max_new_tokens must be a positive safe integer")
 	return {
 		...(language && language.toLowerCase() !== "auto" ? { language } : {}),
 		...(context !== undefined ? { context } : {}),
 		...(max !== undefined ? { max_new_tokens: max } : {}),
 	}
-}
-
-function qwenConfig() {
-	return { ...transcriptionConfig(), backend: "qwen" as const, modelName: "Qwen3-ASR-0.6B" }
 }
 
 export const recognitionTools: BuiltinTool[] = [
@@ -72,24 +64,14 @@ export const recognitionTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const path = optionalStringArg(args.audio_path, "audio_path"),
-				id = optionalStringArg(args.asset_id, "asset_id")
-			if (Boolean(path?.trim()) === Boolean(id?.trim()))
-				throw new Error("Supply exactly one of audio_path or asset_id")
-			const opts = { config: qwenConfig(), recognition: options(args), signal: ctx?.signal }
-			let result
-			if (id) result = await transcribeOwnedAudioAsset(id, opts)
-			else {
-				const file = await inspectWorkspaceFile(path!)
-				if (!file.mimeType.startsWith("audio/") || file.sizeBytes > 64 * 1024 * 1024)
-					throw new Error("Audio must be a workspace audio file of at most 64 MiB")
-				const hash = createHash("sha256")
-				for await (const chunk of createReadStream(file.absolutePath)) {
-					ctx?.signal?.throwIfAborted()
-					hash.update(chunk as Buffer)
-				}
-				result = await transcribeWorkspaceAudio(path!, hash.digest("hex"), opts)
-			}
+			const result = await transcribeAudio(
+				{
+					audioPath: optionalStringArg(args.audio_path, "audio_path"),
+					assetId: optionalStringArg(args.asset_id, "asset_id"),
+				},
+				options(args),
+				ctx?.signal,
+			)
 			return { ok: true, text: result.transcript || "No speech detected.", data: { ...result } }
 		},
 	},
@@ -103,7 +85,7 @@ export const recognitionTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						duration_seconds: { type: "integer", minimum: 1, maximum: 120, description: "" },
+						duration_seconds: { type: "integer", minimum: 1, description: "" },
 						...parameters(),
 					},
 					additionalProperties: false,
