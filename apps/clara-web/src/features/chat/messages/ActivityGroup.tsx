@@ -32,13 +32,16 @@ export function ActivityGroup({
 		return status === "running" || status === "background pending"
 	})
 	const processing = group.processing || Boolean(pending)
-	const thinking = group.processing && group.entries.at(-1)?.kind === "thinking"
+	const steps = group.entries.flatMap((entry) =>
+		entry.kind === "thinking"
+			? ["Thinking"]
+			: entry.parts.flatMap((part) =>
+					part.type === "tool_call" ? [part.shortcode ? `<${part.shortcode.name}>` : part.name] : [],
+				),
+	)
 	const label =
-		processing && pending && !thinking
-			? pending.shortcode
-				? `<${pending.shortcode.name}>`
-				: `Tool call: ${pending.name}`
-			: "Thinking"
+		steps.filter((step, index) => step !== "Thinking" || steps[index - 1] !== "Thinking").join(" • ") ||
+		(group.entries.find((entry) => entry.kind === "action")?.parts[0]?.name ?? "Thinking")
 	return (
 		<details className="activity-group" aria-busy={processing} data-processing={processing}>
 			<summary>
