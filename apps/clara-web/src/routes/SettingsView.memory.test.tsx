@@ -39,17 +39,11 @@ it("uses Markdown without a backend selector and preserves scope and embedding s
 		},
 	})
 	vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
-	vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
-		content: "",
-		filename: "HEARTBEAT.md",
-		maxBytes: 32768,
-	})
 	vi.spyOn(clara.health, "get").mockResolvedValue({ llm: { models: ["model"] } })
 	vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
 	const save = vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
 	const savePreferences = vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
 	vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
-	vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	view = await renderUi(
 		<QueryClientProvider client={queryClient}>

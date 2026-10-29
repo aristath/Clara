@@ -4,10 +4,8 @@ import { runAutonomyTick, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
 import { createEventStore } from "../events/store"
 import { postUserNotification } from "../notifications/system-channel"
-import { ensureHeartbeatFile } from "./heartbeat"
 import { createMemoryStore } from "../memory/factory"
 
-vi.mock("./heartbeat", () => ({ ensureHeartbeatFile: vi.fn(() => Promise.resolve()) }))
 vi.mock("../memory/factory", () => ({ createMemoryStore: vi.fn() }))
 
 function fakeSettings(overrides: Partial<Settings> = {}): Settings {
@@ -52,25 +50,6 @@ describe("autonomy scheduler", () => {
 		expect(result).toEqual({ ran: true, response: "no action" })
 		expect(runTurn.mock.calls[0]?.[0]).toMatchObject({ kind: "generic", userId: "clara", now: 1500 })
 		expect(typeof runTurn.mock.calls[0]?.[0].prompt).toBe("string")
-	})
-
-	it("keeps scheduling when HEARTBEAT.md setup fails", async () => {
-		vi.mocked(ensureHeartbeatFile).mockRejectedValueOnce(new Error("permission denied"))
-		const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-		const runTurn = vi.fn(() => Promise.resolve("continued"))
-		const sessionsHandle = testChatFiles()
-
-		await expect(
-			runAutonomyTick({
-				settings: fakeSettings(),
-				sessionsHandle,
-				now: 1500,
-				isAgentBusy: () => false,
-				runTurn,
-			}),
-		).resolves.toEqual({ ran: true, response: "continued" })
-		expect(consoleWarn).toHaveBeenCalledWith("HEARTBEAT.md setup skipped: permission denied")
-		consoleWarn.mockRestore()
 	})
 
 	it("wakes generic autonomy without sampling memories or replaying sent notifications", async () => {

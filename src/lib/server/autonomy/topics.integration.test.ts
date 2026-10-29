@@ -12,8 +12,6 @@ import { callBuiltinTool } from "../tools/registry"
 import { autonomyRestAvailable } from "../tools/autonomy"
 import type { Settings } from "@clara/shared"
 
-vi.mock("./heartbeat", () => ({ ensureHeartbeatFile: () => Promise.resolve() }))
-
 let release: () => void = () => undefined
 afterEach(async () => {
 	release()

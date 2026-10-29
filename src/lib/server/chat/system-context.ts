@@ -5,7 +5,6 @@ import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shar
 import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
-import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
 import { formatEventContext } from "../events/context"
 import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { roomContext } from "../presence/context"
@@ -137,11 +136,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				const content = readTopic(autonomy.system.topic)
 				if (content !== null)
 					topicContext = llmString("autonomy.topic.context", { name: autonomy.system.topic, content })
-			}
-			try {
-				values.HEARTBEAT = await loadHeartbeatInstructions()
-			} catch (error) {
-				console.warn("HEARTBEAT.md lookup skipped:", error instanceof Error ? error.message : String(error))
 			}
 		}
 		try {

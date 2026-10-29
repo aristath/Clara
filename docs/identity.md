@@ -105,7 +105,7 @@ A newer edit during review leaves the proposed draft available and the current
 identity unchanged. Generic file writes cannot overwrite
 managed identity revisions, including through symlink aliases. See [agents](agents.md).
 Chat rebuilds identity context on each run. Private autonomy loads the main profile's subconscious
-SOUL and the shared HEARTBEAT without a USER document; user autonomy loads
+SOUL without a USER document; user autonomy loads
 the matching profile's SOUL and USER. Other users' SOULs remain independent;
 new profiles start with the seed, not a copy of another user's personal identity.
 

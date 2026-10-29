@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
 	startPersistentChatRun: vi.fn(),
 }))
 
-vi.mock("./heartbeat", () => ({ ensureHeartbeatFile: vi.fn(() => Promise.resolve()) }))
 vi.mock("./sessions", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sessions")>()
 	return { ...actual, ensureAutonomySession: mocks.ensureAutonomySession }

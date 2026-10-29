@@ -39,7 +39,7 @@ and remain hidden from ordinary chat lists. Clara can deliberately revisit them
 with `search_previous_chats` and `read_chat_messages` in her own account. A new
 conversation receives none of the previous transcript, conversation notes, tool
 checkpoints or a mandatory handover summary. Saved memories, SOUL, presence and
-`HEARTBEAT.md` are independent and are not cleared by rotation.
+subconscious topic files are independent and are not cleared by rotation.
 
 ## Subconscious topics
 
@@ -72,51 +72,27 @@ searchable as ordinary private history. Recreating the same filename resumes tha
 thread and its schedule. The general autonomy and user-reminder sessions continue
 independently of these topics.
 
-## HEARTBEAT.md
+## Autonomy context
 
-Before a generic autonomy turn, Clara ensures that `~/.clara/HEARTBEAT.md`
-exists. A missing file is seeded with Clara's default generic-autonomy guidance;
-an existing file is never overwritten, even when empty. It is available as
-`@/HEARTBEAT.md` in Clara Files. Non-empty content is injected into the current
-system message for every `generic` autonomy turn under an explicit
-recurring-instructions heading, so edits take effect on the next turn without
-being copied into the stored transcript.
+System context is rebuilt on every model request using
+`CONTEXT_SUBCONSCIOUS_AUTONOMY.md`, overridable by the same filename under
+`~/.clara/`. This template contains the shared self-directed guidance. A named
+subconscious topic adds its current Markdown file as a separate section.
 
-`HEARTBEAT.md` is not injected into foreground chat or the `user` autonomy lane.
-Empty content adds nothing to the prompt. The file is limited to 32 KiB so it
-cannot accidentally consume the model context. Generic autonomy has no separate
-behavioral system prompt; its editable recurring guidance lives here.
-
-System context is rebuilt on every turn. Generic autonomy receives `SOUL` and
-`HEARTBEAT.md`, but no user's `USER` identity. User autonomy receives `SOUL`,
-the relevant user's `USER`, and its code-owned reminder/notification constraint,
-but not `HEARTBEAT.md`. Generic wake input contains the current time and autonomy
-cadence, without random memory samples or previously sent notifications. User
-autonomy additionally receives relevant events and recent notifications as turn
-input rather than permanent system policy.
-
-The Automation settings tab provides a Markdown editor for this file. Saving
-settings preserves the file's exact formatting, and changes apply to the next
-generic autonomy turn. The default instructions explain how and when to
-choose a rest, including immediate follow-ups and longer quiet periods. Edit that
-guidance here alongside Clara's other recurring intentions. Existing files are
-preserved; adding the guidance to an existing installation is a normal edit to
-this same file.
-
-The default guidance leaves reflection, exploration and rest open to Clara. A wake
-does not require a task or a useful outcome, and an interest can begin with someone
-else's idea. There is no quota for activity, memories or growth, and no preferred
-rest interval. Finishing a thread does not require the longest rest. These are
-editable instructions, not scheduler rules: the full 0–480 minute range, fallback
-settings, saved rest choices and ordinary scheduling remain unchanged.
+Generic autonomy receives the main profile's subconscious SOUL without any
+user's USER document. User autonomy receives the relevant user's SOUL and USER,
+and its reminder/notification constraint. Generic wake input contains the current
+time, autonomy cadence and rest instructions. User autonomy additionally receives
+relevant events and recent notifications as turn input rather than permanent
+system policy.
 
 The autonomy transcript is saved internal context and is not automatically sent
 to the user. Authorized chat tools and system administration can access it; the
 guidance must not promise that nobody else can read it. Clara can deliberately
 share an opening message through `create_chat` without sharing the transcript.
 
-This model-facing file is separate from the process-liveness heartbeat described
-in [Heartbeat](heartbeat.md).
+The process-liveness signal described in [Heartbeat](heartbeat.md) is independent
+of autonomy guidance and does not invoke the model.
 
 ## Responsibilities
 
@@ -210,10 +186,9 @@ until the user replies. Each new call starts a separate chat; I do not repeat a
 successful call to check delivery. Recovery of the same runtime invocation reuses
 the saved chat instead of creating duplicates.
 
-The editable `HEARTBEAT.md` prompt can describe when I want to start conversations.
-The supplied default includes this guidance; existing custom files are preserved.
-Simply writing a response in my internal autonomy session does not send a message
-to the user.
+The autonomy CONTEXT template and individual topics can describe when I want to
+start conversations. Simply writing a response in my internal autonomy session
+does not send a message to the user.
 
 ## Choosing my next rest
 

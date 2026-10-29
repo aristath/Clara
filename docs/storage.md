@@ -22,7 +22,6 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 - `shared/todos/`: per-task JSON, archive years, bounded allocation state, short-lived recovery operations, and todo automation delivery records. [Todo storage](todo-storage.md).
 - `shared/users.json`: profile registry and salted PIN hashes.
 - `shared/service-auth.json`: trusted service credential.
-- `HEARTBEAT.md`: editable generic-autonomy guidance.
 - `agents/` and `skills/`: shared instruction overlays.
 - `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts.
   Exact tool-result overflow lives in its owning conversation Markdown file.
