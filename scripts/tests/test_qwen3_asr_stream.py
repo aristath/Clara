@@ -192,6 +192,45 @@ class IncrementalTests(unittest.TestCase):
         self.assertEqual(final["durationMs"], 1500)
         self.assertEqual(len(model.calls[-1][1]), 24000)
 
+    def test_final_reconsiders_an_english_preview_instead_of_prefilling_its_header(self):
+        state, model = self.state()
+        model.result = "language English<asr_text>A long mistaken opening guess in English."
+        for _ in range(3):
+            state.decode(np.ones(16000, dtype=np.float32))
+        self.assertIn("language English<asr_text>", model.calls[-1][0])
+        model.result = "language Greek<asr_text>Καλημέρα Κλάρα, πώς είσαι σήμερα;"
+        final = state.decode(np.zeros(0, dtype=np.float32), True)
+        self.assertEqual(model.calls[-1][0], context["TEMPLATE"].format(context=""))
+        self.assertEqual(len(model.calls[-1][1]), 48000)
+        self.assertEqual(final["language"], "Greek")
+        self.assertEqual(final["text"], "Καλημέρα Κλάρα, πώς είσαι σήμερα;")
+
+    def test_completed_window_reconsiders_language_before_committing_text(self):
+        state, model = self.state()
+        model.result = "language English<asr_text>A long mistaken opening guess in English."
+        for _ in range(3):
+            state.decode(np.ones(16000, dtype=np.float32))
+        model.result = "language Greek<asr_text>Αυτή είναι η σωστή αρχή."
+        state.decode(np.ones(12 * 16000, dtype=np.float32))
+        self.assertEqual(model.calls[-1][0], context["TEMPLATE"].format(context=""))
+        self.assertEqual(state.completed, ["Αυτή είναι η σωστή αρχή."])
+        model.result = "language Greek<asr_text>Έπειτα η συνέχεια."
+        final = state.decode(np.ones(16000, dtype=np.float32), True)
+        self.assertEqual(final["text"], "Αυτή είναι η σωστή αρχή. Έπειτα η συνέχεια.")
+
+    def test_final_reassessment_keeps_an_explicit_language_choice(self):
+        state, model = self.state()
+        state.options.language = "greek"
+        model.result = "Πρόχειρη αρχική υπόθεση."
+        for _ in range(3):
+            state.decode(np.ones(16000, dtype=np.float32))
+        model.result = "Καλημέρα Κλάρα."
+        final = state.decode(np.zeros(0, dtype=np.float32), True)
+        self.assertEqual(
+            model.calls[-1][0], context["TEMPLATE"].format(context="") + "language Greek<asr_text>"
+        )
+        self.assertEqual(final["text"], "Καλημέρα Κλάρα.")
+
     def test_exact_segment_boundary_finishes_without_decoding_empty_audio(self):
         state, model = self.state()
         state.decode(np.ones(15 * 16000, dtype=np.float32))
