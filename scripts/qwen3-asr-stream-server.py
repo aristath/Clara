@@ -37,7 +37,14 @@ ROOT = Path(CONFIG["modelPath"])
 MODEL_NAME = MODEL_REPO.rsplit("/", 1)[-1]
 MODEL_REVISION = CONFIG["revision"]
 MODEL_CONFIG = json.loads((ROOT / "config.json").read_text())
-LANGUAGES = MODEL_CONFIG["support_languages"]
+LANGUAGES = CONFIG["languages"]
+if (
+    not isinstance(LANGUAGES, list)
+    or not LANGUAGES
+    or any(not isinstance(x, str) or x not in MODEL_CONFIG["support_languages"] for x in LANGUAGES)
+    or len(set(LANGUAGES)) != len(LANGUAGES)
+):
+    raise ValueError("Recognition languages must be distinct supported language names")
 MODEL_CONTEXT_LENGTH = MODEL_CONFIG["thinker_config"]["text_config"]["max_position_embeddings"]
 TEMPLATE = (
     "<|im_start|>system\n{context}<|im_end|>\n<|im_start|>user\n"
@@ -56,6 +63,47 @@ class Options(BaseModel):
         if self.language and self.language.lower() not in {x.lower() for x in LANGUAGES}:
             raise ValueError("Unsupported recognition language")
         return self
+
+
+class LanguageHeaderConstraint:
+    """Constrain only the language header of a single ASR generation.
+
+    Include the model's no-speech header and EOS, so uncertain audio need not
+    become words. Once a spoken-language header ends, all transcript tokens
+    remain available, including mixed-language speech and foreign names.
+    """
+
+    def __init__(self, tokenizer, languages, eos, prompt_length, prefix):
+        self.headers = [
+            (tokenizer.encode(f"language {name}<asr_text>", add_special_tokens=False), name)
+            for name in [*languages, "None"]
+        ]
+        self.eos = eos if isinstance(eos, list) else [eos]
+        self.prompt_length = prompt_length
+        self.prefix = tokenizer.encode(prefix, add_special_tokens=False)
+        self.released = False
+
+    def __call__(self, input_ids, scores):
+        if self.released:
+            return scores
+        tokens = self.prefix + input_ids[0, self.prompt_length :].tolist()
+        allowed = set()
+        for header, name in self.headers:
+            if tokens[: len(header)] == header:
+                if name != "None":
+                    self.released = True
+                    return scores
+                allowed.update(self.eos)
+            elif header[: len(tokens)] == tokens:
+                allowed.add(header[len(tokens)])
+        if not tokens:
+            allowed.update(self.eos)
+        if not allowed:
+            raise ValueError("Invalid recognition language header prefix")
+        mask = torch.full_like(scores, -float("inf"))
+        indices = sorted(allowed)
+        mask[:, indices] = scores[:, indices]
+        return mask
 
 
 class CpuEngine:
@@ -90,8 +138,17 @@ class CpuEngine:
         if available < 1:
             raise ValueError("Recognition input exceeds the model context")
         budget = min(budget, available)
+        header = LanguageHeaderConstraint(
+            self.get_tokenizer(),
+            LANGUAGES,
+            self.asr.model.generation_config.eos_token_id,
+            inputs["input_ids"].shape[1],
+            prompt.rsplit("<|im_start|>assistant\n", 1)[1],
+        )
         with torch.inference_mode():
-            output = self.asr.model.generate(**inputs, max_new_tokens=budget, do_sample=False)
+            output = self.asr.model.generate(
+                **inputs, max_new_tokens=budget, do_sample=False, logits_processor=[header]
+            )
         tokens = output.sequences[:, inputs["input_ids"].shape[1] :]
         if tokens.shape[1] >= budget:
             raise ValueError("Recognition generation/context budget exhausted")
@@ -149,6 +206,7 @@ def health():
         "model": MODEL_NAME,
         "device": "cpu",
         "backend": "transformers",
+        "languages": LANGUAGES,
         "chunk_seconds": 1.0,
     }
 
@@ -209,6 +267,8 @@ class Incremental:
         else:
             match = re.fullmatch(r"language\s+(.+?)<asr_text>(.*)", self.raw, re.S)
             language, text = (match.group(1), match.group(2)) if match else (None, "")
+            if language == "None":
+                language, text = None, ""
         self.language = language
         self.text = " ".join([*self.completed, text.strip()]).strip()
         self.chunks += 1

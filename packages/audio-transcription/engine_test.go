@@ -50,6 +50,7 @@ type testBackend struct {
 	mu         sync.Mutex
 	model      string
 	revision   string
+	languages  []string
 	attempts   int
 	sizes      []int
 	options    []Options
@@ -66,6 +67,10 @@ func (b *testBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	b.mu.Lock()
 	model, revision, metadataHook, audioHook := b.model, b.revision, b.onMetadata, b.onAudio
+	languages := b.languages
+	if languages == nil {
+		languages = []string{"English", "Greek"}
+	}
 	if r.URL.Path == "/v1/asr" {
 		b.mu.Unlock()
 		if metadataHook != nil {
@@ -74,7 +79,7 @@ func (b *testBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok": true, "model": model, "models": map[string]string{"repo": "test/" + model, "revision": revision},
 			"backend": "transformers", "device": "cpu", "chunk_seconds": 15,
-			"languages": []string{"English", "Greek"}, "defaults": Options{MaxNewTokens: 1024},
+			"languages": languages, "defaults": Options{MaxNewTokens: 1024},
 		})
 		return
 	}
@@ -149,6 +154,27 @@ func fixture(t *testing.T, seconds int) (*testEngine, *testBackend, string) {
 		t.Fatal(err)
 	}
 	return engine, backend, path
+}
+
+func TestLanguageRestrictionChangeInvalidatesSavedTranscription(t *testing.T) {
+	engine, backend, path := fixture(t, 1)
+	backend.languages = []string{"English", "Greek", "Turkish"}
+	if _, err := engine.Transcribe(t.Context(), path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	backend.mu.Lock()
+	backend.languages = []string{"English", "Greek"}
+	backend.mu.Unlock()
+	for range 2 {
+		if _, err := engine.Transcribe(t.Context(), path, Options{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	if backend.attempts != 2 {
+		t.Fatalf("expected fresh recognition after language change and a cache hit afterwards, got %d calls", backend.attempts)
+	}
 }
 
 func TestLongFileUsesOneASRReservationAndExactCacheHit(t *testing.T) {

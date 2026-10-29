@@ -22,6 +22,39 @@ NAMES = {
 
 
 class ASRConfigurationTests(unittest.TestCase):
+    def test_language_configuration_rejects_empty_duplicate_or_unsupported_choices(self):
+        nodes = ast.parse(SERVER.read_text()).body
+        selected = [
+            node
+            for node in nodes
+            if (
+                isinstance(node, ast.Assign)
+                and any(
+                    isinstance(name, ast.Name) and name.id == "LANGUAGES" for name in node.targets
+                )
+            )
+            or (isinstance(node, ast.If) and "LANGUAGES" in ast.unparse(node.test))
+        ]
+        for languages in [
+            [],
+            ["English", "English"],
+            ["Klingon"],
+            "English",
+            [None],
+            [["English"]],
+        ]:
+            with (
+                self.subTest(languages=languages),
+                self.assertRaisesRegex(ValueError, "Recognition languages"),
+            ):
+                exec(
+                    compile(ast.Module(body=selected, type_ignores=[]), str(SERVER), "exec"),
+                    {
+                        "CONFIG": {"languages": languages},
+                        "MODEL_CONFIG": {"support_languages": ["English", "Greek"]},
+                    },
+                )
+
     def test_second_instance_uses_its_configured_endpoint(self):
         nodes = ast.parse(SERVER.read_text()).body
         selected = [
@@ -85,6 +118,7 @@ class ASRConfigurationTests(unittest.TestCase):
                     json.dumps(
                         {
                             "model": repo,
+                            "languages": ["Greek"],
                             "modelPath": str(snapshot),
                             "revision": revision,
                             "threads": 3,
