@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 	finishAgentWork: vi.fn(),
 	queueChatEmbeddingIndex: vi.fn(),
 	prepareChatExecutionContext: vi.fn(),
+	prepareSystemContext: vi.fn<typeof prepareSystemContext>(),
 	streamAssistantTurn: vi.fn(),
 	executeToolCalls: vi.fn(),
 	recordContextDiagnostic: vi.fn(),
@@ -61,7 +62,7 @@ vi.mock("./context", () => ({
 			? context.systemMessages
 			: [{ role: "system" as const, content: "Base context" }]
 		const systemContext = (_omitted = 0, newThought = false) =>
-			prepareSystemContext({
+			mocks.prepareSystemContext({
 				newThought,
 				settings: Object.assign(
 					{
@@ -166,75 +167,74 @@ function fakeRun(): ChatRun {
 beforeAll(async () => {
 	await import("./execution")
 }, 30000)
-describe("chat execution", () => {
-	beforeEach(() => {
-		resetTestChatFiles(chatStore())
-		vi.clearAllMocks()
-		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
-		mocks.loadChatMessages.mockReturnValue([])
-		mocks.activateContextSummary.mockReturnValue({ summaryMessageId: 90, snapshotId: 91, highWaterMessageId: 13 })
-		mocks.fetchModelContextWindow.mockResolvedValue(8000)
-		mocks.estimateRequestTokens.mockReturnValue(0)
-		mocks.estimateRequestSafetyTokens.mockReturnValue(0)
-		mocks.resolveEffectiveContextWindow.mockReturnValue(262144)
-		mocks.resolvePlanningContextWindow.mockImplementation(
-			(configured: number | undefined, discovered: number | undefined) =>
-				(configured && configured > 0 ? configured : discovered) ?? 16384,
-		)
-		mocks.contextSafetyMargin.mockReturnValue(1)
-		mocks.generateChatTitle.mockResolvedValue("Generated title")
-		mocks.releaseMcpLease.mockResolvedValue(undefined)
-		mocks.prepareChatExecutionContext.mockResolvedValue({
-			settings: { defaultModel: "model", contextSize: 0, memoryContext: { enabled: false } },
-			modelContextWindow: 262144,
-			effectiveTemperature: undefined,
-			cleanMessages: [],
-			client: {},
-			mcpLease: { release: mocks.releaseMcpLease },
-			toolContext: {},
-			toolPermissionScope: { profile: "chat", settings: {} },
-			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
-			tools: [],
-			workspace: "/tmp",
-			systemMessages: [{ role: "system", content: "Base context" }],
-		})
-		mocks.streamAssistantTurn.mockResolvedValue({
-			emittedContent: "hello",
-			assistantContent: "hello",
-			lastUsageTokens: 0,
-			tokenSeq: 0,
-			toolCalls: [],
-		})
-		// Queue helpers operate on the fake run's real steeringQueue so tests can
-		// enqueue mid-flight exactly like the steer route does.
-		mocks.drainSteeringQueue.mockImplementation((run: ChatRun) =>
-			run.steeringQueue.splice(0, run.steeringQueue.length),
-		)
-		mocks.enqueueSteer.mockImplementation((run: ChatRun, message: SteeredMessage) => {
-			run.steeringQueue.push(message)
-		})
-		mocks.splitAssistantMessage.mockReturnValue(10)
-		mocks.messageParamText.mockImplementation((message: { content?: unknown }) =>
-			typeof message.content === "string" ? message.content : "",
-		)
-		// Project steer content to a plain user wire message carrying its text.
-		mocks.toWireMessages.mockImplementation((message: { role: string; content: unknown }) => {
-			const parts =
-				(
-					message.content as {
-						parts?: {
-							type: string
-							text?: string
-						}[]
-					}
-				).parts ?? []
-			const text = parts
-				.filter((part) => part.type === "text")
-				.map((part) => part.text ?? "")
-				.join(" ")
-			return Promise.resolve([{ role: "user", content: text }])
-		})
+beforeEach(() => {
+	resetTestChatFiles(chatStore())
+	vi.resetAllMocks()
+	mocks.prepareSystemContext.mockImplementation(prepareSystemContext)
+	mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
+	mocks.loadChatMessages.mockReturnValue([])
+	mocks.activateContextSummary.mockReturnValue({ summaryMessageId: 90, snapshotId: 91, highWaterMessageId: 13 })
+	mocks.fetchModelContextWindow.mockResolvedValue(8000)
+	mocks.estimateRequestTokens.mockReturnValue(0)
+	mocks.estimateRequestSafetyTokens.mockReturnValue(0)
+	mocks.resolveEffectiveContextWindow.mockReturnValue(262144)
+	mocks.resolvePlanningContextWindow.mockImplementation(
+		(configured: number | undefined, discovered: number | undefined) =>
+			(configured && configured > 0 ? configured : discovered) ?? 16384,
+	)
+	mocks.contextSafetyMargin.mockReturnValue(1)
+	mocks.generateChatTitle.mockResolvedValue("Generated title")
+	mocks.releaseMcpLease.mockResolvedValue(undefined)
+	mocks.prepareChatExecutionContext.mockResolvedValue({
+		settings: { defaultModel: "model", contextSize: 0, memoryContext: { enabled: false } },
+		modelContextWindow: 262144,
+		effectiveTemperature: undefined,
+		cleanMessages: [],
+		client: {},
+		mcpLease: { release: mocks.releaseMcpLease },
+		toolContext: {},
+		toolPermissionScope: { profile: "chat", settings: {} },
+		toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
+		tools: [],
+		workspace: "/tmp",
+		systemMessages: [{ role: "system", content: "Base context" }],
 	})
+	mocks.streamAssistantTurn.mockResolvedValue({
+		emittedContent: "hello",
+		assistantContent: "hello",
+		lastUsageTokens: 0,
+		tokenSeq: 0,
+		toolCalls: [],
+	})
+	// Queue helpers operate on the fake run's real steeringQueue so tests can
+	// enqueue mid-flight exactly like the steer route does.
+	mocks.drainSteeringQueue.mockImplementation((run: ChatRun) => run.steeringQueue.splice(0, run.steeringQueue.length))
+	mocks.enqueueSteer.mockImplementation((run: ChatRun, message: SteeredMessage) => {
+		run.steeringQueue.push(message)
+	})
+	mocks.splitAssistantMessage.mockReturnValue(10)
+	mocks.messageParamText.mockImplementation((message: { content?: unknown }) =>
+		typeof message.content === "string" ? message.content : "",
+	)
+	// Project steer content to a plain user wire message carrying its text.
+	mocks.toWireMessages.mockImplementation((message: { role: string; content: unknown }) => {
+		const parts =
+			(
+				message.content as {
+					parts?: {
+						type: string
+						text?: string
+					}[]
+				}
+			).parts ?? []
+		const text = parts
+			.filter((part) => part.type === "text")
+			.map((part) => part.text ?? "")
+			.join(" ")
+		return Promise.resolve([{ role: "user", content: text }])
+	})
+})
+describe("chat execution", () => {
 	it.each([false, true])(
 		"keeps shortcode receipts distinct and only continues when requested (%s)",
 		async (continueOnResult) => {
@@ -1367,8 +1367,12 @@ describe("chat execution steering", () => {
 })
 
 it("stops at the original one hundred step limit without delivering a queued steer", async () => {
-	vi.clearAllMocks()
-	mocks.streamAssistantTurn.mockReset()
+	// This tests the execution cap, not 100 rounds of filesystem-backed context assembly.
+	mocks.prepareSystemContext.mockResolvedValue({
+		template: { kind: "default", path: "fixture", sha256: "fixture" },
+		shortcodes: [],
+		render: () => "Base context",
+	})
 	const { executeChatRun } = await import("./execution")
 	let index = 0
 	mocks.streamAssistantTurn.mockImplementation(() => {
@@ -1381,9 +1385,6 @@ it("stops at the original one hundred step limit without delivering a queued ste
 				page <= 105 ? [{ id: `page-${page}`, function: { name: "next_chat_message", arguments: "{}" } }] : [],
 		})
 	})
-	mocks.executeToolCalls.mockImplementation(() =>
-		Promise.resolve([{ role: "tool", tool_call_id: `page-${index}`, content: `Original message ${index}` }]),
-	)
 	const run = fakeRun()
 	mocks.executeToolCalls.mockImplementation(() => {
 		if (index === 100)
@@ -1403,8 +1404,6 @@ it("stops at the original one hundred step limit without delivering a queued ste
 it.each([false, true])(
 	"continues for new outcomes and stops unchanged automatic delivery (changed=%s)",
 	async (changed) => {
-		vi.clearAllMocks()
-		mocks.streamAssistantTurn.mockReset()
 		const runtime = await import("../shortcodes/runtime")
 		const { validateRecipe } = await import("../shortcodes/recipes")
 		const recipe = validateRecipe("inspect", {
