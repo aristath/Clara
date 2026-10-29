@@ -94,7 +94,7 @@ async function createImage(
 	if (!modelDefaults) throw new Error(`Image recipe has no defaults for ${modelId}`)
 	const isKrea = modelId !== "qwen-image-2.1"
 	if (!isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
-	const styleId = optionalStringArg(args.style, "style") ?? recipe.default_style
+	const styleId = optionalStringArg(args.style, "style") ?? (isKrea ? recipe.default_style : null)
 	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
 	if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
 	if (style && !isKrea) throw new Error("Style LoRAs are supported only by Krea; use style: none with Qwen")

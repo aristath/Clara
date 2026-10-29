@@ -74,7 +74,10 @@ keeps its original encoder.
 ## Styles and references
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
-LoRA, trigger, display name and default strength. Available initial IDs are darkbrush, dotmatrix,
+LoRA, trigger, display name and default strength. The initial Krea default is
+`softwatercolor` (Soft Watercolor · Art Deco) at strength 1, with the trigger
+`Art Deco watercolor style`. Other styles remain selectable. Qwen does not
+inherit the Krea style default. Available initial IDs are darkbrush, dotmatrix,
 kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur and
 vintagetarot. Style selection loads the LoRA and appends its trigger at the end
 of the identity-plus-scene prompt. `style: "none"` disables styling; strength zero

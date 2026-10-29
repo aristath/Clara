@@ -10,11 +10,13 @@ playbook overrides take precedence over bundled files.
 `visual-identity` returns `{subject, description, recipe_sha256}` for `subject`
 (default Clara). It reads the exact description from its editable `recipe.json`,
 without selecting images or asking an LLM to rewrite it. Both generation
-playbooks call this provider. Edit the recipe through the playbook file editor;
+playbooks call this provider when text identity is needed. Video with visual
+references does not automatically add identity text to its prompt. Edit the recipe through the playbook file editor;
 add subjects and aliases there before using their names in `entities`.
 
 Each generation recipe defines `default_subjects`. Omitted `entities` inherits
-that list; explicit `[]` adds no identity text. Unknown subjects fail rather than
+that list; explicit `[]` adds no identity text. When text identity is needed,
+unknown subjects fail rather than
 borrowing Clara's identity. Images and videos save the actual identity description
 and recipe hash used. There is no automatic identity/home image selection and no
 fixed anime style. The old seed-image `count` input is retired for both pipelines.
@@ -23,7 +25,8 @@ fixed anime style. The old seed-image `count` input is retired for both pipeline
 
 The editable `generate-clara-image/recipe.json` defines the default model, model
 sampling defaults, default style and adapter strengths. Initially Krea is the
-default. `model` can choose `krea`, `krea2` or `qwen-image-2.1`.
+default, with `softwatercolor`
+(Art Deco watercolor) as its default style at strength 1. `model` can choose `krea`, `krea2` or `qwen-image-2.1`.
 `style` chooses an adapter from `styles.json`; its trigger phrase is appended
 without rewriting the scene. `style: "none"` disables styling. Krea loads ReID
 when an explicit reference is supplied; references are optional for generation.
@@ -50,7 +53,13 @@ and separate defaults for `wan-remix` and `minimax-h3`. WAN accepts `start_frame
 and optional `end_frame` as owned images or local paths. Without a starting
 frame, the playbook calls `generate-clara-image`; `start_frame_prompt` and an
 object of `start_frame_options` customize the opening image. Image and video
-steps have separate durable checkpoints.
+steps have separate durable checkpoints. Text identity is applied to the generated
+starting image only; WAN receives the scene/action prompt without the appearance
+description, followed by the starting image's saved style trigger when enabled.
+The saved trigger is reused even if the current image style default or catalogue
+has changed; no trigger is added for an unstyled or strength-zero source.
+Existing starting frames and MiniMax visual references also suppress
+automatic text identity; text-only video retains it.
 
 WAN exposes frame count/playback rate, resolution, seed, negative prompt,
 steps/switch boundary, common and per-expert CFG/samplers/schedulers/shifts,
@@ -60,6 +69,14 @@ anchor endpoints. See [video generation](videos.md) for every option and example
 
 `<image>`, `<edit-image>` and `<video>` pass only explicit overrides, so omitted
 values continue to follow editable playbook defaults.
+
+Existing installations with user playbook copies also need their saved image
+recipe's `default_style` set to `softwatercolor` and the video playbook's identity
+selection/composition updated. Preserve other saved settings (including output
+sizes, identity text and prompt guidance). Changes to core
+files alone do not replace those user overrides. The image service and Clara
+application code must also be released for the raw
+animation-tool guard to take effect.
 
 ## Explicit reference selectors
 

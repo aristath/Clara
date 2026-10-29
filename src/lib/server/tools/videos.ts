@@ -1,4 +1,4 @@
-import { mediaCatalog } from "../chat/media-catalog"
+import { mediaCatalog, visibleMediaRecord, visibleMediaRecords } from "../chat/media-catalog"
 import { invocationFingerprint } from "./jobs/invocation"
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
@@ -170,6 +170,33 @@ function referencePaths(value: unknown, name: string): string[] {
 	return value as string[]
 }
 
+/** Use the starting image's saved style, independently of today's image recipe. */
+function startingFrameStyle(source: string) {
+	const path = expandPath(source)
+	const visible = isAbsolute(path)
+		? visibleMediaRecords().find(({ record }) => getAssetLocalPath(record.id) === path)
+		: visibleMediaRecord(source)
+	const image = visible?.record
+	if (!image?.mimeType.startsWith("image/")) return null
+	const provenance = image.provenance
+	if (!provenance || !["generate_image", "edit_image"].includes(provenance.tool)) return null
+	const style = provenance.parameters?.style
+	if (!style || typeof style !== "object" || Array.isArray(style)) return null
+	const saved = style as Record<string, unknown>
+	if (
+		typeof saved.id !== "string" ||
+		!saved.id.trim() ||
+		saved.id === "none" ||
+		typeof saved.trigger !== "string" ||
+		!saved.trigger.trim() ||
+		typeof saved.strength !== "number" ||
+		!Number.isFinite(saved.strength) ||
+		saved.strength <= 0
+	)
+		return null
+	return { asset_id: image.id, id: saved.id, trigger: saved.trigger.trim(), strength: saved.strength }
+}
+
 async function generate(
 	args: Record<string, unknown>,
 	ctx: ToolContext | undefined,
@@ -188,8 +215,12 @@ async function generate(
 		if (!defaults) throw new Error(`Video recipe has no defaults for ${model}`)
 		const settings = { ...defaults, ...args }
 		const isWan = model === "wan-remix"
+		const hasVisualReference =
+			args.start_frame !== undefined ||
+			args.end_frame !== undefined ||
+			[args.reference_images, args.reference_videos].some((value) => Array.isArray(value) && value.length > 0)
 		let identities = args.identities ?? []
-		if (clara && args.identities === undefined) {
+		if (clara && args.identities === undefined && !hasVisualReference) {
 			const source = readFolderPlaybookFile("visual-identity", "recipe.json").content
 			const identity = (
 				JSON.parse(source) as { identities: { subject: string; description: string }[] }
@@ -215,7 +246,16 @@ async function generate(
 				throw new Error("Invalid identity recipe hash")
 			return requiredStringArg(identity.description, "identity.description")
 		})
-		const prompt = [...descriptions, requiredStringArg(args.prompt, "prompt")].join("\n\n")
+		let prompt = [...descriptions, requiredStringArg(args.prompt, "prompt")].join("\n\n")
+		const sourceStyle = isWan && typeof args.start_frame === "string" ? startingFrameStyle(args.start_frame) : null
+		if (sourceStyle) {
+			const scene = prompt
+				.split("\n")
+				.filter((line) => line.trim() !== sourceStyle.trigger)
+				.join("\n")
+				.trimEnd()
+			prompt = `${scene}\n\n${sourceStyle.trigger}`
+		}
 		if (prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		const seed = number(settings.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
 		const input: VideoRequest = {
@@ -236,7 +276,13 @@ async function generate(
 			guidance: number(settings.guidance, "guidance", 1, 0, 100, false),
 			seed: seed === -1 ? randomInt(2147483648) : seed,
 			include_audio: optionalBooleanArg(settings.include_audio, "include_audio") ?? !isWan,
-			provenance: { identities, video_recipe: recipe, video_recipe_sha256: recipeSha256, requested_seed: seed },
+			provenance: {
+				identities,
+				video_recipe: recipe,
+				video_recipe_sha256: recipeSha256,
+				requested_seed: seed,
+				...(sourceStyle ? { start_frame_style: sourceStyle } : {}),
+			},
 		}
 		if (input.width % (isWan ? 16 : 32) || input.height % (isWan ? 16 : 32))
 			throw new Error(`Dimensions must be multiples of ${isWan ? 16 : 32}`)

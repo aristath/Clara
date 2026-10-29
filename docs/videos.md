@@ -16,7 +16,17 @@ clip at 16 fps lasts 3.0625 seconds. `model: "minimax-h3"` selects the existing
 Q4_K_M MiniMax model, initially 1024×608, four seconds, five steps and audio.
 
 Subjects come from the same editable `visual-identity/recipe.json` text used by
-image generation. Omitted `entities` inherits the video recipe's subjects;
+image generation. Text identity is injected into text-only video, or into image
+generation when the playbook creates a starting frame. Video with a starting
+frame or image/video references omits automatic appearance text. For WAN, the
+starting image's saved, enabled style contributes its exact trigger line at the
+end of the scene/action prompt (for example `Art Deco watercolor style` or
+`Purple retro anime style`). Existing copies of that line are not duplicated.
+This uses the image's saved style rather than today's image default or catalogue;
+unstyled images, strength-zero styles and sources without saved generation-style
+metadata add no line. Both asset IDs and saved asset paths are supported. The
+chosen source style is recorded in video provenance as `start_frame_style`.
+Omitted `entities` inherits the video recipe's subjects;
 `entities: []` inserts no identity. Additional subjects must first be configured
 in `visual-identity`. No identity/home images, fixed anime style, safety negatives
 or rewritten scene prompts are added. The old seed `count` input is retired.
@@ -109,7 +119,8 @@ exact duration.
 returned by `visual-identity`. It requires an explicit WAN starting frame;
 image creation belongs in the playbook. `generate_clara_animation` is a compatible
 raw alias that inserts Clara's current shared text identity when `identities`
-is omitted. Both are background GPU tools; use job status/wait/cancel to follow
+is omitted and there are no visual references. Explicitly supplied `identities`
+remain caller-controlled. Both are background GPU tools; use job status/wait/cancel to follow
 accepted work. Never submit a duplicate to poll.
 
 The service listens on loopback port 8896 and advertises capability API version 3,

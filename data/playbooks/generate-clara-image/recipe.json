@@ -1,6 +1,6 @@
 {
 	"default_model": "krea",
-	"default_style": null,
+	"default_style": "softwatercolor",
 	"style_strength": 1,
 	"reid_strength": 1,
 	"models": {
@@ -32,5 +32,7 @@
 			"scheduler": "simple"
 		}
 	},
-	"default_subjects": ["Clara"]
+	"default_subjects": [
+		"Clara"
+	]
 }

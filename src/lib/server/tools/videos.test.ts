@@ -183,7 +183,7 @@ it.each(["generate_video", "generate_clara_animation"])(
 		})
 	},
 )
-it("keeps Clara's text identity and only explicit image references", async () => {
+it("uses image references without automatically injecting Clara's text identity", async () => {
 	await tool("generate_clara_animation").execute(
 		{
 			model: "minimax-h3",
@@ -195,8 +195,19 @@ it("keeps Clara's text identity and only explicit image references", async () =>
 	const input = vi.mocked(submitVideo).mock.calls[0][0]
 	expect(input.reference_images).toBeUndefined()
 	expect(input.reference).toBeDefined()
-	expect(input.prompt).toContain("35-year-old")
-	expect(input.prompt).toContain("<Picture 2>")
+	expect(input.prompt).toBe("Clara beside another character from <Picture 2>")
+	expect(input.provenance).toMatchObject({ identities: [] })
+})
+it("uses a WAN starting image without automatically injecting Clara's text identity", async () => {
+	await tool("generate_clara_animation").execute(
+		{ prompt: "Clara walks beside her dog.", start_frame: resolve("data/video/clara-reference.webp") },
+		{ parentJobId: "wan-image-identity" },
+	)
+	expect(vi.mocked(submitVideo).mock.calls[0][0]).toMatchObject({
+		prompt: "Clara walks beside her dog.",
+		start_frame: { mime: "image/webp" },
+		provenance: { identities: [] },
+	})
 })
 it("passes all nine image references in order for generic generation", async () => {
 	await tool("generate_video").execute(
