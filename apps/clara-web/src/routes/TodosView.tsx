@@ -1,3 +1,5 @@
+import { timeInputParts, timeInputValue } from "../components/EventScheduleEditor"
+import { RecurrenceEditor } from "../components/RecurrenceEditor"
 import { todoMatchesDisplaySearch } from "@clara/shared"
 import {
 	closestCenter,
@@ -24,14 +26,7 @@ import { FormEvent, type CSSProperties, useState } from "react"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { Button, Checkbox, IconButton, SegmentedControl, Select, Sheet, Text, Textarea, TextInput } from "../ui"
-import {
-	hasAdvancedRecurrence,
-	RECURRENCE_OPTIONS,
-	recurrenceChoice,
-	recurrencePayload,
-	REMINDER_OPTIONS,
-	type RecurrenceChoice,
-} from "./schedule"
+import { REMINDER_OPTIONS } from "./schedule"
 import { todoTagColors } from "./todo-tag-colors"
 import "./todos.css"
 
@@ -51,21 +46,19 @@ function dueAtToDateInput(due: EventDateParts | null): string {
 
 function dueAtToTimeInput(due: EventDateParts | null): string {
 	if (!due || (due.hour === undefined && due.minute === undefined)) return ""
-	return `${pad(due.hour ?? 0)}:${pad(due.minute ?? 0)}`
+	return timeInputValue(due)
 }
 
-export function inputToDueAt(dateValue: string, timeValue: string, timeZone?: string): EventDateParts | null {
+export function inputToDueAt(dateValue: string, timeValue: string): EventDateParts | null {
 	const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue)
 	if (!date) return null
 	const due: EventDateParts = { year: +date[1], month: +date[2], day: +date[3] }
 	if (!timeValue) return due
-	const time = /^(\d{2}):(\d{2})$/.exec(timeValue)
+	const time = timeInputParts(timeValue)
 	if (!time) return null
 	return {
 		...due,
-		hour: +time[1],
-		minute: +time[2],
-		timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+		...time,
 	}
 }
 
@@ -426,13 +419,9 @@ export function TodosView() {
 	const [dependencyIds, setDependencyIds] = useState<number[]>([])
 	const [dueDateInput, setDueDateInput] = useState("")
 	const [dueTimeInput, setDueTimeInput] = useState("")
-	const [dueTimeZone, setDueTimeZone] = useState<string | undefined>()
 	const [reminderInput, setReminderInput] = useState("off")
 	const [metadata, setMetadata] = useState<Record<string, unknown>>({})
-	const [recurrence, setRecurrence] = useState<RecurrenceChoice>("none")
-	const [recurrenceInterval, setRecurrenceInterval] = useState("1")
-	const [recurrenceCount, setRecurrenceCount] = useState("")
-	const [originalRecurrence, setOriginalRecurrence] = useState<Record<string, unknown> | null>(null)
+	const [recurrence, setRecurrence] = useState<Record<string, unknown> | null>(null)
 	const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
 	const [formOpen, setFormOpen] = useState(false)
 	const [orderOverride, setOrderOverride] = useState<{
@@ -455,13 +444,9 @@ export function TodosView() {
 		setDependencyIds([])
 		setDueDateInput("")
 		setDueTimeInput("")
-		setDueTimeZone(undefined)
 		setReminderInput("off")
 		setMetadata({})
-		setRecurrence("none")
-		setRecurrenceInterval("1")
-		setRecurrenceCount("")
-		setOriginalRecurrence(null)
+		setRecurrence(null)
 		setNotice(null)
 	}
 
@@ -480,14 +465,10 @@ export function TodosView() {
 		setDependencyIds(todo.dependencyIds)
 		setDueDateInput(dueAtToDateInput(todo.dueAt))
 		setDueTimeInput(dueAtToTimeInput(todo.dueAt))
-		setDueTimeZone(todo.dueAt?.timeZone)
 		setMetadata(todo.metadata)
 		const reminder = todo.metadata.reminderMinutesBefore
 		setReminderInput(typeof reminder === "number" ? String(reminder) : "off")
-		setRecurrence(recurrenceChoice(todo.recurrence))
-		setRecurrenceInterval(String(typeof todo.recurrence?.interval === "number" ? todo.recurrence.interval : 1))
-		setRecurrenceCount(typeof todo.recurrence?.count === "number" ? String(todo.recurrence.count) : "")
-		setOriginalRecurrence(todo.recurrence)
+		setRecurrence(todo.recurrence)
 		setNotice(null)
 		setFormOpen(true)
 	}
@@ -496,15 +477,10 @@ export function TodosView() {
 		mutationFn: async () => {
 			if (!title.trim()) throw new Error("Title is required")
 			if (dueTimeInput && !dueDateInput) throw new Error("Choose a due date before adding a time")
-			const dueAt = dueDateInput ? inputToDueAt(dueDateInput, dueTimeInput, dueTimeZone) : null
+			const dueAt = dueDateInput ? inputToDueAt(dueDateInput, dueTimeInput) : null
 			if (dueDateInput && !dueAt) throw new Error("Choose a valid due date and time")
 			if (reminderInput !== "off" && !dueTimeInput) throw new Error("Choose a due time before adding a reminder")
-			if (recurrence !== "none" && !dueDateInput) throw new Error("Choose a due date before making this repeat")
-			const interval = Number(recurrenceInterval)
-			if (!Number.isInteger(interval) || interval < 1) throw new Error("Repeat interval must be positive")
-			const count = recurrenceCount ? Number(recurrenceCount) : null
-			if (count !== null && (!Number.isInteger(count) || count < 1))
-				throw new Error("Repeat count must be positive")
+			if (recurrence && !dueDateInput) throw new Error("Choose a due date before making this repeat")
 			if (editingId !== null) {
 				const cycleId = dependencyIds.find((id) => reachesDependency(graph, id, editingId))
 				if (cycleId !== undefined)
@@ -521,7 +497,7 @@ export function TodosView() {
 				dependencyIds,
 				dueAt,
 				metadata: nextMetadata,
-				recurrence: recurrencePayload(recurrence, interval, count, originalRecurrence),
+				recurrence,
 			}
 			return editingId === null ? clara.todos.create(input) : clara.todos.update(editingId, input)
 		},
@@ -609,7 +585,6 @@ export function TodosView() {
 		reminderInput === "off" || REMINDER_OPTIONS.some((option) => option.value === reminderInput)
 			? REMINDER_OPTIONS
 			: [...REMINDER_OPTIONS, { value: reminderInput, label: `${reminderInput} minutes before` }]
-	const advancedRecurrence = hasAdvancedRecurrence(originalRecurrence)
 
 	function toggleDependency(id: number) {
 		if (editingId !== null && reachesDependency(graph, id, editingId)) return
@@ -622,9 +597,8 @@ export function TodosView() {
 		setDueDateInput(value)
 		if (value) return
 		setDueTimeInput("")
-		setDueTimeZone(undefined)
 		setReminderInput("off")
-		setRecurrence("none")
+		setRecurrence(null)
 	}
 
 	function changeDueTime(value: string) {
@@ -800,6 +774,7 @@ export function TodosView() {
 							<TextInput
 								label="Time"
 								type="time"
+								step="any"
 								value={dueTimeInput}
 								onChange={changeDueTime}
 								disabled={!dueDateInput}
@@ -812,40 +787,13 @@ export function TodosView() {
 								disabled={!dueTimeInput}
 							/>
 						</div>
-						<div className="todo-form-row">
-							<Select
-								label="Repeat"
-								value={recurrence}
-								onChange={(value) => setRecurrence(value as RecurrenceChoice)}
-								data={[
-									...RECURRENCE_OPTIONS,
-									...(recurrence === "custom" ? [{ value: "custom", label: "Custom schedule" }] : []),
-								]}
-								disabled={!dueDateInput}
-							/>
-							{recurrence !== "none" && recurrence !== "custom" ? (
-								<>
-									<TextInput
-										label="Every"
-										type="number"
-										value={recurrenceInterval}
-										onChange={setRecurrenceInterval}
-									/>
-									<TextInput
-										label="Occurrences"
-										type="number"
-										value={recurrenceCount}
-										onChange={setRecurrenceCount}
-										placeholder="No limit"
-									/>
-								</>
-							) : null}
-						</div>
-						{advancedRecurrence && recurrence !== "none" ? (
-							<Text size="xs" tone="dimmed">
-								Advanced recurrence details will be preserved.
-							</Text>
-						) : null}
+
+						<RecurrenceEditor
+							key={editingId ?? "new"}
+							value={recurrence}
+							onChange={setRecurrence}
+							disabled={!dueDateInput}
+						/>
 					</div>
 
 					<div className="todo-form-section">

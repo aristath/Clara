@@ -12,52 +12,34 @@ interface EventContextOptions {
 	includeUpcoming?: boolean
 }
 
-export function formatEventContext(options: EventContextOptions = {}): string | null {
+export async function formatEventContext(options: EventContextOptions = {}): Promise<string | null> {
 	const event = options.eventHandle ?? getEventHandle()
 	const now = options.now ?? Date.now()
 	const window = eventContextWindow(now)
-	const occurrences = event.listOccurrences({
-		from: dateObjectFromLocalMs(window.from),
-		to: dateObjectFromLocalMs(window.to),
-	})
-	const sections = contextOccurrenceSections(occurrences, now, {
-		includePast: options.includePast ?? true,
-		includeUpcoming: options.includeUpcoming ?? true,
-	})
-	if (!sections.length) return null
-
-	return sections.join("\n")
+	const [past, upcoming] = await Promise.all([
+		options.includePast === false
+			? null
+			: event.queryOccurrences({ from: window.from, to: now - 1, limit: MAX_PAST_OCCURRENCES, descending: true }),
+		options.includeUpcoming === false
+			? null
+			: event.queryOccurrences({ from: now, to: window.to, limit: MAX_UPCOMING_OCCURRENCES, startsOnly: true }),
+	])
+	const sections: string[] = []
+	if (past?.occurrences.length) sections.push("Past:", ...past.occurrences.map(formatOccurrenceLine))
+	if (upcoming?.occurrences.length) {
+		if (sections.length) sections.push("")
+		sections.push("Upcoming:", ...upcoming.occurrences.map(formatOccurrenceLine))
+	}
+	const warnings = [...new Set([...(past?.warnings ?? []), ...(upcoming?.warnings ?? [])])]
+	if (warnings.length) {
+		if (sections.length) sections.push("")
+		sections.push("Calendar warnings:", ...warnings.map((warning) => "- " + warning))
+	}
+	return sections.length ? sections.join("\n") : null
 }
 
 function eventContextWindow(now: number): { from: number; to: number } {
-	return {
-		from: now - EVENT_CONTEXT_DAYS * DAY_MS,
-		to: now + EVENT_CONTEXT_DAYS * DAY_MS,
-	}
-}
-
-function contextOccurrenceSections(
-	occurrences: EventOccurrence[],
-	now: number,
-	options: { includePast: boolean; includeUpcoming: boolean },
-): string[] {
-	const past = options.includePast
-		? occurrences
-				.filter((occurrence) => occurrenceStartMs(occurrence) < now)
-				.sort((a, b) => occurrenceStartMs(b) - occurrenceStartMs(a) || a.itemId - b.itemId)
-				.slice(0, MAX_PAST_OCCURRENCES)
-		: []
-	const upcoming = options.includeUpcoming
-		? occurrences
-				.filter((occurrence) => occurrenceStartMs(occurrence) >= now)
-				.sort((a, b) => occurrenceStartMs(a) - occurrenceStartMs(b) || a.itemId - b.itemId)
-				.slice(0, MAX_UPCOMING_OCCURRENCES)
-		: []
-	const sections: string[] = []
-	if (past.length) sections.push("Past:", ...past.map(formatOccurrenceLine))
-	if (past.length && upcoming.length) sections.push("")
-	if (upcoming.length) sections.push("Upcoming:", ...upcoming.map(formatOccurrenceLine))
-	return sections
+	return { from: now - EVENT_CONTEXT_DAYS * DAY_MS, to: now + EVENT_CONTEXT_DAYS * DAY_MS }
 }
 
 function formatOccurrenceLine(occurrence: EventOccurrence): string {
@@ -74,39 +56,4 @@ function formatOccurrenceLine(occurrence: EventOccurrence): string {
 
 function metadataSuffix(metadata: JsonObject): string {
 	return Object.keys(metadata).length ? ` metadata=${JSON.stringify(metadata)}` : ""
-}
-
-function dateObjectFromLocalMs(ms: number): JsonObject {
-	const date = new Date(ms)
-	return {
-		year: date.getFullYear(),
-		month: date.getMonth() + 1,
-		day: date.getDate(),
-		hour: date.getHours(),
-		minute: date.getMinutes(),
-		second: date.getSeconds(),
-		millisecond: date.getMilliseconds(),
-	}
-}
-
-function occurrenceStartMs(occurrence: EventOccurrence): number {
-	const at = occurrence.at
-	return new Date(
-		requiredInteger(at.year, "at.year"),
-		requiredInteger(at.month, "at.month") - 1,
-		requiredInteger(at.day, "at.day"),
-		integerOrZero(at.hour),
-		integerOrZero(at.minute),
-		integerOrZero(at.second),
-		integerOrZero(at.millisecond),
-	).getTime()
-}
-
-function requiredInteger(value: unknown, field: string): number {
-	if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`${field} must be an integer`)
-	return value
-}
-
-function integerOrZero(value: unknown): number {
-	return typeof value === "number" && Number.isInteger(value) ? value : 0
 }

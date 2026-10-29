@@ -133,7 +133,7 @@ async function runAutonomyTickForSession(
 		return { ran: false, response: null }
 	}
 
-	const context = loadAutonomyContext({
+	const context = await loadAutonomyContext({
 		eventHandle: options.eventHandle,
 		userId,
 		settings,
@@ -207,14 +207,14 @@ interface AutonomyContext {
 	hasUserRelevantContext: boolean
 }
 
-function loadAutonomyContext(input: {
+async function loadAutonomyContext(input: {
 	eventHandle?: EventHandle
 	userId: string
 	settings: Settings
 	now: number
 	options: AutonomyTickOptions
 	kind: AutonomyKind
-}): AutonomyContext {
+}): Promise<AutonomyContext> {
 	if (input.kind === "generic") {
 		return {
 			text: "",
@@ -222,7 +222,7 @@ function loadAutonomyContext(input: {
 		}
 	}
 	const sessionsHandle = input.options.sessionsHandle ?? chatStore(input.userId)
-	const events = loadAutonomyEvents(input)
+	const events = await loadAutonomyEvents(input)
 	const notifications = loadAutonomyNotifications(sessionsHandle)
 	const sections = [events, notifications].filter((section): section is string => Boolean(section?.trim()))
 	return {
@@ -244,16 +244,16 @@ function loadAutonomyNotifications(handle?: FileChatStore): string | null {
 	].join("\n")
 }
 
-function loadAutonomyEvents(input: {
+async function loadAutonomyEvents(input: {
 	eventHandle?: EventHandle
 	userId: string
 	settings: Settings
 	now: number
 	options: AutonomyTickOptions
 	kind: AutonomyKind
-}): string | null {
+}): Promise<string | null> {
 	try {
-		return formatEventContext({
+		return await formatEventContext({
 			eventHandle: input.eventHandle,
 			now: input.now,
 			includePast: false,

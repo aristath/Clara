@@ -122,6 +122,8 @@ describe("todos (browser e2e)", () => {
 		await page.getByRole("combobox", { name: "Repeat" }).click()
 		await page.getByRole("option", { name: "Weekly" }).click()
 		await page.getByLabel("Every").fill("2")
+		await page.getByRole("combobox", { name: "Repeat ends" }).click()
+		await page.getByRole("option", { name: "After occurrences" }).click()
 		await page.getByLabel("Occurrences").fill("6")
 
 		const createResponse = page.waitForResponse(
@@ -147,7 +149,7 @@ describe("todos (browser e2e)", () => {
 			metadata: { reminderMinutesBefore: 60 },
 			recurrence: { "@type": "RecurrenceRule", frequency: "weekly", interval: 2, count: 6 },
 		})
-		expect(createdPayload.dueAt.timeZone).toEqual(expect.any(String))
+		expect(createdPayload.dueAt).not.toHaveProperty("timeZone")
 
 		const complete = page.getByLabel("Complete Blocked. Blocked until First")
 		expect(await complete.isDisabled()).toBe(true)

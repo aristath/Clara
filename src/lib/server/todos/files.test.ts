@@ -38,19 +38,19 @@ afterEach(() => {
 })
 
 describe("file todo durability", () => {
-	it("resumes fresh initialization after an interruption before its guard", () => {
+	it("resumes fresh initialization after an interruption before its guard", async () => {
 		fault.before = "/initialized"
 		expect(() => createTodoStore(root).queryPage()).toThrow("unavailable")
 		fault.before = ""
-		expect(createTodoStore(root).createItem({ title: "After restart" }).id).toBe(1)
+		expect((await createTodoStore(root).createItem({ title: "After restart" })).id).toBe(1)
 	})
 
-	it("maintains dependency and recurrence neighbors without scanning unrelated archived tasks", () => {
+	it("maintains dependency and recurrence neighbors without scanning unrelated archived tasks", async () => {
 		const store = createTodoStore(root)
-		const a = store.createItem({ title: "A" })
-		const b = store.createItem({ title: "B" })
-		const dependent = store.createItem({ title: "Archived", archived: true, dependencyIds: [a.id] })
-		store.updateItem(dependent.id, { dependencyIds: [b.id] })
+		const a = await store.createItem({ title: "A" })
+		const b = await store.createItem({ title: "B" })
+		const dependent = await store.createItem({ title: "Archived", archived: true, dependencyIds: [a.id] })
+		await store.updateItem(dependent.id, { dependencyIds: [b.id] })
 		store.deleteItem(a.id)
 		expect(store.getItem(dependent.id)?.dependencyIds).toEqual([b.id])
 		const restarted = createTodoStore(root)
@@ -58,40 +58,43 @@ describe("file todo durability", () => {
 		expect(restarted.getItem(dependent.id)?.dependencyIds).toEqual([])
 		expect(restarted.getItem(dependent.id)?.archivedAt).not.toBeNull()
 	})
-	it("keeps completed tasks active, archives by UTC year, and restores stable IDs after restart", () => {
+	it("keeps completed tasks active, archives by UTC year, and restores stable IDs after restart", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date("2026-12-31T23:30:00Z"))
 		const store = createTodoStore(root)
-		const item = store.createItem({ title: "Task", done: true, metadata: { nested: [1, { a: "b" }] } })
+		const item = await store.createItem({ title: "Task", done: true, metadata: { nested: [1, { a: "b" }] } })
 		expect(fs.existsSync(join(root, `active/${item.id}.json`))).toBe(true)
-		store.updateItem(item.id, { archived: true })
+		await store.updateItem(item.id, { archived: true })
 		expect(fs.existsSync(join(root, `archived/2026/${item.id}.json`))).toBe(true)
 		const restarted = createTodoStore(root)
-		expect(restarted.updateItem(item.id, { archived: false })).toMatchObject({ ...item, updatedAt: Date.now() })
+		expect(await restarted.updateItem(item.id, { archived: false })).toMatchObject({
+			...item,
+			updatedAt: Date.now(),
+		})
 		expect(restarted.queryItems()).toHaveLength(1)
 		for (const name of ["state.json", "initialized", `active/${item.id}.json`])
 			expect(fs.statSync(join(root, name)).mode & 0o777).toBe(0o600)
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
-	it("does not open unrelated archived bodies during active reads, edits, completion or creation", () => {
+	it("does not open unrelated archived bodies during active reads, edits, completion or creation", async () => {
 		const store = createTodoStore(root)
-		for (let i = 0; i < 12; i++) store.createItem({ title: `Historical ${i}`, archived: true })
-		const active = store.createItem({ title: "Active" })
+		for (let i = 0; i < 12; i++) await store.createItem({ title: `Historical ${i}`, archived: true })
+		const active = await store.createItem({ title: "Active" })
 		vi.mocked(fs.openSync).mockClear()
 		store.queryPage()
 		store.getItem(active.id)
-		store.updateItem(active.id, { title: "Edited", done: true })
-		store.createItem({ title: "Another" })
+		await store.updateItem(active.id, { title: "Edited", done: true })
+		await store.createItem({ title: "Another" })
 		store.deleteItem(active.id)
 		const paths = vi.mocked(fs.openSync).mock.calls.map(([path]) => String(path))
 		expect(paths.some((path) => /archived\/\d{4}\/\d+\.json/.test(path))).toBe(false)
 	})
 
-	it("pages in global order with unchanged filters and accepts external edits without a watcher", () => {
+	it("pages in global order with unchanged filters and accepts external edits without a watcher", async () => {
 		const store = createTodoStore(root)
 		for (let i = 0; i < 24; i++)
-			store.createItem({
+			await store.createItem({
 				title: `Page ${i}`,
 				sortOrder: 24 - i,
 				done: i % 3 === 0,
@@ -110,30 +113,30 @@ describe("file todo durability", () => {
 		expect(ids).toEqual(expected)
 		const firstPage = store.queryPage({ archived: true, limit: 1 })
 		expect(() => store.queryPage({ archived: false, cursor: firstPage.nextCursor! })).toThrow("cursor")
-		const item = store.createItem({ title: "Original" })
+		const item = await store.createItem({ title: "Original" })
 		const path = join(root, `active/${item.id}.json`)
 		const record = JSON.parse(fs.readFileSync(path, "utf8")) as Record<string, unknown>
 		fs.writeFileSync(path, JSON.stringify({ ...record, title: "Manually changed" }))
 		expect(store.getItem(item.id)?.title).toBe("Manually changed")
 	})
 
-	it("recovers an interrupted recurrence operation after restart without duplicate successors or events", () => {
+	it("recovers an interrupted recurrence operation after restart without duplicate successors or events", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const store = createTodoStore(root)
-		const item = store.createItem({
+		const item = await store.createItem({
 			title: "Daily",
 			dueAt: { year: 2026, month: 3, day: 28, hour: 9, timeZone: "Europe/Athens" },
 			recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
 		})
 		fault.before = "/active/2.json"
-		expect(store.updateItem(item.id, { done: true })?.done).toBe(true)
+		expect((await store.updateItem(item.id, { done: true }))?.done).toBe(true)
 		expect(store.getSuccessor(item.id)?.id).toBe(2)
 		expect(fs.readdirSync(join(root, "operations"))).toHaveLength(1)
 		fault.before = ""
 		const restarted = createTodoStore(root)
 		expect(restarted.snapshotItems()).toHaveLength(2)
-		restarted.updateItem(item.id, { done: false })
-		restarted.updateItem(item.id, { done: true })
+		await restarted.updateItem(item.id, { done: false })
+		await restarted.updateItem(item.id, { done: true })
 		expect(restarted.snapshotItems()).toHaveLength(2)
 		expect(restarted.getSuccessor(item.id)?.dueAt).toEqual({
 			year: 2026,
@@ -150,20 +153,20 @@ describe("file todo durability", () => {
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
-	it("retries an interrupted archive move and returns one logical task while recovery is pending", () => {
+	it("retries an interrupted archive move and returns one logical task while recovery is pending", async () => {
 		vi.useFakeTimers()
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const store = createTodoStore(root)
-		const item = store.createItem({ title: "Move" })
+		const item = await store.createItem({ title: "Move" })
 		const remove = store.files.remove.bind(store.files)
 		vi.spyOn(store.files, "remove").mockImplementation((path) => {
 			if (path === `active/${item.id}.json`) throw new Error("temporarily busy")
 			remove(path)
 		})
-		store.updateItem(item.id, { archived: true })
+		await store.updateItem(item.id, { archived: true })
 		expect(store.queryPage({ archived: "all" }).items).toHaveLength(1)
 		expect(store.queryPage().items).toHaveLength(0)
-		expect(() => store.createItem({ title: "Wait" })).toThrow("recovery")
+		await expect((async () => await store.createItem({ title: "Wait" }))()).rejects.toThrow("recovery")
 		vi.restoreAllMocks()
 		vi.advanceTimersByTime(3001)
 		expect(store.queryPage({ archived: true }).items).toHaveLength(1)
@@ -171,11 +174,11 @@ describe("file todo durability", () => {
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
-	it("finishes interrupted dependency cleanup and deletion after a primary-file deletion", () => {
+	it("finishes interrupted dependency cleanup and deletion after a primary-file deletion", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const store = createTodoStore(root)
-		const dependency = store.createItem({ title: "Dependency" })
-		const dependent = store.createItem({
+		const dependency = await store.createItem({ title: "Dependency" })
+		const dependent = await store.createItem({
 			title: "Historical dependent",
 			archived: true,
 			dependencyIds: [dependency.id],
@@ -197,7 +200,7 @@ describe("file todo durability", () => {
 		expect(fs.readdirSync(join(root, "operations"))).toEqual([])
 	})
 
-	it("rejects an unpublished operation, but accounts for a published operation even if its flush fails", () => {
+	it("rejects an unpublished operation, but accounts for a published operation even if its flush fails", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const store = createTodoStore(root)
 		store.queryPage()
@@ -206,11 +209,13 @@ describe("file todo durability", () => {
 			if (path.startsWith("operations/")) throw new Error("before publication")
 			return write(path, ...args)
 		})
-		expect(() => store.createItem({ title: "Not visible" })).toThrow("before publication")
+		await expect((async () => await store.createItem({ title: "Not visible" }))()).rejects.toThrow(
+			"before publication",
+		)
 		expect(store.snapshotItems()).toEqual([])
 		vi.restoreAllMocks()
 		fault.after = ".json"
-		const item = store.createItem({ title: "Published" })
+		const item = await store.createItem({ title: "Published" })
 		expect(store.getItem(item.id)?.title).toBe("Published")
 		fault.after = ""
 		const restarted = createTodoStore(root)
@@ -218,14 +223,14 @@ describe("file todo durability", () => {
 		expect(restarted.outbox.pending()).toHaveLength(1)
 	})
 
-	it("retains damaged task files, isolates unreadable tasks in pages, and refuses incomplete snapshots", () => {
+	it("retains damaged task files, isolates unreadable tasks in pages, and refuses incomplete snapshots", async () => {
 		const store = createTodoStore(root)
-		const good = store.createItem({ title: "Readable" })
-		const bad = store.createItem({ title: "Recoverable" })
+		const good = await store.createItem({ title: "Readable" })
+		const bad = await store.createItem({ title: "Recoverable" })
 		const path = `active/${bad.id}.json`
 		fs.writeFileSync(join(root, path), "damaged")
 		expect(() => createTodoStore(root).getItem(bad.id)).toThrow()
-		expect(() => store.updateItem(bad.id, { title: "Repaired" })).toThrow()
+		await expect((async () => await store.updateItem(bad.id, { title: "Repaired" }))()).rejects.toThrow()
 		expect(fs.readFileSync(join(root, path), "utf8")).toBe("damaged")
 		const restarted = createTodoStore(root)
 		const page = restarted.queryPage()
@@ -238,21 +243,21 @@ describe("file todo durability", () => {
 		expect(restarted.queryPage().items).toHaveLength(1)
 	})
 
-	it("never resets damaged allocation state or reuses deleted and reserved IDs", () => {
+	it("never resets damaged allocation state or reuses deleted and reserved IDs", async () => {
 		const store = createTodoStore(root)
-		const item = store.createItem({ title: "Old" })
+		const item = await store.createItem({ title: "Old" })
 		store.deleteItem(item.id)
 		const reserved = store.files.allocate(5)
 		const restarted = createTodoStore(root)
-		expect(restarted.createItem({ title: "New" }).id).toBeGreaterThan(reserved.at(-1)!)
+		expect((await restarted.createItem({ title: "New" })).id).toBeGreaterThan(reserved.at(-1)!)
 		fs.writeFileSync(join(root, "state.json"), "bad")
-		expect(() => createTodoStore(root).createItem({ title: "Must wait" })).toThrow()
+		await expect((async () => await createTodoStore(root).createItem({ title: "Must wait" }))()).rejects.toThrow()
 		expect(fs.readFileSync(join(root, "state.json"), "utf8")).toBe("bad")
 	})
 
-	it("refuses task symlinks and invalid JSON filenames rather than exporting a falsely empty snapshot", () => {
+	it("refuses task symlinks and invalid JSON filenames rather than exporting a falsely empty snapshot", async () => {
 		const store = createTodoStore(root)
-		const item = store.createItem({ title: "Original" })
+		const item = await store.createItem({ title: "Original" })
 		const primary = join(root, `active/${item.id}.json`)
 		fs.renameSync(primary, join(root, "outside.json"))
 		fs.symlinkSync(join(root, "outside.json"), primary)
@@ -286,9 +291,9 @@ describe("file todo automation outbox", () => {
 		expect(restarted.outbox.has(event.id)).toBe(false)
 	})
 
-	it("replaying an interrupted event operation preserves its later delivered receipt", () => {
+	it("replaying an interrupted event operation preserves its later delivered receipt", async () => {
 		const store = createTodoStore(root)
-		store.createItem({ title: "Receipt" })
+		await store.createItem({ title: "Receipt" })
 		const [entry] = store.outbox.pending()
 		store.outbox.delivered(entry.event.id)
 		store.files.commit([], [], [entry])

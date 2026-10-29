@@ -12,6 +12,8 @@ import type {
 	MediaUpdate,
 	AuthStatus,
 	CalendarEntry,
+	CalendarAnchor,
+	EventDateParts,
 	ClaraStatus,
 	DefinitionLintResult,
 	DiagnosticsResponse,
@@ -302,6 +304,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		events: {
+			get: (id: number) => request<CalendarEvent>(`/api/events/${id}`),
 			list: () => request<{ events: CalendarEvent[] }>("/api/events"),
 			create: (input: CalendarEventInput) => request<CalendarEvent>("/api/events", jsonInit("POST", input)),
 			update: (id: number, patch: Partial<CalendarEventInput>) =>
@@ -310,15 +313,45 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		calendar: {
-			list: (opts?: { query?: string; from?: number; to?: number }) => {
+			syncStatus: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync"),
+			sync: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync", { method: "POST" }),
+			preview: (
+				input: {
+					at: CalendarAnchor | string
+					endAt?: CalendarAnchor | string
+					duration?: string | null
+					allDay?: boolean
+				},
+				signal?: AbortSignal,
+			) =>
+				request<{
+					at: EventDateParts
+					startEpochMs: number
+					endEpochMs: number
+					endAt: EventDateParts
+					displayEndAt: EventDateParts
+					duration: string
+				}>("/api/calendar/preview", { ...jsonInit("POST", input), signal }),
+			list: (opts?: {
+				query?: string
+				from?: number | string
+				to?: number | string
+				cursor?: string
+				signal?: AbortSignal
+			}) => {
 				const search = new URLSearchParams()
 				if (opts?.query) search.set("q", opts.query)
 				if (opts?.from !== undefined) search.set("from", String(opts.from))
 				if (opts?.to !== undefined) search.set("to", String(opts.to))
+				if (opts?.cursor) search.set("cursor", opts.cursor)
 				const query = search.size > 0 ? `?${search.toString()}` : ""
-				return request<{ entries: CalendarEntry[]; truncated: boolean; warnings?: string[] }>(
-					`/api/calendar${query}`,
-				)
+				return request<{
+					entries: CalendarEntry[]
+					timeZone: string
+					truncated: boolean
+					nextCursor: string | null
+					warnings?: string[]
+				}>(`/api/calendar${query}`, { signal: opts?.signal })
 			},
 		},
 
@@ -360,7 +393,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				if (opts?.query) search.set("q", opts.query)
 				if (opts?.archived) search.set("archived", opts.archived)
 				const query = search.size > 0 ? `?${search.toString()}` : ""
-				return request<{ automations: AutomationRule[] }>(`/api/automations${query}`)
+				return request<{ automations: AutomationRule[]; timeZone: string }>(`/api/automations${query}`)
 			},
 			get: (id: string) => request<AutomationRule>(`/api/automations/${encodeURIComponent(id)}`),
 			create: (input: AutomationRuleInput) =>

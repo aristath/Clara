@@ -113,7 +113,7 @@ describe("scheduled autonomy chats", () => {
 	it("uses a stable per-user session and the same normal chat starter", async () => {
 		const events = createEventStore(":memory:")
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		events.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
+		await events.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
 		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_user_user-2")
 
 		await runAutonomyTick({

@@ -137,7 +137,7 @@ describe("autonomy scheduler", () => {
 		const events = createEventStore(":memory:")
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		events.createItem({
+		await events.createItem({
 			title: "Project planning meeting",
 			description: "John has a project planning meeting today at 15:00 UTC.",
 			at: { year: 2030, month: 1, day: 14, hour: 15 },
@@ -163,7 +163,7 @@ describe("autonomy scheduler", () => {
 		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		events.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
+		await events.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
 		for (let index = 1; index <= 6; index += 1) {
 			postUserNotification({ message: `Notice ${index}`, now: now - (7 - index) * 60_000 }, sessionsHandle)
 		}

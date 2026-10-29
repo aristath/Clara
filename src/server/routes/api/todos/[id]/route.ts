@@ -19,14 +19,14 @@ export async function PATCH({ params, request }: RequestEvent) {
 	if (typeof body.priority === "string") patch.priority = body.priority as TodoPriority
 	if (Array.isArray(body.tags)) patch.tags = body.tags as string[]
 	if (Array.isArray(body.dependencyIds)) patch.dependencyIds = body.dependencyIds as number[]
-	if (isObject(body.dueAt) || body.dueAt === null) patch.dueAt = body.dueAt
+	if (isObject(body.dueAt) || typeof body.dueAt === "string" || body.dueAt === null) patch.dueAt = body.dueAt
 	if (isObject(body.metadata)) patch.metadata = body.metadata
 	if (typeof body.sortOrder === "number" || body.sortOrder === null) patch.sortOrder = body.sortOrder
 	if (typeof body.archived === "boolean") patch.archived = body.archived
 	if (isObject(body.recurrence) || body.recurrence === null) patch.recurrence = body.recurrence
 	let item
 	try {
-		item = getTodoHandle().updateItem(id, patch)
+		item = await getTodoHandle().updateItem(id, patch)
 	} catch (err) {
 		error(400, errorMessage(err, "Invalid todo"))
 	}

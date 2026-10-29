@@ -1,7 +1,7 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
-import { normalizeEventInput, type EventItem } from "./model.ts"
+import { type EventItem } from "./model.ts"
 
 export interface EventRecord extends EventItem {
 	revision: number
@@ -33,7 +33,6 @@ export function parseEvent(value: unknown): EventRecord {
 		!finite(value.updatedAt)
 	)
 		throw new Error("Invalid event record")
-	normalizeEventInput(value as unknown as EventRecord)
 	return structuredClone(value as unknown as EventRecord)
 }
 export function parseState(value: unknown): EventState {

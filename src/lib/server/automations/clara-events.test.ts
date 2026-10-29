@@ -26,12 +26,12 @@ describe("Clara automation activity bridge", () => {
 		vi.useRealTimers()
 	})
 
-	it("persists only activity types consumed by an enabled Clara rule", () => {
+	it("persists only activity types consumed by an enabled Clara rule", async () => {
 		bridge = createClaraAutomationEventBridge({ store })
 		bridge.start()
 		emitActivity({ type: "chat.finished", runId: "ignored-before-rule" })
 
-		store.createRule(
+		await store.createRule(
 			{
 				id: RULE_ID,
 				name: "Chat completion",
@@ -67,7 +67,7 @@ describe("Clara automation activity bridge", () => {
 	})
 
 	it("reports an outbox failure without losing its activity subscription", async () => {
-		store.createRule(
+		await store.createRule(
 			{
 				id: RULE_ID,
 				name: "Chat completion",
@@ -91,8 +91,8 @@ describe("Clara automation activity bridge", () => {
 		emitActivity({ type: "chat.finished", runId: "recovered" })
 		expect(pendingAutomationEvents(store, Date.now())).toHaveLength(1)
 	})
-	it("does not copy another user's private activity into this user's outbox", () => {
-		store.createRule(
+	it("does not copy another user's private activity into this user's outbox", async () => {
+		await store.createRule(
 			{
 				id: RULE_ID,
 				name: "Private chat",

@@ -285,24 +285,38 @@ export interface EventDateParts {
 	hour?: number
 	minute?: number
 	second?: number
+	millisecond?: number
 	/** IANA time-zone identifier for this wall-clock time, for example Europe/Athens. */
 	timeZone?: string
 }
-export interface CalendarEvent {
+export interface CalendarAnchor extends Omit<EventDateParts, "year"> {
+	year?: number
+}
+export type CalendarDateInput = CalendarAnchor | string
+export interface NativeEventSchedule {
+	inclusionRules?: Record<string, unknown>[]
+	additionalDates?: EventDateParts[]
+	excludedDates?: EventDateParts[]
+	exclusionRules?: Record<string, unknown>[]
+	exceptions?: { originalStart: number; replacement?: CalendarEventInput | null }[]
+}
+export interface CalendarEvent extends NativeEventSchedule {
 	id: number
 	title: string
 	description: string
 	allDay: boolean
-	at: EventDateParts
+	at: CalendarAnchor
 	duration: string
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null
 }
-export interface CalendarEventInput {
+export interface CalendarEventInput extends Omit<NativeEventSchedule, "additionalDates" | "excludedDates"> {
+	additionalDates?: CalendarDateInput[]
+	excludedDates?: CalendarDateInput[]
 	title: string
 	description?: string
 	allDay?: boolean
-	at: EventDateParts
+	at: CalendarDateInput
 	duration?: string | null
 	metadata?: Record<string, unknown>
 	recurrence?: Record<string, unknown> | null
@@ -335,7 +349,7 @@ export interface TodoItemInput {
 	priority?: TodoPriority
 	tags?: string[]
 	dependencyIds?: number[]
-	dueAt?: EventDateParts | null
+	dueAt?: EventDateParts | string | null
 	metadata?: Record<string, unknown>
 	sortOrder?: number | null
 	archived?: boolean
@@ -349,7 +363,7 @@ export interface AutomationDateParts {
 	hour?: number
 	minute?: number
 	second?: number
-	timeZone: string
+	timeZone?: string
 }
 export type AutomationTrigger =
 	| {
@@ -443,6 +457,11 @@ export interface AutomationRun {
 /** A Core-owned calendar projection. Todos remain todos; this only gives every
  * dated item a common, read-only shape for calendar surfaces. */
 export interface CalendarEntry {
+	isException?: boolean
+	endAt: EventDateParts
+	startEpochMs: number
+	endEpochMs: number
+	originalStartEpochMs: number
 	id: string
 	kind: "event" | "todo"
 	sourceId: number
@@ -451,7 +470,7 @@ export interface CalendarEntry {
 	allDay: boolean
 	at: EventDateParts
 	/** Original series anchor when `at` is a projected recurring occurrence. */
-	seriesAt?: EventDateParts
+	seriesAt?: CalendarAnchor
 	duration: string
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null
@@ -1542,4 +1561,11 @@ export function normalizeShortcodeReceipt(value: unknown): ShortcodeReceipt | un
 		status: raw.status as ShortcodeReceipt["status"],
 		...(typeof raw.jobId === "string" ? { jobId: raw.jobId } : {}),
 	}
+}
+export interface CalendarSyncStatus {
+	running: boolean
+	lastAttemptAt: number | null
+	lastSuccessAt: number | null
+	errors: string[]
+	calendars: { uid: string; name: string }[]
 }

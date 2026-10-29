@@ -102,7 +102,7 @@ describe("governed automation evaluator", () => {
 
 		for (const [index, item] of cases.entries()) {
 			const id = `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000001`
-			store.createRule(
+			await store.createRule(
 				rule({
 					id,
 					trigger: item.trigger,
@@ -115,7 +115,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("targets time events to one rule and prevents replays, lineage cycles", async () => {
-		store.createRule(
+		await store.createRule(
 			rule({
 				trigger: {
 					kind: "time",
@@ -124,7 +124,7 @@ describe("governed automation evaluator", () => {
 			}),
 			1_000,
 		)
-		store.createRule(rule({ id: SECOND_RULE_ID }), 1_000)
+		await store.createRule(rule({ id: SECOND_RULE_ID }), 1_000)
 
 		const first = await evaluateAutomationEvent(
 			event({ kind: "time", targetRuleId: RULE_ID, payload: { scheduledFor: 10_000 } }),
@@ -151,12 +151,12 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("records observations without side effects and delivers recommendations", async () => {
-		store.createRule(rule({ action: { kind: "record" }, authority: "observation" }), 1_000)
+		await store.createRule(rule({ action: { kind: "record" }, authority: "observation" }), 1_000)
 		const observed = await evaluateAutomationEvent(event(), deps)
 		expect(observed.runs[0]).toMatchObject({ status: "observed", completedAt: 20_000 })
 		expect(notices).toEqual([])
 
-		store.createRule(
+		await store.createRule(
 			rule({
 				id: SECOND_RULE_ID,
 				name: "Ask safely",
@@ -182,7 +182,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("prepares a reviewable action, requires approval, and executes the immutable snapshot once", async () => {
-		store.createRule(
+		await store.createRule(
 			rule({
 				name: "Create follow-up",
 				action: {
@@ -212,7 +212,7 @@ describe("governed automation evaluator", () => {
 		})
 		expect(todos).toEqual([])
 
-		store.updateRule(RULE_ID, { action: { kind: "todo_create", title: "Changed later" } }, 1, 21_000)
+		await store.updateRule(RULE_ID, { action: { kind: "todo_create", title: "Changed later" } }, 1, 21_000)
 		const completed = await approveAndExecuteAutomationRun(pending.id, "user:user-1:web", deps)
 		expect(todos).toHaveLength(1)
 		expect(todos[0]).toMatchObject({
@@ -235,7 +235,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("denies open runs with an auditable actor and never performs their action", async () => {
-		store.createRule(rule({ authority: "preparation" }), 1_000)
+		await store.createRule(rule({ authority: "preparation" }), 1_000)
 		const run = (await evaluateAutomationEvent(event(), deps)).runs[0]
 		if (!run) throw new Error("expected pending automation run")
 		const denied = denyAutomationRun(run.id, "user:user-1:android", deps)
@@ -247,7 +247,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("cancels a prepared Core action before approval", async () => {
-		store.createRule(
+		await store.createRule(
 			rule({
 				action: { kind: "todo_create", title: "Do not create" },
 				authority: "preparation",
@@ -266,7 +266,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("settles action failures and posts a problem notice", async () => {
-		store.createRule(
+		await store.createRule(
 			rule({
 				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
 				action: { kind: "todo_create", title: "Broken" },
@@ -293,7 +293,7 @@ describe("governed automation evaluator", () => {
 	})
 
 	it("rejects malformed envelopes and stops at the maximum trusted lineage depth", async () => {
-		store.createRule(rule(), 1_000)
+		await store.createRule(rule(), 1_000)
 		await expect(evaluateAutomationEvent(event({ id: "" }), deps)).rejects.toThrow("automation_event_id_invalid")
 		await expect(evaluateAutomationEvent(event({ kind: "time" }), deps)).rejects.toThrow(
 			"automation_time_target_required",

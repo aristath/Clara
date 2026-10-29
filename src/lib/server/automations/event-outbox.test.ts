@@ -66,7 +66,7 @@ describe("durable automation event outbox", () => {
 	it("dispatches and acknowledges file-backed calendar events through the same worker", async () => {
 		const calendar = createEventStore(":memory:")
 		try {
-			calendar.createItem({ title: "Calendar event", at: { year: 2026, month: 10, day: 15 } })
+			await calendar.createItem({ title: "Calendar event", at: { year: 2026, month: 10, day: 15 } })
 			const evaluate = vi.fn(() => Promise.resolve({ eventId: "calendar:test", matchedRuleIds: [], runs: [] }))
 			dispatcher = createAutomationEventDispatcher({
 				sources: () => [{ name: "calendar", outbox: calendar.outbox }],

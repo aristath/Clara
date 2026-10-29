@@ -8,10 +8,11 @@ semantic memories, automation rules, or Android-only provider records.
 [events/store.ts](../src/lib/server/events/store.ts) owns per-event JSON files
 under `~/.clara/shared/events/`, grouped by stable numeric ID range.
 See [event storage](event-storage.md) for the layout, recovery.
-An event has typed local date/time parts and an optional IANA time zone,
+An event has canonical local date/time parts in Clara’s application timezone,
 all-day/timed semantics, optional recurrence, and metadata. Recurrence expansion
-uses the current JSON rule contract; do not pass a display-formatted timestamp
-or assume Unix seconds where a date-parts object is required.
+uses the current JSON rule contract. Date inputs accept date parts or common
+date strings, including ISO timestamps and day-first dates. Unix seconds are
+not a date input.
 
 Model tools are `event_item_add`, `event_item_change`, `event_item_remove`,
 `event_item_show`, and `event_query`. Queries support text and recurrence-expanded
@@ -38,25 +39,29 @@ call `event_item_add` with:
 
 `title` and `at` are required. Optional arguments are `description` (default
 empty), `all_day` (default false), `duration` (default `PT0S`), `recurrence`
-(default null), and `metadata` (default `{}`). `at` is an object, not an ISO
-timestamp or Unix seconds: Gregorian `year` 1–9999, `month` 1–12, `day` 1–31,
-optional `hour` 0–23, `minute`/`second` 0–59, `millisecond` 0–999, and IANA
-`timeZone`. Impossible dates and nonexistent/ambiguous local DST times are
-rejected. Supply the intended time zone explicitly for local appointments;
-without it, event range conversion interprets date parts as UTC.
+(default null), and `metadata` (default `{}`). `at` accepts date parts or a date
+string such as `2026-11-06 10:30`, `06/11/2026 10:30`, or an ISO timestamp.
+Outputs use Gregorian `year` 1–9999, `month` 1–12, `day` 1–31, optional clock
+fields and the configured timezone. Numeric strings in date parts are accepted.
+
+The `timeZone` setting in `data/calendar.json` applies throughout scheduling
+(shipped as `Europe/Athens`). Omit per-item zones; explicit input zones/offsets
+are converted. Blank zones use the app setting; UTC and the configured zone tolerate case and surrounding whitespace. Impossible dates still need correction.
+Concrete times in a DST gap shift forward; ambiguous times choose the earlier
+instant. Extra input fields do not cause rejection.
 
 Use a full date for a concrete appointment. For a birthday with no known year,
 `at: {"month":5,"day":12}` is supported with a simple yearly recurrence
 `{"@type":"RecurrenceRule","frequency":"yearly"}` and no count/until or date
 filters. Do not invent a birth year. Duration is an ISO 8601 duration such as
-`PT30M`, `PT1H30M`, or `P1D`, not a number of seconds. A zero-duration all-day
+`PT30M`, `PT1H30M`, or `P1D`; `30m` and `1h30m` are also accepted. A zero-duration all-day
 event projects as one day; a zero-duration timed event is an instant.
 
 Creation returns `data.item.id`, a numeric event-item ID. Read it with
 `event_item_show({"id":123})`. `event_item_change` takes that `id` plus the
 supplied event fields; omitted fields stay unchanged. A supplied `at` or
 `metadata` replaces that object rather than merging selected keys. Read first
-and preserve metadata needed by linked calendars. Set `recurrence: null` to
+and preserve unrelated metadata. Set `recurrence: null` to
 remove recurrence, `description: ""` to clear text, or `duration: null` to reset
 to zero. `event_item_remove({"id":123})` deletes the whole event/series, not one
 recurrence occurrence. These IDs are examples; use the ID actually returned.
@@ -76,13 +81,15 @@ queries return `data.items`. Range queries return `data.occurrences`, each with
 `item_id` for its source event, and an empty `items` array. Both bounds are
 required for ranges; omitted time parts mean start-of-day for `from` and
 end-of-day for `to`. Check `warnings` and `truncated` before claiming complete
-coverage. The tool has no limit/offset arguments; narrow an overly large range.
+coverage. Range queries accept a positive `limit` and a `cursor`. Follow the returned
+`next_cursor` with the same query and bounds until it is null. The configured
+page size is a default, not a total-result cap.
 Whole-series edits use the source item ID, never a generated calendar display ID.
 
 ### Recurrence options
 
-Events and todos share the same structured rule format. Required fields are
-`"@type":"RecurrenceRule"` and `frequency`, one of `yearly`, `monthly`, `weekly`,
+Events and todos share the same structured rule format. The normalizer supplies
+`"@type":"RecurrenceRule"` when omitted. `frequency` is one of `yearly`, `monthly`, `weekly`,
 `daily`, `hourly`, `minutely`, or `secondly`. Optional `interval` is a positive
 integer, default one. For example, every Monday and Wednesday:
 
@@ -104,15 +111,31 @@ in a monthly pattern. Other options are `firstDayOfWeek`, `byMonth` (strings
 `"1"`–`"12"`), `byMonthDay`, `byYearDay`, `byWeekNo`, `byHour`, `byMinute`,
 `bySecond`, and `bySetPosition`. Day/week/position filters accept negative
 indices from the end and reject zero. Use the revealed schema's numeric ranges.
-Choose either positive `count` or local `until: "YYYY-MM-DDTHH:mm[:ss]"`, never
-both. `rscale` supports only `gregorian`; `skip` supports only `omit`.
+Use positive `count` or local `until: "YYYY-MM-DDTHH:mm[:ss]"` (common date
+strings are also accepted). Supplying both ends the series at whichever comes
+first. Empty filters are omitted. `rscale` supports only `gregorian`; `skip` supports only `omit`.
 Use full year/month/day anchors for other recurrence patterns.
 
-Imported calendar recurrence sets and detached exceptions can carry
-`metadata.recurrenceSet` with `@type: "RecurrenceSet"`, source IDs, rule arrays,
-additional/excluded epoch-millisecond dates, and exception/cancellation metadata.
-Those fields affect expansion; preserve them when changing a linked item's
-metadata. The ordinary event tools do not take an `occurrence_id` argument.
+Native event fields support `inclusion_rules`, `additional_dates`, `excluded_dates`,
+`exclusion_rules`, and `exceptions`. Inclusion rules form a union with `recurrence`,
+with overlapping dates appearing once. Date lists accept the same date input
+formats. Each exception identifies `original_start` using the
+`original_start_epoch_ms` returned by an occurrence query. A missing/null
+`replacement` cancels it; a replacement supplies `title`, `at`, and optional
+`description`, `all_day`, `duration`, and `metadata`. A replacement cannot itself
+repeat. Lists are replaced as a whole; remove an exception entry to restore its
+original occurrence. HTTP and stored fields use camelCase equivalents.
+
+These fields are available through the calendar editor as ordinary controls.
+The calendar supports editing a whole series or one occurrence, cancelling a
+selected occurrence, and restoring edited occurrences. Its advanced editor also
+lets you restore cancelled occurrences. All scheduling editors expose the same
+recurrence filters and endings. [Calendar sync through Evolution](calendar-sync.md)
+imports and exports selected calendars, including edits and deletions. Unrelated
+stored metadata is retained.
+
+See [calendar calculations](calendar-engine.md) for DST/count behavior, duration
+semantics, paging, configuration, and the independent Go package.
 
 ## Todos
 
@@ -198,7 +221,12 @@ is requested.
 
 HTTP event/todo objects use camelCase (`allDay`, `dueAt`, `dependencyIds`), while
 the tools above use snake_case (`all_day`, `due_at`, `dependency_ids`).
-`GET /api/calendar?from=<epoch-ms>&to=<epoch-ms>` takes both safe-integer
-millisecond bounds, with `to > from` and a maximum span of five 366-day years;
-these HTTP bounds are not the event tool's date objects. Optional `q` filters
-entries. Calendar responses report `entries`, `truncated`, and any warnings.
+`GET /api/calendar?from=<epoch-ms>&to=<epoch-ms>` accepts safe-integer
+millisecond bounds or date strings. Both endpoints are required for ranges.
+Date strings use the configured application timezone; a date-only upper bound
+includes that whole day. Optional `q` filters entries. Calendar responses report
+`entries`, `truncated`, `nextCursor`, `timeZone`, and any warnings. Events and
+dated todos share the same ordered pages.
+Follow `nextCursor` using `cursor` and the same range/query. There is no fixed
+query-span cap. The UI provides date-range controls and a Manage events list
+for series that currently have no visible occurrences.

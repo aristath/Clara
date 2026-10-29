@@ -27,7 +27,7 @@ describe("todo tools", () => {
 			description: "Gather receipts first",
 			priority: "high",
 			tags: ["finance", "finance", "deadline"],
-			due_at: { year: 2026, month: 6, day: 30 },
+			due_at: { year: 2026, month: 6, day: 30, timeZone: "Europe/Athens" },
 		})
 
 		expect(created).toMatchObject({
@@ -39,7 +39,7 @@ describe("todo tools", () => {
 					done: false,
 					priority: "high",
 					tags: ["finance", "deadline"],
-					due_at: { year: 2026, month: 6, day: 30 },
+					due_at: { year: 2026, month: 6, day: 30, timeZone: "Europe/Athens" },
 				}) as unknown,
 			},
 		})
@@ -61,7 +61,7 @@ describe("todo tools", () => {
 	})
 
 	it("accepts string IDs and boolean spellings without treating false as true", async () => {
-		for (let i = 1; i <= 61; i++) todo.createItem({ title: `Todo ${i}` })
+		for (let i = 1; i <= 61; i++) await todo.createItem({ title: `Todo ${i}` })
 		expect(await tool("todo_complete").execute({ id: "61", done: "True" })).toMatchObject({
 			ok: true,
 			data: { item: { id: 61, done: true } },
@@ -70,8 +70,12 @@ describe("todo tools", () => {
 			ok: true,
 			data: { item: { id: 61, done: false, completed_at: null } },
 		})
-		expect(() => tool("todo_complete").execute({ id: "61", done: "maybe" })).toThrow()
-		expect(() => tool("todo_complete").execute({ id: "61oops", done: true })).toThrow()
+		await expect(
+			Promise.resolve().then(() => tool("todo_complete").execute({ id: "61", done: "maybe" })),
+		).rejects.toThrow()
+		await expect(
+			Promise.resolve().then(() => tool("todo_complete").execute({ id: "61oops", done: true })),
+		).rejects.toThrow()
 		expect(todo.getItem(61)?.done).toBe(false)
 	})
 
@@ -87,12 +91,15 @@ describe("todo tools", () => {
 		expect(todo.getItem(2)).toMatchObject({
 			priority: "high",
 			dependencyIds: [1],
-			dueAt: { year: 2026, month: 10, day: 6 },
+			dueAt: { year: 2026, month: 10, day: 6, timeZone: "Europe/Athens" },
 			metadata: { id: "007", done: "False" },
 		})
 		await expect(callBuiltinTool("todo_complete", { id: "2", done: "yes" })).rejects.toThrow("blocked")
 		await expect(
-			callBuiltinTool("todo_change", { id: "2", due_at: { year: "2026", month: "2", day: "30" } }),
+			callBuiltinTool("todo_change", {
+				id: "2",
+				due_at: { year: "2026", month: "2", day: "30", timeZone: "Europe/Athens" },
+			}),
 		).rejects.toThrow()
 		expect(todo.getItem(2)?.done).toBe(false)
 	})
@@ -116,7 +123,7 @@ describe("todo tools", () => {
 	})
 
 	it("exposes continuation and keeps internal relationship fields out of model results", async () => {
-		for (let i = 0; i < 3; i++) todo.createItem({ title: `Page ${i}`, tags: ["match"] })
+		for (let i = 0; i < 3; i++) await todo.createItem({ title: `Page ${i}`, tags: ["match"] })
 		const first = await tool("todo_query").execute({ query: "match", limit: 2 })
 		if (typeof first === "string") throw new Error("Expected a structured todo result")
 		const data = first.data as { items: { id: number }[]; next_cursor: string; warnings: string[] }
@@ -172,15 +179,15 @@ describe("todo tools", () => {
 			data: { item: expect.objectContaining({ id: 2, dependency_ids: [1] }) as unknown },
 		})
 
-		expect(() => tool("todo_change").execute({ id: 1, dependency_ids: [2] })).toThrow(
-			"todo dependencies cannot contain cycles",
-		)
-		expect(() => tool("todo_change").execute({ id: 2, dependency_ids: [2] })).toThrow(
-			"todo cannot depend on itself",
-		)
-		expect(() => tool("todo_add").execute({ title: "Ghost blocker", dependency_ids: [99] })).toThrow(
-			"dependency todo 99 does not exist",
-		)
+		await expect(
+			Promise.resolve().then(() => tool("todo_change").execute({ id: 1, dependency_ids: [2] })),
+		).rejects.toThrow("todo dependencies cannot contain cycles")
+		await expect(
+			Promise.resolve().then(() => tool("todo_change").execute({ id: 2, dependency_ids: [2] })),
+		).rejects.toThrow("todo cannot depend on itself")
+		await expect(
+			Promise.resolve().then(() => tool("todo_add").execute({ title: "Ghost blocker", dependency_ids: [99] })),
+		).rejects.toThrow("dependency todo 99 does not exist")
 
 		const query = await tool("todo_query").execute({ query: "1" })
 		expect(query).toMatchObject({
@@ -188,7 +195,9 @@ describe("todo tools", () => {
 			data: { items: [expect.objectContaining({ id: 2, dependency_ids: [1] })] },
 		})
 
-		expect(() => tool("todo_complete").execute({ id: 2 })).toThrow("todo is blocked by incomplete dependencies: 1")
+		await expect(Promise.resolve().then(() => tool("todo_complete").execute({ id: 2 }))).rejects.toThrow(
+			"todo is blocked by incomplete dependencies: 1",
+		)
 		await tool("todo_complete").execute({ id: 1 })
 		expect(await tool("todo_complete").execute({ id: 2 })).toMatchObject({
 			ok: true,
@@ -203,9 +212,9 @@ describe("todo tools", () => {
 		})
 		expect(await tool("todo_change").execute({ id: 2, dependency_ids: [1] })).toMatchObject({ ok: true })
 		await tool("todo_add").execute({ title: "Unfinished review" })
-		expect(() => tool("todo_change").execute({ id: 2, dependency_ids: [1, 3] })).toThrow(
-			"todo is blocked by incomplete dependencies: 1, 3",
-		)
+		await expect(
+			Promise.resolve().then(() => tool("todo_change").execute({ id: 2, dependency_ids: [1, 3] })),
+		).rejects.toThrow("todo is blocked by incomplete dependencies: 1, 3")
 
 		await tool("todo_remove").execute({ id: 1 })
 		const unblocked = await tool("todo_show").execute({ id: 2 })
@@ -215,13 +224,20 @@ describe("todo tools", () => {
 		})
 	})
 
-	it("rejects invalid priorities and due dates", () => {
+	it("rejects invalid priorities and due dates", async () => {
 		// Validation throws synchronously from the (synchronous) tool handler; the registry
 		// awaits at an async boundary so callers still see a rejection.
-		expect(() => tool("todo_add").execute({ title: "Bad priority", priority: "huge" })).toThrow()
-		expect(() =>
-			tool("todo_add").execute({ title: "Bad date", due_at: { year: 2026, month: 2, day: 30 } }),
-		).toThrow()
+		await expect(
+			Promise.resolve().then(() => tool("todo_add").execute({ title: "Bad priority", priority: "huge" })),
+		).rejects.toThrow()
+		await expect(
+			Promise.resolve().then(() =>
+				tool("todo_add").execute({
+					title: "Bad date",
+					due_at: { year: 2026, month: 2, day: 30, timeZone: "Europe/Athens" },
+				}),
+			),
+		).rejects.toThrow()
 	})
 
 	it("creates recurring todos, reports the next occurrence, and archives them", async () => {

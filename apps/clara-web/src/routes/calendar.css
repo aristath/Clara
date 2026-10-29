@@ -15,6 +15,16 @@
 	gap: 0.5rem;
 }
 
+.calendar-head {
+	flex-wrap: wrap;
+}
+.calendar-head > :first-child {
+	flex: 1 1 14rem;
+}
+.calendar-head-actions {
+	margin-inline-start: auto;
+}
+
 .calendar-agenda,
 .calendar-agenda-events,
 .calendar-past,

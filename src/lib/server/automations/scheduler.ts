@@ -2,8 +2,8 @@ import { forAutomationUsers } from "./users"
 import { errorMessage } from "@clara/shared"
 import { getTodoHandle, type TodoHandle, type TodoItem } from "$lib/server/todos/store"
 import {
-	datePartsToEpochMs,
-	eventStartEpochMs,
+	dateEpochMs,
+	dateEpochs,
 	getEventHandle,
 	nextRecurrenceOccurrence,
 	previousRecurrenceOccurrence,
@@ -52,6 +52,7 @@ export function createAutomationScheduler(input: Partial<AutomationSchedulerDepe
 	const deps = schedulerDependencies(input)
 	let active = false
 	let scanning = false
+	let scanFinished = Promise.resolve()
 	let rescanRequested = false
 	let timer: SchedulerTimer | null = null
 	let unsubscribeRefresh: (() => void) | null = null
@@ -75,13 +76,19 @@ export function createAutomationScheduler(input: Partial<AutomationSchedulerDepe
 		if (!active) return
 		if (scanning) {
 			rescanRequested = true
+			await scanFinished
 			return
 		}
 		scanning = true
+		let finishScan!: () => void
+		scanFinished = new Promise<void>((resolve) => {
+			finishScan = resolve
+		})
 		clearScheduledTimer()
 		try {
 			const now = validNow(deps.now())
-			const schedule = collectSchedule(deps, now)
+			const schedule = await collectSchedule(deps, now)
+			if (!active) return
 			arm(schedule.nextEpochMs, now)
 			const results = await Promise.allSettled(
 				schedule.due.map((occurrence) => Promise.resolve().then(() => deps.emit(occurrence.event))),
@@ -99,6 +106,7 @@ export function createAutomationScheduler(input: Partial<AutomationSchedulerDepe
 				rescanRequested = false
 				await scan()
 			}
+			finishScan()
 		}
 	}
 
@@ -118,10 +126,6 @@ export function createAutomationScheduler(input: Partial<AutomationSchedulerDepe
 		},
 		async reschedule() {
 			if (!active) return
-			if (scanning) {
-				rescanRequested = true
-				return
-			}
 			await scan()
 		},
 		async scanNow() {
@@ -164,10 +168,10 @@ export function requestAutomationReschedule(): void {
 	for (const scheduler of schedulers.values()) void scheduler.reschedule()
 }
 
-function collectSchedule(
+async function collectSchedule(
 	deps: AutomationSchedulerDependencies,
 	now: number,
-): { due: ScheduledEvent[]; nextEpochMs: number | null } {
+): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
 	const due: ScheduledEvent[] = []
 	let nextEpochMs: number | null = null
 	for (const meta of deps.store.files.metadata("rules", true)) {
@@ -176,11 +180,11 @@ function collectSchedule(
 			if (!rule) continue
 			const schedule =
 				rule.trigger.kind === "time"
-					? timeRuleSchedule(rule, now, deps.catchupMs)
+					? await timeRuleSchedule(rule, now, deps.catchupMs)
 					: rule.trigger.kind === "todo" && rule.trigger.event === "due"
-						? todoRuleSchedule(rule, deps.todos, now, deps.catchupMs)
+						? await todoRuleSchedule(rule, deps.todos, now, deps.catchupMs)
 						: rule.trigger.kind === "calendar" && rule.trigger.event === "starting"
-							? calendarRuleSchedule(rule, deps, now)
+							? await calendarRuleSchedule(rule, deps, now)
 							: null
 			if (!schedule) continue
 			due.push(...schedule.due)
@@ -193,23 +197,23 @@ function collectSchedule(
 	return { due, nextEpochMs }
 }
 
-function timeRuleSchedule(
+async function timeRuleSchedule(
 	rule: AutomationRule,
 	now: number,
 	catchupMs: number,
-): { due: ScheduledEvent[]; nextEpochMs: number | null } {
+): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
 	const at = plainObject(rule.trigger.at, "automation_time_invalid")
 	const recurrence = rule.trigger.recurrence
 	if (!recurrence) {
-		const epochMs = datePartsToEpochMs(at, "automation time")
+		const epochMs = await dateEpochMs(at)
 		return {
 			due: epochMs <= now && epochMs >= now - catchupMs ? [{ epochMs, event: timeEvent(rule, epochMs, at) }] : [],
 			nextEpochMs: epochMs > now ? epochMs : null,
 		}
 	}
 	const recurrenceRule = plainObject(recurrence, "automation_recurrence_invalid")
-	const previous = previousRecurrenceOccurrence(at, recurrenceRule, now, true)
-	const next = nextRecurrenceOccurrence(at, recurrenceRule, now, false)
+	const previous = await previousRecurrenceOccurrence(at, recurrenceRule, now, true)
+	const next = await nextRecurrenceOccurrence(at, recurrenceRule, now, false)
 	return {
 		due:
 			previous && previous.epochMs >= now - catchupMs
@@ -219,19 +223,20 @@ function timeRuleSchedule(
 	}
 }
 
-function todoRuleSchedule(
+async function todoRuleSchedule(
 	rule: AutomationRule,
 	todos: TodoHandle,
 	now: number,
 	catchupMs: number,
-): { due: ScheduledEvent[]; nextEpochMs: number | null } {
+): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
 	const minutesBefore = triggerLeadMinutes(rule)
 	const leadMs = minutesBefore * 60_000
 	const due: ScheduledEvent[] = []
 	let nextEpochMs: number | null = null
-	for (const item of todos.queryItems({ done: false })) {
-		if (!item.dueAt) continue
-		const dueEpochMs = datePartsToEpochMs(item.dueAt, "todo due_at")
+	const items = todos.queryItems({ done: false }).filter((item) => item.dueAt)
+	const instants = items.length ? await dateEpochs(items.map((item) => item.dueAt!)) : []
+	for (const [index, item] of items.entries()) {
+		const dueEpochMs = instants[index]
 		const epochMs = dueEpochMs - leadMs
 		if (epochMs < 0) continue
 		const event = todoDueEvent(rule, item, epochMs, dueEpochMs, minutesBefore)
@@ -242,34 +247,39 @@ function todoRuleSchedule(
 	return { due, nextEpochMs }
 }
 
-function calendarRuleSchedule(
+async function calendarRuleSchedule(
 	rule: AutomationRule,
 	deps: AutomationSchedulerDependencies,
 	now: number,
-): { due: ScheduledEvent[]; nextEpochMs: number | null } {
+): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
 	const minutesBefore = triggerLeadMinutes(rule)
 	const leadMs = minutesBefore * 60_000
 	const earliestStart = Math.max(0, now - deps.catchupMs + leadMs)
 	const latestStart = now + deps.maxRescanMs + leadMs
-	const projected = deps.calendar.queryOccurrences({
-		from: utcDateParts(earliestStart),
-		to: utcDateParts(latestStart),
-		limit: 100_000,
-	})
-	if (projected.truncated) deps.onError(`Automation calendar scan was truncated for ${rule.name}`)
 	const latestDueByItem = new Map<number, ScheduledEvent>()
 	let nextEpochMs: number | null = null
-	for (const occurrence of projected.occurrences) {
-		const startEpochMs = eventStartEpochMs(occurrence.at)
-		const epochMs = startEpochMs - leadMs
-		if (epochMs < 0) continue
-		const event = matchingCalendarEvent(rule, occurrence, epochMs, startEpochMs, minutesBefore)
-		if (!event) continue
-		if (epochMs <= now && epochMs >= now - deps.catchupMs) {
-			const current = latestDueByItem.get(occurrence.itemId)
-			if (!current || epochMs > current.epochMs) latestDueByItem.set(occurrence.itemId, { event, epochMs })
-		} else if (epochMs > now) nextEpochMs = earlier(nextEpochMs, epochMs)
-	}
+	let cursor: string | undefined
+	do {
+		const projected = await deps.calendar.queryOccurrences({
+			from: earliestStart,
+			to: latestStart,
+			startsOnly: true,
+			cursor,
+		})
+		if (!cursor) for (const warning of projected.warnings ?? []) deps.onError(warning)
+		cursor = projected.nextCursor ?? undefined
+		for (const occurrence of projected.occurrences) {
+			const startEpochMs = occurrence.startEpochMs
+			const epochMs = startEpochMs - leadMs
+			if (epochMs < 0) continue
+			const event = matchingCalendarEvent(rule, occurrence, epochMs, startEpochMs, minutesBefore)
+			if (!event) continue
+			if (epochMs <= now && epochMs >= now - deps.catchupMs) {
+				const current = latestDueByItem.get(occurrence.itemId)
+				if (!current || epochMs > current.epochMs) latestDueByItem.set(occurrence.itemId, { event, epochMs })
+			} else if (epochMs > now) nextEpochMs = earlier(nextEpochMs, epochMs)
+		}
+	} while (cursor)
 	return { due: [...latestDueByItem.values()], nextEpochMs }
 }
 
@@ -351,19 +361,6 @@ function matchingCalendarEvent(
 function triggerLeadMinutes(rule: AutomationRule): number {
 	const value = rule.trigger.minutesBefore
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0
-}
-
-function utcDateParts(epochMs: number): JsonObject {
-	const date = new Date(epochMs)
-	return {
-		year: date.getUTCFullYear(),
-		month: date.getUTCMonth() + 1,
-		day: date.getUTCDate(),
-		hour: date.getUTCHours(),
-		minute: date.getUTCMinutes(),
-		second: date.getUTCSeconds(),
-		timeZone: "UTC",
-	}
 }
 
 function earlier(current: number | null, candidate: number | null): number | null {

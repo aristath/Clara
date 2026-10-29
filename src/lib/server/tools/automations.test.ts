@@ -8,8 +8,8 @@ describe("automation tools", () => {
 	beforeEach(() => {
 		store = createAutomationStore()
 	})
-	it("creates, queries, changes, archives, and restores a global governed rule", () => {
-		const created = addAutomation(
+	it("creates, queries, changes, archives, and restores a global governed rule", async () => {
+		const created = await addAutomation(
 			{
 				name: "Morning review",
 				trigger: {
@@ -32,7 +32,7 @@ describe("automation tools", () => {
 			archived_at: null,
 		})
 		expect(queryAutomations({ query: "TODAY" }, store)).toHaveLength(1)
-		const changed = changeAutomation(
+		const changed = await changeAutomation(
 			{
 				id: created.id,
 				expected_revision: created.revision,
@@ -42,9 +42,9 @@ describe("automation tools", () => {
 			store,
 		)
 		expect(changed).toMatchObject({ name: "Daily review", enabled: false, revision: 2 })
-		expect(() => changeAutomation({ id: created.id, expected_revision: 1, enabled: true }, store)).toThrow(
-			"automation_revision_conflict",
-		)
+		await expect(
+			(async () => await changeAutomation({ id: created.id, expected_revision: 1, enabled: true }, store))(),
+		).rejects.toThrow("automation_revision_conflict")
 		const archived = archiveAutomation({ id: created.id, expected_revision: changed.revision }, store)
 		expect(archived).toMatchObject({ revision: 3 })
 		expect(archived.archived_at).toEqual(expect.any(Number))
@@ -56,8 +56,8 @@ describe("automation tools", () => {
 		)
 		expect(restored).toMatchObject({ revision: 4, archived_at: null, enabled: false })
 	})
-	it("returns bounded immutable run history", () => {
-		const created = addAutomation(
+	it("returns bounded immutable run history", async () => {
+		const created = await addAutomation(
 			{
 				name: "Log completed chats",
 				trigger: { kind: "clara", eventTypes: ["chat.completed"] },
@@ -80,8 +80,8 @@ describe("automation tools", () => {
 		])
 		expect(() => automationHistory({ id: created.id, limit: 501 }, store)).toThrow("automation_run_limit_invalid")
 	})
-	it("normalizes nested Core trigger dates and event kinds before storing rules", () => {
-		const created = addAutomation(
+	it("normalizes nested Core trigger dates and event kinds before storing rules", async () => {
+		const created = await addAutomation(
 			{
 				name: "Daily check",
 				trigger: {
@@ -97,7 +97,7 @@ describe("automation tools", () => {
 			trigger: { kind: "time", at: { year: 2026, month: 10, day: 6, hour: 20 } },
 			action: { kind: "notify", title: "Check", body: "Daily check" },
 		})
-		const changed = changeAutomation(
+		const changed = await changeAutomation(
 			{
 				id: created.id,
 				expected_revision: "1",

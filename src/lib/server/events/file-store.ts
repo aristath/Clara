@@ -105,6 +105,7 @@ export class EventFileStore {
 			if (!lstatSync(join(this.root, name), { throwIfNoEntry: false })?.isDirectory())
 				throw new Error(`Event directory unavailable: ${name}`)
 		}
+		mkdirSync(join(this.root, "deleted"), { recursive: true, mode: 0o700 })
 	}
 	allocate(): number {
 		this.prepareMutation()
@@ -168,7 +169,13 @@ export class EventFileStore {
 						)
 							throw new Error("Event record published; its final directory flush will retry")
 					}
-					for (const id of operation.deletes) this.remove(eventRelativePath(id))
+					for (const id of operation.deletes) {
+						writeAtomicFile(
+							join(this.root, "deleted", `${id}.json`),
+							JSON.stringify({ deletedAt: operation.createdAt }),
+						)
+						this.remove(eventRelativePath(id))
+					}
 					for (const event of operation.events) {
 						const path = outboxRelativePath(event.event.id)
 						if (this.has(path)) {
@@ -211,6 +218,16 @@ export class EventFileStore {
 		const record = this.records.read(path, parseEvent)
 		if (record.id !== id) throw new Error("Event filename does not match its ID")
 		return record
+	}
+	deletedAt(id: number): number | null {
+		eventRelativePath(id)
+		const path = join(this.root, "deleted", `${id}.json`)
+		if (!existsSync(path)) return null
+		return readEventJson(path, (value) => {
+			if (!isObject(value) || typeof value.deletedAt !== "number" || !Number.isFinite(value.deletedAt))
+				throw new Error("Invalid event deletion timestamp")
+			return value.deletedAt
+		})
 	}
 	snapshot(strict = false): { items: EventRecord[]; warnings: string[] } {
 		this.recover()

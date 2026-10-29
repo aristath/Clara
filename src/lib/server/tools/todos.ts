@@ -1,3 +1,4 @@
+import { completeDateSchema, optionalDateArg, recurrenceSchema } from "./schedule-schema"
 import { llmString } from "../llm/strings"
 import {
 	getTodoHandle,
@@ -15,65 +16,10 @@ import {
 	type BuiltinTool,
 } from "./types"
 
-export const dueAtSchema = {
-	type: "object",
-	additionalProperties: false,
-	properties: {
-		year: { type: "integer", minimum: 1, maximum: 9999, description: "Gregorian year." },
-		month: { type: "integer", minimum: 1, maximum: 12, description: "Month number from 1 to 12." },
-		day: { type: "integer", minimum: 1, maximum: 31, description: "Day of month." },
-		hour: { type: "integer", minimum: 0, maximum: 23, description: "Hour from 0 to 23." },
-		minute: { type: "integer", minimum: 0, maximum: 59, description: "Minute from 0 to 59." },
-		second: { type: "integer", minimum: 0, maximum: 59, description: "Second from 0 to 59." },
-		timeZone: { type: "string", description: "IANA time zone, for example Europe/Athens." },
-	},
-	required: ["year", "month", "day"],
-} as const
-
-const nullableDueAtSchema = { anyOf: [dueAtSchema, { type: "null" }] } as const
+const nullableDueAtSchema = { anyOf: [completeDateSchema, { type: "null" }] } as const
 const prioritySchema = { type: "string", enum: TODO_PRIORITIES } as const
 const tagsSchema = { type: "array", items: { type: "string" } } as const
 const dependencyIdsSchema = { type: "array", items: { type: "integer", minimum: 1 } } as const
-export const recurrenceSchema = {
-	type: "object",
-	additionalProperties: false,
-	properties: {
-		"@type": { type: "string", enum: ["RecurrenceRule"] },
-		frequency: {
-			type: "string",
-			enum: ["yearly", "monthly", "weekly", "daily", "hourly", "minutely", "secondly"],
-		},
-		interval: { type: "integer", minimum: 1 },
-		firstDayOfWeek: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"] },
-		byDay: {
-			type: "array",
-			minItems: 1,
-			items: {
-				type: "object",
-				additionalProperties: false,
-				properties: {
-					"@type": { type: "string", enum: ["NDay"] },
-					day: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"] },
-					nthOfPeriod: { type: "integer", minimum: -53, maximum: 53 },
-				},
-				required: ["@type", "day"],
-			},
-		},
-		byMonth: { type: "array", minItems: 1, items: { type: "string" } },
-		byMonthDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -31, maximum: 31 } },
-		byYearDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 } },
-		byWeekNo: { type: "array", minItems: 1, items: { type: "integer", minimum: -53, maximum: 53 } },
-		byHour: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 23 } },
-		byMinute: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 59 } },
-		bySecond: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 60 } },
-		bySetPosition: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 } },
-		count: { type: "integer", minimum: 1 },
-		until: { type: "string" },
-		rscale: { type: "string", enum: ["gregorian"] },
-		skip: { type: "string", enum: ["omit"] },
-	},
-	required: ["@type", "frequency"],
-} as const
 const nullableRecurrenceSchema = { anyOf: [recurrenceSchema, { type: "null" }] } as const
 
 export const todoTools: BuiltinTool[] = [
@@ -100,14 +46,14 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const item = getTodoHandle().createItem({
+		execute: async (args) => {
+			const item = await getTodoHandle().createItem({
 				title: requiredStringArg(args.title, "title"),
 				description: optionalStringArg(args.description, "description"),
 				priority: optionalPriorityArg(args.priority),
 				tags: optionalTagsArg(args.tags),
 				dependencyIds: optionalDependencyIdsArg(args.dependency_ids),
-				dueAt: optionalNullableJsonObjectArg(args.due_at, "due_at"),
+				dueAt: optionalDateArg(args.due_at, "due_at"),
 				recurrence: optionalNullableJsonObjectArg(args.recurrence, "recurrence"),
 				metadata: jsonObjectArg(args.metadata, "metadata"),
 			})
@@ -144,7 +90,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
+		execute: async (args) => {
 			const id = requiredIdArg(args.id)
 			const patch: TodoItemPatch = {}
 			if (Object.hasOwn(args, "title")) patch.title = requiredStringArg(args.title, "title")
@@ -155,12 +101,12 @@ export const todoTools: BuiltinTool[] = [
 			if (Object.hasOwn(args, "tags")) patch.tags = optionalTagsArg(args.tags) ?? []
 			if (Object.hasOwn(args, "dependency_ids"))
 				patch.dependencyIds = optionalDependencyIdsArg(args.dependency_ids) ?? []
-			if (Object.hasOwn(args, "due_at")) patch.dueAt = optionalNullableJsonObjectArg(args.due_at, "due_at")
+			if (Object.hasOwn(args, "due_at")) patch.dueAt = optionalDateArg(args.due_at, "due_at")
 			if (Object.hasOwn(args, "recurrence"))
 				patch.recurrence = optionalNullableJsonObjectArg(args.recurrence, "recurrence")
 			if (Object.hasOwn(args, "archived")) patch.archived = optionalBooleanArg(args.archived, "archived")
 			if (Object.hasOwn(args, "metadata")) patch.metadata = jsonObjectArg(args.metadata, "metadata") ?? {}
-			const item = getTodoHandle().updateItem(id, patch)
+			const item = await getTodoHandle().updateItem(id, patch)
 			if (!item) {
 				return {
 					ok: false,
@@ -192,10 +138,10 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
+		execute: async (args) => {
 			const id = requiredIdArg(args.id)
 			const done = Object.hasOwn(args, "done") ? (optionalBooleanArg(args.done, "done") ?? true) : true
-			const item = getTodoHandle().updateItem(id, { done })
+			const item = await getTodoHandle().updateItem(id, { done })
 			if (!item) {
 				return {
 					ok: false,

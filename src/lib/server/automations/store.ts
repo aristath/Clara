@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { currentUserId, userDataDir, sanitizeUserId } from "../core/users"
 import { automationFiles, type AutomationFiles } from "./files"
 import { randomUUID } from "node:crypto"
-import { datePartsToEpochMs, normalizeRecurrenceRule, type JsonObject } from "$lib/server/events/store"
+import { normalizeScheduledDate, type JsonObject } from "$lib/server/events/store"
 export const AUTOMATION_AUTHORITIES = [
 	"observation",
 	"recommendation",
@@ -31,7 +31,8 @@ export interface AutomationDateParts extends JsonObject {
 	hour?: number
 	minute?: number
 	second?: number
-	timeZone: string
+	millisecond?: number
+	timeZone?: string
 }
 export type AutomationTriggerInput =
 	| {
@@ -134,8 +135,8 @@ export interface AutomationStore {
 	putRun(run: AutomationRun): void
 	putRule(rule: AutomationRule): void
 	findRunForEvent(ruleId: string, eventId: string): AutomationRun | null
-	createRule(input: AutomationRuleInput, now?: number): AutomationRule
-	updateRule(id: string, patch: AutomationRulePatch, expectedRevision: number, now?: number): AutomationRule
+	createRule(input: AutomationRuleInput, now?: number): Promise<AutomationRule>
+	updateRule(id: string, patch: AutomationRulePatch, expectedRevision: number, now?: number): Promise<AutomationRule>
 	archiveRule(id: string, expectedRevision: number, now?: number): AutomationRule
 	restoreRule(id: string, expectedRevision: number, now?: number): AutomationRule
 	getRule(id: string): AutomationRule | null
@@ -201,12 +202,12 @@ export function createAutomationStore(
 			const id = files.findEventRun(ruleId, eventId)
 			return id ? this.getRun(id) : null
 		},
-		createRule(input, now = Date.now()) {
+		async createRule(input, now = Date.now()) {
+			const normalized = await normalizedRule(input, now)
 			return files.atomic(() => {
 				files.assertAvailable()
 				const id = automationId(input.id ?? randomUUID(), "automation_id_invalid")
 				if (this.getRule(id)) throw new Error("automation_id_conflict")
-				const normalized = normalizedRule(input, now)
 				const rule: AutomationRule = {
 					id,
 					...normalized,
@@ -220,7 +221,10 @@ export function createAutomationStore(
 				return rule
 			})
 		},
-		updateRule(id, patch, expectedRevision, now = Date.now()) {
+		async updateRule(id, patch, expectedRevision, now = Date.now()) {
+			const previous = this.getRule(id)
+			if (!previous) throw new Error("automation_not_found")
+			const normalized = await normalizedRulePatch(previous, patch, now)
 			return files.atomic(() => {
 				const current = this.getRule(id)
 				if (!current) throw new Error("automation_not_found")
@@ -228,7 +232,7 @@ export function createAutomationStore(
 				if (current.revision !== revision(expectedRevision)) throw new Error("automation_revision_conflict")
 				const next = {
 					...current,
-					...normalizedRulePatch(current, patch, now),
+					...normalized,
 					updatedAt: now,
 					revision: current.revision + 1,
 				}
@@ -449,13 +453,13 @@ function changeArchiveState(
 		return next
 	})
 }
-function normalizedRule(input: AutomationRuleInput, now: number) {
+async function normalizedRule(input: AutomationRuleInput, now: number) {
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
 	const name = bounded(input.name, MAX_NAME, "automation_name_invalid")
 	const enabled = input.enabled ?? true
 	if (typeof enabled !== "boolean") throw new Error("automation_enabled_invalid")
 	const authority = automationAuthority(input.authority)
-	const trigger = normalizeTrigger(input.trigger)
+	const trigger = await normalizeTrigger(input.trigger)
 	const action = normalizeAction(input.action)
 	validateAuthority(authority, action)
 	const cooldownMs = input.cooldownMs ?? 0
@@ -469,13 +473,13 @@ function normalizedRule(input: AutomationRuleInput, now: number) {
 	const createdBy = bounded(input.createdBy ?? "user", MAX_CREATED_BY, "automation_created_by_invalid")
 	return { name, enabled, trigger, action, authority, cooldownMs, retentionDays, createdBy }
 }
-function normalizedRulePatch(current: AutomationRule, patch: AutomationRulePatch, now: number) {
+async function normalizedRulePatch(current: AutomationRule, patch: AutomationRulePatch, now: number) {
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
 	const name = patch.name === undefined ? current.name : bounded(patch.name, MAX_NAME, "automation_name_invalid")
 	const enabled = patch.enabled ?? current.enabled
 	if (typeof enabled !== "boolean") throw new Error("automation_enabled_invalid")
 	const authority = patch.authority === undefined ? current.authority : automationAuthority(patch.authority)
-	const trigger = patch.trigger === undefined ? current.trigger : normalizeTrigger(patch.trigger)
+	const trigger = patch.trigger === undefined ? current.trigger : await normalizeTrigger(patch.trigger)
 	const action = patch.action === undefined ? current.action : normalizeAction(patch.action)
 	validateAuthority(authority, action)
 	const cooldownMs = patch.cooldownMs ?? current.cooldownMs
@@ -497,14 +501,13 @@ function normalizedRulePatch(current: AutomationRule, patch: AutomationRulePatch
 		createdBy: current.createdBy,
 	}
 }
-function normalizeTrigger(input: AutomationTriggerInput): Record<string, unknown> {
+async function normalizeTrigger(input: AutomationTriggerInput): Promise<Record<string, unknown>> {
 	const value = plainObject(input, "automation_trigger_invalid")
 	const kind = triggerKind(value)
 	if (kind === "time") {
 		rejectUnknown(value, ["kind", "at", "recurrence"], "automation_trigger_field_invalid")
-		const at = normalizeDateParts(value.at)
-		const recurrence = value.recurrence == null ? null : normalizeRecurrenceRule(value.recurrence)
-		return { kind, at, recurrence }
+		const schedule = await normalizeScheduledDate(value.at, value.recurrence)
+		return { kind, ...schedule }
 	}
 	if (kind === "calendar") {
 		rejectUnknown(value, ["kind", "event", "minutesBefore", "query"], "automation_trigger_field_invalid")
@@ -584,40 +587,6 @@ function validateAuthority(authority: AutomationAuthority, action: Record<string
 	if (authority === "recommendation" && actionKind !== "notify" && actionKind !== "ask_clara") {
 		throw new Error("automation_recommendation_action_invalid")
 	}
-}
-function normalizeDateParts(value: unknown): AutomationDateParts {
-	const input = plainObject(value, "automation_time_invalid")
-	rejectUnknown(
-		input,
-		["year", "month", "day", "hour", "minute", "second", "timeZone"],
-		"automation_time_field_invalid",
-	)
-	const year = requiredInt(input.year, 1, 9999, "automation_time_year_invalid")
-	const month = requiredInt(input.month, 1, 12, "automation_time_month_invalid")
-	const day = requiredInt(input.day, 1, 31, "automation_time_day_invalid")
-	const probe = new Date(Date.UTC(year, month - 1, day))
-	if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
-		throw new Error("automation_time_day_invalid")
-	}
-	const hour = optionalInt(input.hour, 0, 23, "automation_time_hour_invalid")
-	const minute = optionalInt(input.minute, 0, 59, "automation_time_minute_invalid")
-	const second = optionalInt(input.second, 0, 59, "automation_time_second_invalid")
-	if ((minute !== undefined || second !== undefined) && hour === undefined)
-		throw new Error("automation_time_hour_required")
-	if (second !== undefined && minute === undefined) throw new Error("automation_time_minute_required")
-	const timeZone = bounded(input.timeZone, 100, "automation_timezone_invalid")
-	try {
-		new Intl.DateTimeFormat("en", { timeZone }).format(0)
-	} catch {
-		throw new Error("automation_timezone_invalid")
-	}
-	const normalized = compact({ year, month, day, hour, minute, second, timeZone }) as AutomationDateParts
-	try {
-		datePartsToEpochMs(normalized, "automation time")
-	} catch (cause) {
-		throw new Error("automation_time_invalid", { cause })
-	}
-	return normalized
 }
 function initialRunStatus(authority: AutomationAuthority): AutomationRunStatus {
 	if (authority === "observation") return "observed"

@@ -16,6 +16,7 @@ export interface TextInputProps {
 	"aria-label"?: string
 	leftIcon?: ReactNode
 	type?: TextInputType
+	step?: string | number
 	required?: boolean
 	autoFocus?: boolean
 	disabled?: boolean
@@ -30,6 +31,7 @@ export function TextInput({
 	"aria-label": ariaLabel,
 	leftIcon,
 	type = "text",
+	step,
 	required,
 	autoFocus,
 	disabled,
@@ -44,6 +46,7 @@ export function TextInput({
 			aria-label={ariaLabel}
 			leftSection={leftIcon}
 			type={type}
+			step={step}
 			required={required}
 			autoFocus={autoFocus}
 			disabled={disabled}

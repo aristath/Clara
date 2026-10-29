@@ -31,9 +31,9 @@ const rule = {
 	action: { kind: "record" as const },
 	authority: "observation" as const,
 }
-it("recovers an interrupted atomic cooldown/run write on restart without repeating admission", () => {
+it("recovers an interrupted atomic cooldown/run write on restart without repeating admission", async () => {
 	const store = createAutomationStore(root)
-	store.createRule(rule, 1000)
+	await store.createRule(rule, 1000)
 	const original = records.writeRecord
 	let fail = true
 	vi.spyOn(records, "writeRecord").mockImplementation((path, copy) => {
@@ -73,9 +73,9 @@ it("does not admit a second live writer", () => {
 	other.close()
 	expect(files.read("rules", "none")).toBeNull()
 })
-it("polls active work and performs dedupe without reading historical bodies", () => {
+it("polls active work and performs dedupe without reading historical bodies", async () => {
 	const store = createAutomationStore(root)
-	store.createRule(rule, 1000)
+	await store.createRule(rule, 1000)
 	store.atomic(() => {
 		for (let i = 0; i < 120; i++) store.beginRun(rule.id, `old:${i}`, { large: "x".repeat(16000) }, 2000 + i)
 	})
@@ -91,20 +91,20 @@ it("polls active work and performs dedupe without reading historical bodies", ()
 	expect(pendingAutomationEvents(store, 4000)).toHaveLength(1)
 	expect(read.mock.calls.filter(([path]) => path.includes("/runs/"))).toEqual([])
 })
-it("resolves separate explicit and async user contexts without reusing the first user", () => {
+it("resolves separate explicit and async user contexts without reusing the first user", async () => {
 	__setAutomationStoreForTests(null)
 	const one = getAutomationStore(`files-one-${process.pid}`),
 		two = runWithUserContext(`files-two-${process.pid}`, () => getAutomationStore())
 	expect(one).not.toBe(two)
 	expect(one.userId).not.toBe(two.userId)
 	mkdirSync(root, { recursive: true })
-	one.createRule(rule, 1000)
+	await one.createRule(rule, 1000)
 	expect(two.getRule(rule.id)).toBeNull()
 })
 
-it("paginates creation-time ties in stable ID order across reopening", () => {
+it("paginates creation-time ties in stable ID order across reopening", async () => {
 	const store = createAutomationStore(root)
-	store.createRule(rule, 1000)
+	await store.createRule(rule, 1000)
 	for (let i = 0; i < 4; i++) store.beginRun(rule.id, `tie:${i}`, {}, 2000)
 	const all = store.listRuns(rule.id)
 	expect(store.listRuns(rule.id, 2, all[0].id)).toEqual(all.slice(1, 3))

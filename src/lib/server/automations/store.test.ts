@@ -27,8 +27,8 @@ describe("user-defined automation store", () => {
 		store = createAutomationStore()
 	})
 
-	it("stores a normalized recurring time rule and rejects stale concurrent edits", () => {
-		const created = store.createRule(
+	it("stores a normalized recurring time rule and rejects stale concurrent edits", async () => {
+		const created = await store.createRule(
 			{
 				id: RULE_ID.toUpperCase(),
 				name: "  Morning review  ",
@@ -65,20 +65,22 @@ describe("user-defined automation store", () => {
 			prompt: "Review today and tell me what needs attention.",
 		})
 
-		const updated = store.updateRule(created.id, { name: "Morning brief", enabled: false }, 1, 2_000)
+		const updated = await store.updateRule(created.id, { name: "Morning brief", enabled: false }, 1, 2_000)
 		expect(updated).toMatchObject({ name: "Morning brief", enabled: false, revision: 2, updatedAt: 2_000 })
-		expect(() => store.updateRule(created.id, { enabled: true }, 1, 3_000)).toThrow("automation_revision_conflict")
+		await expect((async () => await store.updateRule(created.id, { enabled: true }, 1, 3_000))()).rejects.toThrow(
+			"automation_revision_conflict",
+		)
 	})
 
-	it("accepts every committed trigger family with bounded typed filters", () => {
+	it("accepts every committed trigger family with bounded typed filters", async () => {
 		const triggers: AutomationTriggerInput[] = [
 			{ kind: "calendar", event: "starting", minutesBefore: 15, query: "dentist" },
 			{ kind: "todo", event: "due", minutesBefore: 30, todoId: 9, tags: ["calls"] },
 			{ kind: "clara", eventTypes: ["chat.finished", "todo.created"] },
 		]
 
-		triggers.forEach((trigger, index) => {
-			const rule = store.createRule(
+		for (const [index, trigger] of triggers.entries()) {
+			const rule = await store.createRule(
 				{
 					id: `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000001`,
 					name: `Rule ${index}`,
@@ -89,13 +91,13 @@ describe("user-defined automation store", () => {
 				1_000 + index,
 			)
 			expect(rule.trigger.kind).toBe(trigger.kind)
-		})
+		}
 
 		expect(store.listRules({ archived: false })).toHaveLength(triggers.length)
 	})
 
-	it("deduplicates trigger events, applies cooldown, and completes pending work once", () => {
-		const rule = store.createRule(
+	it("deduplicates trigger events, applies cooldown, and completes pending work once", async () => {
+		const rule = await store.createRule(
 			{
 				...coreRule(),
 				action: { kind: "notify", title: "Order", body: "An order changed." },
@@ -125,8 +127,8 @@ describe("user-defined automation store", () => {
 		)
 	})
 
-	it("settles recommendations and audits preparation or confirmation approval before execution", () => {
-		const recommendedRule = store.createRule(coreRule(), 1_000)
+	it("settles recommendations and audits preparation or confirmation approval before execution", async () => {
+		const recommendedRule = await store.createRule(coreRule(), 1_000)
 		const recommended = store.beginRun(recommendedRule.id, "notification:recommended", {}, 2_000)!.run
 		expect(recommended).toMatchObject({
 			status: "recommended",
@@ -134,7 +136,7 @@ describe("user-defined automation store", () => {
 			ruleName: "Messages from family",
 			ruleRevision: 1,
 		})
-		store.updateRule(recommendedRule.id, { name: "Renamed later" }, 1, 2_050)
+		await store.updateRule(recommendedRule.id, { name: "Renamed later" }, 1, 2_050)
 		const delivered = store.completeRun(recommended.id, "recommended", { notificationId: 7 }, null, 2_100)
 		expect(delivered).toMatchObject({
 			status: "recommended",
@@ -143,7 +145,7 @@ describe("user-defined automation store", () => {
 			ruleRevision: 1,
 		})
 
-		const preparedRule = store.createRule(
+		const preparedRule = await store.createRule(
 			{
 				...coreRule(),
 				id: SECOND_RULE_ID,
@@ -174,8 +176,8 @@ describe("user-defined automation store", () => {
 		})
 	})
 
-	it("archives and restores rules without erasing their authority or audit history", () => {
-		const rule = store.createRule(coreRule(), 1_000)
+	it("archives and restores rules without erasing their authority or audit history", async () => {
+		const rule = await store.createRule(coreRule(), 1_000)
 		const run = store.beginRun(rule.id, "notification:event:1", {}, 2_000)!.run
 		const archived = store.archiveRule(rule.id, 1, 3_000)
 		expect(archived).toMatchObject({ enabled: true, revision: 2, archivedAt: 3_000 })
@@ -188,14 +190,14 @@ describe("user-defined automation store", () => {
 		expect(restored).toMatchObject({ enabled: true, revision: 3, archivedAt: null })
 	})
 
-	it("prunes completed audit rows using each rule retention while preserving pending confirmation", () => {
-		const short = store.createRule({ ...coreRule(), retentionDays: 1 }, 1_000)
-		const long = store.createRule({ ...coreRule(), id: SECOND_RULE_ID, retentionDays: 30 }, 1_000)
+	it("prunes completed audit rows using each rule retention while preserving pending confirmation", async () => {
+		const short = await store.createRule({ ...coreRule(), retentionDays: 1 }, 1_000)
+		const long = await store.createRule({ ...coreRule(), id: SECOND_RULE_ID, retentionDays: 30 }, 1_000)
 		const shortDone = store.beginRun(short.id, "short:done", {}, 2_000)!.run
 		const longDone = store.beginRun(long.id, "long:done", {}, 2_000)!.run
 		store.completeRun(shortDone.id, "recommended", null, null, 2_100)
 		store.completeRun(longDone.id, "recommended", null, null, 2_100)
-		store.updateRule(short.id, { authority: "confirmation" }, 1, 3_000)
+		await store.updateRule(short.id, { authority: "confirmation" }, 1, 3_000)
 		store.beginRun(short.id, "short:pending", {}, 4_000)
 
 		expect(store.pruneRuns(2_000 + 2 * 86_400_000)).toBe(1)
@@ -203,48 +205,50 @@ describe("user-defined automation store", () => {
 		expect(store.listRuns(long.id).map((run) => run.triggerEventId)).toEqual(["long:done"])
 	})
 
-	it("rejects malformed filters, impossible wall dates, and unknown fields", () => {
-		expect(() =>
-			store.createRule({
-				id: RULE_ID,
-				name: "Impossible",
-				trigger: {
-					kind: "time",
-					at: { year: 2026, month: 2, day: 30, hour: 8, timeZone: "Europe/Athens" },
-				},
-				action: { kind: "record" },
-				authority: "observation",
-			}),
-		).toThrow("automation_time_day_invalid")
-		expect(() =>
-			store.createRule({
-				id: RULE_ID,
-				name: "Skipped local time",
-				trigger: {
-					kind: "time",
-					at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30, timeZone: "Europe/Athens" },
-				},
-				action: { kind: "record" },
-				authority: "observation",
-			}),
-		).toThrow("automation_time_invalid")
+	it("rejects malformed filters, impossible wall dates, and unknown fields", async () => {
+		await expect(
+			(async () =>
+				await store.createRule({
+					id: RULE_ID,
+					name: "Impossible",
+					trigger: {
+						kind: "time",
+						at: { year: 2026, month: 2, day: 30, hour: 8, timeZone: "Europe/Athens" },
+					},
+					action: { kind: "record" },
+					authority: "observation",
+				}))(),
+		).rejects.toThrow("invalid calendar date")
+		const shifted = await store.createRule({
+			id: RULE_ID,
+			name: "Clock change",
+			trigger: { kind: "time", at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30 } },
+			action: { kind: "record" },
+			authority: "observation",
+		})
+		expect(shifted.trigger.at).toMatchObject({ hour: 4, minute: 30, timeZone: "Europe/Athens" })
 		for (const kind of ["notification", "health", "charging", "location", "activity", "connectivity"]) {
-			expect(() => store.createRule({ ...coreRule(), trigger: { kind } as never })).toThrow(
-				"automation_trigger_kind_invalid",
-			)
+			await expect(
+				(async () => await store.createRule({ ...coreRule(), trigger: { kind } as never }))(),
+			).rejects.toThrow("automation_trigger_kind_invalid")
 		}
-		expect(() => store.createRule({ ...coreRule(), action: { kind: "phone_command" } as never })).toThrow(
-			"automation_action_kind_invalid",
-		)
-		expect(() => store.createRule({ ...coreRule(), action: { kind: "record" }, authority: "execution" })).toThrow(
-			"automation_record_authority_invalid",
-		)
-		expect(() =>
-			store.createRule({ ...coreRule(), trigger: { kind: "calendar", event: "created", secret: true } as never }),
-		).toThrow("automation_trigger_field_invalid")
+		await expect(
+			(async () => await store.createRule({ ...coreRule(), action: { kind: "phone_command" } as never }))(),
+		).rejects.toThrow("automation_action_kind_invalid")
+		await expect(
+			(async () =>
+				await store.createRule({ ...coreRule(), action: { kind: "record" }, authority: "execution" }))(),
+		).rejects.toThrow("automation_record_authority_invalid")
+		await expect(
+			(async () =>
+				await store.createRule({
+					...coreRule(),
+					trigger: { kind: "calendar", event: "created", secret: true } as never,
+				}))(),
+		).rejects.toThrow("automation_trigger_field_invalid")
 	})
-	it("retains approval details when a delayed review save annotates the same run", () => {
-		store.createRule({ ...coreRule(), authority: "confirmation" }, 1000)
+	it("retains approval details when a delayed review save annotates the same run", async () => {
+		await store.createRule({ ...coreRule(), authority: "confirmation" }, 1000)
 		const begun = store.beginRun(RULE_ID, "review-race", {}, 2000)!
 		store.approveRun(begun.run.id, "user:user-1:web", 2100)
 		store.annotateRun(begun.run.id, { preview: { kind: "notify" }, reviewNotificationId: 1 })
