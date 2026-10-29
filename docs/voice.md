@@ -48,7 +48,10 @@ requests and during image/TTS jobs. Live mono 16 kHz PCM produces revisable
 partials and a final transcript when capture ends. One-second chunks are the
 minimum update interval; CPU inference may take longer. Capture continues during
 inference and pending frames are coalesced without discarding audio. Fifteen-second
-windows bound encoder work; context capacity comes from the selected model. A single CPU
+windows bound encoder work; context capacity comes from the selected model. Live previews
+reuse earlier text, but final transcripts and completed windows are decoded afresh
+from the accumulated window audio, so an early language guess cannot force the final result.
+A single CPU
 admission lock excludes overlapping recognition sessions; cancellation joins
 native inference before releasing it. ASR has no image/TTS dependency, GPU
 reservation, sleep/wake call, or automatic model fallback.

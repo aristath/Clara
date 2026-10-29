@@ -250,7 +250,10 @@ class Incremental:
                 "model": MODEL_NAME,
             }
         prefix = ""
-        if self.chunks >= 2:
+        # Prefix reuse makes previews cheaper, but also freezes an early language
+        # guess and any mistaken opening words. Reassess the complete window
+        # before its text becomes final or is committed to a completed segment.
+        if self.chunks >= 2 and not final and len(self.audio) < 15 * 16000:
             tokens = self.tokenizer.encode(self.raw)
             for rollback in range(5, len(tokens) + 1):
                 prefix = self.tokenizer.decode(tokens[:-rollback])
