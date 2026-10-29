@@ -1,3 +1,4 @@
+import { acquireAudioOutput, combinedOutputPrefix } from "./audio-routing"
 import { execFile, type ChildProcess } from "node:child_process"
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -34,7 +35,7 @@ export interface AudioOutput {
 	available: boolean
 }
 
-export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
+export async function audioOutputs(): Promise<{ outputs: AudioOutput[]; warning?: string }> {
 	try {
 		const { stdout } = await exec("pactl", ["--format=json", "list", "sinks"], {
 			timeout: 5000,
@@ -48,12 +49,26 @@ export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
 			ports?: { name: string; availability: string }[]
 		}[]
 		return {
-			outputs: sinks.map((sink) => ({
-				id: sink.name,
-				label: sink.description || sink.name,
-				isDefault: sink.name === defaultName.trim(),
-				available: sink.ports?.find((port) => port.name === sink.active_port)?.availability !== "not available",
-			})),
+			warning: (loadDeviceSettings().audioOutputDevices ?? []).some(
+				(id) =>
+					!sinks.some(
+						(sink) =>
+							sink.name === id &&
+							sink.ports?.find((port) => port.name === sink.active_port)?.availability !==
+								"not available",
+					),
+			)
+				? "Some selected speakers are disconnected or unavailable."
+				: "",
+			outputs: sinks
+				.filter((sink) => !sink.name.startsWith(combinedOutputPrefix))
+				.map((sink) => ({
+					id: sink.name,
+					label: sink.description || sink.name,
+					isDefault: sink.name === defaultName.trim(),
+					available:
+						sink.ports?.find((port) => port.name === sink.active_port)?.availability !== "not available",
+				})),
 		}
 	} catch {
 		error(503, "Clara's audio outputs are unavailable. Check the host audio service and pactl installation.")
@@ -62,7 +77,7 @@ export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
 
 async function playFile(
 	path: string,
-	device: string,
+	devices: string[],
 	signal?: AbortSignal,
 	stream?: AsyncIterable<Uint8Array> | ((signal: AbortSignal) => AsyncIterable<Uint8Array>),
 ): Promise<void> {
@@ -76,17 +91,15 @@ async function playFile(
 	const playback: SpeechPlayback = { userId: currentUserId(), controller: new AbortController(), done, finish }
 	const playbackSignal = signal ? AbortSignal.any([signal, playback.controller.signal]) : playback.controller.signal
 	const streamController = new AbortController()
+	let releaseOutput: (() => Promise<void>) | undefined
 	active = playback
 	try {
 		await notifySpeechPlayback(true)
 		playbackSignal.throwIfAborted()
 		const { outputs } = await audioOutputs()
 		playbackSignal.throwIfAborted()
-		const sink = device
-			? outputs.find((output) => output.id === device)
-			: outputs.find((output) => output.isDefault)
-		if (!sink?.available)
-			error(409, "The selected audio output is disconnected or unavailable. Choose another output in Settings.")
+		const sink = await acquireAudioOutput(devices, outputs)
+		releaseOutput = sink.release
 		const playing = exec(
 			stream ? "pacat" : "paplay",
 			[
@@ -158,14 +171,18 @@ async function playFile(
 				await notifySpeechPlayback(false)
 			}
 		} finally {
-			playback.finish()
+			try {
+				await releaseOutput?.().catch((error: unknown) => console.warn("Audio output cleanup failed:", error))
+			} finally {
+				playback.finish()
+			}
 		}
 	}
 }
 
 /** Sample performances share the foreground reservation, gain and breathing/microphone gate. */
 export async function playAudioFile(path: string, signal?: AbortSignal): Promise<void> {
-	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)
+	await playFile(path, loadDeviceSettings().audioOutputDevices ?? [], signal)
 }
 
 /** Live 24 kHz mono PCM shares exactly the same output, gain, stop and listening gate as saved clips. */
@@ -173,7 +190,7 @@ export async function playAudioStream(
 	stream: AsyncIterable<Uint8Array> | ((signal: AbortSignal) => AsyncIterable<Uint8Array>),
 	signal?: AbortSignal,
 ): Promise<void> {
-	await playFile("", loadDeviceSettings().audioOutputDevice ?? "", signal, stream)
+	await playFile("", loadDeviceSettings().audioOutputDevices ?? [], signal, stream)
 }
 
 /** Apply a saved gain to a speech clip already in progress. */
@@ -208,7 +225,7 @@ export async function playAudioAsset(assetId: string, signal?: AbortSignal): Pro
 	}
 	if (!asset.mimeType.startsWith("audio/")) error(415, "Attachment is not audio")
 	if ((await stat(path)).size > 10 * 1024 * 1024) error(413, "Audio exceeds the 10 MiB playback limit")
-	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)
+	await playFile(path, loadDeviceSettings().audioOutputDevices ?? [], signal)
 }
 
 /** Process shutdown owns playback across users and waits for process/notification cleanup. */
@@ -225,12 +242,12 @@ export function stopAudioPlayback(): void {
 }
 
 /** Test the draft selection without saving settings or generating speech. */
-export async function testAudioOutput(device: string): Promise<void> {
+export async function testAudioOutput(devices: string[]): Promise<void> {
 	const dir = await mkdtemp(join(tmpdir(), "clara-audio-test-"))
 	try {
 		const path = join(dir, "test.wav")
 		await writeFile(path, testTone())
-		await playFile(path, device)
+		await playFile(path, devices)
 	} finally {
 		await rm(dir, { recursive: true, force: true })
 	}

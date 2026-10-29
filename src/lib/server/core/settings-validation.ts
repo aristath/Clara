@@ -1,3 +1,4 @@
+import { audioConfig } from "../audio/config"
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
@@ -162,17 +163,14 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()
 	}
-	if (input.audioInputDevice !== undefined) {
-		const name = asString(input.audioInputDevice, "audioInputDevice").trim()
-		if (name.length > 512 || (name !== "" && !/^[a-zA-Z0-9_.:-]+$/.test(name)))
-			throw new Error("audioInputDevice must be a stable microphone source name")
-		result.audioInputDevice = name
-	}
-	if (input.audioOutputDevice !== undefined) {
-		const name = asString(input.audioOutputDevice, "audioOutputDevice").trim()
-		if (name.length > 512 || (name !== "" && !/^[a-zA-Z0-9_.:-]+$/.test(name)))
-			throw new Error("audioOutputDevice must be a stable audio sink name")
-		result.audioOutputDevice = name
+	for (const field of ["audioInputDevices", "audioOutputDevices"] as const) {
+		if (input[field] === undefined) continue
+		const names = asStringArray(input[field], field).map((name) => name.trim())
+		if (names.some((name) => name.length > 512 || !/^[a-zA-Z0-9_.:-]+$/.test(name)))
+			throw new Error(`${field} must contain stable audio device names`)
+		result[field] = [...new Set(names)]
+		if (field === "audioInputDevices" && result[field].length > audioConfig().streamingBaseURLs.length)
+			throw new Error("More microphones selected than configured transcription instances")
 	}
 	if (input.audioAutoPlay !== undefined) {
 		if (typeof input.audioAutoPlay !== "boolean") throw new Error("audioAutoPlay must be a boolean")

@@ -41,6 +41,7 @@ export function useVoiceStatus(sessionId: string | null, clientId: string, enabl
 export function voiceStatusLabel(status: VoiceListenerStatus | null): string | null {
 	if (!status || status.phase === "disabled") return null
 	if (status.error) return status.error
+	if (status.warning) return status.warning
 	switch (status.phase) {
 		case "starting":
 			return "Starting microphone…"

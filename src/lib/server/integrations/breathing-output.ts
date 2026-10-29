@@ -1,3 +1,4 @@
+import { acquireAudioOutput } from "./audio-routing"
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { join } from "node:path"
 import { appRoot } from "../core/app-root"
@@ -18,6 +19,7 @@ interface Playback {
 	volume: number
 	relativeVolume: number
 	device: string
+	selection: string[]
 	isDefault: boolean
 	child: ChildProcessWithoutNullStreams
 	closed: Promise<void>
@@ -52,7 +54,13 @@ export function canConfigureBreathing(): boolean {
 
 export function breathingSelection() {
 	if (active?.userId !== currentUserId()) return null
-	return { preset: active.preset, device: active.device, volume: active.volume, isDefault: active.isDefault }
+	return {
+		preset: active.preset,
+		device: active.device,
+		volume: active.volume,
+		isDefault: active.isDefault,
+		selection: active.selection,
+	}
 }
 
 /** Server shutdown owns all physical playback, regardless of its requesting user. */
@@ -126,14 +134,15 @@ export async function startBreathing(
 	signal?.throwIfAborted()
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
 	assertBreathingOutputAvailable()
-	const device = loadDeviceSettings().audioOutputDevice ?? ""
+	const devices = loadDeviceSettings().audioOutputDevices ?? []
 	const { outputs } = await audioOutputs()
-	const sink = device ? outputs.find((output) => output.id === device) : outputs.find((output) => output.isDefault)
-	if (!sink?.available) throw new Error("The selected breathing audio output is disconnected or unavailable")
 	// Recheck after asynchronous device enumeration. Two users must not replace each other's stream.
 	assertBreathingOutputAvailable()
 	starting = true
+	let releaseOutput: (() => Promise<void>) | undefined
 	try {
+		const sink = await acquireAudioOutput(devices, outputs)
+		releaseOutput = sink.release
 		await stopOwnedPlayback()
 		signal?.throwIfAborted()
 		const gain = (loadDeviceSettings().breathingVolume ?? 0.25) * volume
@@ -161,6 +170,7 @@ export async function startBreathing(
 			volume: gain,
 			relativeVolume: volume,
 			device: sink.id,
+			selection: [...devices],
 			isDefault,
 			child,
 			closed: new Promise<void>((resolve) => {
@@ -176,10 +186,16 @@ export async function startBreathing(
 		child.stdin.on("error", () => {
 			/* Process termination closes its control pipe. */
 		})
+		let released = false
 		const release = () => {
+			if (released) return
+			released = true
 			if (playback.timer) clearInterval(playback.timer)
 			if (active === playback) active = null
-			finish()
+			void sink
+				.release()
+				.catch(() => undefined)
+				.finally(finish)
 		}
 		child.once("close", (code, childSignal) => {
 			if (code !== 0 && childSignal !== "SIGTERM" && childSignal !== "SIGKILL")
@@ -229,6 +245,9 @@ export async function startBreathing(
 			await playback.closed
 			throw error
 		}
+	} catch (error) {
+		await releaseOutput?.()
+		throw error
 	} finally {
 		starting = false
 	}

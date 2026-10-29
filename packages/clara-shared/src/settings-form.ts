@@ -34,8 +34,8 @@ export function deviceSettingsFromSettings(
 ): DeviceSettings {
 	const deviceSettings: DeviceSettings = {
 		...(settings.wakeWord ? { wakeWord: settings.wakeWord } : {}),
-		...(settings.audioInputDevice !== undefined ? { audioInputDevice: settings.audioInputDevice } : {}),
-		...(settings.audioOutputDevice !== undefined ? { audioOutputDevice: settings.audioOutputDevice } : {}),
+		...(settings.audioInputDevices !== undefined ? { audioInputDevices: settings.audioInputDevices } : {}),
+		...(settings.audioOutputDevices !== undefined ? { audioOutputDevices: settings.audioOutputDevices } : {}),
 		...(settings.audioAutoPlay !== undefined ? { audioAutoPlay: settings.audioAutoPlay } : {}),
 		...(settings.speechVolume !== undefined ? { speechVolume: settings.speechVolume } : {}),
 		...(settings.breathingVolume !== undefined ? { breathingVolume: settings.breathingVolume } : {}),

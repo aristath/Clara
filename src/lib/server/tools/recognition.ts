@@ -40,7 +40,7 @@ export const recognitionTools: BuiltinTool[] = [
 			text: "Clara's microphones and speech recognition capabilities.",
 			data: {
 				...(await audioInputs()),
-				selected_input: loadDeviceSettings().audioInputDevice ?? "",
+				selected_inputs: loadDeviceSettings().audioInputDevices ?? [],
 				recognition: await recognitionStatus(ctx?.signal),
 			},
 		}),

@@ -81,24 +81,25 @@ describe("audio output settings", () => {
 		expect(
 			validateDeviceSettings({
 				...base,
-				audioOutputDevice: "alsa_output.usb-Jabra.analog-stereo",
+				audioOutputDevices: ["alsa_output.usb-Jabra.analog-stereo"],
 				audioAutoPlay: false,
 			}),
-		).toMatchObject({ audioOutputDevice: "alsa_output.usb-Jabra.analog-stereo", audioAutoPlay: false })
+		).toMatchObject({ audioOutputDevices: ["alsa_output.usb-Jabra.analog-stereo"], audioAutoPlay: false })
 	})
 	it("accepts a stable microphone name and rejects paths or shell expressions", () => {
 		expect(
-			validateDeviceSettings({ ...base, audioInputDevice: "alsa_input.usb-Jabra.mono-fallback" }),
-		).toMatchObject({ audioInputDevice: "alsa_input.usb-Jabra.mono-fallback" })
+			validateDeviceSettings({ ...base, audioInputDevices: ["alsa_input.usb-Jabra.mono-fallback"] }),
+		).toMatchObject({ audioInputDevices: ["alsa_input.usb-Jabra.mono-fallback"] })
 		for (const input of ["../../microphone", "$(command)"])
-			expect(() => validateDeviceSettings({ ...base, audioInputDevice: input })).toThrow()
+			expect(() => validateDeviceSettings({ ...base, audioInputDevices: [input] })).toThrow()
 	})
-	it.each([{ audioAutoPlay: "false" }, { audioOutputDevice: "../../speaker" }, { audioOutputDevice: "$(command)" }])(
-		"rejects invalid output settings: %j",
-		(input) => {
-			expect(() => validateDeviceSettings({ ...base, ...input })).toThrow()
-		},
-	)
+	it.each([
+		{ audioAutoPlay: "false" },
+		{ audioOutputDevices: ["../../speaker"] },
+		{ audioOutputDevices: ["$(command)"] },
+	])("rejects invalid output settings: %j", (input) => {
+		expect(() => validateDeviceSettings({ ...base, ...input })).toThrow()
+	})
 })
 
 describe("validateDeviceSettings — required fields", () => {

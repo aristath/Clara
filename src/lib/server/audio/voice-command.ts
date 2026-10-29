@@ -2,7 +2,7 @@ import { appendChatMessage, chatSessionIsLocked, getChatSession, loadChatMessage
 import { abortChatRun, getChatRun, hasRunningChatRun, startPersistentChatRun } from "../chat/runner"
 import { onChatRunComplete } from "../chat/run-state"
 import { currentUserId, runWithUserContext } from "../core/users"
-import type { MessageContent } from "@clara/shared"
+import type { MessageContent, VoiceTranscription } from "@clara/shared"
 
 export function stripWakePhrase(text: string, phrase: string): string {
 	const escaped = phrase
@@ -44,13 +44,13 @@ function startVoiceReply(sessionId: string) {
 }
 
 /** Persist speech, interrupt the current run, then reply after its cancellation settles. */
-export function submitVoiceCommand(sessionId: string, text: string) {
+export function submitVoiceCommand(sessionId: string, text: string, transcriptions?: VoiceTranscription[]) {
 	text = text.trim()
 	if (!text) return
 	requireVoiceChat(sessionId)
 	const content: MessageContent = {
 		version: 2,
-		parts: [{ type: "text", text, source: "speech" }],
+		parts: [{ type: "text", text, source: "speech", ...(transcriptions ? { transcriptions } : {}) }],
 	}
 	const active = getChatRun(null, sessionId)
 	const message = appendChatMessage(sessionId, "user", content)

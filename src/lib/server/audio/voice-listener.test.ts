@@ -1,3 +1,4 @@
+import type { VoiceTranscription } from "@clara/shared"
 import type { openRecognitionStream } from "../integrations/asr-stream"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
@@ -8,7 +9,7 @@ import { subscribeInputMeter } from "../integrations/input-meter"
 const mocks = vi.hoisted(() => ({
 	settings: vi.fn<
 		() => {
-			audioInputDevice: string
+			audioInputDevices: string[]
 			wakeWord: {
 				enabled: boolean
 				phrase: string
@@ -28,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 	recording: false,
 	inputs: vi.fn(),
 	require: vi.fn(),
-	submit: vi.fn<(sessionId: string, text: string) => void>(),
+	submit: vi.fn<(sessionId: string, text: string, transcriptions?: VoiceTranscription[]) => void>(),
 	save: vi.fn(),
 	stream: vi.fn(),
 }))
@@ -98,7 +99,7 @@ beforeEach(() => {
 	mocks.paused = false
 	mocks.recording = false
 	mocks.settings.mockReturnValue({
-		audioInputDevice: "jabra",
+		audioInputDevices: ["jabra"],
 		wakeWord: { enabled: true, phrase: "Clara", sessionId: "selected", threshold: 0.1, userId: "ari" },
 	})
 	mocks.inputs.mockResolvedValue({ inputs: [{ id: "jabra", available: true, muted: false }] })
@@ -487,4 +488,85 @@ it("a pause immediately prevents a late final transcript from being posted", asy
 	expect(mocks.submit).not.toHaveBeenCalled()
 	await configureVoiceListener()
 	expect(voiceListenerStatus().phase).toBe("paused")
+})
+
+async function pairedReady() {
+	const detectorB = child(),
+		captureB = child()
+	mocks.settings().audioInputDevices = ["jabra", "plantronics"]
+	mocks.settings().wakeWord.mode = "always-on"
+	mocks.inputs.mockResolvedValue({
+		inputs: [
+			{ id: "jabra", label: "Jabra", available: true, muted: false },
+			{ id: "plantronics", label: "Plantronics", available: true, muted: false },
+		],
+	})
+	mocks.spawn
+		.mockReset()
+		.mockReturnValueOnce(detector)
+		.mockReturnValueOnce(detectorB)
+		.mockReturnValueOnce(capture)
+		.mockReturnValueOnce(captureB)
+	await configureVoiceListener()
+	detector.stdout.write('{"type":"ready","provider":"cpu","phrase":"Clara"}\n')
+	await tick()
+	expect(mocks.spawn).toHaveBeenCalledTimes(2)
+	detectorB.stdout.write('{"type":"ready","provider":"cpu","phrase":"Clara"}\n')
+	await tick()
+	return { detectorB, captureB }
+}
+it("groups both microphones into one utterance and one message, retaining different transcripts", async () => {
+	const { detectorB, captureB } = await pairedReady()
+	mocks.stream
+		.mockReturnValueOnce({
+			write: vi.fn(),
+			cancel: vi.fn(),
+			finish: () => Promise.resolve({ text: "Meet Eleni at four." }),
+		})
+		.mockReturnValueOnce({
+			write: vi.fn(),
+			cancel: vi.fn(),
+			finish: () => Promise.resolve({ text: "Meet Elena at five." }),
+		})
+	function other(index: number, speech = false) {
+		captureB.stdout.write(Buffer.alloc(2560, 2))
+		detectorB.stdout.write(JSON.stringify({ type: "frame", index, wake: false, speech }) + "\n")
+	}
+	frame(0, false, true)
+	expect(mocks.stream).not.toHaveBeenCalled()
+	other(0, true)
+	expect(mocks.stream).toHaveBeenCalledTimes(2)
+	for (let index = 1; index < 64; index++) {
+		frame(index)
+		other(index)
+	}
+	await tick()
+	expect(mocks.submit).toHaveBeenCalledExactlyOnceWith(
+		"selected",
+		expect.stringContaining("Jabra: Meet Eleni at four."),
+		expect.arrayContaining([expect.objectContaining({ deviceId: "plantronics", text: "Meet Elena at five." })]),
+	)
+})
+it("keeps the other microphone working when one capture disconnects", async () => {
+	const { captureB } = await pairedReady()
+	captureB.emit("close")
+	expect(voiceListenerStatus().phase).toBe("listening")
+	expect(voiceListenerStatus().warning).toContain("Plantronics")
+	frame(0, false, true)
+	for (let index = 1; index < 64; index++) frame(index)
+	await tick()
+	expect(mocks.submit).toHaveBeenCalledWith("selected", "Clara. Hello")
+	expect(capture.kill).not.toHaveBeenCalled()
+})
+
+it("keeps the surviving microphone on its own backend after the first capture disconnects", async () => {
+	const { detectorB, captureB } = await pairedReady()
+	detector.emit("close")
+	for (let index = 0; index < 64; index++) {
+		captureB.stdout.write(Buffer.alloc(2560, 2))
+		detectorB.stdout.write(JSON.stringify({ type: "frame", index, wake: false, speech: index === 0 }) + "\n")
+	}
+	await tick()
+	expect(mocks.submit).toHaveBeenCalledWith("selected", "Clara. Hello")
+	expect(mocks.stream.mock.calls[0][3]).toBe("http://127.0.0.1:8895")
 })

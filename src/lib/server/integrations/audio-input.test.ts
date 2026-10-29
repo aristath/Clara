@@ -18,7 +18,7 @@ vi.mock("node:child_process", () => ({
 	),
 	spawn: mocks.spawn,
 }))
-vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({ audioInputDevice: "jabra" })) }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({ audioInputDevices: ["jabra"] })) }))
 vi.mock("../core/users", () => ({ currentUserId: () => "ari" }))
 vi.mock("../chat/assets", () => ({ saveAssetBuffer: mocks.save }))
 function devices() {
@@ -77,7 +77,7 @@ describe("host microphone capture", () => {
 	})
 	it("refuses a disconnected selection without switching microphones", async () => {
 		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({ audioInputDevice: "missing" } as ReturnType<
+		vi.mocked(loadDeviceSettings).mockReturnValue({ audioInputDevices: ["missing"] } as ReturnType<
 			typeof loadDeviceSettings
 		>)
 		await expect(recordAudioAsset(1)).rejects.toThrow(/disconnected/)

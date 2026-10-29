@@ -377,3 +377,28 @@ describe("toWireMessages", () => {
 		expect(msgs[0].content).toContain("Review this")
 	})
 })
+
+it("presents disputed microphone transcripts as one spoken user message", async () => {
+	const text =
+		"Alternative microphone transcriptions of the same spoken message:\n\nJabra: Meet Eleni.\n\nPlantronics: Meet Elena."
+	const result = await toWireMessages({
+		role: "user",
+		content: {
+			version: 2,
+			parts: [
+				{
+					type: "text",
+					source: "speech",
+					text,
+					transcriptions: [
+						{ deviceId: "a", label: "Jabra", text: "Meet Eleni." },
+						{ deviceId: "b", label: "Plantronics", text: "Meet Elena." },
+					],
+				},
+			],
+		},
+	})
+	expect(result).toHaveLength(1)
+	expect(result[0].role).toBe("user")
+	expect(result[0].content).toContain(text)
+})

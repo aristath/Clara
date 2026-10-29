@@ -125,3 +125,30 @@ it("opens local Markdown images with the media viewer, including linked images, 
 	expect(view.container.querySelector('img[alt="remote"]')?.closest("button")).toBeNull()
 	expect(view.container.querySelector("p")?.textContent).toBe("Before  after.")
 })
+
+it("shows disputed microphone alternatives together in one expandable disclosure", async () => {
+	view = await renderUi(
+		<MessageProse
+			streaming={false}
+			renderPart={control}
+			parts={[
+				{
+					type: "text",
+					source: "speech",
+					text: "Alternative microphone transcriptions of the same spoken message:\n\nJabra: Meet Eleni.\n\nPlantronics: Meet Elena.",
+					transcriptions: [
+						{ deviceId: "a", label: "Jabra", text: "Meet Eleni." },
+						{ deviceId: "b", label: "Plantronics", text: "Meet Elena." },
+					],
+				},
+			]}
+		/>,
+	)
+	expect(view.container.querySelectorAll("details")).toHaveLength(1)
+	expect(view.container.querySelector("summary")?.textContent).toBe("Microphone alternatives")
+	expect(view.container.querySelector("details")?.textContent).toContain("Jabra: Meet Eleni.")
+	expect(view.container.querySelector("details")?.textContent).toContain("Plantronics: Meet Elena.")
+	expect(view.container.textContent).not.toContain(
+		"Alternative microphone transcriptions of the same spoken message:",
+	)
+})

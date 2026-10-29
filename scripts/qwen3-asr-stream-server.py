@@ -30,6 +30,8 @@ from qwen_asr import Qwen3ASRModel
 engine = None
 operation = threading.Lock()
 CONFIG = json.loads(Path(sys.argv[1]).read_text())
+if len(sys.argv) > 2:
+    CONFIG["baseURL"] = CONFIG["streamingBaseURLs"][int(sys.argv[2])]
 MODEL_REPO = CONFIG["model"]
 ROOT = Path(CONFIG["modelPath"])
 MODEL_NAME = MODEL_REPO.rsplit("/", 1)[-1]

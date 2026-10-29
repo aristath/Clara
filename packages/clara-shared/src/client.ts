@@ -267,6 +267,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			inputs: () =>
 				request<{
 					inputs: { id: string; label: string; isDefault: boolean; available: boolean; muted: boolean }[]
+					transcriptionInstances: number
 				}>("/api/audio/inputs"),
 			testMicrophone: (device: string) =>
 				request<{ ok: boolean; assetId: string; peak: number; transcript?: string; error?: string }>(
@@ -275,17 +276,18 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				),
 			stopRecording: () => request<{ ok: true }>("/api/audio/record", { method: "DELETE" }),
 			outputs: () =>
-				request<{ outputs: { id: string; label: string; isDefault: boolean; available: boolean }[] }>(
-					"/api/audio/outputs",
-				),
+				request<{
+					outputs: { id: string; label: string; isDefault: boolean; available: boolean }[]
+					warning?: string
+				}>("/api/audio/outputs"),
 			play: (assetId: string, sessionId?: string) =>
 				request<{ ok: true }>(
 					"/api/audio/playback",
 					jsonInit("POST", { assetId, ...(sessionId ? { sessionId } : {}) }),
 				),
 			stop: () => request<{ ok: true }>("/api/audio/playback", { method: "DELETE" }),
-			test: (device: string) =>
-				request<{ ok: true }>("/api/audio/playback", jsonInit("POST", { test: true, device })),
+			test: (devices: string[]) =>
+				request<{ ok: true }>("/api/audio/playback", jsonInit("POST", { test: true, devices })),
 		},
 
 		auth: {

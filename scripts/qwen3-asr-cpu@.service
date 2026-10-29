@@ -1,0 +1,16 @@
+[Unit]
+Description=Resident streaming speech recognition on CPU (instance %i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman run --name clara-asr-cpu-%i --rm --network host --security-opt label=disable --read-only --tmpfs /tmp:rw,size=256m --cap-drop all --security-opt no-new-privileges -v %h/qwen3-asr-cpu:/models:ro -v %h/clara/data/audio.json:/config/audio.json:ro -v %h/clara/scripts/qwen3-asr-stream-server.py:/server.py:ro localhost/clara-asr-cpu:20261007 /config/audio.json %i
+ExecStop=/usr/bin/podman stop --time 20 clara-asr-cpu-%i
+ExecStopPost=-/usr/bin/podman rm --force clara-asr-cpu-%i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=35
+
+[Install]
+WantedBy=default.target

@@ -3,8 +3,8 @@ import type { SoundCatalog } from "@clara/shared"
 const mocks = vi.hoisted(() => ({
 	user: "ari",
 	foreground: false,
-	selection: null as { preset: { filename: string }; isDefault: boolean; device: string } | null,
-	settings: { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25 },
+	selection: null as { preset: { filename: string }; isDefault: boolean; device: string; selection: string[] } | null,
+	settings: { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25, audioOutputDevices: [] as string[] },
 	start: vi.fn(),
 	stop: vi.fn(),
 	prepare: vi.fn(),
@@ -49,7 +49,7 @@ beforeEach(async () => {
 	mocks.user = "ari"
 	mocks.foreground = false
 	mocks.selection = null
-	mocks.settings = { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25 }
+	mocks.settings = { defaultBreathingPreset: "sfx:default", breathingVolume: 0.25, audioOutputDevices: [] }
 	mocks.saved.mockResolvedValue({ preset: { filename: "sfx:default" }, path: "/default.loop.json", sequence: true })
 	mocks.prepare.mockImplementation((name: string) => ({
 		preset: { filename: `sfx:${name}` },
@@ -58,7 +58,7 @@ beforeEach(async () => {
 	}))
 	mocks.start.mockImplementation(
 		(preset: { filename: string }, _path: string, _gain: number, _signal: unknown, isDefault: boolean) => {
-			mocks.selection = { preset, isDefault, device: "jabra" }
+			mocks.selection = { preset, isDefault, device: "jabra", selection: [...mocks.settings.audioOutputDevices] }
 		},
 	)
 	mocks.stop.mockImplementation(() => {
@@ -272,4 +272,13 @@ it("releases waiting response sounds on an explicit stop and shutdown", async ()
 	const second = breathing.waitForResponseSoundLoop(42)
 	await breathing.shutdownBreathing()
 	await second
+})
+
+it("restarts the saved breathing loop once when the selected speakers change", async () => {
+	await breathing.configureDefaultBreathing()
+	mocks.settings.audioOutputDevices = ["jabra", "plantronics"]
+	await breathing.configureDefaultBreathing()
+	await breathing.configureDefaultBreathing()
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+	expect(mocks.selection?.selection).toEqual(["jabra", "plantronics"])
 })

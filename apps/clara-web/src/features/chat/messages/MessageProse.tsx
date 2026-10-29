@@ -30,7 +30,30 @@ export function MessageProse({
 		.map((part, index) => {
 			if (part.type === "activity_group")
 				return renderActivity ? slot(renderActivity(part.group), part.group.key, false) : ""
-			if (part.type === "text") return part.text
+			if (part.type === "text") {
+				if (part.source === "speech" && part.transcriptions && part.transcriptions.length > 1) {
+					const alternatives = part.text.startsWith("Alternative microphone transcriptions")
+					return (
+						(alternatives ? "" : part.text) +
+						slot(
+							<details>
+								<summary>{alternatives ? "Microphone alternatives" : "Microphone transcripts"}</summary>
+								{part.transcriptions.map((record) => (
+									<p key={record.deviceId}>
+										<strong>{record.label}: </strong>
+										{record.error
+											? `Unavailable: ${record.error}`
+											: record.text || "No speech recognized"}
+									</p>
+								))}
+							</details>,
+							`microphones:${index}`,
+							false,
+						)
+					)
+				}
+				return part.text
+			}
 			const element = renderPart(part, index)
 			if (!element) return ""
 			const inline = part.type === "tool_call" || part.type === "tool_result"

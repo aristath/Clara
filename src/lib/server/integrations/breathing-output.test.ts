@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn }))
 vi.mock("../core/users", () => ({ currentUserId: () => mocks.user }))
 vi.mock("../core/settings", () => ({
-	loadDeviceSettings: () => ({ audioOutputDevice: "jabra", breathingVolume: mocks.volume }),
+	loadDeviceSettings: () => ({ audioOutputDevices: ["jabra"], breathingVolume: mocks.volume }),
 }))
 vi.mock("./audio-output", () => ({ audioOutputs: mocks.outputs, isAudioPlaybackActive: () => mocks.speech }))
 

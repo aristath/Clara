@@ -1,5 +1,6 @@
 {
 	"baseURL": "http://127.0.0.1:8894",
+	"streamingBaseURLs": ["http://127.0.0.1:8894", "http://127.0.0.1:8895"],
 	"model": "Qwen/Qwen3-ASR-1.7B",
 	"cacheDir": "../../.clara/audio-transcription",
 	"ffmpeg": "/usr/bin/ffmpeg",

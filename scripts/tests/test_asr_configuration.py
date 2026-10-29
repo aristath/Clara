@@ -22,6 +22,35 @@ NAMES = {
 
 
 class ASRConfigurationTests(unittest.TestCase):
+    def test_second_instance_uses_its_configured_endpoint(self):
+        nodes = ast.parse(SERVER.read_text()).body
+        selected = [
+            node
+            for node in nodes
+            if (
+                isinstance(node, ast.Assign)
+                and any(isinstance(name, ast.Name) and name.id == "CONFIG" for name in node.targets)
+            )
+            or (isinstance(node, ast.If) and ast.unparse(node.test) == "len(sys.argv) > 2")
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "audio.json"
+            config = {
+                "baseURL": "http://127.0.0.1:8894",
+                "streamingBaseURLs": ["http://127.0.0.1:8894", "http://127.0.0.1:8895"],
+                "threads": 4,
+            }
+            path.write_text(json.dumps(config))
+            scope = {
+                "json": json,
+                "Path": Path,
+                "sys": SimpleNamespace(argv=["server.py", str(path), "1"]),
+            }
+            exec(compile(ast.Module(body=selected, type_ignores=[]), str(SERVER), "exec"), scope)
+            self.assertEqual(scope["CONFIG"]["baseURL"], "http://127.0.0.1:8895")
+            self.assertEqual(scope["CONFIG"]["threads"], 4)
+            self.assertEqual(json.loads(path.read_text()), config)
+
     def test_editing_one_file_selects_existing_model_files_and_revision(self):
         selected = [
             node
