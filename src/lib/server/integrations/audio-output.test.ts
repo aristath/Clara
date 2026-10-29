@@ -38,7 +38,7 @@ vi.mock("../chat/assets", () => ({
 	getAsset: vi.fn(() => ({ mimeType: "audio/wav" })),
 	getAssetPath: () => "/owned/clip.wav",
 }))
-vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({ audioOutputDevice: "jabra-stable" })) }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({ audioOutputDevices: ["jabra-stable"] })) }))
 vi.mock("../core/users", () => ({ currentUserId: () => "user-1" }))
 
 function devices() {
@@ -62,7 +62,7 @@ describe("Clara host playback", () => {
 	it("applies the saved speech gain and brackets playback with breathing pause/resume", async () => {
 		devices()
 		vi.mocked(loadDeviceSettings).mockReturnValue({
-			audioOutputDevice: "jabra-stable",
+			audioOutputDevices: ["jabra-stable"],
 			speechVolume: 0.4,
 		} as ReturnType<typeof loadDeviceSettings>)
 		const listener = vi.fn()
@@ -137,7 +137,7 @@ describe("Clara host playback", () => {
 	})
 	it("uses the current system default only when that option is selected", async () => {
 		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevice: "" } as ReturnType<
+		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevices: [] as string[] } as ReturnType<
 			typeof loadDeviceSettings
 		>)
 		await playAudioAsset("owned")
@@ -145,7 +145,7 @@ describe("Clara host playback", () => {
 	})
 	it("refuses a disconnected selection and never starts another speaker", async () => {
 		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevice: "missing" } as ReturnType<
+		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevices: ["missing"] } as ReturnType<
 			typeof loadDeviceSettings
 		>)
 		await expect(playAudioAsset("owned")).rejects.toThrow(/disconnected/)

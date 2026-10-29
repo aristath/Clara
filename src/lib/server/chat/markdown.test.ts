@@ -189,3 +189,24 @@ describe("Markdown chat document", () => {
 		expect(() => serializeMarkdownChat(chat)).toThrow()
 	})
 })
+
+it("retains separate microphone alternatives through Markdown storage and normalization", () => {
+	const chat = fixture()
+	const transcriptions = [
+		{ deviceId: "jabra", label: "Jabra", text: "Meet Mary." },
+		{ deviceId: "plantronics", label: "Plantronics", text: "Meet Marie." },
+	]
+	chat.messages[0].content = {
+		version: 2,
+		parts: [
+			{
+				type: "text",
+				source: "speech",
+				text: "Alternative microphone transcriptions of the same spoken message:\n\nJabra: Meet Mary.\n\nPlantronics: Meet Marie.",
+				transcriptions,
+			},
+		],
+	}
+	const restored = parseMarkdownChat(serializeMarkdownChat(chat))
+	expect(restored.messages[0].content).toEqual(chat.messages[0].content)
+})

@@ -67,7 +67,7 @@ export function isAudioRecordingActive(): boolean {
 /** Explicit, bounded host capture; never switches to another source. */
 export async function recordAudioAsset(
 	durationSeconds: number,
-	device = loadDeviceSettings().audioInputDevice ?? "",
+	device = loadDeviceSettings().audioInputDevices?.[0] ?? "",
 	signal?: AbortSignal,
 	onPcm?: (chunk: Buffer) => void,
 ) {

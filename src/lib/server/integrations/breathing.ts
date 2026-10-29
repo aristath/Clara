@@ -94,7 +94,7 @@ export function configureDefaultBreathing(resetStopped = false, fadeInMs = 0): P
 			if (
 				selected?.isDefault &&
 				selected.preset.filename === filename &&
-				(!settings.audioOutputDevice || selected.device === settings.audioOutputDevice)
+				JSON.stringify(selected.selection) === JSON.stringify(settings.audioOutputDevices ?? [])
 			)
 				return
 			if (isAudioPlaybackActive()) {

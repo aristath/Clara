@@ -125,7 +125,7 @@ stop the current user's capture. The host requires `pactl` and `parec`.
 
 ## Host wake-word listening
 
-In Runtime settings, choose the host microphone and wake phrase. In the chosen
+In Runtime settings, select one or more host microphones and speakers with the checkboxes, and choose the wake phrase. An empty selection follows the system default. In the chosen
 chat's Chat settings, select **Enabled** or **Always-on** under **Wake word**.
 The default phrase is **Clara**. Listening belongs to the signed-in user and
 selected unlocked, unarchived chat. Another user's status hides partial text,
@@ -136,6 +136,10 @@ RAM lead-in avoids losing the beginning of speech. In Enabled mode,
 `sherpa-onnx` runs the English 3.3M Zipformer keyword spotter on CPU. In Always-on
 mode, keyword spotting is skipped. Both use Silero VAD on CPU for utterance
 boundaries; ambient silence is not written to disk or submitted to ASR.
+
+Each selected microphone has its own CPU recognition instance. Both capture processes start together and their 80 ms frames share utterance boundaries: speech or a wake on either microphone starts the same recording window for both; five seconds of silence on both ends it. Audio is never mixed. Case and punctuation differences are deduplicated, while different names, numbers, negations and other words remain labelled alternatives in one spoken message. Clara receives those alternatives together, not as separate claims. The chat's expandable microphone transcripts retain each result and any recognition error. If one microphone fails, the successful transcript is used with a visible warning; all failures or silence submit nothing. A disconnected microphone is retried between utterances when it becomes available again, without switching to unselected devices.
+
+`streamingBaseURLs` in `data/audio.json` lists independent recognition backends in microphone-selection order. The existing CPU service uses port 8894, while `qwen3-asr-cpu@1.service` uses the second entry, port 8895. Both use the same model files and four inference threads each. Install the template with `install -m 644 scripts/qwen3-asr-cpu@.service ~/.config/systemd/user/`, then reload systemd and enable `qwen3-asr-cpu@1.service`. Saved-file recognition continues to use `baseURL`. Settings cannot select more microphones than configured backends. The microphone test buttons test each selected input individually.
 
 Speech streams directly to Qwen3-ASR and partial text appears in listener status.
 Speech detection, wake phrases and partial transcripts leave the active reply
@@ -214,6 +218,8 @@ playback. A missing output or failed playback preserves the clip and reports the
 failure; it never silently switches to another speaker or regenerates speech.
 PipeWire playback requests explicitly disable fallback and reconnection to
 another sink. Only one Clara stream plays at a time; Stop playback interrupts it.
+
+Multiple selected speakers use a shared PipeWire combined sink with latency compensation. Speech is generated once; speech, sound effects and breathing all use the same output selection. The combined sink is leased through playback and removed after the last speech or breathing stream releases it. Disconnected selected speakers are shown in Settings; remaining selected speakers continue to work, and unselected speakers are never substituted. Test output uses the draft speaker selection. Global settings store stable device IDs in `audioInputDevices` and `audioOutputDevices`; empty arrays follow the system default.
 
 The web attachment's Play on Clara button uses this setting.
 Browser audio controls and Android chat audio controls play on

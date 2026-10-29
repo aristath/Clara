@@ -17,9 +17,10 @@ export function openRecognitionStream(
 	options: RecognitionOptions = {},
 	signal?: AbortSignal,
 	onPartial?: (event: RecognitionEvent) => void,
+	baseURL?: string,
 ) {
 	const config = audioConfig()
-	const base = config.baseURL
+	const base = baseURL ?? config.baseURL
 	const url = new URL(`${base.replace(/\/$/, "")}/v1/asr/stream`)
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
 	const socket = new WebSocket(url, {

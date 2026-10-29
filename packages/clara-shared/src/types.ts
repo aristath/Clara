@@ -3,11 +3,18 @@ import type { ShortcodeReceipt } from "./shortcodes.ts"
 import { isSpeechSettings, type SpeechSettings } from "./speech.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
+export interface VoiceTranscription {
+	deviceId: string
+	label: string
+	text: string
+	error?: string
+}
 export interface TextPart {
 	type: "text"
 	text: string
 	/** Spoken input remains text; this records its transcription provenance. */
 	source?: "speech"
+	transcriptions?: VoiceTranscription[]
 }
 export interface ImagePart {
 	type: "image"
@@ -169,6 +176,7 @@ export interface VoiceListenerStatus {
 	mode: VoiceListeningMode | null
 	utteranceId: string | null
 	wakeDetected: boolean
+	warning?: string
 }
 export interface SessionRow {
 	/** True when this profile has unseen completed public replies. */
@@ -578,9 +586,9 @@ export interface DeviceSettings {
 		mode?: "wake" | "always-on"
 	}
 	/** Stable host PulseAudio/PipeWire sink name; empty uses the system default. */
-	audioOutputDevice?: string
+	audioOutputDevices?: string[]
 	/** Stable host microphone source name; empty follows the system default. */
-	audioInputDevice?: string
+	audioInputDevices?: string[]
 	/** Automatically play newly generated speech on Clara's host. Defaults to true. */
 	audioAutoPlay?: boolean
 	/** Host speech playback gain, 0–1. Defaults to 1. */
@@ -1421,6 +1429,29 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional JS default coercion of a non-string `text` field; preserving the historical String() output (including "[object Object]") for malformed parts
 				text: typeof raw.text === "string" ? raw.text : String(raw.text ?? ""),
 				...(raw.source === "speech" ? { source: "speech" as const } : {}),
+				...(raw.source === "speech" && Array.isArray(raw.transcriptions)
+					? {
+							transcriptions: raw.transcriptions.flatMap((item: unknown): VoiceTranscription[] => {
+								if (!item || typeof item !== "object") return []
+								const record = item as Record<string, unknown>
+								if (
+									typeof record.deviceId !== "string" ||
+									typeof record.label !== "string" ||
+									typeof record.text !== "string" ||
+									(record.error !== undefined && typeof record.error !== "string")
+								)
+									return []
+								return [
+									{
+										deviceId: record.deviceId,
+										label: record.label,
+										text: record.text,
+										...(typeof record.error === "string" ? { error: record.error } : {}),
+									},
+								]
+							}),
+						}
+					: {}),
 			})
 		}
 		if (raw.type === "tool_call" && typeof raw.id === "string" && typeof raw.name === "string") {

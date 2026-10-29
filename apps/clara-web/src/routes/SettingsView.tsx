@@ -102,21 +102,31 @@ export function SettingsView() {
 		queryFn: () => clara.tools.catalog(),
 		staleTime: 30_000,
 	})
-	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
+	const audioQuery = useQuery({
+		queryKey: ["audio-outputs"],
+		queryFn: () => clara.audio.outputs(),
+		retry: false,
+		refetchInterval: 5000,
+	})
 	const breathingQuery = useQuery({
 		queryKey: ["breathing-presets"],
 		queryFn: () => clara.audio.breathing(),
 		retry: false,
 		refetchInterval: 5000,
 	})
-	const inputQuery = useQuery({ queryKey: ["audio-inputs"], queryFn: () => clara.audio.inputs(), retry: false })
+	const inputQuery = useQuery({
+		queryKey: ["audio-inputs"],
+		queryFn: () => clara.audio.inputs(),
+		retry: false,
+		refetchInterval: 5000,
+	})
 	const voiceStatus = useQuery({
 		queryKey: ["voice-status"],
 		queryFn: () => clara.audio.voiceStatus(),
 		refetchInterval: 1000,
 	})
 	const microphoneTest = useMutation({ mutationFn: (device: string) => clara.audio.testMicrophone(device) })
-	const audioTest = useMutation({ mutationFn: (device: string) => clara.audio.test(device) })
+	const audioTest = useMutation({ mutationFn: (devices: string[]) => clara.audio.test(devices) })
 
 	const [draft, setDraft] = useState<SettingsDraft | null>(null)
 	const [snapshot, setSnapshot] = useState("")
@@ -378,72 +388,120 @@ export function SettingsView() {
 									These outputs are connected to Clara's computer. Chat players use the device where
 									you open the chat.
 								</Text>
-								<Select
-									label="Audio output"
-									searchable
-									value={draft.audioOutputDevice || "default"}
-									onChange={(value) =>
-										patch({ audioOutputDevice: value === "default" ? "" : (value ?? "") })
-									}
-									data={[
-										{ value: "default", label: "System default" },
-										...(audioQuery.data?.outputs ?? []).map((output) => ({
-											value: output.id,
-											label: `${output.label}${output.available ? "" : " (unavailable)"}`,
-											disabled: !output.available,
-										})),
-										...(draft.audioOutputDevice &&
-										!audioQuery.data?.outputs.some(
-											(output) => output.id === draft.audioOutputDevice,
-										)
-											? [
-													{
-														value: draft.audioOutputDevice,
-														label: `${draft.audioOutputDevice} (disconnected)`,
-													},
-												]
-											: []),
-									]}
-								/>
-								<Select
-									label="Microphone"
-									description="Connected to Clara's computer and used by listening tools."
-									searchable
-									value={draft.audioInputDevice || "default"}
-									onChange={(value) =>
-										patch({ audioInputDevice: value === "default" ? "" : (value ?? "") })
-									}
-									data={[
-										{ value: "default", label: "System default" },
-										...(inputQuery.data?.inputs ?? []).map((input) => ({
-											value: input.id,
-											label: `${input.label}${!input.available ? " (unavailable)" : input.muted ? " (muted)" : ""}`,
-											disabled: !input.available,
-										})),
-										...(draft.audioInputDevice &&
-										!inputQuery.data?.inputs.some((input) => input.id === draft.audioInputDevice)
-											? [
-													{
-														value: draft.audioInputDevice,
-														label: `${draft.audioInputDevice} (disconnected)`,
-													},
-												]
-											: []),
-									]}
-								/>
+								<Stack gap="xs">
+									<Text fw={500} size="sm">
+										Speakers
+									</Text>
+									<Checkbox
+										label="System default"
+										checked={draft.audioOutputDevices.length === 0}
+										onChange={() => patch({ audioOutputDevices: [] })}
+									/>
+									{(audioQuery.data?.outputs ?? []).map((device) => (
+										<Checkbox
+											key={device.id}
+											label={`${device.label}${!device.available ? " (unavailable)" : ""}`}
+											checked={draft.audioOutputDevices.includes(device.id)}
+											disabled={
+												!device.available && !draft.audioOutputDevices.includes(device.id)
+											}
+											onChange={(event) =>
+												patch({
+													audioOutputDevices: event.currentTarget.checked
+														? [...draft.audioOutputDevices, device.id]
+														: draft.audioOutputDevices.filter((id) => id !== device.id),
+												})
+											}
+										/>
+									))}
+									{draft.audioOutputDevices
+										.filter((id) => !audioQuery.data?.outputs.some((device) => device.id === id))
+										.map((id) => (
+											<Checkbox
+												key={id}
+												label={`${id} (disconnected)`}
+												checked
+												onChange={() =>
+													patch({
+														audioOutputDevices: draft.audioOutputDevices.filter(
+															(value) => value !== id,
+														),
+													})
+												}
+											/>
+										))}
+								</Stack>
+								<Stack gap="xs">
+									<Text fw={500} size="sm">
+										Microphones
+									</Text>
+									<Checkbox
+										label="System default"
+										checked={draft.audioInputDevices.length === 0}
+										onChange={() => patch({ audioInputDevices: [] })}
+									/>
+									{(inputQuery.data?.inputs ?? []).map((device) => (
+										<Checkbox
+											key={device.id}
+											label={`${device.label}${!device.available ? " (unavailable)" : device.muted ? " (muted)" : ""}`}
+											checked={draft.audioInputDevices.includes(device.id)}
+											disabled={
+												!draft.audioInputDevices.includes(device.id) &&
+												(!device.available ||
+													draft.audioInputDevices.length >=
+														(inputQuery.data?.transcriptionInstances ?? 1))
+											}
+											onChange={(event) =>
+												patch({
+													audioInputDevices: event.currentTarget.checked
+														? [...draft.audioInputDevices, device.id]
+														: draft.audioInputDevices.filter((id) => id !== device.id),
+												})
+											}
+										/>
+									))}
+									{draft.audioInputDevices
+										.filter((id) => !inputQuery.data?.inputs.some((device) => device.id === id))
+										.map((id) => (
+											<Checkbox
+												key={id}
+												label={`${id} (disconnected)`}
+												checked
+												onChange={() =>
+													patch({
+														audioInputDevices: draft.audioInputDevices.filter(
+															(value) => value !== id,
+														),
+													})
+												}
+											/>
+										))}
+								</Stack>
 								<Text size="sm" c="dimmed">
-									Speech recognition uses Qwen3-ASR. Test microphone records five seconds and shows
-									the transcript. Wake listening starts when enabled below.
+									Speech recognition uses one Qwen3-ASR instance per microphone. Test microphone
+									records the first selected microphone for five seconds and shows the transcript.
+									Wake listening starts when enabled below.
 								</Text>
 								<Group>
 									<Button
 										variant="light"
 										size="xs"
 										loading={microphoneTest.isPending}
-										onClick={() => microphoneTest.mutate(draft.audioInputDevice)}
+										onClick={() => microphoneTest.mutate(draft.audioInputDevices[0] ?? "")}
 									>
 										Test microphone
 									</Button>
+									{draft.audioInputDevices.slice(1).map((id) => (
+										<Button
+											key={id}
+											variant="light"
+											size="xs"
+											loading={microphoneTest.isPending}
+											onClick={() => microphoneTest.mutate(id)}
+										>
+											Test {inputQuery.data?.inputs.find((input) => input.id === id)?.label ?? id}
+										</Button>
+									))}
 									<Button
 										variant="subtle"
 										size="xs"
@@ -622,7 +680,7 @@ export function SettingsView() {
 										variant="light"
 										size="xs"
 										loading={audioTest.isPending}
-										onClick={() => audioTest.mutate(draft.audioOutputDevice)}
+										onClick={() => audioTest.mutate(draft.audioOutputDevices)}
 									>
 										Test output
 									</Button>
@@ -636,6 +694,11 @@ export function SettingsView() {
 										Stop playback
 									</Button>
 								</Group>
+								{audioQuery.data?.warning && (
+									<Text size="sm" c="orange">
+										{audioQuery.data.warning}
+									</Text>
+								)}
 								{audioQuery.isError && (
 									<Text role="alert" c="red" size="sm">
 										{errorMessage(audioQuery.error)}
@@ -646,7 +709,9 @@ export function SettingsView() {
 										{errorMessage(audioTest.error)}
 									</Text>
 								)}
-								{audioTest.isSuccess && <Text size="sm">Test tone played on the selected output.</Text>}
+								{audioTest.isSuccess && (
+									<Text size="sm">Test tone played on the selected speakers.</Text>
+								)}
 							</Stack>
 						</Card>
 						<Card className="panel settings-card">
@@ -1674,8 +1739,8 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		defaultReasoningEffort: reasoningOptions(settings).defaultEffort ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
 		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
-		audioInputDevice: settings.audioInputDevice ?? "",
-		audioOutputDevice: settings.audioOutputDevice ?? "",
+		audioInputDevices: settings.audioInputDevices ?? [],
+		audioOutputDevices: settings.audioOutputDevices ?? [],
 		audioAutoPlay: settings.audioAutoPlay !== false,
 		speechVolume: settings.speechVolume ?? 1,
 		breathingVolume: settings.breathingVolume ?? 0.25,
@@ -1717,8 +1782,8 @@ function payloadFromDraft(
 	identity: Identity & { soulDefinition: SoulDefinition }
 } {
 	const device: DeviceSettings = {
-		audioInputDevice: draft.audioInputDevice,
-		audioOutputDevice: draft.audioOutputDevice,
+		audioInputDevices: draft.audioInputDevices,
+		audioOutputDevices: draft.audioOutputDevices,
 		audioAutoPlay: draft.audioAutoPlay,
 		speechVolume: draft.speechVolume,
 		breathingVolume: draft.breathingVolume,

@@ -112,7 +112,27 @@ beforeAll(async () => {
 		testAudioOutput: vi.fn(() => Promise.resolve()),
 		audioOutputs: () =>
 			Promise.resolve({
-				outputs: [{ id: "jabra-stable", label: "Jabra", available: true, isDefault: true }],
+				outputs: [
+					{ id: "jabra-stable", label: "Jabra", available: true, isDefault: true },
+					{ id: "plantronics-stable", label: "Plantronics", available: true, isDefault: false },
+				],
+			}),
+	}))
+	vi.doMock("$lib/server/integrations/audio-input", async (original) => ({
+		...(await original<Record<string, unknown>>()),
+		audioInputs: () =>
+			Promise.resolve({
+				inputs: [
+					{ id: "jabra-mic", label: "Jabra microphone", available: true, muted: false, isDefault: true },
+					{
+						id: "plantronics-mic",
+						label: "Plantronics microphone",
+						available: true,
+						muted: false,
+						isDefault: false,
+					},
+					{ id: "usb-mic", label: "USB microphone", available: true, muted: false, isDefault: false },
+				],
 			}),
 	}))
 	vi.doMock("$lib/server/audio/voice-listener", () => ({
@@ -376,9 +396,12 @@ describe("automatic audio attachments", () => {
 		).json()) as { id: string }
 		const page = await context.newPage()
 		await page.goto("/app/settings")
-		const output = page.getByRole("combobox", { name: "Audio output", exact: true })
-		await output.click()
-		await page.getByRole("option", { name: "Jabra", exact: true }).click()
+		const output = page.getByRole("checkbox", { name: "Jabra", exact: true })
+		await output.check()
+		await page.getByRole("checkbox", { name: "Plantronics", exact: true }).check()
+		await page.getByRole("checkbox", { name: "Jabra microphone", exact: true }).check()
+		await page.getByRole("checkbox", { name: "Plantronics microphone", exact: true }).check()
+		expect(await page.getByRole("checkbox", { name: "USB microphone", exact: true }).isDisabled()).toBe(true)
 		const autoplay = page.getByRole("checkbox", { name: "Automatically play generated speech" })
 		expect(await autoplay.isChecked()).toBe(true)
 		await autoplay.uncheck()
@@ -391,18 +414,21 @@ describe("automatic audio attachments", () => {
 			page.getByRole("button", { name: "Save", exact: true }).click(),
 		])
 		const saved = (await (await api("/api/settings")).json()) as {
-			audioOutputDevice: string
+			audioOutputDevices: string[]
 			audioAutoPlay: boolean
 			wakeWord: { enabled: boolean }
 		}
 		expect(saved).toMatchObject({
-			audioOutputDevice: "jabra-stable",
+			audioOutputDevices: ["jabra-stable", "plantronics-stable"],
+			audioInputDevices: ["jabra-mic", "plantronics-mic"],
 			audioAutoPlay: false,
 			wakeWord: { enabled: false },
 		})
 		await page.reload()
 		await output.waitFor({ state: "visible" })
-		expect(await output.inputValue()).toBe("Jabra")
+		expect(await output.isChecked()).toBe(true)
+		expect(await page.getByRole("checkbox", { name: "Plantronics", exact: true }).isChecked()).toBe(true)
+		expect(await page.getByRole("checkbox", { name: "Plantronics microphone", exact: true }).isChecked()).toBe(true)
 		expect(await autoplay.isChecked()).toBe(false)
 		await autoplay.check()
 		await Promise.all([
