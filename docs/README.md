@@ -44,6 +44,7 @@ current feature guide and inspect the actual operation's result.
 - [Users and authentication](users.md).
 - [Authentication storage](authentication-storage.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
+- [GPU power control](gpu-power.md) — Normal 275 W and Turbo 350 W, host service and UI.
 - [Documentation maintenance](documentation.md) — required updates and drift checks.
 - [Future ideas](future-ideas.md) — exploratory directions for Clara as a friend and companion.
 

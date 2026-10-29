@@ -1,5 +1,6 @@
 import type { SystemGpuMetric, SystemMemoryMetric, SystemMetrics } from "@clara/shared"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { Zap } from "lucide-react"
 import { useAuthStatus } from "@/components/auth-context"
 import { clara } from "@/client"
 
@@ -107,15 +108,38 @@ export function SystemBar() {
 	const canInspect = useAuthStatus()?.canInspectSubconscious === true
 	const [metrics, setMetrics] = useState<SystemMetrics | null>(null)
 	const [online, setOnline] = useState(false)
+	const [powerAvailable, setPowerAvailable] = useState(false)
+	const [changingPower, setChangingPower] = useState(false)
+	const [powerError, setPowerError] = useState<string | null>(null)
+	const powerRevision = useRef(0)
+	const toggleTurbo = async () => {
+		const power = metrics?.gpuPower
+		if (!power || changingPower || powerRevision.current % 2 !== 0 || !online || !powerAvailable) return
+		powerRevision.current++
+		setChangingPower(true)
+		setPowerError(null)
+		try {
+			const applied = await clara.system.setGpuTurbo(power.powerLimitWatts !== power.turboPowerLimitWatts)
+			setMetrics((previous) => (previous ? { ...previous, gpuPower: applied } : previous))
+		} catch {
+			setPowerError("GPU power limit could not be changed. Please retry.")
+		} finally {
+			powerRevision.current++
+			setChangingPower(false)
+		}
+	}
 	useEffect(() => {
 		const controller = new AbortController()
 		let timer: ReturnType<typeof setTimeout> | undefined
 		const refresh = async () => {
+			const revision = powerRevision.current
 			try {
 				const result = await clara.system.metrics(
 					AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
 				)
 				if (controller.signal.aborted) return
+				const powerIsCurrent = revision === powerRevision.current && revision % 2 === 0
+				if (powerIsCurrent) setPowerAvailable(Boolean(result.gpuPower))
 				setMetrics((previous) => {
 					// Keep failed devices mounted so their last readings survive a missed probe.
 					const byId = new Map(result.gpus.map((gpu) => [gpu.id, gpu]))
@@ -140,6 +164,7 @@ export function SystemBar() {
 					}
 					return {
 						...result,
+						gpuPower: powerIsCurrent ? (result.gpuPower ?? previous?.gpuPower) : previous?.gpuPower,
 						gpus: [...byId.values()].sort(
 							(a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id),
 						),
@@ -174,6 +199,8 @@ export function SystemBar() {
 						? `iGPU${++integratedIndex > 1 ? integratedIndex : ""}`
 						: `GPU${++discreteIndex}`
 					const identity = `${gpu.name} (${gpu.id})`
+					const power = metrics?.gpuPower?.gpuId === gpu.id ? metrics.gpuPower : null
+					const powerKnown = online && powerAvailable
 					return (
 						<div className="systembar-group" key={gpu.id}>
 							<ResourceReading
@@ -198,6 +225,33 @@ export function SystemBar() {
 								sampledAt={metrics?.sampledAt}
 								detail={`${identity} · GPU core/edge temperature`}
 							/>
+							{power && (
+								<div className="gpu-power-control">
+									<button
+										type="button"
+										className="gpu-turbo-icon"
+										aria-label={`${label} Turbo`}
+										aria-pressed={
+											powerKnown ? power.powerLimitWatts === power.turboPowerLimitWatts : "mixed"
+										}
+										aria-busy={changingPower}
+										disabled={!powerKnown || changingPower}
+										title={
+											powerKnown
+												? `GPU power limit: ${power.powerLimitWatts} W. ${power.powerLimitWatts === power.turboPowerLimitWatts ? "Turn Turbo off for 275 W" : "Turn Turbo on for 350 W"}.`
+												: "GPU power control unavailable; retrying automatically"
+										}
+										onClick={() => void toggleTurbo()}
+									>
+										<Zap size={16} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
+									</button>
+									{powerError && (
+										<span className="gpu-power-error" role="alert">
+											{powerError}
+										</span>
+									)}
+								</div>
+							)}
 						</div>
 					)
 				})}

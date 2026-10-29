@@ -367,6 +367,7 @@
 
 .systembar-group {
 	display: flex;
+	align-items: center;
 	gap: 12px;
 	flex-shrink: 0;
 }
@@ -375,6 +376,72 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
+}
+
+.gpu-power-control {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.gpu-turbo-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: 3px;
+	padding: 4px;
+	color: light-dark(#777, #999);
+	background: transparent;
+	cursor: pointer;
+}
+
+.gpu-turbo-icon[aria-pressed="true"] {
+	color: light-dark(#c92a2a, #ff6b6b);
+}
+
+.gpu-turbo-icon[aria-pressed="true"] svg {
+	animation: gpu-turbo-pulse 1.2s ease-in-out infinite;
+}
+
+.gpu-turbo-icon:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.gpu-turbo-icon:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+@keyframes gpu-turbo-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gpu-turbo-icon[aria-pressed="true"] svg {
+		animation: none;
+	}
+}
+
+.gpu-power-error {
+	position: absolute;
+	bottom: calc(100% + 8px);
+	left: 0;
+	width: 220px;
+	padding: 8px;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	background: light-dark(#fff, #202020);
+	font-size: 12px;
 }
 
 .subconscious-indicator {
@@ -449,6 +516,17 @@
 	:root {
 		--systembar-h: calc(64px + env(safe-area-inset-bottom, 0px));
 	}
+	:root:has(.gpu-turbo-icon) {
+		--systembar-h: calc(80px + env(safe-area-inset-bottom, 0px));
+	}
+	.gpu-turbo-icon {
+		width: 20px;
+		height: 20px;
+		padding: 2px;
+	}
+	.systembar-group:has(.gpu-power-control) {
+		gap: 2px;
+	}
 	.app-systembar {
 		padding-left: 8px;
 		padding-right: 8px;
@@ -476,11 +554,15 @@
 }
 
 .subconscious-inspect-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	border: 0;
 	padding: 6px;
 	margin: -6px;
 	background: transparent;
 	color: inherit;
+	line-height: 1;
 	cursor: pointer;
 	border-radius: var(--mantine-radius-sm);
 }

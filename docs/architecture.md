@@ -94,6 +94,11 @@ The web shell's bottom bar samples `/api/system/metrics` every two seconds. It s
 compact coloured text for each discrete GPU's VRAM/load, integrated GPU
 memory/load, and host CPU/RAM, plus GPU, CPU and RAM temperatures where available. The authenticated endpoint coalesces concurrent
 requests and caches samples for 1.5 seconds; missing readings remain `null`.
+On the configured RTX 3090 host, the GPU group also includes a Turbo toggle and
+the actual applied power limit. Normal is 275 W and Turbo is 350 W; switching
+does not reload the model. A root-owned host service accepts only those two
+settings over a restricted Unix socket. It starts in Normal mode after boot;
+Turbo is not persisted. See [GPU power control](gpu-power.md) for host setup.
 The 🧠 beside CPU load is coloured and gently pulses while Clara has an admitted
 subconscious inference request, including prompt processing, private reflection,
 self-directed time and foreground context compaction. It is muted when idle and

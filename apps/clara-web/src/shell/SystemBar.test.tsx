@@ -14,6 +14,78 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 
+it("changes Turbo only after host confirmation and keeps errors and unavailable control visible", async () => {
+	vi.useFakeTimers()
+	let resolveChange!: (value: NonNullable<SystemMetrics["gpuPower"]>) => void
+	const power = {
+		gpuId: "0000:01:00.0",
+		powerLimitWatts: 275,
+		normalPowerLimitWatts: 275,
+		turboPowerLimitWatts: 350,
+	} as const
+	const metrics: SystemMetrics = {
+		sampledAt: Date.now(),
+		subconsciousActive: false,
+		cpuLoadPercent: 0,
+		cpuTemperatureCelsius: null,
+		ramTemperatureCelsius: null,
+		ram: { usedBytes: null, totalBytes: null, loadPercent: null },
+		gpus: [
+			{
+				id: power.gpuId,
+				name: "RTX 3090",
+				integrated: false,
+				memoryKind: "vram",
+				memory: { usedBytes: null, totalBytes: null, loadPercent: null },
+				loadPercent: 0,
+				loadSource: "device",
+				temperatureCelsius: 50,
+			},
+		],
+		gpuPower: power,
+	}
+	const read = vi.spyOn(clara.system, "metrics").mockResolvedValue(metrics)
+	const change = vi.spyOn(clara.system, "setGpuTurbo").mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				resolveChange = resolve
+			}),
+	)
+	view = await renderUi(<SystemBar />)
+	const button = view.container.querySelector<HTMLButtonElement>('[aria-label="GPU1 Turbo"]')!
+	expect(button.textContent).toBe("")
+	expect(button.querySelector("svg")).not.toBeNull()
+	expect(button.title).toContain("275 W")
+	await act(async () => {
+		button.click()
+		await Promise.resolve()
+	})
+	expect(change).toHaveBeenCalledWith(true)
+	expect(button.disabled).toBe(true)
+	expect(button.getAttribute("aria-pressed")).toBe("false")
+	await act(async () => {
+		resolveChange({ ...power, powerLimitWatts: 350 })
+		await Promise.resolve()
+	})
+	expect(button.title).toContain("350 W")
+	expect(button.getAttribute("aria-pressed")).toBe("true")
+	change.mockRejectedValueOnce(new Error("unavailable"))
+	await act(async () => {
+		button.click()
+		await Promise.resolve()
+	})
+	expect(change).toHaveBeenLastCalledWith(false)
+	expect(button.getAttribute("aria-pressed")).toBe("true")
+	expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("could not be changed")
+	read.mockResolvedValue({ ...metrics, gpuPower: null })
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000)
+	})
+	expect(button.disabled).toBe(true)
+	expect(button.getAttribute("aria-pressed")).toBe("mixed")
+	expect(button.title).toContain("unavailable")
+})
+
 it("shows missing readings as neutral text without inventing a zero", async () => {
 	view = await renderUi(<ResourceReading label="GPU1 load" value={null} detail="RTX 3090" />)
 	const reading = view.container.querySelector('[role="meter"]')!
