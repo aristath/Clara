@@ -1,4 +1,5 @@
 import { invocationFingerprint } from "./jobs/invocation"
+import { displayGeneratedMedia } from "../display/generated-media"
 import { readFile, stat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
 import { expandPath } from "../core/workspace"
@@ -252,17 +253,18 @@ async function createImage(
 			data: { outcomeUnknown: true, image_job_id: result.jobId, backend_status: "completed" },
 		}
 	}
+	const display = await displayGeneratedMedia(asset.id, ctx?.signal)
 	return {
 		ok: true,
 		text: llmString(edit ? "tool_results.image.edited" : "tool_results.image.generated", {
 			alt,
 			url: asset.url,
 			asset_id: asset.id,
-			warnings: "",
+			warnings: display.ok ? "" : llmString("tool_results.media.display_failed", { error: display.error }),
 			job_id: result.jobId,
 		}),
 		attachments: [{ assetId: asset.id, alt }],
-		data: { asset_id: asset.id, url: asset.url, image_job_id: result.jobId, nsfw },
+		data: { asset_id: asset.id, url: asset.url, image_job_id: result.jobId, nsfw, display },
 	}
 }
 

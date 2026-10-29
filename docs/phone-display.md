@@ -2,6 +2,18 @@
 
 The dedicated USB-connected Linux phone is an outward screen and speaker, controlled by my runtime. It does not think for me. I can choose an animated face, words, or a saved image/video, and deliberately reach out to someone nearby. Nothing automatically publishes my private presence log, inner thoughts or autonomy transcript.
 
+## New images and animations
+
+Every newly generated or edited image and completed animation/video is automatically
+sent to the phone and selected in media mode, from both conscious and subconscious
+runs. The runtime sends the saved output directly; Clara needs no separate file or
+display tool access. Video previews are not selected. An image generated as a video's
+starting frame appears while the animation is being prepared; the finished video replaces it.
+
+If display delivery fails, generation still succeeds and retains its saved attachment.
+The result reports the display failure separately; do not regenerate the artwork to
+retry delivery. Existing NSFW concealment and Quiet video muting still apply.
+
 ## The default slideshow
 
 At startup, before I choose an expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads, videos and **all NSFW images are excluded**. The runtime updates the selection automatically. I do not need to make model calls or keep sending display elements.
@@ -19,7 +31,7 @@ Images fill the screen without stretching: excess edges are cropped, with a slow
 <display mode="rest"/>
 ```
 
-The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. My chosen face, text, image or video stays until I choose something else: there is no timeout. `gallery` explicitly returns to the slideshow; `rest` stays dark until deliberately woken. The slideshow is the startup fallback, not something that interrupts my choice. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
+The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. My chosen face, text, image or video stays until I choose something else or new artwork is generated: there is no timeout. `gallery` explicitly returns to the slideshow; `rest` stays dark until deliberately woken. The slideshow is the startup fallback, not something that interrupts my choice. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
 
 Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images cover the screen without changing aspect ratio; videos always loop. There is no loop property or option to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
 

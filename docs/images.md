@@ -17,8 +17,10 @@ existing Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
   generating. Imported images can reuse an owned byte-identical asset; generation
   and editing create new owned assets.
 
-Generation/editing save and attach one PNG automatically. Do not attach the same
-result again.
+Generation/editing save and attach one PNG automatically and send it to the phone
+display in conscious and subconscious runs. No separate display tool call is needed.
+If the phone is unavailable, the saved image still succeeds and the result reports
+the display failure separately. Do not attach or generate the same result again.
 
 ## Failures and cancellation
 
