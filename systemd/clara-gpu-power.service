@@ -1,0 +1,24 @@
+[Unit]
+Description=Clara RTX 3090 normal and Turbo power limits
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/clara-gpu-power.py
+RuntimeDirectory=clara-gpu-power
+RuntimeDirectoryMode=0750
+UMask=0007
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1524,6 +1524,12 @@ export interface SystemGpuMetric {
 	/** Diagnostic reason when device load is unavailable. */
 	loadError?: string | null
 }
+export interface SystemGpuPower {
+	gpuId: string
+	powerLimitWatts: number
+	normalPowerLimitWatts: 275
+	turboPowerLimitWatts: 350
+}
 export interface SystemMetrics {
 	sampledAt: number
 	/** An admitted subconscious inference request is in progress, including prefill. */
@@ -1534,6 +1540,8 @@ export interface SystemMetrics {
 	ramTemperatureCelsius: number | null
 	ram: SystemMemoryMetric
 	gpus: SystemGpuMetric[]
+	/** Present only when the host power-control service is reachable. */
+	gpuPower?: SystemGpuPower | null
 }
 export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
 	if (!value || typeof value !== "object") return undefined

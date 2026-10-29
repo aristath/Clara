@@ -18,6 +18,7 @@ import type {
 	DefinitionLintResult,
 	DiagnosticsResponse,
 	SystemMetrics,
+	SystemGpuPower,
 	CalendarEvent,
 	CalendarEventInput,
 	ChatAttachmentPart,
@@ -755,6 +756,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		system: {
 			metrics: (signal?: AbortSignal) => request<SystemMetrics>("/api/system/metrics", { signal }),
+			setGpuTurbo: (turbo: boolean) =>
+				request<SystemGpuPower>("/api/system/gpu-power", {
+					...jsonInit("POST", { turbo }),
+					signal: AbortSignal.timeout(8000),
+				}),
 		},
 
 		tools: {
