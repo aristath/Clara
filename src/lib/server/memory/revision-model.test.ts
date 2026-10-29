@@ -11,11 +11,15 @@ const plan: RevisionPlan = {
 			taxonomies: {},
 		},
 	],
-	unchanged: [],
+	already_covered: [],
 	needs_context: [],
 }
 it("preserves the exact wording and quoted punctuation of a complete response", () => {
 	expect(parseRevisionPlan(JSON.stringify(plan))).toEqual(plan)
+})
+it("parses already-covered accounts separately from revised accounts", () => {
+	const covered: RevisionPlan = { memories: [], already_covered: ["existing"], needs_context: [] }
+	expect(parseRevisionPlan(JSON.stringify(covered))).toEqual(covered)
 })
 it.each([
 	JSON.stringify(plan).slice(0, -8),

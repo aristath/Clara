@@ -39,7 +39,7 @@ export function validateRevisionPlan(plan: RevisionPlan, documents: EngineDocume
 	const ids = new Set(documents.map((d) => d.record.id)),
 		changed = new Set<string>()
 	if (plan.needs_context.length) throw new Error("The revision needs additional context")
-	if (!plan.memories.length && !plan.unchanged.length)
+	if (!plan.memories.length && !plan.already_covered.length)
 		throw new Error("The incoming account has not been accounted for")
 	for (const revision of plan.memories) {
 		if (new Set(revision.replaces).size !== revision.replaces.length)
@@ -50,10 +50,10 @@ export function validateRevisionPlan(plan: RevisionPlan, documents: EngineDocume
 		}
 	}
 	if (
-		new Set(plan.unchanged).size !== plan.unchanged.length ||
-		plan.unchanged.some((id) => !ids.has(id) || changed.has(id))
+		new Set(plan.already_covered).size !== plan.already_covered.length ||
+		plan.already_covered.some((id) => !ids.has(id) || changed.has(id))
 	)
-		throw new Error("Invalid unchanged account")
+		throw new Error("Invalid already-covered account")
 }
 function recordFor(
 	revision: MemoryRevision | undefined,
@@ -201,7 +201,7 @@ export async function publishRevisions(
 		for (const doc of inputs)
 			if (doc.record.id !== id && !retired.has(doc.record.id)) retired.set(doc.record.id, { doc, target: id })
 	}
-	for (const id of plan.unchanged) {
+	for (const id of plan.already_covered) {
 		const old = byId.get(id)!,
 			record = recordFor(undefined, old, [old], incoming)
 		resultingIds.push(id)

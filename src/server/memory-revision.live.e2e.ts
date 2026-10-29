@@ -151,7 +151,8 @@ it.skipIf(!testConfig.memoryRevisionLive)(
 			})
 			let reviews = 0
 			await processMemoryCapture(settings, correction.id, undefined, async (input, proposed, signal, window) => {
-				if (!proposed) return { memories: [], unchanged: input.existing.map((m) => m.id), needs_context: [] }
+				if (!proposed)
+					return { memories: [], already_covered: input.existing.map((m) => m.id), needs_context: [] }
 				process.stdout.write("Review repair: waiting for idle\n")
 				await waitForIdle(signal)
 				process.stdout.write("Review repair: inference started\n")

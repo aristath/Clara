@@ -43,9 +43,9 @@ const revision = (subject: string, text: string, replaces: string[] = [], aliase
 	text,
 	taxonomies: {},
 })
-const plan = (memories: MemoryRevision[] = [], unchanged: string[] = []): RevisionPlan => ({
+const plan = (memories: MemoryRevision[] = [], already_covered: string[] = []): RevisionPlan => ({
 	memories,
-	unchanged,
+	already_covered,
 	needs_context: [],
 })
 async function seed(text: string, subject?: string, aliases: string[] = []) {
@@ -206,6 +206,41 @@ it("does not rewrite or re-embed an unchanged account when a repeat adds no evid
 	expect((await get(incoming.record.id)).record.id).toBe(prior.record.id)
 	expect(readConsolidation(root).pending).toEqual({})
 })
+it("attaches a new account only to the revised memory and leaves omitted candidates untouched", async () => {
+	const semina = await seed("Aristeidis dated Asimina Makri.", "Asimina Makri", ["Semina"]),
+		mikaela = await seed("Aristeidis dated Mikaela Skoula.", "Mikaela Skoula"),
+		other = await seed("An account of another encounter.", "Another encounter")
+	const text =
+		'Aristeidis dreamed that Semina lost all her limbs in an accident. She was happy in the dream. He found it beautiful; she found it appalling. They never said "we\'re breaking up"; she stopped talking to him a few weeks later.'
+	const incoming = await capture(text, text)
+	await publishRevisions(
+		engine,
+		incoming,
+		[semina, mikaela, other],
+		plan([revision("Asimina Makri", `Aristeidis dated Asimina Makri. ${text}`, [semina.record.id], ["Semina"])]),
+	)
+	await finishConsolidation(engine)
+	const revised = await get(semina.record.id)
+	expect(
+		originalAccounts(revised.record.body!, revised.record.sources).some((account) => account.text === text),
+	).toBe(true)
+	expect((await get(mikaela.record.id)).hash).toBe(mikaela.hash)
+	expect((await get(other.record.id)).hash).toBe(other.hash)
+})
+it("adds supporting evidence only to an account explicitly marked already covered", async () => {
+	const semina = await seed("Aristeidis dated Asimina Makri.", "Asimina Makri", ["Semina"]),
+		other = await seed("Aristeidis dated Mikaela Skoula.", "Mikaela Skoula")
+	const text = "Aristeidis dated Semina."
+	const incoming = await capture(text, text)
+	await publishRevisions(engine, incoming, [semina, other], plan([], [semina.record.id]))
+	await finishConsolidation(engine)
+	const covered = await get(semina.record.id)
+	expect(memoryText(covered.record)).toBe(memoryText(semina.record))
+	expect(
+		originalAccounts(covered.record.body!, covered.record.sources).some((account) => account.text === text),
+	).toBe(true)
+	expect((await get(other.record.id)).hash).toBe(other.hash)
+})
 it("gathers all known fragments and permits distinct dates in the final coherent account", async () => {
 	const a = await seed("Myra played bass in 2005.", "Myra"),
 		b = await seed("Myra teaches piano in 2026.", "Myra")
@@ -361,7 +396,7 @@ it.each(["provisional", "unconsolidated"])(
 it("rejects unknown references and malformed metadata before publication", async () => {
 	expect(() =>
 		parseRevisionPlan(
-			'{"memories":[{"subject":"X","aliases":[],"replaces":[],"text":"X","taxonomies":{"time":[{"type":"time","time":{"date":"2026-99-01"}}]}}],"unchanged":[]}',
+			'{"memories":[{"subject":"X","aliases":[],"replaces":[],"text":"X","taxonomies":{"time":[{"type":"time","time":{"date":"2026-99-01"}}]}}],"already_covered":[]}',
 		),
 	).toThrow("taxonomy")
 	const incoming = await capture("Myra plays bass.")

@@ -56,7 +56,7 @@ beforeEach(async () => {
 							taxonomies: {},
 						},
 					],
-					unchanged: [],
+					already_covered: [],
 					needs_context: [],
 				}
 				res.writeHead(200, { "content-type": "application/json" })
