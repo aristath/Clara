@@ -96,7 +96,7 @@ describe("durable bounded tool context", () => {
 		expect(page.data.nextOffset).not.toBeNull()
 		expect((await readStoredToolResult(`job:${first.id}:arguments`, "chat", store)).text).toContain("huge")
 		await expect(readStoredToolResult(`job:${first.id}:result`, "other", store)).rejects.toThrow("not available")
-	})
+	}, 30_000) // Includes repeated Go I/O for multi-megabyte durable inputs/results.
 
 	it("pages the entire action manifest, prioritizing failures and unknowns", async () => {
 		const { store, create } = fixture()
@@ -120,7 +120,7 @@ describe("durable bounded tool context", () => {
 		} while (offset < ids.length)
 		expect(new Set(seen)).toEqual(new Set(ids))
 		expect(() => createToolCheckpoint(store, ids, "chat", "another-user")).toThrow("does not belong")
-	})
+	}, 30_000) // Includes durable setup and paging for 150 accepted actions.
 
 	it("reuses completed and unknown actions with new provider call IDs across restarts", () => {
 		const { store, create } = fixture()

@@ -1,11 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync, readdirSync, chmodSync } from "node:fs"
 import { join } from "node:path"
 import { ToolJobStore } from "./store"
 import { testJobStore } from "./test-support"
 import { closeJobFiles, jobResourceStateAvailable } from "./files"
 import { ToolJobExecutor } from "./executor"
-import * as atomic from "../../files/atomic"
 import { FileChatStore } from "../../chat/file-store"
 import { fixtureSession } from "../../chat/file-test-support"
 const input = (callId = "call", resources: string[] = []) => ({
@@ -24,14 +23,13 @@ afterEach(() => {
 it("commits a terminal outcome and its failure event together in the owning Markdown file", () => {
 	const store = testJobStore(),
 		job = store.create(input())
-	const original = atomic.writeAtomicFile
-	const spy = vi.spyOn(atomic, "writeAtomicFile").mockImplementation((path, text, ...args) => {
-		if (text.includes('"status":"failed"')) throw new Error("disk unavailable")
-		return original(path, text, ...args)
-	})
-	expect(() => store.finish(job.id, "failed", { ok: false, text: "Exact failure" })).toThrow()
-	expect(store.getMetadata(job.id)?.status).toBe("queued")
-	spy.mockRestore()
+	chmodSync(store.files.chats, 0o500)
+	try {
+		expect(() => store.finish(job.id, "failed", { ok: false, text: "Exact failure" })).toThrow()
+		expect(store.getMetadata(job.id)?.status).toBe("queued")
+	} finally {
+		chmodSync(store.files.chats, 0o700)
+	}
 	store.finish(job.id, "failed", { ok: false, text: "Exact failure" })
 	closeJobFiles(store.root)
 	const reopened = new ToolJobStore(store.root)
@@ -41,11 +39,12 @@ it("commits a terminal outcome and its failure event together in the owning Mark
 })
 it("does not admit or execute an action when its durable acceptance fails", async () => {
 	const store = testJobStore()
-	const spy = vi.spyOn(atomic, "writeAtomicFile").mockImplementation(() => {
-		throw new Error("disk unavailable")
-	})
-	expect(() => store.create(input())).toThrow()
-	spy.mockRestore()
+	chmodSync(store.files.chats, 0o500)
+	try {
+		expect(() => store.create(input())).toThrow()
+	} finally {
+		chmodSync(store.files.chats, 0o700)
+	}
 	expect(store.listMetadata()).toEqual([])
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "one image" }))
 	const job = store.create(input()),
@@ -59,23 +58,25 @@ it("retries saving an already returned outcome without executing the action agai
 	vi.useFakeTimers()
 	const store = testJobStore(),
 		job = store.create(input())
-	const original = atomic.writeAtomicFile
-	let unavailable = true
-	vi.spyOn(atomic, "writeAtomicFile").mockImplementation((path, text, ...args) => {
-		if (unavailable && text.includes('"status":"succeeded"')) throw new Error("full disk")
-		return original(path, text, ...args)
-	})
+
 	vi.spyOn(console, "error").mockImplementation(() => undefined)
-	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "generated once" }))
+	const execute = vi.fn(() => {
+		chmodSync(store.files.chats, 0o500)
+		return Promise.resolve({ ok: true, text: "generated once" })
+	})
 	const executor = new ToolJobExecutor(store, { execute })
-	await executor.tick()
-	await vi.advanceTimersByTimeAsync(1)
-	expect(store.getMetadata(job.id)?.status).toBe("running")
-	unavailable = false
-	await vi.advanceTimersByTimeAsync(3000)
-	expect(store.getResult(job.id)?.text).toBe("generated once")
-	expect(execute).toHaveBeenCalledOnce()
-	await executor.shutdown()
+	try {
+		await executor.tick()
+		await vi.advanceTimersByTimeAsync(1)
+		expect(store.getMetadata(job.id)?.status).toBe("running")
+		chmodSync(store.files.chats, 0o700)
+		await vi.advanceTimersByTimeAsync(3000)
+		expect(store.getResult(job.id)?.text).toBe("generated once")
+		expect(execute).toHaveBeenCalledOnce()
+	} finally {
+		chmodSync(store.files.chats, 0o700)
+		await executor.shutdown()
+	}
 })
 it("reports missing unfinished state and withholds shared resources until it is repaired", () => {
 	const store = testJobStore(),
