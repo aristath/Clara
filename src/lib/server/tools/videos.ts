@@ -1,5 +1,6 @@
 import { mediaCatalog, visibleMediaRecord, visibleMediaRecords } from "../chat/media-catalog"
 import { invocationFingerprint } from "./jobs/invocation"
+import { displayGeneratedMedia } from "../display/generated-media"
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
@@ -113,7 +114,11 @@ async function videoProvenance(job: VideoJob, origin?: MediaProvenance): Promise
 	}
 }
 
-export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Promise<ToolResult | null> {
+export async function completeVideo(
+	job: VideoJob,
+	origin?: MediaProvenance,
+	signal?: AbortSignal,
+): Promise<ToolResult | null> {
 	if (["queued", "running"].includes(job.status)) return null
 	if (job.status !== "succeeded")
 		return {
@@ -142,9 +147,12 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4", provenance)
 		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png", provenance)
 		mediaCatalog().update(asset.id, { ownedAssetIds: [thumbnail.id] })
+		const display = await displayGeneratedMedia(asset.id, signal)
 		return {
 			ok: true,
-			text: llmString("tool_results.video.generated", { id: job.id, url: asset.url }),
+			text:
+				llmString("tool_results.video.generated", { id: job.id, url: asset.url }) +
+				(display.ok ? "" : llmString("tool_results.media.display_failed", { error: display.error })),
 			attachments: [{ assetId: asset.id, alt: "Generated video" }],
 			data: {
 				...result,
@@ -153,6 +161,7 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 				url: asset.url,
 				thumbnail_asset_id: thumbnail.id,
 				thumbnail_url: thumbnail.url,
+				display,
 			},
 		}
 	} catch (error) {
@@ -389,14 +398,20 @@ async function generate(
 	if (ctx?.parentJobId)
 		return { ok: true, text: llmString("tool_results.video.pending", { id }), data: { video_job_id: id } }
 	const completed = await waitForVideo(id, ctx?.signal)
-	return (await completeVideo(completed, {
-		tool: clara ? "generate_clara_animation" : "generate_video",
-		...(ctx?.invocationId ? { invocation_id: ctx.invocationId, request_sha256: invocationFingerprint(args) } : {}),
-		prompt: typeof args.prompt === "string" ? args.prompt : null,
-		job_id: ctx?.parentJobId ?? null,
-		session_id: ctx?.sessionId ?? null,
-		parameters: { ...args },
-	}))!
+	return (await completeVideo(
+		completed,
+		{
+			tool: clara ? "generate_clara_animation" : "generate_video",
+			...(ctx?.invocationId
+				? { invocation_id: ctx.invocationId, request_sha256: invocationFingerprint(args) }
+				: {}),
+			prompt: typeof args.prompt === "string" ? args.prompt : null,
+			job_id: ctx?.parentJobId ?? null,
+			session_id: ctx?.sessionId ?? null,
+			parameters: { ...args },
+		},
+		ctx?.signal,
+	))!
 }
 
 const generationProperties = {

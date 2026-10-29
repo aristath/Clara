@@ -1,5 +1,10 @@
 # Video generation
 
+Completed videos and animations are automatically sent to the phone display from
+conscious and subconscious runs, after the video and preview are saved. Only the
+video is selected. Display delivery failure is reported separately and does not
+invalidate the saved video or cause generation to repeat.
+
 Clara runs WAN Remix and MiniMax H3 on the RTX 3090 through the inference-router.
 The router unloads the resident LLM, starts one disposable CUDA worker, cleans it
 up and restores the LLM. Both models keep durable backend job IDs, cancellation,

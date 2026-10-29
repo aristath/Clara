@@ -53,15 +53,19 @@ it("preserves the original generating tool job and session when a background vid
 	mocks.video.mockResolvedValue(completed)
 	mocks.completeVideo.mockResolvedValue({ ok: true, text: "Saved" })
 	expect(await pollExternalJobs(pending, signal)).toMatchObject({ ok: true })
-	expect(mocks.completeVideo).toHaveBeenCalledWith(completed, {
-		tool: "generate_clara_animation",
-		job_id: "job",
-		invocation_id: "run:call",
-		request_sha256: invocationFingerprint(pending.args),
-		session_id: "chat",
-		prompt: "Clara waves.",
-		parameters: { prompt: "Clara waves.", seed: 42 },
-	})
+	expect(mocks.completeVideo).toHaveBeenCalledWith(
+		completed,
+		{
+			tool: "generate_clara_animation",
+			job_id: "job",
+			invocation_id: "run:call",
+			request_sha256: invocationFingerprint(pending.args),
+			session_id: "chat",
+			prompt: "Clara waves.",
+			parameters: { prompt: "Clara waves.", seed: 42 },
+		},
+		signal,
+	)
 })
 it("waits for every accepted batch item and retains partial successes and failures", async () => {
 	mocks.call.mockImplementation((_handle: unknown, _name: unknown, args: { run_id: string }) =>

@@ -6,6 +6,11 @@ import { readFile } from "node:fs/promises"
 import { generateImage } from "../integrations/imagegen"
 import { saveAssetBuffer, getAsset, reuseOrSaveImage } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
+import { displayGeneratedMedia } from "../display/generated-media"
+
+vi.mock("../display/generated-media", () => ({
+	displayGeneratedMedia: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 
 vi.mock("../integrations/imagegen", async (original) => ({
 	...(await original<typeof import("../integrations/imagegen")>()),
@@ -42,6 +47,53 @@ vi.mock("node:fs/promises", async (original) => ({
 const tool = (name: string) => imageTools.find((t) => t.name === name)!
 afterEach(() => vi.clearAllMocks())
 
+it.each(["chat", "inner_autonomy"] as const)(
+	"automatically displays generated and edited images from %s runs",
+	async (profile) => {
+		vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "generated-image" })
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "new-art", url: "/api/assets/new-art" } as Awaited<
+			ReturnType<typeof saveAssetBuffer>
+		>)
+		const signal = new AbortController().signal
+		for (const name of ["generate_image", "edit_image"]) {
+			const result = await tool(name).execute(
+				name === "edit_image"
+					? { instruction: "Make it blue", input_path: "/tmp/source.png" }
+					: { prompt: "A blue garden" },
+				{ profile, signal },
+			)
+			expect(result).toMatchObject({
+				ok: true,
+				attachments: [{ assetId: "new-art" }],
+				data: { display: { ok: true } },
+			})
+			expect(displayGeneratedMedia).toHaveBeenLastCalledWith("new-art", signal)
+		}
+		expect(displayGeneratedMedia).toHaveBeenCalledTimes(2)
+	},
+)
+it("keeps a generated image successful when automatic display delivery fails", async () => {
+	vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "generated-image" })
+	vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved-art", url: "/api/assets/saved-art" } as Awaited<
+		ReturnType<typeof saveAssetBuffer>
+	>)
+	vi.mocked(displayGeneratedMedia).mockResolvedValueOnce({ ok: false, error: "Phone offline" })
+	const result = await tool("generate_image").execute({ prompt: "A garden" })
+	expect(result).toMatchObject({
+		ok: true,
+		attachments: [{ assetId: "saved-art" }],
+		data: { display: { ok: false, error: "Phone offline" } },
+	})
+	expect(toolResultToText(result)).toContain("Do not regenerate")
+	expect(generateImage).toHaveBeenCalledTimes(1)
+})
+it("does not send an image that could not be saved", async () => {
+	vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "generated-image" })
+	vi.mocked(saveAssetBuffer).mockRejectedValueOnce(new Error("Storage unavailable"))
+	expect(await tool("generate_image").execute({ prompt: "A garden" })).toMatchObject({ ok: false })
+	expect(displayGeneratedMedia).not.toHaveBeenCalled()
+})
+
 describe("image tools", () => {
 	it("loads a local image for vision without calling image generation", async () => {
 		vi.mocked(reuseOrSaveImage).mockResolvedValue({
@@ -52,6 +104,7 @@ describe("image tools", () => {
 		const result = await tool("view_image").execute({ path: "/tmp/picture.png" })
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "seen", alt: "picture.png" }] })
 		expect(generateImage).not.toHaveBeenCalled()
+		expect(displayGeneratedMedia).not.toHaveBeenCalled()
 	})
 
 	it("reuses owned image assets and rejects missing, non-image, or ambiguous sources", async () => {

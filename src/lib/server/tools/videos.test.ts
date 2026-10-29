@@ -8,6 +8,11 @@ import { resolve } from "node:path"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { displayGeneratedMedia } from "../display/generated-media"
+
+vi.mock("../display/generated-media", () => ({
+	displayGeneratedMedia: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 
 vi.mock("../integrations/videogen", async (original) => ({
 	...(await original<typeof import("../integrations/videogen")>()),
@@ -274,40 +279,52 @@ it("rejects unsupported checkpoint options rather than silently ignoring them", 
 	).rejects.toThrow("Unsupported video option")
 	expect(submitVideo).not.toHaveBeenCalled()
 })
-it("publishes completed video and preview as user-owned assets", async () => {
-	vi.mocked(saveAssetFile).mockImplementation((_path, filename, mimeType) =>
-		Promise.resolve({
-			id: filename,
-			filename,
-			mimeType,
-			sizeBytes: 100,
-			url: `/api/assets/${filename}`,
-		}),
-	)
-	const result = await completeVideo({
-		id: "finished",
-		status: "succeeded",
-		result: {
-			video_path: "/output/video.mp4",
-			thumbnail_path: "/output/frame.png",
-			report_path: "/output/report.json",
-			width: 1024,
-			height: 608,
-			duration_seconds: 4,
-		},
-	})
-	expect(result).toMatchObject({
-		ok: true,
-		attachments: [{ assetId: "video.mp4" }],
-		data: { asset_id: "video.mp4", url: "/api/assets/video.mp4", thumbnail_asset_id: "video-preview.png" },
-	})
-	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4", {
-		tool: "generate_video",
-		prompt: null,
-		backend_job_id: "finished",
-		parameters: null,
-	})
-})
+it.each([{ ok: true } as const, { ok: false, error: "Phone offline" } as const])(
+	"publishes completed video and preview and reports display delivery: %j",
+	async (display) => {
+		vi.mocked(displayGeneratedMedia).mockResolvedValueOnce(display)
+		vi.mocked(saveAssetFile).mockImplementation((_path, filename, mimeType) =>
+			Promise.resolve({
+				id: filename,
+				filename,
+				mimeType,
+				sizeBytes: 100,
+				url: `/api/assets/${filename}`,
+			}),
+		)
+		const result = await completeVideo({
+			id: "finished",
+			status: "succeeded",
+			result: {
+				video_path: "/output/video.mp4",
+				thumbnail_path: "/output/frame.png",
+				report_path: "/output/report.json",
+				width: 1024,
+				height: 608,
+				duration_seconds: 4,
+			},
+		})
+		expect(result).toMatchObject({
+			ok: true,
+			attachments: [{ assetId: "video.mp4" }],
+			data: { asset_id: "video.mp4", url: "/api/assets/video.mp4", thumbnail_asset_id: "video-preview.png" },
+		})
+		expect(result?.data?.display).toEqual(display)
+		expect(displayGeneratedMedia).toHaveBeenCalledExactlyOnceWith("video.mp4", undefined)
+		if (!display.ok) expect(result?.text).toContain("Do not regenerate")
+		expect(saveAssetFile).toHaveBeenCalledWith(
+			"/output/video.mp4",
+			"video.mp4",
+			"video/mp4",
+			{
+				tool: "generate_video",
+				prompt: null,
+				backend_job_id: "finished",
+				parameters: null,
+			},
+		)
+	},
+)
 it("preserves cancellation and uncertain outcomes without inventing attachments", async () => {
 	expect(await completeVideo({ id: "x", status: "running" })).toBeNull()
 	expect(await completeVideo({ id: "x", status: "unknown" })).toMatchObject({
@@ -319,6 +336,7 @@ it("preserves cancellation and uncertain outcomes without inventing attachments"
 		data: { cancelled: true },
 	})
 	expect(saveAssetFile).not.toHaveBeenCalled()
+	expect(displayGeneratedMedia).not.toHaveBeenCalled()
 })
 
 it("loads both WAN endpoints and forwards all two-expert sampling controls", async () => {
