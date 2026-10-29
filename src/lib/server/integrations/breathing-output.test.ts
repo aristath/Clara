@@ -84,16 +84,17 @@ it("mutes background breathing for foreground speech and resumes afterward", asy
 it("changes the live breath gain without restarting the loop and immediately pauses for speech", async () => {
 	await startBreathing(preset, "/owned/slow.wav", 1)
 	const child = spawnedPlayer()
+	const writes = vi.spyOn(child.stdin, "write")
 	control(child)
 	applyBreathingVolume(0.6)
-	expect(control(child)).toContain('"volume":0.6')
+	expect(writes).toHaveBeenLastCalledWith('{"volume":0.6}\n')
 	expect(breathingStatus()).toMatchObject({ volume: 0.6 })
 	mocks.speech = true
 	await notifySpeechPlayback(true)
-	expect(control(child)).toContain('"muted":true')
+	expect(writes).toHaveBeenLastCalledWith('{"muted":true}\n')
 	mocks.speech = false
 	await notifySpeechPlayback(false)
-	expect(control(child)).toContain('"muted":false')
+	expect(writes).toHaveBeenLastCalledWith('{"muted":false}\n')
 	expect(mocks.spawn).toHaveBeenCalledOnce()
 })
 
