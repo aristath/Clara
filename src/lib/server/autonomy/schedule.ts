@@ -1,3 +1,4 @@
+import { topicKey } from "./topics"
 import { join } from "node:path"
 import type { AutonomyKind } from "@clara/shared"
 import { userDataDir } from "../core/users"
@@ -8,6 +9,7 @@ import { autonomySessionId } from "./sessions"
 export interface AutonomyScope {
 	kind: AutonomyKind
 	userId: string
+	topic?: string
 }
 export interface AutonomySchedule {
 	nextWakeAt: number | null
@@ -29,7 +31,10 @@ export function restMinutes(value: unknown): number {
 export class AutonomyScheduleStore {
 	constructor(private readonly directory: (userId: string) => string = userDataDir) {}
 	private path(scope: AutonomyScope) {
-		return join(this.directory(scope.userId), "autonomy", `${scope.kind}.json`)
+		if (scope.topic !== undefined && scope.kind !== "generic")
+			throw new Error("Only generic autonomy has subconscious topics")
+		const name = scope.topic === undefined ? scope.kind : `topic-${topicKey(scope.topic)}`
+		return join(this.directory(scope.userId), "autonomy", `${name}.json`)
 	}
 	read(scope: AutonomyScope): AutonomySchedule | null {
 		const row = readChatRecord<AutonomySchedule>(this.path(scope))
@@ -60,7 +65,7 @@ export class AutonomyScheduleStore {
 		return (
 			this.read(scope) ??
 			this.save(scope, {
-				nextWakeAt: now + fallbackMs,
+				nextWakeAt: scope.topic === undefined ? now + fallbackMs : now,
 				completedAt: null,
 				lastRestMinutes: null,
 				cycle: null,
@@ -105,4 +110,5 @@ export class AutonomyScheduleStore {
 }
 
 export const autonomySchedules = new AutonomyScheduleStore()
-export const scheduleKey = (scope: AutonomyScope) => `${scope.userId}:${autonomySessionId(scope.kind, scope.userId)}`
+export const scheduleKey = (scope: AutonomyScope) =>
+	`${scope.userId}:${autonomySessionId(scope.kind, scope.userId, scope.topic)}`

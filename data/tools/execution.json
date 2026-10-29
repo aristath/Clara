@@ -16,6 +16,7 @@
 		"resource": "automations"
 	},
 	"autonomy_rest": {},
+	"subconscious_topics": {},
 	"chat_follow_up": {},
 	"create_chat": {},
 	"chat_list_files": {},

@@ -12,8 +12,9 @@ There are two autonomy lanes:
 - `user`: user-relevant moments for pending reminders and commitments.
 
 Each lane uses durable conversation history rather than an isolated prompt per
-tick. There is one active global `generic` autonomy session in Clara's reserved
-global store and one `user` autonomy session in each user's store. A scheduled
+tick. The generic lane has a general autonomy conversation and a separate
+conversation for each subconscious topic in Clara's reserved global store.
+There is one `user` autonomy session in each user's store. A scheduled
 tick appends a normal user message to that session and starts the same
 persistent chat path used by the web UI and Android wrapper. Clara therefore receives
 the prior turns, tool calls, and tool results in their original serial order.
@@ -25,13 +26,13 @@ second execution system. Internal autonomy turns remain eligible for chat search
 and embeddings within their owning user store; generic autonomy is in the
 reserved Clara store, rather than an ordinary user's transcript store.
 
-When generic autonomy wakes after **more than five hours of actual rest**, its
+When general autonomy wakes after **more than five hours of actual rest**, its
 previous conversation is archived and a new, empty conversation begins. Rest is
 measured from completion of the whole previous cycle, including tool work and
 result continuations, to the next cycle's start. A shorter rest, including exactly
 five hours, keeps the same conversation. A delayed wake can therefore qualify
 even when the originally chosen rest was shorter. No known completion time means
-no automatic rotation. User-reminder autonomy does not rotate on this rule.
+no automatic rotation. Topic and user-reminder conversations do not rotate on this rule.
 
 Archives keep their original conversation IDs, messages and memory associations
 and remain hidden from ordinary chat lists. Clara can deliberately revisit them
@@ -39,6 +40,37 @@ with `search_previous_chats` and `read_chat_messages` in her own account. A new
 conversation receives none of the previous transcript, conversation notes, tool
 checkpoints or a mandatory handover summary. Saved memories, SOUL, presence and
 `HEARTBEAT.md` are independent and are not cleared by rotation.
+
+## Subconscious topics
+
+Clara can create ongoing interests as plain Markdown files under
+`~/.clara/subconscious-topics/`. Discover `subconscious-topics` and call
+`subconscious_topics` with `action: list`, `read`, `create`, `update`, or `delete`.
+Names are filenames such as `garden.md`; content is complete Markdown with no
+required template or frontmatter. An empty directory schedules no topic turns.
+No topics are created automatically.
+
+Each file identifies its own hidden, persistent conversation in Clara's global
+store. These conversations share the normal autonomy SOUL, memory access and tool
+permissions. The file's current content is appended to that topic's system context
+on every model request, including continuations and custom context templates.
+Other topics, general autonomy and foreground conversations do not receive it.
+The file holds the current intention; the ordinary transcript holds the exploration.
+
+Topic conversations survive long rests and normal restarts. Normal compaction
+still applies. Each topic has an independent persisted schedule and can choose
+its next rest with the usual `<rest>` action. New topics are due immediately;
+subsequent turns use their chosen rest or the generic autonomy fallback. Topic
+turns share the existing serial autonomy scheduler and inner-model execution.
+Disabling generic autonomy also disables topic turns.
+
+Creating, updating or deleting through the tool reloads the scheduler. External
+file changes are found between cycles and within a minute while the scheduler is
+idle. Editing keeps the same conversation and does not override its chosen rest. Deleting the file stops
+future topic turns; a turn already running can finish. Its conversation remains
+searchable as ordinary private history. Recreating the same filename resumes that
+thread and its schedule. The general autonomy and user-reminder sessions continue
+independently of these topics.
 
 ## HEARTBEAT.md
 

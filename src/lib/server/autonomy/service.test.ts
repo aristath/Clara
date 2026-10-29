@@ -206,3 +206,29 @@ describe("autonomy scheduler", () => {
 		).rejects.toThrow("chat failed")
 	})
 })
+
+it("runs a named topic with its own cadence and stops after its file is deleted", async () => {
+	const { writeTopic, deleteTopic } = await import("./topics")
+	const runTurn = vi.fn<(input: AutonomyTurnInput) => Promise<string>>().mockResolvedValue("An exploration.")
+	writeTopic("garden.md", "Questions about the garden.", true)
+	try {
+		const result = await runAutonomyTick({
+			topic: "garden.md",
+			settings: fakeSettings(),
+			isAgentBusy: () => false,
+			runTurn,
+		})
+		expect(result.ran).toBe(true)
+		const turn = runTurn.mock.calls[0][0]
+		expect(turn).toMatchObject({ kind: "generic", userId: "clara", topic: "garden.md" })
+		expect(turn.prompt).toContain("your subconscious topic: garden.md")
+		deleteTopic("garden.md")
+		expect(
+			(await runAutonomyTick({ topic: "garden.md", settings: fakeSettings(), isAgentBusy: () => false, runTurn }))
+				.ran,
+		).toBe(false)
+		expect(runTurn).toHaveBeenCalledTimes(1)
+	} finally {
+		deleteTopic("garden.md")
+	}
+})

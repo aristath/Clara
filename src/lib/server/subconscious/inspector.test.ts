@@ -5,6 +5,8 @@ import { join } from "node:path"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
 import { writeChatRecord } from "../chat/file-records"
+import { autonomySessionMetadata } from "../chat/internal-sessions"
+import { autonomySchedules } from "../autonomy/schedule"
 import { saveContextSnapshot, removeContextSnapshot } from "../chat/context-snapshot"
 import { userDataDir, DEFAULT_USER_ID, saveProfiles, runWithUserContext } from "../core/users"
 import { setAuthCookies } from "../core/auth"
@@ -312,6 +314,46 @@ it("reads recorded runs, queues and autonomy schedule without inferring a live g
 	expect(inspectorDetail("own-time").schedule).toMatchObject({ nextWakeAt: 100, lastRestMinutes: 30 })
 	fixtureSessionChange(inner, "own-time", { archived_at: 50 })
 	expect(inspectorDetail("own-time").schedule).toBeNull()
+})
+it("reads each topic's own schedule without substituting the general schedule or modifying files", () => {
+	const general = { kind: "generic" as const, userId: "clara" }
+	autonomySchedules.begin(general, "general-run", 1000)
+	autonomySchedules.request(general, "general-run", "rest-general", 5)
+	autonomySchedules.complete(general, 300000, 2000)
+	for (const [id, minutes] of [
+		["garden", 90],
+		["news", 120],
+	] as const) {
+		const topic = `${id}.md`
+		fixtureSession(inner, id, topic)
+		inner.update(id, (chat) => {
+			chat.metadata.meta = { ...autonomySessionMetadata("generic", "clara", topic) }
+		})
+		expect(inspectorDetail(id).schedule).toBeNull()
+		const scope = { ...general, topic }
+		autonomySchedules.begin(scope, `${id}-run`, 1000)
+		autonomySchedules.request(scope, `${id}-run`, `rest-${id}`, minutes)
+		autonomySchedules.complete(scope, 300000, 3000)
+	}
+	const before = digest(userDataDir("clara"))
+	expect(inspectorDetail("own-time").schedule).toEqual({
+		nextWakeAt: 302000,
+		completedAt: 2000,
+		lastRestMinutes: 5,
+	})
+	expect(inspectorDetail("garden").schedule).toEqual({
+		nextWakeAt: 5403000,
+		completedAt: 3000,
+		lastRestMinutes: 90,
+	})
+	expect(inspectorDetail("news").schedule).toEqual({
+		nextWakeAt: 7203000,
+		completedAt: 3000,
+		lastRestMinutes: 120,
+	})
+	expect(digest(userDataDir("clara"))).toEqual(before)
+	fixtureSessionChange(inner, "garden", { archived_at: 5000 })
+	expect(inspectorDetail("garden").schedule).toBeNull()
 })
 it("opening and refreshing reads all recorded data without recovering a streaming session or writing any files", () => {
 	fixtureMessage(inner, "thought", "assistant", normalizeContent("Still generating"), 1, "streaming")

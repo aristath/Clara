@@ -2,6 +2,7 @@ import { isInnerProfile } from "@clara/shared"
 import { assertToolAllowed } from "./permissions"
 import { loadSettings } from "../core/settings"
 import type OpenAI from "openai"
+import { subconsciousTopicTools } from "./subconscious-topics"
 import { autonomyTools } from "./autonomy"
 import { followUpTools } from "./follow-up"
 import { innerVoiceTools } from "./inner-voice"
@@ -50,6 +51,7 @@ export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types
 const tools: BuiltinTool[] = [
 	...followUpTools,
 	...autonomyTools,
+	...subconsciousTopicTools,
 	...innerVoiceTools,
 	...shortcodeTools,
 	...presenceTools,
@@ -88,6 +90,7 @@ const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
 	autonomy_rest: "Autonomy",
+	subconscious_topics: "Subconscious topics",
 	chat_follow_up: "Chat",
 	inner_thought_start: "Inner voice",
 	inner_thought_sessions: "Inner voice",

@@ -1,3 +1,4 @@
+import { listTopics, readTopic } from "./topics"
 import { randomUUID } from "node:crypto"
 import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
 import { autonomySchedules } from "./schedule"
@@ -33,6 +34,7 @@ export interface AutonomyTickResult {
 
 export interface AutonomyTickOptions {
 	kind?: AutonomyKind
+	topic?: string
 	eventHandle?: EventHandle
 	now?: number
 	userId?: string
@@ -51,13 +53,22 @@ const scheduler = new AutonomyScheduler({
 		const settings = expandSettings(await loadSettings())
 		const autonomy = normalizeAutonomySettings(settings.autonomy)
 		const scopes: ScheduledScope[] = []
-		if (autonomy.generic.enabled)
+		if (autonomy.generic.enabled) {
 			scopes.push({
 				kind: "generic",
 				userId: GLOBAL_PLAYBOOK_USER_ID,
 				fallbackMs: autonomy.generic.intervalMs,
 				minIdleMs: autonomy.generic.minIdleMs,
 			})
+			for (const topic of listTopics())
+				scopes.push({
+					kind: "generic",
+					userId: GLOBAL_PLAYBOOK_USER_ID,
+					topic,
+					fallbackMs: autonomy.generic.intervalMs,
+					minIdleMs: autonomy.generic.minIdleMs,
+				})
+		}
 		if (autonomy.user.enabled)
 			for (const profile of await loadProfileRecords()) {
 				if (profile.id !== GLOBAL_PLAYBOOK_USER_ID)
@@ -76,12 +87,20 @@ const scheduler = new AutonomyScheduler({
 			: defaultIsAgentBusy({
 					recentChatBusyMs: scope.minIdleMs,
 				}),
-	run: (scope) => runAutonomyTick({ kind: scope.kind, userId: scope.userId, signal: scheduledController.signal }),
+	run: (scope) =>
+		runAutonomyTick({
+			kind: scope.kind,
+			userId: scope.userId,
+			topic: scope.topic,
+			signal: scheduledController.signal,
+		}),
 	completed: cycleCompletedAt,
 })
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
+	if (options.topic !== undefined && kind !== "generic")
+		throw new Error("Only generic autonomy has subconscious topics")
 	const now = options.now ?? Date.now()
 	const userId = kind === "generic" ? GLOBAL_PLAYBOOK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
 	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))
@@ -92,7 +111,8 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 async function runAutonomyTickForSession(
 	options: AutonomyTickOptions & { kind: AutonomyKind; now: number; userId: string; settings: Settings },
 ): Promise<AutonomyTickResult> {
-	const { kind, now, userId, settings } = options
+	const { kind, now, userId, settings, topic } = options
+	if (topic !== undefined && readTopic(topic) === null) return { ran: false, response: null }
 	const autonomy = normalizeAutonomySettings(settings.autonomy)
 	const momentSettings = autonomy[kind]
 
@@ -135,23 +155,23 @@ async function runAutonomyTickForSession(
 	try {
 		options.signal?.throwIfAborted()
 		// Context preparation can await I/O; foreground work may have arrived meanwhile.
-		if (isBusy()) return { ran: false, response: null }
-		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId })
+		if (isBusy() || (topic !== undefined && readTopic(topic) === null)) return { ran: false, response: null }
+		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId, topic })
 		const prompt = buildAutonomyPrompt({
 			userId,
-			context: [context.text, autonomyScheduleContext(kind, userId, momentSettings.intervalMs)]
+			context: [context.text, autonomyScheduleContext(kind, userId, momentSettings.intervalMs, topic)]
 				.filter(Boolean)
 				.join("\n\n"),
 			now,
 			kind,
 		})
 		const runTurn = options.runTurn ?? runScheduledChatTurn
-		const response = await runTurn({ kind, userId, prompt, now })
-		emitAutonomyActivity(kind, "finished", { scope: "autonomy", userId })
+		const response = await runTurn({ kind, userId, prompt, now, ...(topic === undefined ? {} : { topic }) })
+		emitAutonomyActivity(kind, "finished", { scope: "autonomy", userId, topic })
 		return { ran: true, response }
 	} catch (err) {
 		const message = errorMessage(err)
-		emitAutonomyActivity(kind, "error", { scope: "autonomy", userId, error: message })
+		emitAutonomyActivity(kind, "error", { scope: "autonomy", userId, topic, error: message })
 		throw err
 	}
 }
@@ -176,6 +196,7 @@ export async function reloadAutonomyTimers(): Promise<void> {
 
 export interface AutonomyTurnInput {
 	kind: AutonomyKind
+	topic?: string
 	userId: string
 	prompt: string
 	now: number
@@ -252,10 +273,15 @@ function buildAutonomyPrompt(input: { userId: string; context: string; now: numb
 	})
 }
 
-function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs: number): string {
-	const state = autonomySchedules.read({ kind, userId })
+function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs: number, topic?: string): string {
+	const state = autonomySchedules.read({ kind, userId, topic })
 	return llmString("autonomy.rest.context", {
-		scope: kind === "generic" ? "your own generic autonomy" : "your autonomy for " + userId,
+		scope:
+			topic !== undefined
+				? `your subconscious topic: ${topic}`
+				: kind === "generic"
+					? "your own generic autonomy"
+					: "your autonomy for " + userId,
 		fallback_minutes: fallbackMs / 60000,
 		previous_rest:
 			state?.lastRestMinutes === null || state?.lastRestMinutes === undefined
@@ -269,10 +295,17 @@ function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs:
 }
 
 async function runScheduledChatTurn(input: AutonomyTurnInput): Promise<string> {
-	const scope = { kind: input.kind, userId: input.userId }
+	const scope = { kind: input.kind, userId: input.userId, topic: input.topic }
 	const previous = autonomySchedules.read(scope)
 	if (previous?.cycle) throw new Error("An autonomy cycle is already in progress")
-	const sessionId = ensureAutonomySession(input.kind, input.userId, input.now, chatStore(), previous?.completedAt)
+	const sessionId = ensureAutonomySession(
+		input.kind,
+		input.userId,
+		input.now,
+		chatStore(),
+		previous?.completedAt,
+		input.topic,
+	)
 	const runId = randomUUID()
 	autonomySchedules.begin(scope, runId, Date.now())
 	const userMessage = appendChatMessage(sessionId, "user", input.prompt)

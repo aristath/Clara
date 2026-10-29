@@ -126,7 +126,10 @@ use the same template renderer, but do not become chat-inspector snapshots.
 
 The current profile, its session ownership, tool permissions and memory scope
 continue to select the data. Generic autonomy receives its shared SOUL and
-heartbeat but no USER document. User autonomy receives that user's identity and
+heartbeat but no USER document. A named subconscious topic also receives its current
+Markdown file as a separate system-context section, independent of template overrides.
+That section is refreshed on every model call and participates in the normal token budget.
+User autonomy receives that user's identity and
 its specific instructions. Workers retain their owner, selected agent, workspace
 and extra instructions. Workers inheriting `inner_thought` or `inner_autonomy`
 permissions also inherit that private template and SOUL composition. Their input

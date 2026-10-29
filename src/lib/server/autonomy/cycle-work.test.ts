@@ -84,3 +84,20 @@ it("tracks unfinished work in the new conversation after a long rest", () => {
 		expect(cycleCompletedAt(scope, cycle)).toBe(Date.now())
 	})
 })
+
+it("observes unfinished work in the matching topic rather than another autonomy conversation", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(100000)
+	runWithUserContext("clara", () => {
+		const garden = { kind: "generic" as const, userId: "clara", topic: "garden.md" }
+		const news = { ...garden, topic: "news.md" }
+		ensureAutonomySession("generic", "clara", Date.now(), chatStore(), undefined, garden.topic)
+		const session = ensureAutonomySession("generic", "clara", Date.now(), chatStore(), undefined, news.topic)
+		const run = createPersistentChatRun(session)
+		const cycle = { runId: run.id, startedAt: run.createdAt, requests: [] }
+		expect(cycleCompletedAt(garden, cycle)).toBe(Date.now())
+		expect(cycleCompletedAt(news, cycle)).toBeNull()
+		finishRun(run, "done")
+		expect(cycleCompletedAt(news, cycle)).toBe(Date.now())
+	})
+})

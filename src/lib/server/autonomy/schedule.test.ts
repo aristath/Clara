@@ -66,3 +66,22 @@ describe("durable autonomy rest choices", () => {
 		expect(readFileSync(path, "utf8")).toBe('{"broken":true}')
 	})
 })
+
+it("persists separate topic rests across reopening the schedule store", () => {
+	const topicDirectory = (userId: string) => join(directory, userId)
+	const schedules = new AutonomyScheduleStore(topicDirectory)
+	const garden = { kind: "generic" as const, userId: "clara", topic: "garden.md" }
+	const news = { ...garden, topic: "news.md" }
+	expect(schedules.ensure(garden, 300000, 1000).nextWakeAt).toBe(1000)
+	expect(schedules.ensure(news, 300000, 1000).nextWakeAt).toBe(1000)
+	schedules.begin(garden, "garden-run", 1000)
+	schedules.request(garden, "garden-run", "rest-garden", 20)
+	schedules.complete(garden, 300000, 2000)
+	schedules.begin(news, "news-run", 1000)
+	schedules.request(news, "news-run", "rest-news", 120)
+	schedules.complete(news, 300000, 3000)
+	const reopened = new AutonomyScheduleStore(topicDirectory)
+	expect(reopened.read(garden)?.nextWakeAt).toBe(2000 + 20 * 60000)
+	expect(reopened.read(news)?.nextWakeAt).toBe(3000 + 120 * 60000)
+	expect(reopened.read({ kind: "generic", userId: "clara" })).toBeNull()
+})

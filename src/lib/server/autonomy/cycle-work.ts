@@ -9,7 +9,7 @@ import type { AutonomyScope, AutonomySchedule } from "./schedule"
 /** Normal chat/job recovery owns unfinished work; scheduling only observes it. */
 export function cycleCompletedAt(scope: AutonomyScope, cycle: NonNullable<AutonomySchedule["cycle"]>): number | null {
 	return runWithUserContext(scope.userId, () => {
-		const sessionId = currentAutonomySessionId(scope.kind, scope.userId)
+		const sessionId = currentAutonomySessionId(scope.kind, scope.userId, undefined, scope.topic)
 		if (getChatRun(null, sessionId)?.status === "running") return null
 		if (queuedRecords().some((row) => row.session_id === sessionId && ["queued", "running"].includes(row.status)))
 			return null

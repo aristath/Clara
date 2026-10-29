@@ -1,4 +1,3 @@
-import { join } from "node:path"
 import type {
 	InspectedJob,
 	InspectedSession,
@@ -7,7 +6,7 @@ import type {
 	InspectedJobDetail,
 } from "@clara/shared"
 import { authenticatedUserIdFromCookies } from "../core/auth"
-import { DEFAULT_USER_ID, userDataDir, runWithUserContext } from "../core/users"
+import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { CLARA_SCOPE_ID } from "../core/paths"
 import { error, type RequestEvent } from "../http-kit"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
@@ -18,7 +17,6 @@ import {
 	isInternalSessionMetadata,
 } from "../chat/internal-sessions"
 import { sessionIsLocked } from "../chat/privacy"
-import { readChatRecord } from "../chat/file-records"
 import { readContextSnapshot } from "../chat/context-snapshot"
 import { recentActivity } from "../observability/activity"
 import { getChatRun } from "../chat/run-state"
@@ -29,7 +27,7 @@ import type { FileChatMetadata, MarkdownChat } from "../chat/markdown"
 import type { FileRunRecord } from "../observability/chat-run-history"
 import type { RunViewEvent } from "../observability/runs-view"
 import type { InnerThought } from "../inner-voice/store"
-import type { AutonomySchedule } from "../autonomy/schedule"
+import { autonomySchedules } from "../autonomy/schedule"
 
 // Deliberately bypass chatStore() recovery and job-store initialization/repair.
 const stores = new Map<string, FileChatStore>()
@@ -262,7 +260,11 @@ export function inspectorDetail(id: string): SubconsciousDetail {
 	let schedule: SubconsciousDetail["schedule"] = null
 	if (own.kind === "autonomy" && own.archivedAt === null) {
 		try {
-			const row = readChatRecord<AutonomySchedule>(join(userDataDir(CLARA_SCOPE_ID), "autonomy", "generic.json"))
+			const row = autonomySchedules.read({
+				kind: "generic",
+				userId: CLARA_SCOPE_ID,
+				topic: parseAutonomySessionMetadata(JSON.stringify(chat.metadata.meta))?.system.topic,
+			})
 			if (row)
 				schedule = {
 					nextWakeAt: row.nextWakeAt,
