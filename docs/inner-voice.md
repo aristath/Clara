@@ -78,8 +78,9 @@ remain searchable/readable through Clara's existing chat tools in her own accoun
 
 The existing generic autonomy lane is the independent self-directed inner stream.
 It uses the same inner model and may run while foreground conversation is active.
-Its existing HEARTBEAT.md, choice of 0–480 minutes of rest, fallback interval and
-rotation after more than five actual hours of rest remain in place. No earlier
+Its autonomy CONTEXT template, subconscious topics, choice of 0–480 minutes of
+rest, fallback interval and rotation after more than five actual hours of rest
+remain in place. No earlier
 private work, SOUL, guidance, presence or memories are reset by this feature.
 
 The user-reminder autonomy lane retains its foreground idle gate and model route.
@@ -136,7 +137,7 @@ Thought-specific guidance lives in `data/INNER_THOUGHT.md`, overridable by
 `~/.clara/INNER_THOUGHT.md`. Its explicit `{{INNER_THOUGHT}}` placeholder places it in the private template, not copied
 into every message. It explains the elements, automatic continuation, memory scope,
 source retrieval and freedom to end without an answer. This feature does not edit
-SOUL or rewrite Clara's existing HEARTBEAT.md.
+SOUL or the guidance in the autonomy CONTEXT template and topics.
 
 On first startup, the three new JSON recipes are added without overwriting existing
 files. An installation marker preserves later edits or deliberate deletions. All

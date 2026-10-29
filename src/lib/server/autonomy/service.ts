@@ -22,7 +22,6 @@ import { emitActivity } from "../observability/activity"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, type FileChatStore } from "../chat/file-store"
 import { loadRecentNotifications } from "../notifications/system-channel"
-import { ensureHeartbeatFile } from "./heartbeat"
 import { ensureAutonomySession } from "./sessions"
 import { appendChatMessage, loadChatMessages } from "../chat/sessions"
 import { startPersistentChatRun } from "../chat/runner"
@@ -144,14 +143,6 @@ async function runAutonomyTickForSession(
 	if (kind === "user" && !context.hasUserRelevantContext) {
 		return { ran: false, response: null }
 	}
-	if (kind === "generic") {
-		try {
-			await ensureHeartbeatFile()
-		} catch (err) {
-			console.warn(`HEARTBEAT.md setup skipped: ${errorMessage(err)}`)
-		}
-	}
-
 	try {
 		options.signal?.throwIfAborted()
 		// Context preparation can await I/O; foreground work may have arrived meanwhile.

@@ -6,7 +6,7 @@ Three Markdown files own the leading context for their respective modes:
 - `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, started through `inner_thought_start`.
 - `data/CONTEXT_SUBCONSCIOUS_AUTONOMY.md`: Clara's self-directed private time.
 
-The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, heartbeat instructions and inline recipes remain in their authoritative stores.
+The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, subconscious topics and inline recipes remain in their authoritative stores.
 
 Both private templates identify Clara's subconscious before SOUL, then explain
 how the shared identity applies inwardly: her inner voice shares her identity, memories and relationships, while
@@ -125,8 +125,7 @@ Clara does not reconstruct it by guessing from today's file. Tool/playbook calls
 use the same template renderer, but do not become chat-inspector snapshots.
 
 The current profile, its session ownership, tool permissions and memory scope
-continue to select the data. Generic autonomy receives its shared SOUL and
-heartbeat but no USER document. A named subconscious topic also receives its current
+continue to select the data. Generic autonomy receives its shared subconscious SOUL but no USER document. A named subconscious topic also receives its current
 Markdown file as a separate system-context section, independent of template overrides.
 That section is refreshed on every model call and participates in the normal token budget.
 User autonomy receives that user's identity and
@@ -256,10 +255,6 @@ Selected skill's Markdown content, without the generated Skill heading. Empty wi
 
 Boolean: true only for a user-specific autonomy conversation. False/empty elsewhere. The shipped optional section preserves that mode's reminder and notification guidance.
 
-### `{{HEARTBEAT}}`
-
-Current heartbeat instruction Markdown for generic autonomy, without a heading. Empty in other contexts, if absent, or if its provider fails; the failure is logged. Existing heartbeat instructions and automation settings retain their authority.
-
 ### `{{INNER_THOUGHT}}`
 
 Thought-session guidance from `@/INNER_THOUGHT.md` or the shipped default. Available only in a bound private thought conversation. The subconscious template places it explicitly; it is not silently appended to additional instructions. The existing guidance file and its voice are preserved.
@@ -332,7 +327,7 @@ media projections, rolling selection and token budgets retain their own logic.
 Protocol-specific runtime observations (job receipts, checkpoints, steering and
 recovery events), loop/rate-limit handling and corrective retry messages remain
 in their existing request/transport paths. They are task/runtime state rather
-than a second base system prompt. SOUL/USER/agent/skill/heartbeat contents and
+than a second base system prompt. SOUL/USER/agent/skill/topic contents and
 playbook-authored prompts remain editable in their existing stores. The template
 controls where those authoritative documents appear, not their ownership.
 

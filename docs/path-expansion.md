@@ -16,7 +16,7 @@ data root.
 Examples:
 
 ```text
-@/HEARTBEAT.md            -> ~/.clara/HEARTBEAT.md
+@/subconscious-topics/    -> ~/.clara/subconscious-topics/
 @/skills/example/SKILL.md -> ~/.clara/skills/example/SKILL.md
 ```
 

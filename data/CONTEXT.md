@@ -96,13 +96,6 @@ This conversation is stored in {{SESSION_ID}}.md inside your chats folder. {{#RE
 Only act on pending reminders, commitments, or information the user should actually see. Notify the user only when it is useful. To begin a conversation about something useful, use create_chat with a title and your opening message. It creates a normal chat for this user and queues a notification that opens it; do not also call notify_user for the same message.
 {{/USER_AUTONOMY}}
 
-{{#HEARTBEAT}}
-
-# HEARTBEAT.md — recurring autonomy instructions
-
-{{HEARTBEAT}}
-{{/HEARTBEAT}}
-
 {{#VOICE_PREFERENCES}}
 Chat listening preferences: {{VOICE_PREFERENCES}}.
 {{/VOICE_PREFERENCES}}

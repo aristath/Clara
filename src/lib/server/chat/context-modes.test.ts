@@ -14,7 +14,6 @@ vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }
 vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
 vi.mock("../memory/vocabulary-context", () => ({ memoryVocabularyContext: () => Promise.resolve("TAXONOMY_MARKER") }))
 vi.mock("../inner-voice/instructions", () => ({ loadInnerInstructions: () => "INNER_MARKER" }))
-vi.mock("../autonomy/heartbeat", () => ({ loadHeartbeatInstructions: () => Promise.resolve("HEARTBEAT_MARKER") }))
 vi.mock("../shortcodes/snapshot", () => ({
 	loadShortcodeSnapshot: () => ({
 		recipes: [],
@@ -67,7 +66,6 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 		])
 			expect(text).toContain(marker)
 		expect(text.includes("INNER_MARKER")).toBe(mode === "subconscious")
-		expect(text.includes("HEARTBEAT_MARKER")).toBe(mode === "autonomy")
 		expect(text.includes("USER_MARKER")).toBe(mode === "chat")
 		if (mode !== "chat") {
 			expect(text.indexOf("# My private thinking")).toBeLessThan(text.indexOf("SOUL_MARKER"))
@@ -107,8 +105,7 @@ it.each([
 	const text = frame.render()
 	for (const marker of ["SOUL_MARKER", "ROOM_MARKER", "BRANCH_AGENT", "BRANCH_SKILL", "BRANCH_INSTRUCTIONS"])
 		expect(text).toContain(marker)
-	for (const marker of ["USER_MARKER", "INNER_MARKER", "HEARTBEAT_MARKER", "My own-time instructions"])
-		expect(text).not.toContain(marker)
+	for (const marker of ["USER_MARKER", "INNER_MARKER"]) expect(text).not.toContain(marker)
 	expect(text).toContain("delegated branch")
 	expect(frame.newThought).toContain("continuation of the same delegated branch")
 	expect(frame.newThought).not.toContain("choose an available ending")

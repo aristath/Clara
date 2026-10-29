@@ -27,11 +27,6 @@ describe("SettingsView rolling context", () => {
 			contextCompaction: { enabled: true, model: "summary-model" },
 		} as Settings)
 		vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
-		vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
-			content: "Check the garden.\n",
-			filename: "HEARTBEAT.md",
-			maxBytes: 32 * 1024,
-		})
 		vi.spyOn(clara.health, "get").mockResolvedValue({ llm: { models: ["chat-model", "summary-model"] } })
 		vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
 
