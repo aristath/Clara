@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type OpenAI from "openai"
+import OpenAI from "openai"
 import { createLoopProtectedChatCompletion, streamLoopProtectedChatCompletion } from "./loop-protected-chat"
 import { recollectionMessage } from "../chat/related-memories"
 import { LLMOutputLoopError } from "./repetition-guard"
@@ -19,6 +19,55 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
+	it.each([false, true])(
+		"propagates SDK cancellation instead of a successful stream (partial output=%s)",
+		async (partial) => {
+			const controller = new AbortController()
+			let cancel!: () => void
+			const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => {
+				const body = new ReadableStream<Uint8Array>({
+					start(stream) {
+						if (partial)
+							stream.enqueue(
+								new TextEncoder().encode(
+									'data: {"choices":[{"index":0,"delta":{"content":"Hello"}}]}\n\n',
+								),
+							)
+						const abort = () => stream.error(new DOMException("Aborted", "AbortError"))
+						init?.signal?.addEventListener("abort", abort, { once: true })
+						cancel = () => controller.abort()
+					},
+				})
+				return Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } }))
+			})
+			const client = new OpenAI({ apiKey: "test", fetch })
+			const stream = streamLoopProtectedChatCompletion(
+				client,
+				{
+					model: "test",
+					messages: [{ role: "user", content: "Hello" }],
+					stream: true,
+				},
+				{ signal: controller.signal },
+			)
+			const first = stream.next()
+			await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+			if (partial) {
+				expect(await first).toMatchObject({
+					done: false,
+					value: { choices: [{ delta: { content: "Hello" } }] },
+				})
+				cancel()
+				await expect(stream.next()).rejects.toMatchObject({ name: "AbortError" })
+			} else {
+				const rejected = expect(first).rejects.toMatchObject({ name: "AbortError" })
+				cancel()
+				await rejected
+			}
+			expect(fetch).toHaveBeenCalledOnce()
+		},
+	)
+
 	it.each([6, 11])(
 		"steers through more than three loops and respects the ten-retry limit (loops=%s)",
 		async (loops) => {

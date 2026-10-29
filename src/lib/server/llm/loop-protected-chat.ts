@@ -86,6 +86,9 @@ export async function* streamLoopProtectedChatCompletion(
 				if (loop.error && action !== "log") throw loop.error
 				yield chunk
 			}
+			// The SDK can end its iterator silently when the caller aborts.
+			// Preserve cancellation instead of reporting an empty successful response.
+			parentSignal?.throwIfAborted()
 			if (loop.error && action !== "log") throw loop.error
 			return
 		} catch (err) {

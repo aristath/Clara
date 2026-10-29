@@ -29,16 +29,6 @@ export function requireVoiceChat(sessionId: string) {
 
 const pendingReplies = new Map<string, { unsubscribe: () => void }>()
 
-/** Called at speech onset; do not start another reply until a transcript is submitted. */
-export function interruptVoiceReply(sessionId: string) {
-	requireVoiceChat(sessionId)
-	const key = `${currentUserId()}:${sessionId}`
-	pendingReplies.get(key)?.unsubscribe()
-	pendingReplies.delete(key)
-	const active = getChatRun(null, sessionId)
-	if (active) abortChatRun(active)
-}
-
 function startVoiceReply(sessionId: string) {
 	const session = requireVoiceChat(sessionId)
 	const { completion } = startPersistentChatRun({
@@ -55,6 +45,8 @@ function startVoiceReply(sessionId: string) {
 
 /** Persist speech, interrupt the current run, then reply after its cancellation settles. */
 export function submitVoiceCommand(sessionId: string, text: string) {
+	text = text.trim()
+	if (!text) return
 	requireVoiceChat(sessionId)
 	const content: MessageContent = {
 		version: 2,
