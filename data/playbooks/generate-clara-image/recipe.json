@@ -1,6 +1,6 @@
 {
 	"default_model": "krea",
-	"default_style": null,
+	"default_style": "softwatercolor",
 	"explicit": false,
 	"style_strength": 1,
 	"reid_strength": 1,

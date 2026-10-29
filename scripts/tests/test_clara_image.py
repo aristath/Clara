@@ -75,7 +75,7 @@ class ImageTests(unittest.TestCase):
         )
         self.assertEqual(settings["prompt"], request["prompt"])
         self.assertEqual(len(refs), 1)
-        self.assertEqual(graph["20"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(graph["20"]["inputs"]["model"], ["41", 0])
         self.assertEqual(graph["30"]["inputs"]["model"], ["20", 0])
         self.assertEqual(graph["21"]["inputs"]["model"], ["30", 0])
         self.assertEqual(graph["20"]["inputs"]["strength_model"], 0.8)
@@ -89,7 +89,7 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
         self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
 
-    def test_explicit_opt_in_loads_exactly_both_anatomy_adapters_before_identity_and_style(self):
+    def test_both_anatomy_adapters_always_load_before_identity_and_style_preserving_explicit(self):
         for model in ("krea", "krea-lusty"):
             for flag in (None, False, True):
                 for reference in (False, True):
@@ -99,7 +99,7 @@ class ImageTests(unittest.TestCase):
                         ):
                             request = {
                                 "model": model,
-                                "prompt": "An explicit anatomical description is not an opt-in.",
+                                "prompt": "A woman walks beside a dog in the countryside.",
                             }
                             if flag is not None:
                                 request["explicit"] = flag
@@ -115,18 +115,15 @@ class ImageTests(unittest.TestCase):
                             self.assertIs(settings["explicit"], flag is True)
                             last = ["1", 0]
                             for key, (filename, strength) in enumerate(image.ANATOMY_LORAS, 40):
-                                if flag is True:
-                                    self.assertEqual(
-                                        graph[str(key)]["inputs"],
-                                        {
-                                            "model": last,
-                                            "lora_name": filename,
-                                            "strength_model": strength,
-                                        },
-                                    )
-                                    last = [str(key), 0]
-                                else:
-                                    self.assertNotIn(str(key), graph)
+                                self.assertEqual(
+                                    graph[str(key)]["inputs"],
+                                    {
+                                        "model": last,
+                                        "lora_name": filename,
+                                        "strength_model": strength,
+                                    },
+                                )
+                                last = [str(key), 0]
                             if reference:
                                 self.assertEqual(graph["20"]["inputs"]["model"], last)
                                 last = ["20", 0]
@@ -146,7 +143,7 @@ class ImageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Krea"):
             image.normalize({"model": "qwen-image-2.1", "prompt": "A garden.", "explicit": True})
         for filename, _ in image.ANATOMY_LORAS:
-            with self.assertRaisesRegex(ValueError, "only by explicit"):
+            with self.assertRaisesRegex(ValueError, "always enabled"):
                 image.normalize(
                     {
                         "model": "krea",
@@ -155,6 +152,19 @@ class ImageTests(unittest.TestCase):
                         "style": {"filename": filename, "strength": 1},
                     }
                 )
+
+    def test_missing_anatomy_adapter_rejects_every_krea_job_before_submission(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = image.ImageService.__new__(image.ImageService)
+            service.root = Path(tmp) / "qwen"
+            service.krea_root = Path(tmp) / "krea"
+            service.krea_runtime = {"backend": "CUDA"}
+            for flag in (False, True):
+                with (
+                    self.subTest(explicit=flag),
+                    self.assertRaisesRegex(ValueError, "anatomy adapters"),
+                ):
+                    service.submit({"model": "krea", "prompt": "A garden", "explicit": flag})
 
     def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
         for change in [

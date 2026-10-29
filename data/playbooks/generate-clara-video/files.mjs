@@ -147,7 +147,11 @@ switch (process.env.OPERATION) {
 	case "compose": {
 		const request = JSON.parse(process.env.REQUEST)
 		const identities = JSON.parse(process.env.IDENTITIES)
-		if (!Array.isArray(identities) || identities.length !== request.entities.length)
+		const hasVisualReference =
+			process.env.START_FRAME ||
+			request.args.start_frame ||
+			[request.args.reference_images, request.args.reference_videos].some((value) => value?.length)
+		if (!Array.isArray(identities) || identities.length !== (hasVisualReference ? 0 : request.entities.length))
 			throw new Error("Identity count differs from the frozen video request")
 		const args = {
 			...request.args,

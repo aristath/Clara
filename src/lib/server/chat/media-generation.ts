@@ -36,7 +36,7 @@ const labels: Record<string, string> = {
 	style: "Style",
 	style_strength: "Style strength",
 	reid_strength: "Identity reference strength",
-	explicit: "Anatomy adapters",
+	explicit: "Explicit image",
 	transparent_background: "Transparent background",
 	sampler: "Sampler",
 	scheduler: "Scheduler",

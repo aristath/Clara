@@ -99,7 +99,7 @@ async function createImage(
 	const explicit = optionalBooleanArg(args.explicit, "explicit") ?? recipe.explicit ?? false
 	if (explicit && !isKrea) throw new Error("Explicit anatomy adapters require a Krea model")
 	if (!isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
-	const styleId = optionalStringArg(args.style, "style") ?? recipe.default_style
+	const styleId = optionalStringArg(args.style, "style") ?? (isKrea ? recipe.default_style : null)
 	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
 	if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
 	if (style && !isKrea) throw new Error("Style LoRAs are supported only by Krea; use style: none with Qwen")

@@ -31,12 +31,9 @@ def krea_workflow(settings, job_id, references):
     node(2, "CLIPLoader", clip_name=encoder, type="krea2", device="default")
     node(3, "VAELoader", vae_name=KREA_VAE)
     model = ["1", 0]
-    if settings.get("explicit") is True:
-        for key, (filename, strength) in enumerate(ANATOMY_LORAS, 40):
-            node(
-                key, "LoraLoaderModelOnly", model=model, lora_name=filename, strength_model=strength
-            )
-            model = [str(key), 0]
+    for key, (filename, strength) in enumerate(ANATOMY_LORAS, 40):
+        node(key, "LoraLoaderModelOnly", model=model, lora_name=filename, strength_model=strength)
+        model = [str(key), 0]
     if references:
         node(
             20,

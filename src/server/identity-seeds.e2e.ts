@@ -804,12 +804,12 @@ it("generates Clara from the shared text identity without querying seed or home 
 	).identities[0].description
 	expect(generations[before]).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
-		prompt: appearance + "\n\n" + scene,
+		prompt: appearance + "\n\n" + scene + "\n\nArt Deco watercolor style",
 		references: [],
 		steps: 8,
 		guidance: 1,
 	})
-	expect(generations[before].style).toBeUndefined()
+	expect(generations[before].style).toMatchObject({ id: "softwatercolor", strength: 1 })
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "visual-identity",
@@ -1063,7 +1063,7 @@ async function generateClaraVideo(inputs: Record<string, string | number | boole
 	return generateClara(inputs, "ari", "low", "generate-clara-video")
 }
 
-it("generates a Krea starting frame and WAN video using the same shared text identity", async () => {
+it("uses text identity for the Krea starting frame and its saved style without identity for WAN", async () => {
 	const scene = "  Clara slowly writes in her notebook.\nA quiet, wistful evening.  "
 	const videoBefore = videoGenerations.length,
 		imageBefore = generations.length,
@@ -1083,13 +1083,14 @@ it("generates a Krea starting frame and WAN video using the same shared text ide
 		include_audio: false,
 		start_frame: { mime: "image/png" },
 	})
-	expect(video.prompt).toContain(scene)
-	expect(video.prompt).toContain("35-year-old")
+	expect(video.prompt).toBe(scene.trimEnd() + "\n\nArt Deco watercolor style")
 	expect(image.prompt).toContain("35-year-old")
+	expect(image.prompt).toContain("Art Deco watercolor style")
 	expect(video.reference_images).toBeUndefined()
 	expect(video.negative_prompt).toBeUndefined()
 	expect(video.provenance).toMatchObject({
-		identities: [{ subject: "Clara", recipe_sha256: expect.any(String) as unknown }],
+		identities: [],
+		start_frame_style: { id: "softwatercolor", trigger: "Art Deco watercolor style", strength: 1 },
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("ari", async () => {
@@ -1101,11 +1102,73 @@ it("generates a Krea starting frame and WAN video using the same shared text ide
 	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", completed.runId))).toBe(false)
 })
 
-it("uses explicit WAN endpoints without creating an image and supports an empty identity", async () => {
+it.each([
+	["retroanime", "Purple retro anime style", false],
+	["softwatercolor", "Art Deco watercolor style", false],
+	["darkbrush", "monochrome ink wash style", true],
+] as const)("animates an existing %s image using saved %s (local path=%s)", async (style, trigger, path) => {
+	const image = await generateClara({ prompt: "Clara walks beside a dog.", style })
+	expect(image.result.ok, image.result.text).toBe(true)
+	let startFrame = image.result.attachments![0].assetId
+	if (path) {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { getAssetLocalPath } = await import("$lib/server/chat/assets")
+		startFrame = runWithUserContext("ari", () => getAssetLocalPath(startFrame))
+	}
+	const completed = await generateClaraVideo({ prompt: "She keeps walking.", start_frame: startFrame })
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(videoGenerations.at(-1)).toMatchObject({
+		prompt: "She keeps walking.\n\n" + trigger,
+		provenance: { identities: [], start_frame_style: { id: style, trigger, strength: 1 } },
+	})
+})
+
+it.each([
+	{ style: "none", style_strength: 1 },
+	{ style: "retroanime", style_strength: 0 },
+])("does not add a style line for an unstyled or disabled-style source %j", async (options) => {
+	const image = await generateClara({ prompt: "Clara walks beside a dog.", ...options })
+	expect(image.result.ok, image.result.text).toBe(true)
+	const completed = await generateClaraVideo({
+		prompt: "She keeps walking.",
+		start_frame: image.result.attachments![0].assetId,
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(videoGenerations.at(-1)!.prompt).toBe("She keeps walking.")
+	expect(videoGenerations.at(-1)!.provenance).not.toHaveProperty("start_frame_style")
+})
+
+it("appends the source image's saved custom trigger exactly once instead of using today's style catalogue", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	const trigger = "Saved hand-painted woodland style"
+	const image = await runWithUserContext("ari", () =>
+		saveAssetBuffer(png, {
+			filename: "historical-style.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "edit_image",
+				parameters: { style: { id: "retroanime", trigger, strength: 0.7 } },
+			},
+		}),
+	)
+	const completed = await generateClaraVideo({
+		prompt: trigger + "\nShe keeps walking.\n\n" + trigger,
+		start_frame: image.id,
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(videoGenerations.at(-1)!.prompt.trim()).toBe("She keeps walking.\n\n" + trigger)
+	expect(videoGenerations.at(-1)!.provenance).toMatchObject({
+		identities: [],
+		start_frame_style: { asset_id: image.id, id: "retroanime", trigger, strength: 0.7 },
+	})
+})
+
+it("uses existing WAN endpoints without creating an image or resolving default text identity", async () => {
 	const before = generations.length
 	const completed = await generateClaraVideo({
 		prompt: "A boat drifts",
-		entities: [],
 		start_frame: ids.best,
 		end_frame: ids.second,
 		frames: 17,
@@ -1152,6 +1215,7 @@ it("forwards numeric duration and resolution, explicit silent audio, and existin
 		reference_image_size: "max",
 	})
 	expect(completed.result.ok).toBe(true)
+	expect(videoGenerations.at(-1)!.prompt).toContain("35-year-old")
 	expect(videoGenerations.at(-1)).toMatchObject({
 		duration_seconds: 6,
 		width: 768,
@@ -1170,6 +1234,22 @@ it("forwards numeric duration and resolution, explicit silent audio, and existin
 		height: 768,
 		duration_seconds: 6,
 		include_audio: false,
+	})
+})
+
+it("uses MiniMax image references without resolving or injecting default text identity", async () => {
+	const scene = "Clara walks beside her dog."
+	const completed = await generateClaraVideo({
+		prompt: scene,
+		model: "minimax-h3",
+		reference_images: [ids.best],
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(completed.child).toBeUndefined()
+	expect(videoGenerations.at(-1)).toMatchObject({
+		prompt: scene,
+		reference: { mime: "image/png" },
+		provenance: { identities: [] },
 	})
 })
 

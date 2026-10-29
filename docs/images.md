@@ -66,21 +66,21 @@ The numeric `seed` controls randomness; it is distinct from a reference image.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
 
-## Explicit anatomy adapters
+## Standard Krea anatomy adapters
 
-Clara chooses `explicit: true` when she wants both anatomy adapters. Omit it or
-pass `false` to leave both unloaded; the prompt never enables them automatically.
-The editable recipe starts with `explicit: false`. Both generation and editing
-accept the flag. Qwen rejects `explicit: true`, since these adapters are for Krea.
+Both anatomy adapters load for every Krea generation and edit, including the
+starting images created by the video playbook. Loading is independent of the
+prompt, selected style and `explicit` flag. The editable recipe still starts
+with `explicit: false`; both generation and editing retain that flag and record
+its resolved value. Qwen retains its existing rejection of `explicit: true`.
 The two adapters are `krea2_romix_anatomy_both.safetensors` at 1.0 and
 `krea2_romix_anatomy.safetensors` at 0.3. Their filenames and strengths are fixed
 in the Krea workflow; there is no arbitrary LoRA request parameter.
 
-Use `<image explicit="true" style="retroanime">...</image>` or pass
-`inputs: { prompt: "...", explicit: true }` to `generate-clara-image`. Style
-selection and strengths work as before. Explicit controls anatomy loading only;
-it does not filter, rewrite or classify prompts. Asset provenance records the
-resolved boolean, and the backend workflow records the actual adapter chain.
+The `explicit` flag does not filter, rewrite or classify prompts. Sensitive-media
+classification and concealment continue to use `nsfw`, independently of adapter
+loading. Ordinary images do not become sensitive merely because the standard
+adapter chain is enabled. The backend workflow records the actual adapter chain.
 
 The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
 is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
@@ -90,14 +90,17 @@ keeps its original encoder.
 ## Styles and references
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
-LoRA, trigger, display name and default strength. Available initial IDs are darkbrush, dotmatrix,
+LoRA, trigger, display name and default strength. The initial Krea default is
+`softwatercolor` (Soft Watercolor · Art Deco) at strength 1, with the trigger
+`Art Deco watercolor style`. Other styles remain selectable. Qwen does not
+inherit the Krea style default. Available initial IDs are darkbrush, dotmatrix,
 kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur and
 vintagetarot. Style selection loads the LoRA and appends its trigger at the end
 of the identity-plus-scene prompt. `style: "none"` disables styling; strength zero
 disables both adapter and trigger. Qwen does not accept Krea styles.
 
 Krea accepts one explicit image and automatically activates ReID with vision and
-VAE reference conditioning. Anatomy adapters load first when explicit is enabled, then ReID, then the
+VAE reference conditioning. Anatomy adapters always load first, then ReID, then the
 selected style adapter, with separate strengths. No reference means no ReID and ordinary text-to-image generation.
 Qwen retains up to ten ordered references, addressed as `<image1>`, `<image2>`,
 etc. Do not apply Qwen's numbered-reference instructions to the Krea workflow.

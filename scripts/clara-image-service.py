@@ -121,7 +121,9 @@ def normalize(data):
         ):
             raise ValueError("Invalid Krea style adapter")
         if style["filename"] in {filename for filename, _ in ANATOMY_LORAS}:
-            raise ValueError("Anatomy adapters are controlled only by explicit, not style")
+            raise ValueError(
+                "Anatomy adapters are always enabled for Krea; choose a separate style adapter"
+            )
         result["style"] = style if style["strength"] > 0 else None
     reid = data.get("reid_strength", 1)
     if type(reid) not in (float, int) or not math.isfinite(reid) or not 0 <= reid <= 2:
@@ -422,10 +424,10 @@ class ImageService:
         runtime = self.krea_root if is_krea and getattr(self, "krea_runtime", None) else self.root
         if is_krea and not getattr(self, "krea_runtime", None):
             raise ValueError("Krea CUDA runtime is not provisioned; no job submitted")
-        if settings["explicit"] and any(
+        if is_krea and any(
             not (runtime / "models/loras" / filename).is_file() for filename, _ in ANATOMY_LORAS
         ):
-            raise ValueError("Explicit anatomy adapters are not installed; no job submitted")
+            raise ValueError("Krea anatomy adapters are not installed; no job submitted")
         if (
             settings.get("style")
             and not (runtime / "models/loras" / settings["style"]["filename"]).is_file()
