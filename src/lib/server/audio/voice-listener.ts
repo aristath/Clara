@@ -10,7 +10,7 @@ import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { audioInputs, isAudioRecordingActive } from "../integrations/audio-input"
 import { isAudioPlaybackActive } from "../integrations/audio-output"
 import { openRecognitionStream } from "../integrations/asr-stream"
-import { interruptVoiceReply, requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
+import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 
 import { focusedVoiceTarget } from "./voice-focus"
 import { subscribeSessionChanges } from "./session-changes"
@@ -283,7 +283,6 @@ async function start(listener: Listener, wake: Wake, device: string) {
 		if (prebuffer.length > 25) prebuffer.shift()
 		if (wake.mode === "always-on" ? !event.speech : !event.wake) return
 		requireVoiceChat(wake.sessionId)
-		interruptVoiceReply(wake.sessionId)
 		error = ""
 		utteranceId = randomUUID()
 		const recognitionId = utteranceId
