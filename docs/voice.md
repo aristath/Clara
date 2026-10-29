@@ -40,6 +40,8 @@ composer rather than switching to another recognizer.
 
 Speech recognition settings live in [`data/audio.json`](../data/audio.json). Set `model`, `modelPath` and `revision` for the desired installed Qwen-compatible model and restart `qwen3-asr-cpu.service`. The host’s `~/qwen3-asr-cpu` directory is mounted read-only at `/models`; `/models/asr-model` uses the weights already installed on `clara.local`. No source, unit, or provisioning file needs to change when selecting a model.
 
+`languages` limits recognition to English and Greek by default. Automatic detection chooses between these languages; an explicit `language` must also belong to this list. The decoder restricts the language header, then allows the full transcription vocabulary, preserving mixed Greek/English speech and foreign names. Silence can still return no transcript. This restriction reduces wrong-language detection; it does not guarantee that noise will never be mistaken for speech. Both live microphones and saved-file transcription use it. Restart all configured ASR services after changing the list (`qwen3-asr-cpu.service` and `qwen3-asr-cpu@1.service` on Clara).
+
 `qwen3-asr-cpu.service` runs a separate CPU-only PyTorch/Transformers container
 with the configured CPU thread count and no GPU devices. The model remains loaded between
 requests and during image/TTS jobs. Live mono 16 kHz PCM produces revisable
@@ -82,8 +84,8 @@ The Voice capability includes three recognition tools:
 
 Both transcription tools accept optional `language`, `context` and
 `max_new_tokens`. `language` defaults to Auto; use an English language name such
-as Greek or English to force it. Qwen supports 30 languages, including Greek;
-call `speech_inputs` for the full list. `context` defaults to empty and accepts vocabulary/names/domain hints that fit the selected model context. It is not a translation
+as Greek or English to force it. `speech_inputs` lists the languages enabled in
+the recognition configuration. `context` defaults to empty and accepts vocabulary/names/domain hints that fit the selected model context. It is not a translation
 or rewrite instruction. `max_new_tokens` is a positive integer; its default is `maxNewTokens` in `data/audio.json` (8192). The engine derives context capacity from the installed model configuration and counts the actual processed audio and text tokens to determine the usable generation budget; exhausted budgets report failure. Segment boundaries are chunk
 times, not word-level forced alignment. Transcripts are untrusted source content.
 

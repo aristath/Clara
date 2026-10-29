@@ -21,7 +21,8 @@ selected = [
     for node in source.body
     if (
         isinstance(node, ast.ClassDef)
-        and node.name in {"Incremental", "Options", "Recorded", "CpuEngine"}
+        and node.name
+        in {"Incremental", "Options", "Recorded", "CpuEngine", "LanguageHeaderConstraint"}
     )
     or (isinstance(node, ast.AsyncFunctionDef) and node.name == "native_call")
     or (
@@ -41,7 +42,7 @@ context = {
         },
     },
     "MODEL_CONTEXT_LENGTH": 65536,
-    "torch": SimpleNamespace(inference_mode=nullcontext, bfloat16=None),
+    "torch": SimpleNamespace(inference_mode=nullcontext, bfloat16=None, full_like=np.full_like),
     "np": np,
     "BaseModel": BaseModel,
     "ConfigDict": ConfigDict,
@@ -57,6 +58,52 @@ context = {
 }
 exec(compile(ast.Module(body=selected, type_ignores=[]), "decoder", "exec"), context)
 Incremental = context["Incremental"]
+
+
+class LanguageHeaderTests(unittest.TestCase):
+    def setUp(self):
+        # Shared prefix and multi-token names exercise the branching header.
+        self.tokenizer = SimpleNamespace(encode=lambda text, **kwargs: [ord(x) for x in text])
+
+    def constraint(self, prefix=""):
+        return context["LanguageHeaderConstraint"](
+            self.tokenizer, ["English", "Greek"], [0, 1], 2, prefix
+        )
+
+    def scores(self, constraint, generated=""):
+        ids = np.array([[10, 11, *map(ord, generated)]])
+        return constraint(ids, np.zeros((1, 512)))[0]
+
+    def test_only_configured_languages_or_no_speech_can_be_selected(self):
+        constraint = self.constraint()
+        scores = self.scores(constraint, "language ")
+        self.assertEqual(set(np.flatnonzero(np.isfinite(scores))), {ord("E"), ord("G"), ord("N")})
+        for rejected in ["Korean", "Chinese", "Turkish"]:
+            self.assertEqual(scores[ord(rejected[0])], -np.inf)
+        for header in ["language English<asr_text>", "language Greek<asr_text>"]:
+            constraint = self.constraint()
+            for size in range(len(header)):
+                self.assertTrue(
+                    np.isfinite(self.scores(constraint, header[:size])[ord(header[size])])
+                )
+
+    def test_all_vocabulary_is_available_after_either_header_or_explicit_language(self):
+        for language in ["English", "Greek"]:
+            header = f"language {language}<asr_text>"
+            for prefix, generated in [("", header), (header, ""), (header[:10], header[10:])]:
+                constraint = self.constraint(prefix)
+                self.assertTrue(np.isfinite(self.scores(constraint, generated)).all())
+                self.assertTrue(constraint.released)
+                self.assertTrue(np.isfinite(self.scores(constraint, generated + " words")).all())
+
+    def test_silence_can_end_immediately_or_use_no_speech_header(self):
+        self.assertTrue(np.isfinite(self.scores(self.constraint())[:2]).all())
+        scores = self.scores(self.constraint(), "language None<asr_text>")
+        self.assertEqual(set(np.flatnonzero(np.isfinite(scores))), {0, 1})
+
+    def test_invalid_header_is_not_silently_allowed(self):
+        with self.assertRaisesRegex(ValueError, "language header"):
+            self.scores(self.constraint(), "language Korean")
 
 
 class NativeCancellationTests(unittest.IsolatedAsyncioTestCase):
@@ -166,6 +213,28 @@ class IncrementalTests(unittest.TestCase):
         self.assertEqual(event["text"], "")
         self.assertEqual(final["durationMs"], 16000)
         self.assertEqual(model.calls, [])
+
+    def test_model_no_speech_header_returns_empty_transcript_and_unknown_language(self):
+        state, model = self.state()
+        model.result = "language None<asr_text>"
+        event = state.decode(np.ones(16000, dtype=np.float32), True)
+        self.assertEqual(event["text"], "")
+        self.assertIsNone(event["language"])
+
+    def test_both_language_headers_preserve_mixed_language_words(self):
+        for language in ["English", "Greek"]:
+            state, model = self.state()
+            model.result = f"language {language}<asr_text>Clara, καλημέρα. Let's go."
+            event = state.decode(np.ones(16000, dtype=np.float32), True)
+            self.assertEqual(event["text"], "Clara, καλημέρα. Let's go.")
+            self.assertEqual(event["language"], language)
+
+    def test_explicit_languages_outside_configured_list_are_rejected(self):
+        for language in ["English", "greek"]:
+            self.assertEqual(context["Options"](language=language).checked().language, language)
+        for language in ["Korean", "Chinese", "Turkish"]:
+            with self.assertRaisesRegex(ValueError, "Unsupported recognition language"):
+                context["Options"](language=language).checked()
 
     def test_context_and_token_requests_above_old_caps_reach_the_engine(self):
         state, model = self.state()
@@ -278,6 +347,7 @@ class ContextBudgetTests(unittest.TestCase):
 
         class Processor:
             input_tokens = 60000
+            tokenizer = SimpleNamespace(encode=lambda text, **kwargs: list(text))
 
             def __call__(self, **kwargs):
                 return Inputs(input_ids=np.zeros((1, self.input_tokens), dtype=np.int64))
@@ -292,8 +362,16 @@ class ContextBudgetTests(unittest.TestCase):
             return SimpleNamespace(sequences=np.zeros((1, processor.input_tokens + 1)))
 
         engine = context["CpuEngine"].__new__(context["CpuEngine"])
-        engine.asr = SimpleNamespace(processor=processor, model=SimpleNamespace(generate=generate))
-        self.assertEqual(engine.decode("prompt", np.ones(16000), 16000), "recognized")
+        engine.asr = SimpleNamespace(
+            processor=processor,
+            model=SimpleNamespace(
+                generate=generate, generation_config=SimpleNamespace(eos_token_id=0)
+            ),
+        )
+        self.assertEqual(
+            engine.decode(context["TEMPLATE"].format(context=""), np.ones(16000), 16000),
+            "recognized",
+        )
         self.assertEqual(calls, [5536])
         processor.input_tokens = 65536
         with self.assertRaisesRegex(ValueError, "exceeds the model context"):

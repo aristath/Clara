@@ -129,7 +129,8 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 			Repo     string `json:"repo"`
 			Revision string `json:"revision"`
 		} `json:"models"`
-		Defaults Options `json:"defaults"`
+		Defaults  Options  `json:"defaults"`
+		Languages []string `json:"languages"`
 	}
 	metadataCtx, cancelMetadata := context.WithTimeout(ctx, time.Duration(config.Limits.MetadataTimeoutSeconds)*time.Second)
 	err = request(metadataCtx, client, config.BaseURL, nil, &metadata, config.Limits.MaxResponseBytes)
@@ -153,7 +154,7 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 	if options.MaxNewTokens < 1 {
 		return Transcript{}, fmt.Errorf("invalid recognition options")
 	}
-	identity, err := json.Marshal([]any{"pcm16k", digest, config.BaseURL, metadata.Model, metadata.Models.Revision, options})
+	identity, err := json.Marshal([]any{"pcm16k", digest, config.BaseURL, metadata.Model, metadata.Models.Revision, metadata.Languages, options})
 	if err != nil {
 		return Transcript{}, err
 	}
