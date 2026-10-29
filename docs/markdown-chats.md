@@ -1,5 +1,11 @@
 # Markdown conversation storage
 
+The Markdown codec, file operations and lexical conversation search run in the
+independent Go package [`packages/conversations`](../packages/conversations/README.md).
+TypeScript retains the existing synchronous interfaces, runtime caches, streamed
+output and application lifecycle hooks. The conversion preserves the file format
+and behavior described below.
+
 Each conversation has one authoritative file:
 `~/.clara/users/<user-id>/chats/<conversation-id>.md` for active chats, or
 `~/.clara/users/<user-id>/chats/archived/<conversation-id>.md` for archived chats.

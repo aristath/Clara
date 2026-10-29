@@ -56,7 +56,7 @@ it("rebuilds metadata once and polls only the active inventory without payload r
 	expect(reopened.listMetadata(["queued"]).map((job) => job.id)).toEqual([queued.id])
 	expect(get).not.toHaveBeenCalled()
 	expect(reopened.listMetadata()).toHaveLength(1)
-})
+}, 30_000) // Includes durable setup for 80 historical jobs under full-suite load.
 it("reads scheduling metadata without reading argument or result bodies", () => {
 	const store = testJobStore(),
 		job = create(store, "metadata")

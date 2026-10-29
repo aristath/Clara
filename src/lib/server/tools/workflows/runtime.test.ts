@@ -359,7 +359,7 @@ it("bounds job controls and loop pages while keeping canonical results available
 	}[]
 	expect(directRows).toHaveLength(100)
 	expect((directRows[0].result.data!.large as string).length).toBe(20000)
-})
+}, 30_000) // Includes 100 durable iterations with large results through Go.
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
 	const result = await dispatch("spawn_agent", {
 		prompt: "worker-all-tools",

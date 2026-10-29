@@ -3,36 +3,23 @@ import { invalidateFollowUp } from "./follow-up-store.ts"
 import { recordReplyChanges } from "./read-state.ts"
 import { clearMessageEmbeddings, pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
-import { assertChatDirectory } from "./file-records.ts"
-import { randomUUID } from "node:crypto"
-import {
-	constants,
-	closeSync,
-	existsSync,
-	fsyncSync,
-	lstatSync,
-	linkSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs"
+import { conversationQuery } from "./conversation-engine.ts"
 import { join } from "node:path"
 import { compactSource } from "./compact-view.ts"
-import { writeDocument, observeDocument, inheritDocumentRevision, documentPath, documentFiles } from "./document.ts"
+import {
+	writeDocument,
+	observeDocument,
+	inheritDocumentRevision,
+	documentPath,
+	documentFiles,
+	documentRevision,
+	documentSnapshot,
+} from "./document.ts"
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { publishSessionChange } from "../audio/session-changes.ts"
-import {
-	parseMarkdownChat,
-	parseChatMetadata,
-	type FileChatMessage,
-	type FileChatMetadata,
-	type MarkdownChat,
-} from "./markdown.ts"
+import { type FileChatMessage, type FileChatMetadata, type MarkdownChat } from "./markdown.ts"
 
 export function chatsDirectory(userId = currentUserId()): string {
 	return join(userDataDir(userId), "chats")
@@ -88,14 +75,7 @@ export class FileChatStore {
 	}
 
 	private root(create = false): boolean {
-		assertChatDirectory(this.directory)
-		if (!existsSync(this.directory)) {
-			if (!create) return false
-			mkdirSync(this.directory, { recursive: true, mode: 0o700 })
-		}
-		const stat = lstatSync(this.directory)
-		if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Chats directory must be a real directory")
-		return true
+		return conversationQuery({ op: "root", directory: this.directory, create })
 	}
 
 	path(id: string): string {
@@ -109,7 +89,7 @@ export class FileChatStore {
 	read(id: string): MarkdownChat | null {
 		const chat = this.readCached(id)
 		if (!chat || chat.metadata.meta.deleted) return null
-		const snapshot = observeDocument(structuredClone(chat), this.historyRevision(id)!)
+		const snapshot = observeDocument(structuredClone(chat), this.historyRevision(id)!, chat)
 		const live = liveMessages.get(this.liveKey(id))
 		if (this.liveEnabled && live)
 			for (const message of snapshot.messages) {
@@ -124,47 +104,37 @@ export class FileChatStore {
 	readArchive(id: string): MarkdownChat | null {
 		const chat = this.readCached(id)
 		return chat && !chat.metadata.meta.deleted
-			? observeDocument(structuredClone(chat), this.historyRevision(id)!)
+			? observeDocument(structuredClone(chat), this.historyRevision(id)!, chat)
 			: null
 	}
 
 	private readCached(id: string): MarkdownChat | null {
-		const path = this.path(id)
-		if (!this.root() || !existsSync(path)) return null
-		const stat = lstatSync(path, { bigint: true })
-		if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Chat files must be regular files")
-		const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		const fingerprint = this.historyRevision(id)
+		if (fingerprint === null) return null
 		const failed = this.failures.get(id)
 		if (failed?.fingerprint === fingerprint) throw failed.error
 		const cached = this.cache.get(id)
 		if (cached?.fingerprint === fingerprint) return cached.chat
-		const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
 		try {
-			const chat = parseMarkdownChat(readFileSync(fd, "utf8"))
-			if (chat.metadata.id !== id) throw new Error("Conversation ID does not match its filename")
+			const chat = documentSnapshot(this.directory, id)
+			if (!chat) return null
 			this.cache.delete(id)
 			this.cache.set(id, { fingerprint, chat })
 			this.summaries.set(id, { fingerprint, session: fileSessionRecord(chat) })
 			this.failures.delete(id)
-			// Only a small hot set is cached; the filesystem remains authoritative.
 			if (this.cache.size > 4) this.cache.delete(this.cache.keys().next().value!)
 			return chat
 		} catch (cause) {
 			const error = new ChatFileError(id, cause)
 			this.failures.set(id, { fingerprint, error })
 			throw error
-		} finally {
-			closeSync(fd)
 		}
 	}
 
 	/** File fingerprints let metadata polling and sync revisit only changed transcripts. */
 	archiveEntries(): { id: string; fingerprint: string }[] {
 		if (!this.root()) return []
-		const entries = documentFiles(this.directory).map(({ id, path }) => {
-			const stat = lstatSync(path, { bigint: true })
-			return { id, fingerprint: `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` }
-		})
+		const entries = documentFiles(this.directory).map(({ id }) => ({ id, fingerprint: this.historyRevision(id)! }))
 		const ids = new Set(entries.map((entry) => entry.id))
 		for (const map of [this.cache, this.summaries, this.failures])
 			for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
@@ -311,47 +281,9 @@ export class FileChatStore {
 		}
 	}
 
-	private writeAtomic(path: string, content: string, createOnly = false): void {
-		this.root(true)
-		if (existsSync(path)) {
-			if (createOnly) throw new Error("Conversation already exists")
-			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
-				throw new Error("Chat files must be regular files")
-		}
-		const temporary = join(this.directory, `.${randomUUID()}.tmp`)
-		const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600)
-		try {
-			writeFileSync(fd, content, "utf8")
-			fsyncSync(fd)
-		} catch (error) {
-			rmSync(temporary, { force: true })
-			throw error
-		} finally {
-			closeSync(fd)
-		}
-		try {
-			if (createOnly) {
-				linkSync(temporary, path)
-				rmSync(temporary)
-			} else renameSync(temporary, path)
-			const directoryFd = openSync(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
-			try {
-				fsyncSync(directoryFd)
-			} finally {
-				closeSync(directoryFd)
-			}
-		} catch (error) {
-			rmSync(temporary, { force: true })
-			throw error
-		}
-	}
-
 	session(id: string): FileSessionRecord | null {
-		const path = this.path(id)
-		if (!this.root() || !existsSync(path)) return null
-		const stat = lstatSync(path, { bigint: true })
-		if (!stat.isFile() || stat.isSymbolicLink()) throw new ChatFileError(id, "Chat files must be regular files")
-		const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		const fingerprint = this.historyRevision(id)
+		if (fingerprint === null) return null
 		const cached = this.summaries.get(id)
 		if (cached?.fingerprint === fingerprint)
 			return (JSON.parse(cached.session.meta) as { deleted?: boolean }).deleted
@@ -361,55 +293,21 @@ export class FileChatStore {
 			const chat = this.readCached(id)
 			return chat && !chat.metadata.meta.deleted ? fileSessionRecord(chat) : null
 		} catch (error) {
-			const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
-			try {
-				const metadata = parseChatMetadata(readFileSync(fd, "utf8"))
-				if (metadata.id !== id || metadata.meta.deleted) throw error
-				const session = {
-					...fileSessionRecord({ metadata, messages: [] }),
-					history_error: error instanceof Error ? error.message : "Conversation needs repair",
-				}
-				this.summaries.set(id, { fingerprint, session })
-				return session
-			} finally {
-				closeSync(fd)
+			const metadata = conversationQuery<FileChatMetadata>({ op: "read-metadata", directory: this.directory, id })
+			if (metadata.id !== id || metadata.meta.deleted) throw error
+			const session = {
+				...fileSessionRecord({ metadata, messages: [] }),
+				history_error: error instanceof Error ? error.message : "Conversation needs repair",
 			}
+			this.summaries.set(id, { fingerprint, session })
+			return session
 		}
 	}
-
-	/** A private counter preserves numeric API IDs across restarts; Core serializes allocations. */
 	nextMessageId(): number {
-		this.root(true)
-		const path = join(this.directory, ".message-sequence")
-		const previous = this.messageSequence()
-		const next = previous + 1
-		if (!Number.isSafeInteger(next)) throw new Error("Message sequence exhausted")
-		this.writeAtomic(path, `${next}\n`)
-		return next
+		return conversationQuery({ op: "next-id", directory: this.directory })
 	}
-
-	/** Deleted message IDs must not be reused by historical receipts or references. */
 	seedMessageSequence(highWater: number): void {
-		if (!Number.isSafeInteger(highWater) || highWater < 0) throw new Error("Invalid legacy message sequence")
-		this.root(true)
-		const path = join(this.directory, ".message-sequence")
-		const previous = this.messageSequence()
-		if (previous >= highWater && existsSync(path)) return
-		this.writeAtomic(path, `${Math.max(previous, highWater)}\n`)
-	}
-
-	private messageSequence(): number {
-		const path = join(this.directory, ".message-sequence")
-		if (existsSync(path)) {
-			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
-				throw new Error("Message sequence must be a regular file")
-			const previous = Number(readFileSync(path, "utf8").trim())
-			if (!Number.isSafeInteger(previous) || previous < 0) throw new Error("Invalid message sequence")
-			return previous
-		}
-		let previous = 0
-		for (const chat of this.list()) for (const message of chat.messages) previous = Math.max(previous, message.id)
-		return previous
+		conversationQuery({ op: "seed-ids", directory: this.directory, highWater })
 	}
 
 	messages(sessionId: string, options: { includeStreaming?: boolean } = {}): FileChatMessage[] {
@@ -530,7 +428,7 @@ export class FileChatStore {
 			chat.metadata.name = ""
 			chat.metadata.meta = { deleted: true }
 			this.write(chat)
-		} else rmSync(this.path(id))
+		} else conversationQuery({ op: "remove", directory: this.directory, id })
 		clearMessageEmbeddings(this.directory, id)
 		removeContextSnapshot(this.directory, id)
 		this.cache.delete(id)
@@ -545,11 +443,7 @@ export class FileChatStore {
 
 	/** Cheap canonical revision for discovery, including edits made outside the app. */
 	historyRevision(id: string): string | null {
-		const path = this.path(id)
-		if (!this.root() || !existsSync(path)) return null
-		const stat = lstatSync(path, { bigint: true })
-		if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Chat files must be regular files")
-		return `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		return documentRevision(this.directory, id)
 	}
 
 	findMessage(id: number): { chat: MarkdownChat; message: FileChatMessage } | null {
