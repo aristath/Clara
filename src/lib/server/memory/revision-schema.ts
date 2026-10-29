@@ -36,7 +36,11 @@ export function revisionResponseFormat(accounts: { id: string }[]) {
 				type: "array",
 				items: object(fields),
 			},
-			unchanged: references,
+			already_covered: {
+				...references,
+				description:
+					"Only existing memories that already contain the incoming information. They receive its supporting account without changing their text. Omit unrelated memories entirely.",
+			},
 			needs_context: strings,
 		}),
 		$defs: {

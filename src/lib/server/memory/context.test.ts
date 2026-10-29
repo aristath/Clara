@@ -125,7 +125,7 @@ it("recalls every final subject after a multi-subject revision without historica
 			{ subject: "Bicycle", aliases: [], replaces: [], text: "The bike is blue.", taxonomies: {} },
 			{ subject: "Mary", aliases: [], replaces: [], text: "Mary teaches piano.", taxonomies: {} },
 		],
-		unchanged: [],
+		already_covered: [],
 		needs_context: [],
 	})
 	await finishConsolidation(captureEngine)
@@ -263,7 +263,7 @@ it("recalls the complete compiled account, including its context cost, after mer
 		await Promise.all([one, two].map((m) => engine.run("get", { id: m.id }))),
 		{
 			memories: [{ subject: "Mary", aliases: [], replaces: [one.id, two.id], text: complete, taxonomies: {} }],
-			unchanged: [],
+			already_covered: [],
 			needs_context: [],
 		},
 	)

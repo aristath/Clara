@@ -13,7 +13,7 @@ export interface MemoryRevision {
 }
 export interface RevisionPlan {
 	memories: MemoryRevision[]
-	unchanged: string[]
+	already_covered: string[]
 	needs_context: string[]
 }
 export interface RevisionAccount {
@@ -46,9 +46,9 @@ export function parseRevisionPlan(text: string): RevisionPlan {
 	const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/u, "$1"))
 	if (
 		!object(value) ||
-		Object.keys(value).some((k) => !["memories", "unchanged", "needs_context"].includes(k)) ||
+		Object.keys(value).some((k) => !["memories", "already_covered", "needs_context"].includes(k)) ||
 		!Array.isArray(value.memories) ||
-		!strings(value.unchanged) ||
+		!strings(value.already_covered) ||
 		(value.needs_context !== undefined && !strings(value.needs_context))
 	)
 		throw new Error("Invalid memory revision plan")
@@ -77,7 +77,7 @@ export function parseRevisionPlan(text: string): RevisionPlan {
 				throw new Error(`Invalid memory taxonomy: ${name}`)
 		memories.push(memory as unknown as MemoryRevision)
 	}
-	return { memories, unchanged: value.unchanged, needs_context: value.needs_context ?? [] }
+	return { memories, already_covered: value.already_covered, needs_context: value.needs_context ?? [] }
 }
 
 /** Each call starts fresh with only the account, relevant current texts and, for review, the draft. */

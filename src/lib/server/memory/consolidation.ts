@@ -163,11 +163,11 @@ export async function processMemoryCapture(
 			const portions = await checked(routing, [], {})
 			if (
 				portions.needs_context.length ||
-				portions.unchanged.length ||
+				portions.already_covered.length ||
 				portions.memories.some((m) => m.replaces.length)
 			)
 				throw new Error("Invalid focused routing result")
-			const combined: RevisionPlan = { memories: [], unchanged: [], needs_context: [] },
+			const combined: RevisionPlan = { memories: [], already_covered: [], needs_context: [] },
 				previous = new Map<string, EngineDocument>()
 			for (const portion of portions.memories) {
 				const routed: EngineDocument = {
@@ -213,13 +213,13 @@ export async function processMemoryCapture(
 					)
 				const reviewed = await checked(focus, docs, {})
 				combined.memories.push(...reviewed.memories)
-				combined.unchanged.push(...reviewed.unchanged)
+				combined.already_covered.push(...reviewed.already_covered)
 				combined.needs_context.push(...reviewed.needs_context)
 				for (const doc of docs) previous.set(doc.record.id, doc)
 			}
 			plan = {
 				...combined,
-				unchanged: [...new Set(combined.unchanged)].filter(
+				already_covered: [...new Set(combined.already_covered)].filter(
 					(id) => !combined.memories.some((m) => m.replaces.includes(id)),
 				),
 				needs_context: [...new Set(combined.needs_context)],

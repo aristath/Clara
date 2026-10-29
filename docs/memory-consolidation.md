@@ -37,9 +37,10 @@ published as a successful revision. Replies are parsed without reconstructing or
 repairing their contents, then checked against the full record contract.
 
 A proposal names the existing records it incorporates and the full resulting
-accounts. New accounts have no replaced IDs. `unchanged` identifies supplied
-accounts already containing incoming information; unrelated candidates remain
-untouched. Either request can ask for specific additional context. Repeating an
+accounts. New accounts have no replaced IDs. `already_covered` identifies only supplied accounts already containing incoming
+information. Those accounts retain their text and receive the incoming account as
+supporting evidence. Unrelated candidates are omitted from the plan entirely and
+remain untouched. Either request can ask for specific additional context. Repeating an
 unresolved context request defers the capture instead of looping indefinitely.
 
 ## Finding the right accounts

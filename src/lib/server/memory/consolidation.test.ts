@@ -43,9 +43,9 @@ const revision = (subject: string, text: string, replaces: string[] = [], aliase
 	text,
 	taxonomies: {},
 })
-const plan = (memories: MemoryRevision[] = [], unchanged: string[] = []): RevisionPlan => ({
+const plan = (memories: MemoryRevision[] = [], already_covered: string[] = []): RevisionPlan => ({
 	memories,
-	unchanged,
+	already_covered,
 	needs_context: [],
 })
 async function seed(text: string, subject?: string, aliases: string[] = []) {
@@ -206,6 +206,41 @@ it("does not rewrite or re-embed an unchanged account when a repeat adds no evid
 	expect((await get(incoming.record.id)).record.id).toBe(prior.record.id)
 	expect(readConsolidation(root).pending).toEqual({})
 })
+it("attaches a new account only to the revised memory and leaves omitted candidates untouched", async () => {
+	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
+		nora = await seed("John attended a library workshop with Nora Example.", "Nora Example"),
+		other = await seed("An account of another encounter.", "Another encounter")
+	const text =
+		"John dreamed that the library cancelled all its workshops. Jane was cheerful in the dream. He found the story interesting; she found it unconvincing. They never confirmed another workshop date; she stopped replying about the project a few weeks later."
+	const incoming = await capture(text, text)
+	await publishRevisions(
+		engine,
+		incoming,
+		[jane, nora, other],
+		plan([revision("Jane Example", `John attended a library workshop with Jane Example. ${text}`, [jane.record.id], ["Jane"])]),
+	)
+	await finishConsolidation(engine)
+	const revised = await get(jane.record.id)
+	expect(
+		originalAccounts(revised.record.body!, revised.record.sources).some((account) => account.text === text),
+	).toBe(true)
+	expect((await get(nora.record.id)).hash).toBe(nora.hash)
+	expect((await get(other.record.id)).hash).toBe(other.hash)
+})
+it("adds supporting evidence only to an account explicitly marked already covered", async () => {
+	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
+		other = await seed("John attended a library workshop with Nora Example.", "Nora Example")
+	const text = "John attended a library workshop with Jane."
+	const incoming = await capture(text, text)
+	await publishRevisions(engine, incoming, [jane, other], plan([], [jane.record.id]))
+	await finishConsolidation(engine)
+	const covered = await get(jane.record.id)
+	expect(memoryText(covered.record)).toBe(memoryText(jane.record))
+	expect(
+		originalAccounts(covered.record.body!, covered.record.sources).some((account) => account.text === text),
+	).toBe(true)
+	expect((await get(other.record.id)).hash).toBe(other.hash)
+})
 it("gathers all known fragments and permits distinct dates in the final coherent account", async () => {
 	const a = await seed("Mary played bass in 2005.", "Mary"),
 		b = await seed("Mary teaches piano in 2026.", "Mary")
@@ -361,7 +396,7 @@ it.each(["provisional", "unconsolidated"])(
 it("rejects unknown references and malformed metadata before publication", async () => {
 	expect(() =>
 		parseRevisionPlan(
-			'{"memories":[{"subject":"X","aliases":[],"replaces":[],"text":"X","taxonomies":{"time":[{"type":"time","time":{"date":"2026-99-01"}}]}}],"unchanged":[]}',
+			'{"memories":[{"subject":"X","aliases":[],"replaces":[],"text":"X","taxonomies":{"time":[{"type":"time","time":{"date":"2026-99-01"}}]}}],"already_covered":[]}',
 		),
 	).toThrow("taxonomy")
 	const incoming = await capture("Mary plays bass.")
