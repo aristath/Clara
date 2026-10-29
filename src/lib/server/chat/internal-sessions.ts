@@ -1,3 +1,4 @@
+import { validTopicName } from "../autonomy/topics.ts"
 import { TOOL_PERMISSION_PROFILE_IDS } from "@clara/shared"
 import type { ToolPermissionProfileId } from "$lib/types/settings"
 
@@ -65,18 +66,23 @@ export interface AutonomySessionMetadata {
 		kind: typeof AUTONOMY_SESSION_META_VALUE
 		autonomyKind: "generic" | "user"
 		ownerUserId: string
+		topic?: string
 	}
 }
 
 export function autonomySessionMetadata(
 	autonomyKind: "generic" | "user",
 	ownerUserId: string,
+	topic?: string,
 ): AutonomySessionMetadata {
+	if (topic !== undefined && (autonomyKind !== "generic" || !validTopicName(topic)))
+		throw new Error("Subconscious topics belong to generic autonomy and use Markdown filenames")
 	return {
 		system: {
 			kind: AUTONOMY_SESSION_META_VALUE,
 			autonomyKind,
 			ownerUserId,
+			...(topic === undefined ? {} : { topic }),
 		},
 	}
 }
@@ -89,12 +95,14 @@ export function parseAutonomySessionMetadata(meta: string | null | undefined): A
 	if (!meta) return null
 	try {
 		const parsed = JSON.parse(meta) as {
-			system?: { kind?: unknown; autonomyKind?: unknown; ownerUserId?: unknown }
+			system?: { kind?: unknown; autonomyKind?: unknown; ownerUserId?: unknown; topic?: unknown }
 		}
 		if (
 			parsed.system?.kind !== AUTONOMY_SESSION_META_VALUE ||
 			(parsed.system.autonomyKind !== "generic" && parsed.system.autonomyKind !== "user") ||
-			typeof parsed.system.ownerUserId !== "string"
+			typeof parsed.system.ownerUserId !== "string" ||
+			(parsed.system.topic !== undefined &&
+				(parsed.system.autonomyKind !== "generic" || !validTopicName(parsed.system.topic)))
 		) {
 			return null
 		}

@@ -34,7 +34,7 @@ export const autonomyTools: BuiltinTool[] = [
 			const meta = parseAutonomySessionMetadata(session?.meta)?.system
 			if (
 				meta?.ownerUserId !== currentUserId() ||
-				ctx?.sessionId !== currentAutonomySessionId(meta.autonomyKind, currentUserId())
+				ctx?.sessionId !== currentAutonomySessionId(meta.autonomyKind, currentUserId(), undefined, meta.topic)
 			)
 				throw new Error(
 					"Rest changes only the current autonomous session. Foreground chats and worker sessions cannot change its cadence.",
@@ -42,7 +42,7 @@ export const autonomyTools: BuiltinTool[] = [
 			const run = getChatRun(null, ctx.sessionId)
 			if (run?.status !== "running" || !ctx.invocationId)
 				throw new Error("Rest requires an active autonomous cycle and its runtime invocation identity")
-			const scope = { kind: meta.autonomyKind, userId: currentUserId() }
+			const scope = { kind: meta.autonomyKind, userId: currentUserId(), topic: meta.topic }
 			const cycle = autonomySchedules.read(scope)?.cycle
 			if (!cycle || run.createdAt < cycle.startedAt) throw new Error("No current scheduled autonomy cycle")
 			const minutes = autonomySchedules.request(scope, cycle.runId, ctx.invocationId, args.minutes)

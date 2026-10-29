@@ -1,3 +1,5 @@
+import { readTopic } from "../autonomy/topics"
+import { llmString } from "../llm/strings"
 import { formatLocalDateTimeWithWeekday, resolveChatCompaction, isToolAllowed } from "@clara/shared"
 import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
 import { loadIdentity } from "../core/identity"
@@ -86,6 +88,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		WORKING_MEMORY: input.workingMemory ?? "",
 	}
 	let shortcodes: readonly RecipeSnapshot[] = []
+	let topicContext = ""
 	if (chat) {
 		const identity = loadIdentity(undefined, mode)
 		const snapshot = loadShortcodeSnapshot(
@@ -130,6 +133,11 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		})
 		if (innerThought) values.INNER_THOUGHT = loadInnerInstructions()
 		if (autonomy?.system.autonomyKind === "generic") {
+			if (autonomy.system.topic !== undefined) {
+				const content = readTopic(autonomy.system.topic)
+				if (content !== null)
+					topicContext = llmString("autonomy.topic.context", { name: autonomy.system.topic, content })
+			}
 			try {
 				values.HEARTBEAT = await loadHeartbeatInstructions()
 			} catch (error) {
@@ -148,7 +156,12 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		shortcodes,
 		newThought: input.newThought ? template.render(values, "newThought") : undefined,
 		render: (omittedMessages = 0) =>
-			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
+			[
+				template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
+				topicContext,
+			]
+				.filter(Boolean)
+				.join("\n\n"),
 	}
 }
 

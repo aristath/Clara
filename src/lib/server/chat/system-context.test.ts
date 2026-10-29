@@ -235,3 +235,42 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 		}
 	},
 )
+
+it("injects only the current topic, refreshes edits, and works with a custom autonomy template", async () => {
+	const { writeTopic, deleteTopic } = await import("../autonomy/topics")
+	const { ensureAutonomySession } = await import("../autonomy/sessions")
+	const path = join(CLARA_DIR, "CONTEXT_SUBCONSCIOUS_AUTONOMY.md")
+	await runWithUserContext("clara", async () => {
+		writeTopic("garden.md", "# Garden\n\nSeeds and soil.\n", true)
+		writeTopic("news.md", "# News\n\nStories to follow.\n", true)
+		writeFileSync(path, "# Custom autonomy context\n\n{{CHAT_MESSAGES}}")
+		try {
+			const garden = ensureAutonomySession("generic", "clara", 1, chatStore(), undefined, "garden.md")
+			const news = ensureAutonomySession("generic", "clara", 1, chatStore(), undefined, "news.md")
+			const input = { settings, workspace: "/tmp" }
+			const first = (await prepareSystemContext({ ...input, sessionId: garden })).render()
+			expect(first).toContain("# Custom autonomy context")
+			expect(first).toContain("# My subconscious topic — garden.md\n\n# Garden\n\nSeeds and soil.\n")
+			expect(first).not.toContain("Stories to follow")
+			const other = (await prepareSystemContext({ ...input, sessionId: news })).render()
+			expect(other).toContain("Stories to follow")
+			expect(other).not.toContain("Seeds and soil")
+			writeTopic("garden.md", "A different garden question.", false)
+			expect((await prepareSystemContext({ ...input, sessionId: garden })).render()).toContain(
+				"A different garden question.",
+			)
+			deleteTopic("garden.md")
+			expect((await prepareSystemContext({ ...input, sessionId: garden })).render()).not.toContain(
+				"A different garden question.",
+			)
+			fixtureSession(chatStore(), "topic-foreground")
+			expect((await prepareSystemContext({ ...input, sessionId: "topic-foreground" })).render()).not.toContain(
+				"Stories to follow",
+			)
+		} finally {
+			deleteTopic("garden.md")
+			deleteTopic("news.md")
+			rmSync(path, { force: true })
+		}
+	})
+})

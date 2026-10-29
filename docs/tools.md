@@ -11,6 +11,10 @@ modules, checks duplicate names, and applies descriptions from
 belong in a separate UI-owned registry. `GET /api/tools` exposes catalog metadata
 and MCP status to administration clients.
 
+The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
+creating, updating and deleting Clara's plain Markdown autonomy topics. Each file
+has its own persistent conversation and rest schedule. See [Autonomy](autonomy.md#subconscious-topics).
+
 ## Discovery and permissions
 
 A chat run initially exposes only `tools_list`. Every enabled, valid inline element automatically has a hidden correction handler: calling its name as a native tool returns generated element syntax without performing an action. These handlers have no advertised schemas and are never listed by discovery. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.

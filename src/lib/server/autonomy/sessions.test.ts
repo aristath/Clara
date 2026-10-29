@@ -1,3 +1,4 @@
+import { parseAutonomySessionMetadata } from "../chat/internal-sessions"
 import {
 	testChatFiles,
 	fixtureVisibleSessions,
@@ -114,4 +115,23 @@ describe("autonomy sessions", () => {
 		})
 		expect(() => ensureAutonomySession("user", "ari", 2, handle)).toThrow("incompatible metadata")
 	})
+})
+
+it("keeps topic histories separate from general autonomy and survives long rests", () => {
+	const handle = testChatFiles()
+	const generic = ensureAutonomySession("generic", "clara", 100, handle)
+	const garden = ensureAutonomySession("generic", "clara", 100, handle, undefined, "garden.md")
+	const news = ensureAutonomySession("generic", "clara", 100, handle, undefined, "news.md")
+	expect(new Set([generic, garden, news]).size).toBe(3)
+	fixtureMessage(handle, garden, "assistant", "A question about the garden", 150)
+	fixtureMessage(handle, news, "assistant", "A different exploration", 150)
+	const resumed = ensureAutonomySession("generic", "clara", LONG_AUTONOMY_REST_MS + 1000, handle, 200, "garden.md")
+	expect(resumed).toBe(garden)
+	expect(handle.messages(garden)).toHaveLength(1)
+	expect(handle.messages(news)).toHaveLength(1)
+	expect(handle.session(garden)?.archived_at).toBeNull()
+	expect(parseAutonomySessionMetadata(handle.session(garden)?.meta)?.system.topic).toBe("garden.md")
+	expect(currentAutonomySessionId("generic", "clara", handle)).toBe(generic)
+	expect(currentAutonomySessionId("generic", "clara", handle, "news.md")).toBe(news)
+	expect(fixtureVisibleSessions(handle)).toEqual([])
 })

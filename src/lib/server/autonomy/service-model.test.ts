@@ -88,6 +88,7 @@ describe("scheduled autonomy chats", () => {
 			1500,
 			expect.anything(),
 			undefined,
+			undefined,
 		)
 		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(
 			2,
@@ -96,6 +97,7 @@ describe("scheduled autonomy chats", () => {
 			2500,
 			expect.anything(),
 			expect.any(Number),
+			undefined,
 		)
 		expect(mocks.appendChatMessage).toHaveBeenCalledTimes(2)
 		expect(mocks.startPersistentChatRun).toHaveBeenCalledTimes(2)
@@ -123,7 +125,14 @@ describe("scheduled autonomy chats", () => {
 			isAgentBusy: () => false,
 		})
 
-		expect(mocks.ensureAutonomySession).toHaveBeenCalledWith("user", "dafni", now, expect.anything(), undefined)
+		expect(mocks.ensureAutonomySession).toHaveBeenCalledWith(
+			"user",
+			"dafni",
+			now,
+			expect.anything(),
+			undefined,
+			undefined,
+		)
 		expect(mocks.appendChatMessage).toHaveBeenCalledWith(
 			"system_autonomy_user_dafni",
 			"user",
