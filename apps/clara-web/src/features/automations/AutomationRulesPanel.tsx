@@ -1,3 +1,5 @@
+import { instantDateParts, timeInputParts, timeInputValue } from "../../components/EventScheduleEditor"
+import { RecurrenceEditor } from "../../components/RecurrenceEditor"
 import type {
 	AutomationAction,
 	AutomationActionInput,
@@ -41,7 +43,6 @@ interface EditorState {
 	enabled: boolean
 	authority: AutomationAuthority
 	trigger: AutomationTrigger
-	recurrenceJson: string
 	actionKind: ActionKind
 	action: AutomationActionInput
 	cooldownMinutes: number
@@ -120,7 +121,12 @@ export function AutomationRulesPanel() {
 						Every rule states when it applies, what it may do, and how much authority it has.
 					</Text>
 				</div>
-				<Button leftSection={<Plus size={16} />} variant="subtle" onClick={() => setEditor(newEditor())}>
+				<Button
+					leftSection={<Plus size={16} />}
+					variant="subtle"
+					disabled={!rulesQuery.data}
+					onClick={() => setEditor(newEditor(rulesQuery.data!.timeZone))}
+				>
 					New rule
 				</Button>
 			</Group>
@@ -175,6 +181,7 @@ export function AutomationRulesPanel() {
 			>
 				{editor ? (
 					<AutomationEditor
+						timeZone={rulesQuery.data!.timeZone}
 						state={editor}
 						busy={saveMutation.isPending}
 						onChange={setEditor}
@@ -351,12 +358,14 @@ function isText(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0
 }
 function AutomationEditor({
+	timeZone,
 	state,
 	busy,
 	onChange,
 	onCancel,
 	onSave,
 }: {
+	timeZone: string
 	state: EditorState
 	busy: boolean
 	onChange: (state: EditorState) => void
@@ -407,14 +416,9 @@ function AutomationEditor({
 				label="Trigger"
 				data={TRIGGERS}
 				value={state.trigger.kind}
-				onChange={(value) => value && patch({ trigger: newTrigger(value), recurrenceJson: "" })}
+				onChange={(value) => value && patch({ trigger: newTrigger(value, timeZone) })}
 			/>
-			<TriggerFields
-				trigger={state.trigger}
-				recurrenceJson={state.recurrenceJson}
-				onChange={(trigger) => patch({ trigger })}
-				onRecurrenceChange={(recurrenceJson) => patch({ recurrenceJson })}
-			/>
+			<TriggerFields trigger={state.trigger} onChange={(trigger) => patch({ trigger })} />
 
 			<Divider label="Then" labelPosition="left" />
 			<Select
@@ -454,14 +458,10 @@ function AutomationEditor({
 }
 function TriggerFields({
 	trigger,
-	recurrenceJson,
 	onChange,
-	onRecurrenceChange,
 }: {
 	trigger: AutomationTrigger
-	recurrenceJson: string
 	onChange: (trigger: AutomationTrigger) => void
-	onRecurrenceChange: (value: string) => void
 }) {
 	const update = (patch: Record<string, unknown>) => onChange({ ...trigger, ...patch })
 	if (trigger.kind === "time") {
@@ -477,23 +477,16 @@ function TriggerFields({
 					/>
 					<TextInput
 						type="time"
+						step="any"
 						label="Time"
 						value={timeValue(trigger.at)}
 						onChange={(event) => update({ at: { ...trigger.at, ...parseTime(event.currentTarget.value) } })}
 					/>
 				</Group>
-				<TextInput
-					label="Time zone"
-					required
-					value={trigger.at.timeZone}
-					onChange={(event) => update({ at: { ...trigger.at, timeZone: event.currentTarget.value } })}
-				/>
-				<Textarea
-					label="Recurrence (JSCalendar JSON, optional)"
-					autosize
-					minRows={2}
-					value={recurrenceJson}
-					onChange={(event) => onRecurrenceChange(event.currentTarget.value)}
+
+				<RecurrenceEditor
+					value={trigger.recurrence ?? null}
+					onChange={(recurrence) => update({ recurrence })}
 				/>
 			</Stack>
 		)
@@ -674,10 +667,7 @@ function actionSummary(action: AutomationAction): string {
 export function editorStateToInput(state: EditorState): AutomationRuleInput {
 	const name = state.name.trim()
 	if (!name) throw new Error("Name is required")
-	const trigger =
-		state.trigger.kind === "time"
-			? { ...state.trigger, recurrence: parseOptionalJson(state.recurrenceJson) }
-			: state.trigger
+	const trigger = state.trigger
 	const action: AutomationActionInput = state.action
 	return {
 		name,
@@ -697,46 +687,30 @@ export function editorFromRule(rule: AutomationRule): EditorState {
 		enabled: rule.enabled,
 		authority: rule.authority,
 		trigger: structuredClone(rule.trigger),
-		recurrenceJson:
-			rule.trigger.kind === "time" && rule.trigger.recurrence
-				? JSON.stringify(rule.trigger.recurrence, null, 2)
-				: "",
+
 		actionKind: rule.action.kind,
 		action: structuredClone(rule.action),
 		cooldownMinutes: rule.cooldown_minutes,
 		retentionDays: rule.retention_days,
 	}
 }
-function newEditor(): EditorState {
+function newEditor(timeZone: string): EditorState {
 	return {
 		id: null,
 		revision: null,
 		name: "",
 		enabled: true,
 		authority: "confirmation",
-		trigger: newTrigger("time"),
-		recurrenceJson: "",
+		trigger: newTrigger("time", timeZone),
 		actionKind: "notify",
 		action: newAction("notify"),
 		cooldownMinutes: 0,
 		retentionDays: 90,
 	}
 }
-function newTrigger(kind: TriggerKind): AutomationTrigger {
-	if (kind === "time") {
-		const now = new Date()
-		return {
-			kind,
-			at: {
-				year: now.getFullYear(),
-				month: now.getMonth() + 1,
-				day: now.getDate(),
-				hour: now.getHours(),
-				minute: now.getMinutes(),
-				timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			},
-		}
-	}
+function newTrigger(kind: TriggerKind, timeZone: string): AutomationTrigger {
+	if (kind === "time") return { kind, at: instantDateParts(Date.now(), timeZone) }
+
 	if (kind === "calendar") return { kind, event: "starting", minutesBefore: 0 }
 	if (kind === "todo") return { kind, event: "due", minutesBefore: 0 }
 	return { kind, eventTypes: [] }
@@ -788,8 +762,8 @@ function authorityExplanation(value: AutomationAuthority): string {
 function dateValue(at: { year: number; month: number; day: number }): string {
 	return `${at.year}-${pad(at.month)}-${pad(at.day)}`
 }
-function timeValue(at: { hour?: number; minute?: number }): string {
-	return at.hour === undefined ? "" : `${pad(at.hour)}:${pad(at.minute ?? 0)}`
+function timeValue(at: { hour?: number; minute?: number; second?: number; millisecond?: number }): string {
+	return timeInputValue(at)
 }
 function parseDate(value: string): Partial<{
 	year: number
@@ -799,13 +773,8 @@ function parseDate(value: string): Partial<{
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
 	return match ? { year: +match[1], month: +match[2], day: +match[3] } : {}
 }
-function parseTime(value: string): {
-	hour?: number
-	minute?: number
-	second?: number
-} {
-	const match = /^(\d{2}):(\d{2})$/.exec(value)
-	return match ? { hour: +match[1], minute: +match[2] } : { hour: undefined, minute: undefined, second: undefined }
+function parseTime(value: string) {
+	return timeInputParts(value) ?? { hour: undefined, minute: undefined, second: undefined, millisecond: undefined }
 }
 function pad(value: number): string {
 	return String(value).padStart(2, "0")
@@ -830,20 +799,7 @@ function optionalSplit(value: string): string[] | undefined {
 function numeric(value: string | number, fallback: number): number {
 	return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
-function parseOptionalJson(value: string): Record<string, unknown> | null {
-	return value.trim() ? parseJsonObject(value, "Recurrence") : null
-}
-function parseJsonObject(value: string, label: string): Record<string, unknown> {
-	let parsed: unknown
-	try {
-		parsed = JSON.parse(value)
-	} catch {
-		throw new Error(`${label} must be valid JSON`)
-	}
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-		throw new Error(`${label} must be a JSON object`)
-	return parsed as Record<string, unknown>
-}
+
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error)
 }

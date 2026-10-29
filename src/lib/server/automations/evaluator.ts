@@ -561,19 +561,14 @@ async function askClaraWithoutTools(input: AutomationAskInput): Promise<string> 
 	})
 	return result.choices[0]?.message?.content?.trim() ?? ""
 }
-function createTodoIdempotently(
-	input: TodoItemInput,
-	context: TodoMutationContext,
-): {
-	id: number
-} {
+async function createTodoIdempotently(input: TodoItemInput, context: TodoMutationContext): Promise<{ id: number }> {
 	const handle = getTodoHandle()
 	const runId = input.metadata?.automationRunId
 	if (typeof runId === "string") {
 		const existing = handle.queryItems({ archived: "all" }).find((item) => item.metadata.automationRunId === runId)
 		if (existing) return { id: existing.id }
 	}
-	return handle.createItem(input, context)
+	return await handle.createItem(input, context)
 }
 function renderActionText(value: unknown, run: AutomationRun, event: AutomationEvent, error: string): string {
 	return renderAutomationTemplate(requiredActionText(value, error), { ruleName: run.ruleName, event })

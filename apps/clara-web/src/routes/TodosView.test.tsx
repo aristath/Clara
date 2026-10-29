@@ -13,7 +13,6 @@ import {
 	todoOverviewRows,
 	TodosView,
 } from "./TodosView"
-import { recurrencePayload } from "./schedule"
 import { todoTagColors } from "./todo-tag-colors"
 
 const { list, create, update, remove } = vi.hoisted(() => ({
@@ -175,32 +174,13 @@ describe("todo behavior", () => {
 
 	it("keeps date-only and timed due values distinct and records an IANA zone for timed values", () => {
 		expect(inputToDueAt("2099-08-27", "")).toEqual({ year: 2099, month: 8, day: 27 })
-		expect(inputToDueAt("2099-08-27", "14:05", "Europe/Athens")).toEqual({
+		expect(inputToDueAt("2099-08-27", "14:05")).toEqual({
 			year: 2099,
 			month: 8,
 			day: 27,
 			hour: 14,
 			minute: 5,
-			timeZone: "Europe/Athens",
 		})
-	})
-
-	it("preserves advanced recurrence fields unless the user explicitly removes recurrence", () => {
-		const advanced = {
-			"@type": "RecurrenceRule",
-			frequency: "weekly",
-			byDay: [{ "@type": "NDay", day: "mo" }],
-			interval: 2,
-		}
-		expect(recurrencePayload("weekly", 3, 8, advanced)).toEqual({ ...advanced, interval: 3, count: 8 })
-		expect(recurrencePayload("weekly", 1, null, advanced, "2099-08-27T17:00")).toEqual({
-			"@type": "RecurrenceRule",
-			frequency: "weekly",
-			byDay: advanced.byDay,
-			until: "2099-08-27T17:00",
-		})
-		expect(recurrencePayload("custom", 1, null, advanced)).toBe(advanced)
-		expect(recurrencePayload("none", 1, null, advanced)).toBeNull()
 	})
 })
 
@@ -305,7 +285,7 @@ describe("TodosView", () => {
 			recurrence: null,
 			metadata: {},
 		})
-		expect(created.dueAt?.timeZone).toBeTruthy()
+		expect(created.dueAt).not.toHaveProperty("timeZone")
 	})
 
 	it("follows active pages and fetches archive continuation only when requested", async () => {

@@ -23,6 +23,7 @@ import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/obser
 import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
 
 import { startAutomationScheduler, stopAutomationScheduler } from "$lib/server/automations/scheduler"
+import { startCalendarSync, stopCalendarSync } from "$lib/server/calendar/sync"
 import { startAutomationEventDispatcher, stopAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 import { startClaraAutomationEventBridge, stopClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
@@ -66,6 +67,7 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startInnerVoice()
 	startFollowUps()
 	startAutomationScheduler()
+	startCalendarSync()
 	startAutomationEventDispatcher()
 	startSoulUpdate()
 	void ensurePlaybookQueueStarted()
@@ -92,6 +94,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopMemoryRecall,
 		stopMemoryConsolidation,
 		stopAutomationScheduler,
+		stopCalendarSync,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
 		stopSoulUpdate,

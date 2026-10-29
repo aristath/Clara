@@ -12,7 +12,12 @@ afterEach(() => {
 	__setTodoHandleForTests(null)
 })
 const request = async (query: string) =>
-	GET({ url: new URL(`http://test/api/todos?${query}`) } as Parameters<typeof GET>[0]).json() as Promise<{
+	(
+		await GET({
+			url: new URL(`http://test/api/todos?${query}`),
+			request: new Request("http://test/api/todos"),
+		} as Parameters<typeof GET>[0])
+	).json() as Promise<{
 		todos: TodoItem[]
 		related: TodoItem[]
 		nextCursor: string | null
@@ -20,7 +25,7 @@ const request = async (query: string) =>
 
 describe("todo HTTP listing", () => {
 	it("pages without truncation or changing filter/order semantics", async () => {
-		for (let i = 0; i < 4; i++) todos.createItem({ title: `Task ${i}`, sortOrder: 4 - i, tags: ["find"] })
+		for (let i = 0; i < 4; i++) await todos.createItem({ title: `Task ${i}`, sortOrder: 4 - i, tags: ["find"] })
 		const first = await request("limit=2&q=find&done=false")
 		expect(first.todos.map((item) => item.id)).toEqual([4, 3])
 		expect(first.nextCursor).toBeTruthy()
@@ -30,8 +35,8 @@ describe("todo HTTP listing", () => {
 	})
 
 	it("returns only requested archive/search matches and includes direct dependencies separately", async () => {
-		const archived = todos.createItem({ title: "Old dependency", archived: true, done: true })
-		todos.createItem({ title: "Active", dependencyIds: [archived.id] })
+		const archived = await todos.createItem({ title: "Old dependency", archived: true, done: true })
+		await todos.createItem({ title: "Active", dependencyIds: [archived.id] })
 		const active = await request("related=1")
 		expect(active.todos.map((item) => item.title)).toEqual(["Active"])
 		expect(active.related.map((item) => item.id)).toEqual([archived.id])

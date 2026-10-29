@@ -51,7 +51,7 @@ describe("automation API", () => {
 		expect(createResponse.status).toBe(201)
 		const created = (await createResponse.json()) as { id: string; revision: number; device_available: boolean }
 
-		const listResponse = GET(event("http://test/api/automations?q=review&archived=active"))
+		const listResponse = await GET(event("http://test/api/automations?q=review&archived=active"))
 		const list = (await listResponse.json()) as { automations: { id: string }[] }
 		expect(list.automations.map((rule) => rule.id)).toEqual([created.id])
 
@@ -70,7 +70,7 @@ describe("automation API", () => {
 
 		const begun = store.beginRun(created.id, "time:2026-08-28T21:00", { source: "scheduler" }, 10_000)
 		expect(begun).toBeNull()
-		store.updateRule(created.id, { enabled: true }, 2, 11_000)
+		await store.updateRule(created.id, { enabled: true }, 2, 11_000)
 		const run = store.beginRun(created.id, "time:2026-08-28T21:00", { source: "scheduler" }, 12_000)!.run
 		const runsResponse = GET_RUNS(event(`http://test/api/automations/${created.id}/runs?limit=10`, {}, created.id))
 		expect(await runsResponse.json()).toEqual({
@@ -95,7 +95,7 @@ describe("automation API", () => {
 	})
 
 	it("returns specific validation, missing-resource, and conflict statuses", async () => {
-		expect(() => GET(event("http://test/api/automations?archived=maybe"))).toThrow(
+		await expect(GET(event("http://test/api/automations?archived=maybe"))).rejects.toThrow(
 			expect.objectContaining({ status: 400 }),
 		)
 		await expect(
@@ -148,7 +148,7 @@ describe("automation API", () => {
 	})
 
 	it("lists, approves, denies, and cancels open runs without accepting authority from the request", async () => {
-		const confirmation = store.createRule(
+		const confirmation = await store.createRule(
 			{
 				name: "Prepare a message",
 				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
@@ -205,7 +205,7 @@ describe("automation API", () => {
 		})
 		expect(cancelled.result.cancellation.at).toEqual(expect.any(Number))
 
-		const preparation = store.createRule(
+		const preparation = await store.createRule(
 			{
 				name: "Draft a notice",
 				trigger: { kind: "clara", eventTypes: ["chat.finished"] },

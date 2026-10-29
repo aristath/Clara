@@ -23,7 +23,7 @@ describe("per-user autonomy notification context", () => {
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		postUserNotification({ message: "Ari notification", now: now - 2_000 }, chatStore("ari"))
 		postUserNotification({ message: "Dafni notification", now: now - 1_000 }, chatStore("dafni"))
-		events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
+		await events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
 
 		{
 			await runAutonomyTick({

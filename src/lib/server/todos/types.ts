@@ -43,7 +43,7 @@ export interface TodoItemInput {
 	priority?: TodoPriority
 	tags?: string[]
 	dependencyIds?: number[]
-	dueAt?: JsonObject | null
+	dueAt?: JsonObject | string | null
 	metadata?: JsonObject
 	sortOrder?: number | null
 	archived?: boolean
@@ -57,7 +57,7 @@ export interface TodoItemPatch {
 	priority?: TodoPriority
 	tags?: string[]
 	dependencyIds?: number[]
-	dueAt?: JsonObject | null
+	dueAt?: JsonObject | string | null
 	metadata?: JsonObject
 	sortOrder?: number | null
 	archived?: boolean

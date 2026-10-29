@@ -59,7 +59,7 @@ describe("automation editor model", () => {
 describe("AutomationRulesPanel", () => {
 	let view: RenderResult | null = null
 	beforeEach(() => {
-		list.mockResolvedValue({ automations: [baseRule] })
+		list.mockResolvedValue({ timeZone: "Europe/Athens", automations: [baseRule] })
 		history.mockResolvedValue({
 			runs: [
 				{
@@ -81,6 +81,26 @@ describe("AutomationRulesPanel", () => {
 		view = null
 		document.querySelectorAll(".mantine-Modal-root").forEach((node) => node.remove())
 		vi.clearAllMocks()
+	})
+	it("starts new time rules in the application timezone without a per-rule zone field", async () => {
+		const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 0, 1, 23, 30))
+		try {
+			const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+			view = await renderUi(
+				<QueryClientProvider client={client}>
+					<AutomationRulesPanel />
+				</QueryClientProvider>,
+			)
+			await flush()
+			click(buttonWithText(view.container, "New rule"))
+			await flush()
+			const dialog = document.querySelector('[role="dialog"]')!
+			expect(dialog.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-01-02")
+			expect(dialog.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe("01:30")
+			expect(dialog.textContent).not.toContain("Time zone")
+		} finally {
+			clock.mockRestore()
+		}
 	})
 	it("renders a quiet rule row and expands bounded run history on demand", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -140,6 +160,58 @@ describe("AutomationRulesPanel", () => {
 		expect(denyRun).toHaveBeenCalledWith("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 		expect(view.container.textContent).toContain("Automation denied")
 	})
+	it("edits advanced recurrence through the shared controls and retains other selectors", async () => {
+		const recurrence = {
+			"@type": "RecurrenceRule",
+			frequency: "monthly",
+			interval: 2,
+			count: 12,
+			byDay: [{ "@type": "NDay", day: "fr", nthOfPeriod: -1 }],
+			byMonth: ["2", "8"],
+			byHour: [8],
+			byMinute: [30],
+			bySecond: [20],
+			bySetPosition: [-1],
+		}
+		list.mockResolvedValue({
+			timeZone: "Europe/Athens",
+			automations: [{ ...baseRule, trigger: { ...baseRule.trigger, recurrence } }],
+		})
+		update.mockResolvedValue(baseRule)
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={client}>
+				<AutomationRulesPanel />
+			</QueryClientProvider>,
+		)
+		await flush()
+		click(view.container.querySelector('button[aria-label="Edit Morning reminder"]'))
+		await flush()
+		for (const [label, value] of [
+			["Every", "3"],
+			["Minutes", "15, 45"],
+		]) {
+			const field = [...document.querySelectorAll("label")].find((node) => node.textContent?.startsWith(label))!
+			const control = document.getElementById(field.htmlFor) as HTMLInputElement
+			act(() => {
+				Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(control, value)
+				control.dispatchEvent(new Event("input", { bubbles: true }))
+			})
+		}
+		click(buttonWithText(document.body, "Save rule"))
+		await vi.waitFor(() =>
+			expect(update).toHaveBeenCalledWith(
+				baseRule.id,
+				baseRule.revision,
+				expect.objectContaining({
+					trigger: expect.objectContaining({
+						recurrence: { ...recurrence, interval: 3, byMinute: [15, 45] },
+					}) as unknown,
+				}),
+			),
+		)
+	})
+
 	it("offers cancellation while a device action is still pending", async () => {
 		history.mockResolvedValue({
 			runs: [

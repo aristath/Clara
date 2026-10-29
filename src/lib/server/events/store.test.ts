@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
 	createEventStore,
-	datePartsToEpochMs,
+	dateEpochMs,
 	nextRecurrenceDateParts,
 	nextRecurrenceOccurrence,
 	previousRecurrenceOccurrence,
@@ -10,13 +10,13 @@ import {
 afterEach(() => vi.useRealTimers())
 
 describe("event store", () => {
-	it("commits typed calendar mutation events with source identity and calendar scope", () => {
+	it("commits typed calendar mutation events with source identity and calendar scope", async () => {
 		vi.useFakeTimers()
 		const event = createEventStore(":memory:")
 		const lineage = ["11111111-1111-4111-8111-111111111111"]
 		try {
 			vi.setSystemTime(1_000)
-			const item = event.createItem(
+			const item = await event.createItem(
 				{
 					title: "Dentist appointment",
 					description: "Cleaning",
@@ -24,12 +24,12 @@ describe("event store", () => {
 					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
 					duration: "PT1H",
 				},
-				{ calendarId: "work", automationLineage: lineage },
+				{ automationLineage: lineage },
 			)
 			vi.setSystemTime(2_000)
-			event.updateItem(item.id, { title: "Dental cleaning" }, { calendarId: "work" })
+			await event.updateItem(item.id, { title: "Dental cleaning" })
 			vi.setSystemTime(3_000)
-			event.deleteItem(item.id, { calendarId: "work" })
+			event.deleteItem(item.id)
 
 			const events = event.outbox.pending(3_000).map((entry) => entry.event)
 			expect(events.map((entry) => entry.payload.event)).toEqual(["created", "updated", "deleted"])
@@ -40,7 +40,7 @@ describe("event store", () => {
 				payload: {
 					event: "created",
 					eventId: item.id,
-					calendarId: "work",
+					calendarId: "clara",
 					title: "Dentist appointment",
 					description: "Cleaning",
 					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
@@ -56,26 +56,29 @@ describe("event store", () => {
 		}
 	})
 
-	it("defaults Core-owned events to Clara's calendar and honors explicit metadata calendar ids", () => {
+	it("preserves unrelated provider metadata without interpreting its calendar identity", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({ title: "Core event", at: { year: 2026, month: 9, day: 1 } })
+			await event.createItem({
+				title: "Core event",
+				at: { year: 2026, month: 9, day: 1, timeZone: "Europe/Athens" },
+			})
 			vi.setSystemTime(2_000)
-			event.createItem({
+			await event.createItem({
 				title: "Imported event",
-				at: { year: 2026, month: 9, day: 2 },
+				at: { year: 2026, month: 9, day: 2, timeZone: "Europe/Athens" },
 				metadata: { calendarId: "family" },
 			})
 			const events = event.outbox.pending(2_000)
-			expect(events.map((entry) => entry.event.payload.calendarId)).toEqual(["clara", "family"])
+			expect(events.map((entry) => entry.event.payload.calendarId)).toEqual(["clara", "clara"])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("rolls back the calendar mutation when its durable event cannot be committed", () => {
+	it("rolls back the calendar mutation when its durable event cannot be committed", async () => {
 		const event = createEventStore(":memory:")
 		try {
 			const write = event.files.records.write.bind(event.files.records)
@@ -83,68 +86,72 @@ describe("event store", () => {
 				if (path.startsWith("operations/")) throw new Error("outbox unavailable")
 				return write(path, value, parse)
 			})
-			expect(() =>
-				event.createItem({ title: "Never half-commit", at: { year: 2026, month: 9, day: 1 } }),
-			).toThrow("outbox unavailable")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Never half-commit",
+						at: { year: 2026, month: 9, day: 1, timeZone: "Europe/Athens" },
+					}))(),
+			).rejects.toThrow("outbox unavailable")
 			expect(event.queryItems({})).toEqual([])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("advances reusable recurrence rules without shifting zoned wall time", () => {
+	it("advances reusable recurrence rules without shifting zoned wall time", async () => {
 		expect(
-			nextRecurrenceDateParts(
+			await nextRecurrenceDateParts(
 				{ year: 2026, month: 3, day: 28, hour: 9, minute: 30, timeZone: "Europe/Athens" },
 				{ "@type": "RecurrenceRule", frequency: "daily", count: 2 },
 			),
 		).toEqual({ year: 2026, month: 3, day: 29, hour: 9, minute: 30, timeZone: "Europe/Athens" })
 		expect(
-			nextRecurrenceDateParts(
-				{ year: 2026, month: 3, day: 28, hour: 9, minute: 30 },
+			await nextRecurrenceDateParts(
+				{ year: 2026, month: 3, day: 28, hour: 9, minute: 30, timeZone: "Europe/Athens" },
 				{ "@type": "RecurrenceRule", frequency: "daily", count: 1 },
 			),
 		).toBeNull()
 	})
 
-	it("finds exact adjacent recurring instants with count and DST semantics intact", () => {
+	it("finds exact adjacent recurring instants with count and DST semantics intact", async () => {
 		const at = { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" }
 		const recurrence = { "@type": "RecurrenceRule", frequency: "daily", count: 3 }
-		const firstEpoch = datePartsToEpochMs(at)
-		const second = nextRecurrenceOccurrence(at, recurrence, firstEpoch)
+		const firstEpoch = await dateEpochMs(at)
+		const second = await nextRecurrenceOccurrence(at, recurrence, firstEpoch)
 		expect(second).toEqual({
 			at: { year: 2026, month: 3, day: 29, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			epochMs: Date.UTC(2026, 2, 29, 6),
 		})
-		expect(previousRecurrenceOccurrence(at, recurrence, second!.epochMs, true)).toEqual(second)
-		expect(nextRecurrenceOccurrence(at, recurrence, second!.epochMs)).toEqual({
+		expect(await previousRecurrenceOccurrence(at, recurrence, second!.epochMs, true)).toEqual(second)
+		expect(await nextRecurrenceOccurrence(at, recurrence, second!.epochMs)).toEqual({
 			at: { year: 2026, month: 3, day: 30, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			epochMs: Date.UTC(2026, 2, 30, 6),
 		})
-		expect(nextRecurrenceOccurrence(at, recurrence, Date.UTC(2026, 2, 30, 6))).toBeNull()
+		expect(await nextRecurrenceOccurrence(at, recurrence, Date.UTC(2026, 2, 30, 6))).toBeNull()
 	})
 
-	it("omits a recurring wall time skipped by daylight saving when searching around an instant", () => {
+	it("omits a recurring wall time skipped by daylight saving when searching around an instant", async () => {
 		const at = { year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" }
 		const recurrence = { "@type": "RecurrenceRule", frequency: "daily", count: 3, skip: "omit" }
-		const next = nextRecurrenceOccurrence(at, recurrence, datePartsToEpochMs(at))
+		const next = await nextRecurrenceOccurrence(at, recurrence, await dateEpochMs(at))
 		expect(next).toEqual({
 			at: { year: 2026, month: 3, day: 30, hour: 3, minute: 30, timeZone: "Europe/Athens" },
 			epochMs: Date.UTC(2026, 2, 30, 0, 30),
 		})
 	})
 
-	it("stores complete event records with stable timestamps", () => {
+	it("stores complete event records with stable timestamps", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
 		const event = createEventStore(":memory:")
 		try {
-			const item = event.createItem({
+			const item = await event.createItem({
 				title: "John's birthday",
 				description: "Turning 40 this year",
 				allDay: true,
 				metadata: { birth_year: 1986 },
-				at: { month: 5, day: 24 },
+				at: { month: 5, day: 24, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
@@ -154,21 +161,21 @@ describe("event store", () => {
 				description: "Turning 40 this year",
 				allDay: true,
 				metadata: { birth_year: 1986 },
-				at: { month: 5, day: 24 },
+				at: { month: 5, day: 24, timeZone: "Europe/Athens" },
 				duration: "PT0S",
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
 			const row = event.files.get(item.id)!
 			expect(row.metadata).toEqual({ birth_year: 1986 })
-			expect(row.at).toEqual({ month: 5, day: 24 })
+			expect(row.at).toEqual({ month: 5, day: 24, timeZone: "Europe/Athens" })
 			expect(row.duration).toBe("PT0S")
 			expect(row.recurrence).toEqual({ "@type": "RecurrenceRule", frequency: "yearly" })
 			expect(row.createdAt).toBe(1000)
 			expect(row.updatedAt).toBe(1000)
 
 			vi.setSystemTime(2_000)
-			event.updateItem(item.id, { title: "John's birthday party" })
+			await event.updateItem(item.id, { title: "John's birthday party" })
 			expect(event.files.get(item.id)).toMatchObject({ createdAt: 1000, updatedAt: 2000 })
 		} finally {
 			event.close()
@@ -176,87 +183,96 @@ describe("event store", () => {
 		}
 	})
 
-	it("expands daily interval occurrences across a requested range", () => {
+	it("expands daily interval occurrences across a requested range", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Take medication",
-				at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0 },
+				at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "daily", interval: 2 },
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 28 },
-				to: { year: 2026, month: 6, day: 4 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 28, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 6, day: 4, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
-				{ year: 2026, month: 5, day: 28, hour: 9, minute: 0 },
-				{ year: 2026, month: 5, day: 30, hour: 9, minute: 0 },
-				{ year: 2026, month: 6, day: 1, hour: 9, minute: 0 },
-				{ year: 2026, month: 6, day: 3, hour: 9, minute: 0 },
+				{ year: 2026, month: 5, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 5, day: 30, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 6, day: 1, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 6, day: 3, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("bounds dense recurrence expansion and reports truncation", () => {
+	it("bounds dense recurrence expansion and reports truncation", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Heartbeat",
-				at: { year: 2026, month: 8, day: 27, hour: 9 },
+				at: { year: 2026, month: 8, day: 27, hour: 9, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "secondly" },
 			})
 
-			const result = event.queryOccurrences({
-				from: { year: 2026, month: 8, day: 27, hour: 9 },
-				to: { year: 2026, month: 8, day: 27, hour: 10 },
+			const result = await event.queryOccurrences({
+				from: { year: 2026, month: 8, day: 27, hour: 9, timeZone: "Europe/Athens" },
+				to: { year: 2026, month: 8, day: 27, hour: 10, timeZone: "Europe/Athens" },
 				limit: 3,
 			})
 
 			expect(result.truncated).toBe(true)
 			expect(result.occurrences).toHaveLength(3)
-			expect(() =>
-				event.queryOccurrences({
-					from: { year: 2026, month: 8, day: 27 },
-					to: { year: 2026, month: 8, day: 28 },
-					limit: 0,
-				}),
-			).toThrow("occurrence limit")
+			await expect(
+				(async () =>
+					await event.queryOccurrences({
+						from: { year: 2026, month: 8, day: 27, timeZone: "Europe/Athens" },
+						to: { year: 2026, month: 8, day: 28, timeZone: "Europe/Athens" },
+						limit: 0,
+					}))(),
+			).rejects.toThrow("occurrence limit")
 		} finally {
 			event.close()
 		}
 	})
 
-	it("keeps recurring wall time stable across daylight-saving changes", () => {
+	it("keeps recurring wall time stable across daylight-saving changes", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Morning briefing",
 				at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 28 },
-				to: { year: 2026, month: 3, day: 31 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 28, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 3, day: 31, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
 				{ year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				{ year: 2026, month: 3, day: 29, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				{ year: 2026, month: 3, day: 30, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			])
 
-			const atSixUtc = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 29, hour: 6 },
-				to: { year: 2026, month: 3, day: 29, hour: 6 },
-			})
-			const atSevenUtc = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 29, hour: 7 },
-				to: { year: 2026, month: 3, day: 29, hour: 7 },
-			})
+			const atSixUtc = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 29, hour: 6, timeZone: "UTC" },
+					to: { year: 2026, month: 3, day: 29, hour: 6, timeZone: "UTC" },
+				})
+			).occurrences
+			const atSevenUtc = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 29, hour: 7, timeZone: "UTC" },
+					to: { year: 2026, month: 3, day: 29, hour: 7, timeZone: "UTC" },
+				})
+			).occurrences
 			expect(atSixUtc.map((occurrence) => occurrence.title)).toEqual(["Morning briefing"])
 			expect(atSevenUtc).toEqual([])
 		} finally {
@@ -264,189 +280,180 @@ describe("event store", () => {
 		}
 	})
 
-	it("expands full recurrence sets and replaces moved or cancelled instances", () => {
+	it("applies native additional dates, exclusions, moved occurrences and cancellations", async () => {
 		const event = createEventStore(":memory:")
-		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 5 }
+		const at = (day: number, hour = 9) => ({ year: 2026, month: 8, day, hour, timeZone: "UTC" })
 		try {
-			const master = event.createItem({
+			const master = await event.createItem({
 				title: "Series",
-				at: { year: 2026, month: 8, day: 3, hour: 9, timeZone: "UTC" },
-				recurrence: daily,
-				metadata: {
-					recurrenceSet: {
-						"@type": "RecurrenceSet",
-						sourceIds: ["android:phone:event:42"],
-						rules: [daily],
-						additionalDates: [Date.UTC(2026, 7, 10, 9)],
-						exclusionRules: [
-							{
-								"@type": "RecurrenceRule",
-								frequency: "weekly",
-								byDay: [{ "@type": "NDay", day: "we" }],
-							},
-						],
-						excludedDates: [Date.UTC(2026, 7, 4, 9)],
-						cancelled: false,
-					},
-				},
+				at: at(3),
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 5 },
+				additionalDates: [at(10)],
+				excludedDates: [at(4)],
+				exclusionRules: [
+					{ "@type": "RecurrenceRule", frequency: "weekly", byDay: [{ "@type": "NDay", day: "we" }] },
+				],
+				exceptions: [
+					{ originalStart: Date.UTC(2026, 7, 6, 9), replacement: { title: "Moved instance", at: at(8, 11) } },
+					{ originalStart: Date.UTC(2026, 7, 7, 9) },
+				],
+				metadata: { sourceNote: "Preserved unrelated data" },
 			})
-			event.createItem({
-				title: "Moved instance",
-				at: { year: 2026, month: 8, day: 8, hour: 11, timeZone: "UTC" },
-				metadata: {
-					recurrenceSet: {
-						"@type": "RecurrenceSet",
-						sourceIds: ["android:phone:event:43"],
-						rules: [],
-						additionalDates: [],
-						exclusionRules: [],
-						excludedDates: [],
-						exceptionOf: "android:phone:event:42",
-						originalStart: Date.UTC(2026, 7, 6, 9),
-						cancelled: false,
-					},
-				},
-			})
-			event.createItem({
-				title: "Cancelled instance",
-				at: { year: 2026, month: 8, day: 7, hour: 9, timeZone: "UTC" },
-				metadata: {
-					recurrenceSet: {
-						"@type": "RecurrenceSet",
-						sourceIds: ["android:phone:event:44"],
-						rules: [],
-						additionalDates: [],
-						exclusionRules: [],
-						excludedDates: [],
-						exceptionOf: "android:phone:event:42",
-						originalStart: Date.UTC(2026, 7, 7, 9),
-						cancelled: true,
-					},
-				},
-			})
-
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 8, day: 3 },
-				to: { year: 2026, month: 8, day: 11 },
-			})
-			expect(occurrences.map(({ title, at }) => ({ title, at }))).toEqual([
-				{ title: "Series", at: { year: 2026, month: 8, day: 3, hour: 9, timeZone: "UTC" } },
-				{ title: "Moved instance", at: { year: 2026, month: 8, day: 8, hour: 11, timeZone: "UTC" } },
-				{ title: "Series", at: { year: 2026, month: 8, day: 10, hour: 9, timeZone: "UTC" } },
+			const rows = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 8, day: 3, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 8, day: 11, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			expect(rows.map((row) => [row.title, row.at.day])).toEqual([
+				["Series", 3],
+				["Moved instance", 8],
+				["Series", 10],
 			])
-			expect(occurrences.find((occurrence) => occurrence.title === "Moved instance")?.recurring).toBe(true)
-
-			event.updateItem(master.id, {
+			expect(rows.every((row) => row.itemId === master.id && row.recurring)).toBe(true)
+			await event.updateItem(master.id, {
 				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
 			})
-			const changed = event.listOccurrences({
-				from: { year: 2026, month: 8, day: 3 },
-				to: { year: 2026, month: 8, day: 11 },
-			})
-			expect(changed.map(({ title, at }) => ({ title, day: at.day }))).toEqual([
-				{ title: "Series", day: 3 },
-				{ title: "Series", day: 4 },
-				{ title: "Moved instance", day: 8 },
-			])
+			const changed = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 8, day: 3, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 8, day: 11, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			expect(changed.map((row) => row.at.day)).toEqual([3, 8, 10])
+			expect(event.getItem(master.id)?.metadata).toEqual({ sourceNote: "Preserved unrelated data" })
 		} finally {
 			event.close()
 		}
 	})
-
-	it("applies recurrence-set dates as exact instants across daylight-saving changes", () => {
-		const event = createEventStore(":memory:")
-		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 3 }
+	it("clears native schedule lists and restores the original occurrence", async () => {
+		const events = createEventStore(":memory:")
 		try {
-			event.createItem({
+			const at = { year: 2026, month: 1, day: 1, hour: 9, timeZone: "Europe/Athens" }
+			const source = await events.createItem({
+				title: "Series",
+				at,
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+				additionalDates: [{ ...at, day: 5 }],
+				excludedDates: [at],
+				exclusionRules: [{ "@type": "RecurrenceRule", frequency: "monthly" }],
+				exceptions: [{ originalStart: Date.UTC(2026, 0, 2, 9) }],
+			})
+			await events.updateItem(source.id, {
+				additionalDates: [],
+				excludedDates: [],
+				exclusionRules: [],
+				exceptions: [],
+			})
+			const stored = events.getItem(source.id)!
+			for (const key of ["additionalDates", "excludedDates", "exclusionRules", "exceptions"] as const)
+				expect(stored[key] ?? []).toEqual([])
+			const rows = (
+				await events.queryOccurrences({
+					from: { year: 2026, month: 1, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 1, day: 6, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			expect(rows.map((row) => row.at.day)).toEqual([1, 2])
+		} finally {
+			events.close()
+		}
+	})
+
+	it("resolves native additional and excluded dates across daylight-saving changes", async () => {
+		const event = createEventStore(":memory:")
+		const at = (day: number) => ({ year: 2026, month: 3, day, hour: 9, timeZone: "Europe/Athens" })
+		try {
+			await event.createItem({
 				title: "Athens series",
-				at: { year: 2026, month: 3, day: 28, hour: 9, timeZone: "Europe/Athens" },
-				recurrence: daily,
-				metadata: {
-					recurrenceSet: {
-						"@type": "RecurrenceSet",
-						sourceIds: ["android:phone:event:50"],
-						rules: [daily],
-						additionalDates: [Date.UTC(2026, 2, 31, 6)],
-						exclusionRules: [],
-						excludedDates: [Date.UTC(2026, 2, 29, 6)],
-						cancelled: false,
-					},
-				},
+				at: at(28),
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
+				additionalDates: [at(31)],
+				excludedDates: [at(29)],
 			})
-
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 28 },
-				to: { year: 2026, month: 4, day: 1 },
-			})
-			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
-				{ year: 2026, month: 3, day: 28, hour: 9, timeZone: "Europe/Athens" },
-				{ year: 2026, month: 3, day: 30, hour: 9, timeZone: "Europe/Athens" },
-				{ year: 2026, month: 3, day: 31, hour: 9, timeZone: "Europe/Athens" },
+			const rows = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 28, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 4, day: 1, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			expect(rows.map((row) => row.at.day)).toEqual([28, 30, 31])
+			expect(rows.map((row) => row.startEpochMs)).toEqual([
+				Date.UTC(2026, 2, 28, 7),
+				Date.UTC(2026, 2, 30, 6),
+				Date.UTC(2026, 2, 31, 6),
 			])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("rejects invalid zones and wall times skipped by daylight saving", () => {
+	it("shifts clock-change gaps forward and rejects unknown zones", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			expect(() =>
-				event.createItem({
-					title: "Impossible local time",
-					at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30, timeZone: "Europe/Athens" },
-				}),
-			).toThrow("not a valid local time")
-			expect(() =>
-				event.createItem({
-					title: "Bad zone",
-					at: { year: 2026, month: 3, day: 29, hour: 9, timeZone: "Somewhere/Imaginary" },
-				}),
-			).toThrow("IANA time-zone identifier")
+			const shifted = await event.createItem({
+				title: "Clock change",
+				at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30 },
+			})
+			expect(shifted.at).toMatchObject({ hour: 4, minute: 30, timeZone: "Europe/Athens" })
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Bad zone",
+						at: { year: 2026, month: 3, day: 29, hour: 9, timeZone: "Somewhere/Imaginary" },
+					}))(),
+			).rejects.toThrow("invalid time zone")
 		} finally {
 			event.close()
 		}
 	})
 
-	it("omits a recurring local time that does not exist during a daylight-saving jump", () => {
+	it("omits a recurring local time that does not exist during a daylight-saving jump", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Nightly task",
 				at: { year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3, skip: "omit" },
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 28 },
-				to: { year: 2026, month: 3, day: 31 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 28, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 3, day: 31, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
 				{ year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" },
 				{ year: 2026, month: 3, day: 30, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 31, hour: 3, minute: 30, timeZone: "Europe/Athens" },
 			])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("keeps calendar-day durations aligned to local time across daylight saving", () => {
+	it("keeps calendar-day durations aligned to local time across daylight saving", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Athens day",
 				at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				duration: "P1D",
 			})
 
-			const beforeLocalEnd = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 29, hour: 5, minute: 30 },
-				to: { year: 2026, month: 3, day: 29, hour: 5, minute: 30 },
-			})
-			const afterLocalEnd = event.listOccurrences({
-				from: { year: 2026, month: 3, day: 29, hour: 6, minute: 30 },
-				to: { year: 2026, month: 3, day: 29, hour: 6, minute: 30 },
-			})
+			const beforeLocalEnd = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 29, hour: 5, minute: 30, timeZone: "UTC" },
+					to: { year: 2026, month: 3, day: 29, hour: 5, minute: 30, timeZone: "UTC" },
+				})
+			).occurrences
+			const afterLocalEnd = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 3, day: 29, hour: 6, minute: 30, timeZone: "UTC" },
+					to: { year: 2026, month: 3, day: 29, hour: 6, minute: 30, timeZone: "UTC" },
+				})
+			).occurrences
 
 			expect(beforeLocalEnd.map((occurrence) => occurrence.title)).toEqual(["Athens day"])
 			expect(afterLocalEnd).toEqual([])
@@ -455,25 +462,27 @@ describe("event store", () => {
 		}
 	})
 
-	it("lists items whose duration overlaps the requested range", () => {
+	it("lists items whose duration overlaps the requested range", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Migraine",
-				at: { year: 2026, month: 5, day: 27, hour: 23 },
+				at: { year: 2026, month: 5, day: 27, hour: 23, timeZone: "Europe/Athens" },
 				duration: "PT3H",
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 28 },
-				to: { year: 2026, month: 5, day: 28 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 28, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 5, day: 28, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(occurrences).toMatchObject([
 				{
 					itemId: 1,
 					title: "Migraine",
-					at: { year: 2026, month: 5, day: 27, hour: 23 },
+					at: { year: 2026, month: 5, day: 27, hour: 23, timeZone: "Europe/Athens" },
 					duration: "PT3H",
 					recurring: false,
 				},
@@ -483,23 +492,27 @@ describe("event store", () => {
 		}
 	})
 
-	it("treats all-day items as covering the whole day when no duration is set", () => {
+	it("treats all-day items as covering the whole day when no duration is set", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "John's birthday",
 				allDay: true,
-				at: { year: 2026, month: 5, day: 24 },
+				at: { year: 2026, month: 5, day: 24, timeZone: "Europe/Athens" },
 			})
 
-			const midday = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 24, hour: 12 },
-				to: { year: 2026, month: 5, day: 24, hour: 18 },
-			})
-			const nextDay = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 25 },
-				to: { year: 2026, month: 5, day: 25 },
-			})
+			const midday = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 24, hour: 12, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 5, day: 24, hour: 18, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			const nextDay = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 25, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 5, day: 25, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(midday.map((occurrence) => occurrence.title)).toEqual(["John's birthday"])
 			expect(nextDay).toEqual([])
@@ -508,26 +521,28 @@ describe("event store", () => {
 		}
 	})
 
-	it("expands yearly partial-date occurrences", () => {
+	it("expands yearly partial-date occurrences", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "John's birthday",
 				allDay: true,
-				at: { month: 5, day: 24 },
+				at: { month: 5, day: 24, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 1 },
-				to: { year: 2026, month: 5, day: 31 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 5, day: 31, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(occurrences).toMatchObject([
 				{
 					itemId: 1,
 					title: "John's birthday",
-					at: { year: 2026, month: 5, day: 24 },
+					at: { year: 2026, month: 5, day: 24, timeZone: "Europe/Athens" },
 					recurring: true,
 				},
 			])
@@ -536,31 +551,35 @@ describe("event store", () => {
 		}
 	})
 
-	it("lets rrule omit invalid leap-day recurrence instances", () => {
+	it("lets rrule omit invalid leap-day recurrence instances", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Leap birthday",
 				allDay: true,
-				at: { month: 2, day: 29 },
+				at: { month: 2, day: 29, timeZone: "Europe/Athens" },
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
-			const nonLeapYear = event.listOccurrences({
-				from: { year: 2025, month: 2, day: 1 },
-				to: { year: 2025, month: 3, day: 1 },
-			})
-			const leapYear = event.listOccurrences({
-				from: { year: 2028, month: 2, day: 1 },
-				to: { year: 2028, month: 3, day: 1 },
-			})
+			const nonLeapYear = (
+				await event.queryOccurrences({
+					from: { year: 2025, month: 2, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2025, month: 3, day: 1, timeZone: "Europe/Athens" },
+				})
+			).occurrences
+			const leapYear = (
+				await event.queryOccurrences({
+					from: { year: 2028, month: 2, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2028, month: 3, day: 1, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(nonLeapYear).toEqual([])
 			expect(leapYear).toMatchObject([
 				{
 					itemId: 1,
 					title: "Leap birthday",
-					at: { year: 2028, month: 2, day: 29 },
+					at: { year: 2028, month: 2, day: 29, timeZone: "Europe/Athens" },
 					recurring: true,
 				},
 			])
@@ -569,12 +588,12 @@ describe("event store", () => {
 		}
 	})
 
-	it("expands nth weekday monthly occurrences", () => {
+	it("expands nth weekday monthly occurrences", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Second Wednesday",
-				at: { year: 2026, month: 1, day: 1, hour: 9, minute: 0 },
+				at: { year: 2026, month: 1, day: 1, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 				recurrence: {
 					"@type": "RecurrenceRule",
 					frequency: "monthly",
@@ -582,25 +601,27 @@ describe("event store", () => {
 				},
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 5, day: 1 },
-				to: { year: 2026, month: 5, day: 31 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 5, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 5, day: 31, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
-				{ year: 2026, month: 5, day: 13, hour: 9, minute: 0 },
+				{ year: 2026, month: 5, day: 13, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("supports JSCalendar byMonth strings", () => {
+	it("supports JSCalendar byMonth strings", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Quarterly check",
-				at: { year: 2026, month: 1, day: 5, hour: 10 },
+				at: { year: 2026, month: 1, day: 5, hour: 10, timeZone: "Europe/Athens" },
 				recurrence: {
 					"@type": "RecurrenceRule",
 					frequency: "yearly",
@@ -609,128 +630,116 @@ describe("event store", () => {
 				},
 			})
 
-			const occurrences = event.listOccurrences({
-				from: { year: 2026, month: 4, day: 1 },
-				to: { year: 2026, month: 7, day: 31 },
-			})
+			const occurrences = (
+				await event.queryOccurrences({
+					from: { year: 2026, month: 4, day: 1, timeZone: "Europe/Athens" },
+					to: { year: 2026, month: 7, day: 31, timeZone: "Europe/Athens" },
+				})
+			).occurrences
 
 			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
-				{ year: 2026, month: 4, day: 5, hour: 10 },
-				{ year: 2026, month: 7, day: 5, hour: 10 },
+				{ year: 2026, month: 4, day: 5, hour: 10, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 7, day: 5, hour: 10, timeZone: "Europe/Athens" },
 			])
 		} finally {
 			event.close()
 		}
 	})
 
-	it("rejects invalid date parts before storing", () => {
+	it("rejects invalid date parts before storing", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			expect(() =>
-				event.createItem({
-					title: "Impossible",
-					at: { year: 2026, month: 99, day: 1 },
-				}),
-			).toThrow("at.month")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Impossible",
+						at: { year: 2026, month: 99, day: 1, timeZone: "Europe/Athens" },
+					}))(),
+			).rejects.toThrow("month")
 
-			expect(() =>
-				event.createItem({
-					title: "Impossible",
-					at: { year: 2026, month: 2, day: 29 },
-				}),
-			).toThrow("at has invalid date parts")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Impossible",
+						at: { year: 2026, month: 2, day: 29, timeZone: "Europe/Athens" },
+					}))(),
+			).rejects.toThrow("invalid calendar date")
 
-			expect(() =>
-				event.createItem({
-					title: "Bad duration",
-					at: { year: 2026, month: 5, day: 28, hour: 10 },
-					duration: "1 hour",
-				}),
-			).toThrow("duration must be an ISO 8601 duration string")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Bad duration",
+						at: { year: 2026, month: 5, day: 28, hour: 10, timeZone: "Europe/Athens" },
+						duration: "1 hour",
+					}))(),
+			).rejects.toThrow("duration must be an ISO 8601 duration")
 
-			expect(() =>
-				event.createItem({
-					title: "Bad duration",
-					at: { year: 2026, month: 5, day: 28, hour: 10 },
-					duration: "P1WT1H",
-				}),
-			).toThrow("duration weeks cannot be combined")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Bad duration",
+						at: { year: 2026, month: 5, day: 28, hour: 10, timeZone: "Europe/Athens" },
+						duration: "nonsense",
+					}))(),
+			).rejects.toThrow("duration must be")
 		} finally {
 			event.close()
 		}
 	})
 
-	it("rejects recurrence rules with unstable partial anchors", () => {
+	it("rejects recurrence rules with unstable partial anchors", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			expect(() =>
-				event.createItem({
-					title: "Every other birthday",
-					at: { month: 5, day: 24 },
-					recurrence: { "@type": "RecurrenceRule", frequency: "yearly", interval: 2 },
-				}),
-			).toThrow("recurrence requires at.year")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Every other birthday",
+						at: { month: 5, day: 24, timeZone: "Europe/Athens" },
+						recurrence: { "@type": "RecurrenceRule", frequency: "yearly", interval: 2 },
+					}))(),
+			).rejects.toThrow("recurrence requires a complete date")
 
-			expect(() =>
-				event.createItem({
-					title: "Partial monthly",
-					at: { day: 24 },
-					recurrence: { "@type": "RecurrenceRule", frequency: "monthly" },
-				}),
-			).toThrow("recurrence requires at.year")
+			await expect(
+				(async () =>
+					await event.createItem({
+						title: "Partial monthly",
+						at: { day: 24 },
+						recurrence: { "@type": "RecurrenceRule", frequency: "monthly" },
+					}))(),
+			).rejects.toThrow("recurrence requires a complete date")
 		} finally {
 			event.close()
 		}
 	})
 
-	it("rejects non-standard or empty recurrence arrays", () => {
-		const event = createEventStore(":memory:")
+	it("accepts omitted rule tags, empty filters and combined endings", async () => {
+		const store = createEventStore(":memory:")
 		try {
-			expect(() =>
-				event.createItem({
-					title: "Bad byMonth",
-					at: { year: 2026, month: 1, day: 5 },
-					recurrence: { "@type": "RecurrenceRule", frequency: "yearly", byMonth: [1] },
-				}),
-			).toThrow("recurrence.byMonth")
-
-			expect(() =>
-				event.createItem({
-					title: "Empty byDay",
-					at: { year: 2026, month: 1, day: 5 },
-					recurrence: { "@type": "RecurrenceRule", frequency: "monthly", byDay: [] },
-				}),
-			).toThrow("recurrence.byDay")
-
-			expect(() =>
-				event.createItem({
-					title: "Count and until",
-					at: { year: 2026, month: 1, day: 5 },
-					recurrence: {
-						"@type": "RecurrenceRule",
-						frequency: "monthly",
-						count: 2,
-						until: "2026-12-31T00:00",
-					},
-				}),
-			).toThrow("count and until")
+			const row = await store.createItem({
+				title: "Simple",
+				at: "2026-01-05 09:00",
+				recurrence: { frequency: "monthly", byDay: [], count: 2, until: "2026-06-01" },
+			})
+			expect(row.recurrence).toMatchObject({ "@type": "RecurrenceRule", frequency: "monthly", count: 2 })
+			const page = await store.queryOccurrences({ from: "2026-01-01", to: "2026-12-31" })
+			expect(page.occurrences.map((r) => r.at.month)).toEqual([1, 2])
 		} finally {
-			event.close()
+			store.close()
 		}
 	})
 
-	it("queries non-ASCII text", () => {
+	it("queries non-ASCII text", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			event.createItem({
+			await event.createItem({
 				title: "Ημικρανία",
 				description: "Πονοκέφαλος το βράδυ",
-				at: { year: 2026, month: 5, day: 28 },
+				at: { year: 2026, month: 5, day: 28, timeZone: "Europe/Athens" },
 			})
-			event.createItem({
+			await event.createItem({
 				title: "Food log",
 				description: "Boiled potatoes",
-				at: { year: 2026, month: 5, day: 28 },
+				at: { year: 2026, month: 5, day: 28, timeZone: "Europe/Athens" },
 			})
 
 			expect(event.queryItems({ query: "πονοκέφαλος" }).map((item) => item.title)).toEqual(["Ημικρανία"])
@@ -739,17 +748,17 @@ describe("event store", () => {
 		}
 	})
 
-	it("updates and deletes event items", () => {
+	it("updates and deletes event items", async () => {
 		const event = createEventStore(":memory:")
 		try {
-			const item = event.createItem({
+			const item = await event.createItem({
 				title: "Appointment",
-				at: { year: 2026, month: 5, day: 28, hour: 10 },
+				at: { year: 2026, month: 5, day: 28, hour: 10, timeZone: "Europe/Athens" },
 				duration: "pt1h",
 			})
 			expect(item.duration).toBe("PT1H")
 
-			const updated = event.updateItem(item.id, {
+			const updated = await event.updateItem(item.id, {
 				title: "Moved appointment",
 				duration: null,
 				recurrence: { "@type": "RecurrenceRule", frequency: "weekly", count: 2 },

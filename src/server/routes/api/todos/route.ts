@@ -1,9 +1,11 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
 import { getTodoHandle, type TodoPriority } from "$lib/server/todos/store"
 import { readJsonObjectBody } from "$lib/server/http"
+import { calendarQuery } from "$lib/server/events/engine"
+import type { TodoDateParts } from "$lib/server/todos/store"
 import { errorMessage } from "@clara/shared"
 
-export function GET({ url }: RequestEvent) {
+export async function GET({ url, request }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	const doneParam = url.searchParams.get("done")
 	if (doneParam !== null && doneParam !== "true" && doneParam !== "false") error(400, "done must be true or false")
@@ -41,6 +43,19 @@ export function GET({ url }: RequestEvent) {
 				}
 			}
 		}
+		const dated = [...page.items, ...related.values()].filter((item) => item?.dueAt)
+		if (dated.length) {
+			const result = await calendarQuery<{ events: { id: number; at: TodoDateParts }[]; warnings?: string[] }>(
+				{
+					operation: "normalizeEvents",
+					query: { events: dated.map((item) => ({ id: item!.id, title: item!.title, at: item!.dueAt })) },
+				},
+				request.signal,
+			)
+			const dates = new Map(result.events.map((item) => [item.id, item.at]))
+			for (const item of dated) item!.dueAt = dates.get(item!.id) ?? null
+			page.warnings.push(...(result.warnings ?? []))
+		}
 		return json({
 			todos: page.items,
 			nextCursor: page.nextCursor,
@@ -56,14 +71,19 @@ export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (typeof body.title !== "string" || !body.title.trim()) error(400, "title is required")
 	try {
-		const item = getTodoHandle().createItem({
+		const item = await getTodoHandle().createItem({
 			title: body.title,
 			description: typeof body.description === "string" ? body.description : undefined,
 			done: body.done === true,
 			priority: typeof body.priority === "string" ? (body.priority as TodoPriority) : undefined,
 			tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
 			dependencyIds: Array.isArray(body.dependencyIds) ? (body.dependencyIds as number[]) : undefined,
-			dueAt: isObject(body.dueAt) ? body.dueAt : body.dueAt === null ? null : undefined,
+			dueAt:
+				isObject(body.dueAt) || typeof body.dueAt === "string"
+					? body.dueAt
+					: body.dueAt === null
+						? null
+						: undefined,
 			metadata: isObject(body.metadata) ? body.metadata : undefined,
 			sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,
 			archived: body.archived === true,

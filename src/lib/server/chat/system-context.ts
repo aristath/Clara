@@ -145,7 +145,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 			}
 		}
 		try {
-			values.EVENTS = formatEventContext() ?? ""
+			values.EVENTS = (await formatEventContext()) ?? ""
 		} catch (error) {
 			console.warn("event context lookup skipped:", error instanceof Error ? error.message : String(error))
 		}

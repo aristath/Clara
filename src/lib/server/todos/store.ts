@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { notifyWakeListeners } from "../automations/event-outbox"
-import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
+import { nextRecurrenceDateParts, normalizeScheduledDate, type RecurrenceRule } from "../events/store"
 import { TodoFileStore } from "./file-store"
 import { TodoOutbox, newTodoEvent } from "./outbox"
 import { type TodoRecord } from "./records"
@@ -14,7 +14,6 @@ import {
 	normalizePriority,
 	normalizeTags,
 	normalizeDependencyIds,
-	normalizeDueAt,
 	requiredText,
 	requiredId,
 } from "./validation"
@@ -39,12 +38,13 @@ export interface TodoPage {
 export interface TodoHandle {
 	readonly files: TodoFileStore
 	readonly outbox: TodoOutbox
-	createItem(input: TodoItemInput, context?: TodoMutationContext): TodoItem
-	updateItem(id: number, patch: TodoItemPatch, context?: TodoMutationContext): TodoItem | null
+	createItem(input: TodoItemInput, context?: TodoMutationContext): Promise<TodoItem>
+	updateItem(id: number, patch: TodoItemPatch, context?: TodoMutationContext): Promise<TodoItem | null>
 	deleteItem(id: number, context?: TodoMutationContext): boolean
 	getItem(id: number): TodoItem | null
 	getSuccessor(id: number): TodoItem | null
 	queryItems(input?: TodoQuery): TodoItem[]
+	queryItemsResult(input?: TodoQuery): { items: TodoItem[]; warnings: string[] }
 	queryPage(input?: TodoQuery & { limit?: number; cursor?: string }): TodoPage
 	snapshotItems(): TodoItem[]
 }
@@ -142,30 +142,17 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 		requestAutomationScheduleRefresh()
 		queueMicrotask(notifyWakeListeners)
 	}
-	function fields(input: Parameters<typeof normalizedFields>[0]) {
-		const stored = normalizedFields(input)
-		return {
-			title: stored.title,
-			description: stored.description,
-			priority: stored.priority,
-			tags: JSON.parse(stored.tags) as string[],
-			dependencyIds: stored.dependencyIds,
-			dueAt: stored.dueAt === null ? null : (JSON.parse(stored.dueAt) as TodoDateParts),
-			metadata: JSON.parse(stored.metadata) as JsonObject,
-			recurrence: stored.recurrenceRule,
-		}
-	}
-	function successor(
+	async function successor(
 		item: TodoRecord,
 		now: number,
 		context?: TodoMutationContext,
-	): { record: TodoRecord; events: TodoOutboxRecord[] } | null {
+	): Promise<{ record: TodoRecord; events: TodoOutboxRecord[] } | null> {
 		if (item.successorId !== null) {
 			if (get(item.successorId)) return null
 			item.successorId = null
 		}
 		if (!item.recurrence || !item.dueAt) return null
-		const nextDue = nextRecurrenceDateParts(item.dueAt, item.recurrence) as TodoDateParts | null,
+		const nextDue = (await nextRecurrenceDateParts(item.dueAt, item.recurrence)) as TodoDateParts | null,
 			rule = remainingRecurrenceRule(item.recurrence)
 		if (!nextDue || !rule) return null
 		const [id] = files.allocate(1, item.sortOrder)
@@ -192,10 +179,10 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 	const handle: TodoHandle = {
 		files,
 		outbox,
-		createItem(input, context) {
+		async createItem(input, context) {
 			files.prepareMutation()
 			const now = Date.now(),
-				stored = fields(input),
+				stored = await fields(input),
 				done = input.done === true
 			validateDependencies(null, stored.dependencyIds, done)
 			let max = files.allocation().sortHighWater
@@ -220,7 +207,8 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 				recurrenceParentId: null,
 				recurrenceIndex: 0,
 			}
-			const next = done ? successor(item, now, context) : null
+			const next = done ? await successor(item, now, context) : null
+			validateDependencies(null, stored.dependencyIds, done)
 			commit(
 				[item, ...(next ? [next.record] : [])],
 				[],
@@ -228,52 +216,58 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 			)
 			return publicItem(item)
 		},
-		updateItem(id, patch, context) {
-			files.prepareMutation()
-			const current = get(id)
-			if (!current) return null
-			const now = Date.now(),
-				stored = fields({
+		async updateItem(id, patch, context) {
+			for (;;) {
+				files.prepareMutation()
+				const current = get(id)
+				if (!current) return null
+				const now = Date.now(),
+					stored = await fields({
+						...current,
+						...patch,
+						title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+					})
+				const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
+				const changed =
+					JSON.stringify([...stored.dependencyIds].sort()) !==
+					JSON.stringify([...current.dependencyIds].sort())
+				validateDependencies(id, stored.dependencyIds, done && (!current.done || changed))
+				const item: TodoRecord = {
 					...current,
-					...patch,
-					title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
-				})
-			const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
-			const changed =
-				JSON.stringify([...stored.dependencyIds].sort()) !== JSON.stringify([...current.dependencyIds].sort())
-			validateDependencies(id, stored.dependencyIds, done && (!current.done || changed))
-			const item: TodoRecord = {
-				...current,
-				...stored,
-				revision: current.revision + 1,
-				done,
-				sortOrder: patch.sortOrder ?? current.sortOrder,
-				updatedAt: now,
-				completedAt: done ? (current.completedAt ?? now) : null,
-				archivedAt: Object.hasOwn(patch, "archived")
-					? patch.archived === true
-						? (current.archivedAt ?? now)
-						: null
-					: current.archivedAt,
-				recurrenceSeriesId: current.recurrenceSeriesId ?? (stored.recurrence ? randomUUID() : null),
+					...stored,
+					revision: current.revision + 1,
+					done,
+					sortOrder: patch.sortOrder ?? current.sortOrder,
+					updatedAt: now,
+					completedAt: done ? (current.completedAt ?? now) : null,
+					archivedAt: Object.hasOwn(patch, "archived")
+						? patch.archived === true
+							? (current.archivedAt ?? now)
+							: null
+						: current.archivedAt,
+					recurrenceSeriesId: current.recurrenceSeriesId ?? (stored.recurrence ? randomUUID() : null),
+				}
+				if (!Number.isFinite(item.sortOrder)) throw new Error("sortOrder must be finite")
+				if (item.sortOrder !== current.sortOrder) files.allocate(0, item.sortOrder)
+				const next = done && item.recurrence ? await successor(item, now, context) : null
+				files.prepareMutation()
+				if (get(id)?.revision !== current.revision) continue
+				validateDependencies(id, stored.dependencyIds, done && (!current.done || changed))
+				commit(
+					[item, ...(next ? [next.record] : [])],
+					[],
+					[
+						event(
+							item,
+							!current.done && done ? "completed" : current.done && !done ? "reopened" : "updated",
+							now,
+							context,
+						),
+						...(next?.events ?? []),
+					],
+				)
+				return publicItem(item)
 			}
-			if (!Number.isFinite(item.sortOrder)) throw new Error("sortOrder must be finite")
-			if (item.sortOrder !== current.sortOrder) files.allocate(0, item.sortOrder)
-			const next = done && item.recurrence ? successor(item, now, context) : null
-			commit(
-				[item, ...(next ? [next.record] : [])],
-				[],
-				[
-					event(
-						item,
-						!current.done && done ? "completed" : current.done && !done ? "reopened" : "updated",
-						now,
-						context,
-					),
-					...(next?.events ?? []),
-				],
-			)
-			return publicItem(item)
 		},
 		deleteItem(id, context) {
 			files.prepareMutation()
@@ -327,6 +321,14 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 				.filter((item) => matches(item, input))
 				.map(publicItem)
 				.sort(compare)
+		},
+		queryItemsResult(input = {}) {
+			const warnings: string[] = []
+			const items = [...files.iterate(input.archived ?? false, (warning) => warnings.push(warning))]
+				.filter((item) => matches(item, input))
+				.map(publicItem)
+				.sort(compare)
+			return { items, warnings }
 		},
 		snapshotItems() {
 			return handle.queryItems({ archived: "all" })
@@ -396,31 +398,33 @@ export function __setTodoHandleForTests(handle: TodoHandle | null): void {
 	todoHandle = handle
 }
 
-function normalizedFields(input: {
+async function fields(input: {
 	title: string
 	description?: string
 	priority?: TodoPriority
 	tags?: string[]
 	dependencyIds?: number[]
-	dueAt?: JsonObject | null
+	dueAt?: JsonObject | string | null
 	metadata?: JsonObject
 	recurrence?: JsonObject | null
 }) {
 	const dependencyIds = normalizeDependencyIds(input.dependencyIds)
-	const dueAt = input.dueAt === undefined || input.dueAt === null ? null : normalizeDueAt(input.dueAt)
-	const recurrenceRule =
-		input.recurrence === undefined || input.recurrence === null ? null : normalizeRecurrenceRule(input.recurrence)
-	if (recurrenceRule && !dueAt) throw new Error("recurrence requires due_at")
+	if (input.recurrence && !input.dueAt) throw new Error("recurrence requires due_at")
+	const schedule = input.dueAt ? await normalizeScheduledDate(input.dueAt, input.recurrence) : null
+	const dueAt = schedule?.at ?? null
+	const recurrence = schedule?.recurrence ?? null
+	const metadata = input.metadata ?? {}
+	if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata))
+		throw new Error("metadata must be an object")
 	return {
 		title: requiredText(input.title, "title"),
 		description: typeof input.description === "string" ? input.description : "",
 		priority: normalizePriority(input.priority),
-		tags: JSON.stringify(normalizeTags(input.tags)),
+		tags: normalizeTags(input.tags),
 		dependencyIds,
-		dueAt: dueAt === null ? null : JSON.stringify(dueAt),
-		metadata: encodeJsonObject(input.metadata ?? {}, "metadata"),
-		recurrence: recurrenceRule === null ? null : JSON.stringify(recurrenceRule),
-		recurrenceRule,
+		dueAt: dueAt as TodoDateParts | null,
+		metadata: structuredClone(metadata),
+		recurrence,
 	}
 }
 
@@ -428,10 +432,4 @@ function remainingRecurrenceRule(current: RecurrenceRule): RecurrenceRule | null
 	if (current.count === undefined) return current
 	if (current.count <= 1) return null
 	return { ...current, count: current.count - 1 }
-}
-
-function encodeJsonObject(value: JsonObject | undefined, field: string): string {
-	if (typeof value !== "object" || value === null || Array.isArray(value))
-		throw new Error(`${field} must be an object`)
-	return JSON.stringify(value)
 }

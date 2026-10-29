@@ -1,97 +1,66 @@
 import type { CalendarEntry, EventDateParts } from "@clara/shared"
-import { eventStartEpochMs, type EventItem, type EventOccurrence } from "$lib/server/events/store"
-import type { TodoItem } from "$lib/server/todos/store"
+import { queryEventOccurrences, type EventItem, type EventOccurrence, type OccurrenceQuery } from "../events/store"
+import { itemMatchesQuery, type TodoItem } from "../todos/store"
 
-interface CalendarEntryRange {
-	fromMs: number
-	toMs: number
-}
-
-function dateParts(value: Record<string, unknown>): EventDateParts {
-	return {
-		year: value.year as number,
-		month: value.month as number,
-		day: value.day as number,
-		...(typeof value.hour === "number" ? { hour: value.hour } : {}),
-		...(typeof value.minute === "number" ? { minute: value.minute } : {}),
-		...(typeof value.second === "number" ? { second: value.second } : {}),
-		...(typeof value.timeZone === "string" ? { timeZone: value.timeZone } : {}),
-	}
-}
-
-export function calendarEntries(
-	events: (EventItem | EventOccurrence)[],
+/** Events and due todos share one ordered stream and one continuation cursor. */
+export async function queryCalendarEntries(
+	events: EventItem[],
 	todos: TodoItem[],
-	range?: CalendarEntryRange,
-): CalendarEntry[] {
+	input: OccurrenceQuery & { query?: string },
+) {
+	const due = todos.filter((todo) => todo.dueAt && (!input.query || itemMatchesQuery(todo, input.query)))
+	const sources = [
+		...events,
+		...due.map((todo) => ({
+			kind: "todo",
+			id: todo.id,
+			title: todo.title,
+			description: todo.description,
+			at: todo.dueAt!,
+			allDay: todo.dueAt!.hour === undefined,
+			duration: "PT0S",
+			metadata: todo.metadata,
+			recurrence: null,
+		})),
+	]
+	const result = await queryEventOccurrences(sources, input)
+	const { occurrences, ...page } = result
+	return { ...page, entries: calendarEntries(occurrences, todos) }
+}
+
+/** Projection only; all scheduling and paging happen in Go. */
+export function calendarEntries(occurrences: EventOccurrence[], todos: TodoItem[]): CalendarEntry[] {
 	const todoById = new Map(todos.map((todo) => [todo.id, todo]))
-	const eventEntries: CalendarEntry[] = events.map((event) => {
-		const occurrence = "itemId" in event
-		const sourceId = occurrence ? event.itemId : event.id
-		const recurring = occurrence ? event.recurring : event.recurrence !== null
+	return occurrences.map((row) => {
+		const todo = row.kind === "todo" ? todoById.get(row.itemId) : undefined
+		const kind = todo ? "todo" : "event"
 		return {
-			id: recurring ? `event:${sourceId}:${dateKey(event.at)}` : `event:${sourceId}`,
-			kind: "event",
-			sourceId,
-			title: event.title,
-			description: event.description,
-			allDay: event.allDay,
-			at: dateParts(event.at),
-			...(occurrence ? { seriesAt: dateParts(event.seriesAt) } : {}),
-			duration: event.duration,
-			metadata: event.metadata,
-			recurrence: event.recurrence,
-			recurring,
-			done: false,
-			blocked: false,
-			priority: null,
-			tags: [],
+			id: todo
+				? `todo:${row.itemId}`
+				: row.recurring
+					? `event:${row.itemId}:${row.originalStartEpochMs}`
+					: `event:${row.itemId}`,
+			kind,
+			sourceId: row.itemId,
+			title: row.title,
+			description: row.description,
+			allDay: row.allDay,
+			at: row.at as unknown as EventDateParts,
+			endAt: row.endAt as unknown as EventDateParts,
+			startEpochMs: row.startEpochMs,
+			endEpochMs: row.endEpochMs,
+			originalStartEpochMs: row.originalStartEpochMs,
+			...(!todo
+				? { seriesAt: row.seriesAt as unknown as EventDateParts, isException: row.isException === true }
+				: {}),
+			duration: row.duration,
+			metadata: row.metadata,
+			recurrence: row.recurrence,
+			recurring: row.recurring,
+			done: todo?.done ?? false,
+			blocked: todo ? !todo.done && todo.dependencyIds.some((id) => !todoById.get(id)?.done) : false,
+			priority: todo?.priority ?? null,
+			tags: todo?.tags ?? [],
 		}
 	})
-	const todoEntries: CalendarEntry[] = todos.flatMap((todo) =>
-		todo.dueAt && inRange(todo.dueAt, range)
-			? [
-					{
-						id: `todo:${todo.id}`,
-						kind: "todo" as const,
-						sourceId: todo.id,
-						title: todo.title,
-						description: todo.description,
-						allDay: todo.dueAt.hour === undefined,
-						at: todo.dueAt,
-						duration: "PT0S",
-						metadata: todo.metadata,
-						recurrence: null,
-						recurring: false,
-						done: todo.done,
-						blocked: !todo.done && todo.dependencyIds.some((id) => !todoById.get(id)?.done),
-						priority: todo.priority,
-						tags: todo.tags,
-					},
-				]
-			: [],
-	)
-	return [...eventEntries, ...todoEntries].sort(compareCalendarEntries)
-}
-
-function inRange(at: EventDateParts, range: CalendarEntryRange | undefined): boolean {
-	if (!range) return true
-	const epoch = eventStartEpochMs(at as unknown as Record<string, unknown>)
-	return epoch >= range.fromMs && epoch < range.toMs
-}
-
-function dateKey(at: Record<string, unknown>): string {
-	return [at.year, at.month, at.day, at.hour ?? 0, at.minute ?? 0, at.second ?? 0, at.timeZone ?? ""].join("-")
-}
-
-function compareCalendarEntries(a: CalendarEntry, b: CalendarEntry): number {
-	return (
-		a.at.year - b.at.year ||
-		a.at.month - b.at.month ||
-		a.at.day - b.at.day ||
-		(a.at.hour ?? 0) - (b.at.hour ?? 0) ||
-		(a.at.minute ?? 0) - (b.at.minute ?? 0) ||
-		a.kind.localeCompare(b.kind) ||
-		a.sourceId - b.sourceId
-	)
 }

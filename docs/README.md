@@ -76,6 +76,8 @@ current feature guide and inspect the actual operation's result.
 - [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery.
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
 
+- [Calendar sync](calendar-sync.md) — two-way Evolution sync, configuration and recovery.
+- [Calendar engine](calendar-engine.md) — Go calculations, scheduling semantics, UI capabilities, and safeguards.
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.
 - [Event storage](event-storage.md) — per-event files, durable delivery, recovery.
 - [Todo storage](todo-storage.md) — per-task files, recovery.

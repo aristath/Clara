@@ -34,7 +34,7 @@ describe("automation time scheduler", () => {
 	it("arms the nearest one-off wall time exactly and emits one targeted stable event", async () => {
 		const now = Date.UTC(2026, 7, 28, 9)
 		vi.setSystemTime(now)
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Ten seconds",
 			trigger: {
@@ -50,6 +50,7 @@ describe("automation time scheduler", () => {
 		expect(vi.getTimerCount()).toBe(1)
 
 		await vi.advanceTimersByTimeAsync(10_000)
+		await vi.waitFor(() => expect(events).toHaveLength(1))
 		expect(events).toEqual([
 			{
 				id: `time:${RULE_ID}:${now + 10_000}`,
@@ -63,10 +64,10 @@ describe("automation time scheduler", () => {
 						year: 2026,
 						month: 8,
 						day: 28,
-						hour: 9,
+						hour: 12,
 						minute: 0,
 						second: 10,
-						timeZone: "UTC",
+						timeZone: "Europe/Athens",
 					},
 				},
 			},
@@ -76,7 +77,7 @@ describe("automation time scheduler", () => {
 	it("catches up only the latest missed recurrence and preserves local time across DST", async () => {
 		const now = Date.UTC(2026, 2, 30, 6, 5)
 		vi.setSystemTime(now)
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Athens morning",
 			trigger: {
@@ -100,14 +101,14 @@ describe("automation time scheduler", () => {
 	it("does not replay stale one-offs and ignores disabled or non-time rules", async () => {
 		const now = Date.UTC(2026, 7, 28, 12)
 		vi.setSystemTime(now)
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Old",
 			trigger: { kind: "time", at: { year: 2026, month: 8, day: 20, hour: 9, timeZone: "UTC" } },
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		store.createRule({
+		await store.createRule({
 			id: "22222222-2222-4222-8222-222222222222",
 			name: "Disabled",
 			enabled: false,
@@ -115,7 +116,7 @@ describe("automation time scheduler", () => {
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		store.createRule({
+		await store.createRule({
 			id: "33333333-3333-4333-8333-333333333333",
 			name: "Chat",
 			trigger: { kind: "clara", eventTypes: ["chat.finished"] },
@@ -130,20 +131,20 @@ describe("automation time scheduler", () => {
 	it("emits a targeted Todo due event at the configured lead time and applies filters", async () => {
 		const now = Date.UTC(2026, 7, 28, 9)
 		vi.setSystemTime(now)
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Calls due",
 			trigger: { kind: "todo", event: "due", minutesBefore: 30, tags: ["calls"] },
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		const matched = todos.createItem({
+		const matched = await todos.createItem({
 			title: "Call dentist",
 			description: "Confirm appointment",
 			tags: ["Calls", "health"],
 			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 30, timeZone: "UTC" },
 		})
-		todos.createItem({
+		await todos.createItem({
 			title: "Buy milk",
 			tags: ["errands"],
 			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 30, timeZone: "UTC" },
@@ -172,14 +173,14 @@ describe("automation time scheduler", () => {
 	it("emits only the latest missed recurring calendar start from Clara’s own calendar", async () => {
 		const now = Date.UTC(2026, 2, 29, 5, 45)
 		vi.setSystemTime(now)
-		const item = calendar.createItem({
+		const item = await calendar.createItem({
 			title: "Dentist appointment",
 			description: "Cleaning",
 			metadata: { location: "Athens clinic" },
 			at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
 			recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
 		})
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Dentist starting",
 			trigger: {
@@ -217,7 +218,7 @@ describe("automation time scheduler", () => {
 	it("persists scheduled events durably and wakes after Todo timing changes", async () => {
 		const now = Date.UTC(2026, 7, 28, 9)
 		vi.setSystemTime(now)
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Immediate Todo",
 			trigger: { kind: "todo", event: "due", minutesBefore: 0 },
@@ -228,7 +229,7 @@ describe("automation time scheduler", () => {
 		scheduler = createAutomationScheduler({ store, todos, calendar, onError })
 		await scheduler.start()
 
-		const item = todos.createItem({
+		const item = await todos.createItem({
 			title: "Soon",
 			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 0, second: 5, timeZone: "UTC" },
 		})
@@ -238,6 +239,7 @@ describe("automation time scheduler", () => {
 		])
 
 		await vi.advanceTimersByTimeAsync(5_000)
+		await scheduler.scanNow()
 		const pending = todos.outbox.pending(now + 5_000).map((entry) => entry.event)
 		expect(pending).toHaveLength(2)
 		expect(pending[1]).toMatchObject({
@@ -247,7 +249,7 @@ describe("automation time scheduler", () => {
 			targetRuleId: RULE_ID,
 		})
 
-		todos.updateItem(item.id, { title: "Soon, renamed" })
+		await todos.updateItem(item.id, { title: "Soon, renamed" })
 		await vi.advanceTimersByTimeAsync(0)
 		expect(
 			todos.outbox.pending(now + 5_000).filter((entry) => entry.event.id.startsWith("todo-due:")),
@@ -258,11 +260,11 @@ describe("automation time scheduler", () => {
 	it("persists calendar reminders in the file outbox and deduplicates rescheduling", async () => {
 		const now = Date.UTC(2026, 7, 28, 9)
 		vi.setSystemTime(now)
-		const item = calendar.createItem({
+		const item = await calendar.createItem({
 			title: "Meeting",
 			at: { year: 2026, month: 8, day: 28, hour: 9, second: 5, timeZone: "UTC" },
 		})
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Calendar reminder",
 			trigger: { kind: "calendar", event: "starting", minutesBefore: 0 },
@@ -272,6 +274,7 @@ describe("automation time scheduler", () => {
 		scheduler = createAutomationScheduler({ store, todos, calendar })
 		await scheduler.start()
 		await vi.advanceTimersByTimeAsync(5000)
+		await scheduler.scanNow()
 		const reminder = calendar.outbox
 			.pending(now + 5000)
 			.filter((entry) => entry.event.id.startsWith("calendar-start:"))
@@ -298,7 +301,7 @@ describe("automation time scheduler", () => {
 		await scheduler.start()
 		expect(delays.at(-1)).toBe(60_000)
 
-		store.createRule({
+		await store.createRule({
 			id: RULE_ID,
 			name: "Soon",
 			trigger: {

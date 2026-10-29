@@ -13,7 +13,7 @@ import {
 } from "$lib/server/automations/store"
 import { llmString } from "$lib/server/llm/strings"
 import { requestAutomationReschedule } from "$lib/server/automations/scheduler"
-import { dueAtSchema, recurrenceSchema } from "./todos"
+import { completeDateSchema, recurrenceSchema } from "./schedule-schema"
 import { normalizeToolArguments } from "./argument-normalization"
 import {
 	optionalBooleanArg,
@@ -61,7 +61,7 @@ export function getAutomation(id: unknown, store: AutomationStore = getAutomatio
 	if (!rule) throw new Error("automation_not_found")
 	return publicRule(rule)
 }
-export function addAutomation(args: AutomationAddArgs, store: AutomationStore = getAutomationStore()) {
+export async function addAutomation(args: AutomationAddArgs, store: AutomationStore = getAutomationStore()) {
 	exactArgs(args, addFields)
 	const input: AutomationRuleInput = {
 		name: requiredStringArg(args.name, "name"),
@@ -79,11 +79,11 @@ export function addAutomation(args: AutomationAddArgs, store: AutomationStore = 
 	if (args.enabled !== undefined) input.enabled = optionalBooleanArg(args.enabled, "enabled")
 	if (args.cooldown_minutes !== undefined) input.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) input.retentionDays = integerArg(args.retention_days, "retention_days")
-	const created = store.createRule(input)
+	const created = await store.createRule(input)
 	requestAutomationReschedule()
 	return publicRule(created)
 }
-export function changeAutomation(args: AutomationChangeArgs, store: AutomationStore = getAutomationStore()) {
+export async function changeAutomation(args: AutomationChangeArgs, store: AutomationStore = getAutomationStore()) {
 	exactArgs(args, [...addFields, "id", "expected_revision"])
 	const id = requiredStringArg(args.id, "id"),
 		expectedRevision = integerArg(args.expected_revision, "expected_revision")
@@ -104,7 +104,7 @@ export function changeAutomation(args: AutomationChangeArgs, store: AutomationSt
 	if (args.authority !== undefined) patch.authority = authorityArg(args.authority)
 	if (args.cooldown_minutes !== undefined) patch.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) patch.retentionDays = integerArg(args.retention_days, "retention_days")
-	const updated = store.updateRule(id, patch, expectedRevision)
+	const updated = await store.updateRule(id, patch, expectedRevision)
 	requestAutomationReschedule()
 	return publicRule(updated)
 }
@@ -189,7 +189,7 @@ const triggerSchema = {
 	type: "object",
 	properties: {
 		kind: { type: "string", enum: ["time", "calendar", "todo", "clara"] },
-		at: dueAtSchema,
+		at: completeDateSchema,
 		recurrence: { anyOf: [recurrenceSchema, { type: "null" }] },
 		event: { type: "string", enum: ["created", "updated", "deleted", "starting", "completed", "reopened", "due"] },
 		minutesBefore: { type: "integer" },
@@ -236,8 +236,8 @@ export const automationTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const rule = addAutomation(args)
+		execute: async (args) => {
+			const rule = await addAutomation(args)
 			return { ok: true, text: llmString("tool_results.automation.created", { id: rule.id }), data: { rule } }
 		},
 	},
@@ -266,8 +266,8 @@ export const automationTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const rule = changeAutomation(args)
+		execute: async (args) => {
+			const rule = await changeAutomation(args)
 			return { ok: true, text: llmString("tool_results.automation.changed", { id: rule.id }), data: { rule } }
 		},
 	},

@@ -20,7 +20,7 @@ Template interpolation uses bounded scalar fields rather than executable code.
 ## Lifecycle and scheduling
 
 The scheduler expands time, due-todo, and starting-calendar occurrences with stable
-identities and explicit time zones. Default catch-up covers the preceding 24 hours;
+identities and Clara’s configured application timezone. Default catch-up covers the preceding 24 hours;
 maximum rescan interval is one hour. The event dispatcher retries durable Core
 event outbox entries. Calendar/todo/chat bridges
 feed the same rule evaluator. Cooldown, duplicate suppression, revision checks,
@@ -98,10 +98,10 @@ Nested fields use **camelCase**, even though top-level tool options use
 snake_case. Each trigger has `kind` plus only that kind's fields; unknown fields
 are rejected. Use these shapes:
 
-- `time`: required `at` with `year`, `month`, `day`, and IANA `timeZone`;
-  optional `hour`, `minute`, `second`, and `recurrence`. Unlike an event's date,
-  automation time requires a zone. If specifying minutes include hour; if
-  specifying seconds include hour and minute. Recurrence uses the rule in
+- `time`: required `at` as date parts or a date string, using the app-wide
+  `timeZone` from `data/calendar.json` when omitted;
+  optional `hour`, `minute`, `second`, `millisecond`, and `recurrence`. Missing clock
+  fields default to zero. Recurrence uses the rule in
   [events and todos](events-todos.md#recurrence-options).
 - `calendar`: required `event` (`created`, `updated`, `deleted`, `starting`);
   optional `query` and `minutesBefore` (0–43200, only for starting).
@@ -135,3 +135,7 @@ invoke tools. Use fields actually present in the selected event payload.
 ## Verification
 
 Core coverage lives in [automation tests](../src/lib/server/automations), [tool tests](../src/lib/server/tools/automations.test.ts), and [HTTP tests](../src/server/routes/api/automations/automations.test.ts). See [development](development.md) for the normal gates.
+
+Time triggers use the shared [Go calendar engine](calendar-engine.md), including
+its DST and recurrence-ending semantics. The UI exposes structured recurrence
+controls and advanced filters; a raw JSON recurrence editor is not required.

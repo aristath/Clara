@@ -1,20 +1,24 @@
+import { calendarConfig } from "$lib/server/events/engine"
+import { normalizeScheduledDate } from "$lib/server/events/model"
 import { errorMessage } from "@clara/shared"
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonObjectBody } from "$lib/server/http"
 import { addAutomation, queryAutomations } from "$lib/server/tools/automations"
 
-export function GET({ url }: RequestEvent) {
+export async function GET({ url, request }: RequestEvent) {
 	const archived = url.searchParams.get("archived") ?? "active"
 	if (!new Set(["active", "archived", "all"]).has(archived)) {
 		error(400, "archived must be active, archived, or all")
 	}
 	try {
-		return json({
-			automations: queryAutomations({
-				query: url.searchParams.get("q") ?? undefined,
-				archived,
-			}),
-		})
+		const automations = queryAutomations({ query: url.searchParams.get("q") ?? undefined, archived })
+		for (const rule of automations) {
+			if (rule.trigger.kind === "time") {
+				const schedule = await normalizeScheduledDate(rule.trigger.at, rule.trigger.recurrence, request.signal)
+				rule.trigger = { kind: "time", ...schedule }
+			}
+		}
+		return json({ automations, timeZone: calendarConfig().timeZone })
 	} catch (cause) {
 		throwAutomationHttpError(cause)
 	}
@@ -23,7 +27,7 @@ export function GET({ url }: RequestEvent) {
 export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	try {
-		return json(addAutomation(body), { status: 201 })
+		return json(await addAutomation(body), { status: 201 })
 	} catch (cause) {
 		throwAutomationHttpError(cause)
 	}

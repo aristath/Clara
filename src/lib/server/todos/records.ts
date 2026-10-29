@@ -1,4 +1,3 @@
-import { normalizeDueAt } from "./validation.ts"
 import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
@@ -55,7 +54,6 @@ export function parseTodo(value: unknown): TodoRecord {
 		!nullableId(value.successorId)
 	)
 		throw new Error("Invalid todo record")
-	if (value.dueAt !== null) normalizeDueAt(value.dueAt)
 	if (value.archivedAt !== null) {
 		const year = new Date(value.archivedAt).getUTCFullYear()
 		if (!Number.isFinite(year) || year < 1 || year > 9999) throw new Error("Invalid todo archive timestamp")

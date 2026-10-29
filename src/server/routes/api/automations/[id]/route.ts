@@ -15,7 +15,7 @@ export async function PATCH({ params, request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (body.id !== undefined) error(400, "id must not be included in the request body")
 	try {
-		return json(changeAutomation({ ...body, id: params.id }))
+		return json(await changeAutomation({ ...body, id: params.id }))
 	} catch (cause) {
 		throwAutomationHttpError(cause)
 	}

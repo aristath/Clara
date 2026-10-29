@@ -27,40 +27,68 @@ function damage(path: string) {
 }
 
 describe("event files and recovery", () => {
-	it("persists IDs and timestamps across reopen, retains arbitrary metadata and finds cross-year overlaps", () => {
+	it("persists IDs and timestamps across reopen, retains arbitrary metadata and finds cross-year overlaps", async () => {
 		const path = root()
 		const events = createEventStore(path)
-		const item = events.createItem({ ...input, metadata: { nested: { keep: [1, 2] }, location: "Office" } })
-		events.updateItem(item.id, { description: "updated" })
+		const item = await events.createItem({ ...input, metadata: { nested: { keep: [1, 2] }, location: "Office" } })
+		await events.updateItem(item.id, { description: "updated" })
 		const stored = events.files.get(item.id)
 		expect(existsSync(join(path, "items/0000/1.json"))).toBe(true)
 		const reopened = createEventStore(path)
 		expect(reopened.files.get(item.id)).toEqual(stored)
 		expect(
-			reopened.queryOccurrences({ from: { year: 2027, month: 1, day: 1 }, to: { year: 2027, month: 1, day: 2 } })
-				.occurrences,
+			(
+				await reopened.queryOccurrences({
+					from: { year: 2027, month: 1, day: 1 },
+					to: { year: 2027, month: 1, day: 2 },
+				})
+			).occurrences,
 		).toHaveLength(1)
 		reopened.deleteItem(item.id)
-		expect(reopened.createItem(input).id).toBe(2)
+		expect((await reopened.createItem(input)).id).toBe(2)
 		expect(createEventStore(path).getItem(item.id)).toBeNull()
 	})
+	it("reports semantically invalid dates and rules while returning healthy occurrences", async () => {
+		const path = root()
+		const events = createEventStore(path)
+		const brokenDate = await events.createItem(input)
+		const brokenRule = await events.createItem(input)
+		const healthy = await events.createItem({ ...input, title: "Healthy" })
+		for (const [item, patch] of [
+			[brokenDate, { at: { year: 2026, month: 13, day: 1 } }],
+			[brokenRule, { recurrence: { "@type": "RecurrenceRule", frequency: "daily", interval: -1 } }],
+		] as const) {
+			writeFileSync(
+				join(path, eventRelativePath(item.id)),
+				JSON.stringify({ ...events.files.get(item.id), ...patch }),
+			)
+		}
+		const reopened = createEventStore(path)
+		const result = await reopened.queryOccurrences({
+			from: { year: 2026, month: 12, day: 31 },
+			to: { year: 2027, month: 1, day: 2 },
+		})
+		expect(result.occurrences.map((row) => row.itemId)).toEqual([healthy.id])
+		expect(result.warnings).toHaveLength(2)
+	})
+
 	it("serializes overlapping callers without losing disjoint edits", async () => {
 		const events = createEventStore(root())
-		const item = events.createItem(input)
+		const item = await events.createItem(input)
 		await Promise.all([
-			Promise.resolve().then(() => events.updateItem(item.id, { title: "Changed" })),
-			Promise.resolve().then(() => events.updateItem(item.id, { description: "Also changed" })),
+			Promise.resolve().then(async () => await events.updateItem(item.id, { title: "Changed" })),
+			Promise.resolve().then(async () => await events.updateItem(item.id, { description: "Also changed" })),
 		])
 		expect(events.getItem(item.id)).toMatchObject({ title: "Changed", description: "Also changed" })
 		expect(events.outbox.pending()).toHaveLength(3)
 	})
-	it("isolates unreadable records, retries explicit repairs, and refuses incomplete sync snapshots", () => {
+	it("isolates unreadable records, retries explicit repairs, and refuses incomplete sync snapshots", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(10000)
 		const path = root()
 		const events = createEventStore(path)
-		const a = events.createItem(input)
-		events.createItem({ ...input, title: "Healthy" })
+		const a = await events.createItem(input)
+		await events.createItem({ ...input, title: "Healthy" })
 		const original = events.files.get(a.id)!
 		writeFileSync(join(path, eventRelativePath(a.id)), "broken")
 		expect(() => events.getItem(a.id)).toThrow()
@@ -77,16 +105,16 @@ describe("event files and recovery", () => {
 		vi.advanceTimersByTime(3001)
 		expect(cold.snapshotItems()).toHaveLength(2)
 	})
-	it("does not hide healthy neighbors when a shard contains an invalid filename", () => {
+	it("does not hide healthy neighbors when a shard contains an invalid filename", async () => {
 		const path = root()
 		const events = createEventStore(path)
-		events.createItem(input)
+		await events.createItem(input)
 		writeFileSync(join(path, "items/0000/wrong.json"), "broken")
 		const result = events.queryItemsResult({})
 		expect(result.items).toHaveLength(1)
 		expect(result.warnings.length).toBeGreaterThan(0)
 	})
-	it("retains a committed change through publication failure and restart, with one mutation event", () => {
+	it("retains a committed change through publication failure and restart, with one mutation event", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(10000)
 		const path = root()
@@ -96,22 +124,24 @@ describe("event files and recovery", () => {
 			if (relative.startsWith("items/")) throw new Error("disk temporarily unavailable")
 			return write(relative, value, parse)
 		})
-		const item = events.createItem(input)
+		const item = await events.createItem(input)
 		expect(events.getItem(item.id)?.title).toBe("Appointment")
 		expect(readdirSync(join(path, "operations")).length).toBeGreaterThan(0)
-		expect(() => events.updateItem(item.id, { title: "Wait" })).toThrow("awaiting storage recovery")
+		await expect((async () => await events.updateItem(item.id, { title: "Wait" }))()).rejects.toThrow(
+			"awaiting storage recovery",
+		)
 		const reopened = createEventStore(path)
 		expect(reopened.getItem(item.id)).toEqual(item)
 		expect(reopened.outbox.pending()).toHaveLength(1)
 		expect(readdirSync(join(path, "operations"))).toEqual([])
 		expect(createEventStore(path).outbox.pending()).toHaveLength(1)
 	})
-	it("recovers a partially removed event after primary deletion", () => {
+	it("recovers a partially removed event after primary deletion", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(10000)
 		const path = root()
 		const events = createEventStore(path)
-		const item = events.createItem(input)
+		const item = await events.createItem(input)
 		const remove = events.files.remove.bind(events.files)
 		vi.spyOn(events.files, "remove").mockImplementation((relative) => {
 			if (relative.startsWith("items/")) {
@@ -163,12 +193,12 @@ describe("event files and recovery", () => {
 				.map((entry) => entry.event.id),
 		).toEqual(["good"])
 	})
-	it("refuses to allocate IDs when the canonical counter is unreadable", () => {
+	it("refuses to allocate IDs when the canonical counter is unreadable", async () => {
 		const path = root()
 		const events = createEventStore(path)
-		events.createItem(input)
+		await events.createItem(input)
 		writeFileSync(join(path, "state.json"), "broken")
-		expect(() => createEventStore(path).createItem(input)).toThrow()
+		await expect((async () => await createEventStore(path).createItem(input))()).rejects.toThrow()
 		expect(events.getItem(1)).toBeTruthy()
 	})
 	it("guards incomplete stores from becoming empty authoritative calendars", () => {
