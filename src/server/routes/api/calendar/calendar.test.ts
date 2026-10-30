@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { __setEventHandleForTests, createEventStore, type EventHandle } from "$lib/server/events/store"
@@ -16,10 +17,12 @@ interface CalendarPage {
 
 let events: EventHandle
 let todos: TodoHandle
+let todoRoot: string
 
 beforeEach(() => {
 	events = createEventStore(":memory:")
-	todos = createTodoStore(":memory:")
+	todoRoot = mkdtempSync(join(tmpdir(), "calendar-todos-"))
+	todos = createTodoStore(todoRoot)
 	__setEventHandleForTests(events)
 	__setTodoHandleForTests(todos)
 })
@@ -28,6 +31,7 @@ afterEach(() => {
 	__setEventHandleForTests(null)
 	__setTodoHandleForTests(null)
 	events.close()
+	rmSync(todoRoot, { recursive: true, force: true })
 })
 
 function request(url: string) {
@@ -128,7 +132,7 @@ it("isolates uninterpretable records without rejecting either calendar query mod
 		JSON.stringify({ ...saved, at: { year: 2026, month: 13, day: 1 } }),
 	)
 	const broken = await todos.createItem({ title: "Broken todo", dueAt: "2026-01-01" })
-	writeFileSync(join(todos.files.root, `active/${broken.id}.json`), "broken")
+	writeFileSync(join(todoRoot, `active/${broken.id}.json`), "broken")
 	for (const suffix of ["", `?from=${Date.UTC(2025, 11, 31)}&to=${Date.UTC(2026, 0, 2)}`]) {
 		const page = (await (await GET(request("http://test/api/calendar" + suffix))).json()) as CalendarPage
 		expect(page.entries.map((row: { title: string }) => row.title)).toEqual(["Healthy"])
@@ -138,9 +142,9 @@ it("isolates uninterpretable records without rejecting either calendar query mod
 
 it("understands existing timezone spellings and converts their instants into the application timezone", async () => {
 	const todo = await todos.createItem({ title: "Old timezone", dueAt: "2026-01-01 09:00" })
-	const stored = todos.files.get(todo.id)!
+	const stored = JSON.parse(readFileSync(join(todoRoot, `active/${todo.id}.json`), "utf8")) as Record<string, unknown>
 	writeFileSync(
-		join(todos.files.root, `active/${todo.id}.json`),
+		join(todoRoot, `active/${todo.id}.json`),
 		JSON.stringify({ ...stored, dueAt: { year: 2026, month: 1, day: 1, hour: 9, timeZone: " utc " } }),
 	)
 	const page = (await (await GET(request("http://test/api/calendar"))).json()) as CalendarPage

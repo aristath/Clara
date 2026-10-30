@@ -4,7 +4,8 @@ Operator reference for todo file storage and recovery. Clara should use the docu
 [events and todos](events-todos.md). Normal use does not require editing these files.
 
 Todos are device-wide shared records, independent of the signed-in user.
-Core owns `~/.clara/shared/todos/`:
+The [Go todos package](../packages/todos/README.md) owns
+`~/.clara/shared/todos/`. Core delegates through its TypeScript adapter:
 
 - `active/<id>.json`: unarchived tasks, including completed ones.
 - `archived/<year>/<id>.json`: archived tasks grouped by `archivedAt`'s UTC
@@ -37,7 +38,8 @@ Phone synchronization retains its existing complete-snapshot wire contract.
 Deleting a referenced task reads only its own dependency, dependent, and
 recurrence neighbors, including archived neighbors where necessary.
 
-Mutations are synchronous within the owning Core process. Core reserves IDs
+File mutations are serialized by the owning Go engine; date calculations yield
+so Core stays responsive and other reads/edits can continue. It reserves IDs
 before publishing a redo record; failed, unpublished operations may leave gaps.
 Publishing the operation commits the logical change. Interrupted materialization
 remains visible through the operation, then retries on subsequent access and

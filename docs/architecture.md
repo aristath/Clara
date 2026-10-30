@@ -39,7 +39,8 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
   recognition, host audio, breathing, and Himalaya adapters.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
-  stores, recurrence, dependencies, and ordering.
+  stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
+  owns task rules, file persistence, queries and automation outbox receipts.
 - [automations](../src/lib/server/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.

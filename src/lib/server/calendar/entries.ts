@@ -1,6 +1,6 @@
 import type { CalendarEntry, EventDateParts } from "@clara/shared"
 import { queryEventOccurrences, type EventItem, type EventOccurrence, type OccurrenceQuery } from "../events/store"
-import { itemMatchesQuery, type TodoItem } from "../todos/store"
+import { filterItemsByQuery, type TodoItem } from "../todos/store"
 
 /** Events and due todos share one ordered stream and one continuation cursor. */
 export async function queryCalendarEntries(
@@ -8,7 +8,8 @@ export async function queryCalendarEntries(
 	todos: TodoItem[],
 	input: OccurrenceQuery & { query?: string },
 ) {
-	const due = todos.filter((todo) => todo.dueAt && (!input.query || itemMatchesQuery(todo, input.query)))
+	const dated = todos.filter((todo) => todo.dueAt)
+	const due = input.query ? filterItemsByQuery(dated, input.query) : dated
 	const sources = [
 		...events,
 		...due.map((todo) => ({

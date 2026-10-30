@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { calendarEntries as projectEntries, queryCalendarEntries } from "./entries"
+import * as todoEngine from "$lib/server/todos/engine"
 import type { EventItem, EventOccurrence } from "$lib/server/events/store"
 import type { TodoItem } from "$lib/server/todos/store"
 
@@ -99,6 +100,42 @@ describe("calendarEntries", () => {
 	it("marks incomplete todos with open dependencies as blocked", async () => {
 		const [entry] = await calendarEntries([], [todo({ dependencyIds: [10] }), todo({ id: 10, dueAt: null })])
 		expect(entry).toMatchObject({ kind: "todo", done: false, blocked: true })
+	})
+
+	it("matches dated todos in one request while retaining hidden dependencies for blocking", async () => {
+		const matching = todo({ metadata: { note: "Ελιές\u2028basil" }, dependencyIds: [10] })
+		const dependency = todo({ id: 10, title: "Unrelated dependency", dueAt: null })
+		const other = todo({ id: 11, title: "Unrelated dated task" })
+		const query = vi.spyOn(todoEngine, "todoQuery")
+		try {
+			const result = await queryCalendarEntries([], [matching, dependency, other], {
+				query: "ΕΛΙΈΣ basil",
+				from: 0,
+				to: 8_640_000_000_000_000,
+				anchorOnly: true,
+			})
+			expect(result.entries).toMatchObject([{ id: "todo:9", blocked: true }])
+			expect(query).toHaveBeenCalledTimes(1)
+			expect(query).toHaveBeenCalledWith(expect.objectContaining({ op: "matchesMany", items: [matching, other] }))
+		} finally {
+			query.mockRestore()
+		}
+	})
+
+	it("does not contact the todo engine when there are no dated todos to search", async () => {
+		const query = vi.spyOn(todoEngine, "todoQuery")
+		try {
+			const result = await queryCalendarEntries([], [todo({ dueAt: null })], {
+				query: "proposal",
+				from: 0,
+				to: 8_640_000_000_000_000,
+				anchorOnly: true,
+			})
+			expect(result.entries).toEqual([])
+			expect(query).not.toHaveBeenCalled()
+		} finally {
+			query.mockRestore()
+		}
 	})
 
 	it("gives recurring occurrences stable identities while retaining the editable series id", async () => {

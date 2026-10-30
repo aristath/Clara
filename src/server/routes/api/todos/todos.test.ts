@@ -1,11 +1,13 @@
+import { testTodoStore } from "$lib/server/todos/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
+import { __setTodoHandleForTests, type TodoHandle } from "$lib/server/todos/store"
 import type { TodoItem } from "@clara/shared"
-import { GET } from "./route"
+import { GET, POST } from "./route"
+import { PATCH } from "./[id]/route"
 
 let todos: TodoHandle
 beforeEach(() => {
-	todos = createTodoStore(":memory:")
+	todos = testTodoStore()
 	__setTodoHandleForTests(todos)
 })
 afterEach(() => {
@@ -44,5 +46,47 @@ describe("todo HTTP listing", () => {
 			archived.id,
 		])
 		expect((await request("archived=true&display_q=Old%20missing")).todos).toEqual([])
+	})
+})
+
+describe("todo HTTP numeric inputs", () => {
+	it.each(["banana", "NaN", "Infinity", "-Infinity", "1e400"])(
+		"rejects invalid limit %s rather than using the default",
+		async (limit) => {
+			await expect(request(`limit=${limit}`)).rejects.toMatchObject({
+				status: 400,
+				message: "limit must be between 1 and 500",
+			})
+		},
+	)
+	it.each(["1e400", "-1e400"])(
+		"rejects non-finite sort order %s without creating or changing tasks",
+		async (order) => {
+			const body = `{"title":"Invalid","sortOrder":${order}}`
+			await expect(
+				POST({ request: new Request("http://test/api/todos", { method: "POST", body }) } as Parameters<
+					typeof POST
+				>[0]),
+			).rejects.toMatchObject({ status: 400, message: "sortOrder must be finite" })
+			expect(todos.queryItems()).toEqual([])
+			expect(todos.outbox.pending()).toEqual([])
+			const item = await todos.createItem({ title: "Original", sortOrder: 7 })
+			await expect(
+				PATCH({
+					params: { id: String(item.id) },
+					request: new Request("http://test/api/todos/1", { method: "PATCH", body }),
+				} as unknown as Parameters<typeof PATCH>[0]),
+			).rejects.toMatchObject({ status: 400, message: "sortOrder must be finite" })
+			expect(todos.getItem(item.id)).toEqual(item)
+			expect(todos.outbox.pending()).toHaveLength(1)
+		},
+	)
+	it("retains not-found handling for an invalid sort order on a missing task", async () => {
+		await expect(
+			PATCH({
+				params: { id: "999" },
+				request: new Request("http://test/api/todos/999", { method: "PATCH", body: '{"sortOrder":1e400}' }),
+			} as unknown as Parameters<typeof PATCH>[0]),
+		).rejects.toMatchObject({ status: 404, message: "todo not found" })
 	})
 })

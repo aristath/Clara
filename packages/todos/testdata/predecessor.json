@@ -1,0 +1,3615 @@
+{
+	"revision": "667b0afca13cf80648effdb839b741b89b7bfded",
+	"scenarios": [
+		{
+			"name": "fields and patch semantics",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "  Task  ",
+						"description": " Body ",
+						"tags": [" x ", "x", "X", ""],
+						"metadata": {
+							"nested": [
+								1,
+								{
+									"a": "b"
+								}
+							]
+						}
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"title": "Changed",
+						"priority": "urgent",
+						"done": true,
+						"sortOrder": 0.25
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": false,
+						"tags": [],
+						"metadata": {}
+					}
+				},
+				{
+					"op": "update",
+					"id": 99,
+					"patch": {
+						"title": "missing"
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				},
+				{
+					"op": "get",
+					"id": 1
+				},
+				{
+					"op": "get",
+					"id": 99
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Task",
+						"description": " Body ",
+						"priority": "normal",
+						"tags": ["x", "X"],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {
+							"nested": [
+								1,
+								{
+									"a": "b"
+								}
+							]
+						},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Changed",
+						"description": " Body ",
+						"priority": "urgent",
+						"tags": ["x", "X"],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {
+							"nested": [
+								1,
+								{
+									"a": "b"
+								}
+							]
+						},
+						"recurrence": null,
+						"id": 1,
+						"done": true,
+						"sortOrder": 0.25,
+						"createdAt": 1000,
+						"updatedAt": 2000,
+						"completedAt": 2000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Changed",
+						"description": " Body ",
+						"priority": "urgent",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 0.25,
+						"createdAt": 1000,
+						"updatedAt": 3000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": null
+				},
+				{
+					"value": [
+						{
+							"title": "Changed",
+							"description": " Body ",
+							"priority": "urgent",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 0.25,
+							"createdAt": 1000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": {
+						"title": "Changed",
+						"description": " Body ",
+						"priority": "urgent",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 0.25,
+						"createdAt": 1000,
+						"updatedAt": 3000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": null
+				}
+			]
+		},
+		{
+			"name": "dependencies and deletion",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "A"
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "B",
+						"dependencyIds": [1, 1]
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "C",
+						"dependencyIds": [2],
+						"archived": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 2,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"dependencyIds": [2]
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 2,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": false
+					}
+				},
+				{
+					"op": "update",
+					"id": 2,
+					"patch": {
+						"description": "still done"
+					}
+				},
+				{
+					"op": "delete",
+					"id": 1
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				},
+				{
+					"op": "delete",
+					"id": 99
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "B",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [1],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 2,
+						"done": false,
+						"sortOrder": 2,
+						"createdAt": 2000,
+						"updatedAt": 2000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "C",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [2],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 3,
+						"done": false,
+						"sortOrder": 3,
+						"createdAt": 3000,
+						"updatedAt": 3000,
+						"completedAt": null,
+						"archivedAt": 3000,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"error": "todo is blocked by incomplete dependencies: 1"
+				},
+				{
+					"error": "todo dependencies cannot contain cycles"
+				},
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": true,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 6000,
+						"completedAt": 6000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "B",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [1],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 2,
+						"done": true,
+						"sortOrder": 2,
+						"createdAt": 2000,
+						"updatedAt": 7000,
+						"completedAt": 7000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 8000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "B",
+						"description": "still done",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [1],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 2,
+						"done": true,
+						"sortOrder": 2,
+						"createdAt": 2000,
+						"updatedAt": 9000,
+						"completedAt": 7000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": true
+				},
+				{
+					"value": [
+						{
+							"title": "C",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [2],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 3,
+							"done": false,
+							"sortOrder": 3,
+							"createdAt": 3000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": 3000,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "B",
+							"description": "still done",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 2,
+							"done": true,
+							"sortOrder": 2,
+							"createdAt": 2000,
+							"updatedAt": 10000,
+							"completedAt": 7000,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": false
+				}
+			]
+		},
+		{
+			"name": "archive and ordering",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "A",
+						"sortOrder": 4
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "B",
+						"done": true,
+						"sortOrder": -1
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "C",
+						"sortOrder": 4
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"archived": true
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"archived": false,
+						"sortOrder": null
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				},
+				{
+					"op": "query",
+					"options": {
+						"done": true
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"done": false
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 4,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "B",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 2,
+						"done": true,
+						"sortOrder": -1,
+						"createdAt": 2000,
+						"updatedAt": 2000,
+						"completedAt": 2000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "C",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 3,
+						"done": false,
+						"sortOrder": 4,
+						"createdAt": 3000,
+						"updatedAt": 3000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 4,
+						"createdAt": 1000,
+						"updatedAt": 4000,
+						"completedAt": null,
+						"archivedAt": 4000,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "C",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 3,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 3000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "B",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 2,
+							"done": true,
+							"sortOrder": -1,
+							"createdAt": 2000,
+							"updatedAt": 2000,
+							"completedAt": 2000,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "A",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 1000,
+							"updatedAt": 4000,
+							"completedAt": null,
+							"archivedAt": 4000,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": {
+						"title": "A",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 4,
+						"createdAt": 1000,
+						"updatedAt": 7000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "A",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 1000,
+							"updatedAt": 7000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "C",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 3,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 3000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "B",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 2,
+							"done": true,
+							"sortOrder": -1,
+							"createdAt": 2000,
+							"updatedAt": 2000,
+							"completedAt": 2000,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "B",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 2,
+							"done": true,
+							"sortOrder": -1,
+							"createdAt": 2000,
+							"updatedAt": 2000,
+							"completedAt": 2000,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "A",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 1000,
+							"updatedAt": 7000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "C",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 3,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 3000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "A",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 1000,
+							"updatedAt": 7000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "C",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 3,
+							"done": false,
+							"sortOrder": 4,
+							"createdAt": 3000,
+							"updatedAt": 3000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "B",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": null,
+							"metadata": {},
+							"recurrence": null,
+							"id": 2,
+							"done": true,
+							"sortOrder": -1,
+							"createdAt": 2000,
+							"updatedAt": 2000,
+							"completedAt": 2000,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "recurrence and reopen",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Repeat",
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"recurrence": {
+							"frequency": "daily",
+							"count": 3
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"tags": ["health"],
+						"sortOrder": 7
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "successor",
+					"id": 1
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": false
+					}
+				},
+				{
+					"op": "update",
+					"id": 1,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				},
+				{
+					"op": "update",
+					"id": 2,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "update",
+					"id": 3,
+					"patch": {
+						"done": true
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				},
+				{
+					"op": "delete",
+					"id": 2
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 3
+						},
+						"id": 1,
+						"done": false,
+						"sortOrder": 7,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 3
+						},
+						"id": 1,
+						"done": true,
+						"sortOrder": 7,
+						"createdAt": 1000,
+						"updatedAt": 2000,
+						"completedAt": 2000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 29,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 2
+						},
+						"id": 2,
+						"done": false,
+						"sortOrder": 7,
+						"createdAt": 2000,
+						"updatedAt": 2000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": 1,
+						"recurrenceIndex": 1
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 3
+						},
+						"id": 1,
+						"done": true,
+						"sortOrder": 7,
+						"createdAt": 1000,
+						"updatedAt": 4000,
+						"completedAt": 2000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 3
+						},
+						"id": 1,
+						"done": false,
+						"sortOrder": 7,
+						"createdAt": 1000,
+						"updatedAt": 5000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 3
+						},
+						"id": 1,
+						"done": true,
+						"sortOrder": 7,
+						"createdAt": 1000,
+						"updatedAt": 6000,
+						"completedAt": 6000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 29,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 2
+							},
+							"id": 2,
+							"done": false,
+							"sortOrder": 7,
+							"createdAt": 2000,
+							"updatedAt": 2000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": 1,
+							"recurrenceIndex": 1
+						},
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 28,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 3
+							},
+							"id": 1,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 1000,
+							"updatedAt": 6000,
+							"completedAt": 6000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 29,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 2
+						},
+						"id": 2,
+						"done": true,
+						"sortOrder": 7,
+						"createdAt": 2000,
+						"updatedAt": 8000,
+						"completedAt": 8000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": 1,
+						"recurrenceIndex": 1
+					}
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 30,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"reminderMinutesBefore": 15
+						},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 1
+						},
+						"id": 3,
+						"done": true,
+						"sortOrder": 7,
+						"createdAt": 8000,
+						"updatedAt": 9000,
+						"completedAt": 9000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": 2,
+						"recurrenceIndex": 2
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 28,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 3
+							},
+							"id": 1,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 1000,
+							"updatedAt": 6000,
+							"completedAt": 6000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 29,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 2
+							},
+							"id": 2,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 2000,
+							"updatedAt": 8000,
+							"completedAt": 8000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": 1,
+							"recurrenceIndex": 1
+						},
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 30,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 1
+							},
+							"id": 3,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 8000,
+							"updatedAt": 9000,
+							"completedAt": 9000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": 2,
+							"recurrenceIndex": 2
+						}
+					]
+				},
+				{
+					"value": true
+				},
+				{
+					"value": [
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 28,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 3
+							},
+							"id": 1,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 1000,
+							"updatedAt": 6000,
+							"completedAt": 6000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						},
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 30,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"reminderMinutesBefore": 15
+							},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 1
+							},
+							"id": 3,
+							"done": true,
+							"sortOrder": 7,
+							"createdAt": 8000,
+							"updatedAt": 9000,
+							"completedAt": 9000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": null,
+							"recurrenceIndex": 2
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "create completed recurrence",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Repeat",
+						"done": true,
+						"dueAt": "28/03/2026 09:30",
+						"recurrence": {
+							"frequency": "daily",
+							"count": 2
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				},
+				{
+					"op": "successor",
+					"id": 1
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 2
+						},
+						"id": 1,
+						"done": true,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": 1000,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 29,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 1
+							},
+							"id": 2,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": 1,
+							"recurrenceIndex": 1
+						},
+						{
+							"title": "Repeat",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 28,
+								"hour": 9,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": {
+								"@type": "RecurrenceRule",
+								"frequency": "daily",
+								"count": 2
+							},
+							"id": 1,
+							"done": true,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": 1000,
+							"archivedAt": null,
+							"recurrenceSeriesId": "UUID1",
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": {
+						"title": "Repeat",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 29,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": {
+							"@type": "RecurrenceRule",
+							"frequency": "daily",
+							"count": 1
+						},
+						"id": 2,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": "UUID1",
+						"recurrenceParentId": 1,
+						"recurrenceIndex": 1
+					}
+				}
+			]
+		},
+		{
+			"name": "search modes",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Τομάτες İ ΣΟΣ",
+						"description": "Buy Milk",
+						"tags": ["health"],
+						"priority": "high",
+						"metadata": {
+							"secret": "needle"
+						},
+						"dueAt": "2026-11-06 10:30"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "MILK health"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "needle"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "τομάτες"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "ΣΟΣ"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "i"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"displayQuery": "2026-11-06 10:30"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"displayQuery": "needle"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"displayQuery": "buy milk"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"query": "!!!"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Τομάτες İ ΣΟΣ",
+						"description": "Buy Milk",
+						"priority": "high",
+						"tags": ["health"],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 11,
+							"day": 6,
+							"hour": 10,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {
+							"secret": "needle"
+						},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": []
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				},
+				{
+					"value": [
+						{
+							"title": "Τομάτες İ ΣΟΣ",
+							"description": "Buy Milk",
+							"priority": "high",
+							"tags": ["health"],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {
+								"secret": "needle"
+							},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": ""
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "title is required"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"  \"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "  "
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "title is required"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":2}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": 2
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "title must be a string"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"priority\":\"HIGH\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"priority": "HIGH"
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "priority must be one of low, normal, high, urgent"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"tags\":\"x\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"tags": "x"
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "tags must be an array of strings"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"tags\":[1]}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"tags": [1]
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "tags must be an array of strings"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dependencyIds\":[0]}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dependencyIds": [0]
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "dependency_ids must be an array of positive integer ids"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dependencyIds\":[\"1\"]}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dependencyIds": ["1"]
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "dependency_ids must be an array of positive integer ids"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dependencyIds\":[99]}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dependencyIds": [99]
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "dependency todo 99 does not exist"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"metadata\":[]}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"metadata": []
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "metadata must be an object"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"recurrence\":{\"frequency\":\"daily\"}}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"recurrence": {
+							"frequency": "daily"
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "recurrence requires due_at"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dueAt\":\"impossible\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dueAt": "impossible"
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "cannot understand date \"impossible\"; use date parts or a date such as 2026-10-29 09:30"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dueAt\":{\"year\":2026,\"month\":2,\"day\":30}}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dueAt": {
+							"year": 2026,
+							"month": 2,
+							"day": 30
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "invalid calendar date"
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid create {\"title\":\"T\",\"dueAt\":{\"year\":2026,\"month\":3,\"day\":28,\"hour\":9,\"minute\":30,\"timeZone\":\"Europe/Athens\"},\"recurrence\":{\"frequency\":\"sometimes\"}}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "T",
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 28,
+							"hour": 9,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"recurrence": {
+							"frequency": "sometimes"
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {}
+				}
+			],
+			"expected": [
+				{
+					"error": "unsupported recurrence frequency \"sometimes\""
+				},
+				{
+					"value": []
+				}
+			]
+		},
+		{
+			"name": "invalid id 0",
+			"requests": [
+				{
+					"op": "get",
+					"id": 0
+				},
+				{
+					"op": "delete",
+					"id": 0
+				},
+				{
+					"op": "update",
+					"id": 0,
+					"patch": {
+						"title": "x"
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				}
+			]
+		},
+		{
+			"name": "invalid id -1",
+			"requests": [
+				{
+					"op": "get",
+					"id": -1
+				},
+				{
+					"op": "delete",
+					"id": -1
+				},
+				{
+					"op": "update",
+					"id": -1,
+					"patch": {
+						"title": "x"
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				}
+			]
+		},
+		{
+			"name": "invalid id 1.5",
+			"requests": [
+				{
+					"op": "get",
+					"id": 1.5
+				},
+				{
+					"op": "delete",
+					"id": 1.5
+				},
+				{
+					"op": "update",
+					"id": 1.5,
+					"patch": {
+						"title": "x"
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				}
+			]
+		},
+		{
+			"name": "invalid id 9007199254740992",
+			"requests": [
+				{
+					"op": "get",
+					"id": 9007199254740992
+				},
+				{
+					"op": "delete",
+					"id": 9007199254740992
+				},
+				{
+					"op": "update",
+					"id": 9007199254740992,
+					"patch": {
+						"title": "x"
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				},
+				{
+					"error": "id must be a positive integer"
+				}
+			]
+		},
+		{
+			"name": "invalid page 0",
+			"requests": [
+				{
+					"op": "page",
+					"options": {
+						"limit": 0
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "limit must be between 1 and 500"
+				}
+			]
+		},
+		{
+			"name": "invalid page -1",
+			"requests": [
+				{
+					"op": "page",
+					"options": {
+						"limit": -1
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "limit must be between 1 and 500"
+				}
+			]
+		},
+		{
+			"name": "invalid page 1.5",
+			"requests": [
+				{
+					"op": "page",
+					"options": {
+						"limit": 1.5
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "limit must be between 1 and 500"
+				}
+			]
+		},
+		{
+			"name": "invalid page 501",
+			"requests": [
+				{
+					"op": "page",
+					"options": {
+						"limit": 501
+					}
+				}
+			],
+			"expected": [
+				{
+					"error": "limit must be between 1 and 500"
+				}
+			]
+		},
+		{
+			"name": "date \"2026-11-06\"",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Date",
+						"dueAt": "2026-11-06"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Date",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 11,
+							"day": 6,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Date",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "date \"06/11/2026 10:30\"",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Date",
+						"dueAt": "06/11/2026 10:30"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Date",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 11,
+							"day": 6,
+							"hour": 10,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Date",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "date \"2026-11-06T10:30:00Z\"",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Date",
+						"dueAt": "2026-11-06T10:30:00Z"
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Date",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 11,
+							"day": 6,
+							"hour": 12,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Date",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 12,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "date {\"year\":\"2026\",\"month\":\"11\",\"day\":\"6\",\"hour\":\"10\",\"minute\":\"30\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Date",
+						"dueAt": {
+							"year": "2026",
+							"month": "11",
+							"day": "6",
+							"hour": "10",
+							"minute": "30"
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Date",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 11,
+							"day": 6,
+							"hour": 10,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Date",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 11,
+								"day": 6,
+								"hour": 10,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "date {\"year\":2026,\"month\":3,\"day\":29,\"hour\":3,\"minute\":30,\"timeZone\":\"Europe/Athens\"}",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Date",
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 29,
+							"hour": 3,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						}
+					}
+				},
+				{
+					"op": "query",
+					"options": {
+						"archived": "all"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Date",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": {
+							"year": 2026,
+							"month": 3,
+							"day": 29,
+							"hour": 4,
+							"minute": 30,
+							"timeZone": "Europe/Athens"
+						},
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": false,
+						"sortOrder": 1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": [
+						{
+							"title": "Date",
+							"description": "",
+							"priority": "normal",
+							"tags": [],
+							"dependencyIds": [],
+							"dueAt": {
+								"year": 2026,
+								"month": 3,
+								"day": 29,
+								"hour": 4,
+								"minute": 30,
+								"timeZone": "Europe/Athens"
+							},
+							"metadata": {},
+							"recurrence": null,
+							"id": 1,
+							"done": false,
+							"sortOrder": 1,
+							"createdAt": 1000,
+							"updatedAt": 1000,
+							"completedAt": null,
+							"archivedAt": null,
+							"recurrenceSeriesId": null,
+							"recurrenceParentId": null,
+							"recurrenceIndex": 0
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "outbox lifecycle",
+			"requests": [
+				{
+					"op": "enqueue",
+					"event": {
+						"id": "fixed",
+						"kind": "todo",
+						"occurredAt": 100,
+						"payload": {
+							"event": "due"
+						}
+					},
+					"createdAt": 100
+				},
+				{
+					"op": "enqueue",
+					"event": {
+						"id": "fixed",
+						"kind": "todo",
+						"occurredAt": 100,
+						"payload": {
+							"event": "due"
+						}
+					},
+					"createdAt": 200
+				},
+				{
+					"op": "enqueue",
+					"event": {
+						"id": "fixed",
+						"kind": "todo",
+						"occurredAt": 100,
+						"payload": {
+							"event": "different"
+						}
+					}
+				},
+				{
+					"op": "pending",
+					"at": 100
+				},
+				{
+					"op": "failed",
+					"id": "fixed",
+					"error": " temporary ",
+					"at": 100
+				},
+				{
+					"op": "pending",
+					"at": 1099
+				},
+				{
+					"op": "pending",
+					"at": 1100
+				},
+				{
+					"op": "delivered",
+					"id": "fixed",
+					"at": 1100
+				},
+				{
+					"op": "has",
+					"id": "fixed"
+				},
+				{
+					"op": "prune",
+					"at": 1100
+				},
+				{
+					"op": "prune",
+					"at": 1101
+				},
+				{
+					"op": "has",
+					"id": "fixed"
+				}
+			],
+			"expected": [
+				{
+					"value": true
+				},
+				{
+					"value": false
+				},
+				{
+					"error": "automation_event_id_conflict"
+				},
+				{
+					"value": [
+						{
+							"revision": 0,
+							"event": {
+								"id": "fixed",
+								"kind": "todo",
+								"occurredAt": 100,
+								"payload": {
+									"event": "due"
+								}
+							},
+							"createdAt": 100,
+							"attempts": 0,
+							"nextAttemptAt": 100,
+							"lastError": null,
+							"deliveredAt": null
+						}
+					]
+				},
+				{
+					"value": 1100
+				},
+				{
+					"value": []
+				},
+				{
+					"value": [
+						{
+							"revision": 1,
+							"event": {
+								"id": "fixed",
+								"kind": "todo",
+								"occurredAt": 100,
+								"payload": {
+									"event": "due"
+								}
+							},
+							"createdAt": 100,
+							"attempts": 1,
+							"nextAttemptAt": 1100,
+							"lastError": "temporary",
+							"deliveredAt": null
+						}
+					]
+				},
+				{
+					"value": true
+				},
+				{
+					"value": true
+				},
+				{
+					"value": 0
+				},
+				{
+					"value": 1
+				},
+				{
+					"value": false
+				}
+			]
+		},
+		{
+			"name": "exact ordered pages and cursors",
+			"requests": [
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 0",
+						"done": true,
+						"sortOrder": -1
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 1",
+						"done": false,
+						"sortOrder": 0.25
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 2",
+						"done": false,
+						"sortOrder": -1
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 3",
+						"done": true,
+						"sortOrder": 0.25
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 4",
+						"done": false,
+						"sortOrder": -1
+					}
+				},
+				{
+					"op": "create",
+					"input": {
+						"title": "Task 5",
+						"done": false,
+						"sortOrder": 0.25
+					}
+				},
+				{
+					"op": "page",
+					"options": {
+						"limit": 2
+					}
+				},
+				{
+					"op": "page",
+					"options": {
+						"limit": 2,
+						"cursor": "eyJzaWduYXR1cmUiOiJbXCJcIixudWxsLGZhbHNlLFwiXCJdIiwiYWZ0ZXIiOnsiZG9uZSI6ZmFsc2UsInNvcnRPcmRlciI6LTEsImlkIjo1fX0"
+					}
+				},
+				{
+					"op": "page",
+					"options": {
+						"limit": 2,
+						"cursor": "eyJzaWduYXR1cmUiOiJbXCJcIixudWxsLGZhbHNlLFwiXCJdIiwiYWZ0ZXIiOnsiZG9uZSI6ZmFsc2UsInNvcnRPcmRlciI6MC4yNSwiaWQiOjZ9fQ"
+					}
+				},
+				{
+					"op": "page",
+					"options": {
+						"limit": 1,
+						"displayQuery": "Task"
+					}
+				},
+				{
+					"op": "page",
+					"options": {
+						"limit": 1,
+						"query": "!!!"
+					}
+				}
+			],
+			"expected": [
+				{
+					"value": {
+						"title": "Task 0",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 1,
+						"done": true,
+						"sortOrder": -1,
+						"createdAt": 1000,
+						"updatedAt": 1000,
+						"completedAt": 1000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Task 1",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 2,
+						"done": false,
+						"sortOrder": 0.25,
+						"createdAt": 2000,
+						"updatedAt": 2000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Task 2",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 3,
+						"done": false,
+						"sortOrder": -1,
+						"createdAt": 3000,
+						"updatedAt": 3000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Task 3",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 4,
+						"done": true,
+						"sortOrder": 0.25,
+						"createdAt": 4000,
+						"updatedAt": 4000,
+						"completedAt": 4000,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Task 4",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 5,
+						"done": false,
+						"sortOrder": -1,
+						"createdAt": 5000,
+						"updatedAt": 5000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"title": "Task 5",
+						"description": "",
+						"priority": "normal",
+						"tags": [],
+						"dependencyIds": [],
+						"dueAt": null,
+						"metadata": {},
+						"recurrence": null,
+						"id": 6,
+						"done": false,
+						"sortOrder": 0.25,
+						"createdAt": 6000,
+						"updatedAt": 6000,
+						"completedAt": null,
+						"archivedAt": null,
+						"recurrenceSeriesId": null,
+						"recurrenceParentId": null,
+						"recurrenceIndex": 0
+					}
+				},
+				{
+					"value": {
+						"items": [
+							{
+								"title": "Task 2",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 3,
+								"done": false,
+								"sortOrder": -1,
+								"createdAt": 3000,
+								"updatedAt": 3000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							},
+							{
+								"title": "Task 4",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 5,
+								"done": false,
+								"sortOrder": -1,
+								"createdAt": 5000,
+								"updatedAt": 5000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							}
+						],
+						"nextCursor": "eyJzaWduYXR1cmUiOiJbXCJcIixudWxsLGZhbHNlLFwiXCJdIiwiYWZ0ZXIiOnsiZG9uZSI6ZmFsc2UsInNvcnRPcmRlciI6LTEsImlkIjo1fX0",
+						"warnings": []
+					}
+				},
+				{
+					"value": {
+						"items": [
+							{
+								"title": "Task 1",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 2,
+								"done": false,
+								"sortOrder": 0.25,
+								"createdAt": 2000,
+								"updatedAt": 2000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							},
+							{
+								"title": "Task 5",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 6,
+								"done": false,
+								"sortOrder": 0.25,
+								"createdAt": 6000,
+								"updatedAt": 6000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							}
+						],
+						"nextCursor": "eyJzaWduYXR1cmUiOiJbXCJcIixudWxsLGZhbHNlLFwiXCJdIiwiYWZ0ZXIiOnsiZG9uZSI6ZmFsc2UsInNvcnRPcmRlciI6MC4yNSwiaWQiOjZ9fQ",
+						"warnings": []
+					}
+				},
+				{
+					"value": {
+						"items": [
+							{
+								"title": "Task 0",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 1,
+								"done": true,
+								"sortOrder": -1,
+								"createdAt": 1000,
+								"updatedAt": 1000,
+								"completedAt": 1000,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							},
+							{
+								"title": "Task 3",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 4,
+								"done": true,
+								"sortOrder": 0.25,
+								"createdAt": 4000,
+								"updatedAt": 4000,
+								"completedAt": 4000,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							}
+						],
+						"nextCursor": null,
+						"warnings": []
+					}
+				},
+				{
+					"value": {
+						"items": [
+							{
+								"title": "Task 2",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 3,
+								"done": false,
+								"sortOrder": -1,
+								"createdAt": 3000,
+								"updatedAt": 3000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							}
+						],
+						"nextCursor": "eyJzaWduYXR1cmUiOiJbXCJcIixudWxsLGZhbHNlLFwiVGFza1wiXSIsImFmdGVyIjp7ImRvbmUiOmZhbHNlLCJzb3J0T3JkZXIiOi0xLCJpZCI6M319",
+						"warnings": []
+					}
+				},
+				{
+					"value": {
+						"items": [
+							{
+								"title": "Task 2",
+								"description": "",
+								"priority": "normal",
+								"tags": [],
+								"dependencyIds": [],
+								"dueAt": null,
+								"metadata": {},
+								"recurrence": null,
+								"id": 3,
+								"done": false,
+								"sortOrder": -1,
+								"createdAt": 3000,
+								"updatedAt": 3000,
+								"completedAt": null,
+								"archivedAt": null,
+								"recurrenceSeriesId": null,
+								"recurrenceParentId": null,
+								"recurrenceIndex": 0
+							}
+						],
+						"nextCursor": "eyJzaWduYXR1cmUiOiJbXCIhISFcIixudWxsLGZhbHNlLFwiXCJdIiwiYWZ0ZXIiOnsiZG9uZSI6ZmFsc2UsInNvcnRPcmRlciI6LTEsImlkIjozfX0",
+						"warnings": []
+					}
+				}
+			]
+		}
+	]
+}

@@ -1,5 +1,6 @@
+import { testTodoStore } from "../todos/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "../todos/store"
+import { __setTodoHandleForTests, type TodoHandle } from "../todos/store"
 import { todoTools } from "./todos"
 import { callBuiltinTool } from "./registry"
 
@@ -13,7 +14,7 @@ function tool(name: string) {
 
 describe("todo tools", () => {
 	beforeEach(() => {
-		todo = createTodoStore(":memory:")
+		todo = testTodoStore()
 		__setTodoHandleForTests(todo)
 	})
 
@@ -102,6 +103,15 @@ describe("todo tools", () => {
 			}),
 		).rejects.toThrow()
 		expect(todo.getItem(2)?.done).toBe(false)
+	})
+
+	it("retains explicit null and undefined patch reset semantics", async () => {
+		const item = await todo.createItem({ title: "Reset", done: true, archived: true, priority: "high" })
+		await tool("todo_change").execute({ id: item.id, priority: null, done: null, archived: null })
+		expect(todo.getItem(item.id)).toMatchObject({ priority: "normal", done: false, archivedAt: null })
+		await todo.updateItem(item.id, { dueAt: "2026-11-06", tags: ["health"], metadata: { secret: "keep" } })
+		await todo.updateItem(item.id, { dueAt: undefined, tags: undefined, metadata: undefined })
+		expect(todo.getItem(item.id)).toMatchObject({ dueAt: null, tags: [], metadata: {} })
 	})
 
 	it("queries todos by text and by done state", async () => {

@@ -139,7 +139,8 @@ semantics, paging, configuration, and the independent Go package.
 
 ## Todos
 
-[todos/store.ts](../src/lib/server/todos/store.ts) owns shared per-task JSON files
+[todos/store.ts](../src/lib/server/todos/store.ts) delegates to the
+[Go todos package](../packages/todos/README.md), which owns shared per-task JSON files
 under `~/.clara/shared/todos/`. Unarchived tasks live in `active/<id>.json`;
 archived tasks live in `archived/<UTC-archive-year>/<id>.json`. Completion does
 not archive a task. IDs remain stable when moving between directories.
