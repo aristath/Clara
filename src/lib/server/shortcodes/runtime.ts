@@ -48,9 +48,14 @@ function outcomeContent(text: string): unknown {
 /** Uses the ordinary dispatcher, but reports the action Clara actually authored. */
 export async function executeShortcode(
 	invocation: ShortcodeInvocation,
-	input: Omit<ExecuteToolCallsInput, "toolCalls" | "onParts">,
+	input: Omit<ExecuteToolCallsInput, "toolCalls" | "onParts"> & { generationAttempt?: number },
 ): Promise<ShortcodeExecution> {
-	const id = `sc_${createHash("sha256").update(`${input.run.id}:${input.run.assistantMessageId}:${input.requestIndex}:${invocation.offset}`).digest("hex").slice(0, 32)}`
+	const id = `sc_${createHash("sha256")
+		.update(
+			`${input.run.id}:${input.run.assistantMessageId}:${input.requestIndex}:${invocation.offset}${input.generationAttempt ? `:retry:${input.generationAttempt}` : ""}`,
+		)
+		.digest("hex")
+		.slice(0, 32)}`
 	const target = targetInvocation(invocation.recipe, invocation.props, invocation.content)
 	const shortcode = {
 		name: invocation.recipe.name,

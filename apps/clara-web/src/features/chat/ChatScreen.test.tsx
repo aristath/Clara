@@ -302,6 +302,26 @@ describe("chat/ChatScreen transcript continuity", () => {
 		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("new request")
 	})
 
+	it("shows an out-of-band retry indicator while replacing failed response content", async () => {
+		let options!: StreamOptions
+		mocks.reconnect.mockResolvedValueOnce(stream())
+		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
+			options = next
+			return new Promise(() => {
+				/* Keep the retrying stream active for the assertion. */
+			})
+		})
+		await mount()
+		act(() => options.onContent?.(textContent("Failed provisional output")))
+		act(() => {
+			options.onContent?.(textContent(""))
+			options.onRetry?.(3)
+		})
+		expect(view.container.textContent).toContain("Retrying · attempt 4")
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).not.toContain(
+			"Failed provisional output",
+		)
+	})
 	it("keeps the active activity summary processing while an accepted instruction awaits delivery", async () => {
 		let options!: StreamOptions
 		mocks.reconnect.mockResolvedValueOnce(stream())

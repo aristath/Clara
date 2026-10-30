@@ -46,10 +46,21 @@ function normalizeMaxTokens(value: number | undefined): number {
 export function completionTokenBudget(
 	input: Pick<ModelRequestInput, "maxTokens" | "contextWindow" | "messages" | "tools">,
 ): number {
-	const desired = normalizeMaxTokens(input.maxTokens)
-	const contextWindow = input.contextWindow
-	if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return desired
-	const promptTokens = estimateRequestSafetyTokens(input.messages, input.tools)
-	const safetyMargin = contextSafetyMargin(contextWindow)
-	return Math.max(1, Math.min(desired, Math.floor(contextWindow) - promptTokens - safetyMargin))
+	return Math.max(1, Math.min(normalizeMaxTokens(input.maxTokens), availableCompletionTokens(input)))
+}
+
+function availableCompletionTokens(input: Pick<ModelRequestInput, "contextWindow" | "messages" | "tools">): number {
+	const window = input.contextWindow
+	if (typeof window !== "number" || !Number.isFinite(window) || window <= 0) return Infinity
+	return Math.floor(window) - contextSafetyMargin(window) - estimateRequestSafetyTokens(input.messages, input.tools)
+}
+
+/** Validate the actual normalized body, including observations or system-role fallback. */
+export function budgetModelRequest(
+	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
+	input: Pick<ModelRequestInput, "contextWindow" | "maxTokens">,
+): void {
+	const available = availableCompletionTokens({ ...input, messages: request.messages, tools: request.tools ?? [] })
+	if (available < 1) throw new Error("Model context budget exceeded: the request leaves no room for a response")
+	request.max_tokens = Math.min(normalizeMaxTokens(input.maxTokens), available)
 }

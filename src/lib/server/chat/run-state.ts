@@ -241,6 +241,36 @@ export function emitRunNotice(run: ChatRun, text: string) {
 	emitRunEvent(run, { type: "notice", text })
 }
 
+/** A stable event boundary protects earlier successful tool continuations in this message. */
+export function beginRunAttempt(run: ChatRun): number {
+	if (run.sessionId) flushPendingMessageEvents(run)
+	return run.streamEvents.length
+}
+
+/** Remove failed prose while keeping already accepted actions and their attachments. */
+export function retryRunAttempt(run: ChatRun, start: number, attempt: number): void {
+	cancelPendingMessageFlush(run)
+	run.pendingMessageEvents = run.pendingMessageEvents.filter((event) => event.type !== "text")
+	for (const event of run.streamEvents.slice(start)) {
+		// Keep event positions stable for reconnect cursors; scrub discarded text in place.
+		if (event.type === "text") event.text = ""
+	}
+	const content = assistantMessageContent(run, run.pendingMessageEvents)
+	const olderRetries = run.streamEvents.slice(start).filter((event) => event.type === "retry")
+	if (run.sessionId) {
+		const saved = chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+			message.content = content
+		})
+		if (!saved && !run.abort.signal.aborted) throw new Error("Reply destination no longer exists")
+	}
+	commitPendingMessageEvents(run, run.pendingMessageEvents)
+	run.assistantContent = content.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")
+	emitRunEvent(run, { type: "retry", attempt, content })
+	// Only a saved, published replacement can supersede the prior recovery checkpoint.
+	for (const event of olderRetries) event.content = textContent("")
+	emitChatActivity(run, "llm.retry", { attempt })
+}
+
 function emitRunEvent(run: ChatRun, event: ChatStreamEvent) {
 	flushPendingMessageEvents(run)
 	run.streamEvents.push(event)
@@ -338,7 +368,9 @@ export function emitChatActivity(run: ChatRun, type: string, event: Record<strin
 function assistantMessageContent(run: ChatRun, pending: MessageStreamEvent[] = []): MessageContent {
 	const parts: MessagePart[] = []
 	for (const event of [...run.streamEvents.slice(run.messageEventStart), ...pending]) {
-		if (event.type === "text") {
+		if (event.type === "retry") {
+			parts.splice(0, parts.length, ...structuredClone(event.content.parts))
+		} else if (event.type === "text") {
 			const previous = parts.at(-1)
 			if (previous?.type === "text") previous.text += event.text
 			else if (event.text) parts.push({ type: "text", text: event.text })

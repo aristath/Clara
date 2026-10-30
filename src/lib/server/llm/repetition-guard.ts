@@ -58,8 +58,8 @@ export class LLMOutputLoopGuard {
 		this.detector.append(Buffer.from(text))
 	}
 
-	scan(): LoopDetection | null {
-		const period = this.detector.scan()
+	scan(windowBytes?: number): LoopDetection | null {
+		const period = this.detector.scan(windowBytes)
 		if (period === 0) return null
 		return {
 			period,
@@ -117,13 +117,14 @@ class ExactRepeatDetector {
 		this.buffer = Buffer.concat([this.buffer.subarray(excess), bytes])
 	}
 
-	scan(): number {
-		const n = this.buffer.length
+	scan(windowBytes?: number): number {
+		const buffer = windowBytes === undefined ? this.buffer : this.buffer.subarray(-windowBytes)
+		const n = buffer.length
 		const k = this.repeats
 		if (n < k) return 0
 
 		const reversed = Buffer.allocUnsafe(n)
-		for (let i = 0; i < n; i++) reversed[i] = this.buffer[n - 1 - i]
+		for (let i = 0; i < n; i++) reversed[i] = buffer[n - 1 - i]
 		const z = zFunction(reversed)
 		const maxPeriod = Math.floor(n / k)
 		const needed = k - 1
