@@ -16,7 +16,7 @@ readable revision is current. Temporary writes are ignored; damaged revisions
 remain available for repair while an earlier readable revision keeps Clara working.
 If every revision is unreadable, chat continues without that document, editors
 report the problem, and saving cannot replace the damaged history with empty text.
-Runtime identity reads and writes never use SQLite.
+Runtime identity reads and writes use the versioned files.
 New profiles receive a first SOUL revision from [the SOUL seed](../data/soul-seed.md)
 when created or first logged in. USER starts empty. Seeding never replaces existing
 revisions, including deliberately cleared or damaged history. New SOUL revisions

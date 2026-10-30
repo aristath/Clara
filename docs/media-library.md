@@ -294,7 +294,7 @@ sidecar alongside the unchanged media file. Display filenames, editable descript
 people/tags, file facts and complete generation provenance live together. URLs and
 absolute paths are derived. Renaming changes only metadata. Search uses a rebuildable
 per-user in-memory catalogue; filesystem notifications and periodic reconciliation
-pick up external sidecar edits. Ordinary asset operations never read SQLite.
+pick up external sidecar edits. Ordinary asset operations read the sidecar records.
 
 Private atomic writes update each canonical sidecar. Damaged metadata is isolated
 per item and excluded until explicitly repaired. Missing media bytes do not remove catalog entries. Breathing
