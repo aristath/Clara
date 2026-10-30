@@ -1,5 +1,9 @@
 # Video generation
 
+Video tool results reach Clara's vision through native video input, including
+when retained in chat history. `view_video` loads a saved video or GIF by asset ID.
+The model's video processor handles temporal frames; no still extraction is required.
+
 Completed videos and animations are automatically sent to the phone display from
 conscious and subconscious runs, after the video and preview are saved. Only the
 video is selected. Display delivery failure is reported separately and does not

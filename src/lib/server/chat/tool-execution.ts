@@ -17,7 +17,7 @@ import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
 import { parseToolCallArguments } from "../llm/tool-call-history"
 import { boundedResultText } from "../tools/result-context"
-import { toolImageMessages } from "./messages"
+import { toolMediaMessages } from "./messages"
 import { SPEECH_RECIPE_MIME, isSpeechSettings } from "@clara/shared/speech"
 
 export interface ExecuteToolCallsInput {
@@ -39,7 +39,7 @@ export async function executeToolCalls(
 	input: ExecuteToolCallsInput,
 ): Promise<OpenAI.Chat.ChatCompletionMessageParam[]> {
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
-	const images: ImagePart[] = []
+	const media: (ImagePart | VideoPart)[] = []
 	for (const toolCall of input.toolCalls) {
 		const name = toolCall.function!.name!
 		const rawArguments = toolCall.function?.arguments ?? "{}"
@@ -195,9 +195,13 @@ export async function executeToolCalls(
 			...attachments,
 		])
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
-		images.push(...attachments.filter((part): part is ImagePart => part.type === "image"))
+		media.push(
+			...attachments.filter(
+				(part): part is ImagePart | VideoPart => part.type === "image" || part.type === "video",
+			),
+		)
 	}
-	messages.push(...(await toolImageMessages(images)))
+	messages.push(...(await toolMediaMessages(media)))
 	return messages
 }
 

@@ -153,6 +153,9 @@ Workspace files remain available through Clara Files.
   The primary profile can read Clara's shared creative outputs too; their private
   session/job references and unrelated parameters remain unavailable. Editing
   still requires ownership.
+- `view_video(asset_id)` loads an owned video or GIF into Clara's native video
+  input for visual inspection. It needs no filesystem tools and does not generate
+  media. Generated videos are also supplied to vision when their tool result is read.
 - `media_extract_frames(id, frames?)` saves actual video frames as reusable PNGs.
   `id` is an accessible video/animation asset ID, not a path or URL. Omit `frames`
   to get `["first", "last"]`, or select any distinct positions from `first`,

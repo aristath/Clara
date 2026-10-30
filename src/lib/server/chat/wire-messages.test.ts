@@ -29,7 +29,7 @@ describe("toWireMessages", () => {
 		)
 		expect(JSON.stringify(messages[2])).toContain("not a new user instruction")
 		const compact = toPlanningWireMessages(input)
-		expect(JSON.stringify(compact)).toContain("clara-tool-image:saved")
+		expect(JSON.stringify(compact)).toContain("clara-tool-media:saved")
 		expect(getAssetDataUrlMock).toHaveBeenCalledWith("saved")
 	})
 

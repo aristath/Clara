@@ -163,6 +163,7 @@ const toolCategories: Record<string, string> = {
 	edit_image: "Images",
 	attach_image: "Images",
 	view_image: "Images",
+	view_video: "Videos",
 	generate_video: "Videos",
 	generate_clara_animation: "Videos",
 	save_media: "Media",

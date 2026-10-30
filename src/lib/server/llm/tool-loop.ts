@@ -9,7 +9,7 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import { llmString } from "./strings"
 import type { ToolContext } from "../tools/registry"
 import { toolResultToText } from "../tools/types"
-import { toolImageMessages } from "../chat/messages"
+import { toolMediaMessages } from "../chat/messages"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
@@ -197,7 +197,7 @@ export async function* streamWithTools(
 					: toolResultToText(result)
 			const resultId = typeof result === "string" ? undefined : result.resultId
 			const observations =
-				typeof result === "string" || !result.ok ? [] : await toolImageMessages(result.attachments ?? [])
+				typeof result === "string" || !result.ok ? [] : await toolMediaMessages(result.attachments ?? [])
 			try {
 				const contextText = materializeToolResult({
 					sessionId: opts?.toolCtx?.sessionId,

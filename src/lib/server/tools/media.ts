@@ -1,4 +1,5 @@
 import { basename } from "node:path"
+import { access } from "node:fs/promises"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { getAsset, getAssetLocalPath } from "../chat/assets"
 import { extractVideoFrame, stitchVideos, type VideoFrame } from "../chat/video-frames"
@@ -12,6 +13,7 @@ import {
 	updateMedia,
 } from "../chat/media-library"
 import type { MediaLibraryItem, MediaLibraryOptions } from "@clara/shared"
+import { isTemporalVisualMimeType } from "@clara/shared"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -96,6 +98,34 @@ async function mediaResult(
 }
 
 export const mediaTools: BuiltinTool[] = [
+	{
+		name: "view_video",
+		definition: {
+			type: "function",
+			function: {
+				name: "view_video",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					required: ["asset_id"],
+					properties: { asset_id: { type: "string", description: "" } },
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const asset = getAsset(requiredStringArg(args.asset_id, "asset_id"))
+			if (!asset || !isTemporalVisualMimeType(asset.mimeType))
+				throw new Error("view_video requires an owned video or GIF asset")
+			await access(getAssetLocalPath(asset.id))
+			return {
+				ok: true,
+				text: `Video loaded for visual inspection: ${asset.filename} (asset_id: ${asset.id}).`,
+				attachments: [{ assetId: asset.id, alt: asset.filename }],
+			}
+		},
+	},
 	{
 		name: "media_stitch_videos",
 		definition: {
