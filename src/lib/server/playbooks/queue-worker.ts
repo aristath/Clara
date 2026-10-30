@@ -159,7 +159,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 	})
 }
 
-async function pumpPlaybookQueue() {
+function pumpPlaybookQueue() {
 	if (pumping) return pumping
 	pumpingStartedAt = Date.now()
 	const pump = (async () => {
@@ -220,7 +220,7 @@ export async function ensurePlaybookQueueStarted() {
 	}
 }
 export function wakePlaybookQueue() {
-	if (started && canRunQueuedWork()) void pumpPlaybookQueue()
+	if (started && !stopping) void pumpPlaybookQueue()
 }
 export async function stopPlaybookQueue(): Promise<void> {
 	stopping = true

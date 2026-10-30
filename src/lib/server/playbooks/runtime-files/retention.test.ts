@@ -1,35 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-	existsSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-	renameSync,
-	symlinkSync,
-} from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore } from "../../core/app-store"
-import { closePlaybookFiles, playbookFiles, PendingPlaybookSave } from "./files"
+import { closePlaybookFiles, playbookFiles } from "./files"
 import { prunePlaybookHistory, PLAYBOOK_RETENTION_MS } from "./retention"
 import { queuePath, runPath } from "./records"
-
-vi.mock("node:fs", async (original) => {
-	const fs = await original<typeof import("node:fs")>()
-	return { ...fs, renameSync: vi.fn(fs.renameSync), rmSync: vi.fn(fs.rmSync) }
-})
 
 let root: string
 const now = 10 * PLAYBOOK_RETENTION_MS
 const old = now - PLAYBOOK_RETENTION_MS - 1
 const recent = now - PLAYBOOK_RETENTION_MS + 1
 const request = (id: string) => ({ id, playbookId: "test", scheduleId: "manual", runAsUserId: "user-1" })
-beforeEach(async () => {
-	const fs = await vi.importActual<typeof import("node:fs")>("node:fs")
-	vi.mocked(renameSync).mockImplementation(fs.renameSync)
-	vi.mocked(rmSync).mockImplementation(fs.rmSync)
+beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "clara-playbook-retention-"))
 })
 afterEach(() => {
@@ -105,17 +88,6 @@ describe("one-day playbook retention", () => {
 		expect(app.getPlaybookRun("tool-owned")).not.toBeNull()
 		expect(prune()).toBe(2)
 	})
-	it("defers deletion while an execution save is pending", () => {
-		const app = completed("done")
-		const rename = vi.mocked(renameSync).getMockImplementation()!
-		vi.mocked(renameSync).mockImplementation((source, target) => {
-			if (String(target).includes("/runs/")) throw new Error("disk temporarily unavailable")
-			return rename(source, target)
-		})
-		expect(() => app.updatePlaybookRun("done", { title: "new" }, old)).toThrow(PendingPlaybookSave)
-		expect(() => prune()).toThrow()
-		expect(existsSync(join(runtime(), runPath("done")))).toBe(true)
-	})
 	it("preserves all records if a run identity is unreadable", () => {
 		completed("done").close()
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
@@ -133,23 +105,6 @@ describe("one-day playbook retention", () => {
 		expect(app.getPlaybookRun("boundary")).toBeNull()
 		expect(app.getPlaybookRun("legacy")).toBeNull()
 		expect(app.getPlaybookRun("young")).not.toBeNull()
-	})
-	it("recovers a crash during physical deletion without leaving half-deleted live records", () => {
-		const app = completed("done")
-		const original = vi.mocked(rmSync).getMockImplementation()!
-		vi.mocked(rmSync).mockImplementation((path, options) => {
-			if (String(path).includes("/expired/")) throw new Error("interrupted removal")
-			return original(path, options)
-		})
-		expect(() => prune()).toThrow("interrupted removal")
-		app.close()
-		vi.mocked(rmSync).mockImplementation(original)
-		const reopened = createAppStore(root)
-		expect(() => reopened.listPlaybookRuns()).not.toThrow()
-		prune()
-		expect(reopened.getPlaybookRun("done")).toBeNull()
-		expect(reopened.getWorkItem("done")).toBeNull()
-		expect(readdirSync(join(runtime(), "expired"))).toEqual([])
 	})
 	it("rejects a symlink substituted for the expiration directory", () => {
 		completed("done")

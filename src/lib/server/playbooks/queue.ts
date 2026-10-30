@@ -6,6 +6,7 @@ import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { normalizePlaybookInputs } from "./input-values"
 import type { PlaybookInputs } from "@clara/shared"
 import { getPlaybookByName } from "../playbooks/definitions"
+import { persistPlaybookChange } from "./runtime-files/files"
 
 function playbookQueueScheduleId(playbookId: string): string {
 	return `playbook:${playbookId}:queue`
@@ -77,19 +78,20 @@ export async function enqueuePlaybookRun(
 	const scheduleId = playbookQueueScheduleId(playbook.id)
 	const settings = await runWithUserContext(runAsUserId, () => loadSettings())
 	const reasoningEffort = resolveReasoningEffort(settings, input.reasoningEffort) ?? null
-	const item = app.enqueueWorkItem(
-		{
-			scheduleId,
-			playbookId: playbook.id,
-			runAsUserId,
-			title: input.title ?? playbook.name,
-			inputs: normalizePlaybookInputs(input.inputs),
-			dedupeKey: input.dedupeKey,
-			reasoningEffort,
-			priority: input.priority,
-			eligibleAt: now,
-		},
-		now,
+	return persistPlaybookChange(() =>
+		app.enqueueWorkItem(
+			{
+				scheduleId,
+				playbookId: playbook.id,
+				runAsUserId,
+				title: input.title ?? playbook.name,
+				inputs: normalizePlaybookInputs(input.inputs),
+				dedupeKey: input.dedupeKey,
+				reasoningEffort,
+				priority: input.priority,
+				eligibleAt: now,
+			},
+			now,
+		),
 	)
-	return Promise.resolve(item)
 }

@@ -200,6 +200,27 @@ describe("playbook queue worker", () => {
 		expect(appHandle.recoverInterruptedPlaybookRuns).toHaveBeenCalledTimes(1)
 	})
 
+	it("retries a failed wake-up read without throwing back to the admission caller", async () => {
+		const worker = await loadQueueWorker()
+		await worker.ensurePlaybookQueueStarted()
+		await settleQueueWorker()
+		const timer = vi.spyOn(globalThis, "setTimeout")
+		vi.spyOn(console, "error").mockImplementation(() => undefined)
+		appHandle.claimNextWorkItem.mockClear()
+		appHandle.hasRunningWorkItems.mockImplementationOnce(() => {
+			throw new Error("native worker temporarily unavailable")
+		})
+		expect(() => worker.wakePlaybookQueue()).not.toThrow()
+		await settleQueueWorker()
+		expect(appHandle.claimNextWorkItem).not.toHaveBeenCalled()
+		const retry = timer.mock.calls.find(([, delay]) => delay === 5000)?.[0]
+		expect(retry).toBeTypeOf("function")
+		;(retry as () => void)()
+		await settleQueueWorker()
+		expect(appHandle.claimNextWorkItem).toHaveBeenCalledOnce()
+		await worker.stopPlaybookQueue()
+	})
+
 	it("propagates init errors, leaves runtime state honest, and allows retry", async () => {
 		appHandle.recoverInterruptedWorkItems.mockImplementationOnce(() => {
 			throw new Error("disk full")

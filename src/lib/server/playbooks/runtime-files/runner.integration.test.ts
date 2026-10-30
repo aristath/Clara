@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest"
-import { mkdtempSync, rmSync, renameSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore, __setAppHandleForTests } from "../../core/app-store"
@@ -7,10 +7,27 @@ import { closePlaybookFiles } from "./files"
 import { pumpRun } from "../runner"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import type { Settings } from "$lib/types/settings"
-const engine = vi.hoisted(() => ({ effects: 0 }))
-vi.mock("node:fs", async (original) => {
-	const fs = await original<typeof import("node:fs")>()
-	return { ...fs, renameSync: vi.fn(fs.renameSync) }
+const engine = vi.hoisted(() => ({ effects: 0, failOutputCommit: false, failedCommits: 0 }))
+vi.mock("./engine", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./engine")>()
+	return {
+		...actual,
+		playbookQuery: (request: Record<string, unknown>) => {
+			const writes = (request.prepared as { operation?: { writes?: Record<string, unknown> } } | undefined)
+				?.operation?.writes
+			if (
+				engine.failOutputCommit &&
+				request.op === "commit" &&
+				writes &&
+				Object.keys(writes).some((path) => path.endsWith("/output.json"))
+			) {
+				engine.failOutputCommit = false
+				engine.failedCommits++
+				return { error: { kind: "pending", message: "temporary disk error" } }
+			}
+			return actual.playbookQuery(request)
+		},
+	}
 })
 vi.mock("../activity", () => ({ emitPlaybookActivity: vi.fn(), emitPlaybookExecutionActivity: vi.fn() }))
 vi.mock("../executor", () => ({
@@ -39,6 +56,8 @@ afterEach(() => {
 	closePlaybookFiles()
 	if (root) rmSync(root, { recursive: true, force: true })
 	engine.effects = 0
+	engine.failOutputCommit = false
+	engine.failedCommits = 0
 })
 it("holds the completion event through a failed disk save and reuses it on restart", async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-playbook-runner-"))
@@ -48,15 +67,7 @@ it("holds the completion event through a failed disk save and reuses it on resta
 	app.claimNextWorkItem()
 	app.markWorkItemRunning("run")
 	app.createPlaybookRun({ id: "run", playbookId: "test", mode: "manual", runAsUserId: "user-1", workItemId: "run" })
-	const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
-	let fail = true
-	vi.mocked(renameSync).mockImplementation((from, to) => {
-		if (fail && String(to).endsWith("output.json")) {
-			fail = false
-			throw new Error("temporary disk error")
-		}
-		actual.renameSync(from, to)
-	})
+	engine.failOutputCommit = true
 	vi.useFakeTimers()
 	const playbook: PlaybookDefinition = { id: "test", name: "Test", enabled: true, schedule: null, steps: [] }
 	const settings = {
@@ -76,6 +87,7 @@ it("holds the completion event through a failed disk save and reuses it on resta
 	await vi.advanceTimersByTimeAsync(4000)
 	expect(await running).toBe("done")
 	expect(engine.effects).toBe(1)
+	expect(engine.failedCommits).toBe(1)
 	expect(app.getWorkItem("run")?.status).toBe("done")
 	expect(app.listPlaybookRunEvents("run").filter((event) => event.eventType === "node:complete")).toHaveLength(1)
 	app.close()
@@ -87,4 +99,5 @@ it("holds the completion event through a failed disk save and reuses it on resta
 		}),
 	).toBe("done")
 	expect(engine.effects).toBe(1)
+	expect(engine.failedCommits).toBe(1)
 })
