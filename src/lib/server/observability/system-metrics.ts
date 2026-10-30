@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import type { SystemGpuMetric, SystemMemoryMetric, SystemMetrics } from "@clara/shared"
 import { appRoot } from "$lib/server/core/app-root"
-import { subconciousActive } from "../integrations/subconcious-admission"
+import { subconciousActive } from "../integrations/subconcious-activity"
 
 const exec = promisify(execFile)
 let previousCpu = cpuTimes()

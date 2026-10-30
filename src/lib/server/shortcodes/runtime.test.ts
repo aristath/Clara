@@ -216,6 +216,21 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(readClaraStatus().text).toBe("Real inline status")
 		finishRun(input.run, "done")
 	})
+	it("gives new retry actions a distinct identity even at the same source offset", async () => {
+		const input = context()
+		try {
+			await executeShortcode(invocation("First accepted status"), input)
+			await executeShortcode(invocation("Different status after retry"), { ...input, generationAttempt: 1 })
+			expect(
+				getToolJobExecutor()
+					.store.list()
+					.filter((job) => job.owner.runId === input.run.id),
+			).toHaveLength(2)
+			expect(readClaraStatus().text).toBe("Different status after retry")
+		} finally {
+			finishRun(input.run, "done")
+		}
+	})
 	it("persists original markup, accepts one durable job, delivers its receipt and never repeats it on replay", async () => {
 		const input = context(),
 			value = invocation()

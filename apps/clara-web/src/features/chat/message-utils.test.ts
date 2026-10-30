@@ -88,6 +88,13 @@ describe("transcript reconciliation", () => {
 		expect(mergeStreamContent(textContent("full reply"), textContent("full"))).toEqual(textContent("full reply"))
 		expect(mergeStreamContent(textContent("full"), textContent("full reply"))).toEqual(textContent("full reply"))
 	})
+	it("does not resurrect failed text from history fetched before an explicit rollback", () => {
+		const old = assistant(1, "Failed provisional text")
+		const retry = { ...assistant(1, ""), streamRevision: 1 }
+		expect(mergeTranscript([retry], [old], [old])[0]).toMatchObject(retry)
+		const recovered = { ...assistant(1, "Recovered"), streamRevision: 1 }
+		expect(mergeTranscript([recovered], [old], [old])[0]).toMatchObject(recovered)
+	})
 })
 
 describe("steerSplitRows", () => {

@@ -104,6 +104,8 @@ export interface ChatMessage {
 	id?: number
 }
 export type LocalChatMessage = ChatMessage & {
+	/** Local-only rollback revision for rejecting history fetched before a retry. */
+	streamRevision?: number
 	/** Version of a completed public reply awaiting a viewport read receipt. */
 	read_token?: string
 	clientKey?: string
@@ -987,6 +989,11 @@ export interface ChatContextUsage {
 	totalTokens: number
 }
 export type ChatStreamEvent = (
+	| {
+			type: "retry"
+			attempt: number
+			content: MessageContent
+	  }
 	| {
 			type: "text"
 			text: string

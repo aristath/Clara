@@ -15,6 +15,39 @@ vi.mock("undici", async () => {
 })
 
 describe("LLM streaming transport", () => {
+	it("carries scheduling priority in headers without changing model input, including a background override", async () => {
+		const received: { priority: string | string[] | undefined; body: unknown }[] = []
+		const server = createServer((request, response) => {
+			let body = ""
+			request.on("data", (chunk: Buffer) => {
+				body += chunk.toString()
+			})
+			request.on("end", () => {
+				received.push({ priority: request.headers["x-inference-priority"], body: JSON.parse(body) as unknown })
+				response.writeHead(200, { "content-type": "application/json" })
+				response.end(JSON.stringify({ choices: [{ message: { content: "ready" } }] }))
+			})
+		})
+		server.listen(0, "127.0.0.1")
+		await once(server, "listening")
+		const address = server.address()
+		if (!address || typeof address === "string") throw new Error("Missing server address")
+		const client = createLLMClient(`http://127.0.0.1:${address.port}/v1`, "local", "interactive")
+		const body = {
+			model: "test",
+			messages: [{ role: "user" as const, content: "Same prompt" }],
+			stream: false as const,
+		}
+		try {
+			await client.chat.completions.create(body)
+			await client.chat.completions.create(body, { headers: { "x-inference-priority": "background" } })
+			expect(received.map((request) => request.priority)).toEqual(["interactive", "background"])
+			expect(received.map((request) => request.body)).toEqual([body, body])
+		} finally {
+			server.closeAllConnections()
+			server.close()
+		}
+	})
 	it("uses thirty-minute idle limits and streams a response delayed after headers", async () => {
 		expect(Agent).toHaveBeenCalledWith({ bodyTimeout: 1_800_000, headersTimeout: 1_800_000 })
 		const server = createServer((_request, response) => {

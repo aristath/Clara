@@ -236,6 +236,59 @@ beforeEach(() => {
 	})
 })
 describe("chat execution", () => {
+	it("selects retry observations with history while protecting the source question and current state", async () => {
+		const budget = await vi.importActual<typeof import("./context-budget")>("./context-budget")
+		const { tagMessageReference } = await import("./message-projection")
+		const history = tagMessageReference(
+			{ role: "assistant", content: "Old history ".repeat(450) },
+			{ sessionId: "retry", messageId: 1 },
+		)
+		const question = tagMessageReference(
+			{ role: "user", content: "Current question" },
+			{ sessionId: "retry", messageId: 2 },
+		)
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			modelContextWindow: 4000,
+			requestMessageIds: [2],
+			cleanMessages: [history, question],
+		})
+		mocks.estimateRequestSafetyTokens.mockImplementation(budget.estimateRequestSafetyTokens)
+		mocks.prepareSystemContext.mockResolvedValue({
+			template: { kind: "default", path: "fixture", sha256: "fixture" },
+			shortcodes: [],
+			render: (omitted = 0) => `Stable instructions; omitted=${omitted}`,
+			runtime: () => "Current state",
+		})
+		mocks.streamAssistantTurn.mockImplementationOnce((input: AssistantTurnInput) => {
+			expect(JSON.stringify(input.messages)).toContain("Old history")
+			const receipt = {
+				role: "system" as const,
+				name: "shortcode_receipt",
+				content: "Accepted result ".repeat(400),
+			}
+			const selected = input.retryMessages!([receipt])
+			expect(JSON.stringify(selected)).not.toContain("Old history")
+			expect(JSON.stringify(selected)).toContain("Current question")
+			expect(JSON.stringify(selected)).toContain("omitted=1")
+			expect(selected).toContainEqual(receipt)
+			expect(selected.filter((message) => "name" in message && message.name === "clara_runtime")).toHaveLength(1)
+			expect(budget.estimateRequestSafetyTokens(selected)).toBeLessThan(4000 - 256)
+			return Promise.resolve({
+				assistantContent: "Recovered",
+				emittedContent: "Recovered",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		})
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		await executeChatRun(run, { messages: [], maxTokens: 256 })
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
 	it("budgets a growing runtime snapshot before recalling memories on a tool continuation", async () => {
 		const budget = await vi.importActual<typeof import("./context-budget")>("./context-budget")
 		const { tagMessageReference } = await import("./message-projection")

@@ -30,10 +30,13 @@ export async function memoryCompletion(
 	}
 	// A memory response is an atomic document. Proxy streaming recovery can join
 	// partial attempts into one invalid document; let the worker retry whole jobs.
-	const reply = await createLLMClient(settings.llmBaseUrl, settings.llmApiKey).chat.completions.create(request, {
-		signal: bounded,
-		maxRetries: 0,
-	})
+	const reply = await createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "background").chat.completions.create(
+		request,
+		{
+			signal: bounded,
+			maxRetries: 0,
+		},
+	)
 	const choice = reply.choices[0]
 	if (choice?.finish_reason === "length")
 		throw new Error("The model reached its output limit; no memory change was accepted")

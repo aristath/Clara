@@ -1,10 +1,8 @@
 import runtime from "../core/runtime-config.ts"
-import { currentUserId } from "../core/users"
-import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { Agent } from "undici"
 import { loadSettings } from "../core/settings"
 import { withModelTemplates } from "../chat/model-templates"
-import { acquireSubconcious } from "./subconcious-admission"
+import { trackSubconciousInference } from "./subconcious-activity"
 
 export const SUBCONCIOUS_MODEL = "subconcious"
 
@@ -42,7 +40,7 @@ export async function releaseGpuForMedia(signal?: AbortSignal): Promise<void> {
 
 /** Call the router alias through the ordinary OpenAI chat-completions contract. */
 export async function callSubconcious(options: SubconciousOptions, signal?: AbortSignal): Promise<SubconciousResponse> {
-	const release = await acquireSubconcious(currentUserId() === GLOBAL_PLAYBOOK_USER_ID, signal)
+	const release = trackSubconciousInference()
 	try {
 		return await callSubconciousRequest(options, signal)
 	} finally {
@@ -59,7 +57,11 @@ async function callSubconciousRequest(options: SubconciousOptions, signal?: Abor
 	const started = performance.now()
 	const request: RequestInit & { dispatcher: Agent } = {
 		method: "POST",
-		headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+		headers: {
+			"content-type": "application/json",
+			"x-inference-priority": "background",
+			...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+		},
 		body: JSON.stringify(
 			withModelTemplates({
 				model: options.model ?? SUBCONCIOUS_MODEL,
