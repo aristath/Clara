@@ -116,6 +116,14 @@ describe("workspace file manager", () => {
 		await expect(files.listWorkspaceFiles("notes")).rejects.toMatchObject({ code: "ENOENT" })
 	})
 
+	it("reports an existing file as a directory-creation collision without changing it", async () => {
+		const root = tempRoot()
+		writeFileSync(join(root, "existing.txt"), "original")
+		const files = await loadWorkspaceFiles(root)
+		await expect(files.createWorkspaceDirectory("existing.txt")).rejects.toMatchObject({ code: "EEXIST" })
+		expect(readFileSync(join(root, "existing.txt"), "utf8")).toBe("original")
+	})
+
 	it("shows ordinary files and allows editing workspace settings", async () => {
 		const root = tempRoot()
 		writeFileSync(join(root, "settings.json"), "{}", "utf-8")
@@ -319,5 +327,45 @@ describe("workspace file manager", () => {
 			sha256: secondSha,
 		})
 		expect(readFileSync(join(root, "notes", "upload.txt"), "utf8")).toBe("second")
+	})
+
+	it("ignores unrelated publication options and retains the authenticated destination and staging source", async () => {
+		const root = tempRoot(),
+			outside = tempRoot()
+		mkdirSync(join(root, "users", "eleni"), { recursive: true })
+		const staged = join(root, "staged.txt"),
+			other = join(outside, "forged.txt")
+		writeFileSync(staged, "trusted source")
+		writeFileSync(other, "forged source")
+		writeFileSync(join(root, "ordinary.txt"), "keep root file")
+		writeFileSync(join(outside, "ordinary.txt"), "keep outside file")
+		const sha256 = createHash("sha256").update("trusted source").digest("hex")
+		const files = await loadWorkspaceFiles(root)
+		const { runWithUserContext } = await import("../core/users")
+		await runWithUserContext("ari", async () => {
+			const forgedOwner = { overwrite: false, sha256, userId: "eleni" }
+			await expect(
+				files.publishWorkspaceStagedFile("users/eleni/injected.txt", staged, forgedOwner),
+			).rejects.toThrow(/managed by Clara/)
+			const extraOptions = {
+				overwrite: false,
+				sha256,
+				userId: "eleni",
+				root: outside,
+				path: "ordinary.txt",
+				op: "delete",
+				stagedPath: other,
+			}
+			await expect(
+				files.publishWorkspaceStagedFile("notes/published.txt", staged, extraOptions),
+			).resolves.toMatchObject({
+				path: "notes/published.txt",
+				sizeBytes: 14,
+			})
+		})
+		expect(readFileSync(join(root, "notes", "published.txt"), "utf8")).toBe("trusted source")
+		expect(readFileSync(join(root, "ordinary.txt"), "utf8")).toBe("keep root file")
+		expect(readFileSync(join(outside, "ordinary.txt"), "utf8")).toBe("keep outside file")
+		expect(existsSync(join(root, "users", "eleni", "injected.txt"))).toBe(false)
 	})
 })

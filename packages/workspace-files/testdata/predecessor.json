@@ -1,0 +1,1164 @@
+{
+	"description": "Captured from e8a072c9 workspace.ts. Only temporary root paths and wall-clock modification timestamps are normalized.",
+	"files": {
+		"notes/readme.md": "aGVsbG8gzpXOu867zrfOvc65zrrOrCDwn4y/Cg==",
+		"notes/binary.txt": "QQBC",
+		"notes/invalid.txt": "4oL/YQ==",
+		".env": "S0VZPXZhbHVl",
+		"users/ari/private.txt": "YXJp",
+		"users/eleni/private.txt": "ZWxlbmk=",
+		"users/ari/identity/soul/000001.md": "aWRlbnRpdHk=",
+		"edge/secret.txt": "c2VjcmV0",
+		"shared/users.json": "e30="
+	},
+	"links": {
+		"notes/alias.txt": "notes/readme.md",
+		"profiles": "users",
+		"identity-alias": "users/ari/identity",
+		"other-profile": "users/eleni",
+		"outside-link": "<outside>/secret.txt",
+		"dangling.txt": "notes/missing.txt"
+	},
+	"operations": [
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": [""],
+			"expected": {
+				"value": ""
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": [" @/notes//readme.md "],
+			"expected": {
+				"value": "notes/readme.md"
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["notes\\readme.md"],
+			"expected": {
+				"value": "notes/readme.md"
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["@notes/readme.md"],
+			"expected": {
+				"value": "notes/readme.md"
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["@//notes"],
+			"expected": {
+				"error": {
+					"message": "Path must stay inside @/"
+				}
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["/notes"],
+			"expected": {
+				"error": {
+					"message": "Path must stay inside @/"
+				}
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["C:\\notes"],
+			"expected": {
+				"error": {
+					"message": "Path must stay inside @/"
+				}
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["notes/../a"],
+			"expected": {
+				"error": {
+					"message": "Path may not contain . or .. segments"
+				}
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["./notes"],
+			"expected": {
+				"error": {
+					"message": "Path may not contain . or .. segments"
+				}
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["﻿@/notes﻿"],
+			"expected": {
+				"value": "notes"
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["notes"],
+			"expected": {
+				"value": "notes"
+			}
+		},
+		{
+			"name": "cleanWorkspaceRelativePath",
+			"args": ["notes/..hidden"],
+			"expected": {
+				"value": "notes/..hidden"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["clip.MP4"],
+			"expected": {
+				"value": "video/mp4"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["recording.webm"],
+			"expected": {
+				"value": "video/webm"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["photo.svg"],
+			"expected": {
+				"value": "image/svg+xml"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["report.pdf"],
+			"expected": {
+				"value": "application/pdf"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["slides.pptx"],
+			"expected": {
+				"value": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["sheet.xlsx"],
+			"expected": {
+				"value": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["book.epub"],
+			"expected": {
+				"value": "application/epub+zip"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["file.unknown"],
+			"expected": {
+				"value": "application/octet-stream"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["code.go"],
+			"expected": {
+				"value": "text/plain; charset=utf-8"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": [".env"],
+			"expected": {
+				"value": "application/octet-stream"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["settings.env"],
+			"expected": {
+				"value": "text/plain; charset=utf-8"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["name."],
+			"expected": {
+				"value": "application/octet-stream"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["..env"],
+			"expected": {
+				"value": "text/plain; charset=utf-8"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["..."],
+			"expected": {
+				"value": "application/octet-stream"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["notes/a.txt/"],
+			"expected": {
+				"value": "text/plain; charset=utf-8"
+			}
+		},
+		{
+			"name": "mimeTypeFor",
+			"args": ["a\\b.md"],
+			"expected": {
+				"value": "text/plain; charset=utf-8"
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": [""],
+			"expected": {
+				"value": {
+					"path": "",
+					"parentPath": null,
+					"entries": [
+						{
+							"name": "edge",
+							"path": "edge",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						},
+						{
+							"name": "notes",
+							"path": "notes",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						},
+						{
+							"name": "shared",
+							"path": "shared",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						},
+						{
+							"name": "users",
+							"path": "users",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						},
+						{
+							"name": ".env",
+							"path": ".env",
+							"type": "file",
+							"sizeBytes": 9,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["notes"],
+			"expected": {
+				"value": {
+					"path": "notes",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "binary.txt",
+							"path": "notes/binary.txt",
+							"type": "file",
+							"sizeBytes": 3,
+							"updatedAt": "<timestamp>",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "invalid.txt",
+							"path": "notes/invalid.txt",
+							"type": "file",
+							"sizeBytes": 4,
+							"updatedAt": "<timestamp>",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "readme.md",
+							"path": "notes/readme.md",
+							"type": "file",
+							"sizeBytes": 28,
+							"updatedAt": "<timestamp>",
+							"extension": ".md",
+							"textLike": true,
+							"image": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["users"],
+			"expected": {
+				"value": {
+					"path": "users",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "ari",
+							"path": "users/ari",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["profiles"],
+			"expected": {
+				"value": {
+					"path": "profiles",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "ari",
+							"path": "profiles/ari",
+							"type": "dir",
+							"sizeBytes": null,
+							"updatedAt": "<timestamp>",
+							"extension": "",
+							"textLike": false,
+							"image": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["users/eleni"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["notes/readme.md"],
+			"expected": {
+				"error": {
+					"message": "Path is not a directory"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["notes/readme.md"],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hello Ελληνικά 🌿\n",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["notes/binary.txt"],
+			"expected": {
+				"value": {
+					"path": "notes/binary.txt",
+					"name": "binary.txt",
+					"sizeBytes": 3,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": false,
+					"image": false,
+					"content": "",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["notes/invalid.txt"],
+			"expected": {
+				"value": {
+					"path": "notes/invalid.txt",
+					"name": "invalid.txt",
+					"sizeBytes": 4,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "��a",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [".env"],
+			"expected": {
+				"value": {
+					"path": ".env",
+					"name": ".env",
+					"sizeBytes": 9,
+					"updatedAt": "<timestamp>",
+					"extension": "",
+					"mimeType": "application/octet-stream",
+					"textLike": false,
+					"image": false,
+					"content": "",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["notes/alias.txt"],
+			"expected": {
+				"value": {
+					"path": "notes/alias.txt",
+					"name": "alias.txt",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hello Ελληνικά 🌿\n",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["outside-link"],
+			"expected": {
+				"error": {
+					"message": "Path escapes @/"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["dangling.txt"],
+			"expected": {
+				"error": {
+					"code": "ENOENT"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["edge/secret.txt"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["shared/users.json"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["users/ari/identity/soul/000001.md"],
+			"expected": {
+				"value": {
+					"path": "users/ari/identity/soul/000001.md",
+					"name": "000001.md",
+					"sizeBytes": 8,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "identity",
+					"truncated": false,
+					"readOnly": true
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["identity-alias/soul/000001.md"],
+			"expected": {
+				"value": {
+					"path": "identity-alias/soul/000001.md",
+					"name": "000001.md",
+					"sizeBytes": 8,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "identity",
+					"truncated": false,
+					"readOnly": true
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["other-profile/private.txt"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["notes/missing.md"],
+			"expected": {
+				"error": {
+					"code": "ENOENT"
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 1
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "h",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 3
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hel",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 7
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hello �",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 20
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hello Ελληνικ",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 0
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "h",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": -1
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "h",
+					"truncated": true,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": [
+				"notes/readme.md",
+				{
+					"maxBytes": 5000001
+				}
+			],
+			"expected": {
+				"value": {
+					"path": "notes/readme.md",
+					"name": "readme.md",
+					"sizeBytes": 28,
+					"updatedAt": "<timestamp>",
+					"extension": ".md",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "hello Ελληνικά 🌿\n",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "inspectWorkspaceFile",
+			"args": ["notes/alias.txt"],
+			"expected": {
+				"value": {
+					"path": "notes/alias.txt",
+					"absolutePath": "<root>/notes/alias.txt",
+					"filename": "alias.txt",
+					"sizeBytes": 28,
+					"mimeType": "text/plain; charset=utf-8"
+				}
+			}
+		},
+		{
+			"name": "inspectWorkspaceFile",
+			"args": ["notes"],
+			"expected": {
+				"error": {
+					"message": "Path is not a file"
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceTextFile",
+			"args": ["new/note.txt", "first"],
+			"expected": {
+				"value": {
+					"name": "note.txt",
+					"path": "new/note.txt",
+					"type": "file",
+					"sizeBytes": 5,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceTextFile",
+			"args": ["new/note.txt", "collision"],
+			"expected": {
+				"error": {
+					"code": "EEXIST"
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceTextFile",
+			"args": ["new/note.txt", "replacement 🌿"],
+			"expected": {
+				"value": {
+					"name": "note.txt",
+					"path": "new/note.txt",
+					"type": "file",
+					"sizeBytes": 16,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "readWorkspaceFile",
+			"args": ["new/note.txt"],
+			"expected": {
+				"value": {
+					"path": "new/note.txt",
+					"name": "note.txt",
+					"sizeBytes": 16,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "replacement 🌿",
+					"truncated": false,
+					"readOnly": false
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceBinaryFile",
+			"args": [
+				"new/file.bin",
+				{
+					"base64": "AAECAw=="
+				}
+			],
+			"expected": {
+				"value": {
+					"name": "file.bin",
+					"path": "new/file.bin",
+					"type": "file",
+					"sizeBytes": 4,
+					"updatedAt": "<timestamp>",
+					"extension": ".bin",
+					"textLike": false,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceBinaryFile",
+			"args": [
+				"new/file.bin",
+				{
+					"base64": "//79AA=="
+				}
+			],
+			"expected": {
+				"value": {
+					"name": "file.bin",
+					"path": "new/file.bin",
+					"type": "file",
+					"sizeBytes": 4,
+					"updatedAt": "<timestamp>",
+					"extension": ".bin",
+					"textLike": false,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceDirectory",
+			"args": ["new/nested"],
+			"expected": {
+				"value": {
+					"name": "nested",
+					"path": "new/nested",
+					"type": "dir",
+					"sizeBytes": null,
+					"updatedAt": "<timestamp>",
+					"extension": "",
+					"textLike": false,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "renameWorkspacePath",
+			"args": ["new/note.txt", "new/nested/renamed.txt"],
+			"expected": {
+				"value": {
+					"name": "renamed.txt",
+					"path": "new/nested/renamed.txt",
+					"type": "file",
+					"sizeBytes": 16,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "renameWorkspacePath",
+			"args": ["new/file.bin", "new/nested/renamed.txt"],
+			"expected": {
+				"error": {
+					"message": "Destination already exists"
+				}
+			}
+		},
+		{
+			"name": "openWorkspaceReadStream",
+			"args": ["notes/readme.md"],
+			"expected": {
+				"value": {
+					"sizeBytes": 28,
+					"mimeType": "text/plain; charset=utf-8",
+					"filename": "readme.md",
+					"data": "aGVsbG8gzpXOu867zrfOvc65zrrOrCDwn4y/Cg=="
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceStreamFile",
+			"args": [
+				"new/stream.txt",
+				{
+					"chunks": ["first-", "second"]
+				}
+			],
+			"expected": {
+				"value": {
+					"name": "stream.txt",
+					"path": "new/stream.txt",
+					"type": "file",
+					"sizeBytes": 12,
+					"updatedAt": "<timestamp>",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceStreamFile",
+			"args": [
+				"new/stream.txt",
+				{
+					"chunks": ["collision"]
+				}
+			],
+			"expected": {
+				"error": {
+					"code": "EEXIST"
+				}
+			}
+		},
+		{
+			"name": "createWorkspaceStreamFile",
+			"args": [
+				"new/interrupted.txt",
+				{
+					"chunks": ["partial"],
+					"error": "Source interrupted"
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "Source interrupted"
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceTextFile",
+			"args": ["users/eleni/new/deep.txt", "forbidden"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceTextFile",
+			"args": ["identity-alias/new/deep.txt", "forbidden"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceTextFile",
+			"args": ["dangling.txt", "forbidden"],
+			"expected": {
+				"error": {
+					"code": "ENOENT"
+				}
+			}
+		},
+		{
+			"name": "writeWorkspaceTextFile",
+			"args": ["outside-link", "forbidden"],
+			"expected": {
+				"error": {
+					"message": "Path escapes @/"
+				}
+			}
+		},
+		{
+			"name": "deleteWorkspacePath",
+			"args": ["users/ari"],
+			"expected": {
+				"error": {
+					"message": "Path is managed by Clara and is not available in Files"
+				}
+			}
+		},
+		{
+			"name": "deleteWorkspacePath",
+			"args": ["new/nested"],
+			"expected": {
+				"value": {
+					"path": "new/nested"
+				}
+			}
+		},
+		{
+			"name": "deleteWorkspacePath",
+			"args": ["new/file.bin"],
+			"expected": {
+				"value": {
+					"path": "new/file.bin"
+				}
+			}
+		},
+		{
+			"name": "listWorkspaceFiles",
+			"args": ["new"],
+			"expected": {
+				"value": {
+					"path": "new",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "stream.txt",
+							"path": "new/stream.txt",
+							"type": "file",
+							"sizeBytes": 12,
+							"updatedAt": "<timestamp>",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						}
+					]
+				}
+			}
+		}
+	],
+	"finalFiles": [
+		{
+			"path": ".env",
+			"data": "S0VZPXZhbHVl",
+			"mode": 420
+		},
+		{
+			"path": "dangling.txt",
+			"link": "<root>/notes/missing.txt"
+		},
+		{
+			"path": "edge/secret.txt",
+			"data": "c2VjcmV0",
+			"mode": 420
+		},
+		{
+			"path": "identity-alias",
+			"link": "<root>/users/ari/identity"
+		},
+		{
+			"path": "identity-alias/soul/000001.md",
+			"data": "aWRlbnRpdHk=",
+			"mode": 420
+		},
+		{
+			"path": "new/stream.txt",
+			"data": "Zmlyc3Qtc2Vjb25k",
+			"mode": 420
+		},
+		{
+			"path": "notes/alias.txt",
+			"link": "<root>/notes/readme.md"
+		},
+		{
+			"path": "notes/binary.txt",
+			"data": "QQBC",
+			"mode": 420
+		},
+		{
+			"path": "notes/invalid.txt",
+			"data": "4oL/YQ==",
+			"mode": 420
+		},
+		{
+			"path": "notes/readme.md",
+			"data": "aGVsbG8gzpXOu867zrfOvc65zrrOrCDwn4y/Cg==",
+			"mode": 420
+		},
+		{
+			"path": "other-profile",
+			"link": "<root>/users/eleni"
+		},
+		{
+			"path": "other-profile/private.txt",
+			"data": "ZWxlbmk=",
+			"mode": 420
+		},
+		{
+			"path": "outside-link",
+			"link": "<outside>/secret.txt"
+		},
+		{
+			"path": "profiles",
+			"link": "<root>/users"
+		},
+		{
+			"path": "profiles/ari/identity/soul/000001.md",
+			"data": "aWRlbnRpdHk=",
+			"mode": 420
+		},
+		{
+			"path": "profiles/ari/private.txt",
+			"data": "YXJp",
+			"mode": 420
+		},
+		{
+			"path": "profiles/eleni/private.txt",
+			"data": "ZWxlbmk=",
+			"mode": 420
+		},
+		{
+			"path": "shared/users.json",
+			"data": "e30=",
+			"mode": 420
+		},
+		{
+			"path": "users/ari/identity/soul/000001.md",
+			"data": "aWRlbnRpdHk=",
+			"mode": 420
+		},
+		{
+			"path": "users/ari/private.txt",
+			"data": "YXJp",
+			"mode": 420
+		},
+		{
+			"path": "users/eleni/private.txt",
+			"data": "ZWxlbmk=",
+			"mode": 420
+		}
+	]
+}
