@@ -53,7 +53,13 @@ export function mergeTranscript(
 		return {
 			...saved,
 			...(local.clientKey ? { clientKey: local.clientKey } : {}),
-			content: protectedContent ? mergeStreamContent(saved.content, local.content) : saved.content,
+			...(local.streamRevision ? { streamRevision: local.streamRevision } : {}),
+			content:
+				(local.streamRevision ?? 0) > (started?.streamRevision ?? 0)
+					? local.content
+					: protectedContent
+						? mergeStreamContent(saved.content, local.content)
+						: saved.content,
 		}
 	})
 	for (const local of current) {

@@ -10,6 +10,8 @@ import {
 	emitRunText,
 	emitRunParts,
 	finishRun,
+	beginRunAttempt,
+	retryRunAttempt,
 	subscribeChatRun,
 	enqueueSteer,
 	drainSteeringQueue,
@@ -30,6 +32,40 @@ afterEach(() => {
 	vi.useRealTimers()
 	vi.restoreAllMocks()
 })
+it("rolls back failed attempt text durably and on replay while preserving prior work and accepted actions", () => {
+	run = createPersistentChatRun("chat")
+	emitRunText(run, "Earlier successful continuation.")
+	const checkpoint = beginRunAttempt(run)
+	emitRunText(run, "FAILED PROSE ".repeat(80))
+	const call = { type: "tool_call" as const, id: "accepted", name: "generate_image", args: {} }
+	const receipt = { type: "tool_result" as const, id: "accepted", name: "generate_image", result: "Image saved" }
+	const image = { type: "image" as const, assetId: "accepted-image", filename: "image.png", mimeType: "image/png" }
+	emitRunParts(run, [call, receipt, image])
+	retryRunAttempt(run, checkpoint, 1)
+	emitRunText(run, "SECOND FAILED ATTEMPT")
+	retryRunAttempt(run, checkpoint, 2)
+	const saved = chatStore().messages("chat", { includeStreaming: true })[0].content
+	expect(saved.parts).toEqual([{ type: "text", text: "Earlier successful continuation." }, call, receipt, image])
+	expect(run.assistantContent).toBe("Earlier successful continuation.")
+	expect(
+		run.streamEvents
+			.filter((event) => event.type === "retry")
+			.flatMap((event) => event.content.parts)
+			.filter((part) => part.type === "tool_call"),
+	).toEqual([call])
+	expect(JSON.stringify(run.streamEvents)).not.toContain("FAILED")
+	const replay = vi.fn()
+	subscribeChatRun(run, replay, checkpoint - 1)
+	expect(JSON.stringify(replay.mock.calls)).not.toContain("FAILED")
+	emitRunText(run, "Recovered response.")
+	finishRun(run, "done")
+	expect(JSON.stringify(chatStore().messages("chat"))).not.toContain("FAILED")
+	expect(
+		chatStore()
+			.messages("chat")[0]
+			.content.parts.filter((part) => part.type === "tool_call"),
+	).toEqual([call])
+})
 it("commits tool results and attachments before broadcasting and retains them on cancellation", () => {
 	run = createPersistentChatRun("chat")
 	const result = { type: "tool_result" as const, id: "call", name: "generate_image", result: "Complete output" }
@@ -44,6 +80,24 @@ it("commits tool results and attachments before broadcasting and retains them on
 	expect(chatStore().messages("chat")[0].content.parts).toEqual([result, image])
 	expect(getChatRunRecord(run.id)?.status).toBe("cancelled")
 	expect(listener).toHaveBeenLastCalledWith(null, undefined)
+})
+it("retains accepted actions when a later rollback cannot save its replacement checkpoint", () => {
+	run = createPersistentChatRun("chat")
+	const checkpoint = beginRunAttempt(run)
+	const call = { type: "tool_call" as const, id: "accepted", name: "generate_image", args: {} }
+	const receipt = { type: "tool_result" as const, id: "accepted", name: "generate_image", result: "Image saved" }
+	emitRunText(run, "FIRST FAILED ATTEMPT")
+	emitRunParts(run, [call, receipt])
+	retryRunAttempt(run, checkpoint, 1)
+	emitRunText(run, "SECOND FAILED ATTEMPT")
+	const update = vi.spyOn(chatStore(), "updateMessage").mockImplementationOnce(() => {
+		throw new Error("disk write failed")
+	})
+	expect(() => retryRunAttempt(run!, checkpoint, 2)).toThrow("disk write failed")
+	update.mockRestore()
+	finishRun(run, "error", "disk write failed")
+	expect(chatStore().messages("chat")[0].content.parts).toEqual([call, receipt])
+	expect(JSON.stringify(run.streamEvents)).not.toContain("FAILED")
 })
 it("batches text until a timer or lifecycle boundary, then replays exactly committed events", () => {
 	vi.useFakeTimers()

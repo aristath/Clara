@@ -22,9 +22,13 @@ export interface LoopProtectedChatOptions {
 	// Single event object (not positional args) so each consumer destructures only the
 	// fields it needs — e.g. a handler that only cares about `willRetry` need not name `error`.
 	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
+	/** Only real action outcomes may extend the clean request during a retry. */
+	retryObservations?: () => Promise<OpenAI.Chat.ChatCompletionMessageParam[]>
+	/** Select the clean history and retained action observations together before a retry. */
+	retryMessages?: (observations: OpenAI.Chat.ChatCompletionMessageParam[]) => OpenAI.Chat.ChatCompletionMessageParam[]
 }
 
-const DEFAULT_MAX_RETRIES = 10
+const DEFAULT_MAX_RETRIES = 30
 const DEFAULT_ACTION = "heal"
 const DEFAULT_RATE_LIMIT_RETRIES = 8
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 65_000
@@ -36,10 +40,12 @@ export async function* streamLoopProtectedChatCompletion(
 ): AsyncGenerator<ChatChunk> {
 	const action = options.action ?? DEFAULT_ACTION
 	const maxRetries = Math.max(0, Math.floor(options.maxRetries ?? DEFAULT_MAX_RETRIES))
-	const request = normalizeChatRequest(params)
+	const original = normalizeChatRequest(params)
+	let request = normalizeChatRequest(original)
 	let systemFallbackUsed = false
 
 	for (let attempt = 0; ; ) {
+		options.signal?.throwIfAborted()
 		let receivedOutput = false
 		const requestAbort = new AbortController()
 		const parentSignal = options.signal
@@ -53,9 +59,9 @@ export async function* streamLoopProtectedChatCompletion(
 		// the variable at the throw sites below.
 		const loop: { error: LLMOutputLoopError | null } = { error: null }
 
-		const detect = () => {
+		const detect = (fast = false) => {
 			if (loop.error) return
-			const hit = scanChoices(choices)
+			const hit = scanChoices(choices, fast ? 4096 : undefined)
 			if (!hit) return
 			loop.error = new LLMOutputLoopError({
 				period: hit.period,
@@ -71,7 +77,7 @@ export async function* streamLoopProtectedChatCompletion(
 
 		const firstGuard = createLLMOutputLoopGuard(options.loopGuard)
 		const intervalMs = firstGuard?.checkIntervalMs ?? 0
-		const timer = intervalMs > 0 ? setInterval(detect, intervalMs) : null
+		const timer = intervalMs > 0 ? setInterval(() => detect(), intervalMs) : null
 
 		try {
 			const stream = await createChatCompletionStreamWithRateLimitRetry(client, request, {
@@ -82,13 +88,15 @@ export async function* streamLoopProtectedChatCompletion(
 			for await (const chunk of stream) {
 				receivedOutput = true
 				feedChoices(choices, chunk, options.loopGuard)
-				if (intervalMs === 0) detect()
+				// Catch short bursts before publishing their chunk; retain the full periodic scan.
+				detect(intervalMs > 0)
 				if (loop.error && action !== "log") throw loop.error
 				yield chunk
 			}
 			// The SDK can end its iterator silently when the caller aborts.
 			// Preserve cancellation instead of reporting an empty successful response.
 			parentSignal?.throwIfAborted()
+			detect()
 			if (loop.error && action !== "log") throw loop.error
 			return
 		} catch (err) {
@@ -106,10 +114,18 @@ export async function* streamLoopProtectedChatCompletion(
 			const willRetry = attempt < maxRetries
 			await options.onLoopDetected?.({ error: loop.error, attempt, willRetry })
 			if (!willRetry) throw loop.error
-			const recoveryStage = attempt >= 2 && attempt === maxRetries - 1 ? 2 : Math.min(attempt, 1)
-			injectCorrective(request, recoveryStage)
+			request = normalizeChatRequest(original)
+			const observations = (await options.retryObservations?.()) ?? []
+			request.messages = options.retryMessages
+				? normalizeToolCallHistory(
+						options.retryMessages(observations).map((message) => structuredClone(message)),
+					)
+				: [...request.messages, ...observations]
+			// An explicitly fixed seed must not replay the same failed sample forever.
+			if (typeof original.seed === "number") request.seed = (original.seed + attempt + 1) % 2147483647
 			if (systemFallbackUsed) request.messages = fallbackSystemMessages(request.messages) ?? request.messages
 			attempt++
+			await new Promise<void>((resolve) => setImmediate(resolve))
 			continue
 		} finally {
 			if (timer) clearInterval(timer)
@@ -131,7 +147,13 @@ async function createChatCompletionStreamWithRateLimitRetry(
 			await options.onRequest?.(request)
 			// The OpenAI SDK retries 429s with a sub-second generic backoff. Token-per-minute
 			// buckets need a minute-window cooldown, so Clara owns these retries explicitly.
-			return await client.chat.completions.create({ ...request }, { signal: options.signal, maxRetries: 0 })
+			return await client.chat.completions.create(
+				{ ...request },
+				{
+					signal: options.signal,
+					maxRetries: 0,
+				},
+			)
 		} catch (err) {
 			if (!isRateLimitError(err) || attempt >= maxRetries) throw err
 			const delayMs = rateLimitRetryDelayMs(err, attempt)
@@ -276,8 +298,8 @@ class ChoiceState {
 		this.detTotal += Buffer.byteLength(text)
 	}
 
-	scan() {
-		return this.guard?.scan() ?? null
+	scan(windowBytes?: number) {
+		return this.guard?.scan(windowBytes) ?? null
 	}
 }
 
@@ -311,27 +333,11 @@ function feedChoices(
 	}
 }
 
-function scanChoices(choices: Map<number, ChoiceState>) {
+function scanChoices(choices: Map<number, ChoiceState>, windowBytes?: number) {
 	const indices = [...choices.keys()].sort((a, b) => a - b)
 	for (const index of indices) {
-		const detection = choices.get(index)?.scan()
+		const detection = choices.get(index)?.scan(windowBytes)
 		if (detection) return { index, ...detection }
 	}
 	return null
-}
-
-function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, attempt: number) {
-	const messages = [...request.messages]
-	messages.push({ role: "system", name: "clara_control", content: correctiveText(attempt) })
-	request.messages = messages
-}
-
-function correctiveText(attempt: number): string {
-	if (attempt === 0) {
-		return "Runtime recovery: The previous attempt entered a thinking/output loop. Step back and continue without restating analysis you've already done. No tool call is required."
-	}
-	if (attempt === 1) {
-		return "Runtime recovery: Two attempts have looped. Keep the next response brief and avoid repeating the same reasoning."
-	}
-	return "Runtime recovery: The loop repeated again. Stop repeating the same reasoning. A brief response or stopping is appropriate."
 }

@@ -21,6 +21,28 @@ function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 }
 
 describe("structured chat streams", () => {
+	it("replaces failed content on retry, including reconnects, and keeps accepted actions", async () => {
+		const image = { type: "image" as const, assetId: "accepted", filename: "image.png", mimeType: "image/png" }
+		const retained = { version: 1, parts: [image] }
+		const onContent = vi.fn<(content: MessageContent) => void>(),
+			onRetry = vi.fn()
+		const result = await readChatStream(
+			streamLines([
+				{ type: "retry", attempt: 2, content: retained, eventIndex: 3 },
+				{ type: "text", text: "Recovered", eventIndex: 4 },
+			]),
+			{ initialContent: textContent("FAILED"), afterEventIndex: 2, onContent, onRetry },
+		)
+		expect(onRetry).toHaveBeenCalledWith(2)
+		expect(onContent.mock.calls[0][0].parts).toMatchObject([image])
+		expect(result).toMatchObject({
+			type: "message",
+			content: { parts: [image, { type: "text", text: "Recovered" }] },
+		})
+		expect(JSON.stringify(result)).not.toContain("FAILED")
+		for (const bad of [-1, 0, 1.5, "2"])
+			expect(parseChatStreamLine(JSON.stringify({ type: "retry", attempt: bad, content: retained }))).toBeNull()
+	})
 	it("keeps a quiet run alive on heartbeats without rendering them or advancing the cursor", async () => {
 		vi.useFakeTimers()
 		let source!: ReadableStreamDefaultController<Uint8Array>

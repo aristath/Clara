@@ -396,7 +396,7 @@ execution controls remain structured API fields. Native call/result pairing,
 media projections, rolling selection and token budgets retain their own logic.
 
 Protocol-specific runtime observations (job receipts, checkpoints, steering and
-recovery events), loop/rate-limit handling and corrective retry messages remain
+recovery events), loop/rate-limit handling and clean-request retries remain
 in their existing request/transport paths. They are task/runtime state rather
 than a second base system prompt. SOUL/USER/agent/skill/topic contents and
 playbook-authored prompts remain editable in their existing stores. The template

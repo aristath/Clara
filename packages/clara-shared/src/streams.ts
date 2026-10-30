@@ -64,6 +64,17 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 	if (event.type === "notice" && typeof event.text === "string") {
 		return indexed({ type: "notice", text: event.text })
 	}
+	if (
+		event.type === "retry" &&
+		typeof event.attempt === "number" &&
+		Number.isSafeInteger(event.attempt) &&
+		event.attempt > 0 &&
+		event.content &&
+		typeof event.content === "object" &&
+		Array.isArray((event.content as MessageContent).parts)
+	) {
+		return indexed({ type: "retry", attempt: event.attempt, content: normalizeContent(event.content) })
+	}
 	if (event.type === "tool_call" && typeof event.id === "string" && typeof event.name === "string") {
 		return indexed({
 			type: "tool_call",
@@ -179,6 +190,7 @@ export async function readChatStream(
 		onContent?: (content: MessageContent) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onNotice?: (text: string) => void
+		onRetry?: (attempt: number) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
 		onEventIndex?: (eventIndex: number) => void
 		initialContent?: MessageContent
@@ -219,7 +231,11 @@ export async function readChatStream(
 			options.onContent?.(content)
 		}
 		sawEvent = true
-		if (event.type === "context") {
+		if (event.type === "retry") {
+			content = event.content
+			options.onContent?.(content)
+			options.onRetry?.(event.attempt)
+		} else if (event.type === "context") {
 			options.onContextUsage?.(event.usage)
 		} else if (event.type === "notice") {
 			options.onNotice?.(event.text)

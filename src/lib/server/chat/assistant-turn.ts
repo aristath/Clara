@@ -2,15 +2,23 @@ import type { ShortcodeExecution } from "../shortcodes/runtime"
 import { ShortcodeParser, withoutRuntimeObservations, type ShortcodeInvocation } from "../shortcodes/parser"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { SourceOutputGuard } from "./source-output"
+import { ReasoningBuffer } from "./reasoning-buffer"
 import type OpenAI from "openai"
 import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRunContextUsage, emitRunText, emitRunNotice, type ChatRun } from "./run-state"
+import {
+	emitChatActivity,
+	emitRunContextUsage,
+	emitRunText,
+	beginRunAttempt,
+	retryRunAttempt,
+	type ChatRun,
+} from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
-import { buildModelRequest } from "./model-request"
+import { buildModelRequest, budgetModelRequest } from "./model-request"
 export { completionTokenBudget } from "./model-request"
 import { saveContextSnapshot } from "./context-snapshot"
 import { chatsDirectory } from "./file-store"
@@ -40,7 +48,8 @@ export interface AssistantTurnInput {
 	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	shortcodes?: readonly RecipeSnapshot[]
-	onShortcode?: (invocation: ShortcodeInvocation) => Promise<ShortcodeExecution>
+	onShortcode?: (invocation: ShortcodeInvocation, attempt?: number) => Promise<ShortcodeExecution>
+	retryMessages?: (observations: OpenAI.Chat.ChatCompletionMessageParam[]) => OpenAI.Chat.ChatCompletionMessageParam[]
 	run: ChatRun
 	client: OpenAI
 	model: string
@@ -69,6 +78,11 @@ export interface AssistantTurnResult {
 }
 
 export async function streamAssistantTurn(input: AssistantTurnInput): Promise<AssistantTurnResult> {
+	input.signal.throwIfAborted()
+	const checkpoint = beginRunAttempt(input.run)
+	let attempt = 0
+	let pendingReasoning = ""
+	const superseded = new Error("Retry superseded by new user input")
 	emitChatActivity(input.run, "llm.request.started", {
 		model: input.model,
 		requestIndex: input.requestIndex,
@@ -79,23 +93,28 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 	let thinkWrapper = new ThinkTagWrapper()
 	let sourceGuard = new SourceOutputGuard()
+	let reasoningBuffer = new ReasoningBuffer()
 	let sawFirstToken = false
 	let lastUsage: ChatUsageSnapshot | null = null
 	let tokenSeq = input.tokenSeq
 
+	const markFirstToken = (channel: "reasoning" | "content") => {
+		if (sawFirstToken) return
+		sawFirstToken = true
+		emitChatActivity(input.run, "llm.first_token", {
+			model: input.model,
+			requestIndex: input.requestIndex,
+			attempt,
+			channel,
+			tokenSeq: tokenSeq + 1,
+		})
+	}
 	const emitToken = (channel: "reasoning" | "content", text: string) => {
-		if (!sawFirstToken) {
-			sawFirstToken = true
-			emitChatActivity(input.run, "llm.first_token", {
-				model: input.model,
-				requestIndex: input.requestIndex,
-				channel,
-				tokenSeq: tokenSeq + 1,
-			})
-		}
+		markFirstToken(channel)
 		emitChatActivity(input.run, "llm.token", {
 			model: input.model,
 			requestIndex: input.requestIndex,
+			attempt,
 			channel,
 			tokenSeq: ++tokenSeq,
 			text,
@@ -107,22 +126,34 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		emittedContent += text
 		emitRunText(input.run, text)
 	}
-	let retryingShortcodes = false
-	let priorSourceText = ""
+	const actions = new Map<string, Promise<ShortcodeExecution>[]>()
+	const occurrences = new Map<string, number>()
 	const makeParser = (): ShortcodeParser =>
 		new ShortcodeParser(input.onShortcode ? (input.shortcodes ?? []) : [], render, (invocation) => {
-			const task = input.onShortcode!(
-				retryingShortcodes
-					? {
-							...invocation,
-							error: "Automatic model retry: inspect prior receipts before repeating this action.",
-						}
-					: invocation,
+			const key = JSON.stringify(
+				[
+					invocation.recipe.name,
+					invocation.revision,
+					Object.entries(invocation.props).sort(([a], [b]) => a.localeCompare(b)),
+					invocation.content,
+					invocation.error,
+				],
+				(_key, value: unknown) =>
+					value && typeof value === "object" && !Array.isArray(value)
+						? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+						: value,
 			)
-			// Attach rejection handling immediately; failures are rethrown after stream cleanup.
+			const occurrence = occurrences.get(key) ?? 0
+			occurrences.set(key, occurrence + 1)
+			const earlier = actions.get(key) ?? []
+			if (earlier.length > occurrence) return
+			const task = input.onShortcode!(invocation, attempt)
 			void task.catch(() => undefined)
+			earlier.push(task)
+			actions.set(key, earlier)
 			shortcodeTasks.push(task)
 		})
+
 	let parser = makeParser()
 	const emitFiltered = (text: string) => {
 		if (!text) return
@@ -131,7 +162,18 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		else render(text)
 	}
 	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
+	const emitContent = (text: string) => {
+		if (!text) return
+		emitToken("content", text)
+		emitAssistantChunk(thinkWrapper.push("content", text))
+	}
 
+	const flushReasoning = () => {
+		if (!pendingReasoning) return
+		emitToken("reasoning", pendingReasoning)
+		emitAssistantChunk(thinkWrapper.push("reasoning", pendingReasoning))
+		pendingReasoning = ""
+	}
 	const request = buildModelRequest(input)
 	const releaseSubconcious =
 		input.innerVoice || input.subconsciousModel
@@ -142,38 +184,41 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	try {
 		const response = streamLoopProtectedChatCompletion(input.client, request, {
 			signal: input.signal,
-			// An experiment must not turn a detected loop into another prompted attempt.
-			...(input.newThought ? { maxRetries: 0 } : {}),
-			onRequest: input.run.sessionId
-				? (request) =>
-						saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
-							template: input.template,
-							memoryOmissions: input.memoryOmissions,
-							source: "sent",
-							capturedAt: Date.now(),
-							runId: input.run.id,
-							requestIndex: input.requestIndex,
-							request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
-						})
-				: undefined,
-			onLoopDetected: ({ willRetry }) => {
+			retryObservations: async () =>
+				(await Promise.all(shortcodeTasks)).flatMap((execution) => execution.messages),
+			retryMessages: input.retryMessages,
+			onRequest: (request) => {
+				if (attempt > 0 && input.run.steeringQueue.length) throw superseded
+				budgetModelRequest(request, input)
+				if (input.run.sessionId)
+					saveContextSnapshot(chatsDirectory(input.run.userId), input.run.sessionId, {
+						template: input.template,
+						memoryOmissions: input.memoryOmissions,
+						source: "sent",
+						capturedAt: Date.now(),
+						runId: input.run.id,
+						requestIndex: input.requestIndex,
+						request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
+					})
+			},
+			onLoopDetected: async () => {
+				parser.finish(false)
+				attempt++
+				assistantContent = ""
+				emittedContent = ""
+				pendingReasoning = ""
 				toolCalls = []
-				parser?.finish(false)
-				priorSourceText += parser.sourceText
-				// Only an actual prior invocation creates a replay risk. A reasoning-only
-				// failed attempt must not prevent the recovered generation from acting.
-				retryingShortcodes = shortcodeTasks.length > 0
-				parser = makeParser()
-				const tail = thinkWrapper.finalize()
-				if (tail) emitAssistantChunk(tail)
-				emitAssistantChunk(sourceGuard.finish())
+				lastUsage = null
+				sawFirstToken = false
+				occurrences.clear()
 				sourceGuard = new SourceOutputGuard()
-				emitRunNotice(
-					input.run,
-					willRetry ? "Loop detected; retrying response." : "Loop detected; response stopped.",
-				)
-				sourceGuard = new SourceOutputGuard()
+				reasoningBuffer = new ReasoningBuffer()
 				thinkWrapper = new ThinkTagWrapper()
+				parser = makeParser()
+				retryRunAttempt(input.run, checkpoint, attempt)
+				await Promise.all(shortcodeTasks)
+				input.signal.throwIfAborted()
+				if (input.run.steeringQueue.length) throw superseded
 			},
 		})
 
@@ -192,16 +237,18 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			const delta = chunk.choices[0]?.delta
 			const reasoning = reasoningDelta(delta)
 			if (reasoning) {
-				emitToken("reasoning", reasoning)
-				emitAssistantChunk(thinkWrapper.push("reasoning", reasoning))
+				markFirstToken("reasoning")
+				pendingReasoning += reasoning
 			}
 
 			if (delta?.content) {
-				emitToken("content", delta.content)
-				emitAssistantChunk(thinkWrapper.push("content", delta.content))
+				markFirstToken("content")
+				flushReasoning()
+				emitContent(reasoningBuffer.push(delta.content))
 			}
 
 			if (delta?.tool_calls) {
+				flushReasoning()
 				for (const toolCall of delta.tool_calls) {
 					emitChatActivity(input.run, "tool.call.delta", {
 						requestIndex: input.requestIndex,
@@ -223,16 +270,21 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			}
 		}
 	} catch (err: unknown) {
-		if (isAbortError(err)) {
+		if (err === superseded) {
+			// The execution loop will deliver the queued user input before generating again.
+		} else if (isAbortError(err)) {
 			parser?.finish(false)
 			await Promise.allSettled(shortcodeTasks)
 			throw err
-		}
-		streamError = err
+		} else streamError = err
 	} finally {
 		releaseSubconcious?.()
 	}
 
+	if (!streamError) {
+		flushReasoning()
+		emitContent(reasoningBuffer.finish())
+	}
 	const remaining = sourceGuard.finish()
 	emitFiltered(remaining)
 
@@ -250,7 +302,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	parser?.finish(!streamError && !input.signal.aborted)
 	const shortcodeExecutions = await Promise.all(shortcodeTasks)
 	const shortcodeMessages = shortcodeExecutions.flatMap((execution) => execution.messages)
-	assistantContent = priorSourceText + parser.sourceText
+	assistantContent = parser.sourceText
 
 	// Recover XML-dialect tool calls the backend could not parse natively — from
 	// streamed content, or from a backend parse error whose message carries the

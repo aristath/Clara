@@ -19,6 +19,39 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
+	it("keeps retries cancellable and resamples explicit seeds while retaining only real observations", async () => {
+		const controller = new AbortController()
+		const sent: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			sent.push(structuredClone(request))
+			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "!!!" } }] }]))
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const receipt: OpenAI.Chat.ChatCompletionMessageParam = {
+			role: "system",
+			name: "shortcode_receipt",
+			content: "An accepted action result",
+		}
+		await expect(
+			drain(
+				streamLoopProtectedChatCompletion(
+					client,
+					{ model: "model", seed: 42, messages: [{ role: "user", content: "Hello" }], stream: true },
+					{
+						signal: controller.signal,
+						loopGuard: { repeats: 3, checkIntervalMs: 0 },
+						retryObservations: () => Promise.resolve([receipt]),
+						onLoopDetected: ({ attempt }) => {
+							if (attempt === 2) controller.abort(new Error("Stopped by user"))
+						},
+					},
+				),
+			),
+		).rejects.toThrow("Stopped by user")
+		expect(sent.map((request) => request.seed)).toEqual([42, 43, 44])
+		expect(sent[1].messages).toEqual([{ role: "user", content: "Hello" }, receipt])
+		expect(sent[2].messages).toEqual(sent[1].messages)
+	})
 	it.each([false, true])(
 		"propagates SDK cancellation instead of a successful stream (partial output=%s)",
 		async (partial) => {
@@ -68,43 +101,55 @@ describe("streamLoopProtectedChatCompletion", () => {
 		},
 	)
 
-	it.each([6, 11])(
-		"steers through more than three loops and respects the ten-retry limit (loops=%s)",
-		async (loops) => {
-			const notices: string[] = []
-			let attempts = 0
-			const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-				const last = request.messages.at(-1)
-				if (last?.role === "system" && last.name === "clara_control" && typeof last.content === "string")
-					notices.push(last.content)
-				const content = attempts++ < loops ? "loop ".repeat(3) : "Recovered."
-				return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content } }] }]))
-			})
-			const client = { chat: { completions: { create } } } as unknown as OpenAI
-			const response = drain(
+	it.each([6, 15, 30])("retries loops from identical input without corrective prompts (loops=%s)", async (loops) => {
+		const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "user", content: "Continue the work." }]
+		const sent: unknown[] = []
+		let attempts = 0
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			sent.push(structuredClone(request.messages))
+			return Promise.resolve(
+				chunkStream([
+					{
+						choices: [
+							{ index: 0, delta: { content: attempts++ < loops ? "loop ".repeat(3) : "Recovered." } },
+						],
+					},
+				]),
+			)
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const response = await drain(
+			streamLoopProtectedChatCompletion(
+				client,
+				{ model: "model", messages, stream: true },
+				{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
+			),
+		)
+		expect(response.at(-1)?.choices[0].delta.content).toBe("Recovered.")
+		expect(create).toHaveBeenCalledTimes(loops + 1)
+		for (const input of sent) expect(input).toEqual(messages)
+	})
+	it("stops after thirty retries when every attempt loops", async () => {
+		const create = vi.fn(() =>
+			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "!!!" } }] }])),
+		)
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const onLoopDetected = vi.fn()
+		await expect(
+			drain(
 				streamLoopProtectedChatCompletion(
 					client,
+					{ model: "model", messages: [{ role: "user", content: "Hello" }], stream: true },
 					{
-						model: "model",
-						messages: [{ role: "user", content: "Continue the work." }],
-						stream: true,
+						loopGuard: { repeats: 3, checkIntervalMs: 0 },
+						onLoopDetected,
 					},
-					{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
 				),
-			)
-			if (loops > 10) {
-				await expect(response).rejects.toBeInstanceOf(LLMOutputLoopError)
-				expect(create).toHaveBeenCalledTimes(11)
-				expect(notices.at(-1)).toContain("Stop repeating")
-			} else {
-				expect((await response).at(-1)?.choices[0].delta.content).toBe("Recovered.")
-				expect(create).toHaveBeenCalledTimes(7)
-				expect(notices.some((notice) => notice.includes("Stop repeating"))).toBe(false)
-			}
-			expect(notices[0]).toContain("Step back")
-			expect(notices[1]).toContain("Keep the next response brief")
-		},
-	)
+			),
+		).rejects.toBeInstanceOf(LLMOutputLoopError)
+		expect(create).toHaveBeenCalledTimes(31)
+		expect(onLoopDetected).toHaveBeenLastCalledWith(expect.objectContaining({ attempt: 30, willRetry: false }))
+	})
 	it.each([true, false])("preserves valid tool rounds around a malformed round (streaming=%s)", async (streaming) => {
 		const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 			{ role: "system", content: "Base" },
@@ -406,12 +451,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		expect(event?.error).toBeInstanceOf(LLMOutputLoopError)
 		expect(event?.attempt).toBe(0)
 		const second = (create.mock.calls[1] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
-		expect(second.messages).toHaveLength(2)
-		const interruptMatcher: unknown = expect.stringContaining("Runtime recovery")
-		expect(second.messages[1]).toMatchObject({
-			role: "system",
-			content: interruptMatcher,
-		})
+		expect(second.messages).toEqual([{ role: "user", content: "hi" }])
 	})
 
 	it("reports an unrecovered loop as an infrastructure error", async () => {
