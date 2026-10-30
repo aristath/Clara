@@ -963,22 +963,21 @@ function AutonomyCard({
 						onChange({ [keys.intervalMs]: autonomyMillisecondsFromMinutes(value, intervalMs) })
 					}
 				/>
-				{prefix === "user" && (
-					<NumberInput
-						label="Minimum idle time (minutes)"
-						value={autonomyMinutesFromMilliseconds(minIdleMs)}
-						min={0}
-						step={1}
-						decimalScale={3}
-						onChange={(value) =>
-							onChange({ [keys.minIdleMs]: autonomyMillisecondsFromMinutes(value, minIdleMs) })
-						}
-					/>
-				)}
+				<NumberInput
+					label={prefix === "generic" ? "Wait after normal chats (minutes)" : "Minimum idle time (minutes)"}
+					value={autonomyMinutesFromMilliseconds(minIdleMs)}
+					min={0}
+					step={1}
+					decimalScale={3}
+					onChange={(value) =>
+						onChange({ [keys.minIdleMs]: autonomyMillisecondsFromMinutes(value, minIdleMs) })
+					}
+				/>
 				{prefix === "generic" && (
 					<Text size="xs" c="dimmed">
-						Private self-directed thinking can continue while foreground conversations are active. Its own
-						rest choice sets the next wake; the interval is the fallback.
+						Scheduled private thinking waits for this quiet period after a normal chat finishes. New chat
+						activity resets the wait. Its own rest choice also sets when it can next wake; the interval is
+						the fallback. Directed inner thoughts remain independent.
 					</Text>
 				)}
 			</Stack>

@@ -1,6 +1,6 @@
 # Autonomy
 
-The generic autonomy lane is Clara's self-directed inner stream. It is separate from the heartbeat and can run while foreground conversations are active. See [Inner voice](inner-voice.md) for private thought-specific sessions and permissions.
+The generic autonomy lane is Clara's self-directed inner stream. It is separate from the heartbeat and waits for a quiet period after normal chats before starting a cycle. The default is ten minutes, editable in Automation settings. See [Inner voice](inner-voice.md) for directed private thought sessions, which do not share this idle requirement.
 
 Heartbeat says the app is alive. Autonomy gives Clara self-directed time with
 context and tools to explore, learn, create and grow.
@@ -161,7 +161,14 @@ Device settings include per-lane autonomy controls:
 }
 ```
 
-The settings UI exposes these controls in the Automation tab.
+The settings UI exposes these controls in the Automation tab. Generic autonomy's
+**Wait after normal chats** applies to both general and topic cycles. The clock
+starts after the last normal chat turn finishes, including a cancelled or failed
+turn; any new normal chat activity resets the wait. Normal chats across profiles
+count. Private reflections, topic turns and directed inner thoughts do not reset
+that clock. An active normal chat blocks a new scheduled cycle even if its opening
+message is older than the quiet period. An already-running request is allowed to
+finish.
 
 These intervals are fallback delays after a completed cycle. Each existing
 autonomy session has its own durable schedule. Cycles run sequentially, with

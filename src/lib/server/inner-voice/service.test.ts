@@ -23,6 +23,7 @@ import { fixtureSession } from "../chat/file-test-support"
 import { normalizeContent } from "@clara/shared"
 import { startThought, thoughtState, returnThought } from "./store"
 import { runWithUserContext } from "../core/users"
+import { beginAgentWork } from "../core/agent-busy"
 let id: string
 beforeEach(() => {
 	mocks.start.mockReset()
@@ -60,6 +61,16 @@ function generation(text: string, status = "done", sideEffect?: () => void) {
 		}
 	})
 }
+it("allows a directed thought while a normal chat is active", async () => {
+	const release = beginAgentWork("chat", "foreground")
+	try {
+		generation("A directed reflection")
+		expect(await runInnerThoughtTick()).toBe(true)
+		expect(mocks.start).toHaveBeenCalledOnce()
+	} finally {
+		release()
+	}
+})
 it("continues with a fresh assistant turn until a selected contribution archives the session", async () => {
 	generation("First exploration")
 	expect(await runInnerThoughtTick()).toBe(true)
