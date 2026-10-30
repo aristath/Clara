@@ -15,6 +15,7 @@
 		"check": "tsc -p tsconfig.json --noEmit",
 		"check:strict": "tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
 		"check:watch": "tsc -p tsconfig.json --noEmit --watch",
+		"go:check": "node scripts/check-go.mjs",
 		"url-summarizer:start": "cargo run --manifest-path apps/url-summarizer/Cargo.toml -- serve",
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
 		"docs:generate": "node scripts/docs.mjs --write",
@@ -40,7 +41,7 @@
 		"pretest:coverage": "npm run tools:build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe",
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
-		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run media:build",
+		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run media:build && npm run playbooks:build",
 		"cooking:build": "cd packages/epicure && go build -trimpath -o ../../.bin/epicure ./cmd/epicure",
 		"cooking:check": "cd packages/epicure && go test -race ./... && go vet ./...",
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar && cd ../agenda && go build -trimpath -o ../../.bin/agenda ./cmd/agenda",
@@ -50,6 +51,8 @@
 		"media:build": "cd packages/media && go build -trimpath -o ../../.bin/media ./cmd/media",
 		"media:check": "cd packages/media && go test -race ./... && go vet ./...",
 		"todos:build": "npm run calendar:build",
+		"playbooks:build": "cd packages/playbook-runtime && go build -trimpath -o ../../.bin/playbook-runtime ./cmd/playbook-runtime",
+		"playbooks:check": "cd packages/playbook-runtime && go test -race ./... && go vet ./...",
 		"todos:check": "cd packages/todos && go test -race ./... && go vet ./..."
 	},
 	"devDependencies": {
