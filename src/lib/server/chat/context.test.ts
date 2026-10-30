@@ -612,12 +612,13 @@ it("enables reasoning for a new thought without changing the chat's off preferen
 it("restores only the selected response's reasoning, including when a compact view exists", async () => {
 	mocks.directory = mkdtempSync(join(tmpdir(), "clara-thought-context-"))
 	const previousCompaction = settings.chatCompaction
+	const completed = "Completed answer. ".repeat(25).trim()
 	settings.chatCompaction = { ...resolveChatCompaction(), recentMessages: 0 }
 	mocks.storedMessages = [
 		{ id: 1, role: "user", content: "An earlier exchange" },
 		{ id: 2, role: "assistant", content: "<think>Old thinking</think>Old answer" },
 		{ id: 3, role: "user", content: "Latest exchange" },
-		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer" },
+		{ id: 4, role: "assistant", content: `<think>An open question</think>${completed}` },
 	]
 	try {
 		seedArchive("chat")
@@ -640,7 +641,7 @@ it("restores only the selected response's reasoning, including when a compact vi
 		const thought = await prepare(4)
 		expect(thought.cleanMessages.at(-1)).toMatchObject({
 			role: "assistant",
-			content: "Completed answer",
+			content: completed,
 			reasoning: "An open question",
 		})
 		expect(JSON.stringify(thought.cleanMessages)).not.toContain("Old thinking")

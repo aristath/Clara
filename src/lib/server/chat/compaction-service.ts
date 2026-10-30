@@ -1,16 +1,24 @@
-import { onChatMessageFinalized, type FileChatStore } from "./file-store"
+import { chatStore, type FileChatStore } from "./file-store"
+import { getChatRun, onChatRunComplete } from "./run-state"
 import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
-import { compactSource, compactionFingerprint, readCompactRecord, writeCompactRecord } from "./compact-view"
+import {
+	compactSource,
+	compactSegments,
+	hasCompactableText,
+	compactionFingerprint,
+	readCompactRecord,
+	writeCompactRecord,
+} from "./compact-view"
 import { loadDeviceSettings } from "../core/settings"
 import { resolveChatCompaction } from "@clara/shared"
 import { runWithUserContext } from "../core/users"
 import { listAgentWork } from "../core/agent-busy"
 
-/** Only explicitly opened chats and chats with newly finalized messages enter this queue. */
+/** Only explicitly opened chats and completed responses enter this queue. */
 export class ChatCompactor {
 	private readonly pending = new Map<
 		string,
-		{ store: FileChatStore; id: string; due: number; reconcile: boolean; priority: boolean }
+		{ store: FileChatStore; id: string; due: number; throughMessageId: number; priority: boolean }
 	>()
 	private readonly abort = new AbortController()
 	private running?: Promise<void>
@@ -20,10 +28,18 @@ export class ChatCompactor {
 		private readonly settings = () => resolveChatCompaction(loadDeviceSettings().chatCompaction),
 	) {}
 
-	schedule(store: FileChatStore, id: string, priority = true): void {
+	schedule(store: FileChatStore, id: string, priority = true, throughMessageId?: number): void {
+		// Opening a chat during a split/tool continuation must not prepare its unanswered input.
+		if (
+			throughMessageId === undefined &&
+			runWithUserContext(store.userId, () => getChatRun(null, id))?.status === "running"
+		)
+			return
+		const through = throughMessageId ?? store.messages(id).findLast((message) => message.role === "assistant")?.id
+		if (through === undefined) return
 		const key = `${store.directory}/${id}`
 		if (!this.abort.signal.aborted && (priority || !this.pending.has(key)))
-			this.pending.set(key, { store, id, due: 0, reconcile: true, priority })
+			this.pending.set(key, { store, id, due: 0, throughMessageId: through, priority })
 	}
 
 	tick(now = Date.now()): Promise<void> {
@@ -39,12 +55,15 @@ export class ChatCompactor {
 			try {
 				const settings = this.settings()
 				const recipe = compactionFingerprint(settings)
-				const messages = entry.store.messages(entry.id)
-				if (entry.reconcile) {
-					entry.reconcile = false
-				}
+				const history = entry.store.messages(entry.id)
+				// A later unanswered user message is not part of this completed exchange.
+				const messages = history.slice(
+					0,
+					history.findIndex((message) => message.id === entry.throughMessageId) + 1,
+				)
 				let retryAt = Infinity
 				const message = messages.findLast((message) => {
+					if (!hasCompactableText(compactSegments(message))) return false
 					const record = readCompactRecord(entry.store.directory, entry.id, message, recipe)
 					if (record?.retryAt && record.retryAt > now) retryAt = Math.min(retryAt, record.retryAt)
 					return !record || (record.retryAt !== undefined && record.retryAt <= now)
@@ -95,7 +114,10 @@ let service:
 export function startChatCompaction(): void {
 	if (service) return
 	const queue = new ChatCompactor({ subconcious: compactionSubconcious })
-	const unsubscribe = onChatMessageFinalized((store, id) => queue.schedule(store, id))
+	const unsubscribe = onChatRunComplete((run, status) => {
+		if (status === "done" && run.sessionId && run.assistantMessageId > 0)
+			queue.schedule(chatStore(run.userId), run.sessionId, true, run.assistantMessageId)
+	})
 	const timer = setInterval(() => {
 		void queue.tick()
 	}, 1000)
