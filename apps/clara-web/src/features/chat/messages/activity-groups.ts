@@ -80,17 +80,13 @@ function inlineAction(items: Token[], index: number): boolean {
 /** Display projection only: original messages, indexes, and part payloads stay untouched. */
 export function groupMessageActivities(
 	sources: MessageSource[],
-	{
-		isRunning,
-		activeIndex,
-		editingIndex,
-	}: { isRunning: boolean; activeIndex: number | null; editingIndex: number | null },
+	{ isRunning, activeIndex }: { isRunning: boolean; activeIndex: number | null },
 ): ActivityRow[] {
 	let pending: ActivityGroup | null = null
 	const rows: ActivityRow[] = []
 	for (const source of sources) {
 		const row: ActivityRow = { ...source, parts: [], activityOnly: true }
-		if (source.message.role !== "assistant" || source.index === editingIndex) {
+		if (source.message.role !== "assistant") {
 			pending = null
 			rows.push({ ...row, parts: source.message.content.parts, activityOnly: false })
 			continue

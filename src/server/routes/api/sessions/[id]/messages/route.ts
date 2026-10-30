@@ -7,7 +7,6 @@ import { SessionLockedError } from "$lib/server/chat/privacy"
 import {
 	appendChatMessage,
 	deleteChatMessages,
-	editAssistantMessage,
 	loadChatMessages,
 	getSessionReactions,
 	replaceChatMessages,
@@ -94,39 +93,6 @@ export const DELETE: RequestHandler = ({ params }) => {
 		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err
 		console.error("Failed to delete messages:", errorMessage(err))
-		throw err
-	}
-}
-
-// Correct assistant text without truncating history or starting a new generation.
-export const PATCH: RequestHandler = async ({ params, request }) => {
-	try {
-		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
-		const body = await readJsonObjectBody(request)
-		if (!Number.isSafeInteger(body.messageId) || Number(body.messageId) < 1)
-			error(400, "messageId must be a positive integer")
-		if (!Array.isArray(body.edits) || !body.edits.length) error(400, "edits must be a non-empty array")
-		const indices = new Set<number>()
-		const edits = body.edits.map((value: unknown) => {
-			if (!value || typeof value !== "object" || Array.isArray(value)) error(400, "Each edit must be an object")
-			const edit = value as Record<string, unknown>
-			if (!Number.isSafeInteger(edit.partIndex) || Number(edit.partIndex) < 0)
-				error(400, "partIndex must be a non-negative integer")
-			if (typeof edit.expectedText !== "string" || typeof edit.text !== "string")
-				error(400, "expectedText and text must be strings")
-			const partIndex = edit.partIndex as number
-			if (indices.has(partIndex)) error(400, "Each text part may only be edited once")
-			indices.add(partIndex)
-			return { partIndex, expectedText: edit.expectedText, text: edit.text }
-		})
-		if (!editAssistantMessage(params.id, body.messageId as number, edits)) error(404, "Message not found")
-		return json({
-			ok: true,
-			messages: loadChatMessages(params.id),
-			reactions: getSessionReactions(params.id) ?? {},
-		})
-	} catch (err: unknown) {
-		if (err instanceof SessionLockedError) error(423, err.message)
 		throw err
 	}
 }

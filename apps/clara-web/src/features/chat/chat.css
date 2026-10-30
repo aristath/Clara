@@ -111,12 +111,6 @@
 	cursor: pointer;
 }
 
-.chat-message.assistant.editing {
-	display: flex;
-	flex-direction: column;
-	gap: 0.6rem;
-}
-
 /* Composer pinned below the transcript. */
 .composer-area {
 	display: flex;

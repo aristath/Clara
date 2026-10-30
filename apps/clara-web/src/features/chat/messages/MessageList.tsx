@@ -1,5 +1,5 @@
 import { useReadReceipts } from "../use-read-receipts"
-import { normalizeContent, type AssistantTextEdit, type LocalChatMessage, type ReactionType } from "@clara/shared"
+import { type LocalChatMessage, type ReactionType } from "@clara/shared"
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react"
 import { Button, Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
@@ -32,7 +32,6 @@ export interface MessageListProps {
 	onEditContentChange: (value: string) => void
 	onStartEdit: (index: number) => void
 	onSaveEdit: () => void
-	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
 	onResend?: (index: number) => void
 	onRevert: (index: number) => void
 	onCancelEdit: () => void
@@ -69,7 +68,6 @@ export function MessageList({
 	onEditContentChange,
 	onStartEdit,
 	onSaveEdit,
-	onSaveAssistantEdit,
 	onResend,
 	onRevert,
 	onCancelEdit,
@@ -116,13 +114,12 @@ export function MessageList({
 				isRunning,
 				activeIndex:
 					rendered.find(({ message }) => isMessageStreaming(message, activeAssistantId))?.index ?? null,
-				editingIndex,
 			}),
-		[rendered, isRunning, activeAssistantId, editingIndex],
+		[rendered, isRunning, activeAssistantId],
 	)
 	function canEdit(message: LocalChatMessage) {
 		return (
-			(message.role === "user" || normalizeContent(message.content).parts.some((part) => part.type === "text")) &&
+			message.role === "user" &&
 			message.id !== undefined &&
 			!isRunning &&
 			!historyEditBusy &&
@@ -200,7 +197,7 @@ export function MessageList({
 					</div>
 				) : null}
 				{projected.map(({ message, index, parts, activityOnly }) => {
-					if (message.role === "assistant" && !parts.length && editingIndex !== index) return null
+					if (message.role === "assistant" && !parts.length) return null
 					return (
 						<MessageRow
 							key={message.clientKey ?? (message.id ? `server-${message.id}` : `local-${index}`)}
@@ -230,7 +227,6 @@ export function MessageList({
 							reaction={message.id ? reactions[message.id] : undefined}
 							onEditContentChange={onEditContentChange}
 							onSaveEdit={onSaveEdit}
-							onSaveAssistantEdit={onSaveAssistantEdit}
 							onRevert={() => onRevert(index)}
 							onCancelEdit={onCancelEdit}
 							onReact={(type) => {

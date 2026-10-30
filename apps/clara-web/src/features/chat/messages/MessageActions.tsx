@@ -47,15 +47,17 @@ export function MessageActions({
 }) {
 	return (
 		<div className="chat-message-edit-actions" role="group" aria-label="Message actions">
-			<Button
-				size="xs"
-				variant="subtle"
-				disabled={busy || !editable}
-				aria-label={assistant ? "Edit response and thinking" : "Edit and resend"}
-				onClick={onEdit}
-			>
-				Edit
-			</Button>
+			{!assistant ? (
+				<Button
+					size="xs"
+					variant="subtle"
+					disabled={busy || !editable}
+					aria-label="Edit and resend"
+					onClick={onEdit}
+				>
+					Edit
+				</Button>
+			) : null}
 			<Button size="xs" variant="subtle" disabled={busy || !resendable} onClick={onResend}>
 				Resend
 			</Button>
