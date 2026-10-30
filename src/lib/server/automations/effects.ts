@@ -1,15 +1,7 @@
 import type { AutomationStore } from "./store"
 import { persistAutomation } from "./files"
-interface Effect {
-	id: string
-	runId: string
-	kind: string
-	state: "running" | "returned"
-	value: unknown
-	startedAt: number
-}
 const active = new WeakMap<AutomationStore, Map<string, Promise<unknown>>>()
-/** Existing action owners supply stable dedupe identities. Save returned results before advancing. */
+/** Run the application callback once; Go retains its intent and returned result. */
 export async function automationEffect<T>(
 	store: AutomationStore,
 	runId: string,
@@ -22,17 +14,19 @@ export async function automationEffect<T>(
 	const existing = running.get(id)
 	if (existing) return existing as Promise<T>
 	const promise = (async () => {
-		const saved = await persistAutomation(() => store.files.read<Effect>("effects", id))
-		if (saved?.state === "returned") return saved.value as T
-		if (saved?.state === "running" && kind === "clara-answer")
-			throw new Error("automation_clara_answer_outcome_uncertain")
-		const startedAt = saved?.startedAt ?? Date.now()
-		await persistAutomation(() =>
-			store.files.put("effects", id, { id, runId, kind, state: "running", value: null, startedAt }, ["value"]),
+		const receipt = await persistAutomation(() =>
+			store.atomic(() =>
+				store.files.query<{ returned: boolean; value: T; startedAt: number }>("effectBegin", {
+					runId,
+					kind,
+					now: Date.now(),
+				}),
+			),
 		)
+		if (receipt.returned) return receipt.value
 		const value = await action()
 		await persistAutomation(() =>
-			store.files.put("effects", id, { id, runId, kind, state: "returned", value, startedAt }, ["value"]),
+			store.atomic(() => store.files.query("effectReturn", { runId, kind, value, startedAt: receipt.startedAt })),
 		)
 		return value
 	})()

@@ -16,8 +16,10 @@ import (
 	"sync"
 	"time"
 
+	automations "github.com/aristath/go-automations"
 	calendar "github.com/aristath/go-calendar"
 	events "github.com/aristath/go-calendar/store"
+	j "github.com/aristath/go-storage/jsonvalue"
 	todos "github.com/aristath/go-todos"
 )
 
@@ -40,15 +42,48 @@ func encode(v any) []byte {
 }
 
 type Engine struct {
-	Events     *events.Engine
-	Todos      *todos.Engine
-	Calculator string
-	mu         sync.Mutex
-	pending    map[string]context.CancelFunc
+	Automations *automations.Engine
+	Events      *events.Engine
+	Todos       *todos.Engine
+	Calculator  string
+	mu          sync.Mutex
+	pending     map[string]context.CancelFunc
 }
 
 func NewEngine(calculator string) *Engine {
-	return &Engine{Events: events.NewEngine(), Todos: todos.NewEngine(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
+	e := &Engine{Events: events.NewEngine(), Todos: todos.NewEngine(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
+	e.Automations = automations.NewEngine()
+	e.Automations.Todos = func(directory string) ([]any, error) {
+		value, err := e.Todos.Run(Object{"op": "query", "directory": directory, "options": Object{"done": false}})
+		if err != nil {
+			return nil, err
+		}
+		decoded, err := j.Decode(encode(value))
+		if err != nil {
+			return nil, err
+		}
+		return decoded.([]any), nil
+	}
+	e.Automations.Occurrences = func(input *j.Object) (*j.Object, error) {
+		var q Object
+		if err := calendar.Decode(j.Encode(input), &q); err != nil {
+			return nil, err
+		}
+		events, todos, warnings, err := e.sources(q)
+		if err != nil {
+			return nil, err
+		}
+		value, err := e.query(context.Background(), q, events, todos, warnings)
+		if err != nil {
+			return nil, err
+		}
+		decoded, err := j.Decode(encode(value))
+		if err != nil {
+			return nil, err
+		}
+		return decoded.(*j.Object), nil
+	}
+	return e
 }
 func Reply(value any, err error) []byte { return events.Reply(value, err) }
 
@@ -62,6 +97,8 @@ func (e *Engine) Dispatch(input []byte) <-chan []byte {
 		return completed(nil, errors.New("Expected agenda request"))
 	}
 	switch text(q["domain"]) {
+	case "automations":
+		return e.Automations.Dispatch(input)
 	case "events":
 		return e.Events.Dispatch(input)
 	case "todos":

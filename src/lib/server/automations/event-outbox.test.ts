@@ -161,14 +161,14 @@ describe("durable automation event outbox", () => {
 			second = event({ id: "todo:second" })
 		enqueueAutomationEvent(store, first, 1000)
 		enqueueAutomationEvent(store, second, 1000)
-		const put = store.files.put.bind(store.files)
+		const query = store.files.query.bind(store.files)
 		let fail = true
-		vi.spyOn(store.files, "put").mockImplementation((kind, id, value, separate) => {
-			if (fail && kind === "events" && id === first.id && value.deliveredAt !== null) {
+		vi.spyOn(store.files, "query").mockImplementation((op, args) => {
+			if (fail && op === "eventDelivered" && args?.id === first.id) {
 				fail = false
 				throw new AutomationStorageError("ack disk unavailable")
 			}
-			return put(kind, id, value, separate)
+			return query(op, args)
 		})
 		const received: string[] = []
 		dispatcher = createAutomationEventDispatcher({
