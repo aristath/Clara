@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"github.com/aristath/go-storage/jsonvalue"
 	"os"
 	"reflect"
 	"strings"
@@ -44,7 +45,7 @@ func TestPredecessor(t *testing.T) {
 	}
 	for i, v := range arr(values) {
 		fixture := obj(v)
-		t.Run(jsString(float64(i))+"_"+str(fixture.Get("op")), func(t *testing.T) {
+		t.Run(jsonvalue.String(float64(i))+"_"+str(fixture.Get("op")), func(t *testing.T) {
 			request := obj(clone(fixture.Get("input")))
 			request.Set("op", fixture.Get("op"))
 			result, err := Run(request)

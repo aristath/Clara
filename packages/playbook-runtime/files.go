@@ -1,4 +1,4 @@
-// Package playbooks owns Clara's existing durable playbook execution records.
+// Package playbooks owns Clara's folder definitions and durable execution records.
 package playbooks
 
 import (

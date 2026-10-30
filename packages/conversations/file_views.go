@@ -3,6 +3,7 @@ package conversations
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/aristath/go-storage/jsonvalue"
 	"strings"
 )
 
@@ -40,7 +41,7 @@ func FilePage(text string, offset, maximum, budget float64) (*Object, error) {
 			start, end = index, index
 		}
 		if total >= int(offset) && accepting {
-			n := len(diskText(text[index : index+size]))
+			n := len(jsonvalue.UTF8(text[index : index+size]))
 			if count == int(maximum) || bytes+n > byteLimit {
 				accepting = false
 			} else {

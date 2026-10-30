@@ -265,6 +265,27 @@ func Quote(s string) string {
 	return b.String()
 }
 
+// String applies JavaScript-style string coercion to a decoded JSON value.
+func String(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return x
+	case *Object:
+		return "[object Object]"
+	case []any:
+		parts := make([]string, len(x))
+		for i, value := range x {
+			if value != nil {
+				parts[i] = String(value)
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+	return string(Encode(v))
+}
+
 func Encode(v any) []byte { var b strings.Builder; encode(&b, v); return []byte(b.String()) }
 
 func encode(b *strings.Builder, v any) {
@@ -345,6 +366,24 @@ func Clone(v any) any {
 	default:
 		return v
 	}
+}
+
+// UTF8 encodes an internal JavaScript string for text files and hashing, replacing
+// each unmatched UTF-16 surrogate as Node's UTF-8 encoder does.
+func UTF8(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	var b strings.Builder
+	for len(s) > 0 {
+		r, n := Rune(s)
+		s = s[n:]
+		if r >= 0xd800 && r <= 0xdfff {
+			r = utf8.RuneError
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func Rune(s string) (rune, int) {

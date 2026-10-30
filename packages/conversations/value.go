@@ -2,9 +2,7 @@ package conversations
 
 import (
 	"math"
-	"strings"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/aristath/go-storage/jsonvalue"
 )
@@ -52,7 +50,7 @@ func incrementRevision(v any) any {
 		}
 		return float64(1)
 	default:
-		return jsString(v) + "1"
+		return jsonvalue.String(v) + "1"
 	}
 }
 
@@ -94,33 +92,11 @@ func fallback(v any, d any) any {
 	return v
 }
 
-func jsString(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "null"
-	case string:
-		return x
-	case *Object:
-		return "[object Object]"
-	case []any:
-		s := []string{}
-		for _, v := range x {
-			if v == nil {
-				s = append(s, "")
-			} else {
-				s = append(s, jsString(v))
-			}
-		}
-		return strings.Join(s, ",")
-	}
-	return string(Encode(v))
-}
-
 func propertyString(o *Object, k string) string {
 	if !o.Has(k) {
 		return "undefined"
 	}
-	return jsString(o.Get(k))
+	return jsonvalue.String(o.Get(k))
 }
 
 func sliceUTF16(s string, start, end int) string {
@@ -180,20 +156,4 @@ func fromUnits(u []uint16) string {
 		b = appendRune(b, r)
 	}
 	return string(b)
-}
-
-func diskText(s string) string {
-	if utf8.ValidString(s) {
-		return s
-	}
-	var b strings.Builder
-	for len(s) > 0 {
-		r, n := wtfRune(s)
-		s = s[n:]
-		if r >= 0xd800 && r <= 0xdfff {
-			r = utf8.RuneError
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

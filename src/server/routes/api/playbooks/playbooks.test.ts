@@ -63,98 +63,67 @@ describe("/api/playbooks", () => {
 		).rejects.toMatchObject({ status: 400 })
 	})
 
-	it("creates, updates, and deletes user playbook Markdown files", async () => {
+	it("creates a folder, edits files and metadata, then deletes the user playbook", async () => {
 		const { claraDir, playbooksRoute, playbookRoute } = await loadPlaybookRoutes()
-
+		const fileRoute = await import("./[id]/files/[file]/route")
+		const metaRoute = await import("./[id]/meta/route")
 		const createdResponse = await playbooksRoute.POST({
-			request: jsonRequest("http://test/api/playbooks", { name: "Markdown Playbook" }),
+			request: jsonRequest("http://test/api/playbooks", { name: "Folder Playbook" }),
 		} as unknown as Parameters<typeof playbooksRoute.POST>[0])
 		expect(createdResponse.status).toBe(201)
-		const created = (await createdResponse.json()) as { markdown: string }
-		expect(created).toMatchObject({ id: "markdown-playbook", name: "Markdown Playbook" })
-		expect(created.markdown).toContain('name: "Markdown Playbook"')
-		const playbookFile = join(claraDir, "playbooks", "markdown-playbook.md")
-		expect(existsSync(playbookFile)).toBe(true)
-
-		const updatedResponse = await playbookRoute.PUT({
-			params: { id: "markdown-playbook" },
+		const created = (await createdResponse.json()) as Record<string, unknown>
+		expect(created).toMatchObject({ id: "folder-playbook", name: "Folder Playbook", format: "folder" })
+		expect(created).not.toHaveProperty("markdown")
+		const folder = join(claraDir, "playbooks", "folder-playbook")
+		expect(existsSync(join(folder, "playbook.js"))).toBe(true)
+		const params = { id: "folder-playbook", file: "playbook.js" }
+		const updated = await fileRoute.PUT({
+			params,
 			request: jsonRequest(
-				"http://test/api/playbooks/markdown-playbook",
-				{
-					markdown: `---
-name: "Markdown Playbook"
-enabled: false
-schedule: null
----
-
---- step
-id: "run"
-type: "shell"
----
-
-\`\`\`bash
-printf "ok\n"
-\`\`\`
-`,
-				},
+				"http://test/api/playbooks/folder-playbook/files/playbook.js",
+				{ content: "console.log('hello')\n" },
 				"PUT",
 			),
-		} as unknown as Parameters<typeof playbookRoute.PUT>[0])
-		expect(updatedResponse.status).toBe(200)
-		expect(readFileSync(playbookFile, "utf8")).toContain('type: "shell"')
-
-		const deleteResponse = playbookRoute.DELETE({
-			params: { id: "markdown-playbook" },
-		} as unknown as Parameters<typeof playbookRoute.DELETE>[0])
-		expect(deleteResponse.status).toBe(200)
-		expect(existsSync(playbookFile)).toBe(false)
-	})
-
-	it("keeps malformed playbook files editable without crashing the playbook API", async () => {
-		const { claraDir, playbooksRoute, playbookRoute } = await loadPlaybookRoutes()
-		const playbooksDir = join(claraDir, "playbooks")
-		const brokenFile = join(playbooksDir, "broken.md")
-		mkdirSync(playbooksDir, { recursive: true })
-		writeFileSync(brokenFile, "not frontmatter\n", "utf8")
-
-		const listResponse = playbooksRoute.GET()
-		const rows = (await listResponse.json()) as unknown[]
-		expect(rows).toContainEqual(
-			expect.objectContaining({
-				id: "broken",
-				name: "broken",
-				invalid: true,
-				error: expect.stringMatching(/must start with frontmatter/) as unknown as string,
-			}),
+		} as unknown as Parameters<typeof fileRoute.PUT>[0])
+		expect(updated.status).toBe(200)
+		expect(readFileSync(join(folder, "playbook.js"), "utf8")).toBe("console.log('hello')\n")
+		const saved = await metaRoute.PUT({
+			params,
+			request: jsonRequest(
+				"http://test/api/playbooks/folder-playbook/meta",
+				{ name: "Renamed", enabled: true },
+				"PUT",
+			),
+		} as unknown as Parameters<typeof metaRoute.PUT>[0])
+		expect(await saved.json()).toMatchObject({ name: "Renamed", enabled: true })
+		expect(
+			await playbookRoute.GET({ params } as unknown as Parameters<typeof playbookRoute.GET>[0]).json(),
+		).not.toHaveProperty("playbookDir")
+		expect(playbookRoute.DELETE({ params } as unknown as Parameters<typeof playbookRoute.DELETE>[0]).status).toBe(
+			200,
 		)
-
-		const getResponse = playbookRoute.GET({
-			params: { id: "broken" },
-		} as unknown as Parameters<typeof playbookRoute.GET>[0])
-		const broken = (await getResponse.json()) as Record<string, unknown>
-		expect(broken).toMatchObject({
-			id: "broken",
-			invalid: true,
-			markdown: "not frontmatter\n",
-		})
-
-		const fixedResponse = await playbookRoute.PUT({
-			params: { id: "broken" },
+		expect(existsSync(folder)).toBe(false)
+	})
+	it("keeps a broken folder visible and repairs it through its JSON file", async () => {
+		const { claraDir, playbooksRoute, playbookRoute } = await loadPlaybookRoutes()
+		const dir = join(claraDir, "playbooks", "broken")
+		mkdirSync(dir, { recursive: true })
+		writeFileSync(join(dir, "playbook.js"), "// repairable\n")
+		writeFileSync(join(dir, "playbook.json"), '{"runAs":"invalid"}')
+		const rows = (await playbooksRoute.GET().json()) as unknown[]
+		expect(rows).toContainEqual(expect.objectContaining({ id: "broken", invalid: true, format: "folder" }))
+		const fileRoute = await import("./[id]/files/[file]/route")
+		const params = { id: "broken", file: "playbook.json" }
+		await fileRoute.PUT({
+			params,
 			request: jsonRequest(
-				"http://test/api/playbooks/broken",
-				{
-					markdown: `---
-name: "Recovered"
-enabled: false
-schedule: null
----
-`,
-				},
+				"http://test/api/playbooks/broken/files/playbook.json",
+				{ content: '{"name":"Repaired"}' },
 				"PUT",
 			),
-		} as unknown as Parameters<typeof playbookRoute.PUT>[0])
-		const fixed = (await fixedResponse.json()) as Record<string, unknown>
-		expect(fixed).toMatchObject({ id: "broken", name: "Recovered" })
-		expect(readFileSync(brokenFile, "utf8")).toContain('name: "Recovered"')
+		} as unknown as Parameters<typeof fileRoute.PUT>[0])
+		expect(
+			await playbookRoute.GET({ params } as unknown as Parameters<typeof playbookRoute.GET>[0]).json(),
+		).toMatchObject({ id: "broken", name: "Repaired" })
 	})
 })

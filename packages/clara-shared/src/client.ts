@@ -661,8 +661,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			list: () => request<PlaybookDefinitionEntry[]>("/api/playbooks"),
 			get: (id: string) => request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}`),
 			create: (name: string) => request<PlaybookPayload>("/api/playbooks", jsonInit("POST", { name })),
-			save: (id: string, markdown: string) =>
-				request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
 			delete: (id: string) =>
 				request<{ ok: true }>(`/api/playbooks/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			validate: (id: string) =>

@@ -41,8 +41,9 @@ func (o *owner) schedule() {
 // Engine serializes each writer while unrelated playbook roots remain independent.
 // Existing synchronous TypeScript transactions can span several requests.
 type Engine struct {
-	mu     sync.Mutex
-	owners map[string]*owner
+	mu            sync.Mutex
+	definitionsMu sync.Mutex
+	owners        map[string]*owner
 }
 
 func NewEngine() *Engine { return &Engine{owners: map[string]*owner{}} }
@@ -91,6 +92,12 @@ func errorDetail(err error) *Object {
 func (e *Engine) Execute(q *Object) *Object {
 	if q == nil {
 		return reply(nil, errors.New("Expected playbook request"))
+	}
+	if q.Get("domain") == "definitions" {
+		e.definitionsMu.Lock()
+		defer e.definitionsMu.Unlock()
+		value, err := definitionRequest(q)
+		return reply(value, err)
 	}
 	handle := text(q.Get("handle"))
 	root, err := filepath.Abs(text(q.Get("directory")))

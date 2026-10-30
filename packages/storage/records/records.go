@@ -9,9 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
-	"unicode/utf8"
 
 	"github.com/aristath/go-storage"
 	"github.com/aristath/go-storage/jsonvalue"
@@ -28,21 +26,7 @@ func (e *Error) Error() string { return e.Message }
 func (e *Error) Unwrap() error { return e.Cause }
 
 func Digest(value string) string {
-	// node:crypto encodes JavaScript strings as UTF-8, replacing each unmatched
-	// surrogate. The ordered codec retains those code units as WTF-8 internally.
-	if !utf8.ValidString(value) {
-		var text strings.Builder
-		for len(value) > 0 {
-			r, size := jsonvalue.Rune(value)
-			value = value[size:]
-			if r >= 0xd800 && r <= 0xdfff {
-				r = utf8.RuneError
-			}
-			text.WriteRune(r)
-		}
-		value = text.String()
-	}
-	hash := sha256.Sum256([]byte(value))
+	hash := sha256.Sum256([]byte(jsonvalue.UTF8(value)))
 	return hex.EncodeToString(hash[:])
 }
 
