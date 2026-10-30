@@ -47,36 +47,34 @@ Pass `agentId` to a chat request or choose an agent in the client. Context assem
 combines current identity/date/workspace/runtime policy with the resolved agent.
 Optional `skillId` selects a skill for a chat independently of agent selection.
 
-In normal chat, `spawn_agent` accepts required `prompt` plus optional `agent`
-(the filename ID), `system_prompt`, and `reasoning_effort` (a configured reasoning
-label). `system_prompt` adds instructions and does not replace the SOUL or
-the named agent. Give the worker a self-contained task and the evidence it needs;
-it does not inherit the parent conversation's transcript automatically.
+`spawn_agent` accepts a required `prompt`, optional named `agent`, and optional
+`reasoning_effort`. It sends only the named agent's Markdown body as a system
+message and the literal prompt as a user message. With no named agent, only the
+user message is sent. It does not load SOUL, USER, CONTEXT templates, skills,
+memories, tool definitions, inline actions, or a parent transcript. Each request
+uses the model's reported full context window. Inputs and results are retained
+by the durable tool-job ledger; these workers do not create chat sessions.
 
-```json
-{
-  "prompt": "Review the supplied draft for contradictions: ...",
-  "agent": "magi",
-  "reasoning_effort": "low"
-}
-```
+`spawn_clara_agent` provides the full Clara worker: an independent persistent chat,
+current identity and runtime context, inherited user scope, workspace and tool
+permissions, capability discovery, MCP tools, nested agents and loops. It also
+accepts `system_prompt` as additional instructions. The parent's transcript is
+not copied automatically. Worker sessions remain hidden from ordinary chat lists,
+phone sync and completion notifications, with microphone and automatic speech
+playback disabled. The call waits for its worker and child jobs to settle.
 
-The normal chat worker uses the persistent
-chat runner with an independent context, current Clara identity, inherited user
-scope, workspace, and tool permissions. All caller capabilities are available
-through the same discovery interface: built-ins, skills, MCP, background jobs,
-nested agents, and loops. `system_prompt` adds instructions to this normal context.
-Workers are retained for recovery and inspection but omitted from chat lists,
-phone sync, and chat-completion notifications. Their microphone and automatic
-speech playback preferences are disabled.
+`consult_magi` sends the identical complete proposal to `magi-melchior`,
+`magi-balthasar` and `magi-caspar` through three sequential `spawn_agent` jobs.
+Their complete responses are sent to a fourth isolated call using `magi` as the
+aggregator. Each request has its own context. Completed reviews survive restart
+and are reused. Missing or unreadable votes leave the review incomplete; the
+aggregator's consensus and tally must agree with the saved votes.
 
-`spawn_agent` waits for the worker and its child jobs to settle before returning its result.
-Successful background completion does not trigger a parent model turn. See
-[tool jobs](tool-jobs.md) for cancellation, recovery, and loop contracts.
+See [tool jobs](tool-jobs.md) for cancellation, recovery, and loop contracts.
 The [contextual implementation](../src/lib/server/tools/contextual.ts) also exposes
 `propose_identity_edit`, which obtains a MAGI verdict before saving an identity version.
 
-Playbook prompt/MAGI steps use a separate tool-loop context. Their inline agent
+Playbook prompt steps use a separate tool-loop context. Their inline agent
 callback does not load the chat transcript or SOUL/USER; provide all required
 context explicitly. In that focused callback, a named agent supplies its system
 instructions and temperature in preference to `system_prompt`. The durable
@@ -86,8 +84,8 @@ Agent execution uses [worker workflows](../src/lib/server/tools/workflows/runtim
 and the [tool-loop adapter](../src/lib/server/llm/tool-loop.ts). Durable autonomy
 uses the normal persistent chat path; automation `ask_clara` generates bounded
 reasoning without tools. The [playbook pipeline](playbooks.md) supports
-inline MAGI steps and the folder `magi()` helper through this tool-loop
-adapter.
+inline MAGI steps and the folder `magi()` helper through the same durable
+`consult_magi` pipeline used by identity reviews.
 
 `GET /api/agents` lists available agent definitions. The repo has no agent
 CRUD HTTP endpoints; shared custom agents are files. See [skills](skills.md),

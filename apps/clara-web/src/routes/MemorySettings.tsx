@@ -25,6 +25,9 @@ export function memorySettingsDraft(settings: Settings) {
 	return {
 		memoryRevisionPrompt: settings.memoryStore?.revisionPrompt,
 		memoryReviewPrompt: settings.memoryStore?.reviewPrompt,
+		memoryOrganizationPrompt: config.organizationPrompt,
+		memoryOrganizationTargetWords: config.organizationTargetWords ?? 500,
+		memoryOrganizationNeighbors: config.organizationNeighbors ?? 8,
 		memoryScope: config.userId ?? "",
 		memoryCollection: config.collectionName ?? "",
 		embeddingModel: config.embeddingModel ?? "",
@@ -56,12 +59,21 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 	const promptFields = {
 		memoryRevisionPrompt: "revisionPrompt",
 		memoryReviewPrompt: "reviewPrompt",
+		memoryOrganizationPrompt: "organizationPrompt",
 	} as const
 	const promptsChanged = (Object.keys(promptFields) as (keyof typeof promptFields)[]).filter(
 		(key) => draft[key] !== before[key],
 	)
-	if (!changed.length && !dimensionsChanged && !promptsChanged.length) return settings.memoryStore
+	const organizationChanged =
+		draft.memoryOrganizationTargetWords !== before.memoryOrganizationTargetWords ||
+		draft.memoryOrganizationNeighbors !== before.memoryOrganizationNeighbors
+	if (!changed.length && !dimensionsChanged && !promptsChanged.length && !organizationChanged)
+		return settings.memoryStore
 	const store = { ...settings.memoryStore }
+	if (draft.memoryOrganizationTargetWords !== before.memoryOrganizationTargetWords)
+		store.organizationTargetWords = draft.memoryOrganizationTargetWords
+	if (draft.memoryOrganizationNeighbors !== before.memoryOrganizationNeighbors)
+		store.organizationNeighbors = draft.memoryOrganizationNeighbors
 	for (const key of promptsChanged) {
 		if (draft[key]?.trim()) store[promptFields[key]] = draft[key]
 		else delete store[promptFields[key]]
@@ -161,27 +173,49 @@ export function MemorySettings({
 				<Stack gap="sm">
 					<Title order={2}>Memory processing</Title>
 					<Text size="sm" c="dimmed">
-						After five idle minutes, the main model prepares and reviews updates to the relevant person or
-						topic accounts using xhigh reasoning. Existing memories are incorporated when relevant to a new
-						account; there is no historical sweep.
+						After five idle minutes, memory workers propose updates using xhigh reasoning. MAGI reviews each
+						proposal and publishes approved changes. Rejected proposals return to the same worker for
+						refinement. Between 1 a.m. and 6 a.m. local time, an organizer works across related existing
+						memories after incoming accounts.
 					</Text>
 					<Text size="sm" c="dimmed">
-						Revision and review replace the previous splitting and comparison prompts. Old overrides are not
-						applied to this workflow; saving settings removes them.
+						The word target encourages coherent accounts without forcing a split. Embedding matches are
+						candidates; unrelated memories stay untouched.
 					</Text>
-					{(["revision", "review"] as const).map((stage) => {
-						const key = stage === "revision" ? "memoryRevisionPrompt" : "memoryReviewPrompt"
+					<SimpleGrid cols={{ base: 1, sm: 2 }}>
+						<NumberInput
+							label="Memory word target (soft)"
+							min={1}
+							allowDecimal={false}
+							value={draft.memoryOrganizationTargetWords}
+							onChange={(value) => onChange({ memoryOrganizationTargetWords: Number(value) || 500 })}
+						/>
+						<NumberInput
+							label="Related candidates per organization"
+							min={1}
+							allowDecimal={false}
+							value={draft.memoryOrganizationNeighbors}
+							onChange={(value) => onChange({ memoryOrganizationNeighbors: Number(value) || 8 })}
+						/>
+					</SimpleGrid>
+					{(
+						[
+							["revision", "memoryRevisionPrompt", "Revision prompt"],
+							["review", "memoryReviewPrompt", "Review prompt"],
+							["organization", "memoryOrganizationPrompt", "Organization prompt"],
+						] as const
+					).map(([stage, key, label]) => {
 						return (
 							<Stack key={stage} gap="xs">
 								<Textarea
-									label={stage === "revision" ? "Revision prompt" : "Review prompt"}
+									label={label}
 									autosize
 									minRows={10}
 									value={draft[key] ?? effective?.[`${stage}Prompt`] ?? ""}
 									onChange={(event) => onChange({ [key]: event.currentTarget.value })}
 								/>
 								<Button variant="subtle" onClick={() => onChange({ [key]: undefined })}>
-									Use default {stage} prompt
+									Use default {label.toLowerCase()}
 								</Button>
 							</Stack>
 						)

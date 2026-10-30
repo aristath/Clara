@@ -43,7 +43,7 @@ export async function listAgents(): Promise<AgentConfig[]> {
 	return results.filter((a): a is AgentConfig => a !== null)
 }
 
-export async function resolveAgent(id: string): Promise<ResolvedAgent | null> {
+export async function resolveAgent(id: string, options: { skills?: boolean } = {}): Promise<ResolvedAgent | null> {
 	const overlayPath = join(OVERLAY_AGENTS_DIR, `${id}.md`)
 	const corePath = join(AGENTS_DIR, `${id}.md`)
 	let sourcePath = overlayPath
@@ -55,7 +55,7 @@ export async function resolveAgent(id: string): Promise<ResolvedAgent | null> {
 	if (raw === null) return null
 
 	const { meta, body } = parseFrontmatter(raw)
-	const skillNames: string[] = Array.isArray(meta.skills) ? meta.skills : []
+	const skillNames: string[] = options.skills !== false && Array.isArray(meta.skills) ? meta.skills : []
 	const loadedSkills = await Promise.all(skillNames.map(loadSkill))
 	const skillBlocks = loadedSkills
 		.filter((s): s is NonNullable<typeof s> => s !== null && s.disabled !== true)

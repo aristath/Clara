@@ -57,7 +57,7 @@ function availableCompletionTokens(input: Pick<ModelRequestInput, "contextWindow
 
 /** Validate the actual normalized body, including observations or system-role fallback. */
 export function budgetModelRequest(
-	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
+	request: Pick<OpenAI.Chat.ChatCompletionCreateParamsStreaming, "messages" | "tools" | "max_tokens">,
 	input: Pick<ModelRequestInput, "contextWindow" | "maxTokens">,
 ): void {
 	const available = availableCompletionTokens({ ...input, messages: request.messages, tools: request.tools ?? [] })

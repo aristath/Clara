@@ -34,6 +34,7 @@ it("resolves saved paths and built-in defaults without initializing storage or e
 	})
 	expect(one.revisionPrompt).toContain("complete revisions")
 	expect(one.reviewPrompt).toContain("previous memories")
+	expect(one.organizationPrompt).toContain("candidate embedding matches")
 	expect(JSON.stringify(one)).not.toContain("secret-")
 })
 

@@ -489,23 +489,35 @@ describe("settings scope enforcement", () => {
 	})
 })
 
-it.each(["revisionPrompt", "reviewPrompt"] as const)("validates the optional memory %s", (field) => {
+it.each(["revisionPrompt", "reviewPrompt", "organizationPrompt"] as const)(
+	"validates the optional memory %s",
+	(field) => {
+		expect(
+			validateDeviceSettings({
+				mcpServers: [],
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				memoryStore: { [field]: "Custom instruction" },
+			}).memoryStore?.[field],
+		).toBe("Custom instruction")
+		expect(() =>
+			validateDeviceSettings({
+				mcpServers: [],
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				memoryStore: { [field]: 17 },
+			}),
+		).toThrow(`memoryStore.${field}`)
+	},
+)
+
+it("accepts file-configured organization targets and neighbour counts without imposing a word cap", () => {
+	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	expect(
-		validateDeviceSettings({
-			mcpServers: [],
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			memoryStore: { [field]: "Custom instruction" },
-		}).memoryStore?.[field],
-	).toBe("Custom instruction")
-	expect(() =>
-		validateDeviceSettings({
-			mcpServers: [],
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			memoryStore: { [field]: 17 },
-		}),
-	).toThrow(`memoryStore.${field}`)
+		validateDeviceSettings({ ...base, memoryStore: { organizationTargetWords: "750", organizationNeighbors: 12 } })
+			.memoryStore,
+	).toMatchObject({ organizationTargetWords: 750, organizationNeighbors: 12 })
+	expect(() => validateDeviceSettings({ ...base, memoryStore: { organizationNeighbors: 0 } })).toThrow("positive")
 })

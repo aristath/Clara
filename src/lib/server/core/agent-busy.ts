@@ -5,7 +5,7 @@ import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { DEFAULT_USER_ID, sanitizeUserId } from "./users"
 
-export type AgentWorkKind = "chat" | "playbook" | "autonomy" | "inner"
+export type AgentWorkKind = "chat" | "playbook" | "autonomy" | "inner" | "review"
 
 export interface AgentWork {
 	kind: AgentWorkKind

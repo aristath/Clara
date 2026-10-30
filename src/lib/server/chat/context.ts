@@ -345,8 +345,9 @@ export async function runSubAgent(input: {
 	opts?: AgentRunOpts
 	signal: AbortSignal
 }): Promise<string> {
-	const { runAgentJob } = await import("../tools/workflows/runtime")
-	return runAgentJob(input.prompt, { ...input.opts, signal: input.signal })
+	const { runClaraAgentJob, runMagiJob } = await import("../tools/workflows/runtime")
+	const run = input.opts?.agent === "magi" ? runMagiJob : runClaraAgentJob
+	return run(input.prompt, { ...input.opts, signal: input.signal })
 }
 
 export async function buildSystemPrompt(

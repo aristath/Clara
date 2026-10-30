@@ -11,39 +11,33 @@ An account is **pending** until its meaningful contributions have been incorpora
 or confirmed as already present. A processed account has no entry in the existing
 `.consolidation.json` queue. There is no intermediate collection of split memories.
 
-The ordinary path uses two isolated main-model requests:
+The memory worker receives the incoming account and relevant current memories,
+then submits complete proposed accounts through its only saving tool,
+`suggest_memory`. Three independent MAGI reviewers assess the full material and
+proposal. MAGI publishes approved proposals through its scoped `memory_publish`
+tool. A rejection returns feedback to the same worker context for refinement and
+resubmission. Workers cannot directly create, update or delete stored memories.
 
-1. **Revision:** receive the incoming account and relevant current memories, and
-   propose complete accounts with titles and metadata. Organise subjects, incorporate new
-   information, remove repetition and reconcile corrections together.
-2. **Review:** receive the same incoming and current accounts plus the proposal.
-   Repair omissions, overlooked subjects and incorrect no-change decisions, while
-   preserving wording, feelings, attribution, chronology and uncertainty.
-
-Both use **xhigh** reasoning and the configured model’s sampling defaults, without SOUL, CONTEXT or Clara's tool catalogue. The harness does not force greedy decoding with temperature zero.
+Requests use **xhigh** reasoning and the configured model’s sampling defaults,
+without SOUL, CONTEXT or Clara's tool catalogue.
 Current memory texts are authoritative. Old original accounts remain evidence;
 they are not re-imported to restore information removed through later edits.
 
-The harness supplies a JSON schema for the output: aliases are names, metadata
-uses native typed values, and references can name only the current accounts
-supplied to that request. Both stages use the same contract. The contract is also
-included as `output_schema` in the model-visible input; decoder constraints alone
-do not teach every provider’s model the required format. Its tokens are included
-in request planning. The configured inference provider must support
-JSON-schema responses. Requests are non-streaming, so proxy stream recovery cannot
-join an unfinished answer to a replacement answer. A missing final answer, interrupted
-response or invalid proposal stays pending; it is never
-published as a successful revision. Replies are parsed without reconstructing or
-repairing their contents, then checked against the full record contract.
+The harness supplies the revision schema in the `suggest_memory` definition:
+aliases are names, metadata uses native typed values, and replacements can name
+only supplied accounts. Read-only routing helpers use the same contract as JSON
+responses. Requests are non-streaming. Incomplete responses remain pending;
+invalid submissions return a tool error for correction. Literal formatting controls
+inside JSON strings are normalized as whitespace, preserving all words.
 
 A proposal names the existing records it incorporates and the full resulting
 accounts. Every result has a title and nonempty `memory_type` and `topics` text labels.
-Both stages reconsider the title against the complete account on every revision;
+The worker and MAGI reconsider the title against the complete account on every revision;
 an appropriate existing title can stay. New accounts have no replaced IDs.
 Accounts already containing the information retain their exact text while their
 title and labels are reviewed and the incoming evidence is attached.
 Unrelated candidates are omitted from the plan entirely and
-remain untouched. Either request can ask for specific additional context. Repeating an
+remain untouched. The worker can ask for specific additional context. Repeating an
 unresolved context request defers the capture instead of looping indefinitely.
 
 ## Finding the right accounts
@@ -107,28 +101,98 @@ Memory search already embeds long accounts in chunks and ranks their strongest
 match. Recall supplies the complete matching account. Fewer records are therefore
 not, by themselves, evidence of lower context cost.
 
+## Organizing existing memories
+
+After pending captures, an organizer proposes changes to existing memories and
+MAGI reviews the exact proposal. Each reviewer receives complete current texts, metadata and calculated
+word counts. The organizer starts with a changed or not-yet-reviewed memory,
+prioritizing accounts over the soft word target, and retrieves embedding matches
+using its full text. It does not expand candidates through shared names, labels,
+individual sentences, or a transitive neighbourhood.
+
+Matches are candidates, not an established group. The writer and MAGI proposal require
+ignoring memories that are not meaningfully related. The plan may split, merge,
+make a small addition to another memory, or leave everything alone. Omitted inputs
+remain untouched. All meaningful content of replaced inputs must survive across
+the resulting accounts. A no-change decision receives independent review too.
+
+The default **500-word target is advisory**. It encourages examining boundaries,
+not truncation or mandatory splitting. Longer coherent accounts remain valid.
+`memoryStore.organizationTargetWords` changes the target and
+`memoryStore.organizationNeighbors` changes the initial candidate count (default
+8). Context planning reserves space for the independent review and complete output;
+either stage can request additional context.
+
+Memory workers have one saving tool: `suggest_memory`. They cannot create, update,
+or delete stored memories directly. Each suggestion goes to Melchior, Balthasar
+and Caspar sequentially through isolated `spawn_agent` requests. Each reviewer
+receives the complete sources and proposal, with its own full model context and
+no SOUL, chat history, skills or tools.
+
+After approval, the MAGI aggregator receives a scoped `memory_publish` tool that
+publishes only the exact reviewed proposal and returns its confirmed receipt.
+This capability is granted only for memory-worker submissions. Ordinary MAGI
+consultations remain tool-free. Rejection returns MAGI's verdict to the same
+worker context, which refines and resubmits until approved. No-change proposals
+receive the same review. Interrupted inference preserves pending submissions and
+completed votes for retry; publication receipts prevent duplicate writes.
+
+Approved plans use the existing hash checks and recoverable publication journal.
+Original user accounts remain verbatim, stored once across split results instead
+of copied into every chapter. Completed records are marked by content digest only
+after embedding refresh succeeds, so unchanged memories are not repeatedly
+reorganized. Later edits make them eligible again. Pending captures take priority.
+
+For a real-memory trial, the following command copies the supplied records into
+a disposable collection and isolates the actual worker job ledger/settings in
+temporary directories. It runs the organizer and MAGI and publishes only to the
+copy. It writes the original candidate group, draft, individual reviews, MAGI verdict, and publication report
+to the output directory. The source collection and settings are never changed.
+An optional existing vector cache can be reused with the same embedding settings.
+The trial starts a fresh worker and follows rejection/refinement cycles through
+to publication. It never preloads a proposal or publishes outside the worker.
+
+```sh
+node scripts/try-memory-organization.mjs --settings /path/to/settings.json \
+  --collection /path/to/collection --anchor MEMORY_ID --output /path/to/report
+```
+
 ## Scheduling and transition
 
+Existing-memory organization runs only from **01:00 to 06:00 in the server’s local
+time** (Europe/Athens on Clara). At 06:00, inference pauses and retains unfinished
+work for the next night. Incoming-account processing keeps its normal all-day
+schedule. Recoverable publication journals still finish safely.
+
 The worker waits for **five continuous idle minutes** after startup or foreground
-activity. An in-progress request finishes when foreground activity arrives; no
-subsequent model or embedding request starts until the idle interval has elapsed.
-A volatile draft can be reused after that pause if its inputs and prompts remain
-unchanged. Shutdown aborts inference and leaves the account pending. Each model
-request has a **ten-minute timeout**. Failed retrieval, inference, review or
+activity. An in-progress writer request or MAGI review finishes when foreground activity
+arrives; subsequent memory work waits for the idle interval. MAGI child requests
+use normal inference priority, below foreground chat.
+Completed drafts and approvals can be reused after that pause if their inputs
+and prompts remain unchanged. Shutdown aborts inference and leaves the account pending. Scoped worker and MAGI
+requests use the shared model request timeout. Read-only routing requests have a
+**ten-minute timeout**. Failed retrieval, inference, review or
 publication defers processing without discarding incoming material.
 
 Ledger version 1's provisional and unconsolidated entries are accepted as pending
 accounts as they currently stand. Already-split material is not split again. Old
-publication plans recover through the existing machinery. Historical records are
-not automatically queued for a sweep; relevant records participate when new
-information arrives.
+publication plans recover through the existing machinery. Historical records
+participate in organization without requiring a new capture.
 
 ## Editable prompts
 
 **Settings → Memory** contains **Revision prompt** and **Review prompt**, each
 with independent save/reset behaviour. Overrides are `memoryStore.revisionPrompt`
 and `memoryStore.reviewPrompt`; defaults are `memory.revision.write` and
-`memory.revision.review` in [LLM strings](llm-strings.md).
+`memory.revision.review` in [LLM strings](llm-strings.md). The Review prompt is
+used for read-only routing and focused preparation when candidate material needs
+several requests; MAGI independently reviews the final publication proposal.
+
+**Organization prompt** controls the existing-memory writer through
+`memoryStore.organizationPrompt`, defaulting to `memory.organization.write`.
+MAGI uses the named agent Markdown instructions and the complete proposal;
+there is no separate organization reviewer prompt. The same page exposes the
+soft word target and related candidate count.
 
 Retired `splittingPrompt` and `consolidationPrompt` overrides are not used for the
 new input/output contracts. Loading settings does not modify their source file;

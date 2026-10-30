@@ -498,10 +498,12 @@ there is no further work.
 
 ### `magi(file, options)`
 
-Loads the configured `magi` agent, then runs the prompt with that agent's system
-prompt and temperature. It accepts `context`, `timeoutSeconds`, and `reasoningEffort` and returns
-text through the same prompt/tool loop. A missing MAGI agent fails the helper.
-The agent definition supplies instructions; it does not grant extra tool permissions.
+Reads the prompt file and substitutes `context`, then submits it to the durable
+MAGI pipeline. Melchior, Balthasar and Caspar review sequentially in separate
+minimal `spawn_agent` requests; a fourth isolated MAGI request aggregates their
+complete responses. It accepts `context`, `timeoutSeconds`, and `reasoningEffort`.
+Each request uses its named Markdown instructions and supplied input only, with
+the model's full context window and no tools or Clara identity/runtime context.
 
 ### Timeouts, errors, and exit
 

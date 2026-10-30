@@ -14,6 +14,7 @@ export async function GET() {
 	return json({
 		revisionPrompt: llmString("memory.revision.write"),
 		reviewPrompt: llmString("memory.revision.review"),
+		organizationPrompt: llmString("memory.organization.write"),
 		collections: {
 			normal: markdownMemoryRoot(config),
 		},

@@ -7,6 +7,7 @@ import { conditionMet, parseWorkflow, substitute, type WorkflowBody } from "./sp
 import { WorkflowStore, type Iteration } from "./store"
 import { errorMessage } from "@clara/shared"
 import { workflowOutputs } from "./results"
+import { magiVerdict, MAGI_REVIEWERS } from "../../instructions/magi"
 
 export interface WorkflowBackend {
 	acknowledgeAgent?(iteration: Iteration): void
@@ -82,6 +83,10 @@ export class WorkflowCoordinator {
 				})
 		}
 		if (!active.length && (stopped || completed.length >= spec.limit)) {
+			if (spec.kind === "magi")
+				return job.cancelRequested
+					? { ok: false, text: "MAGI review cancelled.", data: { cancelled: true } }
+					: reviewedMagiVerdict(rows.map((row) => row.result))
 			if (spec.kind === "agent")
 				return completed[0]?.result ?? { ok: false, text: "Agent cancelled.", data: { cancelled: true } }
 			const exhausted = !!spec.until && !met && !job.cancelRequested && completed.length >= spec.limit
@@ -107,6 +112,10 @@ export class WorkflowCoordinator {
 				},
 			}
 		}
+		if (spec.kind === "magi" && completed.length === MAGI_REVIEWERS.length && !active.length) {
+			const votes = magiVerdict(rows.map((row) => row.result))
+			if (!votes.ok) return votes
+		}
 		if (!stopped && (active.length > 0 || !last || Date.now() >= last.updatedAt + spec.intervalMs)) {
 			while (
 				rows.filter((row) => !terminalJobStatuses.includes(row.status)).length < spec.concurrency &&
@@ -120,7 +129,7 @@ export class WorkflowCoordinator {
 			for (const row of rows.filter((item) => item.status === "queued")) {
 				signal.throwIfAborted()
 				const context = {
-					item: spec.kind === "foreach" ? spec.items[row.index] : null,
+					item: spec.kind === "foreach" || spec.kind === "magi" ? spec.items[row.index] : null,
 					index: row.index,
 					previous:
 						spec.concurrency === 1
@@ -130,6 +139,13 @@ export class WorkflowCoordinator {
 				try {
 					if ("tool" in spec.body) {
 						const rendered = substitute(spec.body.args, context) as Record<string, unknown>
+						if (spec.kind === "magi" && row.index === MAGI_REVIEWERS.length)
+							rendered.prompt = JSON.stringify({
+								reviews: rows.slice(0, MAGI_REVIEWERS.length).map((r, i) => ({
+									agent: MAGI_REVIEWERS[i],
+									response: r.result!.text,
+								})),
+							})
 						const { args, options } = splitExecutionArguments(rendered)
 						if (["tool_job_wait", "tool_job_cancel"].includes(spec.body.tool))
 							this.jobs.assertNotAncestor(job.id, args.job_id)
@@ -180,4 +196,21 @@ export class WorkflowCoordinator {
 		})
 		return null
 	}
+}
+
+function reviewedMagiVerdict(results: (ToolResult | null)[]): ToolResult {
+	const expected = magiVerdict(results)
+	const verdict = results[MAGI_REVIEWERS.length]
+	if (!expected.ok) return expected
+	if (!verdict?.ok) return verdict ?? { ok: false, text: "MAGI aggregator response is missing." }
+	const decision = [...verdict.text.matchAll(/CONSENSUS:\s*(approve|reject|error)/gi)].at(-1)?.[1]?.toLowerCase()
+	const tally = [...verdict.text.matchAll(/TALLY:\s*(\d)\s*\/\s*3/gi)].at(-1)?.[1]
+	const approvals = (expected.data!.votes as { vote: string }[]).filter((v) => v.vote === "approve").length
+	if (decision !== expected.data!.decision || Number(tally) !== approvals)
+		return {
+			ok: false,
+			text: "MAGI's verdict did not match the saved reviewer votes; the review remains unapplied.",
+			data: { reviews: expected.data },
+		}
+	return { ...verdict, data: expected.data }
 }

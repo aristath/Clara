@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from "node:util"
 import { optionalFiniteNumberArg, requiredStringArg } from "../types"
+import { MAGI_REVIEWERS } from "../../instructions/magi"
 
 export type WorkflowBody =
 	| { tool: string; args: Record<string, unknown> }
 	| { prompt: string; agent?: string; system_prompt?: string; reasoning_effort?: string }
 export interface WorkflowSpec {
-	kind: "agent" | "foreach" | "repeat"
+	kind: "agent" | "foreach" | "repeat" | "magi"
 	body: WorkflowBody
 	items: unknown[]
 	limit: number
@@ -14,7 +15,7 @@ export interface WorkflowSpec {
 	intervalMs: number
 	until?: { path: string; equals: unknown }
 }
-export const workflowNames = new Set(["spawn_agent", "foreach", "repeat"])
+export const workflowNames = new Set(["spawn_clara_agent", "consult_magi", "foreach", "repeat"])
 export function isCoordinatorTool(name: string): boolean {
 	return workflowNames.has(name) || ["propose_identity_edit", "tool_job_wait", "tool_job_cancel"].includes(name)
 }
@@ -30,9 +31,9 @@ function integer(value: unknown, field: string, fallback?: number): number {
 }
 export function parseWorkflow(name: string, args: Record<string, unknown>): WorkflowSpec {
 	if (!workflowNames.has(name)) throw new Error("Unknown workflow tool")
-	const kind = name === "spawn_agent" ? "agent" : (name as "foreach" | "repeat")
+	const kind = name === "spawn_clara_agent" || name === "consult_magi" ? "agent" : (name as "foreach" | "repeat")
 	const raw = kind === "agent" ? args : record(args.body, "body")
-	if (kind === "agent" && raw.tool !== undefined) throw new Error("spawn_agent requires a prompt")
+	if (kind === "agent" && raw.tool !== undefined) throw new Error(name + " requires a prompt")
 	let body: WorkflowBody
 	if (raw.tool !== undefined && raw.prompt === undefined) {
 		body = { tool: requiredStringArg(raw.tool, "body.tool"), args: record(raw.args ?? {}, "body.args") }
@@ -43,6 +44,19 @@ export function parseWorkflow(name: string, args: Record<string, unknown>): Work
 		if (raw.agent !== undefined) body.agent = requiredStringArg(raw.agent, "agent")
 		if (raw.system_prompt !== undefined) body.system_prompt = requiredStringArg(raw.system_prompt, "system_prompt")
 	} else throw new Error("body must contain either tool or prompt")
+	if (name === "consult_magi" && "prompt" in body)
+		return {
+			kind: "magi",
+			body: {
+				tool: "spawn_agent",
+				args: { prompt: body.prompt, reasoning_effort: body.reasoning_effort, agent: { $loop: "item" } },
+			},
+			items: [...MAGI_REVIEWERS, "magi"],
+			limit: MAGI_REVIEWERS.length + 1,
+			concurrency: 1,
+			onError: "continue",
+			intervalMs: 0,
+		}
 	const items = kind === "foreach" ? args.items : [null]
 	if (!Array.isArray(items)) throw new Error("items must be an array")
 	const until = args.until === undefined ? undefined : record(args.until, "until")

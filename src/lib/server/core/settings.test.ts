@@ -135,6 +135,9 @@ describe("settings ownership", () => {
 				consolidationPrompt: "Old pairwise override.",
 				revisionPrompt: "New revision instruction.",
 				reviewPrompt: "New review instruction.",
+				organizationPrompt: "Organize existing memories.",
+				organizationTargetWords: 600,
+				organizationNeighbors: 10,
 			},
 		})
 		const loaded = loadDeviceSettings()
@@ -149,6 +152,11 @@ describe("settings ownership", () => {
 		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("splittingPrompt")
 		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("consolidationPrompt")
 		expect(loadDeviceSettings().memoryStore?.revisionPrompt).toBe("New revision instruction.")
+		expect(loadDeviceSettings().memoryStore).toMatchObject({
+			organizationPrompt: "Organize existing memories.",
+			organizationTargetWords: 600,
+			organizationNeighbors: 10,
+		})
 	})
 
 	beforeEach(async () => {

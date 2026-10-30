@@ -239,13 +239,20 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		] as const) {
 			if (typeof raw[key] === "string") memoryStore[key] = raw[key].trim()
 		}
-		for (const key of ["revisionPrompt", "reviewPrompt"] as const) {
+		for (const key of ["revisionPrompt", "reviewPrompt", "organizationPrompt"] as const) {
 			if (raw[key] !== undefined) memoryStore[key] = asString(raw[key], `memoryStore.${key}`)
 		}
 		if (typeof raw.embeddingDims === "number")
 			memoryStore.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
 		if (typeof raw.duplicateThreshold === "number")
 			memoryStore.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
+		for (const key of ["organizationTargetWords", "organizationNeighbors"] as const) {
+			if (raw[key] !== undefined) {
+				const value = Number(raw[key])
+				if (!Number.isFinite(value) || value < 1) throw new Error(`memoryStore.${key} must be positive`)
+				memoryStore[key] = Math.round(value)
+			}
+		}
 		result.memoryStore = memoryStore
 	}
 	return result

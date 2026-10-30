@@ -181,10 +181,13 @@ vi.mock("../integrations/llm", () => ({
 	createLLMClient: vi.fn(() => "fake-client"),
 }))
 
-vi.mock("../instructions/agents", () => ({
-	resolveAgent: vi.fn((id: string) =>
-		Promise.resolve(id === "magi" ? { id, systemPrompt: "MAGI SYSTEM PROMPT", temperature: 0.2 } : null),
-	),
+vi.mock("../tools/workflows/runtime", () => ({
+	runMagiJob: vi.fn((prompt: string) => {
+		const response = state.llmQueue.shift()
+		if (response === undefined) return Promise.reject(new Error("No scripted MAGI response left"))
+		llmCalls.push({ model: "magi", messages: [{ role: "user", content: prompt }] })
+		return Promise.resolve(response)
+	}),
 }))
 
 // ---------------------------------------------------------------------------
@@ -310,7 +313,9 @@ describe("soul update pipeline", () => {
 		expect(markCalls()).toHaveLength(1)
 		expect(JSON.parse(markCalls()[0].stdin!)).toEqual(REACTIONS)
 		// the second draft prompt must see the first review's feedback and the previous draft
-		const secondDraft = llmCalls.find((call) => call.messages[0].content.includes("DRAFT 1"))
+		const secondDraft = llmCalls.find(
+			(call) => call.model !== "magi" && call.messages[0].content.includes("DRAFT 1"),
+		)
 		expect(secondDraft?.messages[0].content).toContain("TALLY: 2/3 — keep the opener")
 	})
 
@@ -434,15 +439,13 @@ describe("soul update pipeline", () => {
 		expect(markCalls()).toHaveLength(0)
 	})
 
-	it("routes MAGI steps through the magi agent definition", async () => {
+	it("routes MAGI steps through durable spawned reviewers", async () => {
 		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: be shorter", "CONSENSUS: reject")
-
 		await runSoulUpdate("manual")
-
-		const magiCall = llmCalls[2]
-		expect(magiCall.messages).toHaveLength(2)
-		expect(magiCall.messages[0]).toEqual({ role: "system", content: "MAGI SYSTEM PROMPT" })
-		expect(magiCall.temperature).toBe(0.2)
+		const { runMagiJob } = await import("../tools/workflows/runtime")
+		const call = vi.mocked(runMagiJob).mock.calls.at(-1)!
+		expect(call[0]).toContain("SUMMARIES")
+		expect(call[1]?.signal).toBeInstanceOf(AbortSignal)
 	})
 })
 

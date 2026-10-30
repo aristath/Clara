@@ -224,21 +224,19 @@ export async function* runOrchestrator(
 	for (const [k, v] of Object.entries(process.env)) if (typeof v === "string") orchestratorEnv[k] = v
 	Object.assign(orchestratorEnv, initialOutputs ?? {})
 
+	function readPrompt(file: string, context?: Record<string, unknown>): string {
+		let content = readFileSync(file.startsWith("/") ? file : join(playbookDir, file), "utf8")
+		for (const [key, value] of Object.entries(context ?? {}))
+			content = content.split(`{{${key}}}`).join(typeof value === "string" ? value : JSON.stringify(value))
+		return content
+	}
+
 	async function executePrompt(
 		file: string,
 		options?: PromptOptions & { systemPrompt?: string; temperature?: number },
 	): Promise<string> {
-		const promptPath = file.startsWith("/") ? file : join(playbookDir, file)
-		let promptContent = readFileSync(promptPath, "utf8")
+		const promptContent = readPrompt(file, options?.context)
 		const stepName = basename(file, ".md")
-
-		if (options?.context) {
-			for (const [key, value] of Object.entries(options.context)) {
-				const placeholder = `{{${key}}}`
-				const replacement = typeof value === "string" ? value : JSON.stringify(value)
-				promptContent = promptContent.split(placeholder).join(replacement)
-			}
-		}
 
 		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
 		try {
@@ -357,16 +355,18 @@ export async function* runOrchestrator(
 		file: string,
 		options?: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort">,
 	): Promise<string> {
-		const { resolveAgent } = await import("../instructions/agents")
-		const agent = await stepControl.wait(resolveAgent("magi"))
-		if (!agent) throw new Error("MAGI agent not found")
-		return executePrompt(file, {
-			systemPrompt: agent.systemPrompt || undefined,
-			temperature: agent.temperature,
-			reasoningEffort: options?.reasoningEffort,
-			context: options?.context,
-			timeoutSeconds: options?.timeoutSeconds,
-		})
+		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
+		try {
+			return await stepControl.wait(
+				toolContext.agentRunner!(readPrompt(file, options?.context), {
+					agent: "magi",
+					signal: callSignal,
+					reasoningEffort: options?.reasoningEffort ?? reasoningEffort ?? undefined,
+				}),
+			)
+		} finally {
+			cleanup()
+		}
 	}
 
 	// Each prompt/run/tool/magi call gets a stable sequential id. On a resumed run the

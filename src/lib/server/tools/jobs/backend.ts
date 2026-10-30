@@ -18,6 +18,7 @@ import { videoJobStatus, cancelVideo } from "../../integrations/videogen"
 import { completeVideo } from "../videos"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
+import { isolatedAgent } from "../isolated-agent"
 
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
@@ -26,6 +27,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
+	if (job.name === "spawn_agent") return isolatedAgent(job.args, signal)
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {

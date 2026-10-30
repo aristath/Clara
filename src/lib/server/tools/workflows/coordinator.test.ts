@@ -71,7 +71,7 @@ it.each([
 	["repeat", { until: { path: "data.done", equals: true }, body: { prompt: "test" } }],
 	["repeat", { count: 1, until: { path: "data.done", equals: true }, max_iterations: 2, body: { prompt: "test" } }],
 	["repeat", { count: 1, interval_seconds: -1, body: { prompt: "test" } }],
-	["spawn_agent", { tool: "read_file" }],
+	["spawn_clara_agent", { tool: "read_file" }],
 ])("rejects invalid workflow %s %j before creating any work", (name, args) => {
 	expect(() => parseWorkflow(name, args)).toThrow()
 })
@@ -176,7 +176,7 @@ it("resumes from disk without repeating completed or uncertain actions", async (
 it.each([
 	["foreach", { items: [1], body: { tool: "some_tool" } }],
 	["repeat", { count: 1, body: { prompt: "do the work" } }],
-	["spawn_agent", { prompt: "do the work" }],
+	["spawn_clara_agent", { prompt: "do the work" }],
 ])("resumes an unlinked final checkpoint for %s after reopening the database", async (name, args) => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-workflow-queued-"))
 	dirs.push(dir)
@@ -282,7 +282,7 @@ it("waits for a tool-capable agent result and checkpoints its queue link once", 
 	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 9 }))
 	const agentResult = vi.fn<WorkflowBackend["agentResult"]>(() => Promise.resolve(null))
 	const { jobs, workflow } = setup(":memory:", { startAgent, agentResult })
-	const job = root(jobs, "spawn_agent", { prompt: "use tools", system_prompt: "custom instructions" })
+	const job = root(jobs, "spawn_clara_agent", { prompt: "use tools", system_prompt: "custom instructions" })
 	await workflow.poll(job, signal)
 	await workflow.poll(job, signal)
 	expect(startAgent).toHaveBeenCalledOnce()
@@ -337,8 +337,8 @@ it("reports an early conditional-repeat failure without claiming the limit was e
 	expect((await workflow.poll(job, signal))?.text).toBe("Loop completed with unsuccessful iterations.")
 })
 
-it("preserves reasoning choices in spawn_agent and prompt loop specifications", () => {
-	expect(parseWorkflow("spawn_agent", { prompt: "Task", reasoning_effort: "medium" }).body).toEqual({
+it("preserves reasoning choices in spawn_clara_agent and prompt loop specifications", () => {
+	expect(parseWorkflow("spawn_clara_agent", { prompt: "Task", reasoning_effort: "medium" }).body).toEqual({
 		prompt: "Task",
 		reasoning_effort: "medium",
 	})
@@ -350,7 +350,7 @@ it("preserves reasoning choices in spawn_agent and prompt loop specifications", 
 		})
 	}
 	for (const value of [12, {}, ""])
-		expect(() => parseWorkflow("spawn_agent", { prompt: "Task", reasoning_effort: value })).toThrow()
+		expect(() => parseWorkflow("spawn_clara_agent", { prompt: "Task", reasoning_effort: value })).toThrow()
 })
 
 it("relinks an admitted child after interruption without creating another execution", async () => {
@@ -370,4 +370,107 @@ it("relinks an admitted child after interruption without creating another execut
 	expect(workflow.iterations.list(job.id)[0].childId).toBe(child.id)
 	expect(jobs.list()).toHaveLength(2)
 	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: true })
+})
+
+it("runs independent MAGI reviews sequentially, then sends their complete responses to the aggregator", async () => {
+	const { jobs, workflow } = setup()
+	const prompt = "Full proposal {{item}} with original metadata"
+	const job = root(jobs, "consult_magi", { prompt, reasoning_effort: "xhigh" })
+	const names = ["magi-melchior", "magi-balthasar", "magi-caspar", "magi"]
+	const responses = [
+		"Complete analysis one.\nVOTE: approve\nREASONING: Evidence is intact.",
+		"Complete analysis two.\nVOTE: reject\nREASONING: A source detail was lost.",
+		"Complete analysis three.\nVOTE: approve\nREASONING: The organization is coherent.",
+	]
+	for (const [index, name] of names.entries()) {
+		await workflow.poll(job, signal)
+		const rows = workflow.iterations.list(job.id)
+		expect(rows).toHaveLength(index + 1)
+		const child = jobs.get(rows[index].childId!)!
+		expect(child.name).toBe("spawn_agent")
+		expect(child.args.agent).toBe(name)
+		expect(child.args.reasoning_effort).toBe("xhigh")
+		if (index < 3) expect(child.args.prompt).toBe(prompt)
+		else
+			expect(JSON.parse(String(child.args.prompt))).toEqual({
+				reviews: names.slice(0, 3).map((agent, i) => ({ agent, response: responses[i] })),
+			})
+		jobs.finish(child.id, "succeeded", {
+			ok: true,
+			text: index < 3 ? responses[index] : "CONSENSUS: approve\nTALLY: 2/3\nDISSENT: A source detail was lost.",
+		})
+	}
+	const resumed = new WorkflowCoordinator(jobs, { startAgent: vi.fn(), agentResult: vi.fn() })
+	expect(await resumed.poll(job, signal)).toMatchObject({ ok: true, data: { decision: "approve" } })
+	expect(jobs.children(job.id)).toHaveLength(4)
+})
+it.each(["unreadable vote", "VOTE: maybe\nREASONING: Uncertain."])(
+	"retains an incomplete MAGI review without inventing a vote (%s)",
+	async (text) => {
+		const { jobs, workflow } = setup()
+		const job = root(jobs, "consult_magi", { prompt: "Full proposal" })
+		for (let index = 0; index < 3; index++) {
+			await workflow.poll(job, signal)
+			const row = workflow.iterations.list(job.id)[index]
+			jobs.finish(row.childId!, "succeeded", {
+				ok: true,
+				text: index === 1 ? text : "VOTE: approve\nREASONING: Sound.",
+			})
+		}
+		expect(await workflow.poll(job, signal)).toMatchObject({ ok: false, data: { decision: "error" } })
+		expect(workflow.iterations.list(job.id)).toHaveLength(3)
+	},
+)
+it("does not accept an aggregator verdict that contradicts the saved votes", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "consult_magi", { prompt: "Proposal" })
+	for (let index = 0; index < 4; index++) {
+		await workflow.poll(job, signal)
+		const row = workflow.iterations.list(job.id)[index]
+		jobs.finish(row.childId!, "succeeded", {
+			ok: true,
+			text: index === 3 ? "CONSENSUS: approve\nTALLY: 3/3" : "VOTE: reject\nREASONING: Unsound.",
+		})
+	}
+	const outcome = await workflow.poll(job, signal)
+	expect(outcome?.ok).toBe(false)
+	expect(outcome?.text).toContain("did not match")
+})
+
+it("resumes MAGI after an intermediate checkpoint without rerunning completed reviewers", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "consult_magi", { prompt: "Unmodified complete source" })
+	await workflow.poll(job, signal)
+	const first = workflow.iterations.list(job.id)[0]
+	jobs.finish(first.childId!, "succeeded", {
+		ok: true,
+		text: "VOTE: APPROVE\r\nREASONING: Original details retained.",
+	})
+	const resumed = new WorkflowCoordinator(jobs, { startAgent: vi.fn(), agentResult: vi.fn() })
+	await resumed.poll(job, signal)
+	const rows = resumed.iterations.list(job.id)
+	expect(rows).toHaveLength(2)
+	expect(rows[0].result?.text).toContain("Original details retained.")
+	expect(rows[0].childId).toBe(first.childId)
+	expect(jobs.get(rows[1].childId!)?.args).toMatchObject({
+		agent: "magi-balthasar",
+		prompt: "Unmodified complete source",
+	})
+	expect(jobs.children(job.id)).toHaveLength(2)
+})
+it("preserves a failed MAGI reviewer without interpreting the failure as a vote", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "consult_magi", { prompt: "Source" })
+	for (let index = 0; index < 3; index++) {
+		await workflow.poll(job, signal)
+		const row = workflow.iterations.list(job.id)[index]
+		jobs.finish(row.childId!, index === 0 ? "failed" : "succeeded", {
+			ok: index !== 0,
+			text: index === 0 ? "Model temporarily unavailable" : "VOTE: approve\nREASONING: Sound.",
+		})
+	}
+	const outcome = await workflow.poll(job, signal)
+	expect(outcome).toMatchObject({ ok: false, data: { decision: "error" } })
+	expect(outcome?.text).toContain("Model temporarily unavailable")
+	expect(workflow.iterations.list(job.id)).toHaveLength(3)
 })

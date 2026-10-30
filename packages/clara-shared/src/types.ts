@@ -610,6 +610,9 @@ export interface DeviceSettings {
 	memoryStore?: {
 		revisionPrompt?: string
 		reviewPrompt?: string
+		organizationPrompt?: string
+		organizationTargetWords?: number
+		organizationNeighbors?: number
 		userId?: string
 		collectionName?: string
 		embeddingModel?: string
@@ -1273,6 +1276,7 @@ export interface MemoryRecallPreview {
 	}[]
 }
 export interface MemoryConfiguration {
+	organizationPrompt?: string
 	revisionPrompt?: string
 	reviewPrompt?: string
 

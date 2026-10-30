@@ -2,6 +2,7 @@ import type { Settings, MemoryTaxonomies } from "@clara/shared"
 import { memoryCompletion } from "./model"
 import { llmString } from "../llm/strings"
 import { validMemoryValue } from "./values"
+import { memoryAgent, type MemoryPublisher, type MemoryAgentState } from "./agent"
 import { revisionResponseFormat } from "./revision-schema"
 
 export interface MemoryRevision {
@@ -20,6 +21,7 @@ export interface RevisionAccount {
 	id: string
 	title?: string
 	text: string
+	word_count?: number
 	subject?: string
 	aliases?: string[]
 	taxonomies: MemoryTaxonomies
@@ -36,6 +38,8 @@ export type RevisionRequest = (
 	proposed?: RevisionPlan,
 	signal?: AbortSignal,
 	contextWindow?: number,
+	publish?: MemoryPublisher,
+	state?: MemoryAgentState,
 ) => Promise<RevisionPlan>
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -46,9 +50,6 @@ const strings = (value: unknown): value is string[] =>
 export function validateMemoryRevision(memory: unknown): asserts memory is MemoryRevision {
 	if (
 		!object(memory) ||
-		Object.keys(memory).some(
-			(k) => !["title", "subject", "aliases", "replaces", "text", "taxonomies"].includes(k),
-		) ||
 		typeof memory.title !== "string" ||
 		!memory.title.trim() ||
 		/[\r\n]/u.test(memory.title) ||
@@ -84,7 +85,17 @@ export function validateMemoryRevision(memory: unknown): asserts memory is Memor
 }
 
 export function parseRevisionPlan(text: string): RevisionPlan {
-	const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/u, "$1"))
+	// Some providers emit literal formatting controls inside JSON strings despite
+	// schema decoding. Escape those controls without reconstructing missing JSON.
+	const document = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/u, "$1")
+	const escaped = document.replace(/"(?:\\[\s\S]|[^"\\])*"/gu, (literal) =>
+		literal.replace(/\p{Cc}/gu, (character) => JSON.stringify(character).slice(1, -1)),
+	)
+	const value: unknown = JSON.parse(escaped, (_key: string, value: unknown) =>
+		typeof value === "string"
+			? value.replace(/\p{Cc}/gu, (character) => (["\n", "\r", "\t"].includes(character) ? character : "\n"))
+			: value,
+	)
 	if (
 		!object(value) ||
 		Object.keys(value).some((k) => !["memories", "needs_context"].includes(k)) ||
@@ -95,14 +106,31 @@ export function parseRevisionPlan(text: string): RevisionPlan {
 	const memories: MemoryRevision[] = []
 	for (const memory of value.memories) {
 		validateMemoryRevision(memory)
-		memories.push(memory)
+		const { title, subject, aliases, replaces, text, taxonomies } = memory
+		memories.push({ title, subject, aliases, replaces, text, taxonomies })
 	}
 	return { memories, needs_context: value.needs_context ?? [] }
 }
 
 /** Each call starts fresh with only the account, relevant current texts and, for review, the draft. */
 export function memoryReviser(settings: Settings, contextWindow?: number): RevisionRequest {
-	return async (input, proposed, signal) => {
+	return async (input, proposed, signal, _window, publish, state) => {
+		if (publish)
+			return memoryAgent(
+				settings,
+				settings.memoryStore?.revisionPrompt?.trim()
+					? settings.memoryStore.revisionPrompt
+					: llmString("memory.revision.write"),
+				{
+					target_words: settings.memoryStore?.organizationTargetWords ?? 500,
+					...input,
+					...(proposed ? { proposed } : {}),
+				},
+				input.existing,
+				publish,
+				signal,
+				state,
+			)
 		const review = proposed !== undefined
 		const override = review ? settings.memoryStore?.reviewPrompt : settings.memoryStore?.revisionPrompt
 		const format = revisionResponseFormat(input.existing)
@@ -110,7 +138,12 @@ export function memoryReviser(settings: Settings, contextWindow?: number): Revis
 			await memoryCompletion(
 				settings,
 				override?.trim() ? override : llmString(review ? "memory.revision.review" : "memory.revision.write"),
-				JSON.stringify({ ...input, ...(review ? { proposed } : {}), output_schema: format.json_schema.schema }),
+				JSON.stringify({
+					target_words: settings.memoryStore?.organizationTargetWords ?? 500,
+					...input,
+					...(review ? { proposed } : {}),
+					output_schema: format.json_schema.schema,
+				}),
 				signal,
 				contextWindow,
 				format,

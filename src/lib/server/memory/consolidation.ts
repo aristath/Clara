@@ -14,7 +14,8 @@ import {
 	type RevisionPlan,
 	type RevisionAccount,
 } from "./revision-model"
-import { publishRevisions, validateRevisionPlan } from "./revision-publication"
+import { memoryWasPublished, type MemoryAgentState } from "./agent"
+import { publishRevisions, reviewedMemoryPublisher, validateRevisionPlan } from "./revision-publication"
 import { digest } from "./record-digest"
 import {
 	readConsolidation,
@@ -27,6 +28,7 @@ import {
 export interface RevisionDraftCache {
 	key?: string
 	plan?: RevisionPlan
+	agent?: MemoryAgentState
 }
 const account = (doc: EngineDocument): RevisionAccount => {
 	const { subject, aliases, ...taxonomies } = doc.record.taxonomies ?? {}
@@ -35,6 +37,7 @@ const account = (doc: EngineDocument): RevisionAccount => {
 		id: doc.record.id,
 		title: doc.record.title,
 		text: memoryText(doc.record),
+		word_count: memoryText(doc.record).match(/\S+/gu)?.length ?? 0,
 		...(name ? { subject: name, aliases: textLabels(aliases) } : {}),
 		taxonomies,
 	}
@@ -123,16 +126,39 @@ export async function processMemoryCapture(
 			prompts: defaults(settings),
 			model: settings.defaultModel,
 		})
+		if (draftCache.key !== key) {
+			draftCache.agent = {}
+			draftCache.plan = undefined
+			draftCache.key = key
+		}
 		let proposed = draftCache.key === key ? draftCache.plan : undefined
 		if (!proposed) {
 			beforeRequest()
-			proposed = await revise(input, undefined, signal, window)
+			proposed = await revise(
+				input,
+				undefined,
+				signal,
+				window,
+				input.routing || input.focus
+					? undefined
+					: reviewedMemoryPublisher(engine, selected.incoming, documents, false, signal),
+				draftCache.agent,
+			)
 			draftCache.key = key
 			draftCache.plan = proposed
 		}
-		if (proposed.needs_context.length) return proposed
+		if (proposed.needs_context.length || memoryWasPublished(proposed)) return proposed
 		beforeRequest()
-		const reviewed = await revise(input, proposed, signal, window)
+		const reviewed = await revise(
+			input,
+			proposed,
+			signal,
+			window,
+			input.routing || input.focus
+				? undefined
+				: reviewedMemoryPublisher(engine, selected.incoming, documents, false, signal),
+			draftCache.agent,
+		)
 		if (!reviewed.needs_context.length) validateRevisionPlan(reviewed, documents)
 		return reviewed
 	}
@@ -226,6 +252,22 @@ export async function processMemoryCapture(
 			delete cache.key
 			delete cache.plan
 			continue
+		}
+		if (memoryWasPublished(plan)) return
+		if (!revisionInputFits(settings, input, window)) {
+			const finalInput: RevisionInput = {
+				incoming: account(selected.incoming),
+				existing: selected.documents.map(account),
+				searched,
+			}
+			plan = await revise(
+				finalInput,
+				plan,
+				signal,
+				window,
+				reviewedMemoryPublisher(engine, selected.incoming, selected.documents, false, signal),
+			)
+			if (memoryWasPublished(plan)) return
 		}
 		await publishRevisions(engine, selected.incoming, selected.documents, plan, signal)
 		delete cache.key

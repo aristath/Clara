@@ -66,7 +66,7 @@ async function startAgent(
 			})
 		}
 		const prompt =
-			job.name === "spawn_agent"
+			job.name === "spawn_clara_agent"
 				? body.prompt
 				: renderPrompt(body.prompt, context) + "\n\nIteration input (JSON data):\n" + JSON.stringify(context)
 		return queueChatMessage({
@@ -161,17 +161,24 @@ export async function cancelWorkflow(job: ToolJob): Promise<void> {
 			.map((child) => executor.cancel(child.id)),
 	)
 }
-export async function runAgentJob(prompt: string, options: import("../types").AgentRunOpts = {}): Promise<string> {
+export const runAgentJob = (prompt: string, options: import("../types").AgentRunOpts = {}) =>
+	runWorkerJob("spawn_agent", prompt, options)
+export const runClaraAgentJob = (prompt: string, options: import("../types").AgentRunOpts = {}) =>
+	runWorkerJob("spawn_clara_agent", prompt, options)
+export const runMagiJob = (prompt: string, options: import("../types").AgentRunOpts = {}) =>
+	runWorkerJob("consult_magi", prompt, options)
+
+async function runWorkerJob(name: string, prompt: string, options: import("../types").AgentRunOpts): Promise<string> {
 	const { dispatchToolJob } = await import("../jobs/service")
 	const { randomUUID } = await import("node:crypto")
 	const { defaultWorkspace } = await import("../../core/workspace")
 	const result: ToolResult = await dispatchToolJob({
-		name: "spawn_agent",
+		name,
 		args: {
 			prompt,
-			...(options.agent ? { agent: options.agent } : {}),
+			...(options.agent && name !== "consult_magi" ? { agent: options.agent } : {}),
 			...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
-			...(options.systemPrompt ? { system_prompt: options.systemPrompt } : {}),
+			...(options.systemPrompt && name === "spawn_clara_agent" ? { system_prompt: options.systemPrompt } : {}),
 		},
 		callId: randomUUID(),
 		owner: {
