@@ -7,7 +7,7 @@ Rust have their own build systems.
 ## Requirements
 
 Use Node.js 24 LTS with npm. Node's major version must match native dependencies
-such as `better-sqlite3`; after changing Node versions, rerun `npm ci` and rebuild
+such as `node-pty`; after changing Node versions, rerun `npm ci` and rebuild
 native modules rather than reusing an incompatible `node_modules` tree.
 No Node engine pin is currently declared in `package.json`.
 

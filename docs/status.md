@@ -28,7 +28,7 @@ required steps when changing status.
 
 ## Persistence and recovery
 
-Runtime never reads SQLite for status. Each read retries the JSON file, so an
+Shared status is file-backed. Each read retries the JSON file, so an
 external edit is visible on the next API/sync read. A changed observed record
 publishes `status.updated` and a global `status` sync hint, without a file watcher.
 API/tool writes publish those notifications when the new status becomes visible.

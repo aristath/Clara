@@ -14,7 +14,7 @@ Per-user tool jobs keep the original playbook run ID when waiting or reattaching
 - `runs/<hash-prefix>/<ID-hash>/`: run metadata, inputs, artifacts and final-output pointer.
 - `runs/.../steps/<logical-step-ID-hash>/`: checkpoint metadata, artifact references and saved string output.
 - `runs/.../events/<timestamp>-<global-ID>.json`: complete structural event payloads, in original chronological/ID order.
-- `state.json`: bounded order/event/revision allocation state, including the migrated SQLite sequence high-water.
+- `state.json`: bounded order/event/revision allocation state, including retained high-water marks.
 - `pending/<operation-ID>.json`: short-lived recoverable transactions; removed after all records are durable.
 - `initialized`: verified initialization guard.
 - `writer.json`: exclusive Core ownership, recording PID and Linux process start identity.
@@ -65,7 +65,7 @@ again after five seconds. Corrupt run/checkpoint bodies are isolated and retried
 unrelated readable queue entries can continue. Unknown identities block new
 deduplication admission; ambiguous journals with unknown affected records withhold
 claims. Missing or incomplete storage never initializes an authoritative empty
-queue over an existing SQLite installation.
+queue when an existing file inventory is incomplete.
 
 There is no claim of exactly-once execution across external systems. If an
 external effect happens before any durable result can be saved and the process

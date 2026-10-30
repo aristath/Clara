@@ -155,8 +155,10 @@ separate release operations; see their guides.
 
 ## Backup and restoration
 
-[Storage](storage.md) enumerates independent owners. Use consistent SQLite backups
-or stop writers; preserve user assets, workspace files, profile/edge/service keys,
+[Storage](storage.md) enumerates independent owners. Stop writers while copying
+mutable file records. The independent URL summarizer still uses SQLite; use its
+backup API or stop that service before copying its database and sidecars. Preserve
+user assets, workspace files, profile/edge/service keys,
 and the active Markdown memory collection. Retain historical PostgreSQL backups
 when needed; they are not the runtime memory authority. Restore with original
 identities and exact data ownership.
