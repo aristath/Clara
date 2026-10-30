@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { existsSync, readdirSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const fixture = vi.hoisted(() => ({ root: "" }))
@@ -19,7 +20,7 @@ vi.mock("../integrations/breathing-presets", () => ({
 	updateBreathingMedia: vi.fn(),
 	editBreathingPresets: vi.fn(),
 }))
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 import { mediaCatalog } from "./media-catalog"
 import {
 	deleteAsset,
@@ -31,6 +32,7 @@ import {
 	saveAssetBuffer,
 } from "./assets"
 import { deleteMedia, getMediaDetails, getMediaLibraryDetails, listMedia, updateMedia } from "./media-library"
+import { stopMediaCleanup } from "./media-deletion"
 
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -81,6 +83,8 @@ beforeEach(async () => {
 	})
 })
 afterEach(async () => {
+	stopMediaCleanup()
+	vi.unstubAllGlobals()
 	for (const user of ["user-1", "clara", "other"]) runWithUserContext(user, () => mediaCatalog().close())
 	await rm(fixture.root, { recursive: true, force: true })
 })
@@ -91,7 +95,6 @@ it("merges generated expressions before filtering and pagination without copying
 		expect(library.total).toBe(2)
 		expect(library.items.find((item) => item.id === expressionId)).toMatchObject({
 			origin: "clara-subconscious",
-			readOnly: true,
 		})
 		expect((await listMedia({ source: "generated", limit: 1 })).items.map((item) => item.id)).toEqual([
 			expressionId,
@@ -104,7 +107,7 @@ it("merges generated expressions before filtering and pagination without copying
 		expect(getAssetWithSha256(expressionId)?.sha256).toHaveLength(64)
 		expect(await getAssetDataUrl(expressionId)).toMatch(/^data:image\/png;base64,/)
 	})
-	expect(runWithUserContext("clara", () => getAsset(expressionId)?.readOnly)).toBeUndefined()
+	expect(runWithUserContext("clara", () => getAsset(expressionId))).not.toHaveProperty("readOnly")
 })
 
 it("keeps private inputs, documents and other users outside the shared view", async () => {
@@ -113,12 +116,16 @@ it("keeps private inputs, documents and other users outside the shared view", as
 			expect(getAsset(id)).toBeNull()
 			expect(getAssetPath(id)).toBeNull()
 			await expect(getAssetDataUrl(id)).rejects.toThrow("not found")
+			expect(await updateMedia(id, { filename: "private.png" })).toBeNull()
+			expect(await deleteMedia(id)).toBe(false)
 		}
 	})
 	await runWithUserContext("other", async () => {
 		expect((await listMedia({})).items).toEqual([])
 		expect(getAsset(expressionId)).toBeNull()
 		expect(await getMediaLibraryDetails(expressionId)).toBeNull()
+		expect(await updateMedia(expressionId, { description: "Not mine" })).toBeNull()
+		expect(await deleteMedia(expressionId)).toBe(false)
 	})
 })
 
@@ -142,18 +149,64 @@ it("shares requested and submitted prompts without private session, job or arbit
 	expect(original?.provenance?.parameters?.private_thought).toBe("PRIVATE_THOUGHT")
 })
 
-it("keeps shared media mutations in the owner profile and invalidates cached read access after deletion", async () => {
+it("edits shared media in the owner profile without copying it or exposing private provenance", async () => {
+	await runWithUserContext("user-1", async () => {
+		const update = {
+			filename: "changed.png",
+			description: "A quiet place",
+			people: ["Clara"],
+			tags: ["garden"],
+		}
+		expect(await updateMedia(expressionId, update)).toMatchObject({ ...update, origin: "clara-subconscious" })
+		expect(mediaCatalog().get(expressionId)).toBeNull()
+		expect(getAssetPath(expressionId)).toContain(join("clara", "assets"))
+		expect(JSON.stringify(await getMediaLibraryDetails(expressionId))).not.toMatch(/PRIVATE_(SESSION|JOB|THOUGHT)/)
+	})
+	expect(runWithUserContext("clara", () => getAsset(expressionId))).toMatchObject({
+		filename: "changed.png",
+		description: "A quiet place",
+		people: ["Clara"],
+		tags: ["garden"],
+	})
+	expect(
+		runWithUserContext("clara", () => mediaCatalog().get(expressionId)?.provenance?.parameters?.private_thought),
+	).toBe("PRIVATE_THOUGHT")
+})
+
+it("deletes shared bytes and metadata from the owner profile and invalidates cached reads", async () => {
+	const path = runWithUserContext("clara", () => getAssetPath(expressionId))!
+	const metadata = runWithUserContext("clara", () => join(userDataDir(), "assets", expressionId + ".meta.json"))
 	await runWithUserContext("user-1", async () => {
 		await getAssetDataUrl(expressionId)
-		expect(await updateMedia(expressionId, { filename: "changed.png" })).toBeNull()
-		expect(await deleteMedia(expressionId)).toBe(false)
-	})
-	expect(runWithUserContext("clara", () => getAsset(expressionId)?.filename)).toBe("expression.png")
-	await runWithUserContext("clara", () => deleteAsset(expressionId))
-	await runWithUserContext("user-1", async () => {
+		expect(await deleteMedia(expressionId)).toBe(true)
 		expect(getAsset(expressionId)).toBeNull()
 		await expect(getAssetDataUrl(expressionId)).rejects.toThrow("not found")
+		expect(getAsset(ownId)).not.toBeNull()
 	})
+	expect(existsSync(path)).toBe(false)
+	expect(existsSync(metadata)).toBe(false)
+	expect(runWithUserContext("clara", () => getAsset(expressionId))).toBeNull()
+	for (const id of privateIds) expect(runWithUserContext("clara", () => getAsset(id))).not.toBeNull()
+})
+
+it("retains failed shared backend cleanup in Clara's profile for an owner-side retry", async () => {
+	runWithUserContext("clara", () => {
+		mediaCatalog().update(expressionId, {
+			provenance: { tool: "generate_image", backend_job_id: "shared-cleanup" },
+		})
+	})
+	const directory = runWithUserContext("clara", () => join(userDataDir(), "assets", ".deletions"))
+	const remove = vi.fn(() => Promise.resolve(new Response(null, { status: 503 })))
+	vi.stubGlobal("fetch", remove)
+	await runWithUserContext("user-1", async () => {
+		await expect(deleteMedia(expressionId)).rejects.toThrow("cleanup is pending")
+		expect(getAsset(expressionId)).toBeNull()
+	})
+	expect(readdirSync(directory)).toEqual([expressionId + ".json"])
+	remove.mockImplementation(() => Promise.resolve(new Response(null, { status: 404 })))
+	expect(await runWithUserContext("clara", () => deleteAsset(expressionId))).toBe(true)
+	expect(readdirSync(directory)).toEqual([])
+	expect(remove).toHaveBeenCalledTimes(2)
 })
 
 it("includes animations, audio and movies without relying on filenames", async () => {
@@ -188,8 +241,14 @@ it("prefers an owned record over a shared id collision, including cached image r
 			mimeType: "image/png",
 		})
 		expect(getAsset(expressionId)).toMatchObject({ filename: "owned-collision.png" })
-		expect(getAsset(expressionId)?.readOnly).toBeUndefined()
+		expect(getAsset(expressionId)).not.toHaveProperty("readOnly")
 		expect(getAssetPath(expressionId)).toContain(join("user-1", "assets"))
 		expect((await listMedia({})).items.filter((item) => item.id === expressionId)).toHaveLength(1)
+		expect(await updateMedia(expressionId, { filename: "managed-own.png" })).toMatchObject({
+			filename: "managed-own.png",
+		})
+		expect(runWithUserContext("clara", () => getAsset(expressionId)?.filename)).toBe("expression.png")
+		expect(await deleteMedia(expressionId)).toBe(true)
+		expect(runWithUserContext("clara", () => getAsset(expressionId))).not.toBeNull()
 	})
 })

@@ -614,3 +614,20 @@ it("retains case-insensitive MIME kind filtering from the SQLite library", async
 	expect((await call("media_list", { kind: "image" })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
 	expect((await call("media_list", { kind: "other" })).data).toMatchObject({ total: 0, items: [] })
 })
+it("lets the primary profile manage visible Clara expressions while excluding other profiles", async () => {
+	const expression = await runWithUserContext("clara", () =>
+		saveAssetBuffer(Buffer.from("png"), {
+			filename: "expression.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: { tool: "generate_image" },
+		}),
+	)
+	expect(
+		(await call("media_update", { id: expression.id, description: "A shared expression" }, "user-1")).ok,
+	).toBe(true)
+	expect((await call("media_update", { id: expression.id, description: "Not mine" }, "user-2")).ok).toBe(false)
+	expect((await call("media_get", { id: expression.id, fields: ["description"] }, "clara")).data).toEqual({
+		description: "A shared expression",
+	})
+})

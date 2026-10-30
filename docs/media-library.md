@@ -9,8 +9,11 @@ edit-details, and delete actions.
 The primary profile also sees Clara's generated creative outputs, labelled
 **Clara · subconscious**. Images, edited images, animation/video, generated audio,
 and assembled movies remain owned by Clara's private profile; the library reads them
-without copying or moving them. Shared items support preview, download, and links.
-Only their owner can edit or delete them. Other profiles do not gain this access.
+without copying or moving them. The primary profile can preview, download, rename,
+edit descriptions, people and tags, and delete these shared outputs.
+Edits apply to Clara's original asset. Deletion removes the actual saved files through
+the same cleanup process as other media, including exclusively owned derivatives
+and backend files. Other profiles do not gain this access.
 Uploaded references, inspected/attached images, documents, voice-clone inputs,
 private conversations, and arbitrary internal files are not shared through this view.
 Existing generated assets with generator provenance appear automatically too.

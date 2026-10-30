@@ -244,7 +244,7 @@ export function assetFromRecord(row: MediaRecord): Asset {
 export function assetFromVisibleRecord(visible: VisibleMediaRecord): Asset {
 	return {
 		...assetFromRecord(visible.record),
-		...(visible.shared ? { origin: "clara-subconscious" as const, readOnly: true } : {}),
+		...(visible.shared ? { origin: "clara-subconscious" as const } : {}),
 	}
 }
 
