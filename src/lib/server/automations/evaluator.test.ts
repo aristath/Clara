@@ -256,13 +256,42 @@ describe("governed automation evaluator", () => {
 		)
 		const run = (await evaluateAutomationEvent(event(), deps)).runs[0]
 		if (!run) throw new Error("expected pending automation run")
-		const cancelled = cancelAutomationRun(run.id, "user:user-1:web", deps)
+		const cancelled = cancelAutomationRun(` ${run.id.toUpperCase()} `, "user:user-1:web", deps)
 		expect(cancelled).toMatchObject({
+			id: run.id,
 			status: "cancelled",
 			completedAt: 20_000,
 			result: { cancellation: { by: "user:user-1:web", at: 20_000 } },
 		})
 		expect(todos).toEqual([])
+	})
+
+	it("rejects cancellation of an executing action for every equivalent run ID", async () => {
+		await store.createRule(rule(), 1_000)
+		let started!: () => void
+		let release!: () => void
+		const entered = new Promise<void>((resolve) => (started = resolve))
+		const waiting = new Promise<void>((resolve) => (release = resolve))
+		deps.notify = async (input) => {
+			notices.push(input)
+			started()
+			await waiting
+			return ++notificationId
+		}
+		const work = evaluateAutomationEvent(event(), deps)
+		await entered
+		try {
+			const run = store.listRuns(RULE_ID)[0]
+			for (const id of [run.id, run.id.toUpperCase(), ` ${run.id} `, ` ${run.id.toUpperCase()} `]) {
+				expect(() => cancelAutomationRun(id, "user:user-1:web", deps)).toThrow("automation_run_not_cancellable")
+			}
+			expect(store.getRun(run.id)?.status).toBe("pending_execution")
+		} finally {
+			release()
+		}
+		const result = await work
+		expect(result.runs[0]?.status).toBe("executed")
+		expect(notices).toHaveLength(1)
 	})
 
 	it("settles action failures and posts a problem notice", async () => {

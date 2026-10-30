@@ -19,17 +19,19 @@ afterEach(() => {
 })
 it("retains returned effects during save retries and reuses them after restart", async () => {
 	vi.useFakeTimers()
-	const put = store.files.put.bind(store.files)
-	vi.spyOn(store.files, "put").mockImplementation((kind, id, value, separate) => {
-		if (value.state === "returned" && value.value === 42) {
-			store.files.put = put
+	const query = store.files.query.bind(store.files)
+	let failed = false
+	vi.spyOn(store.files, "query").mockImplementation((op, args) => {
+		if (!failed && op === "effectReturn" && args?.value === 42) {
+			failed = true
 			throw new AutomationStorageError("temporary disk failure")
 		}
-		return put(kind, id, value, separate)
+		return query(op, args)
 	})
 	const action = vi.fn(() => 42),
 		pending = automationEffect(store, "run", "core-action", action)
 	await vi.advanceTimersByTimeAsync(3100)
+	expect(failed).toBe(true)
 	expect(await pending).toBe(42)
 	expect(action).toHaveBeenCalledOnce()
 	closeAutomationFiles(root)

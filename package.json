@@ -46,6 +46,7 @@
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar && cd ../agenda && go build -trimpath -o ../../.bin/agenda ./cmd/agenda",
 		"conversations:build": "cd packages/conversations && go build -trimpath -o ../../.bin/conversations ./cmd/conversations",
 		"conversations:check": "cd packages/conversations && go test -race ./... && go vet ./...",
+		"automations:check": "cd packages/automations && go test -race ./... && go vet ./...",
 		"calendar:check": "cd packages/calendar && go test -race ./... && go vet ./... && cd ../agenda && go test -race ./... && go vet ./... && cd ../storage && go test -race ./... && go vet ./...",
 		"media:build": "cd packages/media && go build -trimpath -o ../../.bin/media ./cmd/media",
 		"media:check": "cd packages/media && go test -race ./... && go vet ./...",

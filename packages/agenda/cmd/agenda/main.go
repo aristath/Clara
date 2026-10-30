@@ -14,6 +14,7 @@ import (
 func run(input io.Reader, output io.Writer) error {
 	reader := bufio.NewReader(input)
 	engine := agenda.NewEngine(agenda.SiblingCalculator())
+	defer engine.Automations.Close()
 	var pending sync.WaitGroup
 	var writing sync.Mutex
 	var writeError error

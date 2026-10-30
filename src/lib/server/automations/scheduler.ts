@@ -1,20 +1,11 @@
+import type { AutomationEvent } from "./evaluator"
 import { forAutomationUsers } from "./users"
 import { errorMessage } from "@clara/shared"
-import { getTodoHandle, type TodoHandle, type TodoItem } from "$lib/server/todos/store"
-import {
-	dateEpochMs,
-	dateEpochs,
-	getEventHandle,
-	nextRecurrenceOccurrence,
-	previousRecurrenceOccurrence,
-	type EventHandle,
-	type EventOccurrence,
-	type JsonObject,
-} from "$lib/server/events/store"
-import { automationRuleMatches, type AutomationEvent } from "./evaluator"
+import { getTodoHandle, type TodoHandle } from "$lib/server/todos/store"
+import { getEventHandle, type EventHandle } from "$lib/server/events/store"
 import { enqueueAutomationEvent, hasAutomationEvent } from "./event-outbox"
 import { subscribeAutomationScheduleRefresh } from "./reschedule-signal"
-import { getAutomationStore, type AutomationRule, type AutomationStore } from "./store"
+import { getAutomationStore, type AutomationStore } from "./store"
 
 type SchedulerTimer = ReturnType<typeof setTimeout>
 
@@ -172,200 +163,20 @@ async function collectSchedule(
 	deps: AutomationSchedulerDependencies,
 	now: number,
 ): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
-	const due: ScheduledEvent[] = []
-	let nextEpochMs: number | null = null
-	for (const meta of deps.store.files.metadata("rules", true)) {
-		try {
-			const rule = deps.store.getRule(meta.id)
-			if (!rule) continue
-			const schedule =
-				rule.trigger.kind === "time"
-					? await timeRuleSchedule(rule, now, deps.catchupMs)
-					: rule.trigger.kind === "todo" && rule.trigger.event === "due"
-						? await todoRuleSchedule(rule, deps.todos, now, deps.catchupMs)
-						: rule.trigger.kind === "calendar" && rule.trigger.event === "starting"
-							? await calendarRuleSchedule(rule, deps, now)
-							: null
-			if (!schedule) continue
-			due.push(...schedule.due)
-			nextEpochMs = earlier(nextEpochMs, schedule.nextEpochMs)
-		} catch (cause) {
-			deps.onError(`Automation schedule invalid for ${meta.id}: ${errorMessage(cause)}`)
-			nextEpochMs = earlier(nextEpochMs, now + 3000)
-		}
-	}
-	return { due, nextEpochMs }
-}
-
-async function timeRuleSchedule(
-	rule: AutomationRule,
-	now: number,
-	catchupMs: number,
-): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
-	const at = plainObject(rule.trigger.at, "automation_time_invalid")
-	const recurrence = rule.trigger.recurrence
-	if (!recurrence) {
-		const epochMs = await dateEpochMs(at)
-		return {
-			due: epochMs <= now && epochMs >= now - catchupMs ? [{ epochMs, event: timeEvent(rule, epochMs, at) }] : [],
-			nextEpochMs: epochMs > now ? epochMs : null,
-		}
-	}
-	const recurrenceRule = plainObject(recurrence, "automation_recurrence_invalid")
-	const previous = await previousRecurrenceOccurrence(at, recurrenceRule, now, true)
-	const next = await nextRecurrenceOccurrence(at, recurrenceRule, now, false)
-	return {
-		due:
-			previous && previous.epochMs >= now - catchupMs
-				? [{ epochMs: previous.epochMs, event: timeEvent(rule, previous.epochMs, previous.at) }]
-				: [],
-		nextEpochMs: next?.epochMs ?? null,
-	}
-}
-
-async function todoRuleSchedule(
-	rule: AutomationRule,
-	todos: TodoHandle,
-	now: number,
-	catchupMs: number,
-): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
-	const minutesBefore = triggerLeadMinutes(rule)
-	const leadMs = minutesBefore * 60_000
-	const due: ScheduledEvent[] = []
-	let nextEpochMs: number | null = null
-	const items = todos.queryItems({ done: false }).filter((item) => item.dueAt)
-	const instants = items.length ? await dateEpochs(items.map((item) => item.dueAt!)) : []
-	for (const [index, item] of items.entries()) {
-		const dueEpochMs = instants[index]
-		const epochMs = dueEpochMs - leadMs
-		if (epochMs < 0) continue
-		const event = todoDueEvent(rule, item, epochMs, dueEpochMs, minutesBefore)
-		if (!automationRuleMatches(rule, event)) continue
-		if (epochMs <= now && epochMs >= now - catchupMs) due.push({ event, epochMs })
-		else if (epochMs > now) nextEpochMs = earlier(nextEpochMs, epochMs)
-	}
-	return { due, nextEpochMs }
-}
-
-async function calendarRuleSchedule(
-	rule: AutomationRule,
-	deps: AutomationSchedulerDependencies,
-	now: number,
-): Promise<{ due: ScheduledEvent[]; nextEpochMs: number | null }> {
-	const minutesBefore = triggerLeadMinutes(rule)
-	const leadMs = minutesBefore * 60_000
-	const earliestStart = Math.max(0, now - deps.catchupMs + leadMs)
-	const latestStart = now + deps.maxRescanMs + leadMs
-	const latestDueByItem = new Map<number, ScheduledEvent>()
-	let nextEpochMs: number | null = null
-	let cursor: string | undefined
-	do {
-		const projected = await deps.calendar.queryOccurrences({
-			from: earliestStart,
-			to: latestStart,
-			startsOnly: true,
-			cursor,
-		})
-		if (!cursor) for (const warning of projected.warnings ?? []) deps.onError(warning)
-		cursor = projected.nextCursor ?? undefined
-		for (const occurrence of projected.occurrences) {
-			const startEpochMs = occurrence.startEpochMs
-			const epochMs = startEpochMs - leadMs
-			if (epochMs < 0) continue
-			const event = matchingCalendarEvent(rule, occurrence, epochMs, startEpochMs, minutesBefore)
-			if (!event) continue
-			if (epochMs <= now && epochMs >= now - deps.catchupMs) {
-				const current = latestDueByItem.get(occurrence.itemId)
-				if (!current || epochMs > current.epochMs) latestDueByItem.set(occurrence.itemId, { event, epochMs })
-			} else if (epochMs > now) nextEpochMs = earlier(nextEpochMs, epochMs)
-		}
-	} while (cursor)
-	return { due: [...latestDueByItem.values()], nextEpochMs }
-}
-
-function timeEvent(rule: AutomationRule, epochMs: number, at: JsonObject): AutomationEvent {
-	return {
-		id: `time:${rule.id}:${epochMs}`,
-		kind: "time",
-		occurredAt: epochMs,
-		targetRuleId: rule.id,
-		payload: {
-			source: "core_scheduler",
-			scheduledFor: epochMs,
-			at,
-		},
-	}
-}
-
-function todoDueEvent(
-	rule: AutomationRule,
-	item: TodoItem,
-	epochMs: number,
-	dueEpochMs: number,
-	minutesBefore: number,
-): AutomationEvent {
-	return {
-		id: `todo-due:${rule.id}:${item.id}:${dueEpochMs}:${minutesBefore}`,
-		kind: "todo",
-		occurredAt: epochMs,
-		targetRuleId: rule.id,
-		payload: {
-			event: "due",
-			minutesBefore,
-			todoId: item.id,
-			title: item.title,
-			description: item.description,
-			priority: item.priority,
-			tags: item.tags,
-			dependencyIds: item.dependencyIds,
-			dueAt: item.dueAt,
-			dueFor: dueEpochMs,
-			scheduledFor: epochMs,
-			source: "core_scheduler",
-		},
-	}
-}
-
-function matchingCalendarEvent(
-	rule: AutomationRule,
-	occurrence: EventOccurrence,
-	epochMs: number,
-	startEpochMs: number,
-	minutesBefore: number,
-): AutomationEvent | null {
-	const event: AutomationEvent = {
-		id: `calendar-start:${rule.id}:${occurrence.itemId}:${startEpochMs}:${minutesBefore}`,
-		kind: "calendar",
-		occurredAt: epochMs,
-		targetRuleId: rule.id,
-		payload: {
-			event: "starting",
-			minutesBefore,
-			eventId: occurrence.itemId,
-			calendarId: "clara",
-			title: occurrence.title,
-			description: occurrence.description,
-			allDay: occurrence.allDay,
-			at: occurrence.at,
-			seriesAt: occurrence.seriesAt,
-			duration: occurrence.duration,
-			location: typeof occurrence.metadata.location === "string" ? occurrence.metadata.location : null,
-			startsAt: startEpochMs,
-			scheduledFor: epochMs,
-			source: "core_scheduler",
-		},
-	}
-	return automationRuleMatches(rule, event) ? event : null
-}
-
-function triggerLeadMinutes(rule: AutomationRule): number {
-	const value = rule.trigger.minutesBefore
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0
-}
-
-function earlier(current: number | null, candidate: number | null): number | null {
-	if (candidate === null) return current
-	return current === null || candidate < current ? candidate : current
+	const result = await deps.store.files.queryAsync<{
+		due: ScheduledEvent[]
+		nextEpochMs: number | null
+		warnings: string[]
+	}>("schedule", {
+		now,
+		catchupMs: deps.catchupMs,
+		maxRescanMs: deps.maxRescanMs,
+		todosDirectory: deps.todos.root,
+		eventsDirectory: deps.calendar.files.root,
+		eventHandle: deps.calendar.files.handle,
+	})
+	for (const warning of result.warnings) deps.onError(warning)
+	return result
 }
 
 function schedulerDependencies(input: Partial<AutomationSchedulerDependencies>): AutomationSchedulerDependencies {
@@ -413,9 +224,4 @@ function boundedDuration(value: number): number {
 function validNow(value: number): number {
 	if (!Number.isSafeInteger(value) || value < 0) throw new Error("automation_scheduler_time_invalid")
 	return value
-}
-
-function plainObject(value: unknown, error: string): JsonObject {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(error)
-	return value as JsonObject
 }
