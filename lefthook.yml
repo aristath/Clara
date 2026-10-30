@@ -26,20 +26,27 @@ pre-commit:
       glob: "*.rs"
       run: rustfmt --edition 2024 {staged_files}
       stage_fixed: true
+    - name: gofmt
+      glob: "*.go"
+      run: gofmt -w {staged_files}
+      stage_fixed: true
     - name: documentation
       glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,md,markdown,yml,yaml}"
       run: npm run docs:check
     - name: typecheck
-      glob: "*.{ts,tsx,mts,cts,json}"
+      glob: "*.{ts,tsx,mts,cts,json,go,mod,sum}"
       run: npm run check && npm run shared:check
+    - name: go-check
+      glob: ["*.{go,mod,sum}", "scripts/check-go.mjs"]
+      run: npm run go:check
     - name: build
-      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html,go,mod,sum}"
       run: npm run build
     - name: unit-tests
-      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json}"
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,go,mod,sum}"
       run: npm test
     - name: e2e
-      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html,go,mod,sum}"
       run: npx vitest run --config vitest.e2e.config.ts
     - name: rust-check
       glob: "apps/url-summarizer/**/*.rs"
