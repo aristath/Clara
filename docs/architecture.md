@@ -48,7 +48,8 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
   taxonomy-aware retrieval, and context recall.
 - [soul](../src/lib/server/soul): reaction-driven daily identity review.
 - [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
-- [files](../src/lib/server/files): the shared Clara Files workspace.
+- [files](../src/lib/server/files): the shared Clara Files workspace, backed by
+  [Go workspace files](../packages/workspace-files) through the supervised pipe bridge.
 - [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
