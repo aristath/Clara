@@ -106,6 +106,115 @@ it("retains prior selection omissions when rendering the next request's addition
 	expect(frame.render(3)).toBe("Omitted 5 entries.")
 })
 
+it("keeps accumulated omission counts in runtime state without changing the leading context", async () => {
+	mkdirSync(CLARA_DIR, { recursive: true })
+	writeFileSync(
+		override,
+		"Stable {{#RUNTIME_CONTEXT}}Omitted {{OMITTED_MESSAGES}} entries.{{/RUNTIME_CONTEXT}}\n{{CHAT_MESSAGES}}",
+	)
+	const frame = await prepareSystemContext({ settings, workspace: "/tmp", omittedMessages: 2 })
+	expect(frame.render()).toBe(frame.render(3))
+	expect(frame.runtime!()).toBe("Omitted 2 entries.")
+	expect(frame.runtime!(3)).toBe("Omitted 5 entries.")
+})
+
+it("keeps permitted guidance stable while TODOs, events and the note become empty or populated", async () => {
+	const todos = await import("../todos/context")
+	const events = await import("../events/context")
+	const todo = vi
+		.spyOn(todos, "todoContext")
+		.mockReturnValueOnce("")
+		.mockReturnValueOnce("TODO_ENTRY")
+		.mockReturnValueOnce("")
+	const event = vi
+		.spyOn(events, "formatEventContext")
+		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce("EVENT_ENTRY")
+		.mockResolvedValueOnce(null)
+	try {
+		fixtureSession(chatStore(), "stable-state")
+		const input = { settings, workspace: "/tmp", sessionId: "stable-state" }
+		const empty = await prepareSystemContext({ ...input, workingMemory: '{"content":""}' })
+		const filled = await prepareSystemContext({ ...input, workingMemory: '{"content":"NOTE_ENTRY"}' })
+		const cleared = await prepareSystemContext({ ...input, workingMemory: '{"content":""}' })
+		expect(filled.render()).toBe(empty.render())
+		expect(cleared.render()).toBe(empty.render())
+		for (const marker of ["TODO_ENTRY", "EVENT_ENTRY", "NOTE_ENTRY"]) {
+			expect(filled.render()).not.toContain(marker)
+			expect(filled.runtime!()).toContain(marker)
+			expect(cleared.runtime!()).not.toContain(marker)
+		}
+		expect(empty.runtime!()).toContain("No open TODO reminders.")
+		expect(empty.runtime!()).toContain("No calendar events included in this request.")
+	} finally {
+		todo.mockRestore()
+		event.mockRestore()
+	}
+})
+
+it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
+	"does not expose denied TODO or note guidance in %s",
+	async (profile) => {
+		const todo = vi.spyOn(await import("../todos/context"), "todoContext")
+		const deniedSettings: Settings = {
+			...settings,
+			toolPermissions: {
+				profiles: {
+					[profile]: { default: "allow", tools: { todo_query: "deny", conversation_memory_read: "deny" } },
+				},
+			},
+		}
+		const exposure = createRunToolExposure({
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+			mcpServers: [],
+			permissionScope: { profile, settings: deniedSettings, sessionId: "denied-context" },
+		})
+		try {
+			const frame = await prepareSystemContext({
+				settings: deniedSettings,
+				workspace: "/tmp",
+				sessionId: "denied-context",
+				exposure,
+				workingMemory: "PRIVATE_NOTE_MARKER",
+			})
+			expect(frame.render()).not.toContain("Things I wanted to remember")
+			expect(frame.render()).not.toContain("File-based conversation memory")
+			expect(frame.runtime!()).not.toContain("PRIVATE_NOTE_MARKER")
+			expect(frame.runtime!()).not.toContain("Shared TODO reminders")
+			expect(todo).not.toHaveBeenCalled()
+		} finally {
+			todo.mockRestore()
+		}
+	},
+)
+
+it("keeps note guidance available to a permitted scoped tool request even without note contents", async () => {
+	const exposure = createRunToolExposure({
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+		mcpServers: [],
+		permissionScope: { profile: "chat", settings, sessionId: "scoped-tool-context" },
+	})
+	const input = { kind: "tool" as const, settings, workspace: "/tmp", exposure }
+	const empty = await prepareSystemContext({ ...input, workingMemory: "" })
+	const filled = await prepareSystemContext({ ...input, workingMemory: "TOOL_NOTE_MARKER" })
+	expect(empty.render()).toContain("File-based conversation memory")
+	expect(empty.render()).not.toContain("Things I wanted to remember")
+	expect(empty.render()).not.toContain("# Events")
+	expect(filled.render()).toBe(empty.render())
+	expect(filled.runtime!()).toContain("TOOL_NOTE_MARKER")
+	expect(empty.runtime!()).toContain("No conversation note included in this request.")
+})
+
 it("uses the next template on successive generations while preserving the prior frame and provenance", async () => {
 	mkdirSync(CLARA_DIR, { recursive: true })
 	writeFileSync(override, "First {{WORKSPACE}}\n{{CHAT_MESSAGES}}")

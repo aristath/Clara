@@ -146,7 +146,10 @@ and pagination. The room keeps the newest copy of each distinct text and applies
 the configured entry count after deduplication, so duplicates do not consume
 context slots. No history is pruned. Back up this folder with the profile's identity and other data.
 
-The room is refreshed before each model request in the changing context tail;
+The room is refreshed before each model request in a `context_state` runtime
+observation after the selected history. Its interpretation instructions stay in
+the leading context; saving a new state does not rewrite that header. The current
+snapshot replaces its predecessor rather than accumulating in the transcript;
 static shortcode guidance remains directly after SOUL. **Settings → Identity →
 Presence messages in context** controls how many recent entries it includes;
 the default is five. Zero omits saved entries from context without deleting them

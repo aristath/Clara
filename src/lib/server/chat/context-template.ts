@@ -11,6 +11,7 @@ export const CONTEXT_PLACEHOLDERS = [
 	"PRIVATE_WORKER",
 	"NEW_THOUGHT",
 	"FOLLOW_UP",
+	"RUNTIME_CONTEXT",
 	"TOOLS_ENABLED",
 	"SPEECH_AVAILABLE",
 	"SOUL",
@@ -29,6 +30,9 @@ export const CONTEXT_PLACEHOLDERS = [
 	"USER_AUTONOMY",
 	"INNER_THOUGHT",
 	"TODOS",
+	"TODOS_AVAILABLE",
+	"EVENTS_AVAILABLE",
+	"WORKING_MEMORY_AVAILABLE",
 	"VOICE_PREFERENCES",
 	"MEMORY_ENABLED",
 	"EVENTS",
@@ -46,7 +50,7 @@ export type ContextValues = Partial<Record<ContextPlaceholder, string | boolean 
 
 export interface ContextTemplate {
 	source: ContextTemplateSource
-	render: (values: ContextValues, part?: "header" | "newThought") => string
+	render: (values: ContextValues, part?: "header" | "runtime" | "newThought") => string
 }
 
 export class ContextTemplateError extends Error {
@@ -90,9 +94,9 @@ export function compileContextTemplate(text: string, source: ContextTemplateSour
 		source,
 		render(values, part = "header") {
 			const enabled = [true]
-			const thoughtSections: boolean[] = []
-			let thoughtDepth = 0
-			const include = () => enabled.at(-1) && (part === "newThought" ? thoughtDepth > 0 : thoughtDepth === 0)
+			const sections: ("runtime" | "newThought" | undefined)[] = []
+			const outputParts: ("header" | "runtime" | "newThought")[] = ["header"]
+			const include = () => enabled.at(-1) && outputParts.at(-1) === part
 			let cursor = 0,
 				output = ""
 			for (const token of tokens) {
@@ -103,12 +107,19 @@ export function compileContextTemplate(text: string, source: ContextTemplateSour
 					name = marker ? raw.slice(1) : raw
 				const value = values[name as ContextPlaceholder] ?? ""
 				if (marker === "#" || marker === "^") {
-					const thought = name === "NEW_THOUGHT" && marker === "#"
-					thoughtSections.push(thought)
-					if (thought) thoughtDepth++
+					const section =
+						marker !== "#"
+							? undefined
+							: name === "NEW_THOUGHT"
+								? "newThought"
+								: name === "RUNTIME_CONTEXT"
+									? "runtime"
+									: undefined
+					sections.push(section)
+					if (section) outputParts.push(section)
 					enabled.push(!!enabled.at(-1) && (marker === "^" ? !value : !!value))
 				} else if (marker === "/") {
-					if (thoughtSections.pop()) thoughtDepth--
+					if (sections.pop()) outputParts.pop()
 					enabled.pop()
 				} else if (include() && (marker === "!" || name !== "CHAT_MESSAGES"))
 					output += marker === "!" ? `{{${name}}}` : String(value)

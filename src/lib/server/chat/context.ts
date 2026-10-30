@@ -4,7 +4,6 @@ import {
 	type SystemContextFrame,
 	type SystemContextInput,
 } from "./system-context"
-import { rollingContext } from "./rolling-context"
 import { messageReference } from "./message-projection"
 import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
 import { responseReserve } from "./request-budget"
@@ -251,7 +250,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			}),
 		}
 		const combined = [...systemMessages, ...planningMessages]
-		const preliminary = rollingContext(combined, selectionOptions)
+		const preliminary = projectSystemContext(contextFrame, combined, selectionOptions)
 		const messageIds = new Set(
 			preliminary.sourceMessages.flatMap((m) => {
 				const ref = messageReference(m)
@@ -268,6 +267,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		contextFrame = {
 			...initialFrame,
 			render: (omittedMessages = 0) => initialFrame.render(initialOmissions + omittedMessages),
+			runtime: initialFrame.runtime
+				? (omittedMessages = 0) => initialFrame.runtime!(initialOmissions + omittedMessages)
+				: undefined,
 		}
 		systemMessages[0] = selected.messages[0]
 		const retained = new Set(selected.sourceMessages)

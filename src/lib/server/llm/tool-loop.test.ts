@@ -84,16 +84,16 @@ describe("streamWithTools", () => {
 			))
 				void chunk
 			expect(requests).toHaveLength(3)
-			const taxonomy = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
-				request.messages
-					.filter(
-						(message) =>
-							message.role === "system" &&
-							typeof message.content === "string" &&
-							message.content.includes("Memory taxonomy names"),
-					)
-					.map((message) => (typeof message.content === "string" ? message.content : ""))
-					.join("\n")
+			const taxonomy = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+				const state = request.messages.find(
+					(message) =>
+						"name" in message &&
+						message.name === "clara_runtime" &&
+						typeof message.content === "string" &&
+						message.content.includes('"kind":"context_state"'),
+				)
+				return (JSON.parse((state!.content as string).split("\n")[1]) as { content: string }).content
+			}
 			expect(taxonomy(requests[0])).toContain('"names":[]')
 			expect(taxonomy(requests[2])).toContain('"names":["activities"]')
 			expect(taxonomy(requests[2])).not.toContain("Private activity entry")
