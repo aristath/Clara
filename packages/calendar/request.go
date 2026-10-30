@@ -228,9 +228,19 @@ func Execute(ctx context.Context, request Request) (any, error) {
 // ResponseBytes is shared by the CLI and its tests; JSON null is a valid result.
 func ResponseBytes(ctx context.Context, data []byte, config Config) ([]byte, error) {
 	var request Request
-	if err := Decode(data, &request); err != nil {
+	if err := DecodeInput(data, &request); err != nil {
 		return nil, err
 	}
+	result, err := Evaluate(ctx, request, config)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
+}
+
+// Evaluate applies application configuration to a typed Go request. The CLI
+// encodes its result; Go callers use it directly.
+func Evaluate(ctx context.Context, request Request, config Config) (any, error) {
 	request.zone = config.TimeZone
 	if err := request.inZone(config.TimeZone); err != nil {
 		return nil, err
@@ -262,7 +272,7 @@ func ResponseBytes(ctx context.Context, data []byte, config Config) ([]byte, err
 		}
 		result = page
 	}
-	return json.Marshal(result)
+	return result, nil
 }
 
 func (r *Rule) inZone(zone string) error {

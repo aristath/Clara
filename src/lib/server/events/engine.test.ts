@@ -116,3 +116,54 @@ it("preserves unions of recurrence rules through the store and paging", async ()
 		store.close()
 	}
 })
+
+it("cancels occurrence work through agenda while the event store stays usable", async () => {
+	const store = createEventStore(":memory:")
+	const event = await store.createItem({
+		title: "Dense",
+		at: "2026-01-01T00:00:00Z",
+		recurrence: { frequency: "secondly" },
+	})
+	const controller = new AbortController()
+	let beats = 0
+	const interval = setInterval(() => beats++, 1)
+	const cancel = setTimeout(() => controller.abort(), 25)
+	try {
+		await expect(
+			store.queryOccurrences({
+				from: "2026-01-01",
+				to: "2027-01-01",
+				limit: 1_000_000,
+				signal: controller.signal,
+			}),
+		).rejects.toThrow("cancelled")
+		expect(beats).toBeGreaterThan(0)
+		expect(store.getItem(event.id)?.title).toBe("Dense")
+		await store.updateItem(event.id, { title: "Still editable" })
+		const page = await store.queryOccurrences({
+			from: "2026-01-01T00:00:00Z",
+			to: "2026-01-01T00:00:01Z",
+			limit: 2,
+		})
+		expect(page.occurrences.map((row) => row.title)).toEqual(["Still editable", "Still editable"])
+	} finally {
+		clearTimeout(cancel)
+		clearInterval(interval)
+		store.close()
+	}
+})
+
+it("returns a rejected promise for a pre-aborted occurrence query", async () => {
+	const store = createEventStore(":memory:")
+	const controller = new AbortController()
+	controller.abort()
+	try {
+		let query: ReturnType<typeof store.queryOccurrences> | undefined
+		expect(() => {
+			query = store.queryOccurrences({ from: 0, to: 1, signal: controller.signal })
+		}).not.toThrow()
+		await expect(query).rejects.toThrow()
+	} finally {
+		store.close()
+	}
+})

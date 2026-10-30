@@ -29,9 +29,9 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, e: NewEngine(), root: t.TempDir(), config: config, now: 1000}
-	rename, sync, remove, read, dates := renameFile, syncFile, removeFile, readRecord, calendarResponse
+	rename, sync, remove, read, dates := renameFile, syncFile, removeFile, readRecord, calendarExecute
 	t.Cleanup(func() {
-		renameFile, syncFile, removeFile, readRecord, calendarResponse = rename, sync, remove, read, dates
+		renameFile, syncFile, removeFile, readRecord, calendarExecute = rename, sync, remove, read, dates
 	})
 	return h
 }
@@ -361,11 +361,9 @@ func TestConcurrentEditsDuringRecurrence(t *testing.T) {
 	t.Run("dependency recheck", func(t *testing.T) {
 		h := newHarness(t)
 		dependency := h.create(Object{"title": "Dependency", "done": true})
-		original := calendarResponse
-		calendarResponse = func(ctx context.Context, b []byte, c calendar.Config) ([]byte, error) {
-			var q Object
-			_ = decode(b, &q)
-			if q["operation"] == "adjacent" {
+		original := calendarExecute
+		calendarExecute = func(ctx context.Context, b calendar.Request, c calendar.Config) (any, error) {
+			if b.Operation == "adjacent" {
 				if _, err := h.e.stores[h.root].update(dependency["id"], Object{"done": false}, nil); err != nil {
 					t.Fatal(err)
 				}
@@ -383,12 +381,10 @@ func TestConcurrentEditsDuringRecurrence(t *testing.T) {
 	t.Run("revision retry", func(t *testing.T) {
 		h := newHarness(t)
 		item := h.create(recurrence())
-		original := calendarResponse
+		original := calendarExecute
 		changed := false
-		calendarResponse = func(ctx context.Context, b []byte, c calendar.Config) ([]byte, error) {
-			var q Object
-			_ = decode(b, &q)
-			if q["operation"] == "adjacent" && !changed {
+		calendarExecute = func(ctx context.Context, b calendar.Request, c calendar.Config) (any, error) {
+			if b.Operation == "adjacent" && !changed {
 				changed = true
 				if _, err := h.e.stores[h.root].update(item["id"], Object{"description": "Retained"}, nil); err != nil {
 					t.Fatal(err)
@@ -454,13 +450,11 @@ func TestOutboxPrunesAsItStreams(t *testing.T) {
 func TestDateWorkYieldsToReadsAndConcurrentEdits(t *testing.T) {
 	h := newHarness(t)
 	item := h.create(recurrence())
-	original := calendarResponse
+	original := calendarExecute
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	calendarResponse = func(ctx context.Context, b []byte, c calendar.Config) ([]byte, error) {
-		var q Object
-		_ = decode(b, &q)
-		if q["operation"] == "adjacent" {
+	calendarExecute = func(ctx context.Context, b calendar.Request, c calendar.Config) (any, error) {
+		if b.Operation == "adjacent" {
 			once.Do(func() { close(entered); <-release })
 		}
 		return original(ctx, b, c)
