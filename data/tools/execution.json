@@ -576,6 +576,7 @@
 	"tool_job_wait": {},
 	"transcribe_audio": { "resource": "asr" },
 	"view_image": {},
+	"view_video": {},
 	"write_file": {
 		"resource": "files"
 	},

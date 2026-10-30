@@ -171,7 +171,7 @@ describe("executeToolCalls", () => {
 			expect.objectContaining({ sessionId: "chat", maxContextBytes: 7_812 }),
 		)
 	})
-	it("emits a saved video as a playable attachment instead of dropping it", async () => {
+	it("emits a saved video in chat and supplies native video input to the next turn", async () => {
 		mocks.getAsset.mockReturnValue({
 			id: "video-1",
 			filename: "video.mp4",
@@ -179,8 +179,9 @@ describe("executeToolCalls", () => {
 			url: "/api/assets/video-1",
 			sizeBytes: 100,
 		})
+		mocks.getAssetDataUrl.mockResolvedValue("data:video/mp4;base64,frames")
 		const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
-		await executeToolCalls({
+		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
 			toolCalls: [toolCall("generate_video")],
@@ -193,6 +194,10 @@ describe("executeToolCalls", () => {
 		expect(onParts.mock.calls.flatMap(([parts]) => parts)).toContainEqual(
 			expect.objectContaining({ type: "video", assetId: "video-1", mimeType: "video/mp4" }),
 		)
+		expect(messages[1].content).toContainEqual({
+			type: "video_url",
+			video_url: { url: "data:video/mp4;base64,frames" },
+		})
 	})
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()

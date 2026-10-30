@@ -140,7 +140,7 @@ export function compactSegments(message: IncomingChatMessage, retainResults = fa
 
 /** Recent history retains result data; older history keeps explicit source references. */
 function recentContextMessage(message: IncomingChatMessage, retainResults: boolean): IncomingChatMessage {
-	// Only native vision/external inputs need materialization. Audio/video references and
+	// Only native vision/external inputs need materialization. Audio references and
 	// transcripts already live in the structural segments; projecting them again duplicates speech.
 	const segments = compactSegments(message, retainResults)
 	const sourceParts = normalizeContent(message.content).parts
@@ -158,7 +158,7 @@ function recentContextMessage(message: IncomingChatMessage, retainResults: boole
 		content: {
 			version: 2,
 			parts: normalizeContent(message.content).parts.filter(
-				(p) => p.type === "image" || p.type === "external_context",
+				(p) => p.type === "image" || p.type === "video" || p.type === "external_context",
 			),
 		},
 	}
