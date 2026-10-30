@@ -150,14 +150,13 @@ the same shape as explicit history replacement.
 
 ## Streaming and replay
 
-The top-bar **Chat brain** button switches the selected conversation between the
-configured normal LLM and the configured subconscious model and connection. Its
-highlighted state means subconscious. The choice is saved per chat and restored on
-reload; existing and new chats default to normal. It changes the next run's model,
-retaining the foreground chat context and permissions. The toggle is unavailable
-while that chat is running, locked or archived. Clicking it does not start inference
-or change either model's global configuration. Selecting a model from the existing
-model picker returns the chat to the normal LLM.
+The top bar includes **Archive chat** directly beside the other chat controls.
+For an archived conversation, it becomes **Unarchive chat**. The action is
+unavailable while the chat is running or another history change is in progress.
+
+Chats retain their saved normal/subconscious model choice; existing and new chats
+default to normal. Selecting a model from the model picker returns the chat to the
+normal LLM.
 
 The chat reasoning selector offers `off` alongside the configured effort levels.
 The selection is saved per conversation and applies to each model request in the

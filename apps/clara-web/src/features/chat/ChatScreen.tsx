@@ -484,22 +484,6 @@ export function ChatScreen() {
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
-				chatBrain={chatBrain}
-				chatBrainDisabled={
-					!activeSession ||
-					archivedMode ||
-					!!activeSession.locked ||
-					!!activeSession.history_error ||
-					isRunning ||
-					historyEditBusy ||
-					session.isMutating
-				}
-				onChatBrainToggle={() => {
-					if (activeSession)
-						void session
-							.setChatBrain(activeSession.id, chatBrain === "subconscious" ? "normal" : "subconscious")
-							.catch(() => undefined)
-				}}
 				reasoningLevels={reasoning.levels}
 				reasoningEffort={reasoningEffort}
 				reasoningDisabled={
@@ -588,7 +572,6 @@ export function ChatScreen() {
 		setHeaderActions,
 		reasoning,
 		reasoningEffort,
-		chatBrain,
 		settingsQuery.isLoading,
 		activeSession,
 		activeId,

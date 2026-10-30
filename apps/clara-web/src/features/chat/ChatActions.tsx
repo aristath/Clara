@@ -1,7 +1,5 @@
-import type { ChatBrain } from "@clara/shared"
 import { Box, Select, Tooltip } from "@mantine/core"
 import {
-	BrainCircuit,
 	Archive,
 	ArchiveRestore,
 	ScanText,
@@ -21,9 +19,6 @@ import {
 import { IconButton, Menu } from "@/ui"
 
 export interface ChatActionsProps {
-	chatBrain: ChatBrain
-	chatBrainDisabled: boolean
-	onChatBrainToggle: () => void
 	reasoningLevels: string[]
 	reasoningEffort?: string
 	reasoningDisabled: boolean
@@ -54,9 +49,6 @@ export interface ChatActionsProps {
 
 /** Floating cluster over the transcript: start a new chat, or manage this one. */
 export function ChatActions({
-	chatBrain,
-	chatBrainDisabled,
-	onChatBrainToggle,
 	reasoningLevels,
 	reasoningEffort,
 	reasoningDisabled,
@@ -100,19 +92,14 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
-			<Tooltip label={`Chat brain: ${chatBrain === "subconscious" ? "Subconscious" : "Normal LLM"}`}>
+			<Tooltip label={archived ? "Unarchive chat" : "Archive chat"}>
 				<IconButton
-					aria-label={
-						chatBrain === "subconscious"
-							? "Switch chat brain to normal LLM"
-							: "Switch chat brain to subconscious"
-					}
-					aria-pressed={chatBrain === "subconscious"}
-					variant={chatBrain === "subconscious" ? "filled" : "subtle"}
-					disabled={chatBrainDisabled}
-					onClick={onChatBrainToggle}
+					aria-label={archived ? "Unarchive chat" : "Archive chat"}
+					variant="subtle"
+					disabled={!hasActiveSession || disabled}
+					onClick={onArchiveToggle}
 				>
-					<BrainCircuit size={18} />
+					{archived ? <ArchiveRestore size={18} /> : <Archive size={18} />}
 				</IconButton>
 			</Tooltip>
 			<Box visibleFrom="sm">
@@ -190,13 +177,6 @@ export function ChatActions({
 						icon: <Eraser size={15} />,
 						onClick: onClear,
 						disabled: disabled || locked,
-					},
-					{
-						key: "archive",
-						label: archived ? "Unarchive" : "Archive",
-						icon: archived ? <ArchiveRestore size={15} /> : <Archive size={15} />,
-						onClick: onArchiveToggle,
-						disabled,
 					},
 					{
 						key: "delete",

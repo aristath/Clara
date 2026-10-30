@@ -1316,35 +1316,6 @@ it("does not queue compaction for locked chats", async () => {
 	expect(mocks.queueCompaction).not.toHaveBeenCalled()
 })
 
-it("switches the selected chat brain without sending a message or modifying global model settings", async () => {
-	let sessions = [session("a"), { ...session("b"), chat_brain: "normal" as const }]
-	mocks.sessionsList.mockImplementation(() => Promise.resolve(sessions))
-	mocks.sessionUpdate.mockImplementation((id: string, patch: Partial<SessionRow>) => {
-		sessions = sessions.map((item) => (item.id === id ? { ...item, ...patch } : item))
-		return Promise.resolve(sessions.find((item) => item.id === id))
-	})
-	await mount(false, true)
-	const button = () =>
-		view.container.querySelector<HTMLButtonElement>('header button[aria-label^="Switch chat brain"]')!
-	expect(button().getAttribute("aria-pressed")).toBe("false")
-	act(() => button().click())
-	await flush()
-	expect(mocks.sessionUpdate).toHaveBeenLastCalledWith("a", { chat_brain: "subconscious" })
-	expect(button().getAttribute("aria-pressed")).toBe("true")
-	act(() => [...view.container.querySelectorAll("button")].find((item) => item.textContent === "B")!.click())
-	await flush()
-	expect(button().getAttribute("aria-pressed")).toBe("false")
-	act(() => [...view.container.querySelectorAll("button")].find((item) => item.textContent === "A")!.click())
-	await flush()
-	expect(button().getAttribute("aria-pressed")).toBe("true")
-	act(() => button().click())
-	await flush()
-	expect(mocks.sessionUpdate).toHaveBeenLastCalledWith("a", { chat_brain: "normal" })
-	expect(mocks.enqueue).not.toHaveBeenCalled()
-	expect(mocks.steer).not.toHaveBeenCalled()
-	expect(mocks.read).not.toHaveBeenCalled()
-})
-
 it("shows preparation while reopening a chat without sending a new message", async () => {
 	const preparation = pending<{ ok: boolean }>()
 	mocks.sessionPrepare.mockReturnValue(preparation.promise)
