@@ -107,17 +107,7 @@ function dependencies(input: Partial<ClaraAutomationEventBridgeDependencies>): C
 }
 
 function hasConsumer(store: AutomationStore, eventType: string): boolean {
-	const normalizedType = eventType.toLocaleLowerCase()
-	return store.listRules({ archived: false }).some((rule) => {
-		if (!rule.enabled || rule.trigger.kind !== "clara") return false
-		const eventTypes = rule.trigger.eventTypes
-		return (
-			Array.isArray(eventTypes) &&
-			eventTypes.some(
-				(candidate) => typeof candidate === "string" && candidate.toLocaleLowerCase() === normalizedType,
-			)
-		)
-	})
+	return store.files.query("activityConsumer", { eventType })
 }
 
 function errorText(cause: unknown): string {
