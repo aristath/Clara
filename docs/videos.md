@@ -19,10 +19,10 @@ owned video attachments and reproducible settings.
 Use `generate-clara-video` through `run_playbook`, or the `<video>` shortcode.
 Its editable [recipe](../data/playbooks/generate-clara-video/recipe.json) defines
 the default model, subjects and settings for each model. Optional arguments
-override these defaults. The initial default is `wan-remix`: 544×736, 49 frames,
+override these defaults. The initial default is `wan-remix`: 576×320, 49 frames,
 16 fps, eight steps, CFG 1, Euler/simple, shifts 8 and tiled decoding. A 49-frame
 clip at 16 fps lasts 3.0625 seconds. `model: "minimax-h3"` selects the existing
-Q4_K_M MiniMax model, initially 1024×608, four seconds, five steps and audio.
+Q4_K_M MiniMax model, initially 576×320, four seconds, five steps and audio.
 
 Subjects come from the same editable `visual-identity/recipe.json` text used by
 image generation. Text identity is injected into text-only video, or into image
