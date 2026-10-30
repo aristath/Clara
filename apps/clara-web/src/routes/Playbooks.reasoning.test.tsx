@@ -53,10 +53,10 @@ async function mount(levels: string[]) {
 		enabled: true,
 		schedule: null,
 		steps: [],
-		markdown: "# Select images",
 	}
 	vi.spyOn(clara.playbooks, "list").mockResolvedValue([playbook])
 	vi.spyOn(clara.playbooks, "get").mockResolvedValue(playbook)
+	vi.spyOn(clara.playbooks, "listFiles").mockResolvedValue([])
 	vi.spyOn(clara.playbooks, "reconnectRun").mockResolvedValue(null)
 	const start = vi.spyOn(clara.playbooks, "startRun").mockImplementation(() =>
 		Promise.resolve(

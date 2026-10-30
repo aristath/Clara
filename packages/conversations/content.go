@@ -1,12 +1,13 @@
 package conversations
 
 import (
+	"github.com/aristath/go-storage/jsonvalue"
 	"net/url"
 	"strings"
 )
 
 func isSpeech(r *Object) bool {
-	return isString(r.Get("language")) && (jsString(r.Get("mode")) == "custom" || jsString(r.Get("mode")) == "design" || jsString(r.Get("mode")) == "clone")
+	return isString(r.Get("language")) && (jsonvalue.String(r.Get("mode")) == "custom" || jsonvalue.String(r.Get("mode")) == "design" || jsonvalue.String(r.Get("mode")) == "clone")
 }
 
 func normalizeParts(parts []any) []any {
@@ -19,7 +20,7 @@ func normalizeParts(parts []any) []any {
 		var p *Object
 		switch r.Get("type") {
 		case "text":
-			p = New("type", "text", "text", jsString(fallback(r.Get("text"), "")))
+			p = New("type", "text", "text", jsonvalue.String(fallback(r.Get("text"), "")))
 			if r.Get("source") == "speech" {
 				p.Set("source", "speech")
 				if a, ok := r.Get("transcriptions").([]any); ok {
@@ -44,7 +45,7 @@ func normalizeParts(parts []any) []any {
 				p.Set("shortcode", s)
 			}
 		case "tool_result":
-			p = New("type", "tool_result", "id", r.Get("id"), "name", r.Get("name"), "result", jsString(fallback(r.Get("result"), "")))
+			p = New("type", "tool_result", "id", r.Get("id"), "name", r.Get("name"), "result", jsonvalue.String(fallback(r.Get("result"), "")))
 			if r.Get("isError") == true {
 				p.Set("isError", true)
 			}
@@ -146,7 +147,7 @@ func normalizeShortcode(r *Object, receipt bool) *Object {
 		if !isString(r.Get("callId")) {
 			return nil
 		}
-		s := jsString(r.Get("status"))
+		s := jsonvalue.String(r.Get("status"))
 		if s != "pending" && s != "completed" && s != "failed" && s != "unknown" && s != "cancelled" {
 			return nil
 		}

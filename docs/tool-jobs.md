@@ -144,8 +144,7 @@ Pending wait jobs finish before resumed dispatch, including on manual retry.
 ## Sub-agents and loops
 
 These are model-facing tools with their own JSON format. Folder playbooks use
-JavaScript/helper calls, and Markdown playbooks use the separate authoring syntax
-in [playbooks](playbooks.md); do not interchange their loop options or templates.
+JavaScript/helper calls described in [playbooks](playbooks.md); do not interchange their loop options or templates.
 
 `spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
 occupy ordinary tool-worker slots while awaiting their children. Iteration

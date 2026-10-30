@@ -7,7 +7,7 @@ import { createRunToolExposure } from "../chat/tool-exposure"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { ShortcodeStore } from "../shortcodes/store"
 import { assertInnerPlaybookAllowed } from "./playbook-policy"
-import { folderToPlaybookDefinition } from "../playbooks/loader"
+import { getPlaybook } from "../playbooks/definitions"
 import { appRoot } from "../core/app-root"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { callBuiltinTool } from "../tools/registry"
@@ -164,10 +164,12 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 )
 it("allows shipped media internals but rejects denied dependencies, changed executable code and arbitrary script playbooks", () => {
 	const original = join(appRoot(), "data", "playbooks", "generate-clara-image")
-	const directory = mkdtempSync(join(tmpdir(), "clara-backend-"))
-	directories.push(directory)
+	const root = mkdtempSync(join(tmpdir(), "clara-backend-"))
+	directories.push(root)
+	const directory = join(root, "generate-clara-image")
 	cpSync(original, directory, { recursive: true })
-	const backend = folderToPlaybookDefinition(directory, "generate-clara-image")
+	const backend = getPlaybook("generate-clara-image", { corePlaybookDir: root, userPlaybookDir: join(root, "user") })
+	if (!backend) throw new Error("Fixture playbook not found")
 	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).not.toThrow()
 	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_thought"))).toThrow("denied")
 	expect(() => assertInnerPlaybookAllowed({ ...backend, id: "arbitrary" }, scope("inner_autonomy"))).toThrow(

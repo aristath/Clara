@@ -5,17 +5,10 @@ calls, and prompts that produces a result without asking the conversation model
 to plan the same sequence repeatedly. Intermediate results stay inside the
 playbook. The calling conversation starts a run and reads its final result.
 
-The runtime supports two definition formats: a folder with an async JavaScript
-orchestrator, and a Markdown file with declarative steps. Both use the same
-device-wide durable queue, execution engine, permissions, run history, and
-checkpoint recovery. Playbooks run when requested; there is no playbook cron or
-freshness scheduler.
-
-Use this guide to create and modify playbooks. Start with a folder playbook when
-you need scripts, reusable prompt files, nested playbooks, or structured media
-results. Use Markdown for a short declarative sequence. These are different
-authoring formats: Markdown frontmatter and JavaScript helper options are not
-interchangeable.
+Each playbook is a folder containing an async JavaScript orchestrator and any
+prompts, scripts, or recipe files it needs. Playbooks share a device-wide durable
+queue, execution engine, permissions, run history, and checkpoint recovery.
+They run when requested; there is no playbook cron or freshness scheduler.
 
 ## Authoring workflow for Clara
 
@@ -31,10 +24,8 @@ interchangeable.
 3. Store new definitions in `@/playbooks/`, the device-wide user definition
    directory. For a new folder, first create it with `run_shell`, then write
    its `playbook.js`, optional `playbook.json`, prompts, and scripts with
-   `write_file`, waiting for each completed write before validation or dependent reads. That tool does not create parent directories. For a Markdown
-   playbook, create `@/playbooks/<id>.md` instead.
-4. When modifying a bundled playbook, inspect `@/playbooks/<id>/` or
-   `@/playbooks/<id>.md` first: a user override may already exist. If none exists,
+   `write_file`, waiting for each completed write before validation or dependent reads. That tool does not create parent directories.
+4. When modifying a bundled playbook, inspect `@/playbooks/<id>/` first: a user override may already exist. If none exists,
    copy the **complete** bundled definition from
    `$CLARA_APP_ROOT/data/playbooks/` into `$CLARA_DATA_DIR/playbooks/`, retaining
    the same ID. The shell tool exports both variables. Inspect paths before
@@ -158,9 +149,7 @@ values are JSON-encoded once. Existing encoded string inputs remain compatible.
 Public callers pass structured references directly, such as
 `"sources": [{"session_id":"conversation-id","message_id":123}]`.
 In folder orchestrators, inputs are available as `process.env.<input-name>`.
-Markdown playbooks receive serialized strings in the initial output map.
-For example, `inputs.notes` is `process.env.notes` in JavaScript and
-`{{notes.output}}` in a Markdown step. Parse an array/object input with
+For example, `inputs.notes` is `process.env.notes` in JavaScript. Parse an array/object input with
 `JSON.parse(process.env.entities)` when you need its structured value. An
 undeclared input is not rejected automatically; the playbook must validate it.
 
@@ -225,35 +214,30 @@ Bundled definitions live in the repository:
 
 ```text
 data/playbooks/<id>/
-data/playbooks/<id>.md
 ```
 
 User definitions and overrides live under:
 
 ```text
 ~/.clara/playbooks/<id>/
-~/.clara/playbooks/<id>.md
 ```
 
 A user definition with the same ID shadows the bundled definition. On the first
 edit of a bundled folder, Clara copies the complete folder into the user tree
-before editing, so prompts and scripts remain together. Editing bundled
-Markdown creates a user override. The UI leaves repository definitions intact.
+before editing, so prompts and scripts remain together. The UI leaves repository definitions intact.
 Deleting a user override makes the bundled definition visible again. A bundled
 core definition cannot itself be deleted through the app.
 
 IDs start and end with a lowercase letter or number; interior characters may
-also be dots, underscores, and dashes. A Markdown filename determines its ID;
-an optional frontmatter `id` must match it. A folder's name determines its ID.
+also be dots, underscores, and dashes. A folder's name determines its ID.
 File APIs
 accept sibling filenames, not paths; traversal, separators, and symlink escapes
 are rejected. Editable sibling extensions are `.js`, `.mjs`, `.py`, `.sh`, `.md`,
 `.json`, and `.txt`. `playbook.js` and `playbook.json` are protected entry files;
 other siblings can be created, saved, and deleted.
 
-The UI's New action creates a Markdown definition. To create a folder
-orchestrator, place its folder in the user definition directory, then refresh
-the Playbooks screen. Its files and metadata are editable there.
+The UI's New action creates a disabled folder playbook with `playbook.js` and
+`playbook.json`. Its files and metadata are editable immediately.
 
 ## Folder format
 
@@ -597,260 +581,10 @@ using an LLM is optional. A configured default model is still required to start
 a run. Use a deterministic helper for operations that have an exact algorithm
 rather than asking a model to recreate that algorithm.
 
-## Markdown playbooks
-
-A Markdown definition starts with frontmatter and contains `--- step` blocks.
-Metadata is a strict line-oriented format using strings, numbers, booleans,
-and null, not general YAML. List-valued `tags` and `dependsOn` use comma-separated
-strings, such as `tags: "research, personal"` or `dependsOn: "read, classify"`.
-Do not use JSON/YAML arrays for those fields in Markdown. JSON folder metadata
-uses actual arrays. Unknown keys, duplicate keys, and
-invalid step shapes are rejected.
-
-A complete two-step definition is:
-
-````markdown
----
-id: "summarize-input"
-name: "Summarize Input"
-enabled: false
-schedule: null
-cwd: "@/playbooks/artifacts/{{playbook-id}}"
----
-
---- step
-id: "read"
-type: "tool"
-tool: "read_file"
-
----
-
-```json
-{ "path": "PLAYBOOK_CWD/input.md" }
-```
-
---- step
-id: "summarize"
-type: "prompt"
-outputType: "text"
-dependsOn: "read"
-
----
-
-Summarize these notes clearly:
-
-{{read.output}}
-````
-
-Save that example as `@/playbooks/summarize-input.md` and first place `input.md`
-in its configured artifact directory. To summarize an input argument instead,
-use `{{notes.output}}` in a prompt and pass `inputs: { "notes": "..." }`.
-
-### Markdown metadata
-
-- `name` is required. `id` is optional and must match the filename when present.
-- `description` describes purpose, inputs and output; if omitted, prose before
-  the first step becomes the description.
-- `tags` is a comma-separated string, not a JSON array.
-- `runAs` is `"caller"` or `"global"`, with global execution as the default.
-- `cwd` and `statePath` have the working-directory and recovery meanings
-  described above. `{{playbook-id}}` is accepted in `cwd`.
-- `enabled` defaults to false and `schedule` to null. These and the optional
-  `staleAfterSeconds`, `runWhen`, and `priority` fields are retained scheduling
-  metadata; they do not enable a scheduler or block manual execution.
-
-Folder-only `verbatimInputs` and whole-orchestrator `timeout` are not accepted
-in Markdown frontmatter. Step timeouts belong inside the relevant step block.
-Unknown keys and duplicate keys are errors. Put one property on each line;
-multiline YAML strings, YAML comments, nested mappings and list syntax are not
-part of this format. Quote text with JSON double quotes when needed.
-
-### Step fields and types
-
-Every step has an `id` and a `type`. Common optional fields are `label`,
-`dependsOn`, `timeout` in seconds, `resumePolicy`, and `idempotencyKey`.
-Dependency ordering is resolved within each step list. Duplicate IDs, missing
-references, self-dependencies, and cycles are lint errors.
-Specify IDs explicitly: if omitted, the parser derives one from `label`, `type`,
-or the position, which can produce duplicates. `type` is required.
-`dependsOn` is a comma-separated string of step IDs, and steps otherwise execute
-in their written order. Put a producer before its consumer and keep dependencies
-within the same sibling list; a dependency on another branch does not make that
-branch execute. `timeout` defaults to zero (no step deadline); numbers are
-rounded down and clamped to 0–3600 seconds. `resumePolicy` is `"auto"` (default),
-`"idempotent"`, or `"non_resumable"`. `idempotencyKey` is a string recorded with
-the step, not an automatic deduplication mechanism for external writes.
-
-Supported types:
-
-- `prompt`: its body is the prompt; optional `outputType` is `text` or `json`.
-- `magi`: prompt body evaluated using the configured MAGI agent.
-- `shell`: a fenced Bash body supplies the command; optional `cwd` changes its
-  working directory and optional `outputType` normalizes JSON output.
-- `tool`: `tool` names the tool and a fenced JSON body supplies its arguments.
-  Arguments receive path and output substitution before the direct call.
-  Optional `outputType: "json"` requires the returned text to be parseable JSON;
-  many structured tool results include explanatory text and are unsuitable for
-  this option without a separate extraction step.
-- `condition`: `question` is answered yes/no by the model; child steps use the
-  condition's ID as `parent` and `branch: "yes"` or `branch: "no"`.
-- `loop`: use exactly one of `stepId` (an earlier output) or `itemsFrom` (a file
-  path). `parseAs` is `json-array` or `lines`, and `concurrency` defaults to one.
-  Child steps use the loop ID as `parent` and omit `branch`.
-- `until`: repeat body steps up to `maxIterations`. Choose either a model
-  `condition`, or a deterministic `stopStepId`, optional `stopPath`, and scalar
-  `stopEquals`. The stop step must belong to the body. Child steps use `parent`
-  and omit `branch`. Reaching the limit without approval produces a
-  `not approved after N iterations` output and continues to later steps; it
-  does not automatically fail the run. Add explicit result handling when
-  approval is required before a subsequent write.
-
-For nested steps, `parent` names the containing condition, loop, or until step.
-Only condition children set `branch`, to `"yes"` or `"no"`. Loop/until children
-omit it. The folder format supplies its orchestrator automatically; `orchestrator`
-is not an accepted Markdown step type.
-The loop source is parsed as an actual JSON array in `json-array` mode; each
-non-string item is serialized for substitution. In `lines` mode, empty lines
-are removed. Parallel loops cannot use `statePath` durable state.
-`concurrency` is rounded down and clamped to 1–100; the default is one.
-An empty source array performs no body iterations. Loop output is a compact
-text summary of the count and at most 20 clipped iteration outputs, not a full
-JSON collection. Persist full results inside the body when needed afterward.
-Condition output is `"yes"` or `"no"`; its selected branch also runs.
-`until` executes its body before checking completion. `stopPath` may select a
-dot-separated nested field of the stop step's JSON; omit it to compare the whole
-value. `stopEquals` uses exact scalar equality, including its JSON type.
-
-### Nested control-flow syntax
-
-For example, a JSON-producing root step can drive a sequential loop:
-
-````markdown
---- step
-id: "symbols"
-type: "shell"
-outputType: "json"
----
-
-```bash
-printf '%s' '[{"symbol":"AAPL"},{"symbol":"MSFT"}]'
-```
-
---- step
-id: "each-symbol"
-type: "loop"
-stepId: "symbols"
-parseAs: "json-array"
-concurrency: 1
-
----
-
---- step
-id: "summary"
-type: "prompt"
-parent: "each-symbol"
-
----
-
-Summarize the supplied evidence for {{item.symbol}}. If no evidence was supplied,
-state that research is needed rather than inventing a financial assessment.
-````
-
-A conditional branch is attached through the same parent/branch fields:
-
-````markdown
---- step
-id: "review-needed"
-type: "condition"
-question: "Does the previous output require further review?"
----
-
---- step
-id: "review"
-type: "magi"
-parent: "review-needed"
-branch: "yes"
-
----
-
-Review the previous output and explain its unresolved assumptions.
-
---- step
-id: "skip-review"
-type: "shell"
-parent: "review-needed"
-branch: "no"
-
----
-
-```bash
-printf 'No further review requested'
-```
-````
-
-For deterministic retry completion, a validator step produces JSON and an until
-step tests its field. This minimal example succeeds on its first iteration;
-replace the shell body with a real validator to retry actual candidates:
-
-````markdown
---- step
-id: "retry-until-valid"
-type: "until"
-stopStepId: "validate"
-stopPath: "valid"
-stopEquals: true
-maxIterations: 3
----
-
---- step
-id: "validate"
-type: "shell"
-parent: "retry-until-valid"
-outputType: "json"
-
----
-
-```bash
-printf '%s' '{"valid":true}'
-```
-````
-
-These are step-block examples; prepend the frontmatter shown above to make a
-standalone definition. `maxIterations` defaults to ten when omitted. Folder
-orchestrators can express equivalent control flow with native JavaScript;
-Markdown control flow uses these explicit child relationships.
-An explicit `maxIterations` is rounded down and clamped to 1–100.
-
-### Output substitution
-
-Declarative prompts, shell commands, and tool arguments support:
-
-- `{{step-id.output}}`: the prior step's raw output.
-- `{{step-id.json}}`: its raw output encoded as a JSON string literal.
-- `{{step-id.field}}`: a top-level field from JSON output.
-- `{{step-id.field.json}}`: that field encoded as a JSON literal.
-- `{{item}}`, `{{item.field}}`, and `{{item.field.json}}`: current loop input.
-- `{{outer.item}}` and additional `outer.` prefixes: enclosing loop input.
-
-Inputs use the same output-map syntax: `{{notes.output}}` for `inputs.notes`.
-In a tool JSON body, a string consisting of exactly one `.json` token is decoded
-back into a native value. For example, `"limit": "{{options.limit.json}}"` passes
-a number when `inputs.options` is an object with a numeric `limit`. Embedded
-tokens such as `"prefix {{options.limit}}"` remain strings. A `.json` token is
-JSON encoding, not shell escaping; avoid inserting untrusted text directly into
-shell code. Use a folder helper's `env` option for arbitrary user text.
-
-A required token that cannot be resolved fails the step. Add `?` inside a token
-when absence is intentional, such as `{{previous-draft.output?}}`. JSON-encoded
-optional values become an empty string literal when missing. Arbitrary
-expressions and nested field paths are not supported by this substitution
-syntax.
-
 ## Paths and artifacts
 
 `@/` means the shared Clara data root (`~/.clara`); `~/` means the service
-owner's OS home. A Markdown playbook without `cwd` defaults to
-`~/.clara/playbooks/artifacts/<id>/`. Folder defaults are described above.
+owner's OS home. Folder execution-directory defaults are described above.
 
 Inside playbook-aware path strings:
 
@@ -945,10 +679,8 @@ run tool returns a durable ID; the run HTTP endpoint instead streams SSE.
 
 - `GET /api/playbooks`: list serialized definitions, including invalid entries
   that remain editable.
-- `POST /api/playbooks`: create a Markdown definition from `name`.
-- `GET /api/playbooks/<id>`: read definition and editable source under `markdown`.
-- `PUT /api/playbooks/<id>`: save `{ "markdown": "..." }`. For a folder, that
-  source is the orchestrator JavaScript despite the transport field name.
+- `POST /api/playbooks`: create a disabled folder playbook from `name`.
+- `GET /api/playbooks/<id>`: read the serialized definition; read or edit source through the files API.
 - `DELETE /api/playbooks/<id>`: delete a user definition/override.
 - `GET /api/playbooks/<id>/files`: list sibling files.
 - `POST /api/playbooks/<id>/files`: create a sibling file with `name` and `content`.
@@ -983,9 +715,9 @@ inspect its partial result and start a fresh run deliberately.
 
 Implementation:
 
-- [Definitions and overlays](../src/lib/server/playbooks/definitions.ts),
-  [folder file editing](../src/lib/server/playbooks/folder-files.ts), and
-  [loader](../src/lib/server/playbooks/loader.ts).
+- [Native definitions and files](../packages/playbook-runtime/definitions.go),
+  [definitions adapter](../src/lib/server/playbooks/definitions.ts),
+  [folder file editing](../src/lib/server/playbooks/folder-files.ts).
 - [Orchestrator helpers](../src/lib/server/playbooks/orchestrator-runner.ts),
   [declarative executor](../src/lib/server/playbooks/executor.ts), and
   [execution engine](../src/lib/server/playbooks/execution-engine.ts).

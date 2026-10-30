@@ -1,11 +1,15 @@
-# Playbook runtime storage
+# Playbook definitions and runtime storage
 
 Go port of Clara's queue and execution-record storage. It preserves the existing
 `~/.clara/playbook-runtime/` layout, checksummed JSON envelopes, allocation state,
 queue ordering, deduplication, run/step/output/event interfaces, restart recovery,
 and linked one-day retention. It reads existing TypeScript-written records directly.
 
-The package owns storage and its recovery timer. Playbook definitions, execution,
+The package also owns folder definitions, metadata patches, file editing, complete
+copy-on-first-edit overrides, creation, and deletion. Markdown prompt files remain
+ordinary sibling files; standalone Markdown definitions are not supported.
+
+The package owns execution storage and its recovery timer. Execution,
 model/tool calls, live streams, run logs, orchestrator checkpoints, permissions,
 and tool-job protection remain with their existing owners. Device pairing remains
 independent of execution storage.
@@ -36,3 +40,11 @@ overlapping pending operations, idempotent retry, interrupted physical deletion,
 selective event reads, and active-queue polling. TypeScript integration tests cover
 the real native owner, callback retry, lost replies, runner resumption, automatic
 recovery, and retention.
+
+`testdata/definitions-predecessor.json` captures 17 folder-file operations from
+TypeScript at `fb03fbb8`, including the exact final file contents. The adapter
+comparison keeps that behavior checked after removal of standalone Markdown.
+Numeric metadata accepts equivalent numeric strings and stores canonical numbers.
+
+Creation chooses an unused ID across files and folders in both definition roots.
+Unpublished creation and copy stages are hidden and excluded from discovery.
