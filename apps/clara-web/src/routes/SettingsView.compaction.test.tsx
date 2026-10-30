@@ -128,3 +128,17 @@ it("saves the presence count from Identity, including zero, and retains it after
 	await settle()
 	expect(field("Presence messages in context").value).toBe("0")
 })
+
+it("edits the scheduled autonomy quiet period in Automation settings", async () => {
+	const { save, client } = await mount("Automation")
+	expect(field("Wait after normal chats (minutes)").value).toBe("10")
+	input("Wait after normal chats (minutes)", "12")
+	act(() => [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click())
+	await settle()
+	expect(save.mock.calls.at(-1)?.[0].autonomy?.generic?.minIdleMs).toBe(720000)
+	await act(async () => {
+		await client.invalidateQueries({ queryKey: ["settings"] })
+	})
+	await settle()
+	expect(field("Wait after normal chats (minutes)").value).toBe("12")
+})

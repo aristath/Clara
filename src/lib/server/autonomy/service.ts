@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
 import { autonomySchedules } from "./schedule"
 import { cycleCompletedAt } from "./cycle-work"
-import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
+import { readAgentBusyState } from "../core/agent-busy"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, loadProfileRecords, runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
@@ -44,6 +44,13 @@ export interface AutonomyTickOptions {
 	signal?: AbortSignal
 }
 
+function autonomyBusy(kind: AutonomyKind, minIdleMs?: number, now = Date.now()): boolean {
+	const state = readAgentBusyState({ now, recentChatBusyMs: minIdleMs })
+	return kind === "generic"
+		? state.recentChat.remainingMs > 0 || state.active.some((work) => work.kind === "chat")
+		: state.busy
+}
+
 let autonomyStarted = false
 let scheduledController = new AbortController()
 const scheduler = new AutonomyScheduler({
@@ -80,12 +87,7 @@ const scheduler = new AutonomyScheduler({
 			}
 		return scopes
 	},
-	busy: (scope) =>
-		scope.kind === "generic"
-			? false
-			: defaultIsAgentBusy({
-					recentChatBusyMs: scope.minIdleMs,
-				}),
+	busy: (scope) => autonomyBusy(scope.kind, scope.minIdleMs),
 	run: (scope) =>
 		runAutonomyTick({
 			kind: scope.kind,
@@ -119,11 +121,7 @@ async function runAutonomyTickForSession(
 		return { ran: false, response: null }
 	}
 
-	const isBusy =
-		options.isAgentBusy ??
-		(kind === "generic"
-			? () => false
-			: () => defaultIsAgentBusy({ now, recentChatBusyMs: momentSettings.minIdleMs }))
+	const isBusy = options.isAgentBusy ?? (() => autonomyBusy(kind, momentSettings.minIdleMs, now))
 	if (isBusy()) {
 		return { ran: false, response: null }
 	}

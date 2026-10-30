@@ -86,7 +86,19 @@ export function latestChatMessageAt(userIds = knownUserIds()): number | null {
 					isInternalSessionMetadata(JSON.stringify(chat.metadata.meta))
 				)
 					continue
-				for (const message of chat.messages) timestamp = Math.max(timestamp ?? 0, message.created_at)
+				for (const message of chat.messages)
+					timestamp = Math.max(timestamp ?? 0, message.created_at, message.finalized_at ?? 0)
+				// Empty, failed and cancelled turns can finish without leaving an assistant message.
+				for (const value of Object.values(chat.state?.runs ?? {})) {
+					const run = value as { status?: string; updatedAt?: number } | null
+					if (
+						run &&
+						["done", "error", "cancelled", "interrupted"].includes(run.status ?? "") &&
+						typeof run.updatedAt === "number" &&
+						Number.isFinite(run.updatedAt)
+					)
+						timestamp = Math.max(timestamp ?? 0, run.updatedAt)
+				}
 			}
 			if (timestamp !== null && (latest === null || timestamp > latest)) latest = timestamp
 		} catch {
