@@ -1,5 +1,5 @@
 {
-	"description": "Choose my rest after this autonomous cycle finishes, including its tool work. Minutes default to 5; 0 continues immediately, 480 rests eight hours. Only my current autonomy session changes. Read autonomy.md for the full rules.",
+	"description": "Set the interval before this autonomy session's next cycle, after its current work finishes.",
 	"has_content": false,
 	"show_content": false,
 	"continue_on_result": false,
@@ -11,6 +11,5 @@
 		}
 	},
 	"tool_call": "autonomy_rest",
-	"tool_call_args": { "minutes": "$props.minutes" },
-	"examples": ["<rest/>", "<rest minutes=\"0\"/>", "<rest minutes=\"30\"/>", "<rest minutes=\"480\"/>"]
+	"tool_call_args": { "minutes": "$props.minutes" }
 }
