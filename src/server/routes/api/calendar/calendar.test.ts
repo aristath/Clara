@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setEventHandleForTests, createEventStore, type EventHandle } from "$lib/server/events/store"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import type { CalendarEntry } from "@clara/shared"
@@ -170,19 +170,16 @@ it("interprets date-string HTTP ranges in the configured timezone", async () => 
 })
 
 it("bounds and continues a calendar containing only todos", async () => {
-	const base = await todos.createItem({ title: "Due", dueAt: "2026-01-01 09:00" })
-	const items = Array.from({ length: 1001 }, (_, index) => ({ ...base, id: index + 1 }))
-	const read = vi.spyOn(todos, "queryItemsResult").mockReturnValue({ items, warnings: [] })
-	try {
-		const first = (await (await GET(request("http://test/api/calendar"))).json()) as CalendarPage
-		expect(first.entries).toHaveLength(1000)
-		expect(first.truncated).toBe(true)
-		const second = (await (
-			await GET(request(`http://test/api/calendar?cursor=${first.nextCursor}`))
-		).json()) as CalendarPage
-		expect(second.entries.map((row: { id: string }) => row.id)).toEqual(["todo:1001"])
-		expect(second.nextCursor).toBeNull()
-	} finally {
-		read.mockRestore()
-	}
+	await todos.createItem({ title: "Due", dueAt: "2026-01-01 09:00" })
+	const base = JSON.parse(readFileSync(join(todoRoot, "active/1.json"), "utf8")) as Record<string, unknown>
+	for (let id = 2; id <= 1001; id++)
+		writeFileSync(join(todoRoot, `active/${id}.json`), JSON.stringify({ ...base, id }))
+	const first = (await (await GET(request("http://test/api/calendar"))).json()) as CalendarPage
+	expect(first.entries).toHaveLength(1000)
+	expect(first.truncated).toBe(true)
+	const second = (await (
+		await GET(request(`http://test/api/calendar?cursor=${first.nextCursor}`))
+	).json()) as CalendarPage
+	expect(second.entries.map((row) => row.id)).toEqual(["todo:1001"])
+	expect(second.nextCursor).toBeNull()
 })

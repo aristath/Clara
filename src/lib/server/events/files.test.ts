@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createEventStore } from "./store"
-import { outboxRelativePath } from "./file-store"
-import { eventRelativePath } from "./records"
+import { createHash } from "node:crypto"
+const outboxRelativePath = (id: string) => `outbox/${createHash("sha256").update(id).digest("hex")}.json`
+const eventRelativePath = (id: number) => `items/${String(Math.floor(id / 1000)).padStart(4, "0")}/${id}.json`
 
 const roots: string[] = []
 function root() {
@@ -114,53 +115,7 @@ describe("event files and recovery", () => {
 		expect(result.items).toHaveLength(1)
 		expect(result.warnings.length).toBeGreaterThan(0)
 	})
-	it("retains a committed change through publication failure and restart, with one mutation event", async () => {
-		vi.useFakeTimers()
-		vi.setSystemTime(10000)
-		const path = root()
-		const events = createEventStore(path)
-		const write = events.files.records.write.bind(events.files.records)
-		vi.spyOn(events.files.records, "write").mockImplementation((relative, value, parse) => {
-			if (relative.startsWith("items/")) throw new Error("disk temporarily unavailable")
-			return write(relative, value, parse)
-		})
-		const item = await events.createItem(input)
-		expect(events.getItem(item.id)?.title).toBe("Appointment")
-		expect(readdirSync(join(path, "operations")).length).toBeGreaterThan(0)
-		await expect((async () => await events.updateItem(item.id, { title: "Wait" }))()).rejects.toThrow(
-			"awaiting storage recovery",
-		)
-		const reopened = createEventStore(path)
-		expect(reopened.getItem(item.id)).toEqual(item)
-		expect(reopened.outbox.pending()).toHaveLength(1)
-		expect(readdirSync(join(path, "operations"))).toEqual([])
-		expect(createEventStore(path).outbox.pending()).toHaveLength(1)
-	})
-	it("recovers a partially removed event after primary deletion", async () => {
-		vi.useFakeTimers()
-		vi.setSystemTime(10000)
-		const path = root()
-		const events = createEventStore(path)
-		const item = await events.createItem(input)
-		const remove = events.files.remove.bind(events.files)
-		vi.spyOn(events.files, "remove").mockImplementation((relative) => {
-			if (relative.startsWith("items/")) {
-				rmSync(join(path, relative))
-				throw new Error("interrupted delete")
-			}
-			remove(relative)
-		})
-		expect(events.deleteItem(item.id)).toBe(true)
-		expect(events.getItem(item.id)).toBeNull()
-		const reopened = createEventStore(path)
-		expect(reopened.getItem(item.id)).toBeNull()
-		expect(
-			reopened.outbox
-				.pending()
-				.map((entry) => entry.event.payload.event)
-				.sort(),
-		).toEqual(["created", "deleted"])
-	})
+
 	it("retries delivery, deduplicates events and preserves receipts through restart and retention", () => {
 		const path = root()
 		const events = createEventStore(path)

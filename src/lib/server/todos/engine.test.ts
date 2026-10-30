@@ -22,10 +22,10 @@ afterEach(() => {
 it("shares one store between async mutations and synchronous reads, preserving concurrent edits", async () => {
 	const directory = temporary()
 	const client = createGoQuery(
-		() => resolve(".bin/todos"),
-		() => resolve("scripts/todos-worker.mjs"),
+		() => resolve(".bin/agenda"),
+		() => resolve("scripts/go-store-worker.mjs"),
 	)
-	const scope = { directory, calendarConfig: resolve("data/calendar.json") }
+	const scope = { domain: "todos", directory, calendarConfig: resolve("data/calendar.json") }
 	const created = await client.async<TodoItem>({
 		...scope,
 		op: "create",
@@ -44,19 +44,19 @@ it("shares one store between async mutations and synchronous reads, preserving c
 
 it("rejects missing async transports and executables and recovers on the next request", async () => {
 	const root = temporary(),
-		script = join(root, "scripts/todos-worker.mjs"),
-		executable = join(root, ".bin/todos")
+		script = join(root, "scripts/go-store-worker.mjs"),
+		executable = join(root, ".bin/agenda")
 	const client = createGoQuery(
 		() => executable,
 		() => script,
 	)
 	await expect(client.async({})).rejects.toThrow(/Cannot find module/)
 	mkdirSync(join(root, "scripts"))
-	copyFileSync(resolve("scripts/todos-worker.mjs"), script)
+	copyFileSync(resolve("scripts/go-store-worker.mjs"), script)
 	await expect(client.async({})).rejects.toThrow(/ENOENT/)
 	mkdirSync(join(root, ".bin"))
-	symlinkSync(resolve(".bin/todos"), executable)
-	expect(await client.async({ op: "query", directory: join(root, "data") })).toEqual([])
+	symlinkSync(resolve(".bin/agenda"), executable)
+	expect(await client.async({ domain: "todos", op: "query", directory: join(root, "data") })).toEqual([])
 })
 
 it.each(["process.exit(7)", 'throw new Error("I/O worker crashed")'])(
@@ -70,7 +70,7 @@ it.each(["process.exit(7)", 'throw new Error("I/O worker crashed")'])(
 		)
 		const source = `
 import {createGoQuery} from ${JSON.stringify(pathToFileURL(resolve("src/lib/server/core/go-engine.ts")).href)}
-const client=createGoQuery(()=>${JSON.stringify(resolve(".bin/todos"))},()=>${JSON.stringify(script)})
+const client=createGoQuery(()=>${JSON.stringify(resolve(".bin/agenda"))},()=>${JSON.stringify(script)})
 const settled=Promise.allSettled([client.async({}),client.async({})])
 try {client({});throw new Error("Worker failure was ignored")}catch(error){console.log(error.message)}
 console.log((await settled).map(result=>result.status).join(","))
@@ -140,7 +140,7 @@ createInterface({input:process.stdin}).on("line",line=>{
 	)
 	const { port1, port2 } = new MessageChannel()
 	const { port1: reply, port2: workerReply } = new MessageChannel()
-	const worker = new Worker(resolve("scripts/todos-worker.mjs"), {
+	const worker = new Worker(resolve("scripts/go-store-worker.mjs"), {
 		workerData: { port: port2, executable },
 		transferList: [port2],
 		stderr: true,
@@ -173,8 +173,8 @@ it("keeps timers and synchronous reads responsive during a slow native recurrenc
 	const directory = temporary()
 	const source = `
 import {createGoQuery} from ${JSON.stringify(pathToFileURL(resolve("src/lib/server/core/go-engine.ts")).href)}
-const query=createGoQuery(()=>${JSON.stringify(resolve(".bin/todos"))},()=>${JSON.stringify(resolve("scripts/todos-worker.mjs"))})
-const scope={directory:${JSON.stringify(directory)},calendarConfig:${JSON.stringify(resolve("data/calendar.json"))}}
+const query=createGoQuery(()=>${JSON.stringify(resolve(".bin/agenda"))},()=>${JSON.stringify(resolve("scripts/go-store-worker.mjs"))})
+const scope={domain:"todos",directory:${JSON.stringify(directory)},calendarConfig:${JSON.stringify(resolve("data/calendar.json"))}}
 await query.async({...scope,op:"create",input:{title:"Slow",dueAt:"2026-01-01 09:00",recurrence:{frequency:"secondly",bySetPosition:[2]}}})
 query.async({...scope,op:"update",id:1,patch:{done:true}}).catch(()=>{})
 setTimeout(()=>{

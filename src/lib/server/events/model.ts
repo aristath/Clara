@@ -201,19 +201,3 @@ export async function previousRecurrenceOccurrence(
 ) {
 	return await adjacent(at, recurrence, instant, inclusive, "previous")
 }
-export function itemMatchesQuery(item: EventItem, query: string): boolean {
-	const tokens = query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-	const haystack = [
-		item.title,
-		item.description,
-		item.duration,
-		JSON.stringify(item.exceptions),
-		JSON.stringify(item.inclusionRules),
-		JSON.stringify(item.metadata),
-		JSON.stringify(item.at),
-		JSON.stringify(item.recurrence),
-	]
-		.join(" ")
-		.toLocaleLowerCase()
-	return tokens.every((token) => haystack.includes(token))
-}

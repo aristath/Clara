@@ -12,7 +12,7 @@ import (
 	calendar "github.com/aristath/go-calendar"
 )
 
-var calendarResponse = calendar.ResponseBytes
+var calendarExecute = calendar.Evaluate
 
 type store struct {
 	files      *fileStore
@@ -49,7 +49,15 @@ func (s *store) calendar(q Object) (Object, error) {
 		resume := s.suspend()
 		defer resume()
 	}
-	output, err := calendarResponse(context.Background(), input, config)
+	var request calendar.Request
+	if err := calendar.DecodeInput(input, &request); err != nil {
+		return nil, err
+	}
+	result, err := calendarExecute(context.Background(), request, config)
+	if err != nil {
+		return nil, err
+	}
+	output, err := jsonBytes(result, false)
 	if err != nil {
 		return nil, err
 	}

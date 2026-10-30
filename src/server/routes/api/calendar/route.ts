@@ -1,15 +1,11 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
-import { queryCalendarEntries } from "$lib/server/calendar/entries"
+import { queryStoredCalendarEntries } from "$lib/server/calendar/entries"
 import { calendarConfig } from "$lib/server/events/engine"
-import { getEventHandle } from "$lib/server/events/store"
-import { getTodoHandle } from "$lib/server/todos/store"
 
 export async function GET({ url, request }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	const range = calendarRange(url)
-	const events = getEventHandle().queryItemsResult({ query })
-	const todos = getTodoHandle().queryItemsResult()
-	const result = await queryCalendarEntries(events.items, todos.items, {
+	const result = await queryStoredCalendarEntries({
 		query,
 		from: range?.from ?? -8_640_000_000_000_000,
 		to: range?.to ?? 8_640_000_000_000_000,
@@ -20,7 +16,7 @@ export async function GET({ url, request }: RequestEvent) {
 	return json({
 		...result,
 		timeZone: calendarConfig().timeZone,
-		warnings: [...events.warnings, ...todos.warnings, ...(result.warnings ?? [])],
+		warnings: result.warnings ?? [],
 	})
 }
 

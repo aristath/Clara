@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
 	"os"
@@ -137,27 +138,8 @@ func ParseRecord(data []byte, id string) (Record, error) {
 	}
 	return r, Validate(r, id)
 }
-func RealDirectory(path string) error {
-	p, e := filepath.Abs(path)
-	if e != nil {
-		return e
-	}
-	for {
-		info, e := os.Lstat(p)
-		if e == nil {
-			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				return errors.New("Each runtime directory must be a real directory, not a symlink")
-			}
-		} else if !os.IsNotExist(e) {
-			return e
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return nil
-		}
-		p = parent
-	}
-}
+func RealDirectory(path string) error { return storage.RealDirectory(path) }
+
 func ReadRecord(path, id string) (Record, error) {
 	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if e != nil {
@@ -178,14 +160,7 @@ func ReadRecord(path, id string) (Record, error) {
 	}
 	return ParseRecord(data, id)
 }
-func flushDirectory(directory string) error {
-	f, e := os.Open(directory)
-	if e != nil {
-		return e
-	}
-	defer f.Close()
-	return syncFile(f)
-}
+func flushDirectory(path string) error { return storage.FlushDirectory(path, syncFile) }
 
 // Narrow filesystem calls allow fault tests to exercise publication boundaries.
 var replaceFile = os.Rename
@@ -194,49 +169,12 @@ var removeFile = os.Remove
 var readRecord = ReadRecord
 
 // published distinguishes failure before publication from a failed final flush.
-func atomicWrite(path string, data []byte, exclusive bool) (published bool, err error) {
-	directory := filepath.Dir(path)
-	if err = RealDirectory(directory); err != nil {
-		return
-	}
-	if err = os.MkdirAll(directory, 0700); err != nil {
-		return
-	}
-	if info, e := os.Lstat(path); e == nil {
-		if !info.Mode().IsRegular() {
-			return false, errors.New("Runtime records must be regular files")
-		}
-	} else if !os.IsNotExist(e) {
-		return false, e
-	}
-	f, e := os.CreateTemp(directory, "."+filepath.Base(path)+"-*.tmp")
-	if e != nil {
-		return false, e
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if e = f.Chmod(0600); e == nil {
-		_, e = f.Write(data)
-	}
-	if e == nil {
-		e = syncFile(f)
-	}
-	closeErr := f.Close()
-	if e == nil {
-		e = closeErr
-	}
-	if e != nil {
-		return false, e
-	}
+func atomicWrite(path string, data []byte, exclusive bool) (bool, error) {
+	publish := replaceFile
 	if exclusive {
-		e = os.Link(tmp, path)
-	} else {
-		e = replaceFile(tmp, path)
+		publish = os.Link
 	}
-	if e != nil {
-		return false, e
-	}
-	return true, flushDirectory(directory)
+	return storage.AtomicWrite(path, data, publish, syncFile)
 }
 
 type PublishedError struct{ Cause error }

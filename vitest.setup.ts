@@ -37,6 +37,21 @@ vi.mock("node:os", async () => {
 	return { ...actual, homedir: () => directory }
 })
 
+// Only tests with a mocked clock send a fixed timestamp to the native store.
+// Production must sample Go's live clock after normalization and queue delays.
+vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./src/lib/server/core/agenda-engine")>()
+	const withClock = (request: Record<string, unknown>) =>
+		vi.isFakeTimers() || vi.isMockFunction(Date.now) ? { now: Date.now(), ...request } : request
+	return {
+		...actual,
+		agendaQuery: <T>(request: Record<string, unknown>) => actual.agendaQuery<T>(withClock(request)),
+		agendaQueryAsync: <T>(request: Record<string, unknown>) => actual.agendaQueryAsync<T>(withClock(request)),
+		agendaCalendarQuery: <T>(request: Record<string, unknown>, signal?: AbortSignal) =>
+			actual.agendaCalendarQuery<T>(withClock(request), signal),
+	}
+})
+
 afterAll(async () => {
 	if (testData.directory) {
 		const { rmSync } = await import("node:fs")
