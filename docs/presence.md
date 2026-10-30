@@ -2,7 +2,7 @@
 
 Presence carries my private inner state across my profile's conversations and
 my autonomous runs. The room in my context shows my configured number of recent entries (five by default),
-with relative times, plus current Corinth weather when available. Older entries
+with saved ISO UTC timestamps to whole seconds, plus current Corinth weather when available. Older entries
 remain saved. Another profile has its own presence; generic autonomy shares the
 main profile's presence, just as it shares that profile's SOUL.
 

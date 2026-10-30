@@ -289,7 +289,7 @@ Formatted past/upcoming occurrence sections within 14 days on either side of now
 
 ### `{{ROOM}}`
 
-Current profile's configured recent unique presence entries, newest first with relative times, plus optional cached outside weather. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
+Current profile's configured recent unique presence entries, newest first with saved ISO UTC timestamps to whole seconds, plus optional cached outside weather. Timestamps remain stable as time passes. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
 
 ### `{{DISCOVERY_TOOL_NAMES}}`
 

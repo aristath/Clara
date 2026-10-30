@@ -2,7 +2,7 @@ import { legacyPresence } from "./test-fixtures"
 import { describe, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { PresenceStore, presenceStore } from "./store"
-import { relativePresenceTime, roomContext } from "./context"
+import { roomContext } from "./context"
 import { currentRoomWeather } from "./weather"
 vi.mock("./weather", () => ({ currentRoomWeather: vi.fn(() => Promise.resolve(undefined)) }))
 
@@ -20,24 +20,32 @@ describe("the room", () => {
 			expect(presenceStore().list().entries).toHaveLength(7)
 		})
 	})
-	it("uses relative times for minutes, hours, days and just-saved entries", () => {
-		const now = Date.now(),
-			age = (ms: number) => relativePresenceTime(new Date(now - ms).toISOString(), now)
-		expect(age(1_000)).toBe("just now")
-		expect(age(5 * 60_000)).toBe("5 minutes ago")
-		expect(age(2 * 3_600_000)).toBe("2 hours ago")
-		expect(age(3 * 86_400_000)).toBe("3 days ago")
+	it("keeps saved UTC timestamps stable to whole seconds as the clock advances", async () => {
+		const now = Date.parse("2026-10-30T06:15:00.123Z")
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now)
+		try {
+			await runWithUserContext("room-stable-timestamps", async () => {
+				const saved = presenceStore().write("I feel curious.", "stable-time", now)
+				const initial = await roomContext()
+				expect(initial).toBe('- 2026-10-30T06:15:00Z: "I feel curious."')
+				clock.mockReturnValue(now + 3 * 86_400_000)
+				expect(await roomContext()).toBe(initial)
+				expect(presenceStore().read(saved.id)).toEqual(saved)
+			})
+		} finally {
+			clock.mockRestore()
+		}
 	})
 	it("includes only the latest five original states with weather and retains older history", async () => {
 		await runWithUserContext("room-profile", async () => {
-			for (let i = 0; i < 7; i++) presenceStore().write(`state ${i}`, `room-${i}`, Date.now() - 60_000 * (7 - i))
+			const now = Date.parse("2026-10-30T06:15:00Z")
+			for (let i = 0; i < 7; i++) presenceStore().write(`state ${i}`, `room-${i}`, now - 60_000 * (7 - i))
 			vi.mocked(currentRoomWeather).mockResolvedValueOnce("14°C, overcast")
 			const room = await roomContext()
-			expect(room).toContain('1 minute ago: "state 6"')
+			expect(room).toContain('2026-10-30T06:14:00Z: "state 6"')
 			expect(room).not.toContain('"state 0"')
 			expect(room).not.toContain('"state 1"')
 			expect(room).toContain("Outside in Corinth: 14°C, overcast.")
-			expect(room).not.toContain(new Date().toISOString().slice(0, 10))
 			expect(presenceStore().list().entries).toHaveLength(7)
 		})
 	})
