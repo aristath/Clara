@@ -1,16 +1,9 @@
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from "node:fs"
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import * as records from "../files/records"
-import {
-	AutomationFiles,
-	automationFiles,
-	closeAutomationFiles,
-	relativeRecord,
-	PendingAutomationSave,
-	AutomationStorageError,
-} from "./files"
+import * as engine from "./engine"
+import { AutomationFiles, automationFiles, closeAutomationFiles, relativeRecord, PendingAutomationSave } from "./files"
 import { createAutomationStore, getAutomationStore, __setAutomationStoreForTests } from "./store"
 import { runWithUserContext } from "../core/users"
 import { enqueueAutomationEvent, pendingAutomationEvents } from "./event-outbox"
@@ -31,27 +24,76 @@ const rule = {
 	action: { kind: "record" as const },
 	authority: "observation" as const,
 }
-it("recovers an interrupted atomic cooldown/run write on restart without repeating admission", async () => {
+for (const afterCommit of [false, true])
+	it(`retains one admission across a lost reply ${afterCommit ? "after" : "before"} commit`, async () => {
+		const store = createAutomationStore(root)
+		await store.createRule(rule, 1000)
+		const original = engine.automationQuery
+		let lost = false
+		vi.spyOn(engine, "automationQuery").mockImplementation((request, settled) => {
+			if (!lost && request.op === "filesCommitPrepared") {
+				lost = true
+				if (afterCommit) original(request)
+				throw new Error("native pipe disconnected")
+			}
+			return original(request, settled)
+		})
+		let pending: PendingAutomationSave | undefined
+		try {
+			store.beginRun(rule.id, "one", { text: "preserved" }, 2000)
+		} catch (error) {
+			pending = error as PendingAutomationSave
+		}
+		expect(pending).toBeInstanceOf(PendingAutomationSave)
+		expect(lost).toBe(true)
+		const result = pending!.retry() as { run: { id: string; createdAt: number } }
+		closeAutomationFiles(root)
+		const reopened = createAutomationStore(root)
+		const duplicate = reopened.beginRun(rule.id, "one", {}, 2100)
+		expect(duplicate).toMatchObject({
+			duplicate: true,
+			run: { id: result.run.id, triggerPayload: { text: "preserved" }, createdAt: 2000 },
+		})
+		expect(reopened.getRule(rule.id)?.lastFiredAt).toBe(2000)
+		expect(reopened.listRuns(rule.id)).toHaveLength(1)
+	})
+
+it("preserves a pending admission across explicit close and reopening", async () => {
 	const store = createAutomationStore(root)
 	await store.createRule(rule, 1000)
-	const original = records.writeRecord
-	let fail = true
-	vi.spyOn(records, "writeRecord").mockImplementation((path, copy) => {
-		if (fail && path.includes("/rules/") && copy.revision > 1) throw new Error("disk unavailable")
-		return original(path, copy)
-	})
-	expect(() => store.beginRun(rule.id, "one", { text: "preserved" }, 2000)).toThrow(PendingAutomationSave)
-	expect(() => store.getRule(rule.id)).toThrow(AutomationStorageError)
-	fail = false
+	const pendingDirectory = join(root, "pending")
+	const savedDirectory = join(root, "pending-saved")
+	let pending: PendingAutomationSave | undefined
+	try {
+		store.atomic(() => {
+			const result = store.beginRun(rule.id, "one", { text: "preserved" }, 2000)
+			renameSync(pendingDirectory, savedDirectory)
+			writeFileSync(pendingDirectory, "temporarily unavailable")
+			return result
+		})
+	} catch (error) {
+		pending = error as PendingAutomationSave
+	}
+	expect(pending).toBeInstanceOf(PendingAutomationSave)
 	closeAutomationFiles(root)
+	expect(() => pending!.retry()).toThrow(PendingAutomationSave)
+	rmSync(pendingDirectory)
+	renameSync(savedDirectory, pendingDirectory)
+	const result = pending!.retry() as { run: { id: string } }
 	const reopened = createAutomationStore(root)
+	expect(reopened.getRun(result.run.id)).toMatchObject({
+		triggerEventId: "one",
+		triggerPayload: { text: "preserved" },
+		createdAt: 2000,
+	})
 	expect(reopened.beginRun(rule.id, "one", {}, 2100)).toMatchObject({
 		duplicate: true,
-		run: { triggerPayload: { text: "preserved" }, createdAt: 2000 },
+		run: { id: result.run.id },
 	})
 	expect(reopened.getRule(rule.id)?.lastFiredAt).toBe(2000)
 	expect(reopened.listRuns(rule.id)).toHaveLength(1)
 })
+
 it("reports damaged canonical payloads and erases them on privacy deletion", () => {
 	const files = automationFiles(root)
 	files.put("events", "unsafe/../id", { id: "unsafe/../id", deliveredAt: null, event: { text: "private" } }, [
@@ -85,11 +127,11 @@ it("polls active work and performs dedupe without reading historical bodies", as
 		4000,
 	)
 	store.files.metadata("runs")
-	const read = vi.spyOn(records, "readRecord")
+	for (const meta of store.files.metadata("runs"))
+		writeFileSync(join(root, relativeRecord("runs", meta.id), "body.json"), "damaged history")
 	expect(store.findRunForEvent(rule.id, "new")).toBeNull()
 	expect(store.listOpenRuns()).toEqual([])
 	expect(pendingAutomationEvents(store, 4000)).toHaveLength(1)
-	expect(read.mock.calls.filter(([path]) => path.includes("/runs/"))).toEqual([])
 })
 it("resolves separate explicit and async user contexts without reusing the first user", async () => {
 	__setAutomationStoreForTests(null)
@@ -111,3 +153,101 @@ it("paginates creation-time ties in stable ID order across reopening", async () 
 	closeAutomationFiles(root)
 	expect(createAutomationStore(root).listRuns(rule.id)).toEqual(all)
 })
+it("reinstates an unpublished admission guard before another request reaches a fresh native owner", async () => {
+	const store = createAutomationStore(root)
+	await store.createRule(rule, 1000)
+	const original = engine.automationQuery
+	let first = true
+	let context: Record<string, unknown> = {}
+	vi.spyOn(engine, "automationQuery").mockImplementation((request, settled) => {
+		if (first && request.op === "filesCommitPrepared") {
+			first = false
+			context = { directory: request.directory, handle: request.handle }
+			throw new Error("worker died before journal publication")
+		}
+		return original(request, settled)
+	})
+	let pending: PendingAutomationSave | undefined
+	try {
+		store.beginRun(rule.id, "one", { text: "preserved" }, 2000)
+	} catch (error) {
+		pending = error as PendingAutomationSave
+	}
+	expect(pending).toBeInstanceOf(PendingAutomationSave)
+	original({ ...context, op: "close" })
+	expect(() => store.beginRun(rule.id, "one", { text: "later" }, 2100)).toThrow("admission will retry")
+	const firstRun = pending!.retry() as { run: { id: string } }
+	expect(store.beginRun(rule.id, "one", {}, 2200)).toMatchObject({
+		duplicate: true,
+		run: { id: firstRun.run.id, triggerPayload: { text: "preserved" } },
+	})
+	expect(store.listRuns(rule.id)).toHaveLength(1)
+})
+it("releases a retained publication after native recovery confirms it and does not rewrite it", async () => {
+	const store = createAutomationStore(root)
+	await store.createRule(rule, 1000)
+	const original = engine.automationQuery
+	let failed = false
+	let saved: Record<string, unknown> = {}
+	const requests: Record<string, unknown>[] = []
+	vi.spyOn(engine, "automationQuery").mockImplementation((request, settled) => {
+		requests.push(request)
+		if (!failed && request.op === "filesCommitPrepared") {
+			failed = true
+			saved = request
+			throw new Error("reply unavailable")
+		}
+		return original(request, settled)
+	})
+	let pending: PendingAutomationSave | undefined
+	try {
+		store.beginRun(rule.id, "one", {}, 2000)
+	} catch (error) {
+		pending = error as PendingAutomationSave
+	}
+	expect(pending).toBeInstanceOf(PendingAutomationSave)
+	original(saved)
+	expect(store.getRule(rule.id)?.lastFiredAt).toBe(2000)
+	const count = requests.filter((request) => request.op === "filesCommitPrepared").length
+	const result = pending!.retry() as { run: { id: string } }
+	expect(requests.filter((request) => request.op === "filesCommitPrepared")).toHaveLength(count)
+	expect(store.getRun(result.run.id)?.triggerEventId).toBe("one")
+	expect(requests.at(-1)?.retained).toEqual([])
+})
+it("keeps unpublished admission protected after the actual native worker exits", async () => {
+	const store = createAutomationStore(root)
+	await store.createRule(rule, 1000)
+	const original = engine.automationQuery
+	let failed = false
+	let context: Record<string, unknown> = {}
+	vi.spyOn(engine, "automationQuery").mockImplementation((request, settled) => {
+		if (!failed && request.op === "filesCommitPrepared") {
+			failed = true
+			context = { directory: request.directory, handle: request.handle }
+			throw new Error("journal not yet published")
+		}
+		return original(request, settled)
+	})
+	let pending: PendingAutomationSave | undefined
+	try {
+		store.beginRun(rule.id, "one", { text: "preserved" }, 2000)
+	} catch (error) {
+		pending = error as PendingAutomationSave
+	}
+	expect(pending).toBeInstanceOf(PendingAutomationSave)
+	const writer = JSON.parse(readFileSync(join(root, "writer.json"), "utf8")) as { pid: number }
+	process.kill(writer.pid, "SIGKILL")
+	await vi.waitFor(
+		() => {
+			original({ ...context, op: "filesEnsure" })
+		},
+		{ timeout: 10000 },
+	)
+	expect(() => store.beginRun(rule.id, "one", { text: "later" }, 2100)).toThrow("admission will retry")
+	const first = pending!.retry() as { run: { id: string } }
+	expect(store.beginRun(rule.id, "one", {}, 2200)).toMatchObject({
+		duplicate: true,
+		run: { id: first.run.id, triggerPayload: { text: "preserved" } },
+	})
+	expect(store.listRuns(rule.id)).toHaveLength(1)
+}, 15000)

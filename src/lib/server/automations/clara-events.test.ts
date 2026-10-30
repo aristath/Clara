@@ -80,8 +80,10 @@ describe("Clara automation activity bridge", () => {
 		const onError = vi.fn()
 		bridge = createClaraAutomationEventBridge({ store, onError })
 		bridge.start()
-		const save = vi.spyOn(store.files, "put").mockImplementationOnce(() => {
-			throw new Error("outbox unavailable")
+		const query = store.files.query.bind(store.files)
+		const save = vi.spyOn(store.files, "query").mockImplementation((op, args) => {
+			if (op === "eventEnqueue") throw new Error("outbox unavailable")
+			return query(op, args)
 		})
 		emitActivity({ type: "chat.finished", runId: "failed" })
 		await Promise.resolve()

@@ -1,16 +1,20 @@
 # Core automations
 
-Current automations are structured rules in the active user's server-owned `automations/` files.
-See [storage, recovery and migration](automation-storage.md).
+Automations are structured rules in the active user's server-owned `automations/` files.
+The [Go automations package](../packages/automations/README.md) owns rule normalization,
+matching, schedule planning, run transitions, and durable event/effect records. It runs in
+`.bin/agenda` with the existing calendar and todo owners. TypeScript supplies user context,
+application timers, activity subscriptions, and calls to the existing action integrations.
+See [storage and recovery](automation-storage.md).
 [Playbooks](playbooks.md) provide executable
 procedures. Device-global coordination does not mean automation rules are stored
-in server-owned `playbook-runtime/` files. Rules belong to their user and execute in Core. [store.ts](../src/lib/server/automations/store.ts) owns the contract.
+in server-owned `playbook-runtime/` files. Rules belong to their user and execute in Core. [store.ts](../src/lib/server/automations/store.ts) preserves the application contract.
 
 ## Rule contract
 
 A rule includes a stable ID, name, revision, enabled/archive state, typed trigger/action, explicit authority, cooldown, retention, creator, and
 last-fired time. Supported trigger kinds are `time`, `calendar`, `todo`,
-and `clara`. Actions are `record`, `notify`, `todo_create`, `ask_clara`, .
+and `clara`. Actions are `record`, `notify`, `todo_create`, `ask_clara`.
 
 Authority is one of observation, recommendation, preparation, confirmation, or
 execution.
