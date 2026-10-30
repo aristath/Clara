@@ -74,11 +74,7 @@ const DOCUMENT_TYPES: Record<string, string> = {
 	".zip": "application/zip",
 }
 
-const PROTECTED_PATHS = [
-	/^\.sessions\.sqlite(?:-.+)?$/,
-	/^edge(?:\/|$)/,
-	/^shared\/(?:service-auth|telegram|telegram-state|users)\.json$/,
-]
+const PROTECTED_PATHS = [/^edge(?:\/|$)/, /^shared\/(?:service-auth|telegram|telegram-state|users)\.json$/]
 
 export interface WorkspaceFileEntry {
 	name: string
