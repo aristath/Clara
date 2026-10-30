@@ -7,7 +7,7 @@ import type { Settings, MemoryTaxonomies } from "@clara/shared"
 import * as config from "./markdown-config"
 import * as llm from "../integrations/llm"
 import { MarkdownMemoryEngine } from "./markdown-engine"
-import { createMemoryRecord, memoryText } from "./records"
+import { createMemoryRecord, patchMemoryRecord, memoryText } from "./records"
 import { originalAccounts } from "./user-history"
 import { processMemoryCapture } from "./consolidation"
 import { publishRevisions } from "./revision-publication"
@@ -37,15 +37,15 @@ const labels = (subject: string, aliases: string[] = []): MemoryTaxonomies => ({
 	aliases: aliases.map((text) => ({ type: "text", text })),
 })
 const revision = (subject: string, text: string, replaces: string[] = [], aliases: string[] = []): MemoryRevision => ({
+	title: subject,
 	subject,
 	aliases,
 	replaces,
 	text,
-	taxonomies: {},
+	taxonomies: { memory_type: [{ type: "text", text: "event" }], topics: [{ type: "text", text: subject }] },
 })
-const plan = (memories: MemoryRevision[] = [], already_covered: string[] = []): RevisionPlan => ({
+const plan = (memories: MemoryRevision[] = []): RevisionPlan => ({
 	memories,
-	already_covered,
 	needs_context: [],
 })
 async function seed(text: string, subject?: string, aliases: string[] = []) {
@@ -185,7 +185,7 @@ it("reviews a mistaken no-change decision and adds the overlooked information", 
 		Promise.resolve(
 			proposed
 				? plan([revision("Mary", "Mary plays bass and now also teaches piano.", [prior.record.id])])
-				: plan([], [prior.record.id]),
+				: plan([revision("Mary", memoryText(prior.record), [prior.record.id])]),
 		),
 	)
 	await processMemoryCapture(settings, incoming.record.id, undefined, request)
@@ -193,18 +193,60 @@ it("reviews a mistaken no-change decision and adds the overlooked information", 
 	expect(request).toHaveBeenCalledTimes(2)
 })
 it("does not rewrite or re-embed an unchanged account when a repeat adds no evidence", async () => {
-	const prior = await seed("Mary plays bass.", "Mary"),
+	const first = await capture("Mary plays bass.")
+	await processMemoryCapture(settings, first.record.id, undefined, () =>
+		Promise.resolve(plan([revision("Mary", "Mary plays bass.")])),
+	)
+	const prior = await get(first.record.id),
 		incoming = await capture("Mary plays bass.")
 	await engine.run("embed", { ids: [prior.record.id] })
 	embeddingInputs = []
 	const before = readFileSync(join(root, prior.path), "utf8")
 	await processMemoryCapture(settings, incoming.record.id, undefined, () =>
-		Promise.resolve(plan([], [prior.record.id])),
+		Promise.resolve(plan([revision("Mary", memoryText(prior.record), [prior.record.id])])),
 	)
 	expect(readFileSync(join(root, prior.path), "utf8")).toBe(before)
 	expect(embeddingInputs.filter((text) => text.includes("subject"))).toHaveLength(0)
 	expect((await get(incoming.record.id)).record.id).toBe(prior.record.id)
 	expect(readConsolidation(root).pending).toEqual({})
+})
+it("reviews titles on creation and after edits while preserving the memory ID and original account", async () => {
+	const original = "Mary teaches piano."
+	const incoming = await capture(original, original)
+	const run = async (title: string) =>
+		processMemoryCapture(settings, incoming.record.id, undefined, (input, proposed) => {
+			const result = revision("Mary", input.incoming.text)
+			result.title = proposed ? title : "A draft title"
+			return Promise.resolve(plan([result]))
+		})
+	await run("Mary’s piano teaching")
+	const saved = await get(incoming.record.id)
+	expect(saved.record.title).toBe("Mary’s piano teaching")
+	expect(saved.record.body).toContain("# Mary’s piano teaching\n")
+	expect(saved.record.taxonomies?.memory_type).toEqual([{ type: "text", text: "event" }])
+	expect(readConsolidation(root).pending).toEqual({})
+	await patchMemoryRecord(engine, saved.record.id, saved.hash, { body: "Mary teaches piano and plays bass." })
+	expect(readConsolidation(root).pending[saved.record.id]).toEqual({ owner: "test", retryAt: 0 })
+	await run("Mary’s musical life")
+	const updated = await get(saved.record.id)
+	expect(updated.record.title).toBe("Mary’s musical life")
+	expect(updated.record.body).toContain("# Mary’s musical life\n")
+	expect(updated.record.body).not.toContain("# Mary’s piano teaching")
+	expect(updated.record.created_at).toBe(saved.record.created_at)
+	expect(memoryText(updated.record)).toBe("Mary teaches piano and plays bass.")
+	expect(originalAccounts(updated.record.body!, updated.record.sources).map((a) => a.text)).toEqual([original])
+	expect(readConsolidation(root).pending).toEqual({})
+})
+it("keeps an edit queued when the previous publication is still awaiting embedding refresh", async () => {
+	const incoming = await capture("Mary teaches piano.")
+	await publishRevisions(engine, incoming, [], plan([revision("Mary", "Mary teaches piano.")]))
+	expect(readConsolidation(root).transaction?.published).toBe(true)
+	const saved = await get(incoming.record.id)
+	await patchMemoryRecord(engine, saved.record.id, saved.hash, { body: "Mary now teaches violin." })
+	await finishConsolidation(engine)
+	expect(readConsolidation(root).transaction).toBeUndefined()
+	expect(readConsolidation(root).pending[saved.record.id]).toEqual({ owner: "test", retryAt: 0 })
+	expect(memoryText((await get(saved.record.id)).record)).toBe("Mary now teaches violin.")
 })
 it("attaches a new account only to the revised memory and leaves omitted candidates untouched", async () => {
 	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
@@ -227,14 +269,18 @@ it("attaches a new account only to the revised memory and leaves omitted candida
 	expect((await get(nora.record.id)).hash).toBe(nora.hash)
 	expect((await get(other.record.id)).hash).toBe(other.hash)
 })
-it("adds supporting evidence only to an account explicitly marked already covered", async () => {
+it("reviews metadata and adds supporting evidence without changing already-covered text", async () => {
 	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
 		other = await seed("John attended a library workshop with Nora Example.", "Nora Example")
 	const text = "John attended a library workshop with Jane."
 	const incoming = await capture(text, text)
-	await publishRevisions(engine, incoming, [jane, other], plan([], [jane.record.id]))
+	const result = revision("Jane Example", memoryText(jane.record), [jane.record.id], ["Jane"])
+	result.title = "John’s library workshop with Jane"
+	await publishRevisions(engine, incoming, [jane, other], plan([result]))
 	await finishConsolidation(engine)
 	const covered = await get(jane.record.id)
+	expect(covered.record.title).toBe("John’s library workshop with Jane")
+	expect(covered.record.taxonomies?.topics).toEqual([{ type: "text", text: "Jane Example" }])
 	expect(memoryText(covered.record)).toBe(memoryText(jane.record))
 	expect(
 		originalAccounts(covered.record.body!, covered.record.sources).some((account) => account.text === text),
@@ -256,6 +302,7 @@ it("gathers all known fragments and permits distinct dates in the final coherent
 		b.record.id,
 	])
 	output.taxonomies = {
+		...output.taxonomies,
 		event_time: [
 			{ type: "time", time: { date: "2005" } },
 			{ type: "time", time: { date: "2026" } },
@@ -396,7 +443,11 @@ it.each(["provisional", "unconsolidated"])(
 it("rejects unknown references and malformed metadata before publication", async () => {
 	expect(() =>
 		parseRevisionPlan(
-			'{"memories":[{"subject":"X","aliases":[],"replaces":[],"text":"X","taxonomies":{"time":[{"type":"time","time":{"date":"2026-99-01"}}]}}],"already_covered":[]}',
+			JSON.stringify(
+				plan([
+					{ ...revision("X", "X"), taxonomies: { time: [{ type: "time", time: { date: "2026-99-01" } }] } },
+				]),
+			),
 		),
 	).toThrow("taxonomy")
 	const incoming = await capture("Mary plays bass.")
@@ -438,8 +489,11 @@ it("can fetch context requested by the reviewer and accounts for a previously ov
 		}
 		return Promise.resolve(
 			reviewed
-				? plan([revision("Rowan’s bicycle", "Rowan rides a bicycle.")], [myra.record.id])
-				: plan([], [myra.record.id]),
+				? plan([
+						revision("Rowan’s bicycle", "Rowan rides a bicycle."),
+						revision("Mary", memoryText(myra.record), [myra.record.id]),
+					])
+				: plan([revision("Mary", memoryText(myra.record), [myra.record.id])]),
 		)
 	}
 	await processMemoryCapture(settings, incoming.record.id, undefined, request)
@@ -563,8 +617,9 @@ it.each([false, true])(
 		const prior = await seed("Mary plays bass.", "Mary"),
 			incoming = await capture("Mary plays bass.")
 		await processMemoryCapture(settings, incoming.record.id, undefined, () =>
-			Promise.resolve(plan([], [prior.record.id])),
+			Promise.resolve(plan([revision("Mary", memoryText(prior.record), [prior.record.id])])),
 		)
+		const reviewed = await get(prior.record.id)
 		const ledger = readConsolidation(root)
 		ledger.pending[incoming.record.id] = { owner: "test", retryAt: 0 }
 		writeConsolidation(root, ledger)
@@ -579,7 +634,7 @@ it.each([false, true])(
 		expect(request).not.toHaveBeenCalled()
 		expect(readConsolidation(root).pending).toEqual({})
 		if (deleted) await expect(get(prior.record.id)).rejects.toThrow()
-		else expect((await get(prior.record.id)).hash).toBe(prior.hash)
+		else expect((await get(prior.record.id)).hash).toBe(reviewed.hash)
 	},
 )
 it("preserves existing typed identity links when the model supplies only descriptive metadata", async () => {

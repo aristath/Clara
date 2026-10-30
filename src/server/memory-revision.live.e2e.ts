@@ -152,7 +152,21 @@ it.skipIf(!testConfig.memoryRevisionLive)(
 			let reviews = 0
 			await processMemoryCapture(settings, correction.id, undefined, async (input, proposed, signal, window) => {
 				if (!proposed)
-					return { memories: [], already_covered: input.existing.map((m) => m.id), needs_context: [] }
+					return {
+						memories: input.existing.map((m) => ({
+							title: m.title ?? m.subject ?? "Existing account",
+							subject: m.subject ?? "Existing account",
+							aliases: m.aliases ?? [],
+							replaces: [m.id],
+							text: m.text,
+							taxonomies: {
+								...m.taxonomies,
+								memory_type: [{ type: "text" as const, text: "event" }],
+								topics: [{ type: "text" as const, text: m.subject ?? "Existing account" }],
+							},
+						})),
+						needs_context: [],
+					}
 				process.stdout.write("Review repair: waiting for idle\n")
 				await waitForIdle(signal)
 				process.stdout.write("Review repair: inference started\n")

@@ -33,6 +33,7 @@ const account = (doc: EngineDocument): RevisionAccount => {
 	const name = textLabels(subject)[0]
 	return {
 		id: doc.record.id,
+		title: doc.record.title,
 		text: memoryText(doc.record),
 		...(name ? { subject: name, aliases: textLabels(aliases) } : {}),
 		taxonomies,
@@ -161,13 +162,9 @@ export async function processMemoryCapture(
 			if (!revisionInputFits(settings, routing, window))
 				throw new Error("Incoming account exceeds the model context; it remains pending")
 			const portions = await checked(routing, [], {})
-			if (
-				portions.needs_context.length ||
-				portions.already_covered.length ||
-				portions.memories.some((m) => m.replaces.length)
-			)
+			if (portions.needs_context.length || portions.memories.some((m) => m.replaces.length))
 				throw new Error("Invalid focused routing result")
-			const combined: RevisionPlan = { memories: [], already_covered: [], needs_context: [] },
+			const combined: RevisionPlan = { memories: [], needs_context: [] },
 				previous = new Map<string, EngineDocument>()
 			for (const portion of portions.memories) {
 				const routed: EngineDocument = {
@@ -213,17 +210,10 @@ export async function processMemoryCapture(
 					)
 				const reviewed = await checked(focus, docs, {})
 				combined.memories.push(...reviewed.memories)
-				combined.already_covered.push(...reviewed.already_covered)
 				combined.needs_context.push(...reviewed.needs_context)
 				for (const doc of docs) previous.set(doc.record.id, doc)
 			}
-			plan = {
-				...combined,
-				already_covered: [...new Set(combined.already_covered)].filter(
-					(id) => !combined.memories.some((m) => m.replaces.includes(id)),
-				),
-				needs_context: [...new Set(combined.needs_context)],
-			}
+			plan = { ...combined, needs_context: [...new Set(combined.needs_context)] }
 			selected = { incoming: selected.incoming, documents: [...previous.values()] }
 		}
 		signal?.throwIfAborted()

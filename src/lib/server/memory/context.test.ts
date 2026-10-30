@@ -122,10 +122,29 @@ it("recalls every final subject after a multi-subject revision without historica
 	await loadRecollections("chat", settings, files)
 	await publishRevisions(captureEngine, await captureEngine.run("get", { id: original.id }), [], {
 		memories: [
-			{ subject: "Bicycle", aliases: [], replaces: [], text: "The bike is blue.", taxonomies: {} },
-			{ subject: "Mary", aliases: [], replaces: [], text: "Mary teaches piano.", taxonomies: {} },
+			{
+				title: "Bicycle",
+				subject: "Bicycle",
+				aliases: [],
+				replaces: [],
+				text: "The bike is blue.",
+				taxonomies: {
+					memory_type: [{ type: "text", text: "event" }],
+					topics: [{ type: "text", text: "music" }],
+				},
+			},
+			{
+				title: "Mary",
+				subject: "Mary",
+				aliases: [],
+				replaces: [],
+				text: "Mary teaches piano.",
+				taxonomies: {
+					memory_type: [{ type: "text", text: "event" }],
+					topics: [{ type: "text", text: "music" }],
+				},
+			},
 		],
-		already_covered: [],
 		needs_context: [],
 	})
 	await finishConsolidation(captureEngine)
@@ -262,8 +281,19 @@ it("recalls the complete compiled account, including its context cost, after mer
 		await engine.run("get", { id: incoming.id }),
 		await Promise.all([one, two].map((m) => engine.run("get", { id: m.id }))),
 		{
-			memories: [{ subject: "Mary", aliases: [], replaces: [one.id, two.id], text: complete, taxonomies: {} }],
-			already_covered: [],
+			memories: [
+				{
+					title: "Mary",
+					subject: "Mary",
+					aliases: [],
+					replaces: [one.id, two.id],
+					text: complete,
+					taxonomies: {
+						memory_type: [{ type: "text", text: "event" }],
+						topics: [{ type: "text", text: "music" }],
+					},
+				},
+			],
 			needs_context: [],
 		},
 	)

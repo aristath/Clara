@@ -30,7 +30,7 @@ export async function memoryCompletion(
 	}
 	// A memory response is an atomic document. Proxy streaming recovery can join
 	// partial attempts into one invalid document; let the worker retry whole jobs.
-	const reply = await createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "background").chat.completions.create(
+	const reply = await createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "normal").chat.completions.create(
 		request,
 		{
 			signal: bounded,

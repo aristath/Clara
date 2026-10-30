@@ -14,7 +14,7 @@ or confirmed as already present. A processed account has no entry in the existin
 The ordinary path uses two isolated main-model requests:
 
 1. **Revision:** receive the incoming account and relevant current memories, and
-   propose complete accounts with metadata. Organise subjects, incorporate new
+   propose complete accounts with titles and metadata. Organise subjects, incorporate new
    information, remove repetition and reconcile corrections together.
 2. **Review:** receive the same incoming and current accounts plus the proposal.
    Repair omissions, overlooked subjects and incorrect no-change decisions, while
@@ -37,9 +37,12 @@ published as a successful revision. Replies are parsed without reconstructing or
 repairing their contents, then checked against the full record contract.
 
 A proposal names the existing records it incorporates and the full resulting
-accounts. New accounts have no replaced IDs. `already_covered` identifies only supplied accounts already containing incoming
-information. Those accounts retain their text and receive the incoming account as
-supporting evidence. Unrelated candidates are omitted from the plan entirely and
+accounts. Every result has a title and nonempty `memory_type` and `topics` text labels.
+Both stages reconsider the title against the complete account on every revision;
+an appropriate existing title can stay. New accounts have no replaced IDs.
+Accounts already containing the information retain their exact text while their
+title and labels are reviewed and the incoming evidence is attached.
+Unrelated candidates are omitted from the plan entirely and
 remain untouched. Either request can ask for specific additional context. Repeating an
 unresolved context request defers the capture instead of looping indefinitely.
 
@@ -86,14 +89,19 @@ Existing accounts are updated in place when possible, preserving IDs and creatio
 dates. Unaffected records stay unchanged. Source evidence and graph references
 survive merges; retired IDs retain the existing alias/retry behaviour. Different
 dates can coexist in a final account rather than blocking a legitimate narrative.
+Edits through the memory tools or API queue the saved account for the same review.
 
 Publication checks the hashes of the incoming account and supplied current
 records. A manual edit or deletion invalidates an outdated proposal. After
 publication, embedding refresh can be deferred without making the new accounts
 unreadable or restoring old versions over subsequent edits. Only changed search
 content needs re-embedding. The pending job and publication plan remain until that
-refresh finishes. Identical repeated information does not rewrite an unchanged
+refresh finishes. Identical repeated information with unchanged titles and labels does not rewrite an unchanged
 account; new source evidence can still be attached without re-embedding its text.
+
+Inference requests use the router's existing priorities: interactive chat first,
+memory workers at normal priority, and subconscious runs at background priority.
+Priority orders queued requests; it does not interrupt a request already running.
 
 Memory search already embeds long accounts in chunks and ranks their strongest
 match. Recall supplies the complete matching account. Fewer records are therefore

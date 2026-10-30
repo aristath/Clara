@@ -24,22 +24,32 @@ export function revisionResponseFormat(accounts: { id: string }[]) {
 		],
 	}
 	const fields = {
+		title: { ...text, pattern: "^[^\\r\\n]+$" },
 		subject: text,
 		aliases: strings,
 		replaces: references,
 		text,
-		taxonomies: { type: "object", additionalProperties: { type: "array", items: value } },
+		taxonomies: {
+			type: "object",
+			properties: Object.fromEntries(
+				["memory_type", "topics"].map((name) => [
+					name,
+					{
+						type: "array",
+						minItems: 1,
+						items: object({ type: { const: "text" }, text }),
+					},
+				]),
+			),
+			required: ["memory_type", "topics"],
+			additionalProperties: { type: "array", items: value },
+		},
 	}
 	const schema = {
 		...object({
 			memories: {
 				type: "array",
 				items: object(fields),
-			},
-			already_covered: {
-				...references,
-				description:
-					"Only existing memories that already contain the incoming information. They receive its supporting account without changing their text. Omit unrelated memories entirely.",
 			},
 			needs_context: strings,
 		}),
