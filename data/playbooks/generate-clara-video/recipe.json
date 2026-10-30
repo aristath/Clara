@@ -3,8 +3,8 @@
 	"default_subjects": ["Clara"],
 	"models": {
 		"wan-remix": {
-			"width": 544,
-			"height": 736,
+			"width": 576,
+			"height": 320,
 			"frames": 49,
 			"fps": 16,
 			"steps": 8,
@@ -22,8 +22,8 @@
 			"temporal_overlap": 8
 		},
 		"minimax-h3": {
-			"width": 1024,
-			"height": 608,
+			"width": 576,
+			"height": 320,
 			"duration_seconds": 4,
 			"steps": 5,
 			"guidance": 1,
