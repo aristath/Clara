@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+
+	"github.com/aristath/go-storage/jsonvalue"
 )
 
 type jobStore struct {
@@ -423,7 +425,7 @@ func (s *jobStore) hasConversation(session string) (bool, error) {
 }
 func (s *jobStore) transferContinuation(source *Object) error {
 	event := obj(source.Get("event"))
-	id := "notice-" + jsString(event.Get("id"))
+	id := "notice-" + jsonvalue.String(event.Get("id"))
 	old, err := s.files.get(id)
 	if err != nil {
 		return err
