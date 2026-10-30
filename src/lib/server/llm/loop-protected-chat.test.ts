@@ -39,6 +39,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 					{ model: "model", seed: 42, messages: [{ role: "user", content: "Hello" }], stream: true },
 					{
 						signal: controller.signal,
+						requestHeaders: { "x-inference-priority": "background" },
 						loopGuard: { repeats: 3, checkIntervalMs: 0 },
 						retryObservations: () => Promise.resolve([receipt]),
 						onLoopDetected: ({ attempt }) => {
@@ -51,6 +52,12 @@ describe("streamLoopProtectedChatCompletion", () => {
 		expect(sent.map((request) => request.seed)).toEqual([42, 43, 44])
 		expect(sent[1].messages).toEqual([{ role: "user", content: "Hello" }, receipt])
 		expect(sent[2].messages).toEqual(sent[1].messages)
+		for (let call = 1; call <= 3; call++)
+			expect(create).toHaveBeenNthCalledWith(
+				call,
+				expect.anything(),
+				expect.objectContaining({ headers: { "x-inference-priority": "background" } }),
+			)
 	})
 	it.each([false, true])(
 		"propagates SDK cancellation instead of a successful stream (partial output=%s)",

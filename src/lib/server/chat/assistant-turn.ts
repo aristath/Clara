@@ -23,7 +23,7 @@ export { completionTokenBudget } from "./model-request"
 import { saveContextSnapshot } from "./context-snapshot"
 import { chatsDirectory } from "./file-store"
 import type { ChatModelRequest } from "@clara/shared"
-import { acquireSubconcious } from "../integrations/subconcious-admission"
+import { trackSubconciousInference } from "../integrations/subconcious-activity"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -43,7 +43,7 @@ interface ChatUsageSnapshot {
 
 export interface AssistantTurnInput {
 	innerVoice?: boolean
-	/** Foreground use of the subconscious connection shares its admission queue. */
+	/** Track foreground use of the subconscious connection in the activity indicator. */
 	subconsciousModel?: boolean
 	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
@@ -175,10 +175,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		pendingReasoning = ""
 	}
 	const request = buildModelRequest(input)
-	const releaseSubconcious =
-		input.innerVoice || input.subconsciousModel
-			? await acquireSubconcious(!!input.innerVoice, input.signal)
-			: undefined
+	const releaseSubconcious = input.innerVoice || input.subconsciousModel ? trackSubconciousInference() : undefined
 
 	let streamError: unknown = null
 	try {
