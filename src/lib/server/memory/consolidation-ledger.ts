@@ -289,6 +289,14 @@ export async function memoryOperation<C extends keyof EngineCommands>(
 				writeConsolidation(engine.root, ledger)
 			}
 		}
+		if (command === "update" && owner) {
+			const ledger = readConsolidation(engine.root)
+			const id = (value as EngineCommands["update"][0]).record.id!
+			ledger.pending[id] = { owner, retryAt: 0 }
+			// An older publication must not acknowledge an edit made during its embedding refresh.
+			if (ledger.transaction?.pending) delete ledger.transaction.pending[id]
+			writeConsolidation(engine.root, ledger)
+		}
 		return result
 	})
 }

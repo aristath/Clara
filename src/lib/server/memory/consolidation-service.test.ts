@@ -12,6 +12,7 @@ import { MemoryConsolidator } from "./consolidation-service"
 let server: Server,
 	settings: Settings,
 	requests: Record<string, unknown>[],
+	priorities: (string | string[] | undefined)[],
 	hold: boolean,
 	release: () => void,
 	time: number,
@@ -21,6 +22,7 @@ const workers: MemoryConsolidator[] = []
 beforeEach(async () => {
 	completion = "normal"
 	requests = []
+	priorities = []
 	hold = false
 	release = () => undefined
 	time = 0
@@ -39,6 +41,7 @@ beforeEach(async () => {
 				return
 			}
 			requests.push(body)
+			priorities.push(req.headers["x-inference-priority"])
 			const reply = () => {
 				if (res.writableEnded || res.destroyed) return
 				const payload = JSON.parse((body.messages as { content: string }[])[1].content) as {
@@ -49,14 +52,17 @@ beforeEach(async () => {
 				const result = {
 					memories: [
 						{
+							title: "Remembering Rowan’s dog",
 							subject: "Rowan’s dog",
 							aliases: [],
 							replaces: payload.existing.map((m) => m.id),
 							text: "Rowan’s dog died around 2011; he is unsure and still misses him.",
-							taxonomies: {},
+							taxonomies: {
+								memory_type: [{ type: "text", text: "event" }],
+								topics: [{ type: "text", text: "loss" }],
+							},
 						},
 					],
-					already_covered: [],
 					needs_context: [],
 				}
 				res.writeHead(200, { "content-type": "application/json" })
@@ -149,6 +155,7 @@ it("acknowledges captures immediately, waits five idle minutes, and uses two iso
 	time = 300000
 	await w.tick()
 	expect(requests).toHaveLength(2)
+	expect(priorities).toEqual(["normal", "normal"])
 	expect(readConsolidation(e.root).pending).toEqual({})
 	expect(memoryText((await e.run("get", { id: existing.id })).record)).toContain("around 2011")
 	for (const [index, request] of requests.entries()) {
