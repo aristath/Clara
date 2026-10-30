@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-store"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import { playbookContentHash } from "./hash"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { folderToPlaybookDefinition } from "./loader"
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
@@ -368,8 +367,10 @@ describe("playbook queue worker", () => {
 	})
 
 	it("rejects an interrupted LLM-based capture before replaying it under deterministic capture", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-memory-language-resume-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-memory-language-resume-"))
+		const dir = join(root, "contract-test")
 		try {
+			mkdirSync(dir)
 			writeFileSync(join(dir, "playbook.json"), JSON.stringify({ name: "Contract test", enabled: true }))
 			writeFileSync(join(dir, "playbook.js"), "await result({ saved: true })")
 			const scriptPath = join(dir, "playbook.js")
@@ -378,7 +379,12 @@ describe("playbook queue worker", () => {
 			// with incompatible metadata or reinterpret its saved retelling.
 			writeFileSync(scriptPath, '/* global prompt */\nawait prompt("prepare-memory.md", { useTools: false })\n')
 			writeFileSync(join(dir, "prepare-memory.md"), "Generate an optional organized retelling.")
-			const definition = folderToPlaybookDefinition(dir, "contract-test")
+			const { getPlaybook } = await vi.importActual<typeof import("./definitions")>("./definitions")
+			const definition = getPlaybook("contract-test", {
+				corePlaybookDir: root,
+				userPlaybookDir: join(root, "user"),
+			})
+			if (!definition) throw new Error("Fixture playbook not found")
 			const oldHash = playbookContentHash(definition)
 			writeFileSync(scriptPath, current)
 			rmSync(join(dir, "prepare-memory.md"))
@@ -398,7 +404,7 @@ describe("playbook queue worker", () => {
 				"Playbook definition changed since this run started; cannot resume automatically",
 			)
 		} finally {
-			rmSync(dir, { recursive: true, force: true })
+			rmSync(root, { recursive: true, force: true })
 		}
 	})
 	it("rejects a changed tool path before replaying completed work", async () => {

@@ -14,14 +14,13 @@ import {
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, CircleStop, Play, RefreshCw, RotateCcw, Save, SquarePen, Trash2 } from "lucide-react"
+import { Check, CircleStop, Play, RefreshCw, SquarePen, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
 	applyPlaybookRunEvent,
 	errorMessage,
 	initialPlaybookRunViewState,
 	isAbortError,
-	omit,
 	readPlaybookRunStream,
 	type DefinitionLintResult,
 	reasoningOptions,
@@ -32,7 +31,6 @@ import {
 	type PlaybookRunViewState,
 } from "@clara/shared"
 import { clara } from "../client"
-import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { FolderFilesPane, FolderMetaForm } from "../components/FolderPlaybookEditor"
 import { queryKeys } from "../query-keys"
@@ -43,7 +41,6 @@ export function Playbooks() {
 	const queryClient = useQueryClient()
 	const [selectedId, setSelectedId] = useState<string | null>(null)
 	const [loadedPlaybook, setLoadedPlaybook] = useState<PlaybookPayload | null>(null)
-	const [draftMarkdown, setDraftMarkdown] = useState("")
 	const [lintResult, setLintResult] = useState<DefinitionLintResult | null>(null)
 	const [notice, setNotice] = useState("")
 	const [runInputs, setRunInputs] = useState("")
@@ -79,9 +76,7 @@ export function Playbooks() {
 		enabled: Boolean(activeId),
 	})
 
-	const isFolder = loadedPlaybook?.format === "folder"
-	const dirty = Boolean(loadedPlaybook && !isFolder && draftMarkdown !== loadedPlaybook.markdown)
-	const effectiveDirty = isFolder ? folderFilesDirty || folderMetaDirty : dirty
+	const effectiveDirty = folderFilesDirty || folderMetaDirty
 	const loadedPlaybookInvalid = Boolean(loadedPlaybook && "invalid" in loadedPlaybook && loadedPlaybook.invalid)
 	const running = runView.status === "running"
 
@@ -92,27 +87,9 @@ export function Playbooks() {
 			queryClient.setQueryData(queryKeys.playbooks.detail(playbook.id), playbook)
 			setSelectedId(playbook.id)
 			setLoadedPlaybook(playbook)
-			setDraftMarkdown(playbook.markdown)
 			setLintResult(null)
 			setNotice("")
 			resetRunView()
-		},
-		onError: (error) => setNotice(errorMessage(error)),
-	})
-
-	const saveMutation = useMutation({
-		mutationFn: async () => {
-			if (!loadedPlaybook) throw new Error("No playbook selected")
-			return await clara.playbooks.save(loadedPlaybook.id, draftMarkdown)
-		},
-		onSuccess: (playbook) => {
-			upsertPlaybookInCache(queryClient, playbook)
-			queryClient.setQueryData(queryKeys.playbooks.detail(playbook.id), playbook)
-			setSelectedId(playbook.id)
-			setLoadedPlaybook(playbook)
-			setDraftMarkdown(playbook.markdown)
-			setLintResult(null)
-			setNotice("Saved")
 		},
 		onError: (error) => setNotice(errorMessage(error)),
 	})
@@ -129,7 +106,6 @@ export function Playbooks() {
 			queryClient.removeQueries({ queryKey: queryKeys.playbooks.detail(deletedId) })
 			setSelectedId(null)
 			setLoadedPlaybook(null)
-			setDraftMarkdown("")
 			setLintResult(null)
 			setNotice("Deleted")
 			resetRunView()
@@ -159,7 +135,6 @@ export function Playbooks() {
 	useEffect(() => {
 		if (playbookQuery.data) {
 			setLoadedPlaybook(playbookQuery.data)
-			setDraftMarkdown(playbookQuery.data.markdown)
 			setLintResult(null)
 			setNotice("")
 			setFolderFilesDirty(false)
@@ -167,7 +142,6 @@ export function Playbooks() {
 			resetRunView()
 		} else if (!activeId) {
 			setLoadedPlaybook(null)
-			setDraftMarkdown("")
 			setLintResult(null)
 			setNotice("")
 			setFolderFilesDirty(false)
@@ -245,7 +219,7 @@ export function Playbooks() {
 	async function runPlaybook() {
 		if (!loadedPlaybook) return
 		if (loadedPlaybookInvalid) {
-			setNotice("Fix the playbook Markdown before running.")
+			setNotice("Fix the playbook files before running.")
 			return
 		}
 		if (effectiveDirty) {
@@ -304,13 +278,6 @@ export function Playbooks() {
 		if (id === activeId) return
 		if (effectiveDirty && loadedPlaybook && !confirm(`Discard unsaved changes to "${loadedPlaybook.name}"?`)) return
 		setSelectedId(id)
-	}
-
-	function resetDraft() {
-		if (!loadedPlaybook) return
-		setDraftMarkdown(loadedPlaybook.markdown)
-		setLintResult(null)
-		setNotice("")
 	}
 
 	function deletePlaybook() {
@@ -458,26 +425,6 @@ export function Playbooks() {
 									</Button>
 								</Group>
 								<Group gap="xs">
-									{!isFolder ? (
-										<>
-											<Button
-												leftSection={<RotateCcw size={15} />}
-												onClick={resetDraft}
-												disabled={!dirty || saveMutation.isPending}
-												variant="subtle"
-											>
-												Reset
-											</Button>
-											<Button
-												leftSection={<Save size={15} />}
-												onClick={() => saveMutation.mutate()}
-												loading={saveMutation.isPending}
-												disabled={!dirty || playbookQuery.isLoading}
-											>
-												Save
-											</Button>
-										</>
-									) : null}
 									<Button
 										color="red"
 										leftSection={<Trash2 size={15} />}
@@ -509,7 +456,7 @@ export function Playbooks() {
 								<StatusBanner text={loadedPlaybook.error} tone="error" />
 							) : null}
 
-							{isFolder && loadedPlaybook ? (
+							{loadedPlaybook ? (
 								<div className="playbook-metadata-panel">
 									<FolderMetaForm
 										playbookId={loadedPlaybook.id}
@@ -521,44 +468,15 @@ export function Playbooks() {
 							) : null}
 
 							<div className="playbook-editor-body">
-								{isFolder && loadedPlaybook ? (
+								{playbookQuery.isLoading ? <LoadingPane label="Loading definition" /> : null}
+								{loadedPlaybook ? (
 									<FolderFilesPane
 										playbookId={loadedPlaybook.id}
 										disabled={running}
 										onDirtyChange={setFolderFilesDirty}
 										onNotice={setNotice}
 									/>
-								) : (
-									<div className="playbook-markdown-pane">
-										<Group justify="space-between" align="flex-start" mb={4}>
-											<Text size="xs" fw={800} c="dimmed" tt="uppercase">
-												Playbook Markdown
-											</Text>
-											<Text size="xs" c="dimmed" ta="right" className="playbook-markdown-help">
-												<Code>PLAYBOOK_CWD</Code> / <Code>Playbook_CWD()</Code> current cwd ·{" "}
-												<Code>Playbook_CWD("playbook-id")</Code> another cwd · default{" "}
-												<Code>{"@/playbooks/artifacts/{{playbook-id}}"}</Code>
-											</Text>
-										</Group>
-										{playbookQuery.isLoading ? <LoadingPane label="Loading definition" /> : null}
-										<div className="playbook-editor-textarea">
-											<CodeEditor
-												value={draftMarkdown}
-												onChange={(value) => {
-													setDraftMarkdown(value)
-													setLintResult(null)
-													setNotice("")
-												}}
-												documentId={loadedPlaybook?.id ?? activeId ?? ""}
-												filename={`${loadedPlaybook?.id ?? activeId ?? "playbook"}.md`}
-												language="markdown"
-												disabled={playbookQuery.isLoading}
-												ariaLabel="Playbook Markdown"
-												fillHeight
-											/>
-										</div>
-									</div>
-								)}
+								) : null}
 								<div className="playbook-run-pane">
 									<Textarea
 										label="Run inputs"
@@ -692,18 +610,11 @@ function readStoredReasoningEffort(): string | null {
 
 function upsertPlaybookInCache(queryClient: ReturnType<typeof useQueryClient>, playbook: PlaybookPayload) {
 	queryClient.setQueryData<PlaybookDefinitionEntry[]>(queryKeys.playbooks.all, (current = []) => {
-		const entry = playbookListEntry(playbook)
+		const entry = playbook
 		const exists = current.some((item) => item.id === entry.id)
 		const next = exists ? current.map((item) => (item.id === entry.id ? entry : item)) : [...current, entry]
 		return [...next].sort((a, b) => a.name.localeCompare(b.name))
 	})
-}
-
-function playbookListEntry(playbook: PlaybookPayload): PlaybookDefinitionEntry {
-	// The list view doesn't need the (potentially large) markdown body. The cast is sound:
-	// PlaybookPayload is `PlaybookDefinitionEntry & { markdown }`, so dropping markdown yields the union
-	// back — but `omit`'s `Omit<T, K>` return type can't express that for a discriminated union.
-	return omit(playbook, "markdown") as PlaybookDefinitionEntry
 }
 
 function runStatusColor(status: PlaybookRunViewState["status"]) {

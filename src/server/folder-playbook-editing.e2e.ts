@@ -8,6 +8,7 @@ import {
 	rmSync,
 	writeFileSync,
 	copyFileSync,
+	symlinkSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -82,6 +83,9 @@ beforeAll(async () => {
 
 	// The soul playbook now has its own Core service; keep the original editor test on an isolated fixture.
 	const fixtureAppRoot = join(claraDir, "app")
+	mkdirSync(fixtureAppRoot, { recursive: true })
+	symlinkSync(join(process.cwd(), ".bin"), join(fixtureAppRoot, ".bin"), "dir")
+	symlinkSync(join(process.cwd(), "scripts"), join(fixtureAppRoot, "scripts"), "dir")
 	corePlaybookDir = join(fixtureAppRoot, "data", "playbooks", CORE_PLAYBOOK_ID)
 	mkdirSync(corePlaybookDir, { recursive: true })
 	writeFileSync(
@@ -215,5 +219,22 @@ describe("folder-playbook editing (browser e2e)", () => {
 		// Despite all the edits above, the override lives under the temp data dir and
 		// the shipped core playbook is never mutated.
 		expect(coreHash()).toBe(coreHashBefore)
+	})
+	it("creates and deletes a new folder playbook through the UI", async () => {
+		await page.getByRole("button", { name: "New", exact: true }).click()
+		const folder = join(claraDir, "playbooks", "new-playbook")
+		await waitForFile(join(folder, "playbook.js"))
+		await waitForFile(join(folder, "playbook.json"))
+		await expect
+			.poll(() => page.locator(".playbook-metadata-panel").getByLabel("Name").inputValue())
+			.toBe("New Playbook")
+		await page
+			.locator(".folder-file-list")
+			.getByRole("button", { name: "playbook.js", exact: true })
+			.waitFor({ state: "visible" })
+		expect(await page.getByText("Playbook Markdown", { exact: true }).count()).toBe(0)
+		page.once("dialog", (dialog) => dialog.accept())
+		await page.getByRole("button", { name: "Delete", exact: true }).click()
+		await waitForGone(folder)
 	})
 })

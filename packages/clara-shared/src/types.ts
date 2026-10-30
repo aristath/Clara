@@ -743,12 +743,7 @@ export interface PlaybookDefinition {
 	steps: PlaybookStep[]
 	/** Server-internal absolute path to the playbook folder; stripped before serialization. */
 	playbookDir?: string
-	/**
-	 * How the playbook is stored: a single markdown file or a multi-file folder
-	 * (orchestrator). Derived from `playbookDir` at serialization time; the frontend
-	 * branches on this instead of the (now-stripped) `playbookDir`.
-	 */
-	format?: "markdown" | "folder"
+	format?: "folder"
 	invalid?: false
 }
 /** One editable file inside a folder-based playbook. */
@@ -792,9 +787,7 @@ export type InvalidPlaybookDefinition = Omit<PlaybookDefinition, "invalid"> & {
 	source: "core" | "user"
 }
 export type PlaybookDefinitionEntry = PlaybookDefinition | InvalidPlaybookDefinition
-export type PlaybookPayload = PlaybookDefinitionEntry & {
-	markdown: string
-}
+export type PlaybookPayload = PlaybookDefinitionEntry
 export interface DefinitionLintResult {
 	ok: boolean
 	errors: string[]

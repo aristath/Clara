@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { applyPlaybookRunEvent, initialPlaybookRunViewState, parsePlaybookRunStreamLine } from "./playbook-run-view"
+import {
+	applyPlaybookRunEvent,
+	initialPlaybookRunViewState,
+	parsePlaybookRunStreamLine,
+	readPlaybookRunStream,
+} from "./playbook-run-view"
 
 describe("parsePlaybookRunStreamLine", () => {
 	it("parses SSE data lines", () => {
@@ -74,5 +79,46 @@ describe("applyPlaybookRunEvent", () => {
 			output: "ok",
 			timestamp: "2026-05-07 10:00:00",
 		})
+	})
+})
+
+function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			const encoder = new TextEncoder()
+			for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+			controller.close()
+		},
+	})
+}
+
+describe("readPlaybookRunStream", () => {
+	it("parses events split across chunks", async () => {
+		const events: unknown[] = []
+
+		await readPlaybookRunStream(
+			streamFrom(['data: {"type":"node:token","id":"a","text":"hel"', '}\ndata: {"type":"done"}\n']),
+			(event) => events.push(event),
+		)
+
+		expect(events).toEqual([{ type: "node:token", id: "a", text: "hel" }, { type: "done" }])
+	})
+
+	it("parses a final event without a trailing newline", async () => {
+		const events: unknown[] = []
+
+		await readPlaybookRunStream(streamFrom(['data: {"type":"cancelled"}']), (event) => events.push(event))
+
+		expect(events).toEqual([{ type: "cancelled" }])
+	})
+
+	it("ignores malformed stream lines", async () => {
+		const events: unknown[] = []
+
+		await readPlaybookRunStream(streamFrom(['event: ping\ndata: nope\ndata: {"type":"done"}\n']), (event) =>
+			events.push(event),
+		)
+
+		expect(events).toEqual([{ type: "done" }])
 	})
 })
