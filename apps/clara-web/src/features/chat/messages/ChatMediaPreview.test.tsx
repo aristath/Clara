@@ -69,22 +69,21 @@ it("loads current metadata only on click, exposes the library actions and prompt
 	act(() => modal.querySelector<HTMLImageElement>("img")!.click())
 	expect(onClick).not.toHaveBeenCalled()
 })
-it("preserves read-only actions for shared media", async () => {
+it("allows managing shared subconscious media from chat", async () => {
 	mocks.details.mockResolvedValue({
 		id: "photo",
 		filename: "shared.png",
 		mimeType: "image/png",
 		sizeBytes: 4,
 		url: "/api/assets/photo",
-		readOnly: true,
 		origin: "clara-subconscious",
 	})
 	await mount()
 	await open()
 	const modal = document.querySelector('[role="dialog"]')!
 	expect(modal.textContent).toContain("Clara · subconscious")
-	expect(modal.textContent).not.toContain("Edit details")
-	expect(modal.textContent).not.toContain("Delete")
+	expect(modal.textContent).toContain("Edit details")
+	expect(modal.textContent).toContain("Delete")
 })
 it("keeps unavailable media in a closable error dialog", async () => {
 	mocks.details.mockRejectedValue(new Error("Media unavailable"))

@@ -9,7 +9,7 @@ import { runWithUserContext, userDataDir } from "../core/users"
 import { listMedia, getAvailableAssetTags } from "./media-library"
 import type { MediaRecord } from "./media-records"
 
-it("retains the predecessor's complete library results, ordering, sharing and Unicode matching", async () => {
+it("retains library contents, ordering, sharing and Unicode matching with manageable shared media", async () => {
 	const fixture = JSON.parse(readFileSync("packages/media/testdata/predecessor.json", "utf8")) as {
 		records: { owner: string; record: MediaRecord }[]
 		presets: unknown[]

@@ -638,7 +638,7 @@ it("persists NSFW classification separately from tags, filters it, and validates
 	await call("media_update", { id: asset.id, nsfw: false })
 	expect((await call("media_list", { nsfw: false })).data).toMatchObject({ total: 1 })
 })
-it("lets the primary profile classify only visible Clara expressions without other write access", async () => {
+it("lets the primary profile manage visible Clara expressions while excluding other profiles", async () => {
 	const expression = await runWithUserContext("clara", () =>
 		saveAssetBuffer(Buffer.from("png"), {
 			filename: "expression.png",
@@ -648,12 +648,12 @@ it("lets the primary profile classify only visible Clara expressions without oth
 		}),
 	)
 	expect((await call("media_update", { id: expression.id, nsfw: true }, "ari")).data).toMatchObject({ nsfw: true })
-	expect((await call("media_update", { id: expression.id, nsfw: false, description: "forbidden" }, "ari")).ok).toBe(
-		false,
-	)
+	expect(
+		(await call("media_update", { id: expression.id, nsfw: false, description: "A shared expression" }, "ari")).ok,
+	).toBe(true)
 	expect((await call("media_update", { id: expression.id, nsfw: false }, "bob")).ok).toBe(false)
 	expect((await call("media_get", { id: expression.id, fields: ["nsfw", "description"] }, "clara")).data).toEqual({
-		nsfw: true,
-		description: "",
+		nsfw: false,
+		description: "A shared expression",
 	})
 })

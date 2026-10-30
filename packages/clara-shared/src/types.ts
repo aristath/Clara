@@ -126,7 +126,6 @@ export interface Asset {
 	nsfw?: boolean
 	/** Clara-owned creative output included in the primary profile's library. */
 	origin?: "clara-subconscious"
-	readOnly?: boolean
 	/** Saved generation inputs are available for a new variation. */
 	canRegenerate?: boolean
 }

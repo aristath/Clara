@@ -16,7 +16,6 @@ import {
 import { breathingSelection } from "../integrations/breathing-output"
 import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
 import {
-	assetFromRecord,
 	assetFromVisibleRecord,
 	deleteAsset,
 	getAsset,
@@ -152,14 +151,8 @@ export async function updateMedia(id: string, value: unknown): Promise<Asset | n
 	if (!id.startsWith(PRESET_PREFIX)) {
 		const visible = visibleMediaRecord(id)
 		if (!visible) return null
-		// The primary profile can classify a shared expression, without other write access.
-		if (visible.shared) {
-			if (Object.keys(update).length !== 1 || update.nsfw === undefined) return null
-			const record = runWithUserContext(visible.owner, () => mediaCatalog().update(id, update))
-			return record ? assetFromVisibleRecord({ ...visible, record }) : null
-		}
-		const record = mediaCatalog().update(id, update)
-		return record ? assetFromRecord(record) : null
+		const record = runWithUserContext(visible.owner, () => mediaCatalog().update(id, update))
+		return record ? assetFromVisibleRecord({ ...visible, record }) : null
 	}
 	return editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null
@@ -173,7 +166,11 @@ export async function renameMedia(id: string, filename: unknown): Promise<Asset 
 }
 
 export async function deleteMedia(id: string): Promise<boolean> {
-	if (!id.startsWith(PRESET_PREFIX)) return deleteAsset(id)
+	if (!id.startsWith(PRESET_PREFIX)) {
+		if (await deleteAsset(id)) return true
+		const visible = visibleMediaRecord(id)
+		return visible?.shared ? runWithUserContext(visible.owner, () => deleteAsset(id)) : false
+	}
 	const wasActive = await editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null
 		const filename = id.slice(PRESET_PREFIX.length)

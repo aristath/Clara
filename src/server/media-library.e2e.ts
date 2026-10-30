@@ -619,9 +619,9 @@ describe("media library", () => {
 		}
 	})
 
-	it("shows Clara's shared expressions and both prompts while keeping private inputs and context hidden", async () => {
+	it("manages Clara's shared expressions while keeping private inputs and context hidden", async () => {
 		const { runWithUserContext } = await import("$lib/server/core/users")
-		const { saveAssetBuffer, deleteAsset } = await import("$lib/server/chat/assets")
+		const { saveAssetBuffer, deleteAsset, getAsset, getAssetPath } = await import("$lib/server/chat/assets")
 		const bytes = Buffer.from(
 			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
 			"base64",
@@ -652,7 +652,7 @@ describe("media library", () => {
 			const list = (await (
 				await context.request.get("/api/media?search=Clara-expression")
 			).json()) as MediaLibraryPage
-			expect(list.items).toMatchObject([{ id: shared.id, origin: "clara-subconscious", readOnly: true }])
+			expect(list.items).toMatchObject([{ id: shared.id, origin: "clara-subconscious" }])
 			const meta = (await (
 				await context.request.get(`/api/media/${shared.id}?meta=1`)
 			).json()) as MediaLibraryDetails
@@ -664,18 +664,21 @@ describe("media library", () => {
 			expect((await context.request.get(shared.url)).status()).toBe(200)
 			expect((await context.request.get(privateInput.url)).status()).toBe(404)
 			expect(
-				(await context.request.patch(`/api/media/${shared.id}`, { data: { filename: "stolen.png" } })).status(),
+				(
+					await context.request.patch(`/api/media/${privateInput.id}`, { data: { filename: "private.png" } })
+				).status(),
 			).toBe(404)
-			expect((await context.request.delete(`/api/media/${shared.id}`)).status()).toBe(404)
+			expect((await context.request.delete(`/api/media/${privateInput.id}`)).status()).toBe(404)
 			expect((await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })).ok()).toBe(
 				true,
 			)
 			expect((await other.request.get(shared.url)).status()).toBe(404)
 			expect((await other.request.get(`/api/media/${shared.id}?meta=1`)).status()).toBe(404)
+			expect((await other.request.delete(`/api/media/${shared.id}`)).status()).toBe(404)
 
 			await search(shared.filename)
 			await page.getByText("Clara · subconscious", { exact: true }).waitFor()
-			expect(await page.getByLabel(`Edit details for ${shared.filename}`, { exact: true }).count()).toBe(0)
+			expect(await page.getByLabel(`Edit details for ${shared.filename}`, { exact: true }).count()).toBe(1)
 			await page.getByLabel(`Preview ${shared.filename}`, { exact: true }).click()
 			const dialog = page.getByRole("dialog")
 			const classified = page.waitForResponse(
@@ -701,8 +704,8 @@ describe("media library", () => {
 			expect((await other.request.patch(`/api/media/${shared.id}`, { data: { nsfw: false } })).status()).toBe(404)
 			await dialog.getByText("Clara’s prompt", { exact: true }).waitFor()
 			await dialog.getByText("A quiet garden.", { exact: true }).waitFor()
-			expect(await dialog.getByRole("button", { name: "Edit details", exact: true }).count()).toBe(0)
-			expect(await dialog.getByRole("button", { name: "Delete", exact: true }).count()).toBe(0)
+			expect(await dialog.getByRole("button", { name: "Edit details", exact: true }).count()).toBe(1)
+			expect(await dialog.getByRole("button", { name: "Delete", exact: true }).count()).toBe(1)
 			await dialog.getByRole("button", { name: "Prompt sent to generator" }).click()
 			await dialog.getByText("Clara's identity. A quiet garden. Watercolour.", { exact: true }).waitFor()
 			await page.waitForFunction(
@@ -713,6 +716,30 @@ describe("media library", () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 			await page.screenshot({ path: "/tmp/clara-shared-media-prompts-mobile.png", fullPage: true })
 			await page.getByRole("button", { name: "Close preview" }).click()
+
+			await page.getByLabel(`Edit details for ${shared.filename}`, { exact: true }).click()
+			await page.getByLabel("Filename", { exact: true }).fill("Clara-managed.png")
+			await page.getByLabel("Description", { exact: true }).fill("A garden worth keeping")
+			await page.getByRole("button", { name: "Save details", exact: true }).click()
+			await page.getByRole("dialog").waitFor({ state: "hidden" })
+			expect(runWithUserContext("clara", () => getAsset(shared.id))).toMatchObject({
+				filename: "Clara-managed.png",
+				description: "A garden worth keeping",
+				nsfw: true,
+			})
+			const path = runWithUserContext("clara", () => getAssetPath(shared.id))!
+			const deleted = page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/media/${shared.id}`) && response.request().method() === "DELETE",
+			)
+			await search("Clara-managed.png")
+			await page.getByLabel("Delete Clara-managed.png", { exact: true }).click()
+			await page.getByRole("button", { name: "Delete file", exact: true }).click()
+			expect((await deleted).ok()).toBe(true)
+			expect((await context.request.get(shared.url)).status()).toBe(404)
+			const { existsSync } = await import("node:fs")
+			expect(existsSync(path)).toBe(false)
+			expect(runWithUserContext("clara", () => getAsset(privateInput.id))).not.toBeNull()
 		} finally {
 			await other.close()
 			await page.setViewportSize({ width: 1280, height: 900 })

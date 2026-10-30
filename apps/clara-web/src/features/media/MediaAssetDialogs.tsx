@@ -302,25 +302,23 @@ function AssetDialogs({
 									</Button>
 								)}
 							</Group>
-							{!preview.readOnly && (
-								<Group gap="xs">
-									<Button
-										variant="subtle"
-										leftSection={<Pencil size={15} />}
-										onClick={() => edit(preview)}
-									>
-										Edit details
-									</Button>
-									<Button
-										variant="subtle"
-										color="red"
-										leftSection={<Trash2 size={15} />}
-										onClick={() => remove(preview)}
-									>
-										Delete
-									</Button>
-								</Group>
-							)}
+							<Group gap="xs">
+								<Button
+									variant="subtle"
+									leftSection={<Pencil size={15} />}
+									onClick={() => edit(preview)}
+								>
+									Edit details
+								</Button>
+								<Button
+									variant="subtle"
+									color="red"
+									leftSection={<Trash2 size={15} />}
+									onClick={() => remove(preview)}
+								>
+									Delete
+								</Button>
+							</Group>
 						</Group>
 					</Stack>
 				)}

@@ -9,8 +9,11 @@ edit-details, and delete actions.
 The primary profile also sees Clara's generated creative outputs, labelled
 **Clara · subconscious**. Images, edited images, animation/video, generated audio,
 and assembled movies remain owned by Clara's private profile; the library reads them
-without copying or moving them. Shared items support preview, download, and links.
-Only their owner can edit or delete them, with one exception: the primary profile can change their NSFW marker. Other profiles do not gain this access.
+without copying or moving them. The primary profile can preview, download, rename,
+edit descriptions, people and tags, change NSFW markers, and delete these shared outputs.
+Edits apply to Clara's original asset. Deletion removes the actual saved files through
+the same cleanup process as other media, including exclusively owned derivatives
+and backend files. Other profiles do not gain this access.
 Uploaded references, inspected/attached images, documents, voice-clone inputs,
 private conversations, and arbitrary internal files are not shared through this view.
 Existing generated assets with generator provenance appear automatically too.
@@ -356,9 +359,8 @@ previews, edit forms and accessible control labels. The library offers **All
 content / Non-NSFW / NSFW** filtering. NSFW library images have a strong blur. Opening an NSFW preview keeps it concealed
 until **Reveal** is clicked; video playback is not mounted before reveal. Downloads
 are disabled on NSFW library cards and enabled in the modal only after reveal.
-Closing the modal resets the reveal choice. The primary profile may change only this marker on shared
-Clara subconscious creative outputs; other metadata, ownership and deletion
-permissions stay restricted to the owner.
+Closing the modal resets the reveal choice. The primary profile can also classify
+Clara's shared subconscious creative outputs, alongside its other media-management actions.
 
 Clara can create marked outputs using `<image nsfw="true">…</image>`,
 `<edit_image nsfw="true" reference_image="ASSET_ID">…</edit_image>` or

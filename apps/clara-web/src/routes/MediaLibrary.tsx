@@ -349,35 +349,31 @@ export function MediaLibrary() {
 													<Download size={14} />
 												</ActionIcon>
 											</Tooltip>
-											{!asset.readOnly && (
-												<>
-													<Tooltip label="Edit details">
-														<ActionIcon
-															aria-label={`Edit details for ${asset.filename}`}
-															size="sm"
-															variant="subtle"
-															onClick={() =>
-																setSelection({ id: asset.id, asset, action: "edit" })
-															}
-														>
-															<Pencil size={14} />
-														</ActionIcon>
-													</Tooltip>
-													<Tooltip label="Delete">
-														<ActionIcon
-															aria-label={`Delete ${asset.filename}`}
-															size="sm"
-															variant="subtle"
-															color="red"
-															onClick={() =>
-																setSelection({ id: asset.id, asset, action: "delete" })
-															}
-														>
-															<Trash2 size={14} />
-														</ActionIcon>
-													</Tooltip>
-												</>
-											)}
+											<Tooltip label="Edit details">
+												<ActionIcon
+													aria-label={`Edit details for ${asset.filename}`}
+													size="sm"
+													variant="subtle"
+													onClick={() =>
+														setSelection({ id: asset.id, asset, action: "edit" })
+													}
+												>
+													<Pencil size={14} />
+												</ActionIcon>
+											</Tooltip>
+											<Tooltip label="Delete">
+												<ActionIcon
+													aria-label={`Delete ${asset.filename}`}
+													size="sm"
+													variant="subtle"
+													color="red"
+													onClick={() =>
+														setSelection({ id: asset.id, asset, action: "delete" })
+													}
+												>
+													<Trash2 size={14} />
+												</ActionIcon>
+											</Tooltip>
 										</Group>
 									</Group>
 								</Stack>
