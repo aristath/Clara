@@ -1126,24 +1126,18 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 })
 
-it("switches and restores each chat brain in the topbar without starting inference", async () => {
+it("archives and unarchives from the top bar on mobile without starting inference", async () => {
 	await page.setViewportSize({ width: 1280, height: 800 })
 	const before = runs.length
 	const id = await freshSession()
-	const button = page.locator('.app-topbar-actions button[aria-label^="Switch chat brain"]')
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
-	await button.click()
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
-	expect(await (await context.request.get(`/api/sessions/${id}`)).json()).toMatchObject({
-		chat_brain: "subconscious",
-	})
+	await context.request.put(`/api/sessions/${id}`, { data: { name: "Toolbar archive round trip" } })
 	await page.reload()
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
-	await freshSession()
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
-	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), id)
-	await page.reload()
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+	const button = page.getByRole("button", { name: "Archive chat", exact: true })
+	await button.waitFor()
+	expect(await page.locator('button[aria-label^="Switch chat brain"]').count()).toBe(0)
+	await page.getByRole("button", { name: "Chat options", exact: true }).click()
+	expect(await page.getByRole("menuitem", { name: "Archive", exact: true }).count()).toBe(0)
+	await page.keyboard.press("Escape")
 	for (const width of [390, 360]) {
 		await page.setViewportSize({ width, height: 844 })
 		const bounds = await page.locator(".app-topbar-actions").evaluate((element) => ({
@@ -1156,9 +1150,26 @@ it("switches and restores each chat brain in the topbar without starting inferen
 		expect(bounds.right).toBeLessThanOrEqual(bounds.viewport)
 		expect(bounds.left).toBeGreaterThanOrEqual(bounds.navigationRight)
 	}
-	await page.screenshot({ path: "/tmp/clara-chat-brain-mobile.png", fullPage: true })
-
 	await button.click()
-	await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/sessions/${id}`)).json()) as { archived_at: number | null })
+					.archived_at,
+		)
+		.not.toBeNull()
+	await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+	await page.getByRole("button", { name: "Archived", exact: true }).click()
+	await page.getByRole("button", { name: "Toolbar archive round trip", exact: true }).click()
+	await page.getByRole("button", { name: "Unarchive chat", exact: true }).click()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/sessions/${id}`)).json()) as { archived_at: number | null })
+					.archived_at,
+		)
+		.toBeNull()
+	await button.waitFor()
+	await page.screenshot({ path: "/tmp/clara-chat-archive-mobile.png", fullPage: true })
 	expect(runs.length).toBe(before)
 })
