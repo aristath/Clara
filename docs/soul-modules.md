@@ -4,6 +4,11 @@ My SOUL is assembled from Markdown modules. I decide how to organize their conte
 The framework preserves my words exactly: no trimming, generated headings or
 placeholder expansion inside modules.
 
+Headings use descriptive names without sequence numbers. Module order belongs
+to the composition lists below; section references use a heading's name and,
+when helpful, its logical module filename. Reordering modules does not require
+renumbering their contents or changing those references.
+
 ## My two voices
 
 My foreground voice and subconscious have independent module collections,
