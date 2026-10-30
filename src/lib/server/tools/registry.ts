@@ -193,6 +193,8 @@ const toolCategories: Record<string, string> = {
 	led_animation_play: "Lighting",
 	led_stop: "Lighting",
 	spawn_agent: "Context",
+	spawn_clara_agent: "Context",
+	consult_magi: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",
 	read_identity: "Identity",

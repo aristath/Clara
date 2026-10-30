@@ -9,7 +9,6 @@ import { proposedSoul, soulChanges } from "./proposal"
 import { CLARA_SCOPE_ID } from "../core/paths"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
-import { resolveAgent } from "../instructions/agents"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { emitActivity } from "../observability/activity"
 
@@ -39,7 +38,6 @@ const SOUL_UPDATE_MAX_DRAFT_ITERATIONS = 5
 const SOUL_UPDATE_TOTAL_TIMEOUT_MS = 3600_000
 const REACTIONS_SCRIPT_TIMEOUT_MS = 300_000
 const SOUL_UPDATE_HOUR = 3
-const MAGI_AGENT_ID = "magi"
 
 export type SoulUpdateTrigger = "schedule" | "manual"
 
@@ -252,8 +250,7 @@ export function isSoulUpdateEnabled(settings: { soulUpdate?: { enabled?: boolean
 }
 
 // ---------------------------------------------------------------------------
-// LLM steps (plain completion for prompts; MAGI routed through the agent
-// definition, mirroring chat's sub-agent runner)
+// LLM steps (plain completion for prompts; MAGI uses isolated durable workers)
 // ---------------------------------------------------------------------------
 
 /** Render a prompt file from data/soul, substituting every {{key}} occurrence. */
@@ -272,31 +269,17 @@ async function llmStep(deps: PipelineDeps, file: string, context: Record<string,
 }
 
 async function magiStep(deps: PipelineDeps, file: string, context: Record<string, unknown>): Promise<string> {
-	const agent = await resolveAgent(MAGI_AGENT_ID)
-	if (!agent) throw new Error(`MAGI agent "${MAGI_AGENT_ID}" not found`)
+	const { runMagiJob } = await import("../tools/workflows/runtime")
 	const prompt = renderPrompt(file, context)
-	return complete(deps, prompt, {
-		systemPrompt: agent.systemPrompt,
-		temperature: agent.temperature,
-	})
+	return runMagiJob(prompt, { signal: deps.signal })
 }
 
-async function complete(
-	deps: PipelineDeps,
-	prompt: string,
-	extra?: { systemPrompt: string; temperature?: number },
-): Promise<string> {
+async function complete(deps: PipelineDeps, prompt: string): Promise<string> {
 	const result = await createLoopProtectedChatCompletion(
 		deps.client,
 		{
 			model: deps.model,
-			messages: extra
-				? [
-						{ role: "system", content: extra.systemPrompt },
-						{ role: "user", content: prompt },
-					]
-				: [{ role: "user", content: prompt }],
-			...(extra?.temperature !== undefined ? { temperature: extra.temperature } : {}),
+			messages: [{ role: "user", content: prompt }],
 		},
 		{ signal: deps.signal },
 	)

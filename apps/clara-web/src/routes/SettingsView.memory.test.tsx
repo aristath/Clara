@@ -6,6 +6,7 @@ import type { Identity, Settings } from "@clara/shared"
 import { renderUi, type RenderResult } from "@/test/render"
 import { clara } from "../client"
 import { SettingsView } from "./SettingsView"
+import { memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
 
 let view: RenderResult | undefined
 
@@ -122,3 +123,20 @@ function editWorkspace(container: HTMLElement, value: string) {
 		input.dispatchEvent(new Event("input", { bubbles: true }))
 	})
 }
+
+it("saves organization prompts and soft targets without losing other memory settings", () => {
+	const settings = { memoryStore: { embeddingModel: "BGE", organizationPrompt: "Old organizer" } } as Settings
+	const draft = memorySettingsDraft(settings)
+	expect(memoryStoreFromDraft(draft, settings)).toEqual(settings.memoryStore)
+	draft.memoryOrganizationPrompt = "Reorganize meaningful groups"
+	draft.memoryOrganizationTargetWords = 650
+	draft.memoryOrganizationNeighbors = 10
+	expect(memoryStoreFromDraft(draft, settings)).toEqual({
+		embeddingModel: "BGE",
+		organizationPrompt: "Reorganize meaningful groups",
+		organizationTargetWords: 650,
+		organizationNeighbors: 10,
+	})
+	draft.memoryOrganizationPrompt = undefined
+	expect(memoryStoreFromDraft(draft, settings)).not.toHaveProperty("organizationPrompt")
+})

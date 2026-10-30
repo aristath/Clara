@@ -35,6 +35,17 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 	}
 
 	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
+		if (opts?.agent === "magi") {
+			const { runMagiJob } = await import("../tools/workflows/runtime")
+			return runMagiJob(prompt, {
+				...opts,
+				signal: opts.signal ?? options.signal(),
+				profile: options.toolPermissionScope.profile,
+				parentSessionId: options.toolPermissionScope.sessionId,
+				workspace: options.workspace,
+				reasoningEffort: opts.reasoningEffort ?? options.reasoningEffort ?? undefined,
+			})
+		}
 		let systemPrompt = opts?.systemPrompt
 		let temperature: number | undefined
 		if (opts?.agent) {

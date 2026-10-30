@@ -66,6 +66,10 @@ Base prompt.
 
 		expect(agent?.systemPrompt).toContain("ACTIVE CONTENT")
 		expect(agent?.systemPrompt).not.toContain("DISABLED CONTENT")
+		const { loadSkill } = await import("./skills")
+		vi.mocked(loadSkill).mockClear()
+		expect((await resolveAgent("tester", { skills: false }))?.systemPrompt.trim()).toBe("Base prompt.")
+		expect(loadSkill).not.toHaveBeenCalled()
 	})
 
 	it("rejects non-string agent frontmatter fields", async () => {

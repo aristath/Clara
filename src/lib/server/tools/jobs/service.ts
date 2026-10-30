@@ -31,6 +31,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 			canResume: (job) =>
 				job.name === "run_playbook" ||
 				workflowNames.has(job.name) ||
+				job.name === "spawn_agent" ||
 				["generate_video", "generate_clara_animation"].includes(job.name),
 			holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
 			execute: async (job, signal) =>

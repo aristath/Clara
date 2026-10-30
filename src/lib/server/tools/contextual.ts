@@ -5,6 +5,7 @@ import { currentUserId } from "../core/users"
 import { CLARA_SCOPE_ID } from "../core/paths"
 import { proposedSoul, soulChanges } from "../soul/proposal"
 import { llmString } from "../llm/strings"
+import { isolatedAgent } from "./isolated-agent"
 import { optionalStringArg, requiredStringArg, type ToolContext, type ToolResult } from "./types"
 
 const callerVoice = (ctx?: ToolContext): SoulVoice =>
@@ -36,34 +37,41 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 		},
 	})
 
+	const prompt = { type: "string", description: "" }
+	const effort = {
+		type: "string",
+		description: "",
+		...(ctx?.reasoningLevels?.length ? { enum: ctx.reasoningLevels } : {}),
+	}
+	const agentParameters = {
+		type: "object",
+		required: ["prompt"],
+		properties: { prompt, agent: { type: "string", description: "" }, reasoning_effort: effort },
+	}
+	result.push(
+		{ type: "function", function: { name: "spawn_agent", description: "", parameters: agentParameters } },
+		{
+			type: "function",
+			function: {
+				name: "consult_magi",
+				description: "",
+				parameters: {
+					type: "object",
+					required: ["prompt"],
+					properties: { prompt, reasoning_effort: effort },
+				},
+			},
+		},
+	)
 	if (ctx?.agentRunner) {
 		result.push({
 			type: "function",
 			function: {
-				name: "spawn_agent",
+				name: "spawn_clara_agent",
 				description: "",
 				parameters: {
-					type: "object",
-					properties: {
-						prompt: {
-							type: "string",
-							description: "",
-						},
-						agent: {
-							type: "string",
-							description: "",
-						},
-						reasoning_effort: {
-							type: "string",
-							...(ctx.reasoningLevels?.length ? { enum: ctx.reasoningLevels } : {}),
-							description: "",
-						},
-						system_prompt: {
-							type: "string",
-							description: "",
-						},
-					},
-					required: ["prompt"],
+					...agentParameters,
+					properties: { ...agentParameters.properties, system_prompt: { type: "string", description: "" } },
 				},
 			},
 		})
@@ -167,7 +175,19 @@ export async function callContextualTool(
 			},
 		}
 	}
-	if (name === "spawn_agent") {
+	if (name === "spawn_agent") return isolatedAgent(args, ctx?.signal)
+	if (name === "consult_magi") {
+		const { runMagiJob } = await import("./workflows/runtime")
+		return runMagiJob(requiredStringArg(args.prompt, "prompt"), {
+			signal: ctx?.signal,
+			profile: ctx?.profile,
+			parentSessionId: ctx?.sessionId,
+			parentJobId: ctx?.parentJobId,
+			parentIteration: ctx?.parentIteration,
+			reasoningEffort: optionalStringArg(args.reasoning_effort, "reasoning_effort"),
+		})
+	}
+	if (name === "spawn_clara_agent") {
 		if (!ctx?.agentRunner) return { ok: false, text: llmString("tool_results.contextual.agent_unavailable") }
 		const prompt = requiredStringArg(args.prompt, "prompt")
 		const agent = optionalStringArg(args.agent, "agent")

@@ -15,18 +15,17 @@ Use MAGI for consequential choices, proposals, risky changes, expensive decision
 
 ## Standard Call
 
-Use `spawn_agent` with agent id `magi`.
+Use `consult_magi`. It runs the three independent reviewers sequentially, then sends their complete responses to the MAGI aggregator. Every call uses the minimal `spawn_agent` runtime: only named Markdown instructions and the supplied prompt, with its own full model context window.
 
 Tool call shape:
 
 ```json
 {
-  "prompt": "Proposal: <single yes/no decision>\n\nRationale: <why this is being considered>\n\nMaterial: <facts, context, constraints, alternatives considered>\n\nStakes and reversibility: <what happens if wrong, how reversible it is>",
-  "agent": "magi"
+  "prompt": "Proposal: <single yes/no decision>\n\nRationale: <why this is being considered>\n\nMaterial: <facts, context, constraints, alternatives considered>\n\nStakes and reversibility: <what happens if wrong, how reversible it is>"
 }
 ```
 
-After MAGI returns, summarize the verdict in plain language and include the full verdict block if it is concise.
+After `consult_magi` returns, summarize the verdict in plain language and include the full verdict block if it is concise.
 
 ## Proposal Format
 
@@ -41,7 +40,7 @@ If the user has not provided enough material, ask for the missing facts or draft
 
 ## Individual Perspectives
 
-Usually call `magi`. Only call individual agents when the user asks for one lens:
+Usually use `consult_magi`. Use `spawn_agent` with an individual named reviewer when the user asks for one lens:
 
 - `magi-melchior` for correctness and evidence.
 - `magi-balthasar` for risk, safety, and reversibility.
@@ -49,7 +48,7 @@ Usually call `magi`. Only call individual agents when the user asks for one lens
 
 ## Rules
 
-- Do not pretend to consult MAGI without a `spawn_agent` result.
+- Do not pretend to consult MAGI without a `consult_magi` result.
 - Do not call MAGI for tiny reversible choices unless the user asks.
 - Do not bury a sharp dissent; call it out.
-- If `spawn_agent` is unavailable or returns an error, say that MAGI could not be consulted and continue with your own clearly labeled analysis.
+- If `consult_magi` is unavailable or returns an error, say that MAGI could not be consulted and continue with your own clearly labeled analysis.

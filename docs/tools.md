@@ -264,8 +264,12 @@ The [Playbooks UI](playbooks.md) edits Markdown definitions and folder orchestra
 [ToolContext](../src/lib/server/tools/types.ts) can carry cancellation `signal`,
 `skills`, `sessionId`, and `agentRunner`.
 
-- `spawn_agent` requires `agentRunner`; it accepts a prompt and optional named
-  agent/custom system prompt.
+- `spawn_agent` sends only the literal prompt and optional named Markdown
+  instructions, with no tools or Clara context.
+- `spawn_clara_agent` requires `agentRunner` and provides the full Clara worker,
+  including optional additional `system_prompt` instructions.
+- `consult_magi` runs three isolated reviewers sequentially and submits their
+  complete responses to an isolated MAGI aggregator.
 - `load_skill` requires a nonempty enabled skill list; it returns the selected instructions.
 - `read_identity` lists the calling voice's SOUL module names and ordering by default;
   an explicit `modules` selection returns only those module texts. It can also read

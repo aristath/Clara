@@ -563,7 +563,8 @@ it("handles a candidate set larger than the request window in temporary reviewed
 	const incoming = await capture("Myra plays bass. Semina rides motorcycles. Dimitra plays cello.")
 	let routing = 0,
 		groups = 0
-	const request: RevisionRequest = (input) => {
+	const request: RevisionRequest = (input, proposed) => {
+		if (proposed && !input.focus && !input.routing) return Promise.resolve(proposed)
 		if (input.routing) {
 			routing++
 			return Promise.resolve(

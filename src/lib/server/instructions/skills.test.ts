@@ -26,11 +26,11 @@ describe("skills", () => {
 		})
 	})
 
-	it("teaches chat how to consult MAGI with the correct agent id", async () => {
+	it("teaches chat to use the complete MAGI consultation pipeline", async () => {
 		const skill = await loadSkill("consult-magi")
 		expect(skill?.description).toContain("MAGI")
 		expect(skill?.content).toContain("spawn_agent")
-		expect(skill?.content).toContain('"agent": "magi"')
+		expect(skill?.content).toContain("Use `consult_magi`")
 	})
 
 	it("teaches checked-in skill creation to write to the shared skill overlay", async () => {

@@ -552,6 +552,8 @@
 		"resource": "shortcodes"
 	},
 	"spawn_agent": {},
+	"spawn_clara_agent": {},
+	"consult_magi": {},
 	"speech_inputs": {},
 	"todo_add": {
 		"resource": "todos"

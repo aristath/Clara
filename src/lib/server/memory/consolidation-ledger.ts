@@ -16,9 +16,12 @@ interface Alias {
 	updated_at?: string
 }
 export interface ConsolidationTransaction {
+	receipt?: { key: string; ids: string[] }
 	writes: { record: MarkdownRecord & { id: string }; before?: string }[]
 	retire: { id: string; hash: string; target: string; operation?: string; created_at?: string; updated_at?: string }[]
-	capture: string
+	capture?: string
+	/** Completed organization checks, committed with the replacement records. */
+	organized?: Record<string, string>
 	pending?: Record<string, PendingCapture | null>
 	/** Read dependencies, including the pending source; publication rejects any stale input. */
 	checks?: { id: string; hash: string }[]
@@ -27,8 +30,11 @@ export interface ConsolidationTransaction {
 	published?: boolean
 }
 interface Ledger {
+	/** One bounded receipt lets an interrupted publishing agent acknowledge its completed write. */
+	receipt?: { key: string; ids: string[] }
 	version: 2
 	pending: Record<string, PendingCapture>
+	organized?: Record<string, string>
 	transaction?: ConsolidationTransaction
 }
 const path = (root: string) => join(root, ".consolidation.json")
@@ -154,10 +160,13 @@ export async function recoverConsolidation(
 }
 function finishTransaction(root: string, ledger: Ledger): void {
 	const tx = ledger.transaction!
+	if (tx.receipt) ledger.receipt = tx.receipt
 	for (const [id, job] of Object.entries(tx.pending ?? {})) {
 		if (job) ledger.pending[id] = job
 		else delete ledger.pending[id]
 	}
+	if (tx.organized) ledger.organized = { ...ledger.organized, ...tx.organized }
+	for (const retired of tx.retire) if (ledger.organized) delete ledger.organized[retired.id]
 	delete ledger.transaction
 	writeConsolidation(root, ledger)
 }
@@ -190,7 +199,7 @@ export async function commitConsolidation(engine: MarkdownMemoryEngine, tx: Cons
 		await recoverConsolidation(engine)
 		const ledger = readConsolidation(engine.root)
 		if (ledger.transaction) throw new Error("A published revision is awaiting embedding refresh")
-		if (!ledger.pending[tx.capture]) throw new Error("Capture is no longer pending")
+		if (tx.capture && !ledger.pending[tx.capture]) throw new Error("Capture is no longer pending")
 		for (const input of tx.checks ?? [])
 			if ((await find(engine, input.id))?.hash !== input.hash)
 				throw new Error("Memory changed or was deleted; prepare its revision again")

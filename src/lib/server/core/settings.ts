@@ -204,6 +204,7 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 	for (const key of [
 		"revisionPrompt",
 		"reviewPrompt",
+		"organizationPrompt",
 		"userId",
 		"collectionName",
 		"embeddingModel",
@@ -212,7 +213,12 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 	] as const) {
 		if (typeof raw[key] === "string") result[key] = raw[key]
 	}
-	for (const key of ["embeddingDims", "duplicateThreshold"] as const) {
+	for (const key of [
+		"embeddingDims",
+		"duplicateThreshold",
+		"organizationTargetWords",
+		"organizationNeighbors",
+	] as const) {
 		if (typeof raw[key] === "number" && Number.isFinite(raw[key])) result[key] = raw[key]
 	}
 	return result

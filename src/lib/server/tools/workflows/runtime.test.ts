@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	denied: [] as string[],
 	reasoningLevels: ["low", "medium", "xhigh"] as string[],
 	defaultReasoningEffort: "xhigh",
+	contextSize: undefined as number | undefined,
 }))
 vi.mock("../../core/users", async (original) => ({
 	...(await original<typeof import("../../core/users")>()),
@@ -34,6 +35,7 @@ vi.mock("../../core/settings", () => ({
 			defaultModel: "test-model",
 			reasoningLevels: mocks.reasoningLevels,
 			defaultReasoningEffort: mocks.defaultReasoningEffort,
+			contextSize: mocks.contextSize,
 			workspace: mocks.dir,
 			mcpServers: [{ name: "test", command: "unused" }],
 			contextCompaction: { enabled: false },
@@ -112,6 +114,7 @@ beforeEach(async () => {
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
 	requests.length = 0
+	mocks.contextSize = undefined
 	mocks.denied = []
 	mocks.reasoningLevels = ["low", "medium", "xhigh"]
 	mocks.defaultReasoningEffort = "xhigh"
@@ -168,7 +171,7 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 			["tools_list", { group: "mcp:test" }],
 			["mcp__test__counter", { value: 7 }],
 			["tools_list", { group: "context" }],
-			["spawn_agent", { prompt: "nested-leaf" }],
+			["spawn_clara_agent", { prompt: "nested-leaf" }],
 			["tools_list", { group: "loops" }],
 			[
 				"foreach",
@@ -361,7 +364,7 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect((directRows[0].result.data!.large as string).length).toBe(20000)
 }, 30_000) // Includes 100 durable iterations with large results through Go.
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
-	const result = await dispatch("spawn_agent", {
+	const result = await dispatch("spawn_clara_agent", {
 		prompt: "worker-all-tools",
 		system_prompt: "WORKER_MARKER",
 		reasoning_effort: "xhigh",
@@ -401,7 +404,7 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 		service
 			.getToolJobExecutor()
 			.store.list()
-			.filter((job) => job.name === "spawn_agent"),
+			.filter((job) => job.name === "spawn_clara_agent"),
 	).toHaveLength(1)
 	expect(
 		chatStore()
@@ -456,7 +459,7 @@ it("keeps a worker waiting until its tool has actually finished", async () => {
 				finish = resolve
 			}),
 	)
-	const waiting = dispatch("spawn_agent", { prompt: "waiting-child" })
+	const waiting = dispatch("spawn_clara_agent", { prompt: "waiting-child" })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce(), { timeout: 5000 })
 	expect(requests).toHaveLength(2)
 	finish({ content: [{ type: "text", text: "completed" }] })
@@ -464,7 +467,7 @@ it("keeps a worker waiting until its tool has actually finished", async () => {
 	expect(requests).toHaveLength(3)
 }, 15000)
 it("resumes an accepted worker after executor restart without running the model twice", async () => {
-	const admitted = enqueue("spawn_agent", { prompt: "simple-result" })
+	const admitted = enqueue("spawn_clara_agent", { prompt: "simple-result" })
 	await vi.waitFor(
 		() =>
 			expect(
@@ -486,7 +489,7 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 	const { WorkflowStore } = await import("./store")
 	const store = getToolJobStore()
 	const job = store.create({
-		name: "spawn_agent",
+		name: "spawn_clara_agent",
 		args: { prompt: "simple-result" },
 		callId: "root",
 		owner: {
@@ -564,7 +567,7 @@ it("cancels a running agent loop and does not start later iterations", async () 
 	expect(runtime.workflowCoordinator(service.getToolJobExecutor().store).iterations.list(id)).toHaveLength(1)
 }, 15000)
 it("carries a worker's generated image back to its caller", async () => {
-	const result = await dispatch("spawn_agent", { prompt: "media-worker" })
+	const result = await dispatch("spawn_clara_agent", { prompt: "media-worker" })
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	const workerId = String(result.data?.session_id)
 	const rows = fixtureAllRows(chatStore())
@@ -636,7 +639,7 @@ it("carries direct loop outputs back to the caller without invoking a model", as
 }, 15000)
 it("returns a child failure in the worker context without an extra failure continuation", async () => {
 	mocks.call.mockResolvedValue({ isError: true, content: [{ type: "text", text: "test action failed" }] })
-	const result = await dispatch("spawn_agent", { prompt: "waiting-child" })
+	const result = await dispatch("spawn_clara_agent", { prompt: "waiting-child" })
 	expect(result.ok).toBe(true)
 	const rows = service
 		.getToolJobExecutor()
@@ -662,7 +665,7 @@ it("defaults subagents to the lowest configured level rather than the parent's c
 	})
 	mocks.reasoningLevels = ["quick", "deep"]
 	mocks.defaultReasoningEffort = "deep"
-	const result = await dispatch("spawn_agent", { prompt: "effort-default" })
+	const result = await dispatch("spawn_clara_agent", { prompt: "effort-default" })
 	expect(result.ok).toBe(true)
 	expect(requests[0].reasoning_effort).toBe("quick")
 })
@@ -693,10 +696,87 @@ it("uses the requested effort for each foreach worker", async () => {
 })
 it("omits worker effort when the configured model has no reasoning levels", async () => {
 	mocks.reasoningLevels = []
-	await dispatch("spawn_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" })
+	await dispatch("spawn_clara_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" })
 	expect(requests[0]).not.toHaveProperty("reasoning_effort")
 })
 it("forwards programmatic subagent choices through the durable worker job", async () => {
-	await runtime.runAgentJob("effort-programmatic", { reasoningEffort: "medium", parentSessionId: "parent" })
+	await runtime.runClaraAgentJob("effort-programmatic", { reasoningEffort: "medium", parentSessionId: "parent" })
 	expect(requests[0].reasoning_effort).toBe("medium")
 })
+
+it("sends only named Markdown instructions and the literal prompt to an isolated agent", async () => {
+	mocks.contextSize = 4096
+	const prompt = "Source material {{item}} " + "original words ".repeat(4000)
+	mocks.create.mockResolvedValue({ choices: [{ finish_reason: "stop", message: { content: "Independent answer" } }] })
+	const result = await dispatch("spawn_agent", { agent: "magi-melchior", prompt, system_prompt: "MUST_NOT_APPEAR" })
+	expect(result).toMatchObject({ ok: true, text: "Independent answer" })
+	expect(mocks.create).toHaveBeenCalledOnce()
+	const request = mocks.create.mock.calls[0][0] as Request
+	const { resolveAgent } = await import("../../instructions/agents")
+	const agent = await resolveAgent("magi-melchior", { skills: false })
+	expect(request.messages).toEqual([
+		{ role: "system", content: agent!.systemPrompt },
+		{ role: "user", content: prompt },
+	])
+	expect(request.tools).toBeUndefined()
+	expect(request).not.toHaveProperty("chat_template_overrides")
+	expect(request.max_tokens).toBe(64000)
+	expect(request.stream).toBe(false)
+	expect(
+		chatStore()
+			.list()
+			.filter((c) => c.metadata.id.startsWith("system_worker_")),
+	).toHaveLength(0)
+}, 15000)
+it("runs a prompt-only isolated agent without adding a system message", async () => {
+	mocks.create.mockResolvedValue({ choices: [{ finish_reason: "stop", message: { content: "Done" } }] })
+	await dispatch("spawn_agent", { prompt: "Only this" })
+	const request = mocks.create.mock.calls[0][0] as Request
+	expect(request.messages).toEqual([{ role: "user", content: "Only this" }])
+}, 15000)
+it("runs all four MAGI model requests in sequence with isolated inputs and full context", async () => {
+	mocks.contextSize = 4096
+	const prompt = "Full memory text, metadata and proposed replacements. ".repeat(2000)
+	const responses = [
+		"Analysis one.\nVOTE: approve\nREASONING: Preserved.",
+		"Analysis two.\nVOTE: approve\nREASONING: Bounded.",
+		"Analysis three.\nVOTE: approve\nREASONING: Coherent.",
+		"=== MAGI VERDICT ===\nCONSENSUS: approve\nTALLY: 3/3\n=== END VERDICT ===",
+	]
+	let release!: () => void
+	mocks.create.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				const index = mocks.create.mock.calls.length - 1
+				release = () =>
+					resolve({ choices: [{ finish_reason: "stop", message: { content: responses[index] } }] })
+			}),
+	)
+	const waiting = dispatch("consult_magi", { prompt, reasoning_effort: "xhigh" })
+	for (let i = 0; i < 4; i++) {
+		await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(i + 1), { timeout: 5000 })
+		const request = mocks.create.mock.calls[i][0] as Request
+		expect(request.messages).toHaveLength(2)
+		expect(request.tools).toBeUndefined()
+		expect(request.max_tokens).toBe(64000)
+		expect(request.reasoning_effort).toBe("xhigh")
+		if (i < 3) {
+			expect(request.messages[1].content).toBe(prompt)
+			expect(JSON.stringify(request.messages)).not.toContain("Analysis one.")
+		} else {
+			const text = request.messages[1].content
+			if (typeof text !== "string") throw new Error("Expected the complete reviews as text")
+			const body = JSON.parse(text) as { reviews: { response: string }[] }
+			expect(body.reviews.map((review) => review.response)).toEqual(responses.slice(0, 3))
+		}
+		release()
+	}
+	expect(await waiting).toMatchObject({ ok: true, data: { decision: "approve" } })
+}, 20000)
+
+it("does not accept a truncated isolated response as completed work", async () => {
+	mocks.create.mockResolvedValue({ choices: [{ finish_reason: "length", message: { content: "Incomplete" } }] })
+	const result = await dispatch("spawn_agent", { prompt: "Full task" })
+	expect(result.ok).toBe(false)
+	expect(result.text).toContain("complete response")
+}, 15000)

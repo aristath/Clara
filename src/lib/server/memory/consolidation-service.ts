@@ -8,14 +8,21 @@ import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import { markdownMemoryEngine } from "./markdown-config"
 import { processMemoryCapture, type RevisionDraftCache } from "./consolidation"
 import { memoryReviser } from "./revision-model"
+import { memoryOrganizer, processMemoryOrganization, type OrganizationDraftCache } from "./organization"
 import { memoryLock, readConsolidation, writeConsolidation, recoverConsolidation } from "./consolidation-ledger"
 
-const busy = () => listAgentWork().some((work) => work.kind !== "inner")
+const busy = () => listAgentWork().some((work) => work.kind !== "inner" && work.kind !== "review")
 class WaitingForIdle extends Error {}
+const organizationHours = (now: number) => {
+	const hour = new Date(now).getHours()
+	return hour >= 1 && hour < 6
+}
 export class MemoryConsolidator {
 	private abort = new AbortController()
 	private running?: Promise<void>
 	private draft: RevisionDraftCache = {}
+	private organizationDraft: OrganizationDraftCache = {}
+	private organizationRetry = new Map<string, number>()
 	private idleSince: number
 	private wasBusy: boolean
 	private unsubscribe: (() => void)[]
@@ -67,10 +74,22 @@ export class MemoryConsolidator {
 				const next = Object.entries(readConsolidation(engine.root).pending).find(
 					([, job]) => job.owner === owner && job.retryAt <= now,
 				)
-				if (!next) return false
-				const [id] = next
+				if (!next && Object.keys(readConsolidation(engine.root).pending).length) return false
+				const id = next?.[0]
+				if (!id && (!organizationHours(this.clock()) || (this.organizationRetry.get(engine.root) ?? 0) > now))
+					return false
+				let signal = this.abort.signal
+				let deadline: ReturnType<typeof setTimeout> | undefined
+				if (!id) {
+					const pause = new AbortController()
+					const end = new Date(this.clock())
+					end.setHours(6, 0, 0, 0)
+					signal = AbortSignal.any([signal, pause.signal])
+					deadline = setTimeout(() => pause.abort(new WaitingForIdle()), end.getTime() - this.clock())
+					deadline.unref()
+				}
 				const guard = () => {
-					if (!this.canStart()) throw new WaitingForIdle()
+					if (!this.canStart() || (!id && !organizationHours(this.clock()))) throw new WaitingForIdle()
 				}
 				const request = async <T>(
 					run: (current: typeof settings, signal: AbortSignal) => Promise<T>,
@@ -84,24 +103,57 @@ export class MemoryConsolidator {
 							throw new Error("Memory configuration changed")
 						guard()
 						// Foreground activity pauses the next request, never the one already in flight.
-						return await run(current, this.abort.signal)
+						return await run(current, signal)
 					} finally {
 						release()
 					}
 				}
 				try {
+					if (!id) {
+						return await processMemoryOrganization(
+							settings,
+							signal,
+							(input, proposed, _signal, contextWindow, publish, state) =>
+								request((current, signal) =>
+									memoryOrganizer(current)(input, proposed, signal, contextWindow, publish, state),
+								),
+							guard,
+							this.organizationDraft,
+							this.clock(),
+						)
+					}
 					await processMemoryCapture(
 						settings,
 						id,
-						this.abort.signal,
-						(input, proposed, _signal, contextWindow) =>
+						signal,
+						(input, proposed, _signal, contextWindow, publish, state) =>
 							request((current, signal) =>
-								memoryReviser(current, contextWindow)(input, proposed, signal),
+								memoryReviser(current, contextWindow)(
+									input,
+									proposed,
+									signal,
+									contextWindow,
+									publish,
+									state,
+								),
 							),
 						guard,
 						this.draft,
 					)
 				} catch (error) {
+					const waiting = error instanceof WaitingForIdle || signal.reason instanceof WaitingForIdle
+					if (!id) {
+						if (!this.abort.signal.aborted && !waiting)
+							console.warn("Memory organization deferred; current memories remain stored", error)
+						const retryAt = waiting ? 0 : this.clock() + 60000
+						if (this.organizationDraft.active?.root === engine.root)
+							(this.organizationDraft.deferred ??= new Map()).set(
+								`${engine.root}:${this.organizationDraft.active.id}`,
+								retryAt,
+							)
+						else this.organizationRetry.set(engine.root, retryAt)
+						return true
+					}
 					if (!this.abort.signal.aborted)
 						await memoryLock(engine.root, async () => {
 							const ledger = readConsolidation(engine.root)
@@ -122,11 +174,13 @@ export class MemoryConsolidator {
 								throw missing
 							}
 							if (ledger.pending[id]) {
-								ledger.pending[id].retryAt = error instanceof WaitingForIdle ? 0 : this.clock() + 60000
+								ledger.pending[id].retryAt = waiting ? 0 : this.clock() + 60000
 								ledger.pending[id].error = "Processing deferred; the memory remains stored."
 								writeConsolidation(engine.root, ledger)
 							}
 						})
+				} finally {
+					if (deadline) clearTimeout(deadline)
 				}
 				return true
 			})

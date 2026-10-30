@@ -36,3 +36,20 @@ it.each([
 ])("rejects incomplete, joined or wrongly typed replies instead of reconstructing memories", (raw) => {
 	expect(() => parseRevisionPlan(raw)).toThrow()
 })
+
+it("accepts literal model formatting controls without reconstructing or dropping any words", () => {
+	const original = structuredClone(plan)
+	original.memories[0].text = 'First paragraph.\n\nSecond paragraph with "quotes" and {braces}.'
+	const encoded = JSON.stringify(original)
+	const raw = encoded.replace("First paragraph.\\n\\nSecond", "First paragraph.\u0008\u0008Second")
+	expect(parseRevisionPlan(raw)).toEqual(original)
+	expect(parseRevisionPlan(encoded.replace("First paragraph.\\n\\nSecond", "First paragraph.\n\nSecond"))).toEqual(
+		original,
+	)
+})
+
+it("accepts a complete proposal with an unused extra field and normalizes to the publication contract", () => {
+	const input = structuredClone(plan)
+	Object.assign(input.memories[0], { unused: [] })
+	expect(parseRevisionPlan(JSON.stringify(input))).toEqual(plan)
+})

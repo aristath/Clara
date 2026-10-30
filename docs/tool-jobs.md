@@ -146,12 +146,18 @@ Pending wait jobs finish before resumed dispatch, including on manual retry.
 These are model-facing tools with their own JSON format. Folder playbooks use
 JavaScript/helper calls described in [playbooks](playbooks.md); do not interchange their loop options or templates.
 
-`spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
+`spawn_clara_agent`, `consult_magi`, `foreach`, and `repeat` are persisted coordinators. They do not
 occupy ordinary tool-worker slots while awaiting their children. Iteration
 checkpoints live with the parent job under `iterations/`; tool children have
 separate job directories linked by their existing IDs.
 Agent bodies use worker conversations and the existing durable chat-message
 queue, including the normal tool orchestration, recovery, and rolling-context paths.
+
+`spawn_agent` is a stateless, tool-free model job: only the supplied prompt and
+optional named Markdown instructions enter its full model context. It creates no
+chat session. An interrupted request can be retried because it cannot execute
+external actions. `consult_magi` retains three sequential isolated reviewer jobs
+and one isolated aggregator job, reusing saved responses after restart.
 
 `foreach` processes a JSON array. Its default concurrency is 1; `concurrency`
 accepts 1–64. An empty array completes without work. Each agent item gets a
@@ -163,7 +169,7 @@ completion; the delay uses persisted timestamps and survives restarts.
 Internal workflow dispatch may detach loop tools. Native model calls wait when the caller
 needs completion. Each `body` contains either `tool` and optional `args`, or
 `prompt` with optional `agent`, `system_prompt`, and `reasoning_effort`.
-`spawn_agent` accepts the same optional `reasoning_effort`. Workers default to the
+`spawn_clara_agent` accepts the same optional `reasoning_effort`. Workers default to the
 first configured reasoning level (the lowest entry in Settings),
 independently of the parent chat. An explicit choice is saved with the worker
 conversation and restored on tool continuations and repeated iterations.

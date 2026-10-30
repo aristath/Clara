@@ -12,7 +12,6 @@ import {
 	expandSettings,
 	resolvePlaybookCwd,
 } from "../core/workspace"
-import { resolveAgent } from "../instructions/agents"
 import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
 import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
@@ -475,30 +474,15 @@ async function* executeSteps(
 				lastOutput = output
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 			} else if (step.type === "magi") {
-				const agent = await stepControl.wait(resolveAgent("magi"))
-				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = consumeAgentTokens(() =>
-					yieldTokens(step.id, client, model, content, mcpHandles, {
-						systemPrompt: agent.systemPrompt || undefined,
-						temperature: agent.temperature,
+				let output = await stepControl.wait(
+					toolContext.agentRunner!(content, {
+						agent: "magi",
 						signal: stepSignal,
-						toolCtx: toolContext,
-						toolPermissionScope,
-						workspace,
-						playbookId,
-						playbookCwd,
-						playbookCwdResolver,
-						reasoningEffort,
+						reasoningEffort: reasoningEffort ?? undefined,
 					}),
 				)
-				let r = await stepControl.wait(gen.next())
-				while (!r.done) {
-					yield r.value
-					r = await stepControl.wait(gen.next())
-				}
-				let output = r.value
-				if (!output.trim()) throw new Error("Step produced no output")
+				yield scopeEvent({ type: "node:token", id: step.id, text: output }, loopPath)
 				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
