@@ -20,7 +20,7 @@ afterEach(async () => {
 	vi.useRealTimers()
 	rmSync(SUBCONSCIOUS_TOPICS_DIR, { recursive: true, force: true })
 })
-it("discovers topic files, serializes turns, follows edits to the topic list and preserves chosen rests on restart", async () => {
+it("discovers topic files, serializes turns, follows edits and preserves per-topic minimum intervals on restart", async () => {
 	vi.useFakeTimers()
 	vi.setSystemTime(100000)
 	const settings: Settings = {
@@ -80,11 +80,16 @@ it("discovers topic files, serializes turns, follows edits to the topic list and
 	expect(autonomySchedules.read(music)?.lastRestMinutes).toBe(2)
 	await stopAutonomy()
 	startAutonomy()
-	await vi.advanceTimersByTimeAsync(59000)
+	await vi.advanceTimersByTimeAsync(599000)
 	expect(calls).toHaveLength(2)
 	await vi.advanceTimersByTimeAsync(1010)
-	expect(calls).toHaveLength(3)
-	expect(calls[2]).toBe(calls[0])
+	expect(calls).toHaveLength(5)
+	expect(calls.filter((id) => parseAutonomySessionMetadata(handle.session(id)?.meta)?.system.topic)).toEqual([
+		calls[0],
+		calls[1],
+		calls[0],
+		calls[1],
+	])
 	expect(handle.messages(calls[0]).filter((m) => m.role === "user")).toHaveLength(2)
-	expect(handle.messages(calls[1]).filter((m) => m.role === "user")).toHaveLength(1)
+	expect(handle.messages(calls[1]).filter((m) => m.role === "user")).toHaveLength(2)
 })

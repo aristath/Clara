@@ -61,16 +61,21 @@ export class AutonomyScheduleStore {
 		writeChatRecord(this.path(scope), row)
 		return row
 	}
-	ensure(scope: AutonomyScope, fallbackMs: number, now: number): AutonomySchedule {
-		return (
-			this.read(scope) ??
-			this.save(scope, {
-				nextWakeAt: scope.topic === undefined ? now + fallbackMs : now,
-				completedAt: null,
-				lastRestMinutes: null,
-				cycle: null,
-			})
-		)
+	ensure(scope: AutonomyScope, intervalMs: number, now: number): AutonomySchedule {
+		const existing = this.read(scope)
+		if (existing) {
+			if (!existing.cycle && existing.completedAt !== null) {
+				const nextWakeAt = Math.max(existing.nextWakeAt!, existing.completedAt + intervalMs)
+				if (nextWakeAt !== existing.nextWakeAt) return this.save(scope, { ...existing, nextWakeAt })
+			}
+			return existing
+		}
+		return this.save(scope, {
+			nextWakeAt: scope.topic === undefined ? now + intervalMs : now,
+			completedAt: null,
+			lastRestMinutes: null,
+			cycle: null,
+		})
 	}
 	begin(scope: AutonomyScope, runId: string, now: number): void {
 		const row = this.read(scope)
@@ -92,20 +97,20 @@ export class AutonomyScheduleStore {
 		this.save(scope, row)
 		return minutes
 	}
-	complete(scope: AutonomyScope, fallbackMs: number, completedAt: number): AutonomySchedule {
+	complete(scope: AutonomyScope, intervalMs: number, completedAt: number): AutonomySchedule {
 		const row = this.read(scope)
 		if (!row?.cycle) throw new Error("No autonomous cycle to complete")
 		const minutes = row.cycle.requests.at(-1)?.minutes ?? null
 		return this.save(scope, {
-			nextWakeAt: completedAt + (minutes === null ? fallbackMs : Math.round(minutes * 60_000)),
+			nextWakeAt: completedAt + Math.max(intervalMs, Math.round((minutes ?? 0) * 60_000)),
 			completedAt,
 			lastRestMinutes: minutes,
 			cycle: null,
 		})
 	}
-	defer(scope: AutonomyScope, fallbackMs: number, now: number): void {
-		const row = this.ensure(scope, fallbackMs, now)
-		if (!row.cycle) this.save(scope, { ...row, nextWakeAt: now + fallbackMs })
+	defer(scope: AutonomyScope, intervalMs: number, now: number): void {
+		const row = this.ensure(scope, intervalMs, now)
+		if (!row.cycle) this.save(scope, { ...row, nextWakeAt: now + intervalMs })
 	}
 }
 

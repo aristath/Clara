@@ -63,7 +63,7 @@ const scheduler = new AutonomyScheduler({
 			scopes.push({
 				kind: "generic",
 				userId: GLOBAL_PLAYBOOK_USER_ID,
-				fallbackMs: autonomy.generic.intervalMs,
+				intervalMs: autonomy.generic.intervalMs,
 				minIdleMs: autonomy.generic.minIdleMs,
 			})
 			for (const topic of listTopics())
@@ -71,7 +71,7 @@ const scheduler = new AutonomyScheduler({
 					kind: "generic",
 					userId: GLOBAL_PLAYBOOK_USER_ID,
 					topic,
-					fallbackMs: autonomy.generic.intervalMs,
+					intervalMs: autonomy.generic.intervalMs,
 					minIdleMs: autonomy.generic.minIdleMs,
 				})
 		}
@@ -81,7 +81,7 @@ const scheduler = new AutonomyScheduler({
 					scopes.push({
 						kind: "user",
 						userId: profile.id,
-						fallbackMs: autonomy.user.intervalMs,
+						intervalMs: autonomy.user.intervalMs,
 						minIdleMs: autonomy.user.minIdleMs,
 					})
 			}
@@ -262,7 +262,7 @@ function buildAutonomyPrompt(input: { userId: string; context: string; now: numb
 	})
 }
 
-function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs: number, topic?: string): string {
+function autonomyScheduleContext(kind: AutonomyKind, userId: string, intervalMs: number, topic?: string): string {
 	const state = autonomySchedules.read({ kind, userId, topic })
 	return llmString("autonomy.rest.context", {
 		scope:
@@ -271,10 +271,10 @@ function autonomyScheduleContext(kind: AutonomyKind, userId: string, fallbackMs:
 				: kind === "generic"
 					? "your own generic autonomy"
 					: "your autonomy for " + userId,
-		fallback_minutes: fallbackMs / 60000,
+		minimum_minutes: intervalMs / 60000,
 		previous_rest:
 			state?.lastRestMinutes === null || state?.lastRestMinutes === undefined
-				? "configured fallback"
+				? "configured minimum"
 				: `${state.lastRestMinutes} minutes`,
 		previous_wake:
 			state?.nextWakeAt === null || state?.nextWakeAt === undefined

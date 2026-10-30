@@ -14,6 +14,33 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(directory, { recursive: true, force: true }))
 describe("durable autonomy rest choices", () => {
+	it.each([15, 120, 240])("uses a configured %s-minute minimum instead of a fixed two hours", (minutes) => {
+		store.begin(generic, "cycle", 1000)
+		store.request(generic, "cycle", "rest", 0)
+		expect(store.complete(generic, minutes * 60000, 2000).nextWakeAt).toBe(2000 + minutes * 60000)
+	})
+	it.each([0, 5, 60])("keeps the two-hour cooldown after completion despite a %s-minute rest", (minutes) => {
+		const interval = 2 * 60 * 60 * 1000
+		store.begin(generic, "cycle", 1000)
+		store.request(generic, "cycle", "rest", minutes)
+		const finished = 30 * 60 * 1000
+		expect(store.complete(generic, interval, finished).nextWakeAt).toBe(finished + interval)
+	})
+	it("extends existing deadlines from their completion time and preserves longer rests on reopening", () => {
+		const interval = 2 * 60 * 60 * 1000
+		const garden = { ...generic, topic: "garden.md" }
+		const world = { ...generic, topic: "world.md" }
+		store.begin(garden, "garden", 1000)
+		store.request(garden, "garden", "rest", 0)
+		store.complete(garden, 600000, 2000)
+		store.begin(world, "world", 1000)
+		store.request(world, "world", "rest", 180)
+		store.complete(world, 600000, 3000)
+		store = new AutonomyScheduleStore((userId) => join(directory, userId))
+		expect(store.ensure(garden, interval, 10000).nextWakeAt).toBe(2000 + interval)
+		expect(store.ensure(world, interval, 10000).nextWakeAt).toBe(3000 + 180 * 60000)
+		expect(store.ensure(garden, interval, 20000).nextWakeAt).toBe(2000 + interval)
+	})
 	it.each([
 		[undefined, 5],
 		[null, 5],

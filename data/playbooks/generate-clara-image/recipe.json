@@ -6,8 +6,8 @@
 	"reid_strength": 1,
 	"models": {
 		"krea": {
-			"width": 1024,
-			"height": 1024,
+			"width": 1344,
+			"height": 768,
 			"steps": 8,
 			"guidance": 1,
 			"seed": -1,
@@ -15,8 +15,8 @@
 			"scheduler": "simple"
 		},
 		"krea-lusty": {
-			"width": 1024,
-			"height": 1024,
+			"width": 1344,
+			"height": 768,
 			"steps": 52,
 			"guidance": 3.5,
 			"seed": -1,
@@ -24,8 +24,8 @@
 			"scheduler": "simple"
 		},
 		"qwen-image-2.1": {
-			"width": 1024,
-			"height": 1024,
+			"width": 1344,
+			"height": 768,
 			"steps": 25,
 			"guidance": 1,
 			"seed": -1,

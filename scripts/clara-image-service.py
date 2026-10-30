@@ -80,8 +80,8 @@ def normalize(data):
         "explicit": explicit,
         "prompt": data["prompt"],
         "negative_prompt": data.get("negative_prompt", ""),
-        "width": data.get("width", 1024),
-        "height": data.get("height", 1024),
+        "width": data.get("width", 1344),
+        "height": data.get("height", 768),
         "steps": params.get("sample_steps", 25),
         "guidance": guidance,
         "seed": data.get("seed", -1),
@@ -375,8 +375,8 @@ class ImageService:
             "backend": "CUDA ComfyUI" if ROUTER else "Intel OmniXPU ComfyUI",
             "runtime": json.loads((self.root / "runtime.json").read_text()),
             "defaults": {
-                "width": 1024,
-                "height": 1024,
+                "width": 1344,
+                "height": 768,
                 "seed": -1,
                 "sample_params": {
                     "sample_method": "euler",

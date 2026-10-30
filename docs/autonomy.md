@@ -67,8 +67,8 @@ its separate long-rest rotation; user-reminder chats do not rotate by age.
 
 Normal compaction still applies. Each topic has an independent persisted schedule and can choose
 its next rest with the usual `<rest>` action. New topics are due immediately;
-subsequent turns use their chosen rest or the generic autonomy fallback. Topic
-turns share the existing serial autonomy scheduler and inner-model execution.
+subsequent turns wait at least the configured generic autonomy interval; longer rest
+choices extend it. Topic turns share the existing serial autonomy scheduler and inner-model execution.
 Disabling generic autonomy also disables topic turns.
 
 Creating, updating or deleting through the tool reloads the scheduler. External
@@ -155,8 +155,8 @@ Device settings include per-lane autonomy controls:
 ```json
 {
   "autonomy": {
-    "generic": { "enabled": true, "intervalMs": 1800000, "minIdleMs": 600000 },
-    "user": { "enabled": true, "intervalMs": 300000, "minIdleMs": 60000 }
+    "generic": { "enabled": true, "intervalMs": 7200000, "minIdleMs": 600000 },
+    "user": { "enabled": true, "intervalMs": 7200000, "minIdleMs": 60000 }
   }
 }
 ```
@@ -170,8 +170,8 @@ that clock. An active normal chat blocks a new scheduled cycle even if its openi
 message is older than the quiet period. An already-running request is allowed to
 finish.
 
-These intervals are fallback delays after a completed cycle. Each existing
-autonomy session has its own durable schedule. Cycles run sequentially, with
+These intervals are minimum delays after a completed cycle, defaulting to 120 minutes.
+Each existing autonomy session has its own durable schedule. Cycles run sequentially, with
 foreground work taking priority; a due wake stays due while foreground work
 blocks it. Restarts preserve the remaining rest, and an overdue wake runs once
 when eligible. Missed timer ticks are not replayed.
@@ -215,22 +215,22 @@ During an autonomous cycle, I can write one of these in my response:
 <rest minutes="480" />
 ```
 
-`<rest/>` means **5 minutes**. `0` continues immediately after this cycle
-finishes, when foreground work permits. `30` rests half an hour; `480` rests
-eight hours. Numeric values outside 0–480 are clamped to the nearest bound.
+`<rest/>` requests **5 minutes**. The configured minimum interval still applies
+to shorter choices, including `0` and `30`. `480` requests eight hours. Numeric values
+outside 0–480 are clamped to the nearest bound.
 Missing or unusable values use 5. Fractional minutes are allowed.
 
 The rest clock starts **after this entire cycle finishes**, including tool work
 and any result continuations. It does not start when I write the element.
 `<rest> ✓` confirms that my choice was saved; it does not mean I have finished
 working, started resting, or already have an exact wake time. The receipt reports
-the effective minutes. An exact deadline is calculated and saved at completion.
+the requested minutes. An exact deadline is calculated and saved at completion.
 The receipt does not force another model generation just to acknowledge rest.
 
 The last successfully saved choice in the cycle wins. It applies to the next
 wake only. If I make no choice in the next cycle, that session's configured lane
-delay applies again. The autonomy prompt states that fallback, the previous rest,
-and the previous wake deadline. A rest request never changes the settings default.
+minimum interval applies again. The autonomy prompt states that minimum, the previous
+rest, and the previous wake deadline. A rest request never changes the settings default.
 
 Scope is automatic: a request in my generic session affects only my generic
 autonomy; a request in a user's autonomy affects only that user's session. I do

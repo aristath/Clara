@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
+import { DEFAULT_AUTONOMY_SETTINGS } from "@clara/shared"
 import { autonomyMillisecondsFromMinutes, autonomyMinutesFromMilliseconds } from "./SettingsView"
 
 describe("SettingsView autonomy units", () => {
+	it("defaults both autonomy controls to 120 minutes", () => {
+		expect(autonomyMinutesFromMilliseconds(DEFAULT_AUTONOMY_SETTINGS.generic.intervalMs)).toBe(120)
+		expect(autonomyMinutesFromMilliseconds(DEFAULT_AUTONOMY_SETTINGS.user.intervalMs)).toBe(120)
+	})
 	it("shows persisted millisecond values as minutes", () => {
 		expect(autonomyMinutesFromMilliseconds(30 * 60 * 1000)).toBe(30)
 		expect(autonomyMinutesFromMilliseconds(90 * 1000)).toBe(1.5)
