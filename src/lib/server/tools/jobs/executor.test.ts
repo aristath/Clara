@@ -77,6 +77,34 @@ async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
 
+it("keeps a pending job's poll delay until its next observation is due", async () => {
+	vi.useFakeTimers()
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not replay accepted work" }))
+	const poll = vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ ok: true, text: "Existing work finished" })
+	const { store, executor } = setup({ execute, poll })
+	try {
+		const job = create(store)
+		store.claim(job.id)
+		store.pending(job.id, [{ kind: "workflow", id: job.id }], { ok: true, text: "Accepted" })
+		await executor.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(poll).toHaveBeenCalledOnce()
+		await vi.advanceTimersByTimeAsync(999)
+		await executor.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(poll).toHaveBeenCalledOnce()
+		await vi.advanceTimersByTimeAsync(1)
+		await executor.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(poll).toHaveBeenCalledTimes(2)
+		expect(store.get(job.id)).toMatchObject({ status: "succeeded", result: { text: "Existing work finished" } })
+		expect(execute).not.toHaveBeenCalled()
+	} finally {
+		await executor.shutdown()
+		vi.useRealTimers()
+	}
+})
+
 it("lets a coordinator await child tools even with only one ordinary worker slot", async () => {
 	const setupResult: ReturnType<typeof setup> = setup(
 		{
