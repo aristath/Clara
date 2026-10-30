@@ -169,12 +169,14 @@ it("reloads only the current conversation's notes on initial context, tool conti
 				signal: new AbortController().signal,
 			})
 			try {
-				expect(context.contextFrame.render()).toContain(`${user}: first note`)
-				expect(context.contextFrame.render()).not.toContain("UNRELATED_NOTE")
+				expect(context.contextFrame.runtime!()).toContain(`${user}: first note`)
+				expect(context.contextFrame.runtime!()).not.toContain("UNRELATED_NOTE")
 				await writeWorkingMemory("notes-context", `${user}: updated note`)
 				const refreshed = await context.systemContext()
-				expect(refreshed.render()).toContain(`${user}: updated note`)
-				expect(context.contextFrame.render()).toContain(`${user}: first note`)
+				expect(refreshed.runtime!()).toContain(`${user}: updated note`)
+				expect(refreshed.render()).toBe(context.contextFrame.render())
+				expect(refreshed.render()).not.toContain(`${user}: updated note`)
+				expect(context.contextFrame.runtime!()).toContain(`${user}: first note`)
 			} finally {
 				await context.mcpLease.release()
 			}
@@ -184,7 +186,7 @@ it("reloads only the current conversation's notes on initial context, tool conti
 				signal: new AbortController().signal,
 			})
 			try {
-				expect(restarted.contextFrame.render()).toContain(`${user}: updated note`)
+				expect(restarted.contextFrame.runtime!()).toContain(`${user}: updated note`)
 			} finally {
 				await restarted.mcpLease.release()
 			}

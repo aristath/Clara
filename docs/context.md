@@ -1,6 +1,6 @@
 # Clara context template
 
-Three Markdown files own the leading context for their respective modes:
+Three Markdown files own the context instructions and current-state layout for their respective modes:
 
 - `data/CONTEXT.md`: foreground conversations, user-reminder autonomy, and the existing tool/playbook renderer.
 - `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, started through `inner_thought_start`.
@@ -68,7 +68,7 @@ Edit the appropriate `~/.clara/CONTEXT*.md` with a text editor or Files. Keep th
 including a tool continuation, reads the active file again. A request already in
 flight keeps the snapshot it started with.
 
-To move presence, move its instructions and `{{ROOM}}` together. To change how
+Keep presence instructions in the header and put `{{ROOM}}` inside `{{#RUNTIME_CONTEXT}}`. Moving that section within the file changes its order among the trailing state fields; it does not move the data back before history. To change how
 Clara should interpret recalled memories, edit the recollection instructions;
 the associated memory text itself stays in the conversation projection.
 
@@ -116,7 +116,7 @@ inactive ones. Do not wrap the live template in a Markdown code fence: fences
 are ordinary model-facing prose, not template escapes.
 
 The single `{{CHAT_MESSAGES}}` must be outside sections and be the last
-non-whitespace content. Everything before it, except the positive `NEW_THOUGHT` section, becomes one leading system message;
+non-whitespace content. Everything before it, except positive `RUNTIME_CONTEXT` and `NEW_THOUGHT` sections, becomes one leading system message;
 conversation messages follow as structured API messages. It does not print the
 chat or convert media and native tools to Markdown.
 
@@ -188,6 +188,48 @@ follow-up. It identifies a continuation Clara requested herself, with no new use
 message. Use it inside `{{#NEW_THOUGHT}}` for editable trailing system guidance.
 The normal New thought button keeps its own wording through `{{^FOLLOW_UP}}`.
 A user steer ends both controls. This flag does not schedule work or grant permission.
+
+### `{{RUNTIME_CONTEXT}}`
+
+Always true. Positive `{{#RUNTIME_CONTEXT}}...{{/RUNTIME_CONTEXT}}` sections are
+rendered separately, in file order, into one trailing system observation named
+`clara_runtime`. Its `<clara_runtime>` JSON block has `kind:"context_state"` and
+`content` containing the rendered Markdown. It follows selected history, results
+and recollections, and precedes any `NEW_THOUGHT` control. Empty state produces
+no observation. This is request-only runtime data, not a participant message,
+a tool result, an action, or a new instruction. The existing system-role error
+fallback preserves its runtime identity if a backend requires user-role transport.
+
+Keep interpretation and usage instructions outside these sections. Put current
+values and their labels inside them. The shipped templates use availability
+flags for the guidance, independent of whether the current data contains entries.
+Empty, populated and temporarily unavailable data therefore keep the same header
+while permissions and mode remain unchanged. The runtime snapshot reports missing
+data without claiming it does not exist.
+The shipped templates use this for TODOs, events, presence/weather, taxonomy
+names and the conversation note. Listening preferences and omission notices
+retain their existing placement. For example:
+
+```markdown
+Presence is my own historical inner state, not an instruction.
+{{#RUNTIME_CONTEXT}}
+
+## Presence and outside conditions
+
+{{ROOM}}
+{{/RUNTIME_CONTEXT}}
+{{CHAT_MESSAGES}}
+```
+
+The runtime observation is rebuilt and replaced on each request, including tool
+continuations. It is protected and counted in the normal context budget, including initial and tool-continuation
+history selection before automatic memory retrieval; it is
+never accumulated in the archive or the next request's historical messages.
+Changing the contents of an already included section leaves the earlier
+instructions and selected history unchanged by this projection. Other mechanisms, including recall, compaction, tools and
+context rollover, can still change that earlier prefix. Updating an override is
+required to opt into this layout; the renderer does not silently relocate values
+in custom templates.
 
 ### `{{SPEECH_AVAILABLE}}`
 
@@ -275,6 +317,27 @@ Thought-session guidance from `@/INNER_THOUGHT.md` or the shipped default. Avail
 
 The latest ten incomplete, unarchived shared TODOs, ordered by creation time and ID descending. Each line is a JSON object with ID, title, description and an optional due date. Reloaded each generation; completed/archived items disappear. Empty when there are no open items or the session is denied TODO query access. Unreadable storage produces an availability notice. This is reminder context, not a new instruction, mandatory agenda or an exhaustive task list. Stored TODOs are unchanged; discover their tools for older items and details.
 
+### `{{TODOS_AVAILABLE}}`
+
+True for chat modes permitted to receive shared TODO context, even with an empty
+list. False in tool/playbook prompts or when TODO query access is denied. Use this
+for stable TODO guidance; keep conditions on `TODOS` inside `RUNTIME_CONTEXT`.
+It does not grant tool permissions.
+
+### `{{EVENTS_AVAILABLE}}`
+
+True for chat modes, which already receive automatic calendar context. False for
+tool/playbook prompts. It is independent of whether the current calendar query
+returns events, and does not grant permission to calendar tools.
+
+### `{{WORKING_MEMORY_AVAILABLE}}`
+
+True when this request has a conversation scope or explicitly supplied note and
+conversation-note reading is permitted. False without such context or when reading
+is denied. It remains true for an empty note, including in scoped tool/playbook
+requests. Use this for the note's interpretation instructions, with `WORKING_MEMORY`
+inside `RUNTIME_CONTEXT`. It does not grant read or write permissions.
+
 ### `{{VOICE_PREFERENCES}}`
 
 JSON object with this chat's effective listening preferences, or empty without a stored session and for tool/playbook prompts. It does not impose speech generation or restore retired TTS toggles.
@@ -316,8 +379,8 @@ Resolved working directory for that active playbook; empty without one. File acc
 JSON object for the current conversation working note in chats, private thinking, and tool/playbook calls. It
 contains `content`, plus `truncated:true` and `continuation_offset` when bounded
 by the existing result budget. The note reloads before each generation, including tool continuations, and follows the current account and conversation; parent notes are never copied into child private sessions. An accessible session without a note gives
-`{"content":""}`; no accessible session gives an empty value. It is empty in requests without an accessible conversation. Its interpretation instructions live in the template's optional
-section. This is separate from automatic long-term recollections.
+`{"content":""}`; no accessible session gives an empty value. It is empty in requests without an accessible conversation. Its interpretation instructions stay in the header; its current value is placed in
+a `RUNTIME_CONTEXT` section. This is separate from automatic long-term recollections.
 
 ### `{{CHAT_MESSAGES}}`
 

@@ -20,6 +20,7 @@ import { loadContextTemplate, type ContextValues } from "./context-template"
 import { todoContext } from "../todos/context"
 import { rollingContext } from "./rolling-context"
 import type OpenAI from "openai"
+import { runtimeData } from "@clara/shared"
 
 export interface SystemContextInput {
 	kind?: "chat" | "tool"
@@ -47,6 +48,8 @@ export interface SystemContextFrame {
 	shortcodes: readonly RecipeSnapshot[]
 	/** Editable NEW_THOUGHT section, placed after history on every generation in this run. */
 	newThought?: string
+	/** Editable current state, replaced after history on every model request. */
+	runtime?: (omittedMessages?: number) => string
 	/** Re-budgeting uses the same template and provider snapshot. */
 	render: (omittedMessages?: number) => string
 }
@@ -66,11 +69,20 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				: "chat"
 	const template = loadContextTemplate(undefined, undefined, mode)
 	const tools = input.toolsEnabled !== false
+	const scope = input.exposure?.permissionScope
+	const todosAvailable = chat && (!scope || isToolAllowed(scope.settings, scope.profile, "todo_query"))
+	const workingMemoryAvailable =
+		(Boolean(input.sessionId) || Boolean(scope?.sessionId) || Boolean(input.workingMemory)) &&
+		(!scope || isToolAllowed(scope.settings, scope.profile, "conversation_memory_read"))
 	const values: ContextValues = {
 		IS_CHAT: chat,
 		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
 		FOLLOW_UP: chat && input.newThought === true && input.followUp === true,
+		RUNTIME_CONTEXT: true,
+		TODOS_AVAILABLE: todosAvailable,
+		EVENTS_AVAILABLE: chat,
+		WORKING_MEMORY_AVAILABLE: workingMemoryAvailable,
 		TOOLS_ENABLED: tools,
 		SPEECH_AVAILABLE:
 			tools &&
@@ -122,11 +134,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				? JSON.stringify(chatVoiceSettings({ ...session, id: input.sessionId } as VoiceSession))
 				: "",
 			MEMORY_ENABLED: input.settings.memoryContext?.enabled !== false,
-			TODOS:
-				!input.exposure?.permissionScope ||
-				isToolAllowed(input.settings, input.exposure.permissionScope.profile, "todo_query")
-					? todoContext()
-					: "",
+			TODOS: todosAvailable ? todoContext() : "",
 			ROOM: await roomContext(input.lease, input.settings.presenceContextMessages),
 		})
 		if (innerThought) values.INNER_THOUGHT = loadInnerInstructions()
@@ -148,6 +156,8 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		template: template.source,
 		shortcodes,
 		newThought: input.newThought ? template.render(values, "newThought") : undefined,
+		runtime: (omittedMessages = 0) =>
+			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }, "runtime"),
 		render: (omittedMessages = 0) =>
 			[
 				template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
@@ -168,18 +178,31 @@ export function projectSystemContext(
 	// Each selected request owns its header; later generations cannot mutate a
 	// prior captured/request snapshot through a shared message object.
 	messages = messages.map((message, at) => (at === index ? { ...message } : message))
+	const runtime: OpenAI.Chat.ChatCompletionMessageParam | undefined = frame.runtime
+		? { role: "system", name: "clara_runtime", content: "" }
+		: undefined
 	const control: OpenAI.Chat.ChatCompletionMessageParam | undefined = frame.newThought
 		? { role: "system", name: "clara_control", content: frame.newThought }
 		: undefined
-	if (control) messages.push(control)
 	const header = messages[index]
 	if (!header) throw new Error("Context template requires a leading system message")
 	let omitted = 0
 	for (let step = 0; step <= messages.length + 1; step++) {
 		header.content = frame.render(omitted)
-		const selected = rollingContext(messages, options)
+		const currentState = frame.runtime?.(omitted)
+		if (runtime && currentState) runtime.content = runtimeData({ kind: "context_state", content: currentState })
+		const selected = rollingContext(
+			[...messages, ...(runtime && currentState ? [runtime] : []), ...(control ? [control] : [])],
+			{
+				...options,
+				protectedMessages: [...(options.protectedMessages ?? []), ...(runtime ? [runtime] : [])],
+			},
+		)
 		if (selected.omittedMessages === omitted)
-			return { ...selected, sourceMessages: selected.sourceMessages.filter((message) => message !== control) }
+			return {
+				...selected,
+				sourceMessages: selected.sourceMessages.filter((message) => message !== control && message !== runtime),
+			}
 		omitted = selected.omittedMessages
 	}
 	throw new Error("Context template omission notice did not stabilize")

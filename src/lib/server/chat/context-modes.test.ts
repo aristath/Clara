@@ -48,7 +48,9 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			agent: { id: "test", name: "test", description: "", skills: [], systemPrompt: "AGENT_MARKER" },
 			forcedSkill: { id: "test", name: "test", description: "", content: "SKILL_MARKER" },
 		})
-		const text = frame.render()
+		const header = frame.render()
+		const runtime = frame.runtime!()
+		const text = header + "\n" + runtime
 		expect(text).not.toContain("Today's date and time is")
 		expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
 		for (const marker of [
@@ -65,6 +67,10 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"Tool discovery entry points",
 		])
 			expect(text).toContain(marker)
+		for (const marker of ["ROOM_MARKER", "EVENT_MARKER", "TODO_MARKER", "TAXONOMY_MARKER", "OWN_NOTE_MARKER"]) {
+			expect(header).not.toContain(marker)
+			expect(runtime).toContain(marker)
+		}
 		expect(text.includes("INNER_MARKER")).toBe(mode === "subconscious")
 		expect(text.includes("USER_MARKER")).toBe(mode === "chat")
 		if (mode !== "chat") {
@@ -102,7 +108,7 @@ it.each([
 		additionalSystemPrompt: "BRANCH_INSTRUCTIONS",
 	})
 	expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
-	const text = frame.render()
+	const text = frame.render() + "\n" + frame.runtime!()
 	for (const marker of ["SOUL_MARKER", "ROOM_MARKER", "BRANCH_AGENT", "BRANCH_SKILL", "BRANCH_INSTRUCTIONS"])
 		expect(text).toContain(marker)
 	for (const marker of ["USER_MARKER", "INNER_MARKER"]) expect(text).not.toContain(marker)

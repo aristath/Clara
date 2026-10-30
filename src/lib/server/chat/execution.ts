@@ -331,16 +331,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				activeContextWindow,
 				reserved,
 			)
-			const recollectionIds = new Set(
-				currentMessages.flatMap((message) => {
-					const reference = messageReference(message)
-					return reference ? [reference.messageId] : []
-				}),
-			)
-			const recollections = run.sessionId
-				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, { signal })
-				: context.recollections
-			const projected = projectSystemContext(contextFrame, currentMessages, {
+			const selectionOptions = {
 				tools,
 				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
 				protectedMessages: [
@@ -352,6 +343,19 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						return id !== undefined && (id === anchor || !!context.requestMessageIds?.includes(id))
 					}),
 				],
+			}
+			const preliminary = projectSystemContext(contextFrame, currentMessages, selectionOptions)
+			const recollectionIds = new Set(
+				preliminary.sourceMessages.flatMap((message) => {
+					const reference = messageReference(message)
+					return reference ? [reference.messageId] : []
+				}),
+			)
+			const recollections = run.sessionId
+				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, { signal })
+				: context.recollections
+			const projected = projectSystemContext(contextFrame, currentMessages, {
+				...selectionOptions,
 				recollections,
 			})
 			currentMessages = projected.sourceMessages

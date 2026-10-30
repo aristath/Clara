@@ -236,6 +236,88 @@ beforeEach(() => {
 	})
 })
 describe("chat execution", () => {
+	it("budgets a growing runtime snapshot before recalling memories on a tool continuation", async () => {
+		const budget = await vi.importActual<typeof import("./context-budget")>("./context-budget")
+		const { tagMessageReference } = await import("./message-projection")
+		const memory = await import("../memory/context")
+		const recall = vi.spyOn(memory, "loadRecollections").mockResolvedValue(new Map())
+		const run = fakeRun()
+		run.sessionId = "growing-state"
+		run.assistantMessageId = 3
+		run.rootAssistantMessageId = 3
+		fixtureSession(chatStore(), run.sessionId)
+		const history = tagMessageReference(
+			{ role: "assistant", content: "History ".repeat(450) },
+			{ sessionId: run.sessionId, messageId: 1 },
+		)
+		const question = tagMessageReference(
+			{ role: "user", content: "Current question" },
+			{ sessionId: run.sessionId, messageId: 2 },
+		)
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			settings: { ...context.settings, memoryContext: { enabled: true } },
+			modelContextWindow: 4000,
+			requestMessageIds: [2],
+			cleanMessages: [history, question],
+		})
+		mocks.estimateRequestSafetyTokens.mockImplementation(budget.estimateRequestSafetyTokens)
+		const frame = (state: string) => ({
+			template: { kind: "default" as const, path: "fixture", sha256: "fixture" },
+			shortcodes: [],
+			render: () => "Stable instructions",
+			runtime: () => state,
+		})
+		mocks.prepareSystemContext
+			.mockResolvedValueOnce(frame("Small note"))
+			.mockResolvedValue(frame("Working note ".repeat(250)))
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "",
+			assistantContent: "Updating my note.",
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [
+				{
+					id: "note-update",
+					function: { name: "conversation_memory_write", arguments: '{"content":"Updated note"}' },
+				},
+			],
+		})
+		mocks.executeToolCalls.mockResolvedValueOnce([{ role: "tool", tool_call_id: "note-update", content: "Saved" }])
+		try {
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(run, { sessionId: run.sessionId, messages: [], maxTokens: 256 })
+			expect(mocks.emitRunError).not.toHaveBeenCalled()
+			expect(recall).toHaveBeenCalledTimes(2)
+			expect([...recall.mock.calls[0][3]!]).toEqual([1, 2])
+			expect([...recall.mock.calls[1][3]!]).toEqual([2, 3])
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+			const first = (mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).messages
+			const second = (mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput).messages
+			expect(JSON.stringify(first)).toContain("History History")
+			expect(JSON.stringify(second)).not.toContain("History History")
+			expect(JSON.stringify(second)).toContain("Current question")
+			expect(JSON.stringify(second)).not.toContain("Small note")
+			expect(
+				second.filter(
+					(m) =>
+						"name" in m &&
+						m.name === "clara_runtime" &&
+						typeof m.content === "string" &&
+						m.content.includes('"kind":"context_state"'),
+				),
+			).toHaveLength(1)
+			expect(second).toContainEqual({ role: "tool", tool_call_id: "note-update", content: "Saved" })
+			const omissions = mocks.emitChatActivity.mock.calls.filter(
+				(call) => call[1] === "chat.context.window_changed",
+			)
+			expect(omissions).toHaveLength(1)
+			expect(omissions[0][2]).toMatchObject({ omittedMessages: 1 })
+		} finally {
+			recall.mockRestore()
+		}
+	})
 	it.each([false, true])(
 		"keeps shortcode receipts distinct and only continues when requested (%s)",
 		async (continueOnResult) => {
@@ -360,8 +442,18 @@ describe("chat execution", () => {
 				systemMessages: [{ role: "system", content: "Base context" }],
 			})
 			const requests: string[] = []
+			const headers: unknown[] = []
 			mocks.streamAssistantTurn.mockImplementation((input: AssistantTurnInput) => {
-				requests.push(JSON.stringify(input.messages.filter((message) => message.role === "system")))
+				headers.push(input.messages[0].content)
+				const states = input.messages.filter(
+					(message) =>
+						"name" in message &&
+						message.name === "clara_runtime" &&
+						typeof message.content === "string" &&
+						message.content.includes('"kind":"context_state"'),
+				)
+				expect(states).toHaveLength(1)
+				requests.push((JSON.parse((states[0].content as string).split("\n")[1]) as { content: string }).content)
 				return Promise.resolve({
 					emittedContent: "",
 					assistantContent: requests.length === 1 ? "" : "Done",
@@ -379,9 +471,10 @@ describe("chat execution", () => {
 			const { executeChatRun } = await import("./execution")
 			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Store a memory" }] })
 			expect(requests).toHaveLength(2)
-			expect(requests[0]).toContain('\\"names\\":[]')
+			expect(headers[1]).toEqual(headers[0])
+			expect(requests[0]).toContain('"names":[]')
 			expect(requests[1]).toContain("people")
-			expect(requests[1]).not.toContain('\\"names\\":[]')
+			expect(requests[1]).not.toContain('"names":[]')
 		} finally {
 			lookup.mockRestore()
 		}

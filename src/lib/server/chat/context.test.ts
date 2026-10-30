@@ -11,12 +11,16 @@ import {
 	slashSkillIdFromLatestUserMessage,
 } from "./context"
 import { loadRecollections } from "../memory/context"
+import { prepareSystemContext } from "./system-context"
 import { formatEventContext } from "../events/context"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { compactSource, compactionFingerprint, writeCompactRecord, COMPACT_VERSION } from "./compact-view"
 import type { IncomingChatMessage } from "./messages"
+import { toPlanningWireMessages } from "./messages"
+import { rollingContext } from "./rolling-context"
+import { estimateRequestSafetyTokens, contextSafetyMargin } from "./context-budget"
 
 const mocks = vi.hoisted(() => ({
 	identity: { soul: "", user: "" },
@@ -145,6 +149,50 @@ describe("chat context", () => {
 		mocks.identity = { soul: "", user: "" }
 		mocks.sessionMeta = null
 		mocks.storedMessages = undefined
+	})
+	it("counts trailing state before choosing which messages need memory retrieval", async () => {
+		const frames = await import("./system-context")
+		const { fetchModelContextWindow } = await import("../integrations/llm")
+		const directory = mkdtempSync(join(tmpdir(), "clara-recall-budget-"))
+		const previousDirectory = mocks.directory
+		mocks.directory = directory
+		mocks.storedMessages = [
+			{ id: 1, created_at: 1000, role: "assistant", content: "Old discussion ".repeat(120) },
+			{ id: 2, created_at: 2000, role: "user", content: "Current question" },
+		]
+		const header = { role: "system" as const, content: "Stable instructions" }
+		const planning = mocks.storedMessages.flatMap((message) =>
+			toPlanningWireMessages(message, { model: "model", sessionId: "budget-chat" }),
+		)
+		const tokenLimit = estimateRequestSafetyTokens([header, ...planning]) + 1
+		const window = tokenLimit + 2048 + 256
+		expect(contextSafetyMargin(window)).toBe(2048)
+		expect(rollingContext([header, ...planning], { tokenLimit }).sourceMessages).toHaveLength(5)
+		vi.mocked(fetchModelContextWindow).mockResolvedValueOnce(window)
+		const frame = vi.spyOn(frames, "prepareSystemContext").mockResolvedValueOnce({
+			template: { kind: "default", path: "fixture", sha256: "fixture" },
+			shortcodes: [],
+			render: () => header.content,
+			runtime: () => "Current state ".repeat(60),
+		})
+		let prepared: Awaited<ReturnType<typeof prepareChatExecutionContext>> | undefined
+		try {
+			prepared = await prepareChatExecutionContext({
+				sessionId: "budget-chat",
+				messages: [],
+				maxTokens: 256,
+				signal: new AbortController().signal,
+			})
+			const ids = vi.mocked(loadRecollections).mock.calls.at(-1)![3]!
+			expect([...ids]).toEqual([2])
+			expect(JSON.stringify(prepared.cleanMessages)).not.toContain("Old discussion")
+			expect(JSON.stringify(prepared.cleanMessages)).toContain("Current question")
+		} finally {
+			await prepared?.mcpLease.release()
+			frame.mockRestore()
+			mocks.directory = previousDirectory
+			rmSync(directory, { recursive: true, force: true })
+		}
 	})
 	it("uses the same compact view for planning and materialization, retaining ten full transcript messages", async () => {
 		mocks.directory = mkdtempSync(join(tmpdir(), "clara-context-compact-"))
@@ -363,7 +411,10 @@ describe("chat context", () => {
 		expect(prompt).not.toContain("# Relevant Memory")
 		expect(prompt).not.toContain("Long-term fact.")
 		expect(prompt).toContain("# Events")
-		expect(prompt).toContain("Near-now event.")
+		expect(prompt).not.toContain("Near-now event.")
+		expect((await prepareSystemContext({ settings, workspace: settings.workspace })).runtime!()).toContain(
+			"Near-now event.",
+		)
 	})
 
 	it("continues chat context construction when event lookup fails", async () => {
@@ -379,7 +430,8 @@ describe("chat context", () => {
 		})
 
 		expect(prompt).toContain("Automatically recalled memories")
-		expect(prompt).not.toContain("# Events")
+		expect(prompt).toContain("# Events")
+		expect(prompt).not.toContain("Near-now event.")
 	})
 
 	it("injects a forced slash-command skill into the system prompt", async () => {

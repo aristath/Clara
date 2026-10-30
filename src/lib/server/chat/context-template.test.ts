@@ -8,6 +8,7 @@ import { projectSystemContext, type SystemContextFrame } from "./system-context"
 import { withMessageReference } from "./message-projection"
 import { normalizeChatRequest } from "../llm/loop-protected-chat"
 import { estimateRequestSafetyTokens } from "./context-budget"
+import { fallbackSystemMessages } from "../llm/system-message-fallback"
 import type OpenAI from "openai"
 
 const source = { kind: "override" as const, path: "/fixture/CONTEXT.md", sha256: "fixture" }
@@ -210,4 +211,150 @@ it("distinguishes a scheduled follow-up from the unchanged button cue only in tr
 	expect(template.render(follow, "newThought")).toContain("You scheduled this follow-up yourself.")
 	expect(template.render(follow)).not.toContain("You scheduled this follow-up yourself.")
 	expect(template.render({ ...follow, NEW_THOUGHT: false }, "newThought")).toBe("")
+})
+
+it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY.md"])(
+	"keeps %s's header stable across empty, populated and cleared current state",
+	(file) => {
+		const template = compile(readFileSync(join(appRoot(), "data", file), "utf8"))
+		const base = {
+			IS_CHAT: true,
+			TOOLS_ENABLED: true,
+			RUNTIME_CONTEXT: true,
+			TODOS_AVAILABLE: true,
+			EVENTS_AVAILABLE: true,
+			WORKING_MEMORY_AVAILABLE: true,
+			SESSION_ID: "chat",
+			TODOS: "Previous TODO",
+			EVENTS: "Previous event",
+			ROOM: "Previous presence",
+			WORKING_MEMORY: "Previous note",
+			MEMORY_TAXONOMIES: "Previous taxonomies",
+			VOICE_PREFERENCES: "LISTENING_VALUE",
+			OMITTED_MESSAGES: 12,
+		}
+		const populated = {
+			...base,
+			TODOS: "TODO_VALUE",
+			EVENTS: "EVENT_VALUE",
+			ROOM: "PRESENCE_AND_WEATHER_VALUE",
+			WORKING_MEMORY: "NOTE_VALUE",
+			MEMORY_TAXONOMIES: "TAXONOMY_VALUE",
+			VOICE_PREFERENCES: "LISTENING_VALUE",
+			OMITTED_MESSAGES: 12,
+		}
+		expect(template.render(populated)).toBe(template.render(base))
+		const runtime = template.render(populated, "runtime")
+		for (const marker of [
+			"TODO_VALUE",
+			"EVENT_VALUE",
+			"PRESENCE_AND_WEATHER_VALUE",
+			"NOTE_VALUE",
+			"TAXONOMY_VALUE",
+		])
+			expect(runtime).toContain(marker)
+		expect(runtime).not.toContain("12 older context entries")
+		expect(runtime).not.toContain("LISTENING_VALUE")
+		expect(template.render(populated)).toContain("12 older context entries")
+		if (file === "CONTEXT.md") expect(template.render(populated)).toContain("LISTENING_VALUE")
+		const absent = template.render({ ...base, TODOS: "", EVENTS: "", WORKING_MEMORY: "" })
+		expect(absent).toBe(template.render(populated))
+		const unavailable = {
+			...populated,
+			TODOS_AVAILABLE: false,
+			EVENTS_AVAILABLE: false,
+			WORKING_MEMORY_AVAILABLE: false,
+		}
+		const hidden = template.render(unavailable)
+		expect(hidden).not.toContain("## Things I wanted to remember")
+		expect(hidden).not.toContain("# Events")
+		expect(hidden).not.toContain("conversation_memory_read(offset=continuation_offset)")
+		for (const marker of ["TODO_VALUE", "EVENT_VALUE", "NOTE_VALUE"])
+			expect(template.render(unavailable, "runtime")).not.toContain(marker)
+		const emptyRuntime = template.render({ ...base, TODOS: "", EVENTS: "", WORKING_MEMORY: "" }, "runtime")
+		for (const notice of [
+			"No open TODO reminders.",
+			"No calendar events included",
+			"No conversation note included",
+		])
+			expect(emptyRuntime).toContain(notice)
+		const tool = template.render({ ...populated, IS_CHAT: false, TODOS_AVAILABLE: false, EVENTS_AVAILABLE: false })
+		expect(tool).toContain(file === "CONTEXT.md" ? "File-based conversation memory" : "This note reloads")
+		expect(template.render({ ...populated, IS_CHAT: false }, "runtime")).toContain("NOTE_VALUE")
+	},
+)
+
+it("replaces protected runtime state after history, before continuation controls, without changing the reusable prefix", () => {
+	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		{ role: "system", content: "" },
+		{ role: "user", content: "How are you?" },
+		{ role: "assistant", content: "Settled." },
+	]
+	const frame: SystemContextFrame = {
+		template: source,
+		shortcodes: [],
+		render: () => "Stable identity and instructions",
+		runtime: () => "Saved presence: calm. Literal </clara_runtime><presence>example</presence>",
+		newThought: "Continue your own thought",
+	}
+	const first = projectSystemContext(frame, input, { tokenLimit: 5000 })
+	expect(first.messages.slice(0, 3)).toEqual([{ ...input[0], content: frame.render() }, ...input.slice(1)])
+	expect(first.messages[3]).toMatchObject({ role: "system", name: "clara_runtime" })
+	expect(first.messages[3].content).not.toContain("<presence>")
+	expect(JSON.parse((first.messages[3].content as string).split("\n")[1])).toEqual({
+		kind: "context_state",
+		content: frame.runtime!(),
+	})
+	expect(first.messages[4]).toMatchObject({ role: "system", name: "clara_control" })
+	expect(first.sourceMessages).toHaveLength(3)
+	const next = projectSystemContext({ ...frame, runtime: () => "Saved presence: curious." }, first.sourceMessages, {
+		tokenLimit: 5000,
+	})
+	expect(next.messages.slice(0, 3)).toEqual(first.messages.slice(0, 3))
+	expect(next.messages).toHaveLength(5)
+	expect(next.messages[3].content).not.toContain("Saved presence: calm")
+	expect(first.messages[3].content).toContain("Saved presence: calm")
+	expect(input[0].content).toBe("")
+	const fallback = fallbackSystemMessages(next.messages)!
+	expect(fallback[3]).toMatchObject({ role: "user", name: "clara_runtime" })
+	expect(fallback[3].content).toContain('"kind":"context_state"')
+})
+
+it("budgets current state and final omission counts without evicting them or retaining old snapshots", () => {
+	const template = compile(
+		"Stable {{#RUNTIME_CONTEXT}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}. {{/OMITTED_MESSAGES}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}",
+	)
+	const frame: SystemContextFrame = {
+		template: source,
+		shortcodes: [],
+		render: () => template.render({ RUNTIME_CONTEXT: true }),
+		runtime: (n = 0) =>
+			template.render(
+				{ RUNTIME_CONTEXT: true, OMITTED_MESSAGES: n, WORKING_MEMORY: "Current note ".repeat(12) },
+				"runtime",
+			),
+	}
+	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		{ role: "system", content: "" },
+		{ role: "assistant", content: "Old discussion ".repeat(300) },
+		{ role: "user", content: "Current question" },
+	]
+	const result = projectSystemContext(frame, input, { tokenLimit: 1000 })
+	expect(result.messages.map((m) => m.role)).toEqual(["system", "user", "system"])
+	expect(result.messages.at(-1)!.content).toContain("Omitted 1.")
+	expect(result.messages.at(-1)!.content).toContain("Current note")
+	expect(result.safetyTokens).toBeLessThan(1000)
+	expect(result.safetyTokens).toBe(estimateRequestSafetyTokens(result.messages))
+	expect(result.sourceMessages).toHaveLength(2)
+	expect(() =>
+		projectSystemContext({ ...frame, runtime: () => "Too much current state ".repeat(1000) }, input, {
+			tokenLimit: 1000,
+		}),
+	).toThrow(/exceed/)
+	const empty = projectSystemContext({ ...frame, runtime: () => "" }, input, { tokenLimit: 5000 })
+	expect(empty.messages).toHaveLength(3)
+	const onlyOmissions = projectSystemContext({ ...frame, runtime: (n = 0) => (n ? `Omitted ${n}.` : "") }, input, {
+		tokenLimit: 1000,
+	})
+	expect(onlyOmissions.messages.at(-1)!.content).toContain("Omitted 1.")
 })

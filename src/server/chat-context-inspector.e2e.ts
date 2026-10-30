@@ -169,6 +169,7 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(stored).toContain("Inspector test reply")
 	expect(stored).not.toContain("[COMPACTED]")
 	expect(stored).not.toContain("clara_source")
+	expect(stored).not.toContain('"kind":"context_state"')
 	const response = await context.request.get(`/api/sessions/${session.id}/context`)
 	const { snapshot } = (await response.json()) as { snapshot: ChatContextSnapshot }
 	const sent = requests.find((r) => JSON.stringify(r).includes("Inspector original request"))
@@ -179,8 +180,15 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(system).toContain("Inspector SOUL")
 	expect(system).toContain("Inspector USER")
 	expect(system).toContain("Automatically recalled memories")
-	expect(system).toContain("Inspector vocabulary")
-	expect(system).toContain("Latest inspector presence")
+	expect(system).not.toContain("Inspector vocabulary")
+	expect(system).not.toContain("Latest inspector presence")
+	const state = snapshot.request.messages.at(-1) as { role: string; name: string; content: string }
+	expect(state).toMatchObject({ role: "system", name: "clara_runtime" })
+	const stateContent = JSON.parse(state.content.split("\n")[1]) as { kind: string; content: string }
+	expect(stateContent.kind).toBe("context_state")
+	expect(stateContent.content).toContain("Inspector vocabulary")
+	expect(stateContent.content).toContain("Latest inspector presence")
+	expect(stateContent.content).not.toContain("Older inspector presence")
 	expect(system).not.toContain("Older inspector presence")
 	const before = requests.length
 	await page.getByRole("button", { name: "Inspect Clara’s context" }).click()
@@ -233,6 +241,15 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	).json()) as { snapshot: ChatContextSnapshot }
 	expect(JSON.stringify(preview.snapshot.request)).not.toContain("Latest inspector presence")
 	expect(JSON.stringify(preview.snapshot.request)).toContain("Saved presence entries are not included")
+	expect(preview.snapshot.request.messages.slice(0, -1)).toEqual(twelvePreview.snapshot.request.messages.slice(0, -1))
+	expect(preview.snapshot.request.messages.at(-1)).not.toEqual(twelvePreview.snapshot.request.messages.at(-1))
+	expect(
+		preview.snapshot.request.messages.filter(
+			(m) =>
+				typeof (m as { content?: unknown }).content === "string" &&
+				(m as { content: string }).content.includes('"kind":"context_state"'),
+		),
+	).toHaveLength(1)
 	expect(requests).toHaveLength(before)
 })
 
