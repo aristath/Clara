@@ -30,11 +30,53 @@ async function prepare(files: FileChatStore, id: number) {
 }
 
 describe("derived context view", () => {
+	it("keeps short messages byte-identical across the window even with an older prepared summary", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const id = fixtureMessage(files, "chat", "user", "You doing OK?")
+		const record = await prepare(files, id)
+		writeCompactRecord(files.directory, "chat", {
+			...record,
+			segments: [{ type: "text", text: "Checking wellbeing." }],
+			methods: ["subconcious"],
+		})
+		const rows = files.messages("chat")
+		const recent = compactContextMessages(rows, files.directory, "chat", 12)[0]
+		const older = compactContextMessages(rows, files.directory, "chat", 0)[0]
+		expect(older).toEqual(recent)
+		expect(await toWireMessages(older, { sessionId: "chat" })).toEqual(
+			await toWireMessages(recent, { sessionId: "chat" }),
+		)
+	})
+	it("does not add a compacted marker when visible text was retained, including stripped reasoning", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		for (const visible of ["A short reply.", "An unchanged longer reply. ".repeat(20)]) {
+			const id = fixtureMessage(files, "chat", "assistant", `<think>${"private ".repeat(100)}</think>${visible}`)
+			const message = files.messages("chat").find((m) => m.id === id)!
+			writeCompactRecord(
+				files.directory,
+				"chat",
+				await compactMessage(
+					message,
+					{ subconcious: () => Promise.resolve({ output: visible, finish_reason: "stop" }) },
+					new AbortController().signal,
+				),
+			)
+			const rows = files.messages("chat")
+			const recent = compactContextMessages(rows, files.directory, "chat", 12).at(-1)!
+			const older = compactContextMessages(rows, files.directory, "chat", 0).at(-1)!
+			const wire = await toWireMessages(older, { sessionId: "chat" })
+			expect(wire).toEqual(await toWireMessages(recent, { sessionId: "chat" }))
+			expect(JSON.stringify(wire)).not.toContain("compacted")
+			expect(JSON.stringify(wire)).not.toContain("private")
+		}
+	})
 	it("uses the configured window immediately, including zero, and ignores summaries from another model or prompt", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		for (let i = 0; i < 3; i++) {
-			const id = fixtureMessage(files, "chat", "user", "Original detail. ".repeat(20))
+			const id = fixtureMessage(files, "chat", "user", "Original detail. ".repeat(30))
 			await prepare(files, id)
 		}
 		const rows = files.messages("chat")
@@ -102,7 +144,7 @@ describe("derived context view", () => {
 	it("keeps recent wording and tool results available, compacts older results and survives restart", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
-		const id = fixtureMessage(files, "chat", "user", "Long original message. ".repeat(15))
+		const id = fixtureMessage(files, "chat", "user", "Long original message. ".repeat(20))
 		for (let i = 0; i < 9; i++)
 			fixtureMessage(files, "chat", "assistant", {
 				parts: [

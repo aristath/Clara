@@ -3,7 +3,9 @@ import { DEFAULT_CHAT_COMPACTION, resolveChatCompaction } from "@clara/shared"
 import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
 
 const original =
-	"We considered deploying today, but rejected that plan. Do not deploy until tomorrow, after the backup is verified. Thank you for catching that, love."
+	"We considered deploying today, but rejected that plan. Do not deploy until tomorrow, after the backup is verified. Thank you for catching that, love. ".repeat(
+		3,
+	)
 const signal = new AbortController().signal
 const stopped = (output: string) => ({ output, finish_reason: "stop" })
 const models = (output: string): CompactionModels => ({ subconcious: vi.fn(() => Promise.resolve(stopped(output))) })
@@ -14,6 +16,51 @@ afterEach(() => {
 })
 
 describe("subconscious model-only compaction", () => {
+	it.each(["word", "λέξη"])("uses a 50-word minimum for %s, independent of character count", async (word) => {
+		const deps = models("A short summary.")
+		const short = Array(49).fill(word.repeat(30)).join("\n\t")
+		const record = await compactMessage({ id: 1, role: "user", content: short }, deps, signal)
+		expect(deps.subconcious).not.toHaveBeenCalled()
+		expect(record.segments).toEqual([{ type: "text", text: short }])
+		expect(record.methods).toEqual(["original"])
+		await compactMessage({ id: 2, role: "user", content: Array(50).fill(word).join(" ") }, deps, signal)
+		expect(deps.subconcious).toHaveBeenCalledOnce()
+	})
+	it("counts visible prose across spans, excluding reasoning, tools and metadata", async () => {
+		const deps = models("Summary.")
+		await compactMessage(
+			{
+				id: 1,
+				role: "assistant",
+				content: {
+					parts: [
+						{ type: "text", text: `<think>${"reasoning ".repeat(200)}</think>Just a greeting.` },
+						{ type: "tool_call", id: "c", name: "inspect", args: { text: "arguments ".repeat(200) } },
+						{ type: "tool_result", id: "c", name: "inspect", result: "result ".repeat(200) },
+					],
+				},
+			},
+			deps,
+			signal,
+		)
+		expect(deps.subconcious).not.toHaveBeenCalled()
+		await compactMessage(
+			{
+				id: 2,
+				role: "assistant",
+				content: {
+					parts: [
+						{ type: "text", text: "first ".repeat(30) },
+						{ type: "tool_call", id: "c", name: "inspect", args: {} },
+						{ type: "text", text: "second ".repeat(20) },
+					],
+				},
+			},
+			deps,
+			signal,
+		)
+		expect(deps.subconcious).toHaveBeenCalledTimes(2)
+	})
 	it("sends only the agreed instruction and original text in one call, accepting prose wrappers", async () => {
 		const deps = models(
 			"Here is a shorter version:\n<think>private</think>Do not deploy before tomorrow's verified backup. Thanks, love.",
@@ -47,8 +94,8 @@ describe("subconscious model-only compaction", () => {
 	})
 	it("accepts exactly 40 percent savings, comparing Unicode characters consistently", async () => {
 		const record = await compactMessage(
-			{ id: 1, role: "user", content: "🌱".repeat(100) },
-			models("🌱".repeat(60)),
+			{ id: 1, role: "user", content: "🌱".repeat(100) + " a".repeat(50) },
+			models("🌱".repeat(120)),
 			signal,
 		)
 		expect(record.methods).toEqual(["subconcious"])
@@ -56,7 +103,7 @@ describe("subconscious model-only compaction", () => {
 	it.each([
 		original,
 		original + " extra",
-		"a".repeat(110),
+		"a".repeat(Math.ceil([...original].length * 0.61)),
 		"I cannot shorten this message.",
 		"[COMPACTED] fabricated marker",
 	])("retains original text after an insufficient or unusable summary without a second call: %s", async (output) => {

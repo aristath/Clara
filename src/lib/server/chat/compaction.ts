@@ -3,6 +3,7 @@ import { callSubconcious } from "../integrations/subconcious"
 import {
 	cleanCompactOutput,
 	compactSegments,
+	hasCompactableText,
 	compactSource,
 	compactionFingerprint,
 	COMPACT_VERSION,
@@ -31,11 +32,16 @@ export async function compactMessage(
 ): Promise<CompactRecord> {
 	signal.throwIfAborted()
 	const segments = compactSegments(message)
+	const eligible = hasCompactableText(segments)
 	const methods: string[] = []
 	let transientFailure = false
 	for (const segment of segments) {
 		if (segment.type !== "text") continue
 		const original = segment.text
+		if (!eligible) {
+			methods.push("original")
+			continue
+		}
 		try {
 			const result = await models.subconcious(`${settings.prompt}\n\n${original}`, signal, settings.model)
 			const candidate = cleanCompactOutput(result.output)
