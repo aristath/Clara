@@ -18,6 +18,9 @@
 		"imageTimeoutMs": 1800000,
 		"ttsTimeoutMs": 900000
 	},
+	"autonomy": {
+		"topicArchiveDays": 3
+	},
 	"audio": {
 		"wakeRoot": "clara-wakeword"
 	},

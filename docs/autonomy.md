@@ -57,8 +57,15 @@ on every model request, including continuations and custom context templates.
 Other topics, general autonomy and foreground conversations do not receive it.
 The file holds the current intention; the ordinary transcript holds the exploration.
 
-Topic conversations survive long rests and normal restarts. Normal compaction
-still applies. Each topic has an independent persisted schedule and can choose
+At the start of a topic's next cycle, conversations at least three days old are
+archived and replaced with an empty conversation. The interval is configured by
+`autonomy.topicArchiveDays` in `data/runtime.json` and is measured from the current
+conversation's creation time. Rotation preserves the searchable transcript, topic
+file, saved memories and wake schedule; it does not interrupt a running cycle or
+carry a summary or conversation note into the fresh chat. General autonomy keeps
+its separate long-rest rotation; user-reminder chats do not rotate by age.
+
+Normal compaction still applies. Each topic has an independent persisted schedule and can choose
 its next rest with the usual `<rest>` action. New topics are due immediately;
 subsequent turns use their chosen rest or the generic autonomy fallback. Topic
 turns share the existing serial autonomy scheduler and inner-model execution.
@@ -68,8 +75,8 @@ Creating, updating or deleting through the tool reloads the scheduler. External
 file changes are found between cycles and within a minute while the scheduler is
 idle. Editing keeps the same conversation and does not override its chosen rest. Deleting the file stops
 future topic turns; a turn already running can finish. Its conversation remains
-searchable as ordinary private history. Recreating the same filename resumes that
-thread and its schedule. The general autonomy and user-reminder sessions continue
+searchable as ordinary private history. Recreating the same filename resumes its
+schedule and current conversation, subject to the age-based rotation. The general autonomy and user-reminder sessions continue
 independently of these topics.
 
 ## Autonomy context

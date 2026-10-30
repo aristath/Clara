@@ -5,6 +5,7 @@ import { autonomySessionMetadata, parseAutonomySessionMetadata } from "../chat/i
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { chatStore } from "../chat/file-store"
 import { sanitizeUserId } from "../core/users"
+import runtime from "../core/runtime-config"
 
 export function autonomySessionId(kind: AutonomyKind, userId: string, topic?: string): string {
 	if (topic !== undefined) {
@@ -15,6 +16,7 @@ export function autonomySessionId(kind: AutonomyKind, userId: string, topic?: st
 }
 
 export const LONG_AUTONOMY_REST_MS = 5 * 60 * 60 * 1000
+export const TOPIC_AUTONOMY_MAX_AGE_MS = runtime.autonomy.topicArchiveDays * 24 * 60 * 60 * 1000
 
 /** Archives remain searchable, but only the unarchived conversation receives new cycles. */
 export function currentAutonomySessionId(
@@ -58,17 +60,14 @@ export function ensureAutonomySession(
 		) {
 			throw new Error(`Reserved autonomy session id '${sessionId}' is already in use with incompatible metadata`)
 		}
-		if (
-			existing.archived_at === null &&
-			!(
-				kind === "generic" &&
-				topic === undefined &&
-				lastCompletedAt != null &&
-				existing.created_at <= lastCompletedAt &&
-				now - lastCompletedAt > LONG_AUTONOMY_REST_MS
-			)
-		)
-			return sessionId
+		const archiveDue =
+			topic !== undefined
+				? now - existing.created_at >= TOPIC_AUTONOMY_MAX_AGE_MS
+				: kind === "generic" &&
+					lastCompletedAt != null &&
+					existing.created_at <= lastCompletedAt &&
+					now - lastCompletedAt > LONG_AUTONOMY_REST_MS
+		if (existing.archived_at === null && !archiveDue) return sessionId
 		if (existing.archived_at === null) {
 			handle.update(sessionId, (chat) => {
 				chat.metadata.archived_at = now
