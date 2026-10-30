@@ -2,12 +2,12 @@
 
 The generic autonomy lane is Clara's self-directed inner stream. It is separate from the heartbeat and can run while foreground conversations are active. See [Inner voice](inner-voice.md) for private thought-specific sessions and permissions.
 
-Heartbeat says the app is alive. Autonomy gives Clara an idle moment with
-context and tools, then lets her decide whether to act or do nothing.
+Heartbeat says the app is alive. Autonomy gives Clara self-directed time with
+context and tools to explore, learn, create and grow.
 
 There are two autonomy lanes:
 
-- `generic`: quiet self-directed moments for curiosity, reflection, creativity,
+- `generic`: self-directed exploration, curiosity, reflection, creativity,
   memory, or the display surface.
 - `user`: user-relevant moments for pending reminders and commitments.
 
@@ -89,7 +89,7 @@ subconscious topic adds its current Markdown file as a separate section.
 Generic autonomy receives the main profile's subconscious SOUL without any
 user's USER document. User autonomy receives the relevant user's SOUL and USER,
 and its reminder/notification constraint. Generic wake input contains the current
-time, autonomy cadence and rest instructions. User autonomy additionally receives
+time, an invitation to explore and the autonomy timing state. User autonomy additionally receives
 relevant events and recent notifications as turn input rather than permanent
 system policy.
 
