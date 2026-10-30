@@ -125,7 +125,7 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 	const settings = readSoulDeviceSettings()
 	const deps: PipelineDeps = {
 		model: settings.model,
-		client: createLLMClient(settings.baseUrl, settings.apiKey),
+		client: createLLMClient(settings.baseUrl, settings.apiKey, "background"),
 		signal,
 	}
 

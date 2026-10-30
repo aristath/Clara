@@ -672,14 +672,14 @@ it("wires the persistent assistant request boundary to the chat's complete lates
 	)
 })
 
-it("queues a foreground subconscious chat behind existing inference and releases admission after completion", async () => {
+it("lets a foreground subconscious chat reach the router while other subconscious work is active", async () => {
 	vi.clearAllMocks()
-	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { trackSubconciousInference, subconciousActive } = await import("../integrations/subconcious-activity")
 	const { streamAssistantTurn } = await import("./assistant-turn")
 	mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 		chunkStream([{ choices: [{ delta: { content: "Fixture reply" } }] }]),
 	)
-	const release = await acquireSubconcious(true)
+	const release = trackSubconciousInference()
 	try {
 		const turn = streamAssistantTurn({
 			run: fakeRun(),
@@ -693,7 +693,7 @@ it("queues a foreground subconscious chat behind existing inference and releases
 			subconsciousModel: true,
 		})
 		await Promise.resolve()
-		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
+		expect(mocks.streamLoopProtectedChatCompletion).toHaveBeenCalledOnce()
 		release()
 		expect((await turn).emittedContent).toBe("Fixture reply")
 		expect(subconciousActive()).toBe(false)
@@ -701,11 +701,11 @@ it("queues a foreground subconscious chat behind existing inference and releases
 		release()
 	}
 })
-it("does not start a cancelled queued subconscious chat and releases admission on opening errors", async () => {
+it("does not start cancelled subconscious inference and releases activity on opening errors", async () => {
 	vi.clearAllMocks()
-	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { trackSubconciousInference, subconciousActive } = await import("../integrations/subconcious-activity")
 	const { streamAssistantTurn } = await import("./assistant-turn")
-	const release = await acquireSubconcious(true)
+	const release = trackSubconciousInference()
 	const controller = new AbortController()
 	const input = {
 		run: fakeRun(),
@@ -719,10 +719,8 @@ it("does not start a cancelled queued subconscious chat and releases admission o
 		subconsciousModel: true,
 	}
 	try {
-		const turn = streamAssistantTurn(input)
-		const cancelled = expect(turn).rejects.toThrow("Cancelled")
 		controller.abort(new Error("Cancelled"))
-		await cancelled
+		await expect(streamAssistantTurn(input)).rejects.toThrow("Cancelled")
 		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
 	} finally {
 		release()

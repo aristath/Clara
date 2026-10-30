@@ -12,6 +12,7 @@ export interface LoopProtectedChatOptions {
 	/** Called with the final normalized body immediately before every actual model request/retry. */
 	onRequest?: (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => void | Promise<void>
 	signal?: AbortSignal
+	requestHeaders?: Record<string, string>
 	loopGuard?: Partial<LoopGuardConfig> | false
 	maxRetries?: number
 	action?: LoopGuardAction
@@ -84,6 +85,7 @@ export async function* streamLoopProtectedChatCompletion(
 				signal: requestAbort.signal,
 				rateLimit: options.rateLimit,
 				onRequest: options.onRequest,
+				requestHeaders: options.requestHeaders,
 			})
 			for await (const chunk of stream) {
 				receivedOutput = true
@@ -137,7 +139,7 @@ export async function* streamLoopProtectedChatCompletion(
 async function createChatCompletionStreamWithRateLimitRetry(
 	client: OpenAI,
 	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
-	options: Pick<LoopProtectedChatOptions, "rateLimit" | "signal" | "onRequest">,
+	options: Pick<LoopProtectedChatOptions, "rateLimit" | "signal" | "onRequest" | "requestHeaders">,
 ) {
 	const maxRetries = Math.max(0, Math.floor(options.rateLimit?.maxRetries ?? DEFAULT_RATE_LIMIT_RETRIES))
 	const sleep = options.rateLimit?.sleep ?? abortableSleep
@@ -152,6 +154,7 @@ async function createChatCompletionStreamWithRateLimitRetry(
 				{
 					signal: options.signal,
 					maxRetries: 0,
+					...(options.requestHeaders ? { headers: options.requestHeaders } : {}),
 				},
 			)
 		} catch (err) {

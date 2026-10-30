@@ -29,6 +29,18 @@ steering supersedes the failed attempt, or 30 retries have failed (31 attempts
 including the original). Explicit sampling seeds vary on retry.
 Provider errors retain their normal error handling.
 
+Inference scheduling uses an `x-inference-priority` transport header, outside the
+model prompt. Ordinary foreground conversations use `interactive`, including
+voice input, tool continuations and automatic retries. Private thinking and
+autonomous runs, memory processing, message compaction and title generation use
+`background`. Other callers default to `normal`.
+
+The inference-router owns the queue for the resolved physical model, so aliases
+share priority and independent models can run concurrently. Running requests
+finish normally; queued requests are selected in interactive, normal, background
+order, FIFO within each class. Each new HTTP retry is queued again. Clara tracks
+subconscious activity without maintaining a second admission queue.
+
 Reasoning stays provisional until its thinking segment completes, including raw
 `<think>` blocks in streamed text; Markdown code examples remain literal. A looping
 thinking segment is discarded before publication. If already streamed prose is

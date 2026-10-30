@@ -34,10 +34,13 @@ interface RouterModelContexts {
 
 const modelContextWindowCache = new Map<string, CachedModelContextWindow>()
 
-export function createLLMClient(baseUrl?: string, apiKey?: string) {
+export type InferencePriority = "interactive" | "normal" | "background"
+
+export function createLLMClient(baseUrl?: string, apiKey?: string, priority: InferencePriority = "normal") {
 	return new OpenAI({
 		baseURL: baseUrl ?? "http://localhost:8080/v1",
 		apiKey: apiKey ?? "local",
+		defaultHeaders: { "x-inference-priority": priority },
 		timeout: llmTimeoutMs(),
 		fetch: (async (url: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
 			const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url
