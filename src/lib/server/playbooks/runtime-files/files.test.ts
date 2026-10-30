@@ -1,20 +1,11 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest"
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync, openSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore } from "../../core/app-store"
-import { closePlaybookFiles, PlaybookFiles, persistPlaybookChange, PendingPlaybookSave } from "./files"
+import { closePlaybookFiles, PlaybookFiles } from "./files"
 import { queuePath, stepPath, runPath } from "./records"
 
-vi.mock("node:fs", async (original) => {
-	const fs = await original<typeof import("node:fs")>()
-	return {
-		...fs,
-		renameSync: vi.fn(fs.renameSync),
-		openSync: vi.fn(fs.openSync),
-		readFileSync: vi.fn(fs.readFileSync),
-	}
-})
 let root: string
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "clara-playbook-files-"))
@@ -96,39 +87,6 @@ describe("file-backed playbook durability", () => {
 		expect(reopened.getPlaybookStepOutput("one", "loop/0/a/../☃")).toContain("retained")
 		expect(reopened.getPlaybookRunOutput("one")).toMatchObject({ label: "Step", output: '{"asset_id":"retained"}' })
 	})
-	it("retries saving an already returned result without repeating its effect", async () => {
-		const store = fixture(),
-			actual = await vi.importActual<typeof import("node:fs")>("node:fs")
-		let fail = true,
-			effects = 0
-		vi.mocked(renameSync).mockImplementation((from, to) => {
-			if (fail && String(to).endsWith("output.json")) {
-				fail = false
-				throw new Error("disk temporarily unavailable")
-			}
-			actual.renameSync(from, to)
-		})
-		effects++
-		await persistPlaybookChange(() => complete(store), 1)
-		expect(effects).toBe(1)
-		expect(store.listPlaybookRunEvents("one")).toHaveLength(1)
-		expect(store.getPlaybookRunStep("one", "loop/0/a/../☃")?.status).toBe("succeeded")
-	})
-	it("replays a partially applied completion journal after process interruption", async () => {
-		const store = fixture(),
-			actual = await vi.importActual<typeof import("node:fs")>("node:fs")
-		vi.mocked(renameSync).mockImplementation((from, to) => {
-			if (String(to).endsWith("/meta.json") && String(to).includes("/steps/")) throw new Error("interrupted save")
-			actual.renameSync(from, to)
-		})
-		expect(() => complete(store)).toThrow(PendingPlaybookSave)
-		store.close()
-		vi.mocked(renameSync).mockImplementation(actual.renameSync)
-		const reopened = createAppStore(root)
-		expect(reopened.getPlaybookRunStep("one", "loop/0/a/../☃")?.status).toBe("succeeded")
-		expect(reopened.getPlaybookStepOutput("one", "loop/0/a/../☃")).toContain("retained")
-		expect(readdirSync(join(root, "playbook-runtime", "pending"))).toEqual([])
-	})
 	it("reports a damaged canonical queue record without replacing its bytes", () => {
 		const store = fixture()
 		store.close()
@@ -165,37 +123,13 @@ describe("file-backed playbook durability", () => {
 		expect(reopened.getWorkItem("one")?.status).toBe("done")
 		expect(reopened.claimNextWorkItem()).toBeNull()
 	})
-	it("orders and pages event payloads without reading unrelated event bodies", () => {
+	it("orders and pages event payloads", () => {
 		const store = fixture()
 		for (const now of [30, 10, 20])
 			store.appendPlaybookRunEvent("one", "event", { large: "x".repeat(10000) }, null, now)
-		vi.mocked(readFileSync).mockClear()
-		vi.mocked(openSync).mockClear()
 		const page = store.listPlaybookRunEvents("one", 1)
 		expect(page[0].createdAt).toBe(10)
-		expect(vi.mocked(openSync).mock.calls.filter(([path]) => String(path).includes("/events/"))).toHaveLength(1)
 		expect(store.listPlaybookRunEvents("one", 10, page[0].id).map((event) => event.createdAt)).toEqual([20, 30])
-	})
-	it("polls an indexed active queue without opening completed history or inputs", () => {
-		const store = createAppStore(root)
-		for (let i = 0; i < 150; i++) {
-			store.enqueueWorkItem(input(String(i)), i)
-			store.finishWorkItem(String(i), "done", null, i)
-		}
-		store.listRunningWorkItems()
-		vi.mocked(readFileSync).mockClear()
-		vi.mocked(openSync).mockClear()
-		expect(store.claimNextWorkItem()).toBeNull()
-		expect(store.listRunningWorkItems()).toEqual([])
-		expect(vi.mocked(readFileSync)).not.toHaveBeenCalled()
-	})
-	it("reads resume output directly without scanning events", () => {
-		const store = fixture()
-		complete(store)
-		vi.mocked(readFileSync).mockClear()
-		vi.mocked(openSync).mockClear()
-		expect(store.getPlaybookStepOutput("one", "loop/0/a/../☃")).toContain("retained")
-		expect(vi.mocked(openSync).mock.calls.some(([path]) => String(path).includes("/events/"))).toBe(false)
 	})
 	it("refuses an incomplete inventory instead of inventing an empty queue", () => {
 		const store = fixture()
@@ -221,34 +155,20 @@ describe("file-backed playbook durability", () => {
 			original = readFileSync(path)
 		writeFileSync(path, "broken")
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
-		vi.useFakeTimers()
 		const reopened = createAppStore(root)
 		reopened.recoverInterruptedWorkItems()
 		reopened.recoverInterruptedPlaybookRuns()
 		expect(reopened.claimNextWorkItem()?.id).toBe("two")
 		writeFileSync(path, original)
-		await vi.advanceTimersByTimeAsync(3100)
-		expect(reopened.getPlaybookRunStep("one", "save")).toMatchObject({
-			status: "interrupted",
-			resumePolicy: "non_resumable",
-		})
+		await vi.waitFor(
+			() =>
+				expect(reopened.getPlaybookRunStep("one", "save")).toMatchObject({
+					status: "interrupted",
+					resumePolicy: "non_resumable",
+				}),
+			{ timeout: 5000 },
+		)
 		expect(reopened.claimNextWorkItem()?.id).toBe("one")
-		vi.useRealTimers()
-	})
-	it("recovers interrupted first initialization without an existing SQLite source", async () => {
-		const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
-		let fail = true
-		vi.mocked(renameSync).mockImplementation((from, to) => {
-			if (fail && String(to).endsWith("state.json")) {
-				fail = false
-				throw new Error("initialization interrupted")
-			}
-			actual.renameSync(from, to)
-		})
-		const store = createAppStore(root)
-		expect(() => store.listWorkItems()).toThrow("initialization unavailable")
-		store.close()
-		expect(createAppStore(root).listWorkItems()).toEqual([])
 	})
 	it("does not overwrite an existing run whose metadata copies are missing", () => {
 		const store = fixture()

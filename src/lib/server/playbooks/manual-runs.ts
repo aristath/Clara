@@ -9,6 +9,7 @@ import { ensurePlaybookQueueStarted, wakePlaybookQueue } from "./queue-worker"
 import { getPlaybook, lintPlaybook } from "./definitions"
 import { playbookContentHash } from "./hash"
 import { normalizePlaybookInputs } from "./input-values"
+import { persistPlaybookChange } from "./runtime-files/files"
 import {
 	abortLiveRunStream,
 	emitToLiveRunStream,
@@ -108,37 +109,6 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 	await ensurePlaybookQueueStarted()
 	const playbookRunId = request.runId ?? crypto.randomUUID()
 	try {
-		const now = Date.now()
-		app.withPlaybookTransaction(() => {
-			app.createPlaybookRun(
-				{
-					id: playbookRunId,
-					playbookId,
-					playbookHash: playbookContentHash(playbook),
-					reasoningEffort,
-					mode: "manual",
-					triggeringUserId,
-					runAsUserId,
-					title: playbook.name,
-					status: "queued",
-					inputs,
-					workItemId: playbookRunId,
-				},
-				now,
-			)
-			enqueueManualPlaybookRun(
-				{
-					id: playbookRunId,
-					playbookId,
-					playbookName: playbook.name,
-					runAsUserId,
-					inputs,
-					reasoningEffort,
-				},
-				now,
-				app,
-			)
-		})
 		startLiveRunStream(playbookRunId)
 		emitToLiveRunStream(playbookRunId, {
 			type: "node:waiting",
@@ -146,6 +116,39 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 			label: playbook.name,
 			reason: "work_queue",
 		})
+		const now = Date.now()
+		await persistPlaybookChange(() =>
+			app.withPlaybookTransaction(() => {
+				app.createPlaybookRun(
+					{
+						id: playbookRunId,
+						playbookId,
+						playbookHash: playbookContentHash(playbook),
+						reasoningEffort,
+						mode: "manual",
+						triggeringUserId,
+						runAsUserId,
+						title: playbook.name,
+						status: "queued",
+						inputs,
+						workItemId: playbookRunId,
+					},
+					now,
+				)
+				enqueueManualPlaybookRun(
+					{
+						id: playbookRunId,
+						playbookId,
+						playbookName: playbook.name,
+						runAsUserId,
+						inputs,
+						reasoningEffort,
+					},
+					now,
+					app,
+				)
+			}),
+		)
 		wakePlaybookQueue()
 		return { playbookRunId }
 	} catch (err) {
