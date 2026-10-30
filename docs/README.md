@@ -41,6 +41,7 @@ current feature guide and inspect the actual operation's result.
 - [Phone display](phone-display.md) — chosen outward expression, media, speech and attention on the dedicated Linux phone.
 - [Desktop access](desktop.md) — browser access to the existing GNOME desktop through RDP.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
+- [Future UI direction](ui-direction.md) — self-contained HTML, inline styles, Alpine, and custom Web Components; design guidance for the future rewrite.
 - [Users and authentication](users.md).
 - [Authentication storage](authentication-storage.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
