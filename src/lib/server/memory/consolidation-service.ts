@@ -4,7 +4,7 @@ import { listAgentWork, onAgentWorkChange } from "../core/agent-busy"
 import { onChatMessageFinalized } from "../chat/file-store"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
-import { acquireSubconcious } from "../integrations/subconcious-admission"
+import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import { markdownMemoryEngine } from "./markdown-config"
 import { processMemoryCapture, type RevisionDraftCache } from "./consolidation"
 import { memoryReviser } from "./revision-model"
@@ -76,7 +76,7 @@ export class MemoryConsolidator {
 					run: (current: typeof settings, signal: AbortSignal) => Promise<T>,
 				): Promise<T> => {
 					guard()
-					const release = await acquireSubconcious(true, this.abort.signal)
+					const release = trackSubconciousInference()
 					try {
 						guard()
 						const current = await loadSettings()

@@ -20,6 +20,44 @@ their outcome arrives. Completed or stopped work does not pulse. Groups stay
 collapsed initially, including during streaming, and a reader's expansion choice
 survives updates. Reduced-motion preferences disable the pulse.
 
+## Regenerating a looping response
+
+A detected output loop aborts that generation and retries from the same clean model
+request. No recovery instruction or failed output is added to the retry context.
+Loop retries continue until generation succeeds, the run is stopped, queued
+steering supersedes the failed attempt, or 30 retries have failed (31 attempts
+including the original). Explicit sampling seeds vary on retry.
+Provider errors retain their normal error handling.
+
+Inference scheduling uses an `x-inference-priority` transport header, outside the
+model prompt. Ordinary foreground conversations use `interactive`, including
+voice input, tool continuations and automatic retries. Private thinking and
+autonomous runs, memory processing, message compaction and title generation use
+`background`. Other callers default to `normal`.
+
+The inference-router owns the queue for the resolved physical model, so aliases
+share priority and independent models can run concurrently. Running requests
+finish normally; queued requests are selected in interactive, normal, background
+order, FIFO within each class. Each new HTTP retry is queued again. Clara tracks
+subconscious activity without maintaining a second admission queue.
+
+Reasoning stays provisional until its thinking segment completes, including raw
+`<think>` blocks in streamed text; Markdown code examples remain literal. A looping
+thinking segment is discarded before publication. If already streamed prose is
+later rejected, a structured `retry` event replaces it with the retained message
+content. The web UI shows `↻ Retrying · attempt N` outside the transcript. Failed
+text is scrubbed from saved content and replay events, and stale history fetches
+cannot restore it. Reconnect cursors keep their existing event positions.
+
+Earlier successful continuations and already accepted inline actions, their
+receipts and attachments survive. The prior recovery checkpoint remains intact if
+saving its replacement fails. Retry context contains those real observations;
+matching repeated inline actions reuse the original execution, while genuinely
+new actions get separate identities. Unfinished native calls and inline elements
+are discarded. Retries select history and retained observations within the normal
+context budget and recalculate the output allowance before sending. A failed
+sample never becomes a new user message or a memory input.
+
 ## Sending, queueing, and steering
 
 The web composer steers text-only sends into an active run. Clara receives them
@@ -333,5 +371,5 @@ repeat itself, or stop; this is an experiment, not a promise of productive refle
 
 An immediate stop reports **No new thought.** without an empty message. Stop and
 reconnect work as usual. Only newly generated inline elements execute. A detected
-output loop stops without a corrective retry. Tool/result follow-ups use normal
+output loop regenerates from the clean request without corrective instructions. Tool/result follow-ups use normal
 generation. The context inspector's **Last sent request** shows the actual request.

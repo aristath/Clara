@@ -2,7 +2,12 @@
 
 Clara keeps a configurable number of recent transcript messages in their existing
 full visible wording and recent attachments (ten messages by default). Earlier messages
-use shortened text when a prepared compact view is available. Historical reasoning
+use shortened text when a prepared compact view is available. Messages with fewer
+than 50 visible words retain their original wording and do not gain a text-compaction
+marker, including when a summary was prepared under an earlier policy. Words are
+counted with Unicode word segmentation, including Greek; reasoning, tool payloads
+and metadata do not count. A summary that leaves visible wording unchanged also
+does not add a text-compaction marker. Historical reasoning
 is removed. Tool responses in the recent-message window retain their exact text
 within the existing result budget. Older responses become concise runtime
 observations with the actual status and an explicit retrieval instruction, for example:
@@ -55,11 +60,16 @@ of a tool matters. A shorter string is not proof that meaning survived.
 
 ## Preparation and acceptance
 
-Core prepares finalized messages in the background, one at a time, and waits
-while foreground agent work is active. Opening a chat in the web UI or finalizing a new user or assistant message
-queues only that conversation. Its missing or stale summaries are prepared from
-newest to oldest, reusing valid summaries. Reopening a chat reuses prepared records
-and does not duplicate work. Renaming, reacting to, or deleting a conversation,
+Core prepares messages in the background, one at a time, and waits while
+foreground agent work is active. A successfully completed Clara response queues
+that conversation, preparing her messages first and then the user input she
+answered, newest to oldest. Sending a user message, streaming chunks, intermediate
+assistant rows and cancelled or failed responses do not activate preparation.
+Each queued pass is bounded by its completed response, so later unanswered user
+input is excluded. Opening a chat in the web UI can also queue its missing or
+stale summaries through its latest finalized assistant message. Only messages
+with at least 50 visible words need model inference. Reopening a chat reuses
+valid summaries and does not duplicate work. Renaming, reacting to, or deleting a conversation,
 ordinary history reads, and history polling do not activate backfilling. The web
 UI explicitly posts to `/api/sessions/[id]/compaction` when an unlocked chat opens;
 opening it never waits for compaction or generates a reply. There is no archive-wide
@@ -68,7 +78,7 @@ deterministically before inference. Separate text spans between structural
 observations are compressed independently so the model cannot move activity observations
 or collapse the order of an exchange.
 
-Each visible text span is sent once to the selected subconscious model, with the saved prompt
+For an eligible message, each visible text span is sent once to the selected subconscious model, with the saved prompt
 followed by a blank line and the original text. The default prompt is:
 
 > Summarize the meaning of this message into a single short paragraph using as few words as possible, preserving the conversational thread.
@@ -106,9 +116,9 @@ Edits invalidate derived records; source deletions remove them. Publication
 rechecks the current source after inference, so late results cannot resurrect
 deleted messages or replace newer edits. Corrupt records fall back to full visible
 wording with historical payload markers. After restart, a conversation resumes backfilling when it opens in the web UI or another message
-is sent there. Existing valid summaries remain available across restarts. Editing
+is answered there. Existing valid summaries remain available across restarts. Editing
 an inactive conversation or its files does not queue it; its changed messages retain full visible wording with
-historical payload markers until opening it or sending a message activates preparation.
+historical payload markers until opening it or completing another response activates preparation.
 
 ## Settings and model connection
 
@@ -130,7 +140,7 @@ The controls are shared device settings under `chatCompaction` (`recentMessages`
 Changing model or prompt invalidates summaries from the previous configuration;
 full visible wording with historical payload markers is used until new summaries are prepared. Queued conversations use the
 current settings; other conversations prepare new summaries when opened in the web UI or when
-another message is sent there. Results produced during a model/prompt change are discarded. Old
+another response completes there. Results produced during a model/prompt change are discarded. Old
 pipeline records are also invalidated by a version bump.
 
 The subconscious model uses the saved LLM base URL and API key. Model discovery uses the same connection's

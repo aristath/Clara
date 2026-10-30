@@ -683,7 +683,11 @@ export async function* executeExecutionTarget(
 			defaultModel: resolved.innerVoiceModel ?? "subconcious",
 		})
 	}
-	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
+	const client = createLLMClient(
+		resolved.llmBaseUrl,
+		resolved.llmApiKey,
+		isInnerProfile(toolPermissionScope.profile) ? "background" : "normal",
+	)
 	const model = resolved.defaultModel
 	const effectiveReasoningEffort =
 		reasoningEffort === undefined ? resolveReasoningEffort(resolved, undefined) : reasoningEffort

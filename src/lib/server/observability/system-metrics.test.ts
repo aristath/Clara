@@ -106,11 +106,11 @@ afterEach(() => {
 
 it("reports admitted subconscious inference without exposing private session data", async () => {
 	vi.resetModules()
-	const { acquireSubconcious } = await import("../integrations/subconcious-admission")
+	const { trackSubconciousInference } = await import("../integrations/subconcious-activity")
 	const { readSystemMetrics: read } = await import("./system-metrics")
 	let now = Date.now() + 10000
 	vi.spyOn(Date, "now").mockImplementation(() => now)
-	const release = await acquireSubconcious(true)
+	const release = trackSubconciousInference()
 	try {
 		expect((await read()).subconsciousActive).toBe(true)
 	} finally {

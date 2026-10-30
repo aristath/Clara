@@ -612,12 +612,13 @@ it("enables reasoning for a new thought without changing the chat's off preferen
 it("restores only the selected response's reasoning, including when a compact view exists", async () => {
 	mocks.directory = mkdtempSync(join(tmpdir(), "clara-thought-context-"))
 	const previousCompaction = settings.chatCompaction
+	const completed = "Completed answer. ".repeat(25).trim()
 	settings.chatCompaction = { ...resolveChatCompaction(), recentMessages: 0 }
 	mocks.storedMessages = [
 		{ id: 1, role: "user", content: "An earlier exchange" },
 		{ id: 2, role: "assistant", content: "<think>Old thinking</think>Old answer" },
 		{ id: 3, role: "user", content: "Latest exchange" },
-		{ id: 4, role: "assistant", content: "<think>An open question</think>Completed answer" },
+		{ id: 4, role: "assistant", content: `<think>An open question</think>${completed}` },
 	]
 	try {
 		seedArchive("chat")
@@ -640,7 +641,7 @@ it("restores only the selected response's reasoning, including when a compact vi
 		const thought = await prepare(4)
 		expect(thought.cleanMessages.at(-1)).toMatchObject({
 			role: "assistant",
-			content: "Completed answer",
+			content: completed,
 			reasoning: "An open question",
 		})
 		expect(JSON.stringify(thought.cleanMessages)).not.toContain("Old thinking")
@@ -674,6 +675,11 @@ it.each(["thought", "self-directed", "delegated"])(
 			signal: new AbortController().signal,
 		})
 		expect(prepared.settings.defaultModel).toBe("subconcious")
+		expect((await import("../integrations/llm")).createLLMClient).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.anything(),
+			"background",
+		)
 		expect(prepared.subconsciousModel).toBe(true)
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
@@ -711,7 +717,7 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		vi.mocked(loadSettings).mockResolvedValueOnce({ ...original })
 		const sub = await prepare()
 		expect(sub.settings.defaultModel).toBe("configured-subconscious")
-		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey)
+		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey, "interactive")
 		expect(fetchModelContextWindow).toHaveBeenLastCalledWith(
 			settings.llmBaseUrl,
 			settings.llmApiKey,
@@ -729,7 +735,7 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
 		const restored = await prepare()
 		expect(restored.settings.defaultModel).toBe("model")
-		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey)
+		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey, "interactive")
 		await Promise.all([normal.mcpLease.release(), sub.mcpLease.release(), restored.mcpLease.release()])
 	} finally {
 		vi.unstubAllEnvs()

@@ -156,6 +156,7 @@ export async function generateChatTitle(input: {
 		}
 		const result = await createLoopProtectedChatCompletion(input.client, request, {
 			signal: input.signal ?? AbortSignal.timeout(60_000),
+			requestHeaders: { "x-inference-priority": "background" },
 		})
 		const raw = result.choices[0]?.message?.content
 		const generated = typeof raw === "string" ? cleanGeneratedChatTitle(raw) : null

@@ -1,5 +1,5 @@
 import { isInnerProfile } from "@clara/shared"
-import { acquireSubconcious } from "../integrations/subconcious-admission"
+import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
 import { defaultWorkspace, ensurePlaybookWorkspace, resolvePlaybookCwd, valueUsesPlaybookCwd } from "../core/workspace"
@@ -146,9 +146,7 @@ export async function* streamWithTools(
 			tools,
 		}).messages
 		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
-		const release = isInnerProfile(opts?.toolPermissionScope?.profile)
-			? await acquireSubconcious(true, opts?.signal)
-			: undefined
+		const release = isInnerProfile(opts?.toolPermissionScope?.profile) ? trackSubconciousInference() : undefined
 		try {
 			yield* streamLoopProtectedChatCompletion(
 				client,

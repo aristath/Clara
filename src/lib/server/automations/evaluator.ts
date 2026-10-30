@@ -535,7 +535,7 @@ function resolveDependencies(input: Partial<AutomationActionDependencies>): Auto
 async function askClaraWithoutTools(input: AutomationAskInput): Promise<string> {
 	const settings = loadDeviceSettings()
 	if (!settings.defaultModel) throw new Error("automation_model_not_configured")
-	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
+	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "background")
 	const result = await createLoopProtectedChatCompletion(client, {
 		model: settings.defaultModel,
 		messages: [

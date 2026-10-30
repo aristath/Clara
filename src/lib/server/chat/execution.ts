@@ -381,8 +381,25 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
 					shortcodes: contextFrame.shortcodes,
 					template: contextFrame.template,
-					onShortcode: async (invocation) => {
+					retryMessages: (observations) =>
+						projectSystemContext(
+							{
+								...contextFrame,
+								render: (omitted = 0) => contextFrame.render(projected.omittedMessages + omitted),
+								runtime: contextFrame.runtime
+									? (omitted = 0) => contextFrame.runtime!(projected.omittedMessages + omitted)
+									: undefined,
+							},
+							[...projected.sourceMessages, ...observations],
+							{
+								...selectionOptions,
+								recollections,
+								protectedMessages: [...selectionOptions.protectedMessages, ...observations],
+							},
+						).messages,
+					onShortcode: async (invocation, attempt) => {
 						const result = await executeShortcode(invocation, {
+							generationAttempt: attempt,
 							run,
 							requestIndex,
 							workspace,

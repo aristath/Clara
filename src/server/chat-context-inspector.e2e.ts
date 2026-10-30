@@ -42,6 +42,37 @@ beforeAll(async () => {
 								? {
 										async *[Symbol.asyncIterator]() {
 											await Promise.resolve()
+											const loopTest = params.messages.some(
+												(m) => m.role === "user" && m.content === "Clean retry browser fixture",
+											)
+											if (loopTest) {
+												const attempts = requests.filter((r) =>
+													(r as OpenAI.Chat.ChatCompletionCreateParams).messages.some(
+														(m) =>
+															m.role === "user" &&
+															m.content === "Clean retry browser fixture",
+													),
+												).length
+												if (attempts === 1) {
+													yield {
+														choices: [
+															{ index: 0, delta: { reasoning_content: "!".repeat(64) } },
+														],
+													}
+													return
+												}
+												await new Promise((resolve) => setTimeout(resolve, 1000))
+												yield {
+													choices: [
+														{
+															index: 0,
+															delta: { content: "Browser retry recovered cleanly." },
+															finish_reason: "stop",
+														},
+													],
+												}
+												return
+											}
 											const templateTest = params.messages.some(
 												(m) =>
 													m.role === "user" &&
@@ -152,6 +183,35 @@ afterAll(async () => {
 		"$lib/server/integrations/llm",
 	])
 		vi.doUnmock(name)
+})
+it("shows clean automatic loop recovery in the browser and persists only the successful reply", async () => {
+	await page.goto("/app/chat")
+	const created = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === "/api/sessions" && r.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "New chat", exact: true }).click()
+	const session = (await (await created).json()) as { id: string }
+	await page.getByLabel("Message", { exact: true }).fill("Clean retry browser fixture")
+	await page.getByRole("button", { name: "Send", exact: true }).click()
+	await expect.poll(() => page.locator("body").textContent()).toContain("Retrying · attempt 2")
+	await expect
+		.poll(() => page.locator(".chat-message-stack").textContent())
+		.toContain("Browser retry recovered cleanly.")
+	const saved = await (await context.request.get(`/api/sessions/${session.id}/messages`)).text()
+	expect(saved).not.toContain("!!!")
+	expect(saved).not.toContain("Runtime recovery")
+	const sent = requests.filter((r) =>
+		(r as OpenAI.Chat.ChatCompletionCreateParams).messages.some(
+			(m) => m.role === "user" && m.content === "Clean retry browser fixture",
+		),
+	)
+	expect(sent).toHaveLength(2)
+	expect(sent[1]).toEqual(sent[0])
+	await page.reload()
+	await expect
+		.poll(() => page.locator(".chat-message-stack").textContent())
+		.toContain("Browser retry recovered cleanly.")
+	expect(await page.locator(".chat-message-stack").textContent()).not.toContain("!!!")
 })
 it("inspects the actual sent request and a fresh preview, persists the presence setting and never generates from inspection", async () => {
 	await page.goto("/app/chat")

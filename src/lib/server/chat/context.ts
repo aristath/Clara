@@ -165,7 +165,11 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		...observations.filter((m) => messageReference(m)?.messageId === entry.message.id),
 	])
 
-	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
+	const client = createLLMClient(
+		settings.llmBaseUrl,
+		settings.llmApiKey,
+		autonomy || innerThought || privateWorker ? "background" : "interactive",
+	)
 	const modelContextWindow = await fetchModelContextWindow(
 		settings.llmBaseUrl,
 		settings.llmApiKey,

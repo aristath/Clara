@@ -21,6 +21,19 @@ export interface CompactSegment {
 	type: "text" | "marker"
 	text: string
 }
+const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" })
+
+/** Count visible words, including Greek, without treating reasoning or tool data as prose. */
+export function hasCompactableText(segments: CompactSegment[]): boolean {
+	let words = 0
+	for (const segment of segments) {
+		if (segment.type !== "text") continue
+		for (const word of wordSegmenter.segment(segment.text)) {
+			if (word.isWordLike && ++words >= 50) return true
+		}
+	}
+	return false
+}
 export interface CompactRecord {
 	version: number
 	source: string
@@ -153,7 +166,7 @@ function recentContextMessage(message: IncomingChatMessage, retainResults: boole
 		return message
 	return {
 		...message,
-		[COMPACTED_CONTEXT]: retainResults ? undefined : true,
+		[COMPACTED_CONTEXT]: !retainResults && segments.some((segment) => segment.type === "marker") ? true : undefined,
 		[CONTEXT_SEGMENTS]: segments,
 		content: {
 			version: 2,
@@ -240,8 +253,16 @@ export function compactContextMessages(
 	const resolved = resolvedFailures(messages)
 	return messages.map((message, index) => {
 		if (index >= messages.length - recentMessages) return recentContextMessage(message, true)
-		const record = readCompactRecord(directory, sessionId, message, recipe)
-		if (!record) {
+		const originalSegments = compactSegments(message)
+		const record = hasCompactableText(originalSegments)
+			? readCompactRecord(directory, sessionId, message, recipe)
+			: null
+		const prose = (segments: CompactSegment[]) =>
+			segments
+				.filter((s) => s.type === "text")
+				.map((s) => s.text)
+				.join("\n")
+		if (!record || prose(record.segments) === prose(originalSegments)) {
 			const projected = recentContextMessage(message, false)
 			if (!projected[CONTEXT_SEGMENTS]) return projected
 			return {

@@ -1370,6 +1370,10 @@ export function ChatScreen() {
 		let streamedContent = textContent("")
 		let result: Awaited<ReturnType<typeof clara.chat.readStream>>
 		let reconnectDelay = 250
+		let retryNotice = false
+		const clearRetryNotice = () => {
+			if (retryNotice && activeIdRef.current === sessionId) setCommandStatus(null)
+		}
 		for (;;) {
 			try {
 				result = await clara.chat.readStream(currentRun.body, {
@@ -1390,6 +1394,12 @@ export function ChatScreen() {
 					onContextUsage: (usage) => rememberContextUsage(sessionId, usage),
 					onNotice: (text) => {
 						if (activeIdRef.current === sessionId) setCommandStatus({ kind: "info", text })
+					},
+					onRetry: (attempt) => {
+						retryNotice = true
+						updateStreamTarget(sessionId, target, streamedContent, true)
+						if (activeIdRef.current === sessionId)
+							setCommandStatus({ kind: "info", text: `↻ Retrying · attempt ${attempt + 1}` })
 					},
 					onSteer: (steer) => {
 						const delivered = deliveredSteerIdsRef.current.get(sessionId) ?? new Set<number>()
@@ -1421,7 +1431,10 @@ export function ChatScreen() {
 				})
 				break
 			} catch (error) {
-				if (controller.signal.aborted || isAbortError(error)) return
+				if (controller.signal.aborted || isAbortError(error)) {
+					clearRetryNotice()
+					return
+				}
 				await waitForChatReconnect(reconnectDelay, controller.signal)
 				reconnectDelay = Math.min(5_000, reconnectDelay * 2)
 				const resumed = await reconnectChatStream(
@@ -1431,12 +1444,14 @@ export function ChatScreen() {
 					controller.signal,
 				)
 				if (!resumed) {
+					clearRetryNotice()
 					await refreshSessionTranscript(sessionId)
 					return
 				}
 				currentRun = resumed
 			}
 		}
+		clearRetryNotice()
 		if (controller.signal.aborted) return
 
 		if (result.type === "error") {
@@ -1516,20 +1531,25 @@ export function ChatScreen() {
 		)
 	}
 
-	function updateStreamTarget(sessionId: string, target: StreamTarget, content: MessageContent) {
+	function updateStreamTarget(sessionId: string, target: StreamTarget, content: MessageContent, replace = false) {
 		setSessionMessages(sessionId, (current) => {
 			let found = false
 			const next = current.map((message) => {
 				if (target.assistantId !== null && message.id === target.assistantId) {
 					found = true
-					return { ...message, content: mergeStreamContent(message.content, content) }
+					return {
+						...message,
+						content: replace ? content : mergeStreamContent(message.content, content),
+						...(replace ? { streamRevision: (message.streamRevision ?? 0) + 1 } : {}),
+					}
 				}
 				if (message.clientKey === target.clientKey) {
 					found = true
 					return {
 						...message,
 						id: target.assistantId ?? message.id,
-						content: mergeStreamContent(message.content, content),
+						content: replace ? content : mergeStreamContent(message.content, content),
+						...(replace ? { streamRevision: (message.streamRevision ?? 0) + 1 } : {}),
 					}
 				}
 				return message
@@ -1543,6 +1563,7 @@ export function ChatScreen() {
 							id: target.assistantId ?? undefined,
 							clientKey: target.clientKey,
 							content,
+							...(replace ? { streamRevision: 1 } : {}),
 						},
 					]
 		})

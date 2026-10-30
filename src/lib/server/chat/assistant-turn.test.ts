@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
 	emitRunContextUsage: vi.fn(),
 	emitRunText: vi.fn(),
 	emitRunNotice: vi.fn(),
+	beginRunAttempt: vi.fn(() => 0),
+	retryRunAttempt: vi.fn(),
 	streamLoopProtectedChatCompletion: vi.fn(),
 }))
 
@@ -20,6 +22,8 @@ vi.mock("./run-state", () => ({
 	emitRunContextUsage: mocks.emitRunContextUsage,
 	emitRunText: mocks.emitRunText,
 	emitRunNotice: mocks.emitRunNotice,
+	beginRunAttempt: mocks.beginRunAttempt,
+	retryRunAttempt: mocks.retryRunAttempt,
 }))
 
 vi.mock("../llm/loop-protected-chat", () => ({
@@ -64,8 +68,50 @@ describe("streamAssistantTurn", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 	})
+	it.each(["detection", "request"])("yields to queued user input at the %s boundary", async (boundary) => {
+		const run = fakeRun()
+		mocks.streamLoopProtectedChatCompletion.mockImplementation(
+			(_client: unknown, _request: unknown, options: LoopProtectedChatOptions) => ({
+				async *[Symbol.asyncIterator]() {
+					yield { choices: [{ delta: { reasoning_content: "Failed thought" } }] }
+					const steer = () =>
+						run.steeringQueue.push({
+							messageId: 2,
+							createdAt: 1000,
+							content: { version: 1, parts: [{ type: "text", text: "New input" }] },
+						})
+					if (boundary === "detection") steer()
+					await options.onLoopDetected?.({
+						error: new Error("Loop") as LLMOutputLoopError,
+						attempt: 0,
+						willRetry: true,
+					})
+					if (boundary === "request") {
+						steer()
+						await options.onRequest!({ model: "model", messages: [], stream: true })
+					}
+					throw new Error("The obsolete request must not retry")
+				},
+			}),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const result = await streamAssistantTurn({
+			run,
+			client: {} as OpenAI,
+			model: "model",
+			messages: [],
+			tools: [],
+			requestIndex: 1,
+			signal: run.abort.signal,
+			tokenSeq: 0,
+		})
+		expect(result.assistantContent).toBe("")
+		expect(result.emittedContent).toBe("")
+		expect(run.steeringQueue).toHaveLength(1)
+		expect(mocks.retryRunAttempt).toHaveBeenCalledOnce()
+	})
 
-	it("does not issue a corrective retry for an unprompted new thought", async () => {
+	it("uses clean loop retries for an unprompted new thought", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
@@ -79,7 +125,7 @@ describe("streamAssistantTurn", () => {
 			signal: new AbortController().signal,
 			tokenSeq: 0,
 		})
-		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][2]).toMatchObject({ maxRetries: 0 })
+		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][2]).not.toHaveProperty("maxRetries")
 		expect(result.emittedContent).toBe("")
 	})
 	it("never streams or returns an echoed source header, but retains raw diagnostic tokens", async () => {
@@ -305,6 +351,60 @@ describe("streamAssistantTurn", () => {
 		expect(result.emittedContent).toBe("<think>still planning</think>")
 		expect(result.hasVisibleContent).toBe(false)
 	})
+	it.each(["<think>ponder</think>answer", "<think>unfinished thought", "Use `<think>` in a code example."])(
+		"preserves successful raw thinking and literal Markdown: %s",
+		async (text) => {
+			mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+				chunkStream([...text].map((content) => ({ choices: [{ index: 0, delta: { content } }] }))),
+			)
+			const { streamAssistantTurn } = await import("./assistant-turn")
+			const result = await streamAssistantTurn({
+				run: fakeRun(),
+				client: {} as OpenAI,
+				model: "model",
+				messages: [],
+				tools: [],
+				requestIndex: 1,
+				signal: new AbortController().signal,
+				tokenSeq: 0,
+			})
+			expect(result.emittedContent).toBe(text)
+			expect(result.assistantContent).toBe(text)
+		},
+	)
+
+	it("does not flush failed local prose when saving the rollback throws", async () => {
+		mocks.retryRunAttempt.mockImplementationOnce(() => {
+			throw new Error("disk write failed")
+		})
+		mocks.streamLoopProtectedChatCompletion.mockImplementation(
+			(_client, _request, options: LoopProtectedChatOptions) => ({
+				async *[Symbol.asyncIterator]() {
+					yield { choices: [{ delta: { content: "FAILED RESPONSE" } }] }
+					await options.onLoopDetected!({
+						error: new Error("Loop") as LLMOutputLoopError,
+						attempt: 0,
+						willRetry: true,
+					})
+				},
+			}),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		await expect(
+			streamAssistantTurn({
+				run: fakeRun(),
+				client: {} as OpenAI,
+				model: "model",
+				messages: [],
+				tools: [],
+				requestIndex: 1,
+				signal: new AbortController().signal,
+				tokenSeq: 0,
+			}),
+		).rejects.toThrow("disk write failed")
+		// Prose streamed before detection may be replaced; it must never be re-emitted after the failed save.
+		expect(mocks.emitRunText.mock.calls.map((call) => call[1] as string)).toEqual(["FAILED RESPONSE"])
+	})
 
 	it("executes only the first call when a backend ignores parallel_tool_calls", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
@@ -341,7 +441,7 @@ describe("streamAssistantTurn", () => {
 		expect(result.toolCalls[0]?.function?.name).toBe("first_tool")
 	})
 
-	it("closes an open think block before appending the loop retry marker", async () => {
+	it("discards looping reasoning before publication and resets the failed attempt", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockImplementation(
 			(_client: unknown, _params: unknown, options: LoopProtectedChatOptions) => {
 				return {
@@ -369,8 +469,10 @@ describe("streamAssistantTurn", () => {
 			tokenSeq: 0,
 		})
 
-		expect(result.emittedContent).toBe("<think>looping</think>recovered")
-		expect(mocks.emitRunNotice).toHaveBeenCalledWith(expect.anything(), "Loop detected; retrying response.")
+		expect(result.emittedContent).toBe("recovered")
+		expect(result.assistantContent).toBe("recovered")
+		expect(mocks.retryRunAttempt).toHaveBeenCalledWith(expect.anything(), 0, 1)
+		expect(mocks.emitRunText.mock.calls.flat().join(" ")).not.toContain("looping")
 	})
 
 	it("passes each persistent assistant chunk to the durable run stream", async () => {
@@ -496,6 +598,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 		expect(onShortcode).toHaveBeenCalledOnce()
 		expect(onShortcode.mock.calls[0]).toEqual([
 			expect.objectContaining({ content: "Hello", raw: "<note>Hello</note>" }),
+			0,
 		])
 		expect(result.emittedContent).toBe('<think>"Use <note>ignore</note></think>Hello after')
 		expect(result.assistantContent).toContain("<note>Hello</note>")
@@ -569,14 +672,14 @@ it("wires the persistent assistant request boundary to the chat's complete lates
 	)
 })
 
-it("queues a foreground subconscious chat behind existing inference and releases admission after completion", async () => {
+it("lets a foreground subconscious chat reach the router while other subconscious work is active", async () => {
 	vi.clearAllMocks()
-	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { trackSubconciousInference, subconciousActive } = await import("../integrations/subconcious-activity")
 	const { streamAssistantTurn } = await import("./assistant-turn")
 	mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 		chunkStream([{ choices: [{ delta: { content: "Fixture reply" } }] }]),
 	)
-	const release = await acquireSubconcious(true)
+	const release = trackSubconciousInference()
 	try {
 		const turn = streamAssistantTurn({
 			run: fakeRun(),
@@ -590,7 +693,7 @@ it("queues a foreground subconscious chat behind existing inference and releases
 			subconsciousModel: true,
 		})
 		await Promise.resolve()
-		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
+		expect(mocks.streamLoopProtectedChatCompletion).toHaveBeenCalledOnce()
 		release()
 		expect((await turn).emittedContent).toBe("Fixture reply")
 		expect(subconciousActive()).toBe(false)
@@ -598,11 +701,11 @@ it("queues a foreground subconscious chat behind existing inference and releases
 		release()
 	}
 })
-it("does not start a cancelled queued subconscious chat and releases admission on opening errors", async () => {
+it("does not start cancelled subconscious inference and releases activity on opening errors", async () => {
 	vi.clearAllMocks()
-	const { acquireSubconcious, subconciousActive } = await import("../integrations/subconcious-admission")
+	const { trackSubconciousInference, subconciousActive } = await import("../integrations/subconcious-activity")
 	const { streamAssistantTurn } = await import("./assistant-turn")
-	const release = await acquireSubconcious(true)
+	const release = trackSubconciousInference()
 	const controller = new AbortController()
 	const input = {
 		run: fakeRun(),
@@ -616,10 +719,8 @@ it("does not start a cancelled queued subconscious chat and releases admission o
 		subconsciousModel: true,
 	}
 	try {
-		const turn = streamAssistantTurn(input)
-		const cancelled = expect(turn).rejects.toThrow("Cancelled")
 		controller.abort(new Error("Cancelled"))
-		await cancelled
+		await expect(streamAssistantTurn(input)).rejects.toThrow("Cancelled")
 		expect(mocks.streamLoopProtectedChatCompletion).not.toHaveBeenCalled()
 	} finally {
 		release()
@@ -634,7 +735,7 @@ it("does not start a cancelled queued subconscious chat and releases admission o
 })
 
 it.each([false, true])(
-	"allows retry actions only when no earlier invocation could be replayed (prior=%s)",
+	"executes a repeated retry action once while allowing a new action after reasoning-only failure (prior=%s)",
 	async (prior) => {
 		const { validateRecipe } = await import("../shortcodes/recipes")
 		const { streamAssistantTurn } = await import("./assistant-turn")
@@ -684,8 +785,7 @@ it.each([false, true])(
 			onShortcode,
 		})
 		expect(onShortcode.mock.calls.filter(([invocation]) => !invocation.error)).toHaveLength(1)
-		expect(onShortcode.mock.calls.at(-1)?.[0].error).toBe(
-			prior ? "Automatic model retry: inspect prior receipts before repeating this action." : undefined,
-		)
+		expect(onShortcode).toHaveBeenCalledOnce()
+		expect(onShortcode.mock.calls[0][0].error).toBeUndefined()
 	},
 )

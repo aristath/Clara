@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { buildModelRequest } from "./model-request"
+import { buildModelRequest, budgetModelRequest } from "./model-request"
+import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
 import type OpenAI from "openai"
 
 it("starts a fresh assistant generation with thinking enabled and the conversation unchanged", () => {
@@ -35,4 +36,15 @@ it("leaves ordinary generation unchanged", () => {
 	expect(request.messages).toBe(messages)
 	expect(request).not.toHaveProperty("continue_final_message")
 	expect(request).not.toHaveProperty("add_generation_prompt")
+})
+
+it("budgets the actual request again after results or system fallback expand it", () => {
+	const request = buildModelRequest({ model: "test", tools: [], messages: [{ role: "user", content: "Original" }] })
+	request.messages.push({ role: "user", content: "Runtime observation ".repeat(200) })
+	budgetModelRequest(request, { contextWindow: 8192, maxTokens: 6400 })
+	expect(request.max_tokens).toBe(8192 - contextSafetyMargin(8192) - estimateRequestSafetyTokens(request.messages))
+	request.messages.push({ role: "user", content: "Too much data ".repeat(3000) })
+	expect(() => budgetModelRequest(request, { contextWindow: 8192, maxTokens: 6400 })).toThrow(
+		"no room for a response",
+	)
 })
