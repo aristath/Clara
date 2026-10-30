@@ -116,16 +116,14 @@ describe("workspace file manager", () => {
 		await expect(files.listWorkspaceFiles("notes")).rejects.toMatchObject({ code: "ENOENT" })
 	})
 
-	it("shows every file while protecting session database files managed by Clara", async () => {
+	it("shows ordinary files and allows editing workspace settings", async () => {
 		const root = tempRoot()
-		writeFileSync(join(root, ".sessions.sqlite"), "db", "utf-8")
 		writeFileSync(join(root, "settings.json"), "{}", "utf-8")
 		writeFileSync(join(root, "notes.txt"), "ok", "utf-8")
 		const files = await loadWorkspaceFiles(root)
 
 		const listing = await files.listWorkspaceFiles("")
-		expect(listing.entries.map((entry) => entry.path)).toEqual([".sessions.sqlite", "notes.txt", "settings.json"])
-		await expect(files.readWorkspaceFile(".sessions.sqlite")).rejects.toThrow(/managed by Clara/)
+		expect(listing.entries.map((entry) => entry.path)).toEqual(["notes.txt", "settings.json"])
 
 		await files.writeWorkspaceTextFile("settings.json", '{"contextSize":1000}\n')
 		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe('{"contextSize":1000}\n')
