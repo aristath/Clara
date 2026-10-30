@@ -49,6 +49,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			forcedSkill: { id: "test", name: "test", description: "", content: "SKILL_MARKER" },
 		})
 		const text = frame.render()
+		expect(text).not.toContain("Today's date and time is")
 		expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
 		for (const marker of [
 			"SOUL_MARKER",
@@ -61,7 +62,6 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"AGENT_MARKER",
 			"SKILL_MARKER",
 			`session_id=${mode}`,
-			"Today's date and time is",
 			"Tool discovery entry points",
 		])
 			expect(text).toContain(marker)

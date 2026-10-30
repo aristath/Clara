@@ -37,7 +37,7 @@ beforeEach(async () => {
 	])
 	jobStore = new ToolJobStore(join(userDataDir("clara"), "actions"))
 	fixtureSession(outer, "source", "Original conversation")
-	fixtureSession(inner, "thought", "Private thought", 10, 20)
+	fixtureSession(inner, "thought", "Private thought", 10000, 20000)
 	inner.update("thought", (c) => {
 		c.metadata.meta = {
 			system: { kind: "inner_thought", ownerUserId: "clara" },
@@ -54,7 +54,7 @@ beforeEach(async () => {
 			},
 		}
 	})
-	fixtureSession(inner, "own-time", "My own time", 5, 15)
+	fixtureSession(inner, "own-time", "My own time", 5000, 15000)
 	inner.update("own-time", (c) => {
 		c.metadata.meta = { system: { kind: "autonomy", autonomyKind: "generic", ownerUserId: "clara" } }
 	})
@@ -142,7 +142,7 @@ it("requires a real primary-account login rather than ambient or supplied identi
 	await expect(authorizeInspector(event(DEFAULT_USER_ID))).resolves.toBeUndefined()
 })
 it("lists only thought and self-directed roots, including archives, with source provenance", () => {
-	fixtureSessionChange(inner, "own-time", { archived_at: 99 })
+	fixtureSessionChange(inner, "own-time", { archived_at: 99000 })
 	const rows = inspectorSessions().sessions
 	expect(rows.map((s) => s.id)).toEqual(["thought", "own-time"])
 	expect(rows[0]).toMatchObject({
@@ -151,7 +151,7 @@ it("lists only thought and self-directed roots, including archives, with source 
 		pauseReason: "Repeated identical generations",
 		source: { status: "available", id: "source", name: "Original conversation" },
 	})
-	expect(rows[1]).toMatchObject({ kind: "autonomy", archivedAt: 99 })
+	expect(rows[1]).toMatchObject({ kind: "autonomy", archivedAt: 99000 })
 	expect(inspectorDetail("thought").children.map((s) => s.id)).toEqual(["worker"])
 	expect(inspectorDetail("worker").session.kind).toBe("worker")
 	for (const id of ["unrelated", "orphan", "missing", "../thought"]) expect(() => inspectorDetail(id)).toThrow()

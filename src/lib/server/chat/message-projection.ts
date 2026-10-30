@@ -25,6 +25,7 @@ export function withoutMessageReference(message: Message): Message {
 export interface MessageReference {
 	sessionId: string
 	messageId: number
+	createdAt?: number
 	compacted?: boolean
 }
 
@@ -96,6 +97,7 @@ export function sourceObservation(
 	role: "user" | "assistant",
 	origin?: "scheduler" | "inner_voice",
 ): Message {
+	const created = reference.createdAt === undefined ? undefined : new Date(reference.createdAt)
 	return tagMessageReference(
 		{
 			role: "system",
@@ -105,6 +107,9 @@ export function sourceObservation(
 				session_id: reference.sessionId,
 				message_id: reference.messageId,
 				role,
+				...(created && Number.isFinite(created.getTime())
+					? { created_at: created.toISOString().replace(/\.\d{3}Z$/, "Z") }
+					: {}),
 				...(origin ? { origin } : {}),
 				...(reference.compacted ? { compacted: true } : {}),
 			}),

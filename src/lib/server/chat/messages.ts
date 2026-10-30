@@ -31,6 +31,7 @@ export interface IncomingChatMessage {
 	[COMPACTED_CONTEXT]?: true
 	[CONTEXT_SEGMENTS]?: CompactSegment[]
 	id?: number
+	created_at?: number
 	role: "user" | "assistant"
 	content: unknown
 }
@@ -227,7 +228,12 @@ function referencedWireMessages(
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	const reference =
 		options.sessionId && source.id !== undefined && Number.isSafeInteger(source.id) && source.id > 0
-			? { sessionId: options.sessionId, messageId: source.id, compacted: source[COMPACTED_CONTEXT] === true }
+			? {
+					sessionId: options.sessionId,
+					messageId: source.id,
+					...(source.created_at !== undefined ? { createdAt: source.created_at } : {}),
+					compacted: source[COMPACTED_CONTEXT] === true,
+				}
 			: undefined
 	const projected = wire.flatMap((message) => {
 		if (source[CONTEXT_SEGMENTS] && (typeof source.content === "string" || !messageParamText(message).trim()))

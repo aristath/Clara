@@ -57,7 +57,7 @@ describe("autonomy sessions", () => {
 		const fresh = ensureAutonomySession("generic", "clara", wake, handle, 200)
 
 		expect(fresh).not.toBe(old)
-		expect(handle.session(old)?.archived_at).toBe(wake)
+		expect(handle.session(old)?.archived_at).toBe(Math.floor(wake / 1000) * 1000)
 		expect(handle.messages(old)).toEqual(before)
 		expect(handle.messages(fresh)).toEqual([])
 		expect(JSON.parse(handle.session(fresh)!.meta)).toEqual({

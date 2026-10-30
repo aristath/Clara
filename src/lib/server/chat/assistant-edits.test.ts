@@ -26,7 +26,7 @@ it("corrects reasoning and prose durably, preserving later turns, metadata, tool
 		const store = chatStore()
 		store.updateMessage(session.id, assistant.id, (message) => {
 			message.reaction = "heart"
-			message.reaction_created_at = 123
+			message.reaction_created_at = 123000
 			message.request_id = "original-receipt"
 		})
 		store.update(session.id, (chat) => {
@@ -71,7 +71,7 @@ it("corrects reasoning and prose durably, preserving later turns, metadata, tool
 			created_at: before[1].created_at,
 			finalized_at: before[1].finalized_at,
 			reaction: "heart",
-			reaction_created_at: 123,
+			reaction_created_at: 123000,
 			request_id: "original-receipt",
 		})
 		expect(rows[1].content.parts.slice(1, 3)).toEqual(before[1].content.parts.slice(1, 3))

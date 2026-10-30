@@ -260,11 +260,13 @@ describe("chat context", () => {
 
 	it("uses server-owned stored context for persistent sessions and request messages only for ephemeral runs", () => {
 		const supplied = [{ role: "user" as const, content: textContent("stale client history") }]
-		const canonical = [{ id: 7, role: "user" as const, content: textContent("canonical history") }]
+		const canonical = [
+			{ id: 7, created_at: 1234, role: "user" as const, content: textContent("canonical history") },
+		]
 		const load = vi.fn(() => canonical)
 
 		expect(resolveRunMessages(supplied, "session-1", load)).toEqual([
-			{ id: 7, role: "user" as const, content: textContent("canonical history") },
+			{ id: 7, created_at: 1234, role: "user" as const, content: textContent("canonical history") },
 		])
 		expect(load).toHaveBeenCalledWith("session-1")
 		expect(resolveRunMessages(supplied, undefined, load)).toBe(supplied)

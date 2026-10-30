@@ -99,7 +99,11 @@ it("acknowledges a retried steer only once even after the run finishes", () => {
 	const input = { requestId: "steer", sessionId: "a", content: textContent("New direction") }
 	const messageId = queue.trySteerChatMessage(input)
 	expect(messageId).toEqual(expect.any(Number))
-	expect(mocks.steer).toHaveBeenCalledWith(run, { messageId, content: input.content })
+	expect(mocks.steer).toHaveBeenCalledWith(run, {
+		messageId,
+		createdAt: chatStore().findMessage(messageId!)!.message.created_at,
+		content: input.content,
+	})
 	mocks.steerable.mockReturnValue(null)
 	expect(queue.trySteerChatMessage(input)).toBe(messageId)
 	expect(mocks.steer).toHaveBeenCalledOnce()
@@ -189,7 +193,7 @@ it("retains messages while locked, archived, or an existing run is busy, then di
 	await queue.processChatMessageQueue()
 	expect(mocks.start).not.toHaveBeenCalled()
 	mocks.locked.clear()
-	fixtureSessionChange(chatStore(), "a", { archived_at: 1, updated_at: 1 })
+	fixtureSessionChange(chatStore(), "a", { archived_at: 1000, updated_at: 1000 })
 	await queue.processChatMessageQueue()
 	expect(mocks.start).not.toHaveBeenCalled()
 	fixtureSessionChange(chatStore(), "a", { archived_at: null, updated_at: 1 })

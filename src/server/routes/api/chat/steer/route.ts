@@ -54,6 +54,6 @@ export async function POST({ request }: RequestEvent) {
 	const message = chatStore().appendMessage(sessionId, "user", normalized)
 	if (!message) error(404, "Session not found")
 	const messageId = message.id
-	enqueueSteer(run, { messageId, content: normalized })
+	enqueueSteer(run, { messageId, createdAt: message.created_at, content: normalized })
 	return json({ messageId, queued: true }, { status: 202 })
 }

@@ -304,7 +304,7 @@ describe("streamWithTools", () => {
 		expect(Buffer.byteLength(JSON.stringify(observations))).toBeLessThan(12_000)
 		expect(requests[1].max_tokens).toBe(16_000)
 	})
-	it("exposes the weekday in model-visible date guidance", async () => {
+	it("does not add a changing clock to tool and playbook system context", async () => {
 		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
 		)
@@ -324,7 +324,8 @@ describe("streamWithTools", () => {
 
 		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		const system = request.messages[0]?.content
-		expect(system).toContain("2026-06-22 09:08:07 (Monday)")
+		expect(system).not.toContain("2026-06-22 09:08:07")
+		expect(system).not.toContain("Today's date and time is")
 	})
 
 	it("reveals and executes an MCP tool through the real agent loop", async () => {

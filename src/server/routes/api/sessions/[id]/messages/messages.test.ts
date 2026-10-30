@@ -219,7 +219,7 @@ it("returns canonical retained rows and reactions from the successful write, inc
 	expect(saved.messages.map(({ read_token: _token, ...message }) => message)).toEqual(files.messages(SESSION_ID))
 	expect(saved.messages[1].read_token).toMatch(/^[a-f0-9]{64}$/)
 	expect(saved.messages.map((m: { id: number }) => m.id)).toEqual([first, answer])
-	expect(saved.messages[0]).toMatchObject({ id: first, created_at: 1001, request_id: "receipt" })
+	expect(saved.messages[0]).toMatchObject({ id: first, created_at: 1000, request_id: "receipt" })
 	expect(saved.messages[1].content.parts).toContainEqual({ type: "text", text: "Background result" })
 	expect(saved.reactions).toEqual({ [first]: "heart" })
 })

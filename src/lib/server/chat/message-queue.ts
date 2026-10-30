@@ -136,7 +136,7 @@ export function trySteerChatMessage(input: QueueChatInput & { sessionId: string 
 	const message = chatStore().appendMessage(input.sessionId, "user", input.content, { requestId: input.requestId })
 	if (!message) throw new Error("Conversation is unavailable")
 	updateQueueRecord(receipt.id, { status: "done", message_id: message.id, run_id: run.id })
-	enqueueSteer(run, { messageId: message.id, content: input.content })
+	enqueueSteer(run, { messageId: message.id, createdAt: message.created_at, content: input.content })
 	return message.id
 }
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
