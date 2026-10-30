@@ -10,7 +10,7 @@
 		"imageBaseUrl": "http://127.0.0.1:1234",
 		"videoBaseUrl": "http://127.0.0.1:8896",
 		"gpuRouterUrl": "http://127.0.0.1:8080",
-		"inferenceGpuReleaseUrl": "http://127.0.0.1:8080/api/backends/sycl/release-idle"
+		"inferenceGpuReleaseUrl": ""
 	},
 	"media": {
 		"ffmpeg": "/var/home/aristath/.local/lib/clara-media/bin/ffmpeg",
