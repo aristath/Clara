@@ -23,6 +23,16 @@ They read complete masters and detached exceptions, and conditionally replace or
 delete a series using its UID and last observed version. Writes suppress iTIP
 messages; syncing an event does not send meeting invitations.
 
+The same wrapper loads `scripts/evolution_mail.py` for live mail reads. Existing
+mail tools and folder resources use IMAP over verified TLS, with OAuth tokens
+provided and refreshed by EDS, including accounts added in GNOME Online Accounts.
+Listing, searching, reading messages, and downloading attachments do not depend
+on Evolution's SQLite cache or the Evolution desktop application. Mailboxes are
+opened read-only and messages fetched with `BODY.PEEK`, preserving read flags.
+Provider failures are returned as MCP errors, never empty search results.
+The upstream send, move, delete, and flag-changing tools still require its
+Evolution automation bridge; this mail reader does not change those operations.
+
 On the Clara host, configure its existing Evolution MCP entry once, using the
 Python interpreter from the installed EDS integration:
 
@@ -116,3 +126,9 @@ against the real EDS service without changing an existing calendar. To run the s
 check against a selected Google calendar, append `--calendar <Evolution UID>`; it
 creates and removes only its own temporary test series. Assertions compare actual
 occurrences because Google can retain a nominal detached record after restoration.
+
+Run the mail reader's isolated regression tests with the same Python environment:
+
+```sh
+/var/home/aristath/.local/share/clara/integrations/eds-mcp/.venv/bin/python scripts/test-evolution-mail.py
+```

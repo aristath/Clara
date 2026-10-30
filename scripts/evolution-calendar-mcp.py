@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the installed EDS MCP server with lossless calendar sync operations."""
+"""Run EDS MCP with live mail access and lossless calendar sync operations."""
 
 import asyncio
 import hashlib
@@ -7,9 +7,13 @@ import json
 import threading
 from contextlib import suppress
 
+import eds_mcp.server as eds_server
 from eds_mcp.calendar import ECal, EDataServer, GLib, ICalGLib
 from eds_mcp.server import mcp
+from evolution_mail import install_mail
 from gi.repository import Gio
+
+install_mail(eds_server)
 
 
 def client_for(uid, cancellable=None):
