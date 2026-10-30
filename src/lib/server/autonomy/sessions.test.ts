@@ -7,7 +7,13 @@ import {
 	fixtureMessage,
 } from "../chat/file-test-support"
 import { describe, expect, it } from "vitest"
-import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession, LONG_AUTONOMY_REST_MS } from "./sessions"
+import {
+	autonomySessionId,
+	currentAutonomySessionId,
+	ensureAutonomySession,
+	LONG_AUTONOMY_REST_MS,
+	TOPIC_AUTONOMY_MAX_AGE_MS,
+} from "./sessions"
 import { searchPreviousChats } from "../chat/search"
 import type { Settings } from "$lib/types/settings"
 
@@ -134,4 +140,58 @@ it("keeps topic histories separate from general autonomy and survives long rests
 	expect(currentAutonomySessionId("generic", "clara", handle)).toBe(generic)
 	expect(currentAutonomySessionId("generic", "clara", handle, "news.md")).toBe(news)
 	expect(fixtureVisibleSessions(handle)).toEqual([])
+})
+
+it.each(["artist.md", "body.md", "garden.md", "memory.md", "world.md"])(
+	"archives %s at the configured age and starts an empty conversation with a new age window",
+	async (topic) => {
+		const handle = testChatFiles()
+		const created = Date.UTC(2026, 9, 30, 12)
+		const old = ensureAutonomySession("generic", "clara", created, handle, undefined, topic)
+		fixtureMessage(handle, old, "assistant", "An exploration of paperfolding", created + 1000)
+		const history = handle.messages(old)
+		const deadline = created + TOPIC_AUTONOMY_MAX_AGE_MS
+		expect(ensureAutonomySession("generic", "clara", deadline - 1, handle, deadline - 60_000, topic)).toBe(old)
+		const fresh = ensureAutonomySession("generic", "clara", deadline, handle, deadline - 60_000, topic)
+		expect(fresh).not.toBe(old)
+		expect(handle.session(old)?.archived_at).toBe(deadline)
+		expect(handle.messages(old)).toEqual(history)
+		expect(handle.messages(fresh)).toEqual([])
+		expect(parseAutonomySessionMetadata(handle.session(fresh)?.meta)?.system.topic).toBe(topic)
+		expect(currentAutonomySessionId("generic", "clara", handle, topic)).toBe(fresh)
+		expect(ensureAutonomySession("generic", "clara", deadline + 1, handle, deadline - 60_000, topic)).toBe(fresh)
+		expect(
+			ensureAutonomySession(
+				"generic",
+				"clara",
+				deadline + TOPIC_AUTONOMY_MAX_AGE_MS - 1,
+				handle,
+				deadline,
+				topic,
+			),
+		).toBe(fresh)
+		const next = ensureAutonomySession(
+			"generic",
+			"clara",
+			deadline + TOPIC_AUTONOMY_MAX_AGE_MS,
+			handle,
+			deadline,
+			topic,
+		)
+		expect(next).not.toBe(fresh)
+		expect(handle.messages(next)).toEqual([])
+		expect(await searchPreviousChats({} as Settings, "paperfolding", { files: handle })).toMatchObject([
+			{ sessionId: old },
+		])
+	},
+)
+
+it("does not apply topic age rotation to general autonomy or user reminder chats", () => {
+	const handle = testChatFiles()
+	const created = Date.UTC(2026, 9, 30, 12)
+	const generic = ensureAutonomySession("generic", "clara", created, handle)
+	const user = ensureAutonomySession("user", "ari", created, handle)
+	const now = created + TOPIC_AUTONOMY_MAX_AGE_MS
+	expect(ensureAutonomySession("generic", "clara", now, handle, now - 60_000)).toBe(generic)
+	expect(ensureAutonomySession("user", "ari", now, handle, created)).toBe(user)
 })
