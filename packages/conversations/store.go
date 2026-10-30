@@ -247,6 +247,9 @@ func Place(directory string, m *Object) error {
 	}
 	return syncDirectory(filepath.Dir(target))
 }
+
+var errConversationChanged = errors.New("Conversation changed concurrently; read it again before editing")
+
 func Write(directory string, chat *Object, create bool, expectedSha, observed string) (*Object, error) {
 	m := obj(chat.Get("metadata"))
 	id := str(m.Get("id"))
@@ -291,7 +294,7 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	if previous != nil {
 		revision = fallback(obj(obj(previous.Get("chat")).Get("metadata")).Get("revision"), float64(0))
 		if !strictEqual(revision, fallback(m.Get("revision"), float64(0))) {
-			return nil, fmt.Errorf("Conversation changed concurrently; read it again before editing")
+			return nil, errConversationChanged
 		}
 		if observed != "" {
 			current, e := Fingerprint(path)
@@ -299,7 +302,7 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 				return nil, e
 			}
 			if current != observed {
-				return nil, fmt.Errorf("Conversation changed concurrently; read it again before editing")
+				return nil, errConversationChanged
 			}
 		}
 	}
@@ -315,6 +318,20 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	persisted, e := Parse(diskText(text))
 	if e != nil {
 		return nil, e
+	}
+	// Serialization can be substantial for a long conversation. Check again at
+	// publication so an external edit during that work is retained for retry.
+	if previous != nil && observed != "" {
+		current, err := Fingerprint(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, errConversationChanged
+		}
+		if err != nil {
+			return nil, err
+		}
+		if current != observed {
+			return nil, errConversationChanged
+		}
 	}
 	if e = Atomic(path, text, create); e != nil {
 		return nil, e
