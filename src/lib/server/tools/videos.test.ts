@@ -103,8 +103,8 @@ it("snapshots Clara's shared text identity while leaving expression and setting 
 	const [input, forwarded] = vi.mocked(submitVideo).mock.calls[0]
 	expect(input).toMatchObject({
 		id: "stable-job",
-		width: 1024,
-		height: 608,
+		width: 576,
+		height: 320,
 		duration_seconds: 4,
 		steps: 5,
 		seed: 42,
