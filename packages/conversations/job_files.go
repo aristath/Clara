@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/aristath/go-storage/jsonvalue"
 )
 
 // The conversation engine is the single writer for both messages and their actions.
@@ -405,7 +407,9 @@ func (f *jobFiles) read(id, relative string) (*Object, error) {
 	}
 	return value, nil
 }
-func jobHash(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(diskText(text)))) }
+func jobHash(text string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(jsonvalue.UTF8(text))))
+}
 func jobMessage(chat *Object, id any) *Object {
 	if id == nil {
 		return nil
