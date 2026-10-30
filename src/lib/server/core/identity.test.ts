@@ -76,7 +76,7 @@ describe("file identities", () => {
 		seedSoul("new-person")
 		const seed = getIdentity("soul", "new-person")
 		expect(seed).toContain("# SOUL.md — Who I Am")
-		expect(seed).toContain("### 10. I Speak Sparingly")
+		expect(seed).toContain("### I Speak Sparingly")
 		expect(seed).toContain('key "soul"')
 		expect(seed).not.toContain("lives in the identity database")
 		expect(getIdentity("user", "new-person")).toBe("")
