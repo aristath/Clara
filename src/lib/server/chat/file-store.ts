@@ -252,8 +252,20 @@ export class FileChatStore {
 		for (const message of durable.messages)
 			if (message.state === "streaming") message.content = { version: message.content.version, parts: [] }
 		inheritDocumentRevision(chat, durable)
-		writeDocument(this.directory, durable, createOnly, expectedSha256)
-		chat.metadata.revision = durable.metadata.revision
+		const canonical = writeDocument(this.directory, durable, createOnly, expectedSha256)
+		Object.assign(chat.metadata, {
+			revision: canonical.metadata.revision,
+			created_at: canonical.metadata.created_at,
+			updated_at: canonical.metadata.updated_at,
+			archived_at: canonical.metadata.archived_at,
+		})
+		const savedMessages = new Map(canonical.messages.map((message) => [message.id, message]))
+		for (const message of chat.messages) {
+			const saved = savedMessages.get(message.id)!
+			message.created_at = saved.created_at
+			if (saved.finalized_at !== undefined) message.finalized_at = saved.finalized_at
+			if (saved.reaction_created_at !== undefined) message.reaction_created_at = saved.reaction_created_at
+		}
 		try {
 			pruneMessageEmbeddings(this.directory, chat)
 		} catch {

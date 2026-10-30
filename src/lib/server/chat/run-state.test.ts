@@ -90,12 +90,24 @@ it("removes an empty assistant placeholder while recording the terminal error", 
 	expect(getChatRunRecord(run.id)).toMatchObject({ status: "error", error: "Provider unavailable" })
 })
 it("splits assistant chronology around an incoming steer without losing the earlier response", () => {
+	vi.useFakeTimers()
+	vi.setSystemTime(new Date("2026-10-30T04:15:00.000Z"))
 	run = createPersistentChatRun("chat")
+	expect(run.assistantMessageCreatedAt).toBe(Date.parse("2026-10-30T04:15:00.000Z"))
 	emitRunText(run, "first response")
+	vi.advanceTimersByTime(60000)
 	const incoming = chatStore().appendMessage("chat", "user", textContent("new direction"))!
-	enqueueSteer(run, { messageId: incoming.id, content: incoming.content })
-	expect(drainSteeringQueue(run)).toEqual([{ messageId: incoming.id, content: incoming.content }])
+	enqueueSteer(run, { messageId: incoming.id, createdAt: incoming.created_at, content: incoming.content })
+	expect(drainSteeringQueue(run)).toEqual([
+		{ messageId: incoming.id, createdAt: incoming.created_at, content: incoming.content },
+	])
 	const next = splitAssistantMessage(run)
+	expect(run.assistantMessageCreatedAt).toBe(Date.parse("2026-10-30T04:16:00.000Z"))
+	expect(
+		chatStore()
+			.messages("chat", { includeStreaming: true })
+			.find((m) => m.id === next)?.created_at,
+	).toBe(run.assistantMessageCreatedAt)
 	expect(next).toBeGreaterThan(incoming.id)
 	emitRunText(run, "second response")
 	finishRun(run, "done")

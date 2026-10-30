@@ -20,6 +20,7 @@ type MessageStreamEvent = Extract<
 /** A user message persisted to the session and awaiting delivery to a running turn. */
 export interface SteeredMessage {
 	messageId: number
+	createdAt: number
 	content: MessageContent
 }
 
@@ -28,6 +29,8 @@ export interface ChatRun {
 	id: string
 	sessionId: string
 	assistantMessageId: number
+	/** Creation time of the current canonical assistant row, including after splits. */
+	assistantMessageCreatedAt: number
 	// The assistant row created when the run started. Immutable: once a steer splits
 	// the assistant message, assistantMessageId moves on but this stays at the root
 	// row so stream replays can anchor on it.
@@ -185,6 +188,7 @@ export function reanchorAssistantMessage(run: ChatRun, newId: number, now = Date
 	if (run.pendingMessageEvents.length > 0) throw new Error("Cannot reanchor a run with pending assistant content")
 	cancelPendingMessageFlush(run)
 	run.assistantMessageId = newId
+	run.assistantMessageCreatedAt = Math.floor(now / 1000) * 1000
 	run.assistantContent = ""
 	run.pendingMessageEvents = []
 	run.toolParts = []
@@ -482,6 +486,7 @@ export function createPersistentChatRun(sessionId: string, runId?: string): Chat
 	})
 	if (!message) throw new Error("Conversation no longer exists")
 	run.assistantMessageId = message.id
+	run.assistantMessageCreatedAt = message.created_at
 	run.rootAssistantMessageId = message.id
 	createChatRunRecord({ id: run.id, title: `Chat ${sessionId}`, refId: sessionId })
 	registerChatRun(run)
@@ -495,6 +500,7 @@ function newChatRun(sessionId: string, assistantMessageId: number, now = Date.no
 		id: runId ?? crypto.randomUUID(),
 		sessionId,
 		assistantMessageId,
+		assistantMessageCreatedAt: now,
 		rootAssistantMessageId: assistantMessageId,
 		abort: new AbortController(),
 		streamEvents: [],

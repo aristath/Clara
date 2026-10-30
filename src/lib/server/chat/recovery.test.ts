@@ -25,17 +25,17 @@ it("recovers live partial output after restart and removes only empty placeholde
 			error: null,
 		}
 	})
-	recoverFileChats(files, 100)
+	recoverFileChats(files, 1000)
 	expect(files.messages("partial")).toMatchObject([
-		{ id: partial, state: "final", finalized_at: 100, content: { parts: [{ text: "Durable partial output" }] } },
+		{ id: partial, state: "final", finalized_at: 1000, content: { parts: [{ text: "Durable partial output" }] } },
 	])
 	expect(files.messages("empty", { includeStreaming: true })).toEqual([])
 	expect(readDocument(files.directory, "partial")?.state?.runs?.interrupted).toMatchObject({
 		status: "interrupted",
-		updatedAt: 100,
+		updatedAt: 1000,
 	})
-	recoverFileChats(files, 101)
-	expect(files.messages("partial")[0].finalized_at).toBe(100)
+	recoverFileChats(files, 1001)
+	expect(files.messages("partial")[0].finalized_at).toBe(1000)
 })
 
 it("opens and recovers a user's file history only once", async () => {

@@ -146,6 +146,7 @@ function fakeRun(): ChatRun {
 		id: "chat-run-1",
 		sessionId: "",
 		assistantMessageId: 0,
+		assistantMessageCreatedAt: 1000,
 		rootAssistantMessageId: 0,
 		abort: new AbortController(),
 		streamEvents: [],
@@ -612,6 +613,7 @@ describe("chat execution", () => {
 		mocks.executeToolCalls.mockImplementationOnce(() => {
 			run.steeringQueue.push({
 				messageId: 77,
+				createdAt: 1000,
 				content: { version: 1, parts: [{ type: "text", text: "one more thing" }] },
 			})
 			return Promise.resolve([{ role: "tool", tool_call_id: "status-1", content: "Status set" }])
@@ -1126,16 +1128,18 @@ describe("chat execution steering", () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		fixtureSession(chatStore(), run.sessionId)
-		const assistantId = chatStore().appendMessage(run.sessionId, "assistant", "Earlier answer", {
+		const assistant = chatStore().appendMessage(run.sessionId, "assistant", "Earlier answer", {
 			state: "streaming",
-		})!.id
+		})!
+		const assistantId = assistant.id
 		run.assistantMessageId = assistantId
+		run.assistantMessageCreatedAt = assistant.created_at
 		run.rootAssistantMessageId = assistantId
 		const steer = chatStore().appendMessage(run.sessionId, "user", {
 			parts: [{ type: "text", text: "A spoken correction", source: "speech" }],
 		})!
 		mocks.streamAssistantTurn.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, { messageId: steer.id, content: steer.content })
+			mocks.enqueueSteer(run, { messageId: steer.id, createdAt: steer.created_at, content: steer.content })
 			return Promise.resolve({
 				emittedContent: "Earlier answer",
 				assistantContent: "<think>Hidden</think>Earlier answer",
@@ -1159,6 +1163,14 @@ describe("chat execution steering", () => {
 			),
 		).toBe(true)
 		expect(source.content).toContain("Spoken message transcribed from audio")
+		for (const saved of [assistant, steer]) {
+			const observation = continuation.messages.find(
+				(m) => typeof m.content === "string" && m.content.includes('"message_id":' + saved.id + ","),
+			)
+			expect(observation?.content).toContain(
+				'"created_at":"' + new Date(saved.created_at).toISOString().replace(/\.\d{3}Z$/, "Z") + '"',
+			)
+		}
 		expect(continuation.messages).toContainEqual({
 			role: "assistant",
 			content: "Earlier answer",
@@ -1236,7 +1248,11 @@ describe("chat execution steering", () => {
 			toolCalls: [toolCall],
 		})
 		mocks.executeToolCalls.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, { messageId: 77, content: steerContent("no, check the other folder") })
+			mocks.enqueueSteer(run, {
+				messageId: 77,
+				createdAt: 1000,
+				content: steerContent("no, check the other folder"),
+			})
 			return Promise.resolve([{ role: "tool", tool_call_id: "tool-1", content: "ok" }])
 		})
 		await executeChatRun(run, { messages: [{ role: "user", content: "list files" }] })
@@ -1258,7 +1274,7 @@ describe("chat execution steering", () => {
 	it("injects a steer queued before the first turn", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
-		mocks.enqueueSteer(run, { messageId: 7, content: steerContent("start with the API instead") })
+		mocks.enqueueSteer(run, { messageId: 7, createdAt: 1000, content: steerContent("start with the API instead") })
 		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(1)
 		const firstCall = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
@@ -1276,7 +1292,7 @@ describe("chat execution steering", () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.streamAssistantTurn.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, { messageId: 9, content: steerContent("also add a summary") })
+			mocks.enqueueSteer(run, { messageId: 9, createdAt: 1000, content: steerContent("also add a summary") })
 			return Promise.resolve({
 				emittedContent: "final answer",
 				assistantContent: "final answer",
@@ -1390,6 +1406,7 @@ it("stops at the original one hundred step limit without delivering a queued ste
 		if (index === 100)
 			run.steeringQueue.push({
 				messageId: 900,
+				createdAt: 1000,
 				content: { version: 2, parts: [{ type: "text", text: "Continue after the limit" }] },
 			})
 		return Promise.resolve([{ role: "tool", tool_call_id: `page-${index}`, content: `Original message ${index}` }])

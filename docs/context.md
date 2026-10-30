@@ -23,6 +23,23 @@ override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shi
 default is selected. Use Files or available filesystem tools to edit it; ordinary
 tool permissions still apply. The Files editor can open the shared root `@/`.
 
+## Message timestamps
+
+Each stored user or Clara message is preceded in model context by a runtime
+`message_source` observation. Its `created_at` is the saved message creation time
+as an ISO UTC timestamp to whole seconds, for example `2026-10-30T06:15:00Z`. It is separate from
+the speaker's words and remains the same when the message is replayed or compacted.
+Autonomy and private-thinking inputs retain their timestamps and runtime origin.
+An assistant timestamp describes when its transcript row was created, not when
+streaming finished. Messages submitted during a response use their own saved time;
+a newly split assistant row uses its own creation time too.
+
+The leading context has no automatic current-time clock. A message timestamp is
+historical provenance, not a claim about the current time. Ephemeral messages
+without a saved timestamp do not receive an invented one. Timestamp annotations
+are request-only. Chat archive timestamps also use whole-second precision; message
+IDs, authored content and compaction text remain unchanged.
+
 ## Editing and restoring
 
 On the host, from the application checkout, first check whether an override
@@ -49,12 +66,7 @@ Check the receipt, then read `read_file({"path":"@/CONTEXT.md"})` before editing
 Edit the appropriate `~/.clara/CONTEXT*.md` with a text editor or Files. Keep the final
 `{{CHAT_MESSAGES}}` marker. No Core restart is needed: the next model generation,
 including a tool continuation, reads the active file again. A request already in
-flight keeps the snapshot it started with. For example, change the date sentence
-or move its whole line later in the file:
-
-```markdown
-The local time is {{DATE_TIME}}.
-```
+flight keeps the snapshot it started with.
 
 To move presence, move its instructions and `{{ROOM}}` together. To change how
 Clara should interpret recalled memories, edit the recollection instructions;
@@ -266,10 +278,6 @@ The latest ten incomplete, unarchived shared TODOs, ordered by creation time and
 ### `{{VOICE_PREFERENCES}}`
 
 JSON object with this chat's effective listening preferences, or empty without a stored session and for tool/playbook prompts. It does not impose speech generation or restore retired TTS toggles.
-
-### `{{DATE_TIME}}`
-
-Core host's local date/time with weekday, formatted by the existing local-time formatter. Not a user/device time-zone conversion. Refreshed per assembly.
 
 ### `{{MEMORY_ENABLED}}`
 

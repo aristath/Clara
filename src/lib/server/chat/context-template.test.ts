@@ -64,6 +64,7 @@ describe("context template contract", () => {
 	it.each([
 		"No boundary",
 		"{{AVAILABLE_TOOL_NAMES}}{{CHAT_MESSAGES}}",
+		"{{DATE_TIME}}{{CHAT_MESSAGES}}",
 		"{{CHAT_MESSAGES}}{{CHAT_MESSAGES}}",
 		"{{CHAT_MESSAGES}}More text",
 		"{{#USER}}{{CHAT_MESSAGES}}{{/USER}}",

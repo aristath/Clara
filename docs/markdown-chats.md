@@ -78,7 +78,8 @@ The first block is `<!-- clara:chat -->`, followed immediately by one compact JS
 metadata line and its body-ending newline. Chat metadata contains `format:2`,
 `id`, title (`name`), title source, creation/update timestamps, agent, archive
 state, `meta` and a storage revision. Creation/update/archive timestamps are ISO
-UTC strings on disk; the application API continues to use milliseconds.
+UTC strings with whole-second precision on disk. The application API uses epoch
+milliseconds as its unit, with whole-second values.
 `meta` holds privacy controls and explicit conversation overrides. Global settings
 remain global. Password verifiers are preserved; plaintext passwords are not
 stored.
@@ -87,14 +88,14 @@ A simple message looks like this:
 
 ```text
 <!-- clara:message -->
-{"id":42,"role":"user","created_at":"2026-10-26T14:00:00.000Z"}
+{"id":42,"role":"user","created_at":"2026-10-26T14:00:00Z"}
 An ordinary Markdown message.
 
 <!-- clara:end-message -->
 ```
 
 The message header has stable numeric `id`, `role` (`user` or `assistant`) and an
-ISO UTC `created_at`. `state` defaults to `final`; `streaming` identifies an
+ISO UTC `created_at` at whole-second precision. `state` defaults to `final`; `streaming` identifies an
 unfinished placeholder. `version` is the internal content version and defaults to `1`.
 A simple plain-text body is the default. Request receipts, finalization time,
 reactions and archival summary classification are optional metadata. Authorship

@@ -1,6 +1,6 @@
 import { readTopic } from "../autonomy/topics"
 import { llmString } from "../llm/strings"
-import { formatLocalDateTimeWithWeekday, resolveChatCompaction, isToolAllowed } from "@clara/shared"
+import { resolveChatCompaction, isToolAllowed } from "@clara/shared"
 import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
 import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
@@ -78,7 +78,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				?.availableDefinitions?.()
 				.some((d) => d.type === "function" && d.function.name === "generate_speech"),
 		WORKSPACE: input.workspace,
-		DATE_TIME: formatLocalDateTimeWithWeekday(),
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
 		DISCOVERY_TOOL_NAMES: JSON.stringify(tools ? (input.exposure?.discoveryToolNames?.() ?? []) : []),
 		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",

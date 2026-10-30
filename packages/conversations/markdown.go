@@ -97,9 +97,9 @@ func iso(v any) (string, error) {
 	}
 	t := time.UnixMilli(int64(num(v))).UTC()
 	if y := t.Year(); y < 0 || y > 9999 {
-		return fmt.Sprintf("%+07d%s", y, t.Format("-01-02T15:04:05.000Z")), nil
+		return fmt.Sprintf("%+07d%s", y, t.Format("-01-02T15:04:05Z")), nil
 	}
-	return t.Format("2006-01-02T15:04:05.000Z"), nil
+	return t.Format("2006-01-02T15:04:05Z"), nil
 }
 func validTime(v any) bool {
 	return safeInt(v) && num(v) >= -8640000000000000 && num(v) <= 8640000000000000
@@ -344,6 +344,11 @@ func Serialize(chat *Object) (string, error) {
 			return "", e
 		}
 		info.Set("created_at", s)
+		for _, key := range []string{"finalized_at", "reaction_created_at"} {
+			if value := info.Get(key); validTime(value) {
+				info.Set(key, float64(time.UnixMilli(int64(num(value))).Truncate(time.Second).UnixMilli()))
+			}
+		}
 		if message.Get("state") != "final" {
 			info.Set("state", message.Get("state"))
 		}

@@ -108,10 +108,10 @@ it("retains prior selection omissions when rendering the next request's addition
 
 it("uses the next template on successive generations while preserving the prior frame and provenance", async () => {
 	mkdirSync(CLARA_DIR, { recursive: true })
-	writeFileSync(override, "First {{DATE_TIME}}\n{{CHAT_MESSAGES}}")
+	writeFileSync(override, "First {{WORKSPACE}}\n{{CHAT_MESSAGES}}")
 	const first = await prepareSystemContext({ settings, workspace: "/tmp" })
 	const rendered = first.render()
-	writeFileSync(override, "Other {{DATE_TIME}}\n{{CHAT_MESSAGES}}")
+	writeFileSync(override, "Other {{WORKSPACE}}\n{{CHAT_MESSAGES}}")
 	const second = await prepareSystemContext({ settings, workspace: "/tmp" })
 	expect(first.render()).toBe(rendered)
 	expect(second.render()).toMatch(/^Other /)

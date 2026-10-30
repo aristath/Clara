@@ -45,6 +45,7 @@ function fakeRun(sessionId: string, status: ChatRun["status"] = "done"): ChatRun
 		id: "chat-run",
 		sessionId,
 		assistantMessageId: 1,
+		assistantMessageCreatedAt: 1000,
 		rootAssistantMessageId: 1,
 		abort: new AbortController(),
 		streamEvents: [],

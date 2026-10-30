@@ -63,7 +63,7 @@ export function writeDocument(
 	chat: MarkdownChat,
 	createOnly = false,
 	expectedSha256?: string,
-): void {
+): MarkdownChat {
 	const source = documentPath(directory, chat.metadata.id)
 	const input = JSON.parse(JSON.stringify(chat)) as MarkdownChat
 	const saved = observed.get(chat)
@@ -99,6 +99,7 @@ export function writeDocument(
 	cache.set(path, { fingerprint: result.fingerprint, chat: canonical })
 	if (cache.size > 8) cache.delete(cache.keys().next().value!)
 	observeDocument(chat, result.fingerprint, canonical)
+	return canonical
 }
 export function updateDocument(
 	directory: string,

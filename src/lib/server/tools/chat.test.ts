@@ -33,7 +33,7 @@ describe("read_chat_messages", () => {
 					sessionId: "projection",
 					messageId: id,
 					role: "assistant",
-					createdAt: 123,
+					createdAt: 0,
 					attachments: [{ assetId: "picture" }],
 				},
 			],

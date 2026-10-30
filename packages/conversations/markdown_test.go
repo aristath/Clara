@@ -3,9 +3,35 @@ package conversations
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestArchiveUsesWholeSecondsWithoutChangingMessageWords(t *testing.T) {
+	chat := testChat()
+	message := obj(arr(chat.Get("messages"))[0])
+	message.Set("created_at", float64(1234))
+	message.Set("finalized_at", float64(1999))
+	message.Set("reaction_created_at", float64(2345))
+	literal := "The quoted time was 2026-10-30T06:15:00.123Z."
+	message.Set("content", New("version", 1, "parts", []any{New("type", "text", "text", literal)}))
+	text, err := Serialize(chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, `"created_at":"1970-01-01T00:00:01Z"`) || !strings.Contains(text, literal) {
+		t.Fatal("Expected second-precision provenance and untouched authored text")
+	}
+	decoded, err := Parse(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := obj(arr(decoded.Get("messages"))[0])
+	if saved.Get("created_at") != float64(1000) || saved.Get("finalized_at") != float64(1000) || saved.Get("reaction_created_at") != float64(2000) {
+		t.Fatalf("Saved message timestamps retained subsecond precision: %s", Encode(saved))
+	}
+}
 
 func TestPredecessor(t *testing.T) {
 	data, e := os.ReadFile("testdata/predecessor.json")

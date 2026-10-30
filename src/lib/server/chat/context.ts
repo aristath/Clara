@@ -318,13 +318,15 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 export function resolveRunMessages(
 	messages: IncomingChatMessage[],
 	sessionId?: string,
-	load: (id: string) => Pick<FileChatMessage, "id" | "role" | "content">[] = (id) => chatStore().messages(id),
+	load: (id: string) => Pick<FileChatMessage, "id" | "role" | "content" | "created_at">[] = (id) =>
+		chatStore().messages(id),
 ): IncomingChatMessage[] {
 	if (!sessionId) return messages
 	const resolved: IncomingChatMessage[] = []
 	for (const message of load(sessionId)) {
 		resolved.push({
 			id: message.id,
+			created_at: message.created_at,
 			role: message.role === "user" ? "user" : "assistant",
 			content: message.content,
 		})

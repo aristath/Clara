@@ -59,6 +59,7 @@ beforeEach(async () => {
 		id: "r",
 		sessionId: "s",
 		assistantMessageId: 2,
+		assistantMessageCreatedAt: 1000,
 		rootAssistantMessageId: 2,
 		streamEvents: [],
 		status: "running",

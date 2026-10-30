@@ -137,20 +137,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		const appendAssistantTurn = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
-			const projected = withMessageReference(message, {
+			const reference = {
 				sessionId: run.sessionId,
 				messageId: run.assistantMessageId,
-			})
+				createdAt: run.assistantMessageCreatedAt,
+			}
+			const projected = withMessageReference(message, reference)
 			if (projected) {
 				currentMessages.push(
-					...(run.sessionId && run.assistantMessageId > 0
-						? [
-								sourceObservation(
-									{ sessionId: run.sessionId, messageId: run.assistantMessageId },
-									"assistant",
-								),
-							]
-						: []),
+					...(run.sessionId && run.assistantMessageId > 0 ? [sourceObservation(reference, "assistant")] : []),
 					projected,
 				)
 			}
@@ -269,7 +264,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					await Promise.all(
 						steered.map((entry) =>
 							toWireMessages(
-								{ id: entry.messageId, role: "user", content: entry.content },
+								{
+									id: entry.messageId,
+									created_at: entry.createdAt,
+									role: "user",
+									content: entry.content,
+								},
 								{ model: settings.defaultModel, sessionId: run.sessionId },
 							),
 						),
