@@ -1,9 +1,9 @@
 package todos
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
+	outbox "github.com/aristath/go-storage/outbox"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,7 +26,8 @@ var taskPattern = regexp.MustCompile(`^[1-9][0-9]*\.json$`)
 var operationPattern = regexp.MustCompile(`^[0-9a-f-]{36}\.json$`)
 var outboxPattern = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
 
-func outboxPath(id string) string { return fmt.Sprintf("outbox/%x.json", sha256.Sum256([]byte(id))) }
+func outboxPath(id string) string { return outbox.Path(id) }
+
 func (f *fileStore) has(path string) (bool, error) {
 	_, err := os.Lstat(filepath.Join(f.root, path))
 	if os.IsNotExist(err) {

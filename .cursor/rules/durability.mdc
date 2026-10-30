@@ -1,0 +1,17 @@
+---
+description: Durability and automatic recovery take priority over strictness throughout Clara.
+alwaysApply: true
+---
+
+# Durability and recovery
+
+- Apply this principle to all Clara code, including Go packages, TypeScript adapters, tools, and UI flows.
+- Prioritize continuing useful work, durability, and automatic recovery over strict validation or failing fast and loudly.
+- Accept equivalent representations when the meaning is clear: for example, normalize `"3"` to `3` for a numeric field, and normalize understood date/time formats internally.
+- Normalize inputs at boundaries and use one canonical representation internally. Do not add stricter validation merely for implementation convenience.
+- Preserve pending work and complete recoverable writes after interruption. Retry transient failures through the existing recovery mechanism; account for already completed effects so retries do not duplicate work.
+- Isolate damaged records and failing components so healthy work continues. An unreadable or unavailable source must never be interpreted as an authoritative empty result or deletion.
+- If input cannot be understood, preserve the work where possible and provide actionable information for repair or clarification; keep Clara and unrelated work running.
+- Report recovery status and useful diagnostics without turning recoverable conditions into fatal application errors. Never claim success for work that was not completed or durably retained.
+- Safeguards protect against crashes, resource exhaustion, and data loss; they are not arbitrary policy limits. Forgiving input handling must preserve authorization and data integrity.
+- When implementing or reviewing code, test recovery paths and equivalent input representations, not only successful requests and rejection paths.

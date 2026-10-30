@@ -1,10 +1,10 @@
 package conversations
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"os"
 	"path/filepath"
@@ -30,27 +30,8 @@ var documentCache = struct {
 	order   []string
 }{entries: map[string]cachedDocument{}}
 
-func realDirectory(directory string) error {
-	current, e := filepath.Abs(directory)
-	if e != nil {
-		return e
-	}
-	for {
-		info, e := os.Lstat(current)
-		if e == nil {
-			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				return fmt.Errorf("Each runtime directory must be a real directory, not a symlink")
-			}
-		} else if !errors.Is(e, os.ErrNotExist) {
-			return e
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return nil
-		}
-		current = parent
-	}
-}
+func realDirectory(path string) error { return storage.RealDirectory(path) }
+
 func roots(directory string) ([]string, error) {
 	paths := []string{directory, filepath.Join(directory, "archived"), filepath.Join(directory, "workers")}
 	for _, p := range paths {
@@ -193,60 +174,16 @@ func rememberDocumentLocked(path, revision string, chat *Object) {
 		documentCache.order = documentCache.order[1:]
 	}
 }
-func syncDirectory(path string) error {
-	f, e := os.Open(path)
-	if e != nil {
-		return e
-	}
-	defer f.Close()
-	return f.Sync()
-}
+func syncDirectory(path string) error { return storage.FlushDirectory(path, (*os.File).Sync) }
 func Atomic(path, text string, exclusive bool) error {
-	directory := filepath.Dir(path)
-	if e := realDirectory(directory); e != nil {
-		return e
-	}
-	if e := os.MkdirAll(directory, 0700); e != nil {
-		return e
-	}
-	if info, e := os.Lstat(path); e == nil {
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("Runtime records must be regular files")
-		}
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return e
-	}
-	var nonce [16]byte
-	if _, e := rand.Read(nonce[:]); e != nil {
-		return e
-	}
-	temporary := fmt.Sprintf("%s.%x.tmp", path, nonce)
-	f, e := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if e != nil {
-		return e
-	}
-	defer os.Remove(temporary)
-	_, e = f.WriteString(diskText(text))
-	if e == nil {
-		e = f.Sync()
-	}
-	closeErr := f.Close()
-	if e != nil {
-		return e
-	}
-	if closeErr != nil {
-		return closeErr
-	}
+	publish := os.Rename
 	if exclusive {
-		e = os.Link(temporary, path)
-	} else {
-		e = os.Rename(temporary, path)
+		publish = os.Link
 	}
-	if e != nil {
-		return e
-	}
-	return syncDirectory(directory)
+	_, err := storage.AtomicWrite(path, []byte(diskText(text)), publish, (*os.File).Sync)
+	return err
 }
+
 func worker(meta *Object) bool {
 	s := obj(meta.Get("system"))
 	if s.Get("kind") != "worker" || !isString(s.Get("jobId")) || !isString(s.Get("ownerUserId")) {

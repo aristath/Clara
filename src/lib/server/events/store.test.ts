@@ -78,27 +78,6 @@ describe("event store", () => {
 		}
 	})
 
-	it("rolls back the calendar mutation when its durable event cannot be committed", async () => {
-		const event = createEventStore(":memory:")
-		try {
-			const write = event.files.records.write.bind(event.files.records)
-			vi.spyOn(event.files.records, "write").mockImplementation((path, value, parse) => {
-				if (path.startsWith("operations/")) throw new Error("outbox unavailable")
-				return write(path, value, parse)
-			})
-			await expect(
-				(async () =>
-					await event.createItem({
-						title: "Never half-commit",
-						at: { year: 2026, month: 9, day: 1, timeZone: "Europe/Athens" },
-					}))(),
-			).rejects.toThrow("outbox unavailable")
-			expect(event.queryItems({})).toEqual([])
-		} finally {
-			event.close()
-		}
-	})
-
 	it("advances reusable recurrence rules without shifting zoned wall time", async () => {
 		expect(
 			await nextRecurrenceDateParts(

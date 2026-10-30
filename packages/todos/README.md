@@ -18,11 +18,15 @@ npm run todos:build
 npm run todos:check
 ```
 
-The `.bin/todos` executable accepts `{"id":1,"request":{...}}` per line and
+The shared `.bin/agenda` executable accepts
+`{"id":1,"request":{"domain":"todos",...}}` per line and
 returns `{"id":1,"reply":{"value":...}}` (or a reply containing `error`).
 Replies are matched by ID because date work may finish out of order. Core uses
-the shared Go bridge and the todo worker for both asynchronous mutations and
-synchronous reads.
+the shared Go bridge and `scripts/go-store-worker.mjs` for both asynchronous
+mutations and synchronous reads. The [`agenda` package](../agenda/agenda.go)
+owns this engine alongside the event engine and combined calendar queries.
+`npm run todos:build` delegates to `calendar:build`, which builds `.bin/agenda`
+and the separate `.bin/calendar` calculation executable.
 
 Library callers use `NewEngine().Run(request)`. The engine serializes file access
 and retains pending recovery state, releasing its lock during date calculations.

@@ -2,8 +2,9 @@
 
 The independent Go package in `packages/calendar` owns date validation, zoned
 wall-time conversion, calendar durations, recurrence, and occurrence queries.
-Clara owns records, task dependencies and completion, automation execution,
-authorization, and notification delivery.
+Its `store` subpackage owns event files, CRUD, revisions, deletion timestamps
+and the durable mutation outbox. Clara owns task dependencies and completion,
+automation execution, authorization, and notification delivery.
 
 | Capability                                                      | Consumers                                    | Verification                                     |
 | --------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
@@ -71,11 +72,21 @@ because [Go time does not represent leap seconds](https://pkg.go.dev/time).
 
 ## Integration and resource safeguards
 
-Build with `npm run calendar:build`. The executable reads one JSON request from
-stdin and writes one JSON result to stdout. It receives the config filename as
-its only argument. TypeScript calls it asynchronously; aborting a request kills
-only its process. There is no resident service, request queue, fallback engine,
-or JavaScript recurrence dependency.
+Build `.bin/calendar` and `.bin/agenda` with `npm run calendar:build`. The
+calculation executable reads one JSON request from stdin and writes one JSON
+result to stdout. It receives the config filename as its only argument.
+TypeScript uses it for standalone date calculations; the agenda owner uses it
+for combined calendar projection. Aborting a request kills only its calculation
+process, leaving the owning stores running.
+
+Core uses one persistent `.bin/agenda` process through
+`scripts/go-store-worker.mjs`. It owns the event and todo engines and combines
+their snapshots into the calendar view. Event-only occurrence queries and the
+combined view share native range handling, paging and cancellation. Requests select `domain: "events"`,
+`"todos"` or `"calendar"`. Synchronous reads and asynchronous mutations retain
+the existing application interface, file layouts and redo recovery. No separate
+service or fallback engine is needed. Evolution sync still runs in Clara and
+reads strict native event snapshots.
 
 `data/calendar.json` configures the application timezone, request/reply byte
 safeguards and the default page size. The shipped safeguards allow 256 MiB requests and 128 MiB replies; the
@@ -121,6 +132,14 @@ not replace the calculation dependency.
   boundaries, zones, durations, exceptions, paging and cancellation;
   [CLI tests](../packages/calendar/cmd/calendar/main_test.go) exercise file config
   and request/reply failures.
+- [Native event storage tests](../packages/calendar/store/files_test.go) cover
+  interrupted publication, replay, deletion timestamps, secure files and strict
+  snapshots. [Predecessor fixtures](../packages/calendar/store/predecessor_test.go)
+  compare TypeScript results; concurrency tests verify revision rechecks.
+- [Agenda coordinator tests](../packages/agenda/coordinator_test.go) cover shared
+  ownership, mixed paging, source recovery and cancellation during active
+  calculation while reads and edits continue. Projection is tested directly in Go.
+  `npm run calendar:check` checks calendar, agenda and shared storage.
 - [Event integration](../src/lib/server/events/store.test.ts),
   [todo successors](../src/lib/server/todos/store.test.ts), and
   [automation scheduling](../src/lib/server/automations/scheduler.test.ts) verify
