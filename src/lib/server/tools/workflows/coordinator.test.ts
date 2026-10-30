@@ -1,4 +1,5 @@
-import { testJobStore } from "../jobs/test-support"
+import { closeJobFiles } from "../jobs/files"
+import { testJobStore, readJobStoreInFreshProcess } from "../jobs/test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -154,6 +155,13 @@ it("resumes from disk without repeating completed or uncertain actions", async (
 	succeed(first.jobs, first.workflow.iterations.list(job.id)[0].childId!)
 	await first.workflow.poll(job, signal)
 	const secondChild = first.workflow.iterations.list(job.id)[1].childId!
+	closeJobFiles(first.jobs.root)
+	const saved = readJobStoreInFreshProcess(first.jobs.root)
+	expect(saved.jobs).toHaveLength(3)
+	expect(saved.checkpoints[job.id]).toHaveLength(2)
+	expect(saved.checkpoints[job.id][0].meta).toMatchObject({ index: 0, status: "succeeded" })
+	expect(saved.checkpoints[job.id][0].result).toEqual({ ok: true, text: "done", data: {} })
+	expect(saved.checkpoints[job.id][1].meta).toMatchObject({ index: 1, status: "running", childId: secondChild })
 	const next = setup(path)
 	await next.workflow.poll(next.jobs.get(job.id)!, signal)
 	expect(next.jobs.list()).toHaveLength(3)
@@ -176,6 +184,11 @@ it.each([
 	const first = setup(path)
 	const job = root(first.jobs, name, args)
 	first.workflow.iterations.ensure(job.id, 0)
+	closeJobFiles(first.jobs.root)
+	const saved = readJobStoreInFreshProcess(first.jobs.root).checkpoints[job.id]
+	expect(saved).toHaveLength(1)
+	expect(saved[0].meta).toMatchObject({ index: 0, status: "queued", childId: null, sessionId: null })
+	expect(saved[0].result).toBeNull()
 	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 1 }))
 	const next = setup(path, {
 		startAgent,

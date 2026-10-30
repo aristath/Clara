@@ -1,4 +1,5 @@
-import { testJobStore, corruptJobPayloads, patchJob } from "./test-support"
+import { closeJobFiles } from "./files"
+import { testJobStore, corruptJobPayloads, patchJob, readJobStoreInFreshProcess } from "./test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -167,6 +168,13 @@ it("preserves accepted jobs on disk and refuses to repeat actions interrupted af
 	const queued = create(first.store)
 	const started = create(first.store, { callId: "started" })
 	first.store.claim(started.id)
+	closeJobFiles(first.store.root)
+	expect(readJobStoreInFreshProcess(first.store.root).jobs).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: queued.id, status: "queued", args: { value: 1 } }),
+			expect.objectContaining({ id: started.id, status: "running", args: { value: 1 } }),
+		]),
+	)
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "sent" }))
 	const second = setup({ execute }, path)
 	await second.executor.recover()
@@ -334,6 +342,10 @@ it("restores cancellation intent after reopening the job ledger", async () => {
 	first.store.claim(job.id)
 	first.store.pending(job.id, [{ kind: "himalaya", id: "external" }], { ok: true, text: "Pending" })
 	first.store.requestCancellation(job.id)
+	closeJobFiles(first.store.root)
+	expect(readJobStoreInFreshProcess(first.store.root).jobs).toContainEqual(
+		expect.objectContaining({ id: job.id, status: "pending", cancelRequested: true }),
+	)
 	const cancelExternal = vi.fn(() => Promise.resolve())
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not repeat" }))
 	const second = setup(
