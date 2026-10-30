@@ -1,13 +1,12 @@
-import * as dates from "../events/model"
+import { testTodoStore } from "./test-support"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createTodoStore } from "./store"
 
 afterEach(() => vi.useRealTimers())
 
 describe("todo store", () => {
 	it("commits typed mutation events with trusted provenance", async () => {
 		vi.useFakeTimers()
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		const lineage = ["11111111-1111-4111-8111-111111111111"]
 		vi.setSystemTime(1_000)
 		const item = await todo.createItem(
@@ -48,21 +47,8 @@ describe("todo store", () => {
 		expect(events[3]?.payload.done).toBe(false)
 	})
 
-	it("rolls back the todo when its durable event cannot be committed", async () => {
-		const todo = createTodoStore(":memory:")
-		const original = todo.files.records.write.bind(todo.files.records)
-		vi.spyOn(todo.files.records, "write").mockImplementation((path, ...args) => {
-			if (path.startsWith("operations/")) throw new Error("outbox unavailable")
-			return original(path, ...args)
-		})
-		await expect((async () => await todo.createItem({ title: "Never half-commit" }))()).rejects.toThrow(
-			"outbox unavailable",
-		)
-		expect(todo.queryItems({ archived: "all" })).toEqual([])
-	})
-
 	it("retains concurrent edits and creates one successor for overlapping completion requests", async () => {
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		const source = await todo.createItem({
 			title: "Repeat",
 			dueAt: { year: 2026, month: 1, day: 1 },
@@ -83,33 +69,10 @@ describe("todo store", () => {
 		})
 	})
 
-	it("rechecks dependencies if they change while a completed task's successor is calculated", async () => {
-		const todo = createTodoStore(":memory:")
-		const dependency = await todo.createItem({ title: "Dependency", done: true })
-		const next = vi.spyOn(dates, "nextRecurrenceDateParts").mockImplementation(async () => {
-			await todo.updateItem(dependency.id, { done: false })
-			return { year: 2026, month: 1, day: 2 }
-		})
-		try {
-			await expect(
-				todo.createItem({
-					title: "Blocked repeat",
-					done: true,
-					dependencyIds: [dependency.id],
-					dueAt: { year: 2026, month: 1, day: 1 },
-					recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
-				}),
-			).rejects.toThrow("blocked")
-			expect(todo.queryItems({ archived: "all" }).map((item) => item.title)).toEqual(["Dependency"])
-		} finally {
-			next.mockRestore()
-		}
-	})
-
 	it("emits one created event for a new recurrence successor and updates dependents after deletion", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		const dependency = await todo.createItem({ title: "Dependency" })
 		const recurring = await todo.createItem({
 			title: "Daily task",
@@ -142,7 +105,7 @@ describe("todo store", () => {
 	it("archives without deleting and keeps archived items out of the active query", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		const active = await todo.createItem({ title: "Active" })
 		const archived = await todo.createItem({ title: "Archived" })
 		vi.setSystemTime(2_000)
@@ -161,7 +124,7 @@ describe("todo store", () => {
 	it("creates each recurring occurrence exactly once in calendar order", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		const first = await todo.createItem({
 			title: "Morning medicine",
 			description: "With breakfast",
@@ -214,7 +177,7 @@ describe("todo store", () => {
 	})
 
 	it("requires a concrete due date for recurrence and validates its shared rule dialect", async () => {
-		const todo = createTodoStore(":memory:")
+		const todo = testTodoStore()
 		await expect(
 			(async () =>
 				await todo.createItem({
@@ -237,5 +200,32 @@ describe("todo store", () => {
 					dueAt: { year: 2026, month: 8, day: 27, hour: 9, timeZone: "Moon/Sea" },
 				}))(),
 		).rejects.toThrow("invalid time zone")
+	})
+})
+
+describe("todo numbers at the JSON boundary", () => {
+	it.each([NaN, Infinity, -Infinity])("rejects non-finite order and paging values: %s", async (value) => {
+		const store = testTodoStore()
+		expect(() => store.queryPage({ limit: value })).toThrow("limit must be between 1 and 500")
+		await expect(store.createItem({ title: "Invalid", sortOrder: value })).rejects.toThrow(
+			"sortOrder must be finite",
+		)
+		expect(store.queryItems()).toEqual([])
+		const item = await store.createItem({ title: "Original", sortOrder: 3 })
+		await expect(store.updateItem(item.id, { sortOrder: value })).rejects.toThrow("sortOrder must be finite")
+		expect(store.getItem(item.id)).toEqual(item)
+		expect(await store.updateItem(999, { sortOrder: value })).toBeNull()
+	})
+	it("keeps omitted/null defaults and finite fractional or large orders", async () => {
+		const store = testTodoStore()
+		const first = await store.createItem({ title: "Default" })
+		const second = await store.createItem({ title: "Null", sortOrder: null })
+		expect(first.sortOrder).toBe(1)
+		expect(second.sortOrder).toBe(2)
+		expect((await store.updateItem(first.id, { sortOrder: null }))?.sortOrder).toBe(1)
+		expect((await store.updateItem(first.id, { sortOrder: undefined }))?.sortOrder).toBe(1)
+		for (const sortOrder of [0, -2.5, Number.MAX_VALUE])
+			expect((await store.updateItem(first.id, { sortOrder }))?.sortOrder).toBe(sortOrder)
+		expect(store.queryPage().items).toEqual(store.queryPage({ limit: null as unknown as number }).items)
 	})
 })

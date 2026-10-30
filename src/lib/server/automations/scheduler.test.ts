@@ -1,7 +1,8 @@
+import { testTodoStore } from "$lib/server/todos/test-support"
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createEventStore, type EventHandle } from "$lib/server/events/store"
-import { createTodoStore, type TodoHandle } from "$lib/server/todos/store"
+import { type TodoHandle } from "$lib/server/todos/store"
 import { type AutomationStore } from "./store"
 import { createAutomationScheduler, type AutomationScheduler } from "./scheduler"
 import type { AutomationEvent } from "./evaluator"
@@ -19,7 +20,7 @@ describe("automation time scheduler", () => {
 		vi.useFakeTimers()
 
 		store = createAutomationStore()
-		todos = createTodoStore(":memory:")
+		todos = testTodoStore()
 		calendar = createEventStore(":memory:")
 		events = []
 	})

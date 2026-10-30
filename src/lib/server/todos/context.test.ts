@@ -1,9 +1,9 @@
+import { testTodoStore } from "./test-support"
 import { expect, it, vi } from "vitest"
-import { createTodoStore } from "./store"
 import { todoContext } from "./context"
 
 it("offers the latest ten open reminders, excludes completed/archived items, and preserves bodies", async () => {
-	const handle = createTodoStore(":memory:")
+	const handle = testTodoStore()
 	const active = await Promise.all(
 		Array.from(
 			{ length: 12 },
@@ -24,7 +24,7 @@ it("offers the latest ten open reminders, excludes completed/archived items, and
 	expect(todoContext(handle)).not.toContain('"title":"Reminder 11"')
 })
 it("reports an unreadable reminder store without assuming it is empty or changing it", () => {
-	const handle = createTodoStore(":memory:")
+	const handle = testTodoStore()
 	const query = vi.spyOn(handle, "queryItems").mockImplementation(() => {
 		throw new Error("Unavailable")
 	})

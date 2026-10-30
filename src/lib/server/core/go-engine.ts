@@ -16,6 +16,8 @@ interface Bridge {
 	port: MessagePort
 	errors: MessagePort
 	state: Int32Array
+	failure?: Error
+	pending: Set<(error: Error) => void>
 }
 
 // The supervisor carries no document data. It can wake a synchronous caller even
@@ -62,7 +64,7 @@ function connect(executable: string, script: string): Bridge {
 	worker.unref()
 	port1.unref()
 	errors.unref()
-	return { worker, port: port1, errors, state }
+	return { worker, port: port1, errors, state, pending: new Set() }
 }
 
 function disconnect(current: Bridge): void {
@@ -71,26 +73,78 @@ function disconnect(current: Bridge): void {
 	current.worker.postMessage("stop")
 }
 
-/** Keep the existing synchronous storage contract and mutation ordering. */
+/** Synchronous storage calls and asynchronous work share one owning Go process. */
 export function createGoQuery(executable: () => string, script: () => string) {
 	let bridge: Bridge | undefined
-	return function query<T>(request: Record<string, unknown>): T {
+	function fail(current: Bridge, error: Error): void {
+		if (current.failure) return
+		current.failure = error
+		if (bridge === current) bridge = undefined
+		for (const reject of current.pending) reject(error)
+		disconnect(current)
+	}
+	function connection(): Bridge {
+		if (!bridge) {
+			const current = connect(executable(), script())
+			current.errors.on("message", (message: { error: string }) => fail(current, new Error(message.error)))
+			current.errors.on("close", () => fail(current, new Error("Go supervisor disconnected")))
+			current.errors.unref()
+			bridge = current
+		}
+		return bridge
+	}
+	function query<T>(request: Record<string, unknown>): T {
 		const input = JSON.stringify(request)
-		const current = (bridge ??= connect(executable(), script()))
+		const current = connection()
 		if (!Atomics.load(current.state, 1)) {
 			Atomics.store(current.state, 0, 0)
 			current.port.postMessage({ input, signal: current.state })
-			if (!Atomics.load(current.state, 1)) Atomics.wait(current.state, 0, 0)
+			while (!Atomics.load(current.state, 0) && !Atomics.load(current.state, 1)) {
+				Atomics.wait(current.state, 0, 0)
+			}
 		}
 		const message = receiveMessageOnPort(current.port)?.message as { output?: string; error?: string } | undefined
 		const failure = message
 			? undefined
 			: (receiveMessageOnPort(current.errors)?.message as { error: string } | undefined)
 		if (failure || message?.error !== undefined || !message) {
-			bridge = undefined
-			disconnect(current)
-			throw new Error(failure?.error ?? message?.error ?? "Go engine returned no response")
+			const error =
+				current.failure ?? new Error(failure?.error ?? message?.error ?? "Go engine returned no response")
+			fail(current, error)
+			throw error
 		}
 		return decodeGoReply<T>(message.output!)
 	}
+	async function asyncQuery<T>(request: Record<string, unknown>): Promise<T> {
+		const input = JSON.stringify(request)
+		const current = connection()
+		const { port1, port2 } = new MessageChannel()
+		return await new Promise<T>((resolve, reject) => {
+			let settled = false
+			function finish(error?: Error, value?: T) {
+				if (settled) return
+				settled = true
+				current.pending.delete(onFailure)
+				port1.close()
+				if (error) reject(error)
+				else resolve(value!)
+			}
+			const onFailure = (error: Error) => finish(error)
+			current.pending.add(onFailure)
+			port1.on("message", (message: { output?: string; error?: string }) => {
+				if (message.error !== undefined) {
+					fail(current, new Error(message.error))
+					return
+				}
+				try {
+					finish(undefined, decodeGoReply<T>(message.output!))
+				} catch (error) {
+					finish(error instanceof Error ? error : new Error(String(error)))
+				}
+			})
+			if (current.failure) finish(current.failure)
+			else current.port.postMessage({ input, reply: port2 }, [port2])
+		})
+	}
+	return Object.assign(query, { async: asyncQuery })
 }
