@@ -154,7 +154,7 @@ describe("chat/MessageList", () => {
 		expect(onReact).toHaveBeenCalledWith(12, "heart")
 	})
 
-	it("groups consecutive thinking and actions across messages, retaining prose and original edit targets", async () => {
+	it("groups consecutive thinking and actions across messages, retaining prose and original reaction targets", async () => {
 		const messages: LocalChatMessage[] = [
 			{ id: 1, role: "user", content: textContent("Correct the example") },
 			{
@@ -198,12 +198,9 @@ describe("chat/MessageList", () => {
 		expect(view.container.querySelector(".markdown-content > p strong")?.textContent).toBe("correction")
 		expect(view.container.textContent).toContain("Correction saved.")
 		act(() => groups[1].querySelectorAll<HTMLElement>(".activity-steps > li")[1].click())
-		const nestedEdit = groups[1].querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!
-		act(() => {
-			nestedEdit.click()
-			groups[1].querySelector<HTMLButtonElement>('[aria-label="heart"]')!.click()
-		})
-		expect(props.onStartEdit).toHaveBeenCalledWith(2)
+		expect(groups[1].querySelector('[aria-label="Message actions"]')?.textContent).not.toContain("Edit")
+		act(() => groups[1].querySelector<HTMLButtonElement>('[aria-label="heart"]')!.click())
+		expect(props.onStartEdit).not.toHaveBeenCalled()
 		expect(props.onReact).toHaveBeenCalledWith(3, "heart")
 		expect(JSON.stringify(messages)).toBe(original)
 	})
@@ -361,7 +358,7 @@ describe("chat/MessageList", () => {
 		expect(groups[1].getAttribute("aria-busy")).toBe("false")
 	})
 
-	it("keeps disclosures separate across user messages and lets an activity-only message be edited", async () => {
+	it("keeps disclosures separate across user messages", async () => {
 		const props = listProps([
 			{ id: 1, role: "assistant", content: textContent("<think>First</think>") },
 			{ id: 2, role: "user", content: textContent("Next") },
@@ -369,10 +366,6 @@ describe("chat/MessageList", () => {
 		])
 		view = await renderUi(<MessageList {...props} />)
 		expect(view.container.querySelectorAll(".activity-group")).toHaveLength(2)
-		view.unmount()
-		view = await renderUi(<MessageList {...props} editingIndex={2} onSaveAssistantEdit={vi.fn()} />)
-		expect(view.container.querySelector('textarea[aria-label="Edit thinking 1"]')?.textContent).toBe("Second")
-		expect(view.container.querySelectorAll(".activity-group")).toHaveLength(1)
 	})
 
 	it("passes the exact transcript index to revert", async () => {
@@ -426,15 +419,19 @@ describe("chat/MessageList", () => {
 		expect(messages).toEqual(history(25))
 	})
 
-	it("keeps edit and reaction targets tied to the original transcript after windowing", async () => {
+	it("keeps history and reaction targets tied to the original transcript after windowing", async () => {
 		const props = listProps(history(25))
 		view = await renderUi(<MessageList {...props} />)
 		act(() => view!.container.querySelector<HTMLElement>(".chat-message.assistant .chat-message-content")!.click())
 		act(() => {
-			view!.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click()
+			const buttons = [
+				...view!.container.querySelectorAll<HTMLButtonElement>('[aria-label="Message actions"] button'),
+			]
+			expect(buttons.some((button) => button.textContent === "Edit")).toBe(false)
+			buttons.find((button) => button.textContent === "Revert")!.click()
 			view!.container.querySelector<HTMLButtonElement>('[aria-label="heart"]')!.click()
 		})
-		expect(props.onStartEdit).toHaveBeenLastCalledWith(15)
+		expect(props.onRevert).toHaveBeenLastCalledWith(15)
 		expect(props.onReact).toHaveBeenLastCalledWith(16, "heart")
 		act(() =>
 			[...view!.container.querySelectorAll<HTMLButtonElement>("button")]

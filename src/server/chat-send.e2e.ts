@@ -1001,12 +1001,12 @@ it("coalesces stalled history notifications and performs one follow-up read", as
 	}
 })
 
-it("corrects completed assistant thinking and responses in place, survives reload and updates another open tab", async () => {
+it("offers history actions without editing Clara's thoughts or responses", async () => {
 	const sessionId = await freshSession()
 	for (const [role, text] of [
 		["user", "Original question"],
-		["assistant", "<think>Incorrect assumption</think>I saved a nonexistent file."],
-		["user", "Later message to keep"],
+		["assistant", "<think>Private thought</think>Original response"],
+		["user", "Later message"],
 	]) {
 		expect(
 			(
@@ -1018,41 +1018,21 @@ it("corrects completed assistant thinking and responses in place, survives reloa
 	}
 	const before = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	await page.reload()
-	const other = await context.newPage()
-	try {
-		await other.goto("/app/chat")
-		await expect
-			.poll(() => other.locator(".chat-message.assistant").textContent())
-			.toContain("I saved a nonexistent file.")
-		const runCount = runs.length
-		await page.locator(".chat-message.assistant .chat-message-content").click()
-		await page.getByRole("button", { name: "Edit response and thinking" }).click()
-		await page.getByLabel("Edit thinking 1", { exact: true }).fill("Corrected assumption")
-		await page.getByLabel("Edit response 2", { exact: true }).fill("I have not saved a file.")
-		const save = page.waitForResponse(
-			(response) =>
-				response.url().endsWith(`/api/sessions/${sessionId}/messages`) &&
-				response.request().method() === "PATCH",
-		)
-		await page.getByRole("button", { name: "Save correction", exact: true }).click()
-		expect((await save).status()).toBe(200)
-		await expect
-			.poll(() => page.locator(".chat-message.assistant").textContent())
-			.toContain("I have not saved a file.")
-		await expect
-			.poll(() => other.locator(".chat-message.assistant").textContent())
-			.toContain("I have not saved a file.")
-		await page.reload()
-		await expect.poll(() => page.locator(".chat-message.assistant").textContent()).toContain("Corrected assumption")
-		const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
-		expect(saved.map(({ id }) => id)).toEqual(before.map(({ id }) => id))
-		expect(saved[0]).toEqual(before[0])
-		expect(saved[2]).toEqual(before[2])
-		expect(saved[1].content).toEqual(textContent("<think>Corrected assumption</think>I have not saved a file."))
-		expect(runs).toHaveLength(runCount)
-	} finally {
-		await other.close()
-	}
+	await page.locator(".chat-message.assistant .chat-message-content").click()
+	const actions = page.getByRole("group", { name: "Message actions", exact: true })
+	expect(await actions.getByRole("button", { name: /Edit/ }).count()).toBe(0)
+	expect(await actions.getByRole("button", { name: "Resend", exact: true }).count()).toBe(1)
+	expect(await actions.getByRole("button", { name: "Revert", exact: true }).count()).toBe(1)
+	const response = await context.request.patch(`/api/sessions/${sessionId}/messages`, {
+		data: {
+			messageId: before[1].id,
+			edits: [{ partIndex: 0, expectedText: "<think>Private thought</think>Original response", text: "Changed" }],
+		},
+	})
+	expect(response.status()).toBe(404)
+	expect(await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()).toMatchObject(
+		before.map(({ id, session_id, role, content, created_at }) => ({ id, session_id, role, content, created_at })),
+	)
 })
 
 it("pages the web transcript in tens, preserves reading position, and keeps full history available to model context", async () => {

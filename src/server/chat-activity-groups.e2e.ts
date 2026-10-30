@@ -78,7 +78,7 @@ afterAll(async () => {
 	if (directory) rmSync(directory, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
-it("groups saved continuations on desktop and mobile while keeping inspection, editing and reactions on the source message", async () => {
+it("groups saved continuations on desktop and mobile while keeping inspection, history actions and reactions on the source message", async () => {
 	const page = await context.newPage()
 	try {
 		await page.goto("/app/chat")
@@ -137,11 +137,7 @@ it("groups saved continuations on desktop and mobile while keeping inspection, e
 		await groups.nth(1).getByText("Look up the existing record.", { exact: true }).click()
 		await expect.poll(() => originalControls.getByRole("button").allTextContents()).toContain("Resend")
 		await page.screenshot({ path: "/tmp/clara-message-actions.png", fullPage: true })
-		await originalControls.getByRole("button", { name: "Edit response and thinking", exact: true }).click()
-		await page.getByRole("textbox", { name: "Edit thinking 1", exact: true }).waitFor()
-		expect(await page.getByRole("textbox", { name: "Edit thinking 1", exact: true }).inputValue()).toBe(
-			"Look up the existing record.",
-		)
+		expect(await originalControls.getByRole("button", { name: /Edit/ }).count()).toBe(0)
 		await page.getByRole("button", { name: "Cancel", exact: true }).click()
 		await page.setViewportSize({ width: 390, height: 844 })
 		if (!(await groups.nth(1).evaluate((node) => (node as HTMLDetailsElement).open)))

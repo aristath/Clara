@@ -11,7 +11,7 @@ The transcript groups consecutive thinking and standalone actions into a collaps
 **Thinking** disclosure, including continuations stored as separate assistant
 messages. Visible prose, media, and user messages separate the groups. Inline
 actions inside authored paragraphs keep their inline controls. Expanding a group
-shows its ordered thinking and actions, with original payload inspection, edits,
+shows its ordered thinking and actions, with original payload inspection, history actions
 and reactions still tied to their source messages. Stored history is unchanged.
 
 During foreground work the summary names the current action, or shows **Thinking…**,
@@ -122,31 +122,16 @@ the existing activity stream and authoritative query refreshes. Locked chats hid
 unread status and reject receipts until unlocked. Read tracking never marks output
 seen merely because a message fetch, background tab, or sidebar is open.
 
-## Correcting Clara's responses
+## Chat history actions
 
-Click a saved message (or an expanded Thinking item) to reveal **Edit**, **Resend**,
-**Revert**, and **Cancel**. Links, playback controls, and disclosures keep their own
-behavior. **Resend** on your message sends it again; on Clara's message it regenerates
-the whole reply from the preceding user message, retaining that user message and
-its attachments. **Revert** removes the selected message and everything after it.
-History actions are unavailable while a reply or history change is in progress.
-
-**Edit** opens the inline editor. Thinking and response text use
-separate fields; **Save correction** updates the existing message without
-regenerating a reply or removing later messages. Tools, attachments, message IDs,
-timestamps, reactions and queued sends are preserved. Editing
-is unavailable while the conversation is running. If another client changes the
-same text before saving, the correction is rejected and the draft remains open.
-
-Corrections update the canonical Markdown conversation, so future model requests
-and chat-history retrieval use the corrected text. Thinking remains archived and
-is not automatically replayed to the model. Correcting a response does not undo
-actions already performed or rewrite separate memories created from it.
-
-`PATCH /api/sessions/:id/messages` accepts `messageId` and an `edits` array of
-`{partIndex, expectedText, text}`. Only text parts of finalized assistant messages
-can be changed. The response contains the saved transcript and reactions, using
-the same shape as explicit history replacement.
+Click a saved message (or an expanded Thinking item) to reveal **Resend**,
+**Revert**, and **Cancel**. Your own messages also offer **Edit and resend**.
+Clara's thinking and responses cannot be edited. Links, playback controls and
+disclosures keep their own behavior. **Resend** on your message sends it again;
+on Clara's message it regenerates the whole reply from the preceding user message,
+retaining that user message and its attachments. **Revert** removes the selected
+message and everything after it. History actions are unavailable while a reply or
+history change is in progress.
 
 ## Streaming and replay
 

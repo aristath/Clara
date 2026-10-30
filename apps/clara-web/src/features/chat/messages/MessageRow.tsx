@@ -6,7 +6,6 @@ import {
 	type MessagePart,
 	type LocalChatMessage,
 	type ReactionType,
-	type AssistantTextEdit,
 } from "@clara/shared"
 import { Check, Undo2 } from "lucide-react"
 import { useMemo, type ReactElement, type ReactNode } from "react"
@@ -18,7 +17,6 @@ import { ReactionRow } from "./ReactionRow"
 import { MessagePartView } from "./MessagePartView"
 import type { ActivityGroup, ProsePart } from "./activity-groups"
 import { messageSelection } from "./MessageActions"
-import { AssistantMessageEditor } from "./AssistantMessageEditor"
 
 export interface MessageRowProps {
 	onSelect?: () => void
@@ -38,7 +36,6 @@ export interface MessageRowProps {
 	reaction?: ReactionType
 	onEditContentChange: (value: string) => void
 	onSaveEdit: () => void
-	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
 	onRevert: () => void
 	onCancelEdit: () => void
 	onReact: (type: ReactionType) => void
@@ -62,7 +59,6 @@ export function MessageRow({
 	reaction,
 	onEditContentChange,
 	onSaveEdit,
-	onSaveAssistantEdit,
 	onRevert,
 	onCancelEdit,
 	onReact,
@@ -84,17 +80,6 @@ export function MessageRow({
 	}, [])
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
-
-	if (message.role === "assistant" && editing && onSaveAssistantEdit) {
-		return (
-			<AssistantMessageEditor
-				message={message}
-				busy={historyEditBusy}
-				onSave={onSaveAssistantEdit}
-				onCancel={onCancelEdit}
-			/>
-		)
-	}
 
 	if (message.role === "user" && editing) {
 		return (
