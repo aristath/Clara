@@ -333,6 +333,9 @@ and send private, non-cacheable responses so stale browser caches do not mask
 deletion. Active HTML and SVG documents are served as downloads when opened
 directly; text previews render them without execution.
 
+Storage and catalogue operations use the [Go media package](../packages/media/README.md);
+Core retains generation jobs, playback and HTTP/UI integration.
+
 Implementation: [library](../src/lib/server/chat/media-library.ts),
 [asset storage](../src/lib/server/chat/assets.ts),
 [streaming](../src/lib/server/chat/media-response.ts),

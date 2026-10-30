@@ -1,20 +1,21 @@
 import { deleteMediaFiles } from "./media-deletion"
 import { canRegenerateMedia } from "./media-regeneration"
 import { execFile } from "node:child_process"
-import { createHash, randomUUID } from "node:crypto"
-import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
-import { constants, createReadStream } from "node:fs"
-import { assertRealDirectory } from "../files/atomic.ts"
+import { randomUUID } from "node:crypto"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { createReadStream } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, dirname, extname, join } from "node:path"
+import { basename, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
 import { mediaCatalog, visibleMediaRecord, visibleMediaRecords, type VisibleMediaRecord } from "./media-catalog"
-import { MediaPublishedError, requestedMediaPrompt, safeMediaName, type MediaRecord } from "./media-records.ts"
+import { MediaPublishedError, requestedMediaPrompt, type MediaRecord } from "./media-records.ts"
 import type { MediaProvenance } from "./media-records.ts"
 export type { MediaProvenance } from "./media-records.ts"
 import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
+
+import { mediaQuery, mediaUpload } from "./media-engine"
 
 const execFileAsync = promisify(execFile)
 
@@ -65,107 +66,37 @@ export async function saveAssetBuffer(
 		ownedAssetIds?: string[]
 	},
 ): Promise<Asset> {
-	assertRealDirectory(assetDir())
-	await mkdir(assetDir(), { recursive: true })
-	const id = opts.id ?? randomUUID()
-	if (!safeMediaName(id)) throw new Error("Invalid asset ID")
-	const ext = firstNonEmpty(extensionForMime(opts.mimeType), extname(opts.filename).toLowerCase()) ?? ".bin"
-	const storageKey = `${id}${ext}`
-	const path = join(assetDir(), storageKey)
-	const sha256 = createHash("sha256").update(buffer).digest("hex")
-	const dimensions = readImageDimensions(buffer, opts.mimeType)
-	const now = Date.now()
-
-	const row: MediaRecord = {
-		id,
-		storageKey: storageKey,
-		filename: opts.filename,
-		mimeType: opts.mimeType,
-		sizeBytes: buffer.byteLength,
-		sha256,
-		width: dimensions.width,
-		height: dimensions.height,
-		source: opts.source ?? null,
-		createdAt: now,
-		description: "",
-		people: [],
-		tags: [],
-		...(opts.ownedAssetIds ? { ownedAssetIds: opts.ownedAssetIds } : {}),
-		provenance: opts.provenance ?? null,
-	}
-	let created = false
-	try {
-		const handle = await open(path, "wx", 0o600)
-		created = true
-		try {
-			await handle.writeFile(buffer)
-			await handle.sync()
-		} finally {
-			await handle.close()
-		}
-		mediaCatalog().create(row)
-	} catch (error) {
-		if (created && !(error instanceof MediaPublishedError)) await rm(path, { force: true })
-		throw error
-	}
-	return assetFromRecord(row)
+	return publish(() =>
+		mediaUpload<MediaRecord>(
+			{ directory: assetDir(), now: Date.now(), options: { ...opts, id: opts.id ?? randomUUID(), buffer: true } },
+			[buffer],
+		),
+	)
 }
 
-/** Store an upload incrementally, publishing its metadata only after all bytes are durable. */
+/** Store an upload incrementally; incomplete transfers cannot publish metadata. */
 export async function saveAssetStream(
 	content: AsyncIterable<Uint8Array>,
 	opts: Pick<Parameters<typeof saveAssetBuffer>[1], "filename" | "mimeType" | "source">,
 ): Promise<Asset> {
-	const directory = assetDir()
-	assertRealDirectory(directory)
-	await mkdir(directory, { recursive: true })
-	const id = randomUUID()
-	const storageKey = id + (extensionForMime(opts.mimeType) ?? extname(opts.filename).toLowerCase())
-	const path = join(directory, storageKey)
-	const hash = createHash("sha256")
-	const header = Buffer.alloc(64 * 1024)
-	let headerBytes = 0
-	let sizeBytes = 0
-	let created = false
+	return publish(() =>
+		mediaUpload<MediaRecord>(
+			{ directory: assetDir(), now: Date.now(), options: { ...opts, id: randomUUID(), stream: true } },
+			content,
+		),
+	)
+}
+
+async function publish(work: () => MediaRecord | Promise<MediaRecord>): Promise<Asset> {
 	try {
-		const handle = await open(path, "wx", 0o600)
-		created = true
-		try {
-			for await (const chunk of content) {
-				await handle.writeFile(chunk)
-				hash.update(chunk)
-				sizeBytes += chunk.byteLength
-				const count = Math.min(chunk.byteLength, header.length - headerBytes)
-				if (count > 0) {
-					header.set(chunk.subarray(0, count), headerBytes)
-					headerBytes += count
-				}
-			}
-			await handle.sync()
-		} finally {
-			await handle.close()
-		}
-		const dimensions = readImageDimensions(header.subarray(0, headerBytes), opts.mimeType)
-		const row: MediaRecord = {
-			id,
-			storageKey,
-			filename: opts.filename,
-			mimeType: opts.mimeType,
-			sizeBytes,
-			sha256: hash.digest("hex"),
-			width: dimensions.width,
-			height: dimensions.height,
-			source: opts.source ?? "upload",
-			createdAt: Date.now(),
-			description: "",
-			people: [],
-			tags: [],
-			provenance: null,
-		}
-		mediaCatalog().create(row)
+		const row = await work()
+		mediaCatalog().invalidate()
 		return assetFromRecord(row)
 	} catch (error) {
-		if (created && !(error instanceof MediaPublishedError)) await rm(path, { force: true })
+		if ((error as { published?: boolean }).published) {
+			mediaCatalog().invalidate()
+			throw new MediaPublishedError(error)
+		}
 		throw error
 	}
 }
@@ -175,58 +106,23 @@ export function getAsset(id: string): Asset | null {
 	return visible ? assetFromVisibleRecord(visible) : null
 }
 
-const pendingImageImports = new Map<string, Promise<Asset>>()
-
-async function realPathOrNull(path: string): Promise<string | null> {
-	try {
-		return await realpath(path)
-	} catch (error) {
-		if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null
-		throw error
-	}
-}
-
-/** Viewing/attaching reuses owned bytes; uploads and generators still create their own assets. */
+/** Viewing/attaching reuses owned bytes; uploads and generators retain separate IDs. */
 export async function reuseOrSaveImage(
 	buffer: Buffer,
 	opts: Omit<Parameters<typeof saveAssetBuffer>[1], "id">,
 	sourcePath?: string,
 ): Promise<Asset> {
-	const directory = assetDir()
-	const catalog = mediaCatalog()
-	const sha256 = createHash("sha256").update(buffer).digest("hex")
-	// A known file retains its specific identity, even if other assets share its bytes.
-	if (sourcePath) {
-		const [path, root] = await Promise.all([realPathOrNull(sourcePath), realPathOrNull(directory)])
-		if (path && root && dirname(path) === root) {
-			const row = catalog.list().find((record) => record.storageKey === basename(path))
-			if (row?.sha256 === sha256 && row.mimeType === opts.mimeType) return assetFromRecord(row)
-		}
-	}
-	const key = `${directory}:${sha256}:${opts.mimeType}`
-	const pending = pendingImageImports.get(key)
-	if (pending) return pending
-	const importing = (async () => {
-		const rows = catalog
-			.list()
-			.filter((record) => record.sha256 === sha256 && record.mimeType === opts.mimeType)
-			.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-		for (const row of rows) {
-			try {
-				const info = await stat(join(directory, row.storageKey))
-				if (info.isFile() && info.size === buffer.length) return assetFromRecord(row)
-			} catch (error) {
-				if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error
-			}
-		}
-		return saveAssetBuffer(buffer, opts)
-	})()
-	pendingImageImports.set(key, importing)
-	try {
-		return await importing
-	} finally {
-		pendingImageImports.delete(key)
-	}
+	mediaCatalog().observe()
+	return publish(() =>
+		mediaQuery<MediaRecord>({
+			op: "reuse",
+			directory: assetDir(),
+			now: Date.now(),
+			data: buffer.toString("base64"),
+			sourcePath,
+			options: { ...opts, id: randomUUID(), buffer: true },
+		}),
+	)
 }
 
 /** Immutable transfer identity used to bind a remote download to its stored bytes. */
@@ -250,71 +146,26 @@ export async function saveAssetFile(
 	provenance?: MediaProvenance,
 	id: string = randomUUID(),
 ): Promise<Asset> {
-	if (!safeMediaName(id)) throw new Error("Invalid asset ID")
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
-	assertRealDirectory(assetDir())
-	await mkdir(assetDir(), { recursive: true })
-	const storageKey = id + (extensionForMime(mimeType) ?? extname(filename).toLowerCase())
-	const destination = join(assetDir(), storageKey)
-	let copied = false
-	try {
-		await copyFile(path, destination, constants.COPYFILE_EXCL)
-		copied = true
-		const hash = createHash("sha256")
-		for await (const chunk of createReadStream(destination)) hash.update(chunk as Buffer)
-		const storedInfo = await stat(destination)
-		const handle = await open(destination, "r")
-		let dimensions: { width: number | null; height: number | null }
-		try {
-			const header = Buffer.alloc(64 * 1024)
-			const { bytesRead } = await handle.read(header, 0, header.length, 0)
-			dimensions = readImageDimensions(header.subarray(0, bytesRead), mimeType)
-			await handle.sync()
-		} finally {
-			await handle.close()
-		}
-		mediaCatalog().create({
-			id,
-			storageKey: storageKey,
-			filename,
-			mimeType: mimeType,
-			sizeBytes: storedInfo.size,
-			sha256: hash.digest("hex"),
-			width: dimensions.width,
-			height: dimensions.height,
-			source: "tool",
-			createdAt: Date.now(),
-			description: "",
-			people: [],
-			tags: [],
-			provenance: provenance ?? null,
-		})
-	} catch (error) {
-		if (copied && !(error instanceof MediaPublishedError)) await rm(destination, { force: true })
-		throw error
+	// Open only when the destination is ready; iteration owns errors and closure.
+	async function* content() {
+		yield* createReadStream(path)
 	}
-	return getAsset(id)!
+	return publish(() =>
+		mediaUpload<MediaRecord>(
+			{
+				directory: assetDir(),
+				now: Date.now(),
+				options: { id, filename, mimeType, source: "tool", provenance, stream: true },
+			},
+			content(),
+		),
+	)
 }
 
 export function validAssetFilename(value: unknown): string {
-	if (typeof value !== "string") throw new Error("filename must be a string")
-	const name = value.trim()
-	if (
-		!name ||
-		name === "." ||
-		name === ".." ||
-		Buffer.byteLength(name) > 255 ||
-		[...name].some(
-			(character) =>
-				character === "/" ||
-				character === "\\" ||
-				character.charCodeAt(0) < 32 ||
-				character.charCodeAt(0) === 127,
-		)
-	)
-		throw new Error("Filename must contain 1–255 bytes without path separators or control characters")
-	return name
+	return mediaQuery({ op: "filename", value })
 }
 
 export function renameAsset(id: string, filename: string): Asset | null {
@@ -423,17 +274,8 @@ function extensionForMime(mimeType: string): string | null {
 }
 
 export function sniffMime(buffer: Buffer): string | null {
-	if (buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "image/png"
-	if (buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "image/jpeg"
-	if (buffer.subarray(0, 6).toString("ascii") === "GIF87a" || buffer.subarray(0, 6).toString("ascii") === "GIF89a")
-		return "image/gif"
-	if (buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP")
-		return "image/webp"
-	const isoBrand = sniffIsoBmffBrand(buffer)
-	if (isoBrand === "avif" || isoBrand === "avis") return "image/avif"
-	if (isoBrand === "heic" || isoBrand === "heix" || isoBrand === "hevc" || isoBrand === "hevx") return "image/heic"
-	if (isoBrand === "mif1" || isoBrand === "msf1") return "image/heif"
-	return null
+	return mediaQuery<{ mimeType: string | null }>({ op: "facts", data: buffer.subarray(0, 64).toString("base64") })
+		.mimeType
 }
 
 async function normalizeImageForModel(
@@ -513,67 +355,10 @@ function replaceExtension(filename: string, ext: string): string {
 	return `${stem}${ext}`
 }
 
-function sniffIsoBmffBrand(buffer: Buffer): string | null {
-	if (buffer.length < 12 || buffer.subarray(4, 8).toString("ascii") !== "ftyp") return null
-	const searchLength = Math.min(buffer.length, 64)
-	for (let offset = 8; offset + 4 <= searchLength; offset += 4) {
-		const brand = buffer.subarray(offset, offset + 4).toString("ascii")
-		if (["avif", "avis", "heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand)) return brand
-	}
-	return null
-}
-
 export function readImageDimensions(buffer: Buffer, mimeType: string): { width: number | null; height: number | null } {
-	try {
-		if (mimeType === "image/png" && buffer.length >= 24) {
-			return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
-		}
-		if (mimeType === "image/gif" && buffer.length >= 10) {
-			return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) }
-		}
-		if (mimeType === "image/jpeg") return readJpegDimensions(buffer)
-		if (mimeType === "image/webp") return readWebpDimensions(buffer)
-	} catch {
-		return { width: null, height: null }
-	}
-	return { width: null, height: null }
-}
-
-function readWebpDimensions(buffer: Buffer): { width: number | null; height: number | null } {
-	for (let offset = 12; offset + 8 <= buffer.length; ) {
-		const kind = buffer.toString("ascii", offset, offset + 4)
-		const size = buffer.readUInt32LE(offset + 4)
-		const start = offset + 8
-		if (start + size > buffer.length) break
-		if (kind === "VP8X" && size >= 10) {
-			return { width: 1 + buffer.readUIntLE(start + 4, 3), height: 1 + buffer.readUIntLE(start + 7, 3) }
-		}
-		if (kind === "VP8L" && size >= 5 && buffer[start] === 0x2f) {
-			const bits = buffer.readUInt32LE(start + 1)
-			return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) }
-		}
-		if (
-			kind === "VP8 " &&
-			size >= 10 &&
-			buffer.subarray(start + 3, start + 6).equals(Buffer.from([0x9d, 0x01, 0x2a]))
-		) {
-			return { width: buffer.readUInt16LE(start + 6) & 0x3fff, height: buffer.readUInt16LE(start + 8) & 0x3fff }
-		}
-		offset = start + size + (size % 2)
-	}
-	return { width: null, height: null }
-}
-
-function readJpegDimensions(buffer: Buffer): { width: number | null; height: number | null } {
-	let offset = 2
-	while (offset < buffer.length) {
-		if (buffer[offset] !== 0xff) break
-		const marker = buffer[offset + 1]
-		const length = buffer.readUInt16BE(offset + 2)
-		if (marker >= 0xc0 && marker <= 0xc3 && offset + 8 < buffer.length) {
-			return { height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) }
-		}
-		offset += 2 + length
-	}
-	return { width: null, height: null }
+	return mediaQuery<{ dimensions: { width: number | null; height: number | null } }>({
+		op: "facts",
+		data: buffer.toString("base64"),
+		mimeType,
+	}).dimensions
 }

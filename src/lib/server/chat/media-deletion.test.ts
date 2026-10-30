@@ -7,7 +7,6 @@ import { userDataDir } from "../core/users"
 import { retryMediaDeletions, stopMediaCleanup } from "./media-deletion"
 const references = vi.hoisted(() => ({ assets: new Set<string>(), pending: "" }))
 vi.mock("./media-references", () => ({ mediaReferences: () => references }))
-const created: string[] = []
 async function asset(filename: string, mimeType: string, backend_job_id?: string) {
 	const a = await saveAssetBuffer(Buffer.from(filename), {
 		filename,
@@ -25,7 +24,6 @@ async function asset(filename: string, mimeType: string, backend_job_id?: string
 				}
 			: {}),
 	})
-	created.push(a.id)
 	return a
 }
 beforeEach(() => {
@@ -38,8 +36,8 @@ beforeEach(() => {
 })
 afterEach(() => {
 	stopMediaCleanup()
-	for (const id of created.splice(0)) mediaCatalog().delete(id)
-	rmSync(join(userDataDir(), "assets/.deletions"), { recursive: true, force: true })
+	mediaCatalog().close()
+	rmSync(join(userDataDir(), "assets"), { recursive: true, force: true })
 	vi.unstubAllGlobals()
 })
 it("deletes the media, metadata, backup, owned preview and backend files", async () => {
@@ -49,8 +47,8 @@ it("deletes the media, metadata, backup, owned preview and backend files", async
 	const paths = [
 		getAssetPath(video.id)!,
 		getAssetPath(preview.id)!,
-		mediaCatalog().path(video.id),
-		mediaCatalog().path(preview.id),
+		join(userDataDir(), "assets", video.id + ".meta.json"),
+		join(userDataDir(), "assets", preview.id + ".meta.json"),
 	]
 	expect(await deleteAsset(video.id)).toBe(true)
 	for (const path of paths) {

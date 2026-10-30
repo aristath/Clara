@@ -15,10 +15,7 @@ afterAll(() => rmSync(location.root, { recursive: true, force: true }))
 it("reports missing transport and executable files, then recovers on the next request", () => {
 	expect(() => conversationQuery({ op: "blocks", text: "" })).toThrow(/Cannot find module/)
 	mkdirSync(join(location.root, "scripts"))
-	copyFileSync(
-		resolve("scripts/conversations-worker.mjs"),
-		join(location.root, "scripts", "conversations-worker.mjs"),
-	)
+	copyFileSync(resolve("scripts/go-engine-worker.mjs"), join(location.root, "scripts", "go-engine-worker.mjs"))
 	expect(() => conversationQuery({ op: "blocks", text: "" })).toThrow(/ENOENT/)
 	mkdirSync(join(location.root, ".bin"))
 	symlinkSync(resolve(".bin/conversations"), join(location.root, ".bin", "conversations"))
@@ -33,7 +30,7 @@ it.each(["process.exit(7)", 'throw new Error("I/O worker crashed")'])(
 			mkdirSync(join(root, "scripts"))
 			mkdirSync(join(root, ".bin"))
 			symlinkSync(resolve(".bin/conversations"), join(root, ".bin", "conversations"))
-			const script = join(root, "scripts", "conversations-worker.mjs")
+			const script = join(root, "scripts", "go-engine-worker.mjs")
 			writeFileSync(
 				script,
 				`import {workerData} from "node:worker_threads";workerData.port.on("message",()=>{${fault}})`,
@@ -48,7 +45,7 @@ registerHooks({resolve(specifier,context,next){
 }})
 const {conversationQuery}=await import(${JSON.stringify(moduleURL)})
 try {conversationQuery({op:"search-has-words",query:"hello"});throw new Error("Worker failure was ignored")}catch(error){console.log(error.message)}
-copyFileSync(${JSON.stringify(resolve("scripts/conversations-worker.mjs"))},${JSON.stringify(script)})
+copyFileSync(${JSON.stringify(resolve("scripts/go-engine-worker.mjs"))},${JSON.stringify(script)})
 console.log(conversationQuery({op:"search-has-words",query:"hello"}))
 `
 			const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source], {

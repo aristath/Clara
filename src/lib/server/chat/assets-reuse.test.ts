@@ -1,4 +1,5 @@
 import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -11,7 +12,7 @@ vi.mock("../core/users", async (original) => {
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
 vi.mock("../integrations/imagegen", () => ({ generateImage: vi.fn() }))
-import { mediaCatalog } from "./media-catalog"
+import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
 import { runWithUserContext } from "../core/users"
 import {
 	getAsset,
@@ -60,7 +61,7 @@ async function original(user = "alice") {
 	return asUser(() => getAsset(asset.id)!, user)
 }
 function count(user = "alice") {
-	return asUser(() => mediaCatalog().list().length, user)
+	return asUser(() => visibleMediaRecords().length, user)
 }
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-image-reuse-"))
@@ -182,7 +183,12 @@ it("a failed import releases its pending state so a later import can succeed", a
 		asUser(() => reuseOrSaveImage(png, { ...options, provenance: { tool: "view_image", parameters: circular } })),
 	).rejects.toThrow()
 	expect(count()).toBe(0)
-	expect(await readdir(join(state.root, "alice/assets"))).toEqual([])
+	expect(
+		await readdir(join(state.root, "alice/assets")).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return []
+			throw error
+		}),
+	).toEqual([])
 	const asset = await asUser(() => reuseOrSaveImage(png, options))
 	expect(count()).toBe(1)
 	expect(await readFile(asUser(() => getAssetLocalPath(asset.id)))).toEqual(png)
@@ -210,4 +216,55 @@ it("creators preserve separate generated IDs and explicit stable asset IDs", asy
 	expect(explicit.id).toBe("stable-upload-id")
 	expect(asUser(() => getAssetProvenance(generated.id))?.backend_job_id).toBe("backend-2")
 	expect(count()).toBe(3)
+})
+
+it.each(["added", "edited"])("reuses an image after its metadata was externally %s", async (change) => {
+	const frozen = Date.now()
+	vi.spyOn(Date, "now").mockReturnValue(frozen)
+	try {
+		const seed =
+			change === "added"
+				? await asUser(() =>
+						saveAssetBuffer(Buffer.from("seed"), {
+							filename: "seed.txt",
+							mimeType: "text/plain",
+							source: "upload",
+						}),
+					)
+				: await original()
+		const catalog = asUser(() => mediaCatalog())
+		asUser(() => visibleMediaRecords())
+		const id = change === "added" ? "external-image" : seed.id
+		const storageKey = change === "added" ? "external-image.png" : catalog.get(id)!.storageKey
+		const directory = catalog.directory
+		const previous = catalog.get(seed.id)!
+		await writeFile(join(directory, storageKey), png)
+		await writeFile(
+			join(directory, `${id}.meta.json`),
+			JSON.stringify({
+				...previous,
+				id,
+				storageKey,
+				mimeType: "image/png",
+				filename: "External name.png",
+				description: "External description",
+				tags: ["external-tag"],
+				sizeBytes: png.length,
+				sha256: createHash("sha256").update(png).digest("hex"),
+			}),
+		)
+		// Allow the same filesystem notification that drove the predecessor's refresh.
+		await new Promise((resolve) => setTimeout(resolve, 60))
+		const before = await readdir(directory)
+		const reused = await asUser(() => reuseOrSaveImage(png, options, join(directory, storageKey)))
+		expect(reused).toMatchObject({
+			id,
+			filename: "External name.png",
+			description: "External description",
+			tags: ["external-tag"],
+		})
+		expect(await readdir(directory)).toEqual(before)
+	} finally {
+		vi.restoreAllMocks()
+	}
 })

@@ -1,11 +1,11 @@
 import runtime from "../core/runtime-config.ts"
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { currentUserId, runWithUserContext, userDataDir } from "../core/users"
 import { USERS_DIR } from "../core/paths"
-import { assertRealDirectory, writeAtomicFile } from "../files/atomic"
 import { mediaCatalog } from "./media-catalog"
-import { safeMediaName, readMediaRecordFile, type MediaRecord } from "./media-records"
+import { safeMediaName } from "./media-records"
+import { mediaQuery } from "./media-engine"
 import { mediaReferences } from "./media-references"
 
 interface Backend {
@@ -21,58 +21,21 @@ interface Deletion {
 export class MediaInUseError extends Error {
 	readonly status = 409
 }
-const directory = () => join(userDataDir(), "assets", ".deletions")
+const directory = () => join(userDataDir(), "assets")
 const active = new Map<string, Promise<void>>()
 let timer: ReturnType<typeof setInterval> | undefined
 let scanning = false
-function backend(record: MediaRecord): Backend | null {
-	const id = record.provenance?.backend_job_id,
-		tool = record.provenance?.tool
-	if (typeof id !== "string") return null
-	if (tool === "generate_video" || tool === "generate_clara_animation") return { kind: "video", id }
-	if (tool === "generate_image" || tool === "edit_image") return { kind: "image", id }
-	return null
+function query<T>(op: string, fields: Record<string, unknown>): T {
+	try {
+		return mediaQuery({ op, directory: directory(), usersDirectory: USERS_DIR, now: Date.now(), ...fields })
+	} catch (error) {
+		if ((error as { code?: string }).code === "MEDIA_IN_USE") throw new MediaInUseError((error as Error).message)
+		throw error
+	}
 }
-function allRecords(): MediaRecord[] {
-	if (!existsSync(USERS_DIR)) return []
-	return readdirSync(USERS_DIR, { withFileTypes: true })
-		.filter((e) => e.isDirectory())
-		.flatMap((e) =>
-			runWithUserContext(e.name, () => {
-				const dir = join(userDataDir(), "assets")
-				if (existsSync(dir))
-					for (const file of readdirSync(dir)) {
-						const match = /^(.*)\.meta\.json$/.exec(file)
-						if (!match) continue
-						const id = match[1],
-							path = join(dir, id + ".meta.json")
-						readMediaRecordFile(path, id)
-					}
-				return mediaCatalog().list()
-			}),
-		)
-}
-function ownedAssets(record: MediaRecord): string[] {
-	return (record.ownedAssetIds ?? []).filter(safeMediaName)
-}
-function referencesRecord(record: MediaRecord, id: string): boolean {
-	return JSON.stringify(record).includes(id)
-}
-function parseDeletion(value: unknown): Deletion {
-	const d = value as Deletion
-	if (
-		d?.version !== 1 ||
-		!safeMediaName(d.id) ||
-		!Array.isArray(d.assets) ||
-		!d.assets.every(safeMediaName) ||
-		!Array.isArray(d.backends) ||
-		!d.backends.every(
-			(b) =>
-				["image", "video"].includes(b.kind) && typeof b.id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(b.id),
-		)
-	)
-		throw new Error("Invalid pending media deletion")
-	return d
+function references() {
+	const refs = mediaReferences()
+	return { assets: [...refs.assets], pending: refs.pending }
 }
 async function removeBackend(b: Backend) {
 	const base = (b.kind === "image" ? runtime.services.imageBaseUrl : runtime.services.videoBaseUrl).replace(/\/$/, "")
@@ -89,91 +52,23 @@ async function finish(deletion: Deletion): Promise<void> {
 		existing = active.get(key)
 	if (existing) return existing
 	const work = (async () => {
-		const refs = mediaReferences()
-		if (
-			deletion.assets.some((id) => refs.pending.includes(id)) ||
-			deletion.backends.some((b) => refs.pending.includes(b.id))
-		)
-			throw new MediaInUseError("Media is in use by pending work")
-		const records = allRecords()
-		const retained = new Set<string>()
-		for (const id of deletion.assets)
-			if (
-				id !== deletion.id &&
-				(refs.assets.has(id) ||
-					records.some((record) => !deletion.assets.includes(record.id) && referencesRecord(record, id)))
-			)
-				retained.add(id)
-		for (const child of retained) {
-			const record = records.find((record) => record.id === child)
-			if (record) for (const nested of ownedAssets(record)) retained.add(nested)
+		const refs = references()
+		const backends = query<Backend[]>("finish-delete", { deletion, references: refs })
+		for (const backend of backends) {
+			if (!query<boolean>("backend-live", { backend }) && !refs.pending.includes(backend.id))
+				await removeBackend(backend)
 		}
-		for (const id of deletion.assets) if (!retained.has(id)) mediaCatalog().delete(id)
-		for (const b of deletion.backends) {
-			const live = allRecords().some((record) => {
-				const other = backend(record)
-				return other?.kind === b.kind && other.id === b.id
-			})
-			if (!live && !refs.pending.includes(b.id)) await removeBackend(b)
-		}
-		rmSync(join(directory(), deletion.id + ".json"), { force: true })
+		query("complete-delete", { id: deletion.id })
 	})().finally(() => active.delete(key))
 	active.set(key, work)
 	return work
 }
 export async function deleteMediaFiles(id: string): Promise<boolean> {
 	if (!safeMediaName(id)) return false
-	assertRealDirectory(directory())
-	const path = join(directory(), id + ".json")
-	if (existsSync(path)) {
-		await finish(parseDeletion(JSON.parse(readFileSync(path, "utf8"))))
-		return true
-	}
-	const root = mediaCatalog().get(id)
-	if (!root) return false
-	const refs = mediaReferences()
-	if (refs.pending.includes(id) || (backend(root) && refs.pending.includes(backend(root)!.id)))
-		throw new MediaInUseError("Media is in use by pending work")
-	const records = mediaCatalog().list(),
-		byId = new Map(records.map((record) => [record.id, record])),
-		candidates = new Set<string>([id])
-	const visit = (record: MediaRecord) => {
-		const owned = ownedAssets(record)
-		for (const child of owned)
-			if (!candidates.has(child) && byId.has(child)) {
-				candidates.add(child)
-				visit(byId.get(child)!)
-			}
-		const b = backend(record)
-		if (record.mimeType.startsWith("video/") && b)
-			for (const other of records) {
-				const match = backend(other)
-				if (other.mimeType.startsWith("image/") && match?.kind === b.kind && match.id === b.id)
-					candidates.add(other.id)
-			}
-	}
-	visit(root)
-	const retained = new Set([...candidates].filter((child) => child !== id && refs.assets.has(child)))
-	// An asset outside the deletion graph can independently own/reference a derivative.
-	for (const record of allRecords())
-		if (!candidates.has(record.id)) {
-			for (const child of candidates) if (child !== id && referencesRecord(record, child)) retained.add(child)
-		}
-	// Keep descendants of retained shared media too.
-	for (const child of retained) {
-		for (const nested of byId.has(child) ? ownedAssets(byId.get(child)!) : []) retained.add(nested)
-	}
-	const ids = [...candidates].filter((child) => !retained.has(child))
-	const backends = [
-		...new Map(
-			ids.flatMap((child) => {
-				const b = backend(byId.get(child)!)
-				return b ? [[b.kind + ":" + b.id, b] as const] : []
-			}),
-		).values(),
-	]
-	const deletion: Deletion = { version: 1, id, assets: ids, backends }
-	writeAtomicFile(path, JSON.stringify(deletion) + "\n", true)
+	const pending = existsSync(join(directory(), ".deletions", id + ".json"))
+	if (!pending && !mediaCatalog().get(id)) return false
+	const deletion = query<Deletion | null>("begin-delete", { id, ...(pending ? {} : { references: references() }) })
+	if (!deletion) return false
 	startMediaCleanup()
 	await finish(deletion)
 	return true
@@ -185,12 +80,12 @@ export async function retryMediaDeletions(): Promise<void> {
 		for (const user of readdirSync(USERS_DIR, { withFileTypes: true })) {
 			if (!user.isDirectory()) continue
 			await runWithUserContext(user.name, async () => {
-				if (!existsSync(directory())) return
-				assertRealDirectory(directory())
-				for (const name of readdirSync(directory())) {
+				const intents = join(directory(), ".deletions")
+				if (!existsSync(intents)) return
+				for (const name of readdirSync(intents)) {
 					if (!name.endsWith(".json")) continue
 					try {
-						await finish(parseDeletion(JSON.parse(readFileSync(join(directory(), name), "utf8"))))
+						await finish(query<Deletion>("read-deletion", { id: name.slice(0, -5) }))
 					} catch (error) {
 						console.error(
 							"Media cleanup will retry:",

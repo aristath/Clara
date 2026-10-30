@@ -37,10 +37,11 @@ child.stdout.on("data", (data) => {
 })
 child.stderr.on("data", (data) => {
 	diagnostic += data.toString()
+	process.stderr.write(data)
 })
 child.on("error", fail)
 child.stdin.on("error", fail)
-child.on("exit", (code) => fail(diagnostic.trim() || `Conversation engine exited (${code})`))
+child.on("exit", (code) => fail(diagnostic.trim() || `Go engine exited (${code})`))
 
 port.on("message", (request) => {
 	pending = request

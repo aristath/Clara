@@ -10,7 +10,7 @@ vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
-import { mediaCatalog } from "../chat/media-catalog"
+import { mediaCatalog, visibleMediaRecords } from "../chat/media-catalog"
 import { MediaCatalog } from "../chat/media-records"
 import { runWithUserContext } from "../core/users"
 import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
@@ -42,7 +42,7 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 	const upload = await save("uploaded.txt", "upload")
 	await save("notes.txt")
 	runWithUserContext("alice", () => {
-		for (const asset of mediaCatalog().list()) mediaCatalog().update(asset.id, { createdAt: 1000 })
+		for (const { record } of visibleMediaRecords()) mediaCatalog().update(record.id, { createdAt: 1000 })
 	})
 	const page = await call("media_list", { limit: 1 })
 	expect(page.data).toMatchObject({ total: 3, next_offset: 1 })
@@ -169,7 +169,12 @@ it("rolls back the asset row and removes copied bytes when provenance cannot be 
 		),
 	).rejects.toThrow()
 	expect((await call("media_list", {})).data).toMatchObject({ items: [], total: 0 })
-	expect(await readdir(join(state.root, "alice", "assets"))).toEqual([])
+	expect(
+		await readdir(join(state.root, "alice", "assets")).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return []
+			throw error
+		}),
+	).toEqual([])
 })
 
 it("reports unknown provenance as null for legacy uploads and saves arbitrary files without changing the source", async () => {
@@ -493,8 +498,8 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 	await call("media_update", { id: unscoped.id, tags: ["calm", "three-quarters"], people: ["Clara"] })
 	// Keep the one-keyword control ahead of equally scored older controls.
 	runWithUserContext("alice", () => {
-		for (const asset of mediaCatalog().list())
-			mediaCatalog().update(asset.id, { createdAt: asset.id === second.id ? 2 : 1 })
+		for (const { record } of visibleMediaRecords())
+			mediaCatalog().update(record.id, { createdAt: record.id === second.id ? 2 : 1 })
 	})
 	const query = {
 		tags: ["identity-seed"],
