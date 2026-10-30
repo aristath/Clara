@@ -27,6 +27,7 @@ import { ChevronRight, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } fro
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	DEFAULT_AUTONOMY_SETTINGS as DEFAULT_AUTONOMY,
 	DEFAULT_PRESENCE_CONTEXT_MESSAGES,
 	resolveChatCompaction,
 	defaultToolPermissionProfile,
@@ -72,10 +73,6 @@ import { AutomationRulesPanel } from "../features/automations/AutomationRulesPan
 import { SoulModulesEditor } from "./SoulModulesEditor"
 
 const MILLISECONDS_PER_MINUTE = 60_000
-const DEFAULT_AUTONOMY: AutonomySettings = {
-	generic: { enabled: true, intervalMs: 30 * 60 * 1000, minIdleMs: 10 * 60 * 1000 },
-	user: { enabled: true, intervalMs: 5 * 60 * 1000, minIdleMs: 60 * 1000 },
-}
 
 type SettingsDraft = ReturnType<typeof draftFromSettings>
 
@@ -954,7 +951,7 @@ function AutonomyCard({
 					onChange={(event) => onChange({ [keys.enabled]: event.currentTarget.checked })}
 				/>
 				<NumberInput
-					label="Interval (minutes)"
+					label="Minimum interval per lane (minutes)"
 					value={autonomyMinutesFromMilliseconds(intervalMs)}
 					min={1000 / MILLISECONDS_PER_MINUTE}
 					step={1}
@@ -976,8 +973,8 @@ function AutonomyCard({
 				{prefix === "generic" && (
 					<Text size="xs" c="dimmed">
 						Scheduled private thinking waits for this quiet period after a normal chat finishes. New chat
-						activity resets the wait. Its own rest choice also sets when it can next wake; the interval is
-						the fallback. Directed inner thoughts remain independent.
+						activity resets the wait. Each lane waits at least its interval after its work finishes; a
+						longer rest choice extends that wait. Directed inner thoughts remain independent.
 					</Text>
 				)}
 			</Stack>

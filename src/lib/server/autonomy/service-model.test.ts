@@ -172,7 +172,7 @@ describe("scheduled autonomy chats", () => {
 			complete()
 			await pending
 			expect(autonomySchedules.read(scope)?.completedAt).toBe(160000)
-			expect(autonomySchedules.read(scope)?.nextWakeAt).toBe(160000 + 30 * 60000)
+			expect(autonomySchedules.read(scope)?.nextWakeAt).toBe(160000 + 2 * 60 * 60000)
 		} finally {
 			complete()
 			vi.useRealTimers()

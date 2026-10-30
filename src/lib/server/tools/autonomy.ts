@@ -48,7 +48,7 @@ export const autonomyTools: BuiltinTool[] = [
 			const minutes = autonomySchedules.request(scope, cycle.runId, ctx.invocationId, args.minutes)
 			return {
 				ok: true,
-				text: `Rest choice saved: ${minutes} minutes after this cycle and its tool work finish. The next wake time is not known yet. This choice applies once.`,
+				text: `Rest choice saved: ${minutes} minutes. The configured minimum interval also applies after this cycle and its tool work finish. The next wake time is not known yet. This choice applies once.`,
 				data: { minutes, next_wake_at: null },
 			}
 		},

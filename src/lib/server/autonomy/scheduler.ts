@@ -2,7 +2,7 @@ import { errorMessage } from "@clara/shared"
 import { AutonomyScheduleStore, scheduleKey, type AutonomyScope, type AutonomySchedule } from "./schedule"
 
 export interface ScheduledScope extends AutonomyScope {
-	fallbackMs: number
+	intervalMs: number
 	minIdleMs?: number
 }
 interface SchedulerDependencies {
@@ -58,14 +58,14 @@ export class AutonomyScheduler {
 		let retry = false
 		const waiting: { scope: ScheduledScope; at: number }[] = []
 		for (const scope of scopes) {
-			let row = this.deps.store.ensure(scope, scope.fallbackMs, Date.now())
+			let row = this.deps.store.ensure(scope, scope.intervalMs, Date.now())
 			if (row.cycle) {
 				const finished = this.deps.completed(scope, row.cycle)
 				if (finished === null) {
 					retry = true
 					continue
 				}
-				row = this.deps.store.complete(scope, scope.fallbackMs, finished)
+				row = this.deps.store.complete(scope, scope.intervalMs, finished)
 			}
 			waiting.push({ scope, at: row.nextWakeAt! })
 		}
@@ -85,17 +85,17 @@ export class AutonomyScheduler {
 				const result = await this.deps.run(scope)
 				if (!result.ran) {
 					if (this.deps.busy(scope)) retry = true
-					else this.deps.store.defer(scope, scope.fallbackMs, Date.now())
+					else this.deps.store.defer(scope, scope.intervalMs, Date.now())
 				} else {
 					const row = this.deps.store.read(scope)
 					if (row?.cycle) {
 						const finished = this.deps.completed(scope, row.cycle)
-						if (finished !== null) this.deps.store.complete(scope, scope.fallbackMs, finished)
+						if (finished !== null) this.deps.store.complete(scope, scope.intervalMs, finished)
 					}
 				}
 			} catch (error) {
 				console.error("Autonomy cycle failed:", errorMessage(error))
-				if (!this.deps.store.read(scope)?.cycle) this.deps.store.defer(scope, scope.fallbackMs, Date.now())
+				if (!this.deps.store.read(scope)?.cycle) this.deps.store.defer(scope, scope.intervalMs, Date.now())
 			}
 			// Yield between cycles, including zero rest, so foreground I/O can run.
 			this.arm(retry ? 1000 : 0)

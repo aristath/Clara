@@ -8,8 +8,8 @@ import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
 let directory: string
 let store: AutonomyScheduleStore
 let scheduler: AutonomyScheduler
-const generic: ScheduledScope = { kind: "generic", userId: "clara", fallbackMs: 1000 }
-const userOne: ScheduledScope = { kind: "user", userId: "user-1", fallbackMs: 1000 }
+const generic: ScheduledScope = { kind: "generic", userId: "clara", intervalMs: 1000 }
+const userOne: ScheduledScope = { kind: "user", userId: "user-1", intervalMs: 1000 }
 beforeEach(() => {
 	vi.useFakeTimers()
 	vi.setSystemTime(100000)
@@ -22,7 +22,7 @@ afterEach(async () => {
 	rmSync(directory, { recursive: true, force: true })
 })
 
-it("waits for the whole cycle, adds no rest at zero, and fairly yields to other due sessions", async () => {
+it("honors each lane's minimum interval at zero rest and fairly yields to other due sessions", async () => {
 	const calls: string[] = []
 	let busy = false
 	scheduler = new AutonomyScheduler({
@@ -42,8 +42,37 @@ it("waits for the whole cycle, adds no rest at zero, and fairly yields to other 
 	scheduler.start()
 	await vi.advanceTimersByTimeAsync(1000)
 	await vi.advanceTimersByTimeAsync(5)
+	expect(calls).toEqual(["clara", "user-1"])
+	expect(store.read(generic)?.nextWakeAt).toBe(store.read(generic)!.completedAt! + generic.intervalMs)
+	await vi.advanceTimersByTimeAsync(1000)
 	expect(calls).toEqual(["clara", "user-1", "clara"])
-	expect(store.read(generic)?.nextWakeAt).toBe(store.read(generic)?.completedAt)
+})
+
+it("runs another due topic during a lane's two-hour cooldown without restarting either lane early", async () => {
+	const interval = 2 * 60 * 60 * 1000
+	const garden = { ...generic, topic: "garden.md", intervalMs: interval }
+	const world = { ...garden, topic: "world.md" }
+	const calls: string[] = []
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([garden, world]),
+		busy: () => false,
+		completed: () => Date.now(),
+		run: (scope) => {
+			calls.push(scope.topic!)
+			const runId = `run-${calls.length}`
+			store.begin(scope, runId, Date.now())
+			store.request(scope, runId, "rest", 0)
+			return Promise.resolve({ ran: true })
+		},
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(10)
+	expect(calls).toEqual(["garden.md", "world.md"])
+	await vi.advanceTimersByTimeAsync(interval - 11)
+	expect(calls).toEqual(["garden.md", "world.md"])
+	await vi.advanceTimersByTimeAsync(20)
+	expect(calls).toEqual(["garden.md", "world.md", "garden.md", "world.md"])
 })
 
 it("preserves a due wake through foreground work without accumulating ticks", async () => {

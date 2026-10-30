@@ -1,5 +1,5 @@
 {
-	"description": "Set the interval before this autonomy session's next cycle, after its current work finishes.",
+	"description": "Choose rest before this autonomy lane's next cycle. Its configured minimum interval always applies after its current work finishes.",
 	"has_content": false,
 	"show_content": false,
 	"continue_on_result": false,
