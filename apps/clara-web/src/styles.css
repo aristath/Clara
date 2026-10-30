@@ -742,17 +742,11 @@ pre code {
 	padding: 0.9rem;
 }
 
-.playbook-markdown-pane,
 .playbook-run-pane {
 	display: flex;
 	flex-direction: column;
 	gap: 0.55rem;
 	min-height: 0;
-}
-
-.playbook-markdown-help {
-	max-width: min(100%, 42rem);
-	overflow-wrap: anywhere;
 }
 
 .folder-files-pane {

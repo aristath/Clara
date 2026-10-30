@@ -174,7 +174,6 @@ beforeEach(() => {
 		schedule: null,
 		steps: [],
 		format: "folder",
-		markdown: "",
 	})
 })
 

@@ -13,7 +13,6 @@ import {
 	updateFolderPlaybookMeta,
 	writeFolderPlaybookFile,
 } from "./folder-files"
-import { saveOrchestrator } from "./definitions"
 
 /**
  * These tests are written to BREAK the module: traversal/escape attempts,
@@ -243,7 +242,7 @@ describe("copy-on-write keeps the override self-contained and core read-only", (
 		createFolderPlaybookFile(PLAYBOOK_ID, "extra.py", "print(1)\n", opts)
 		deleteFolderPlaybookFile(PLAYBOOK_ID, "prompt.md", opts)
 		updateFolderPlaybookMeta(PLAYBOOK_ID, { enabled: true }, opts)
-		saveOrchestrator(PLAYBOOK_ID, "// v3\n", undefined, opts)
+		writeFolderPlaybookFile(PLAYBOOK_ID, "playbook.js", "// v3\n", opts)
 		expect(coreHash(opts)).toBe(before)
 	})
 })
@@ -345,10 +344,10 @@ describe("metadata merge changes only what the patch names", () => {
 
 // ── saveOrchestrator regression (the latent ENOENT bug) ──────────────────────
 
-describe("saveOrchestrator produces a runnable override", () => {
+describe("Editing the orchestrator produces a runnable override", () => {
 	it("brings every step file along so the playbook does not ENOENT at runtime", () => {
 		const opts = fixture()
-		saveOrchestrator(PLAYBOOK_ID, "console.log('v2');\n", undefined, opts)
+		writeFolderPlaybookFile(PLAYBOOK_ID, "playbook.js", "console.log('v2');\n", opts)
 		expect(readFileSync(join(userDir(opts), "playbook.js"), "utf8")).toBe("console.log('v2');\n")
 		expect(existsSync(join(userDir(opts), "step.sh"))).toBe(true)
 		expect(existsSync(join(userDir(opts), "prompt.md"))).toBe(true)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	storage "github.com/aristath/go-storage"
+	"github.com/aristath/go-storage/jsonvalue"
 	"io"
 	"os"
 	"path/filepath"
@@ -180,7 +181,7 @@ func Atomic(path, text string, exclusive bool) error {
 	if exclusive {
 		publish = os.Link
 	}
-	_, err := storage.AtomicWrite(path, []byte(diskText(text)), publish, (*os.File).Sync)
+	_, err := storage.AtomicWrite(path, []byte(jsonvalue.UTF8(text)), publish, (*os.File).Sync)
 	return err
 }
 
@@ -315,7 +316,7 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	if e != nil {
 		return nil, e
 	}
-	persisted, e := Parse(diskText(text))
+	persisted, e := Parse(jsonvalue.UTF8(text))
 	if e != nil {
 		return nil, e
 	}

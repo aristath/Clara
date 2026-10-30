@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"fmt"
+	"github.com/aristath/go-storage/jsonvalue"
 	"regexp"
 	"strconv"
 	"strings"
@@ -539,7 +540,7 @@ func Parse(text string) (*Object, error) {
 				queuedContent = New("version", ver, "parts", []any{})
 			}
 			q := chat.Ensure("state").Ensure("queue")
-			id := jsString(info.Get("id"))
+			id := jsonvalue.String(info.Get("id"))
 			if truth(q.Get(id)) {
 				return fail("duplicate queued input")
 			}
@@ -560,7 +561,7 @@ func Parse(text string) (*Object, error) {
 			} else {
 				target = chat.Ensure("actions")
 			}
-			id := jsString(info.Get("id"))
+			id := jsonvalue.String(info.Get("id"))
 			if truth(target.Get(id)) {
 				return fail("duplicate action ID")
 			}
