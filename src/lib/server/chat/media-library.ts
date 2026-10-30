@@ -1,9 +1,8 @@
 import { join } from "node:path"
 import { runWithUserContext } from "../core/users"
-import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { mediaCatalog, visibleMediaRecord, visibleMediaRecords } from "./media-catalog"
+import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
+import { mediaCatalog, visibleMediaRecord, mediaScope } from "./media-catalog"
 import { requestedMediaPrompt } from "./media-records"
-import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -28,11 +27,10 @@ import {
 	type MediaProvenance,
 } from "./assets"
 
-const PRESET_PREFIX = "breathing:"
+import { mediaQuery } from "./media-engine"
+import type { VisibleMediaRecord } from "./media-catalog"
 
-function filenameSearch(value: string): string {
-	return value.normalize("NFKC").toLowerCase().replaceAll("ς", "σ")
-}
+const PRESET_PREFIX = "breathing:"
 
 function presetAsset(preset: BreathingMediaFile): Asset {
 	const id = PRESET_PREFIX + preset.filename
@@ -51,73 +49,28 @@ function presetAsset(preset: BreathingMediaFile): Asset {
 }
 
 export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
-	const keywords = [...new Set(mediaLabels(options.keywords, "keywords").map(filenameSearch))]
-	const limit = options.limit ?? (keywords.length ? 10 : 48)
-	const offset = options.offset ?? 0
-	const search = filenameSearch(options.search?.trim() ?? "")
-	const tags = mediaLabels(options.tags, "tags").map(filenameSearch)
-	const people = mediaLabels(options.people, "people").map(filenameSearch)
-	const ranked = (asset: Asset): MediaLibraryItem => {
-		if (!keywords.length) return asset
-		const labels = new Set((asset.tags ?? []).map(filenameSearch))
-		const matched_keywords = keywords.filter((keyword) => labels.has(keyword))
-		return { ...asset, matched_keywords, match_count: matched_keywords.length }
-	}
-	const matches = (asset: Asset): boolean => {
-		if (asset.mimeType === SPEECH_RECIPE_MIME) return false
-		if (options.nsfw !== undefined && (asset.nsfw ?? false) !== options.nsfw) return false
-		const assetTags = new Set((asset.tags ?? []).map(filenameSearch))
-		const assetPeople = new Set((asset.people ?? []).map(filenameSearch))
-		return (
-			tags.every((tag) => assetTags.has(tag)) &&
-			people.every((person) => assetPeople.has(person)) &&
-			(!search ||
-				[asset.filename, asset.description ?? "", ...(asset.people ?? []), ...(asset.tags ?? [])].some((text) =>
-					filenameSearch(text).includes(search),
-				)) &&
-			(!keywords.length || keywords.some((keyword) => assetTags.has(keyword))) &&
-			(!options.kind ||
-				options.kind === "all" ||
-				(options.kind === "other"
-					? !/^(image|audio|video)\//i.test(asset.mimeType)
-					: asset.mimeType.toLowerCase().startsWith(options.kind + "/"))) &&
-			(options.source !== "generated" || ["tool", "generated", "breathing"].includes(asset.source ?? "")) &&
-			(options.source !== "uploaded" || ["upload", "camera"].includes(asset.source ?? ""))
-		)
-	}
-	const ordinary = visibleMediaRecords().map(assetFromVisibleRecord).filter(matches).map(ranked)
 	const presets =
 		(options.kind && options.kind !== "audio" && options.kind !== "all") || options.source === "uploaded"
 			? []
-			: await listBreathingMediaFiles()
-	const breathing = presets.map(presetAsset).filter(matches).map(ranked)
-	const items = [...ordinary, ...breathing].sort(
-		(a, b) =>
-			(b.match_count ?? 0) - (a.match_count ?? 0) ||
-			(b.createdAt ?? 0) - (a.createdAt ?? 0) ||
-			(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-	)
+			: (await listBreathingMediaFiles()).map(presetAsset)
+	const page = mediaQuery<{
+		items: (VisibleMediaRecord & { asset?: Asset; matched_keywords?: string[]; match_count?: number })[]
+		total: number
+		sizeBytes: number
+	}>({ op: "library", ...mediaScope(true), options, presets })
 	return {
-		items: items.slice(offset, offset + limit),
-		total: items.length,
-		sizeBytes: items.reduce((total, item) => total + item.sizeBytes, 0),
+		...page,
+		items: page.items.map((item): import("@clara/shared").MediaLibraryItem => ({
+			...(item.asset ?? assetFromVisibleRecord(item)),
+			...(item.match_count === undefined
+				? {}
+				: { matched_keywords: item.matched_keywords!, match_count: item.match_count }),
+		})),
 	}
 }
 
-/** Vocabulary comes from owned media already bearing the requested tag. */
 export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
-	const filter = filenameSearch(existingTag.trim())
-	const tags = new Set<string>()
-	for (const { record } of visibleMediaRecords()) {
-		if (record.mimeType === SPEECH_RECIPE_MIME) continue
-		if (record.tags.some((tag) => filenameSearch(tag) === filter))
-			for (const tag of record.tags) tags.add(filenameSearch(tag))
-	}
-	for (const preset of await listBreathingMediaFiles()) {
-		if (!(preset.tags ?? []).some((tag) => filenameSearch(tag) === filter)) continue
-		for (const tag of preset.tags ?? []) tags.add(filenameSearch(tag))
-	}
-	return [...tags].sort()
+	return mediaQuery({ op: "tags", ...mediaScope(true), tag: existingTag, presets: await listBreathingMediaFiles() })
 }
 
 export async function getMedia(id: string): Promise<{ asset: Asset; path: string } | null> {
@@ -167,9 +120,8 @@ export async function getMediaLibraryDetails(id: string) {
 /** Shared label validation for metadata and exact-match filters. */
 export function mediaLabels(value: unknown, field: string): string[] {
 	if (value === undefined) return []
-	if (!Array.isArray(value) || value.some((label) => typeof label !== "string" || !label.trim()))
-		throw new Error(`${field} must be an array of nonempty strings`)
-	return [...new Set((value as string[]).map((label) => label.trim()))]
+	if (value === null) throw new Error(`${field} must be an array of nonempty strings`)
+	return mediaQuery({ op: "labels", value, field })
 }
 
 /** Validate the whole patch before writing; omitted fields are preserved. */

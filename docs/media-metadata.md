@@ -4,6 +4,10 @@ This is an operator reference for persistence and repair. For normal browsing, t
 and deletion, Clara uses the [media-library tools and UI](media-library.md).
 Those operations do not require editing raw sidecars.
 
+The independent [Go media package](../packages/media/README.md) owns asset storage,
+metadata and catalogue queries. Core retains its existing application interfaces
+and supplies profile context and filesystem watch hints.
+
 Ordinary media files keep their existing paths and IDs. Each asset's authoritative
 record is `users/<user-id>/assets/<asset-id>.meta.json`. The JSON contains `id`, `storageKey`, `filename`, `mimeType`,
 `sizeBytes`, `sha256`, `width`, `height`, `source`, `createdAt`, `description`,

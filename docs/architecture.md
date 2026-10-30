@@ -50,6 +50,8 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [files](../src/lib/server/files): the shared Clara Files workspace.
 - [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
+- [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
+  planning; Core owns authentication, generation jobs, playback and HTTP/UI delivery.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;
 they do not create separate storage ownership. In-memory state supports active

@@ -40,13 +40,15 @@
 		"pretest:coverage": "npm run tools:build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe",
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
-		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build",
+		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run media:build",
 		"cooking:build": "cd packages/epicure && go build -trimpath -o ../../.bin/epicure ./cmd/epicure",
 		"cooking:check": "cd packages/epicure && go test -race ./... && go vet ./...",
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar",
 		"conversations:build": "cd packages/conversations && go build -trimpath -o ../../.bin/conversations ./cmd/conversations",
 		"conversations:check": "cd packages/conversations && go test -race ./... && go vet ./...",
-		"calendar:check": "cd packages/calendar && go test -race ./... && go vet ./..."
+		"calendar:check": "cd packages/calendar && go test -race ./... && go vet ./...",
+		"media:build": "cd packages/media && go build -trimpath -o ../../.bin/media ./cmd/media",
+		"media:check": "cd packages/media && go test -race ./... && go vet ./..."
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

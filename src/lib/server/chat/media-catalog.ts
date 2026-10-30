@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { currentUserId, DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
+import { mediaQuery } from "./media-engine"
 import { MediaCatalog, type MediaRecord } from "./media-records.ts"
 
 const catalogs = new Map<string, MediaCatalog>()
@@ -21,38 +22,30 @@ export interface VisibleMediaRecord {
 	shared: boolean
 }
 
-/** Creative outputs are shared; uploaded references and internal files remain private. */
-function isExpression(record: MediaRecord): boolean {
-	const tool = record.provenance?.tool
-	return (
-		record.source === "tool" &&
-		typeof tool === "string" &&
-		(tool.startsWith("generate_") || tool === "edit_image" || tool === "media_stitch_videos") &&
-		/^(image|audio|video)\//.test(record.mimeType)
-	)
+/** Core supplies trusted profile roots; the package applies the visibility rules. */
+export function mediaScope(observe = false): Record<string, unknown> {
+	const owner = currentUserId()
+	const catalog = mediaCatalog()
+	if (observe) catalog.observe()
+	const shared =
+		owner === DEFAULT_USER_ID && owner !== GLOBAL_PLAYBOOK_USER_ID
+			? runWithUserContext(GLOBAL_PLAYBOOK_USER_ID, () => mediaCatalog())
+			: undefined
+	if (observe) shared?.observe()
+	return {
+		directory: catalog.directory,
+		owner,
+		sharedDirectory: shared?.directory,
+		sharedOwner: shared ? GLOBAL_PLAYBOOK_USER_ID : undefined,
+		now: Date.now(),
+	}
 }
 
-function includesClaraExpressions(): boolean {
-	return currentUserId() === DEFAULT_USER_ID && currentUserId() !== GLOBAL_PLAYBOOK_USER_ID
-}
-
-/** Read visibility. The library permits only an NSFW patch on shared expressions. */
 export function visibleMediaRecord(id: string): VisibleMediaRecord | null {
-	const owned = mediaCatalog().get(id)
-	if (owned) return { record: owned, owner: currentUserId(), shared: false }
-	if (!includesClaraExpressions()) return null
-	const record = runWithUserContext(GLOBAL_PLAYBOOK_USER_ID, () => mediaCatalog().get(id))
-	return record && isExpression(record) ? { record, owner: GLOBAL_PLAYBOOK_USER_ID, shared: true } : null
+	if (!id) return null
+	return mediaQuery<VisibleMediaRecord[]>({ op: "visible", ...mediaScope(), id })[0] ?? null
 }
 
 export function visibleMediaRecords(): VisibleMediaRecord[] {
-	const owned = mediaCatalog()
-		.list()
-		.map((record) => ({ record, owner: currentUserId(), shared: false }))
-	if (!includesClaraExpressions()) return owned
-	const ids = new Set(owned.map(({ record }) => record.id))
-	const shared = runWithUserContext(GLOBAL_PLAYBOOK_USER_ID, () => mediaCatalog().list())
-		.filter((record) => !ids.has(record.id) && isExpression(record))
-		.map((record) => ({ record, owner: GLOBAL_PLAYBOOK_USER_ID, shared: true }))
-	return [...owned, ...shared]
+	return mediaQuery({ op: "visible", ...mediaScope(true) })
 }

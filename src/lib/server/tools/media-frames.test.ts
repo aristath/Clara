@@ -13,7 +13,7 @@ vi.mock("../core/users", async (original) => {
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
 import { getAsset, getAssetLocalPath, saveAssetBuffer } from "../chat/assets"
-import { mediaCatalog } from "../chat/media-catalog"
+import { mediaCatalog, visibleMediaRecords } from "../chat/media-catalog"
 import { runWithUserContext } from "../core/users"
 import { mediaTools } from "./media"
 import type { ToolResult } from "./types"
@@ -155,7 +155,7 @@ it("extracts the actual first/middle/last video pixels even when audio outlasts 
 	}
 	const repeat = await call("media_extract_frames", { id: source.id, frames: ["last", "first", "middle"] })
 	expect(repeat.data).toEqual(r.data)
-	expect(runWithUserContext("alice", () => mediaCatalog().list())).toHaveLength(4)
+	expect(runWithUserContext("alice", () => visibleMediaRecords())).toHaveLength(4)
 })
 
 it("defaults to both ends, coalesces concurrent extraction and preserves NSFW when a source is reclassified", async () => {
@@ -168,7 +168,7 @@ it("defaults to both ends, coalesces concurrent extraction and preserves NSFW wh
 	expect(frames(a).map((f) => f.frame)).toEqual(["first", "last"])
 	runWithUserContext("alice", () => mediaCatalog().update(source.id, { nsfw: true }))
 	expect(frames(await call("media_extract_frames", { id: source.id })).every((f) => f.nsfw)).toBe(true)
-	expect(runWithUserContext("alice", () => mediaCatalog().list())).toHaveLength(3)
+	expect(runWithUserContext("alice", () => visibleMediaRecords())).toHaveLength(3)
 })
 
 it("rejects inaccessible/non-video assets, malformed selections and canceled work without creating frames", async () => {
@@ -187,7 +187,7 @@ it("rejects inaccessible/non-video assets, malformed selections and canceled wor
 	await expect(call("media_extract_frames", { id: source.id }, "alice", controller.signal)).rejects.toThrow()
 	const bad = await save(Buffer.from("not a video"))
 	await expect(call("media_extract_frames", { id: bad.id })).rejects.toThrow()
-	expect(runWithUserContext("alice", () => mediaCatalog().list())).toHaveLength(3)
+	expect(runWithUserContext("alice", () => visibleMediaRecords())).toHaveLength(3)
 })
 
 it("stitches clips in order, fits differing dimensions, preserves audio with silence and reuses the movie", async () => {
