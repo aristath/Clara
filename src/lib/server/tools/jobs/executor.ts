@@ -59,14 +59,8 @@ export class ToolJobExecutor {
 		for (const id of [...this.interrupted]) {
 			try {
 				const job = this.store.getMetadata(id)
-				if (job?.status === "running") {
-					if (this.backend.canResume?.(job)) this.store.requeue(id)
-					else
-						this.store.finish(id, "unknown", {
-							ok: false,
-							text: "Execution was interrupted; its external outcome is unknown. Inspect the target before repeating this action.",
-						})
-				}
+				if (job?.status === "running")
+					this.store.files.request("recoverJob", id, this.backend.canResume?.(job) ?? false)
 				this.interrupted.delete(id)
 			} catch (error) {
 				console.error(`Tool job ${id} recovery will retry:`, errorMessage(error))
@@ -80,11 +74,10 @@ export class ToolJobExecutor {
 		if (this.stopped || this.pumping) return
 		this.pumping = true
 		try {
+			for (const [id, next] of this.nextPoll) if (next <= Date.now()) this.nextPoll.delete(id)
 			// Remote video work keeps its GPU reservation between polls and across
 			// server recovery, until worker shutdown is confirmed by the backend.
-			for (const job of this.store.listMetadata(["pending"]))
-				if (this.backend.holdPendingResources?.(job))
-					for (const key of job.resources) resourceOwners.set(key, job.id)
+			this.restoreReservations()
 			for (const job of this.store.listMetadata(["queued", "pending"])) {
 				if (job.name === COMPLETION_NOTICE) continue
 				try {
@@ -105,37 +98,7 @@ export class ToolJobExecutor {
 					)
 						continue
 					if ((this.nextPoll.get(job.id) ?? 0) > Date.now()) continue
-					const dependencies = job.dependencies.map((id) => this.store.recoveryStatus(id))
-					if (
-						dependencies.some(
-							(dep) => !dep || (terminalJobStatuses.includes(dep.status) && dep.status !== "succeeded"),
-						)
-					) {
-						this.store.finish(job.id, "failed", {
-							ok: false,
-							text: "A prerequisite tool job did not succeed; this action was not executed.",
-						})
-						continue
-					}
-					if (dependencies.some((dep) => dep?.status !== "succeeded")) continue
-					if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) {
-						let ancestor = job.owner.parentJobId ? this.store.getMetadata(job.owner.parentJobId) : null
-						let blockedByAncestor = false
-						while (ancestor) {
-							if (job.resources.some((key) => resourceOwners.get(key) === ancestor!.id))
-								blockedByAncestor = true
-							ancestor = ancestor.owner.parentJobId
-								? this.store.getMetadata(ancestor.owner.parentJobId)
-								: null
-						}
-						if (blockedByAncestor)
-							this.store.finish(job.id, "failed", {
-								ok: false,
-								text: "An ancestor job holds a resource required by this tool; executing it here would deadlock.",
-							})
-						continue
-					}
-					if (job.status === "queued" && !this.store.claim(job.id)) continue
+					if (!this.store.files.request("schedule", job, Object.fromEntries(resourceOwners))) continue
 					if (job.status === "queued") for (const key of job.resources) resourceOwners.set(key, job.id)
 					const abort = new AbortController()
 					// Defer execution until the active entry exists, including for synchronous handlers.
@@ -188,6 +151,7 @@ export class ToolJobExecutor {
 	}
 	private release(job: ToolJobMetadata): void {
 		const current = this.store.getMetadata(job.id)
+		if (!current || terminalJobStatuses.includes(current.status)) this.nextPoll.delete(job.id)
 		if (current?.status === "pending" && this.backend.holdPendingResources?.(current)) return
 		for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
@@ -307,10 +271,17 @@ export class ToolJobExecutor {
 					if (timeoutMs !== undefined && Date.now() - started >= timeoutMs)
 						throw new Error("Tool job is still running; waiting timed out. Do not submit a duplicate.")
 					await this.tick()
-					if (!stopped) timer = setTimeout(() => void poll(), 25)
 				} catch (error) {
-					fail(error)
+					if (!(error instanceof JobStorageError)) {
+						fail(error)
+						return
+					}
+					if (timeoutMs !== undefined && Date.now() - started >= timeoutMs) {
+						fail(new Error("Tool job is still running; waiting timed out. Do not submit a duplicate."))
+						return
+					}
 				}
+				if (!stopped) timer = setTimeout(() => void poll(), 25)
 			}
 			signal?.addEventListener("abort", abort, { once: true })
 			void poll()

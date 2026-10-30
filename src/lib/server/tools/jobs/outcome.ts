@@ -1,3 +1,4 @@
+import { conversationQuery } from "../../chat/conversation-engine.ts"
 import type { ToolResult } from "../types"
 import type { ExternalJob, ToolJob, JobStatus } from "./store"
 import { workflowNames } from "../workflows/spec"
@@ -6,29 +7,7 @@ export function resultJobStatus(
 	result: ToolResult,
 	cancelRequested: boolean,
 ): Extract<JobStatus, "succeeded" | "failed" | "cancelled" | "unknown"> {
-	if (result.data?.outcomeUnknown) return "unknown"
-	if (result.ok) return "succeeded"
-	const cancelled = (value: unknown): boolean => {
-		const item = object(value)
-		return (
-			item?.status === "cancelled" ||
-			item?.status === "canceled" ||
-			(item?.status === "denied" && item.completed_by === "core:tool_job_cancel")
-		)
-	}
-	const outcomes = result.data?.outcomes
-	const cancellation =
-		result.data?.cancelled === true ||
-		result.data?.reason === "cancelled" ||
-		cancelled(result.data?.command) ||
-		(Array.isArray(outcomes) &&
-			outcomes.some(cancelled) &&
-			outcomes.every(
-				(item) =>
-					cancelled(item) ||
-					["executed", "done", "completed", "succeeded"].includes(String(object(item)?.status)),
-			))
-	return cancelRequested && cancellation ? "cancelled" : "failed"
+	return conversationQuery({ op: "job-status", result, cancelRequested })
 }
 
 export function object(value: unknown): Record<string, unknown> | null {
