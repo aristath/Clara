@@ -266,7 +266,8 @@ it("resolves multiple old listening preferences into one selected chat on the fi
 		const chat = createChatSession("Legacy listening chat")
 		chatStore().update(chat.id, (c) => {
 			c.metadata.meta.listening_mode = "wake"
-			c.metadata.updated_at = Date.now() - 1
+			// Stored chat timestamps have second precision. Keep these choices distinct.
+			c.metadata.updated_at = Date.now() - 1_000
 		})
 		chatStore().update(voiceSessionId, (c) => {
 			c.metadata.meta.listening_mode = "always-on"
