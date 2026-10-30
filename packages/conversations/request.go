@@ -6,6 +6,12 @@ import "fmt"
 // storage interfaces. No format conversion or new storage artifacts are needed.
 func Run(request *Object) (any, error) {
 	switch str(request.Get("op")) {
+	case "job":
+		return runJobRequest(request)
+	case "job-parse":
+		return parseJob(request.Get("value"))
+	case "job-status":
+		return jobResultStatus(obj(request.Get("result")), truth(request.Get("cancelRequested"))), nil
 	case "parse":
 		return Parse(str(request.Get("text")))
 	case "serialize":

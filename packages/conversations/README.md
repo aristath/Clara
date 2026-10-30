@@ -12,11 +12,13 @@ The package adds no persistent indexes, companion files, databases or migration
 format. Atomic publication uses temporary files that are removed after writing.
 
 The package owns the Markdown codec, action encoding, document access and
-publication, archive placement, revisions, message ID allocation and lexical search. Raw-file paging and literal archive searches also use the package, with their
+publication, archive placement, revisions, message ID allocation and lexical search. It also owns the tool-job ledger, call deduplication, dependency admission,
+interrupted-job recovery decisions, workflow checkpoints and failure/resume acknowledgements.
+Raw-file paging and literal archive searches also use the package, with their
 existing character offsets and byte budgets.
 
 Existing TypeScript callers retain their runtime
-caches, API record projection, streaming state and application lifecycle hooks: scheduling, execution,
+caches, API record projection, streaming state and application lifecycle hooks: tool/provider calls, abort controllers, live resource leases,
 compaction inference, memory recall, access checks and UI delivery.
 
 Build with `npm run conversations:build`; check with
@@ -28,6 +30,15 @@ callers. Small document edits cross the pipe as changes against the observed
 snapshot; the Go writer still checks revisions and publishes the complete file.
 Canonical parser changes are reflected in the existing in-memory caches. Transport uses pipes
 and memory; it does not create transport files or a network service.
+
+The JS host retains Go-authored identity guards for accepted unfinished jobs in
+memory. A restarted worker restores those guards before admission, so missing
+records remain recoverable and cannot authorize duplicate actions. Checkpoint
+damage is reported as retryable storage state; readable work remains usable.
+Job writes retain the source fingerprint and retry conflicts through the existing
+job recovery path, preserving concurrent chat edits and already-produced outcomes.
+Inventory discovery completes before indexing; interrupted atomic-write files are
+ignored in favor of the canonical Markdown records.
 
 `testdata/predecessor.json` contains synthetic examples captured from the original
 TypeScript implementation before replacement. Tests compare serialized Markdown,
