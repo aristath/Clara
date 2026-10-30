@@ -12,17 +12,13 @@ function nonFinite(value: number | null | undefined): boolean {
 	return typeof value === "number" && !Number.isFinite(value)
 }
 
-export function filterItemsByQuery(items: TodoItem[], query: string): TodoItem[] {
-	if (items.length === 0) return []
-	const matches = todoQuery<boolean[]>({ op: "matchesMany", items, query })
-	return items.filter((_, index) => matches[index])
-}
 export interface TodoPage {
 	items: TodoItem[]
 	nextCursor: string | null
 	warnings: string[]
 }
 export interface TodoHandle {
+	readonly root: string
 	readonly outbox: TodoOutbox
 	createItem(input: TodoItemInput, context?: TodoMutationContext): Promise<TodoItem>
 	updateItem(id: number, patch: TodoItemPatch, context?: TodoMutationContext): Promise<TodoItem | null>
@@ -44,6 +40,7 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 	}
 
 	return {
+		root,
 		outbox: new TodoOutbox(root),
 		async createItem(input, context) {
 			if (nonFinite(input.sortOrder)) throw new Error("sortOrder must be finite")

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 )
 
@@ -134,3 +135,49 @@ func val(v *int, fallback int) int {
 	return *v
 }
 func (d Date) complete() bool { return d.Year != nil && d.Month != nil && d.Day != nil }
+
+// DecodeInput normalizes understood numeric spellings in calendar fields. User
+// metadata remains opaque; persisted data is read through the ordinary decoder.
+func DecodeInput(data []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return fmt.Errorf("expected one JSON value")
+	}
+	normalizeCalendarNumbers(value)
+	normalized, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return Decode(normalized, target)
+}
+func normalizeCalendarNumbers(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for key, v := range value {
+			switch key {
+			case "metadata", "payload":
+				continue
+   case "allDay","inclusive","descending","startsOnly","anchorOnly","requireComplete":value[key]=storage.Bool(v)
+			case "id", "itemId", "interval", "count", "nthOfPeriod", "originalStart", "modifiedAt", "instant", "limit", "fromMs", "toMs", "startEpochMs", "originalStartEpochMs":
+				value[key] = storage.Number(v)
+			case "byMonthDay", "byYearDay", "byWeekNo", "byHour", "byMinute", "bySecond", "bySetPosition":
+				if values, ok := v.([]any); ok {
+					for i, n := range values {
+						values[i] = storage.Number(n)
+					}
+				}
+			default:
+				normalizeCalendarNumbers(v)
+			}
+		}
+	case []any:
+		for _, v := range value {
+			normalizeCalendarNumbers(v)
+		}
+	}
+}

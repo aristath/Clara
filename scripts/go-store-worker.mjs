@@ -12,7 +12,7 @@ let chunks = []
 
 function finish(id, message) {
 	const request = pending.get(id)
-	if (!request) throw new Error("Unexpected todo response")
+	if (!request) throw new Error("Unexpected Go store response")
 	pending.delete(id)
 	if (request.reply) {
 		request.reply.postMessage(message)
@@ -51,7 +51,7 @@ child.stderr.on("data", (data) => {
 })
 child.on("error", fail)
 child.stdin.on("error", fail)
-child.on("exit", (code) => fail(diagnostic.trim() || `Todo engine exited (${code})`))
+child.on("exit", (code) => fail(diagnostic.trim() || `Go store exited (${code})`))
 port.on("message", (request) => {
 	const id = ++sequence
 	pending.set(id, request)

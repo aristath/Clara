@@ -8,12 +8,12 @@ import (
 	"os"
 	"sync"
 
-	todos "github.com/aristath/go-todos"
+	agenda "github.com/aristath/go-agenda"
 )
 
 func run(input io.Reader, output io.Writer) error {
 	reader := bufio.NewReader(input)
-	engine := todos.NewEngine()
+	engine := agenda.NewEngine(agenda.SiblingCalculator())
 	var pending sync.WaitGroup
 	var writing sync.Mutex
 	var writeError error
@@ -40,7 +40,7 @@ func run(input io.Reader, output io.Writer) error {
 			defer pending.Done()
 			var reply []byte
 			if parseError != nil {
-				reply = todos.Reply(nil, parseError)
+				reply = agenda.Reply(nil, parseError)
 			} else {
 				reply = <-result
 			}

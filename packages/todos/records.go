@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
 	"os"
@@ -143,6 +144,20 @@ func validIDs(v any, self any) bool {
 	return true
 }
 func validateTodo(r Object) error {
+	for _, key := range []string{"dependencyIds", "dependentIds"} {
+		if ids, ok := r[key].([]any); ok {
+			r[key] = storage.Numbers(ids)
+		}
+	}
+	if value, ok := r["done"]; ok {
+		r["done"] = storage.Bool(value)
+	}
+	for _, key := range []string{"id", "revision", "createdAt", "updatedAt", "sortOrder", "recurrenceIndex", "completedAt", "archivedAt", "successorId", "recurrenceParentId"} {
+		if value, ok := r[key]; ok {
+			r[key] = storage.Number(value)
+		}
+	}
+
 	valid := r != nil && positive(r["id"]) && integer(r["revision"]) && number(r["revision"]) >= 0 && isString(r["title"]) && trim(text(r["title"])) != "" && isString(r["description"]) && isBool(r["done"]) && contains([]any{"low", "normal", "high", "urgent"}, r["priority"]) && validIDs(r["dependencyIds"], r["id"]) && validIDs(r["dependentIds"], r["id"]) && object(r["metadata"]) != nil && finite(r["sortOrder"]) && finite(r["createdAt"]) && finite(r["updatedAt"]) && integer(r["recurrenceIndex"]) && number(r["recurrenceIndex"]) >= 0
 	for _, k := range []string{"dueAt", "recurrence"} {
 		v, exists := r[k]
@@ -181,12 +196,27 @@ func validateTodo(r Object) error {
 	return nil
 }
 func validateState(r Object) error {
+	for _, key := range []string{"revision", "nextId", "sortHighWater"} {
+		if value, ok := r[key]; ok {
+			r[key] = storage.Number(value)
+		}
+	}
 	if r == nil || !positive(r["nextId"]) || !finite(r["sortHighWater"]) || !integer(r["revision"]) || number(r["revision"]) < 0 {
 		return errors.New("Invalid todo allocation state; restore it before creating tasks")
 	}
 	return nil
 }
 func validateOutbox(r Object) error {
+	for _, key := range []string{"revision", "createdAt", "attempts", "nextAttemptAt", "deliveredAt"} {
+		if value, ok := r[key]; ok {
+			r[key] = storage.Number(value)
+		}
+	}
+	if event := object(r["event"]); event != nil {
+		if value, ok := event["occurredAt"]; ok {
+			event["occurredAt"] = storage.Number(value)
+		}
+	}
 	event := object(r["event"])
 	valid := r != nil && integer(r["revision"]) && number(r["revision"]) >= 0 && event != nil && isString(event["id"]) && text(event["id"]) != "" && isString(event["kind"]) && finite(event["occurredAt"]) && object(event["payload"]) != nil && finite(r["createdAt"]) && integer(r["attempts"]) && number(r["attempts"]) >= 0 && finite(r["nextAttemptAt"])
 	v, ok := r["lastError"]
@@ -204,27 +234,8 @@ func taskPath(r Object) string {
 	}
 	return fmt.Sprintf("archived/%04d/%.0f.json", time.UnixMilli(int64(number(r["archivedAt"]))).UTC().Year(), number(r["id"]))
 }
-func realDirectory(path string) error {
-	p, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	for {
-		info, err := os.Lstat(p)
-		if err == nil {
-			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				return errors.New("Each runtime directory must be a real directory, not a symlink")
-			}
-		} else if !os.IsNotExist(err) {
-			return err
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return nil
-		}
-		p = parent
-	}
-}
+func realDirectory(path string) error { return storage.RealDirectory(path) }
+
 func readJSON(path string, validate func(Object) error) (Object, error) {
 	if err := realDirectory(filepath.Dir(path)); err != nil {
 		return nil, err
@@ -263,50 +274,12 @@ var syncFile = (*os.File).Sync
 var removeFile = os.Remove
 var readRecord = readJSON
 
-func flushDirectory(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return syncFile(f)
+func flushDirectory(path string) error { return storage.FlushDirectory(path, syncFile) }
+
+func atomicWrite(path string, data []byte) (bool, error) {
+	return storage.AtomicWrite(path, data, renameFile, syncFile)
 }
-func atomicWrite(path string, b []byte) (published bool, err error) {
-	dir := filepath.Dir(path)
-	if err = realDirectory(dir); err != nil {
-		return
-	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return
-	}
-	if info, e := os.Lstat(path); e == nil {
-		if !info.Mode().IsRegular() {
-			return false, errors.New("Runtime records must be regular files")
-		}
-	} else if !os.IsNotExist(e) {
-		return false, e
-	}
-	tmp := path + "." + uuid() + ".tmp"
-	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if e != nil {
-		return false, e
-	}
-	defer os.Remove(tmp)
-	if _, e = f.Write(b); e == nil {
-		e = syncFile(f)
-	}
-	closeErr := f.Close()
-	if e == nil {
-		e = closeErr
-	}
-	if e != nil {
-		return false, e
-	}
-	if e = renameFile(tmp, path); e != nil {
-		return false, e
-	}
-	return true, flushDirectory(dir)
-}
+
 func writeRecord(path string, r Object, validate func(Object) error) (bool, error) {
 	if err := validate(r); err != nil {
 		return false, err

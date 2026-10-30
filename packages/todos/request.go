@@ -3,11 +3,11 @@ package todos
 import (
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
-	"unicode/utf16"
 )
 
 // Engine serializes access to each process-owned store, as Core did before the port.
@@ -18,19 +18,36 @@ type Engine struct {
 }
 
 func NewEngine() *Engine { return &Engine{stores: map[string]*store{}} }
-func truncateUTF16(s string, n int) string {
-	u := utf16.Encode([]rune(s))
-	if len(u) <= n {
-		return s
-	}
-	return string(utf16.Decode(u[:n]))
-}
+
 func (e *Engine) Run(q Object) (any, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.run(q)
 }
 func (e *Engine) run(q Object) (any, error) {
+
+	q = storage.NumberFields(q, "now", "at", "createdAt", "limit")
+	// Record IDs are numeric; outbox IDs are opaque strings, even when they look numeric.
+	switch text(q["op"]) {
+	case "get", "successor", "update", "delete":
+		q["id"] = storage.Number(q["id"])
+	}
+	for _, key := range []string{"context", "options", "input", "patch"} {
+		if source := object(q[key]); source != nil {
+			fields := storage.NumberFields(source, "expectedRevision", "limit", "sortOrder")
+			for _, field := range []string{"dependencyIds", "dependentIds"} {
+				if ids, ok := fields[field].([]any); ok {
+					fields[field] = storage.Numbers(ids)
+				}
+			}
+			for _, field := range []string{"done", "archived"} {
+				if value, ok := fields[field]; ok {
+					fields[field] = storage.Bool(value)
+				}
+			}
+			q[key] = fields
+		}
+	}
 	op := text(q["op"])
 	if op == "matchesMany" {
 		items := array(q["items"])
