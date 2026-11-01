@@ -1,0 +1,101 @@
+{
+	"subconsciousEnabled": "boolean",
+	"contextSize": "number",
+	"memoryContext": {
+		"enabled": "boolean",
+		"user": {
+			"limit": "number",
+			"minScore": "number"
+		},
+		"assistant": {
+			"limit": "number",
+			"minScore": "number"
+		},
+		"timeoutMs": "number"
+	},
+	"presenceContextMessages": "number",
+	"chatCompaction": {
+		"recentMessages": "number",
+		"model": "string",
+		"prompt": "string"
+	},
+	"wakeWord": {
+		"enabled": "boolean",
+		"phrase": "string",
+		"sessionId": "string",
+		"threshold": "number",
+		"userId": "string",
+		"mode": "string"
+	},
+	"audioInputDevices": "strings",
+	"audioOutputDevices": "strings",
+	"audioAutoPlay": "boolean",
+	"speechVolume": "number",
+	"breathingVolume": "number",
+	"llmBaseUrl": "string",
+	"llmApiKey": "string",
+	"defaultModel": "string",
+	"innerVoiceModel": "string",
+	"reasoningLevels": "strings",
+	"defaultReasoningEffort": "string",
+	"urlSummarizerBaseUrl": "string",
+	"browserSearchBaseUrl": "string",
+	"mcpServers": "array",
+	"toolPermissions": {
+		"profiles": {
+			"chat": {
+				"default": "string",
+				"tools": "stringRecord",
+				"shortcodes": "stringRecord"
+			},
+			"playbooks": {
+				"default": "string",
+				"tools": "stringRecord",
+				"shortcodes": "stringRecord"
+			},
+			"inner_thought": {
+				"default": "string",
+				"tools": "stringRecord",
+				"shortcodes": "stringRecord"
+			},
+			"inner_autonomy": {
+				"default": "string",
+				"tools": "stringRecord",
+				"shortcodes": "stringRecord"
+			}
+		}
+	},
+	"toolIntentGuard": {
+		"enabled": "boolean",
+		"preTurnPhrases": "strings",
+		"postTurnPhrases": "strings",
+		"preTurnNotice": "string",
+		"postTurnNotice": "string"
+	},
+	"autonomy": {
+		"generic": {
+			"enabled": "boolean",
+			"intervalMs": "number",
+			"minIdleMs": "number"
+		},
+		"user": {
+			"enabled": "boolean",
+			"intervalMs": "number",
+			"minIdleMs": "number"
+		}
+	},
+	"soulUpdate": {
+		"enabled": "boolean"
+	},
+	"memoryStore": {
+		"revisionPrompt": "string",
+		"reviewPrompt": "string",
+		"userId": "string",
+		"collectionName": "string",
+		"embeddingModel": "string",
+		"embeddingBaseUrl": "string",
+		"embeddingApiKey": "string",
+		"embeddingDims": "number",
+		"duplicateThreshold": "number"
+	}
+}

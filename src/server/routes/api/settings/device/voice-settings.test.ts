@@ -7,15 +7,10 @@ const mocks = vi.hoisted(() => ({
 			threshold: 0.1,
 			sessionId: "11111111-2222-3333-4444-555555555555",
 			userId: "owner",
-			mode: "always-on",
+			mode: "always-on" as const,
 		},
 	},
-	save: vi.fn(),
 	configure: vi.fn(),
-}))
-vi.mock("$lib/server/core/settings", () => ({
-	loadDeviceSettings: () => mocks.settings,
-	saveDeviceSettings: mocks.save,
 }))
 vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: mocks.configure }))
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: vi.fn() }))
@@ -26,10 +21,12 @@ vi.mock("$lib/server/integrations/breathing", () => ({
 }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ applySpeechVolume: vi.fn().mockResolvedValue(undefined) }))
 import { POST } from "./route"
+import { loadDeviceSettings, saveDeviceSettings } from "$lib/server/core/settings"
 beforeEach(() => {
 	vi.clearAllMocks()
 })
 it("device tuning preserves the live chat owner, destination and mode even when an old settings draft contains a different selection", async () => {
+	saveDeviceSettings({ ...loadDeviceSettings(), wakeWord: mocks.settings.wakeWord })
 	await POST({
 		request: new Request("http://test/api/settings/device", {
 			method: "POST",
@@ -43,7 +40,7 @@ it("device tuning preserves the live chat owner, destination and mode even when 
 			}),
 		}),
 	} as Parameters<typeof POST>[0])
-	expect(mocks.save).toHaveBeenCalledWith(
+	expect(loadDeviceSettings()).toMatchObject(
 		expect.objectContaining({
 			wakeWord: {
 				enabled: true,
