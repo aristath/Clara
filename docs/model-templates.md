@@ -37,6 +37,12 @@ allow additional message roles or positions, but does not establish how well the
 model understands them. Preserve the model's token delimiters, multimodal handling,
 reasoning and tool formatting unless intentionally testing a change.
 
+If an ordinary chat turn ends with only reasoning or an empty response, Clara
+keeps the reasoning separate and retries once with thinking disabled to obtain a
+visible answer. A second missing answer is reported as an error, rather than a
+completed reply. Private thoughts, background work and completed inline actions
+can still finish silently; tool calls continue through the normal tool loop.
+
 The deployed Qwen template copies put Clara's context, beginning with SOUL and her
 inline actions, before a concise native-tool appendix. The appendix describes only
 the available native schemas and their call syntax. The preference for matching
