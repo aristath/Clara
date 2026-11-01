@@ -555,6 +555,8 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 export interface DeviceSettings {
+	/** Master switch for new private thought and autonomy runs. Absent = enabled. */
+	subconsciousEnabled?: boolean
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
 	contextSize?: number
 	memoryContext?: {

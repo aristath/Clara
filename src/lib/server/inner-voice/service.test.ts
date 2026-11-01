@@ -1,3 +1,4 @@
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn<
@@ -26,6 +27,7 @@ import { runWithUserContext } from "../core/users"
 import { beginAgentWork } from "../core/agent-busy"
 let id: string
 beforeEach(() => {
+	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
 	mocks.start.mockReset()
 	mocks.pending = false
 	for (const user of ["ari", "clara"]) for (const s of chatStore(user).sessions()) chatStore(user).delete(s.id)
@@ -115,4 +117,16 @@ it("archives a missing source without running a model", async () => {
 	expect(await runInnerThoughtTick()).toBe(false)
 	expect(thoughtState(id)?.status).toBe("source_missing")
 	expect(mocks.start).not.toHaveBeenCalled()
+})
+
+it("holds a disabled private thought intact and resumes when re-enabled", async () => {
+	const previous = thoughtState(id)
+	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: false })
+	expect(await runInnerThoughtTick()).toBe(false)
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(thoughtState(id)).toEqual(previous)
+	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
+	generation("Resumed exploration")
+	expect(await runInnerThoughtTick()).toBe(true)
+	expect(mocks.start).toHaveBeenCalledOnce()
 })

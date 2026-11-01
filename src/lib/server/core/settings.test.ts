@@ -47,6 +47,16 @@ vi.mock("./users.ts", () => ({
 }))
 
 describe("settings ownership", () => {
+	it("persists the subconscious master switch and retains it for older settings clients", async () => {
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		expect(loadDeviceSettings().subconsciousEnabled).toBe(true)
+		saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: false })
+		expect(persistedDeviceSettings().subconsciousEnabled).toBe(false)
+		const { subconsciousEnabled: _enabled, ...older } = loadDeviceSettings()
+		saveDeviceSettings(older)
+		expect(loadDeviceSettings().subconsciousEnabled).toBe(false)
+	})
+
 	it("persists custom guard wording and retains it when older clients omit the guard", async () => {
 		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()

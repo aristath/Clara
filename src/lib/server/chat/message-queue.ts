@@ -1,3 +1,5 @@
+import { loadDeviceSettings } from "../core/settings"
+import { isInternalSessionMetadata } from "./internal-sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { getChatRunRecord } from "../observability/chat-run-history"
@@ -180,6 +182,7 @@ export async function processChatMessageQueue(): Promise<void> {
 		if (row.status === "failed") continue
 		const session = getChatSession(row.session_id)
 		if (!session || session.archived_at || chatSessionIsLocked(row.session_id)) continue
+		if (isInternalSessionMetadata(session.meta) && loadDeviceSettings().subconsciousEnabled === false) continue
 		workers.add(key)
 		try {
 			const db = getToolJobStore()

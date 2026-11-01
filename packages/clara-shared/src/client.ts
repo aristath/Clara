@@ -477,6 +477,9 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		subconscious: {
+			control: (signal?: AbortSignal) => request<{ enabled: boolean }>("/api/subconscious/control", { signal }),
+			setEnabled: (enabled: boolean) =>
+				request<{ enabled: boolean }>("/api/subconscious/control", jsonInit("POST", { enabled })),
 			sessions: (signal?: AbortSignal) =>
 				request<{ sessions: import("./subconscious-inspector").InspectedSession[]; warnings: string[] }>(
 					"/api/subconscious/sessions",

@@ -1,3 +1,4 @@
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
 import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, type AutonomyTurnInput } from "./service"
@@ -209,5 +210,21 @@ it("runs a named topic with its own cadence and stops after its file is deleted"
 		expect(runTurn).toHaveBeenCalledTimes(1)
 	} finally {
 		deleteTopic("garden.md")
+	}
+})
+
+it("holds enabled autonomy schedules behind the master switch and resumes without replacing their settings", async () => {
+	const previous = loadDeviceSettings()
+	const runTurn = vi.fn(() => Promise.resolve("resumed"))
+	const options = { settings: fakeSettings(), now: 1500, isAgentBusy: () => false, runTurn }
+	try {
+		saveDeviceSettings({ ...previous, subconsciousEnabled: false })
+		expect(await runAutonomyTick(options)).toEqual({ ran: false, response: null })
+		expect(runTurn).not.toHaveBeenCalled()
+		saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
+		expect(await runAutonomyTick(options)).toEqual({ ran: true, response: "resumed" })
+		expect(runTurn).toHaveBeenCalledOnce()
+	} finally {
+		saveDeviceSettings(previous)
 	}
 })

@@ -4,7 +4,7 @@ import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
 import { autonomySchedules } from "./schedule"
 import { cycleCompletedAt } from "./cycle-work"
 import { readAgentBusyState } from "../core/agent-busy"
-import { loadSettings } from "../core/settings"
+import { loadDeviceSettings, loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, loadProfiles, runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { expandSettings } from "../core/workspace"
@@ -57,6 +57,7 @@ const scheduler = new AutonomyScheduler({
 	store: autonomySchedules,
 	scopes: async () => {
 		const settings = expandSettings(await loadSettings())
+		if (settings.subconsciousEnabled === false) return []
 		const autonomy = normalizeAutonomySettings(settings.autonomy)
 		const scopes: ScheduledScope[] = []
 		if (autonomy.generic.enabled) {
@@ -117,7 +118,11 @@ async function runAutonomyTickForSession(
 	const autonomy = normalizeAutonomySettings(settings.autonomy)
 	const momentSettings = autonomy[kind]
 
-	if (!momentSettings.enabled) {
+	if (
+		!momentSettings.enabled ||
+		settings.subconsciousEnabled === false ||
+		loadDeviceSettings().subconsciousEnabled === false
+	) {
 		return { ran: false, response: null }
 	}
 
@@ -144,7 +149,12 @@ async function runAutonomyTickForSession(
 	try {
 		options.signal?.throwIfAborted()
 		// Context preparation can await I/O; foreground work may have arrived meanwhile.
-		if (isBusy() || (topic !== undefined && readTopic(topic) === null)) return { ran: false, response: null }
+		if (
+			loadDeviceSettings().subconsciousEnabled === false ||
+			isBusy() ||
+			(topic !== undefined && readTopic(topic) === null)
+		)
+			return { ran: false, response: null }
 		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId, topic })
 		const prompt = buildAutonomyPrompt({
 			userId,
