@@ -20,7 +20,8 @@ The general `MkdirAll` entrypoint provides the same durability for authorized
 symlink paths. Existing stores do not require read access to unrelated ancestors.
 `ReplaceFile` shares the publication mechanics for authorized paths with existing
 parent directories, preserving parent symlinks, destination-link replacement and
-caller-selected umask-filtered permissions. `WriteFile` retains private runtime
+caller-selected umask-filtered permissions. `ReplaceFilePreservingMode` retains existing permissions across a stricter writer
+umask, flushing the mode before publication. `WriteFile` retains private runtime
 record policy. `ClaimWriter` shares exclusive writer ownership and PID-reuse checks;
 callers retain a published claim even if its flush needs recovery.
 `SnapshotDirectory` and `DirectoryIdentity.Check` bind retained work to the

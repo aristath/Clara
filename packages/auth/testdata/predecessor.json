@@ -1,0 +1,2608 @@
+{
+	"defaultUser": "ari",
+	"seed": {
+		"shared/users.json": {
+			"users": [
+				{
+					"id": "ari",
+					"label": "Ari Custom",
+					"pinSalt": "fixed-salt",
+					"pinHash": "jnyq3DrE2OctuF2Ypo7-lRBKFGUwnxtEw91Z9ypnGVc"
+				},
+				{
+					"id": "dafni",
+					"label": "Dafni"
+				},
+				{
+					"id": "clara",
+					"label": "Internal"
+				}
+			]
+		},
+		"shared/auth.json": {
+			"revision": 5,
+			"secret": "test-secret-unchanged-012345678901234567890",
+			"secretUpdatedAt": 100,
+			"attemptsUpdatedAt": null,
+			"attempts": {},
+			"extra": "preserved"
+		},
+		"shared/paired-devices.json": {
+			"revision": 8,
+			"nextId": 9,
+			"devices": [],
+			"extra": "preserved"
+		}
+	},
+	"directories": ["users/new-user", "users/clara"],
+	"cases": [
+		{
+			"query": {
+				"op": "profiles"
+			},
+			"result": [
+				{
+					"id": "ari",
+					"label": "Ari Custom"
+				},
+				{
+					"id": "dafni",
+					"label": "Dafni"
+				},
+				{
+					"id": "new-user",
+					"label": "New User"
+				}
+			],
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 5,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": null,
+					"attempts": {},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "profile",
+				"user": " ARI "
+			},
+			"result": {
+				"id": "ari",
+				"label": "Ari Custom",
+				"pinHash": "<pinHash>",
+				"pinSalt": "<pinSalt>"
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 5,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": null,
+					"attempts": {},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "details",
+				"user": "missing"
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 5,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": null,
+					"attempts": {},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "0000",
+				"now": 1000
+			},
+			"result": {
+				"ok": false,
+				"status": "invalid",
+				"remainingAttempts": 2,
+				"lockedUntil": null
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 6,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"ari": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 1000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "0000",
+				"now": 2000
+			},
+			"result": {
+				"ok": false,
+				"status": "invalid",
+				"remainingAttempts": 1,
+				"lockedUntil": null
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 7,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"ari": {
+							"failures": 2,
+							"lockedUntil": null,
+							"updatedAt": 2000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "0000",
+				"now": 3000
+			},
+			"result": {
+				"ok": false,
+				"status": "locked",
+				"remainingAttempts": 0,
+				"lockedUntil": 10803000
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 8,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"ari": {
+							"failures": 3,
+							"lockedUntil": 10803000,
+							"updatedAt": 3000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "1234",
+				"now": 4000
+			},
+			"result": {
+				"ok": false,
+				"status": "locked",
+				"remainingAttempts": 0,
+				"lockedUntil": 10803000
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 8,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"ari": {
+							"failures": 3,
+							"lockedUntil": 10803000,
+							"updatedAt": 3000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "dafni",
+				"pin": "0000",
+				"now": 4000
+			},
+			"result": {
+				"ok": true,
+				"userId": "dafni"
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 9,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"ari": {
+							"failures": 3,
+							"lockedUntil": 10803000,
+							"updatedAt": 3000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "1234",
+				"now": 10803001
+			},
+			"result": {
+				"ok": true,
+				"userId": "ari"
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 10,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "unknown",
+				"pin": "0000",
+				"now": 5000
+			},
+			"result": {
+				"ok": false,
+				"status": "invalid",
+				"remainingAttempts": 2,
+				"lockedUntil": null
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 11,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": 1234
+			},
+			"result": null,
+			"error": "PIN must be 4 digits",
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 11,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": " ",
+				"pin": "1234"
+			},
+			"result": null,
+			"error": "userId is required",
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Ari Custom",
+							"pinSalt": "<pinSalt>",
+							"pinHash": "<pinHash>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "clara",
+							"label": "Internal"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 11,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "updateProfile",
+				"user": "ari",
+				"input": {
+					"label": " Updated ",
+					"pin": "4321"
+				}
+			},
+			"result": {
+				"id": "ari",
+				"label": "Updated",
+				"pinConfigured": true
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 11,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "details",
+				"user": "ari"
+			},
+			"result": {
+				"id": "ari",
+				"label": "Updated",
+				"pinConfigured": true
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 11,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "4321",
+				"now": 6000
+			},
+			"result": {
+				"ok": true,
+				"userId": "ari"
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "updateProfile",
+				"user": "ari",
+				"input": {
+					"pin": ""
+				}
+			},
+			"result": {
+				"id": "ari",
+				"label": "Updated",
+				"pinConfigured": true
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "updateProfile",
+				"user": "ari",
+				"input": {
+					"label": ""
+				}
+			},
+			"result": null,
+			"error": "Name is required",
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "updateProfile",
+				"user": "missing",
+				"input": {
+					"label": "No"
+				}
+			},
+			"result": null,
+			"error": "Unknown user",
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 8,
+					"nextId": 9,
+					"devices": [],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "registerDevice",
+				"pubkey": "key-a",
+				"label": "Phone",
+				"user": "ari"
+			},
+			"result": 9,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 9,
+					"nextId": 10,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "registerDevice",
+				"pubkey": "key-b",
+				"label": "Tablet",
+				"user": "dafni"
+			},
+			"result": 10,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 10,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "registerDevice",
+				"pubkey": "key-a",
+				"label": "Duplicate",
+				"user": "dafni"
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 10,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "listDevices"
+			},
+			"result": [
+				{
+					"id": 9,
+					"pubkey": "key-a",
+					"label": "Phone",
+					"user": "ari",
+					"createdAt": 5000,
+					"lastSeen": null,
+					"revoked": false
+				},
+				{
+					"id": 10,
+					"pubkey": "key-b",
+					"label": "Tablet",
+					"user": "dafni",
+					"createdAt": 5000,
+					"lastSeen": null,
+					"revoked": false
+				}
+			],
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 10,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "listDevices",
+				"user": "ari"
+			},
+			"result": [
+				{
+					"id": 9,
+					"pubkey": "key-a",
+					"label": "Phone",
+					"user": "ari",
+					"createdAt": 5000,
+					"lastSeen": null,
+					"revoked": false
+				}
+			],
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 10,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "findDeviceByPubkey",
+				"pubkey": "key-a"
+			},
+			"result": {
+				"id": 9,
+				"pubkey": "key-a",
+				"label": "Phone",
+				"user": "ari",
+				"createdAt": 5000,
+				"lastSeen": null,
+				"revoked": false
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 10,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "touchLastSeen",
+				"pubkey": "key-a"
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 11,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "getDevice",
+				"id": 9
+			},
+			"result": {
+				"id": 9,
+				"pubkey": "key-a",
+				"label": "Phone",
+				"user": "ari",
+				"createdAt": 5000,
+				"lastSeen": 5000,
+				"revoked": false
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 11,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "revokeDevice",
+				"id": 9
+			},
+			"result": true,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 12,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "findDeviceByPubkey",
+				"pubkey": "key-a"
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 12,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "deviceSessionSecret",
+				"id": 9
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 12,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "registerDevice",
+				"pubkey": "key-a",
+				"label": "No implicit repair",
+				"user": "ari"
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 12,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Phone",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "repairDevice",
+				"pubkey": "key-a",
+				"label": "Repaired",
+				"user": "ari"
+			},
+			"result": true,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 13,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "getDevice",
+				"id": 9
+			},
+			"result": {
+				"id": 9,
+				"pubkey": "key-a",
+				"label": "Repaired",
+				"user": "ari",
+				"createdAt": 5000,
+				"lastSeen": 5000,
+				"revoked": false
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 13,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "repairDevice",
+				"pubkey": "missing",
+				"label": "Missing",
+				"user": "ari"
+			},
+			"result": false,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 13,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 0
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "revokeDeviceByPubkey",
+				"pubkey": "key-b"
+			},
+			"result": true,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 14,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "revokeDevice",
+				"id": 999
+			},
+			"result": false,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 14,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 0
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "revokeAllDevices"
+			},
+			"result": 1,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "revokeAllDevices"
+			},
+			"result": 0,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "listDevices"
+			},
+			"result": [
+				{
+					"id": 9,
+					"pubkey": "key-a",
+					"label": "Repaired",
+					"user": "ari",
+					"createdAt": 5000,
+					"lastSeen": 5000,
+					"revoked": true
+				},
+				{
+					"id": 10,
+					"pubkey": "key-b",
+					"label": "Tablet",
+					"user": "dafni",
+					"createdAt": 5000,
+					"lastSeen": null,
+					"revoked": true
+				}
+			],
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						},
+						{
+							"id": "new-user",
+							"label": "New User"
+						},
+						{
+							"id": "ari",
+							"label": "Updated",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "saveProfiles",
+				"profiles": [
+					{
+						"id": "ari",
+						"label": "Retained PIN"
+					},
+					{
+						"id": "dafni",
+						"label": "Dafni"
+					}
+				]
+			},
+			"result": null,
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Retained PIN",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 12,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "login",
+				"user": "ari",
+				"pin": "4321",
+				"now": 7000
+			},
+			"result": {
+				"ok": true,
+				"userId": "ari"
+			},
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Retained PIN",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 13,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		},
+		{
+			"query": {
+				"op": "profiles"
+			},
+			"result": [
+				{
+					"id": "dafni",
+					"label": "Dafni"
+				},
+				{
+					"id": "new-user",
+					"label": "New User"
+				},
+				{
+					"id": "ari",
+					"label": "Retained PIN"
+				}
+			],
+			"files": {
+				"shared/users.json": {
+					"users": [
+						{
+							"id": "ari",
+							"label": "Retained PIN",
+							"pinHash": "<pinHash>",
+							"pinSalt": "<pinSalt>"
+						},
+						{
+							"id": "dafni",
+							"label": "Dafni"
+						}
+					]
+				},
+				"shared/auth.json": {
+					"revision": 13,
+					"secret": "test-secret-unchanged-012345678901234567890",
+					"secretUpdatedAt": 100,
+					"attemptsUpdatedAt": 5000,
+					"attempts": {
+						"unknown": {
+							"failures": 1,
+							"lockedUntil": null,
+							"updatedAt": 5000
+						}
+					},
+					"extra": "preserved"
+				},
+				"shared/paired-devices.json": {
+					"revision": 15,
+					"nextId": 11,
+					"devices": [
+						{
+							"id": 9,
+							"pubkey": "key-a",
+							"label": "Repaired",
+							"user": "ari",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": 5000,
+							"revoked": 1
+						},
+						{
+							"id": 10,
+							"pubkey": "key-b",
+							"label": "Tablet",
+							"user": "dafni",
+							"token": "<token>",
+							"created_at": 5000,
+							"last_seen": null,
+							"revoked": 1
+						}
+					],
+					"extra": "preserved"
+				}
+			}
+		}
+	]
+}
