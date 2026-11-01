@@ -64,11 +64,14 @@ export async function loginWithPin(rawUserId: string, rawPin: unknown, now = Dat
 	delete attempts[userId]
 	writeAuthAttempts(attempts)
 	ensureUserDir(userId)
-	try {
-		seedSoul(userId)
-	} catch (err) {
-		console.warn("SOUL initialization deferred:", err instanceof Error ? err.message : String(err))
-	}
+	await new Promise<void>((resolve) => {
+		// Await healthy initialization, but let authentication finish when
+		// identity recovery takes over. The seed retains its queued work.
+		void seedSoul(userId, resolve).then(resolve, (err: unknown) => {
+			console.warn("SOUL initialization deferred:", err instanceof Error ? err.message : String(err))
+			resolve()
+		})
+	})
 	return { ok: true, userId }
 }
 

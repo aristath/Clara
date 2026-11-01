@@ -23,9 +23,10 @@ function finish(id, message) {
 		Atomics.notify(request.signal, 0)
 	}
 }
-function fail(error) {
-	failure = error instanceof Error ? error.message : String(error)
-	for (const id of pending.keys()) finish(id, { error: failure })
+function fail(error, fatal = false) {
+	if (failure !== undefined) return
+	failure = { error: error instanceof Error ? error.message : String(error), fatal }
+	for (const id of pending.keys()) finish(id, failure)
 }
 child.stdout.setEncoding("utf8").on("data", (chunk) => {
 	let start = 0
@@ -39,7 +40,7 @@ child.stdout.setEncoding("utf8").on("data", (chunk) => {
 			const response = JSON.parse(line)
 			finish(response.id, { output: JSON.stringify(response.reply) })
 		} catch (error) {
-			fail(error)
+			fail(error, true)
 		}
 	}
 	if (start < chunk.length) chunks.push(chunk.slice(start))
@@ -49,13 +50,18 @@ child.stderr.on("data", (data) => {
 	diagnostic = (diagnostic + data.toString()).slice(-maxDiagnosticChars)
 	process.stderr.write(data)
 })
-child.on("error", fail)
+child.on("error", (error) => fail(error, true))
 child.stdin.on("error", fail)
-child.on("exit", (code) => fail(diagnostic.trim() || `Go store exited (${code})`))
+child.on("exit", (code, signal) =>
+	fail(
+		diagnostic.trim() || `Go store exited (${code})`,
+		code !== null || ["SIGSEGV", "SIGILL", "SIGBUS", "SIGABRT"].includes(signal),
+	),
+)
 port.on("message", (request) => {
 	const id = ++sequence
 	pending.set(id, request)
-	if (failure !== undefined) finish(id, { error: failure })
+	if (failure !== undefined) finish(id, failure)
 	else child.stdin.write(JSON.stringify({ id, request: JSON.parse(request.input) }) + "\n")
 })
 port.on("close", () => child.kill())

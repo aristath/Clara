@@ -9,6 +9,6 @@ export async function POST({ request }: RequestEvent) {
 		error(400, "version must be a positive integer")
 	if (!Number.isSafeInteger(body.expectedVersion) || (body.expectedVersion as number) < 0)
 		error(409, "Reload identity before restoring; a starting version is required")
-	restoreIdentity(body.target, body.version as number, body.expectedVersion as number)
+	await restoreIdentity(body.target, body.version as number, body.expectedVersion as number)
 	return json({ ok: true })
 }

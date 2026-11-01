@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	storage "github.com/aristath/go-storage"
 	"github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -37,7 +38,6 @@ type jobFiles struct {
 type jobUnavailable struct{ owner, fingerprint string }
 
 var jobEngines = map[string]*jobFiles{}
-var jobTemporaryPattern = regexp.MustCompile(`^\.[a-zA-Z0-9_-]{1,200}\.md-\d+\.tmp$`)
 
 func openJobFiles(root string) (*jobFiles, error) {
 	root, err := filepath.Abs(root)
@@ -114,7 +114,7 @@ func (f *jobFiles) load() (err error) {
 	for _, entry := range entries {
 		// An interrupted atomic write is not an accepted action. Its canonical
 		// Markdown file and the host's retained guards remain authoritative.
-		if jobTemporaryPattern.MatchString(entry.Name()) {
+		if storage.IsTemporaryName(entry.Name()) {
 			continue
 		}
 		if !strings.HasSuffix(entry.Name(), ".md") {

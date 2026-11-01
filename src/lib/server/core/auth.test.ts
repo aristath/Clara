@@ -46,17 +46,36 @@ vi.mock("./users.ts", () => ({
 const auth = await import("./auth")
 
 it("seeds a SOUL only after successful authentication and keeps login available if seeding needs repair", async () => {
-	seedSoulMock.mockReset()
+	seedSoulMock.mockReset().mockResolvedValue(undefined)
 	expect((await auth.loginWithPin("ari", "1111")).ok).toBe(false)
 	expect(seedSoulMock).not.toHaveBeenCalled()
 	expect((await auth.loginWithPin("ari", "0000")).ok).toBe(true)
-	expect(seedSoulMock).toHaveBeenCalledWith("ari")
-	seedSoulMock.mockImplementationOnce(() => {
-		throw new Error("disk unavailable")
+	expect(seedSoulMock).toHaveBeenCalledWith("ari", expect.any(Function))
+	seedSoulMock.mockRejectedValueOnce(new Error("disk unavailable"))
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		expect((await auth.loginWithPin("ari", "0000")).ok).toBe(true)
+		expect(warning).toHaveBeenCalledWith("SOUL initialization deferred:", "disk unavailable")
+	} finally {
+		warning.mockRestore()
+	}
+})
+
+it("handles a seed rejection after recovery has already let login finish", async () => {
+	let rejectSeed!: (error: Error) => void
+	seedSoulMock.mockImplementationOnce((_user: string, onDeferred: () => void) => {
+		onDeferred()
+		return new Promise<void>((_resolve, reject) => {
+			rejectSeed = reject
+		})
 	})
 	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	try {
 		expect((await auth.loginWithPin("ari", "0000")).ok).toBe(true)
+		rejectSeed(new Error("seed needs repair"))
+		await vi.waitFor(() =>
+			expect(warning).toHaveBeenCalledWith("SOUL initialization deferred:", "seed needs repair"),
+		)
 	} finally {
 		warning.mockRestore()
 	}
@@ -66,6 +85,7 @@ beforeEach(() => {
 	appSettings.clear()
 	recordsState.records = [{ id: "ari", label: "Ari" }]
 	ensureUserDirMock.mockClear()
+	seedSoulMock.mockReset().mockResolvedValue(undefined)
 	saveProfileRecordsMock.mockClear()
 })
 

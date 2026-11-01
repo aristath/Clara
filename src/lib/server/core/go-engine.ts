@@ -2,6 +2,15 @@ import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_thread
 import type { MessagePort } from "node:worker_threads"
 import { getSystemErrorName } from "node:util"
 
+/** A disconnected worker can be replaced; a broken executable/script needs repair. */
+export class GoTransportError extends Error {
+	readonly recoverable: boolean
+	constructor(message: string, recoverable = true) {
+		super(message)
+		this.recoverable = recoverable
+	}
+}
+
 export function decodeGoReply<T>(output: string): T {
 	const reply = JSON.parse(output) as { value: T; error?: string; code?: string; errno?: number; published?: boolean }
 	if (reply.error !== undefined) {
@@ -25,9 +34,9 @@ interface Bridge {
 const supervisor = `
 const { Worker, workerData, parentPort } = require("node:worker_threads")
 const { port, errors, state, script, executable } = workerData
-function fail(error) {
+function fail(error, fatal = true) {
  if (Atomics.compareExchange(state, 1, 0, 1) !== 0) return
- errors.postMessage({ error: error instanceof Error ? error.message : String(error) })
+ errors.postMessage({ error: error instanceof Error ? error.message : String(error), fatal })
  Atomics.store(state, 0, 1)
  Atomics.notify(state, 0)
 }
@@ -86,8 +95,10 @@ export function createGoQuery(executable: () => string, script: () => string) {
 	function connection(): Bridge {
 		if (!bridge) {
 			const current = connect(executable(), script())
-			current.errors.on("message", (message: { error: string }) => fail(current, new Error(message.error)))
-			current.errors.on("close", () => fail(current, new Error("Go supervisor disconnected")))
+			current.errors.on("message", (message: { error: string; fatal?: boolean }) =>
+				fail(current, new GoTransportError(message.error, !message.fatal)),
+			)
+			current.errors.on("close", () => fail(current, new GoTransportError("Go supervisor disconnected")))
 			current.errors.unref()
 			bridge = current
 		}
@@ -103,13 +114,19 @@ export function createGoQuery(executable: () => string, script: () => string) {
 				Atomics.wait(current.state, 0, 0)
 			}
 		}
-		const message = receiveMessageOnPort(current.port)?.message as { output?: string; error?: string } | undefined
+		const message = receiveMessageOnPort(current.port)?.message as
+			| { output?: string; error?: string; fatal?: boolean }
+			| undefined
 		const failure = message
 			? undefined
-			: (receiveMessageOnPort(current.errors)?.message as { error: string } | undefined)
+			: (receiveMessageOnPort(current.errors)?.message as { error: string; fatal?: boolean } | undefined)
 		if (failure || message?.error !== undefined || !message) {
 			const error =
-				current.failure ?? new Error(failure?.error ?? message?.error ?? "Go engine returned no response")
+				current.failure ??
+				new GoTransportError(
+					failure?.error ?? message?.error ?? "Go engine returned no response",
+					!(failure?.fatal ?? message?.fatal),
+				)
 			fail(current, error)
 			throw error
 		}
@@ -131,9 +148,9 @@ export function createGoQuery(executable: () => string, script: () => string) {
 			}
 			const onFailure = (error: Error) => finish(error)
 			current.pending.add(onFailure)
-			port1.on("message", (message: { output?: string; error?: string }) => {
+			port1.on("message", (message: { output?: string; error?: string; fatal?: boolean }) => {
 				if (message.error !== undefined) {
-					fail(current, new Error(message.error))
+					fail(current, new GoTransportError(message.error, !message.fatal))
 					return
 				}
 				try {

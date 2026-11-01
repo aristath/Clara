@@ -41,11 +41,11 @@ beforeAll(async () => {
 		reconcileMcpPool: vi.fn(),
 	}))
 	const { saveIdentity } = await import("$lib/server/core/identity")
-	saveIdentity("soul", "Ari original soul", 0, "ari")
-	saveIdentity("soul", "Ari current soul", 1, "ari")
-	saveIdentity("user", "Ari user", 0, "ari")
-	saveIdentity("soul", "Dafni private soul", 0, "dafni")
-	saveIdentity("user", "Dafni private user", 0, "dafni")
+	await saveIdentity("soul", "Ari original soul", 0, "ari")
+	await saveIdentity("soul", "Ari current soul", 1, "ari")
+	await saveIdentity("user", "Ari user", 0, "ari")
+	await saveIdentity("soul", "Dafni private soul", 0, "dafni")
+	await saveIdentity("user", "Dafni private user", 0, "dafni")
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
 		defaultModel: "test",
@@ -415,4 +415,47 @@ describe("profile identity workflow", () => {
 			}
 		},
 	)
+})
+
+it("retains an unwriteable module draft, shows its repair message, and saves after correction", async () => {
+	const read = async () => (await (await ari.request.get("/api/identity")).json()) as Identity
+	const initial = await read()
+	const editorPage = await ari.newPage()
+	await editorPage.route("**/api/health", (route) => route.fulfill({ json: { llm: { ok: true, models: ["test"] } } }))
+	await editorPage.route("**/api/tools", (route) =>
+		route.fulfill({ json: { profiles: [], tools: [], mcp: { ok: true } } }),
+	)
+	const savedResponse = () =>
+		editorPage.waitForResponse(
+			(response) => new URL(response.url()).pathname === "/api/identity" && response.request().method() === "PUT",
+		)
+	try {
+		await editorPage.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+		await editorPage.getByRole("tab", { name: "Identity", exact: true }).click()
+		await editorPage.getByLabel("New module filename", { exact: true }).fill(`SOUL-${"A".repeat(300)}.md`)
+		await editorPage.getByRole("button", { name: "Add module", exact: true }).click()
+		const draft = "Keep this module draft while I correct its filename."
+		const editor = editorPage.locator('.cm-content[aria-label="SOUL"]')
+		await editor.fill(draft)
+		const failed = savedResponse()
+		await editorPage.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await failed).status()).toBe(400)
+		await editorPage.getByText(/Correct the filename or path/).waitFor()
+		expect(await editor.textContent()).toContain(draft)
+		expect((await read()).versions).toEqual(initial.versions)
+		await editorPage.getByRole("button", { name: "Remove selected module", exact: true }).click()
+		await editorPage.getByLabel("New module filename", { exact: true }).fill("SOUL-CORRECTED-NAME.md")
+		await editorPage.getByRole("button", { name: "Add module", exact: true }).click()
+		await editor.fill(draft)
+		const corrected = savedResponse()
+		await editorPage.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await corrected).ok()).toBe(true)
+		expect((await read()).soulDefinition!.modules["SOUL-CORRECTED-NAME.md"]).toBe(draft)
+	} finally {
+		const latest = await read()
+		await ari.request.put("/api/identity", {
+			data: { soul: initial.soulDefinition, expectedVersions: latest.versions },
+		})
+		await editorPage.close()
+	}
 })

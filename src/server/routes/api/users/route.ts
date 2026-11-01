@@ -27,6 +27,6 @@ export async function POST({ request }: RequestEvent) {
 		await saveProfiles(next)
 	}
 	ensureUserDir(id)
-	seedSoul(id)
+	await seedSoul(id)
 	return json({ id, label }, { status: 201 })
 }

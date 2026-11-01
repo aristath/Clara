@@ -11,6 +11,7 @@ require (
 require (
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
+	golang.org/x/sys v0.45.0 // indirect
 )
 
 replace github.com/aristath/go-calendar => ../calendar

@@ -9,7 +9,7 @@ in `-SUBCONSCIOUS.md`; model tools use logical names and select the correct
 collection automatically. See [SOUL modules](soul-modules.md) for authoring,
 ordering and physical storage.
 Revisions live in `~/.clara/users/<user-id>/identity/soul/` and `identity/user/`.
-USER and historical single-document SOUL revisions use numbered Markdown files.
+USER revisions use numbered Markdown files.
 Each contains a JSON metadata header (version, original
 update time, content checksum) followed by the exact identity text. The newest
 readable revision is current. Temporary writes are ignored; damaged revisions
@@ -21,6 +21,23 @@ New profiles receive a first SOUL revision from [the SOUL seed](../data/soul-see
 when created or first logged in. USER starts empty. Seeding never replaces existing
 revisions, including deliberately cleared or damaged history. New SOUL revisions
 publish all Markdown modules and their manifest together in a numbered folder.
+Login waits for healthy seeding. If seeding or an earlier queued identity write
+needs recovery, authentication continues while initialization remains queued and
+retries automatically.
+
+The [Go identity package](../packages/identity) owns these rules, using the shared
+[Go storage package](../packages/storage) for filesystem operations. The TypeScript
+facade preserves HTTP/tool results and error classes; its mutation functions are
+awaited so retries leave Core responsive. Prepared publications retain the intended
+revision and original directory identity in Core memory. A lost worker reply or
+post-publication flush error is reconciled against the completed revision without
+creating another one. Temporary storage errors and unreadable publication receipts
+keep the edit pending. If storage is replaced or missing, the write waits for the
+original directory to return. Core queues writes for each identity owner, so
+combined SOUL/USER editor saves cannot interleave with its other identity writes.
+Other profiles continue independently. If a filename or path cannot be stored, the
+editor retains the draft and explains how to correct it; subsequent edits can
+proceed. Existing paths and file formats are used directly.
 
 ## How Clara changes identity
 
@@ -71,10 +88,6 @@ profile, plus `soulDefinition` with all modules and context compositions. PUT
 accepts a complete SOUL definition or USER text and their starting
 versions in `expectedVersions`. Unchanged saves do nothing. A changed starting
 version returns HTTP 409 and leaves the draft and stored identity intact.
-Older Android builds are supported at the phone bridge: saves containing both
-documents and no revision fields retain their previous last-write-wins behavior;
-legacy restores likewise use the current revision. Versioned phone requests and
-the web API retain stale-write protection. Existing phone outbox items remain usable.
 Phone whole-document SOUL editing applies to CORE-only identities. Once modules
 have been added, use the web module editor; a flat phone edit is rejected rather
 than discarding the module structure. The phone still reads the assembled SOUL.
@@ -88,16 +101,10 @@ appends the old content as a new revision instead of replacing history.
 
 A save flushes a private temporary file and publishes it without replacing an
 existing revision. Independent writers cannot overwrite each other's revisions.
-Web and Android keep identity drafts and starting versions together; Android also
-preserves these preconditions in its offline outbox. Phone synchronization includes
-only the owning profile's SOUL and USER. Saves explicitly wake synchronization.
-If identity history is unreadable, sync omits the identity entity so the phone retains
-its cached copy; other data continues syncing and identity is retried on the next sync.
-Android's **Review latest identity** shows the canonical documents without queued
-edits. **Keep my edits** preserves the text with the reviewed starting versions;
-**Use Clara's version** replaces it with the reviewed text. Both retire rejected
-identity writes only after the chosen text is saved durably. A newer edit after
-review still causes a conflict rather than being silently overwritten.
+Desktop browsers and the Android wrapper use the same hosted web editor and
+versioned identity API. The editor retains drafts and their starting versions,
+including text entered while a save is pending. A newer edit still causes a
+conflict rather than being silently overwritten.
 
 The contextual `propose_identity_edit` tool uses key `soul` or `user` within the
 active profile, obtains a MAGI verdict, and saves only `CONSENSUS: approve`.

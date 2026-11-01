@@ -53,7 +53,7 @@ describe("propose_identity_edit", () => {
 
 	it("does not save when MAGI rejects", async () => {
 		const { callContextualTool, getIdentity, saveIdentity } = await fresh()
-		saveIdentity("soul", "original", 0)
+		await saveIdentity("soul", "original", 0)
 		const out = await callContextualTool(
 			"propose_identity_edit",
 			{ key: "soul", content: "hallucinated rewrite", rationale: "vibes" },
@@ -90,13 +90,13 @@ describe("propose_identity_edit", () => {
 
 	it("keeps the proposed draft without replacing an identity changed during review", async () => {
 		const { callContextualTool, saveIdentity, getIdentity } = await fresh()
-		saveIdentity("soul", "original", 0)
+		await saveIdentity("soul", "original", 0)
 		const out = await callContextualTool(
 			"propose_identity_edit",
 			{ key: "soul", content: "reviewed draft", rationale: "clearer" },
 			{
-				agentRunner: () => {
-					saveIdentity("soul", "newer edit", 1)
+				agentRunner: async () => {
+					await saveIdentity("soul", "newer edit", 1)
 					return Promise.resolve(APPROVE)
 				},
 			},
@@ -178,7 +178,7 @@ describe("voice-scoped SOUL proposals", () => {
 		async (profile) => {
 			const api = await fresh()
 			const definition = split()
-			api.saveSoulDefinition(definition, 0)
+			await api.saveSoulDefinition(definition, 0)
 			const result = await api.callContextualTool("read_identity", { key: "soul" }, { profile })
 			const voice = profile === "chat" ? "front" : "subconscious"
 			expect(result).toMatchObject({
@@ -220,7 +220,7 @@ describe("voice-scoped SOUL proposals", () => {
 		async (profile) => {
 			const api = await fresh()
 			const original = split()
-			api.saveSoulDefinition(original, 0)
+			await api.saveSoulDefinition(original, 0)
 			const agentRunner = vi.fn(() => Promise.resolve(APPROVE))
 			const { runWithUserContext } = await import("../core/users")
 			const inner = profile !== "chat"
@@ -257,7 +257,7 @@ describe("voice-scoped SOUL proposals", () => {
 	)
 	it("uses the private account as a safe boundary when a worker has no explicit profile", async () => {
 		const api = await fresh()
-		api.saveSoulDefinition(split(), 0)
+		await api.saveSoulDefinition(split(), 0)
 		const { runWithUserContext } = await import("../core/users")
 		await runWithUserContext("clara", async () => {
 			await api.callContextualTool(
@@ -287,7 +287,7 @@ describe("voice-scoped SOUL proposals", () => {
 	] as const)("rejects invalid or foreign-voice edits from %s before review", async (profile, edits) => {
 		const api = await fresh()
 		const original = split()
-		api.saveSoulDefinition(original, 0)
+		await api.saveSoulDefinition(original, 0)
 		const agentRunner = vi.fn(() => Promise.resolve(APPROVE))
 		await expect(
 			api.callContextualTool(
@@ -308,7 +308,7 @@ describe("voice-scoped SOUL proposals", () => {
 		async (verdict) => {
 			const api = await fresh()
 			const original = split()
-			api.saveSoulDefinition(original, 0)
+			await api.saveSoulDefinition(original, 0)
 			const out = await api.callContextualTool(
 				"propose_identity_edit",
 				{ key: "soul", modules: { "SOUL-INNER.md": "Changed" }, rationale: "Reason" },
@@ -321,14 +321,14 @@ describe("voice-scoped SOUL proposals", () => {
 	it("protects a newer foreground edit during private review and returns only the private draft", async () => {
 		const api = await fresh()
 		const original = split()
-		api.saveSoulDefinition(original, 0)
+		await api.saveSoulDefinition(original, 0)
 		const out = await api.callContextualTool(
 			"propose_identity_edit",
 			{ key: "soul", modules: { "SOUL-INNER.md": "Private draft" }, rationale: "Reason" },
 			{
 				profile: "inner_thought",
-				agentRunner: () => {
-					api.saveSoulDefinition(
+				agentRunner: async () => {
+					await api.saveSoulDefinition(
 						{ ...original, modules: { ...original.modules, "SOUL-CORE.md": "New foreground edit" } },
 						1,
 					)
@@ -349,7 +349,7 @@ describe("voice-scoped SOUL proposals", () => {
 	it("cancels review without publishing a new revision", async () => {
 		const api = await fresh()
 		const original = split()
-		api.saveSoulDefinition(original, 0)
+		await api.saveSoulDefinition(original, 0)
 		const controller = new AbortController()
 		await expect(
 			api.callContextualTool(
@@ -381,14 +381,14 @@ describe("voice-scoped SOUL proposals", () => {
 		null,
 	])("rejects invalid module selections without dumping module text: %j", async (selection) => {
 		const api = await fresh()
-		api.saveSoulDefinition(split(), 0)
+		await api.saveSoulDefinition(split(), 0)
 		await expect(api.callContextualTool("read_identity", { key: "soul", modules: selection })).rejects.toThrow(
 			"modules must select",
 		)
 	})
 	it("reads USER without versions and rejects SOUL selections for USER", async () => {
 		const api = await fresh()
-		api.saveIdentity("user", "User details", 0)
+		await api.saveIdentity("user", "User details", 0)
 		expect(await api.callContextualTool("read_identity", { key: "user" })).toEqual({
 			ok: true,
 			text: "Your USER document.",
@@ -400,7 +400,7 @@ describe("voice-scoped SOUL proposals", () => {
 	})
 	it("keeps USER private while allowing subconscious identity changes", async () => {
 		const api = await fresh()
-		api.saveIdentity("user", "Ari's document", 0, "ari")
+		await api.saveIdentity("user", "Ari's document", 0, "ari")
 		for (const name of ["read_identity", "propose_identity_edit"])
 			expect(
 				await api.callContextualTool(

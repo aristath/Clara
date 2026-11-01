@@ -8,7 +8,7 @@ import { SecurityFiles } from "./security-records"
 
 const state = vi.hoisted(() => ({ files: null as SecurityFiles | null }))
 vi.mock("./auth-storage", () => ({ getSecurityFiles: () => state.files! }))
-vi.mock("./identity", () => ({ seedSoul: vi.fn() }))
+vi.mock("./identity", () => ({ seedSoul: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("./users.ts", () => ({
 	ensureUserDir: vi.fn(),
 	requireUserId: (id: string) => id,
