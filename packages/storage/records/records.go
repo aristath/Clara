@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"math"
 	"os"
 
 	"github.com/aristath/go-storage"
@@ -37,7 +36,7 @@ func Parse(value any) (*jsonvalue.Object, error) {
 		return nil, &Error{Message: "Invalid file record checksum/version"}
 	}
 	revision, numeric := record.Get("revision").(float64)
-	if !numeric || math.IsNaN(revision) || math.IsInf(revision, 0) || revision < 0 || revision > 9007199254740991 || math.Trunc(revision) != revision || !record.Has("value") || record.Get("checksum") != Digest(string(jsonvalue.Encode(record.Get("value")))) {
+	if !numeric || !jsonvalue.SafeInteger(revision) || revision < 0 || !record.Has("value") || record.Get("checksum") != Digest(string(jsonvalue.Encode(record.Get("value")))) {
 		return nil, &Error{Message: "Invalid file record checksum/version"}
 	}
 	return record, nil

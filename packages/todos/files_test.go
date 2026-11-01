@@ -494,3 +494,58 @@ func TestDateWorkYieldsToReadsAndConcurrentEdits(t *testing.T) {
 		t.Fatal("concurrent completion duplicated successor")
 	}
 }
+
+func TestFreshStoreDurablyCreatesAncestors(t *testing.T) {
+	h := newHarness(t)
+	base := t.TempDir()
+	h.root = filepath.Join(base, "fresh", "todos")
+	original := syncFile
+	seen := map[string]bool{}
+	syncFile = func(f *os.File) error {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			seen[f.Name()] = true
+		}
+		return original(f)
+	}
+	h.create(Object{"title": "durable task"})
+	for _, path := range []string{base, filepath.Join(base, "fresh"), h.root} {
+		if !seen[path] {
+			t.Fatalf("new store ancestor was not flushed: %s; saw %v", path, seen)
+		}
+	}
+	if seen[filepath.Dir(base)] {
+		t.Fatal("flushed outside the established initialization boundary")
+	}
+}
+func TestFreshStoreInitializationRetriesBeforeAcceptingTask(t *testing.T) {
+	h := newHarness(t)
+	base := t.TempDir()
+	h.root = filepath.Join(base, "fresh", "todos")
+	original := syncFile
+	failure := errors.New("parent unavailable")
+	syncFile = func(f *os.File) error {
+		if f.Name() == base {
+			return failure
+		}
+		return original(f)
+	}
+	if _, err := h.run("create", Object{"input": Object{"title": "retained request"}}); !errors.Is(err, failure) {
+		t.Fatal("accepted a task before confirming its store directory", err)
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "initialized")); !os.IsNotExist(err) {
+		t.Fatal("failed preparation initialized the store", err)
+	}
+	syncFile = original
+	task := h.create(Object{"title": "retained request"})
+	if task["id"] != float64(1) {
+		t.Fatal("failed initialization consumed an ID", task)
+	}
+	items := array(h.must("query", Object{"options": Object{"archived": "all"}}))
+	if len(items) != 1 {
+		t.Fatal("initialization retry duplicated work", items)
+	}
+}

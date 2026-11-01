@@ -1,6 +1,6 @@
 # Audio transcription
 
-A standalone Go package and CLI for saved audio, using FFmpeg and the resident ASR service. No third-party Go dependencies.
+A standalone Go package and CLI for saved audio, using FFmpeg and the resident ASR service. Filesystem operations and durable cache publication use Clara’s shared storage package.
 
 `Transcribe(ctx, Config, path, Options)` snapshots and hashes the input, checks its cache, decodes mono 16 kHz PCM, and streams it to ASR in one request. The configured audio safeguard is 1 GiB for both source files and decoded PCM (about nine hours at 16 kHz mono). There is no separate duration cutoff or inference timeout; the caller can cancel. The returned transcript includes language, model, duration, status and segments. Errors and contention are returned without retries.
 

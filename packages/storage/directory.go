@@ -45,9 +45,6 @@ func publishDirectory(path string, files map[string][]byte, publish func(string,
 		}
 	}
 	parent := filepath.Dir(path)
-	if err := RealDirectory(parent); err != nil {
-		return false, err
-	}
 	if err := MkdirAllDurable(parent, 0700, sync); err != nil {
 		return false, err
 	}
@@ -57,7 +54,7 @@ func publishDirectory(path string, files map[string][]byte, publish func(string,
 	}
 	defer os.RemoveAll(stage)
 	for name, data := range files {
-		if _, err := AtomicWrite(filepath.Join(stage, name), data, os.Link, sync); err != nil {
+		if err := writeStagedFile(filepath.Join(stage, name), data, sync); err != nil {
 			return false, err
 		}
 	}
@@ -81,4 +78,24 @@ func publishDirectory(path string, files map[string][]byte, publish func(string,
 		return false, err
 	}
 	return true, FlushDirectory(parent, sync)
+}
+
+// The complete staging directory is unpublished until its final rename, so its
+// files need durable bytes, not individual temporary files and publications.
+func writeStagedFile(path string, data []byte, sync func(*os.File) error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = sync(f)
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	return err
 }

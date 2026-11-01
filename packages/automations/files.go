@@ -9,9 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -60,61 +58,27 @@ func relativeRecord(kind, id string) string {
 	hash := records.Digest(id)
 	return kind + "/" + hash[:2] + "/" + hash[2:4] + "/" + hash
 }
-func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
-func identity(pid int) string {
-	b, e := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if e == nil {
-		parts := strings.SplitN(string(b), ") ", 2)
-		if len(parts) == 2 {
-			fields := strings.Split(parts[1], " ")
-			if len(fields) > 19 {
-				return strconv.Itoa(pid) + ":" + fields[19]
-			}
-		}
-	}
-	return strconv.Itoa(pid)
-}
+func exists(path string) bool { _, err := storage.Lstat(path); return err == nil }
+
 func (f *fileStore) lock() error {
 	if f.owned {
 		return nil
 	}
-	path := filepath.Join(f.root, "writer.json")
-	if exists(path) {
-		v, e := records.ReadJSON(path)
-		if e != nil {
-			return e
-		}
-		o := obj(v)
-		if o == nil || !safe(o.Get("pid")) || num(o.Get("pid")) < 1 {
-			return unavailable("Automation writer ownership is ambiguous", nil)
-		}
-		pid := int(num(o.Get("pid")))
-		owner, ok := o.Get("identity").(string)
-		if !ok {
-			return unavailable("Automation writer ownership is ambiguous", nil)
-		}
-		e = syscall.Kill(pid, 0)
-		if e != nil && !errors.Is(e, syscall.ESRCH) {
-			return e
-		}
-		if e == nil && identity(pid) == owner {
-			return unavailable("Automation storage already has a live writer", nil)
-		}
-		if e = os.Remove(path); e != nil {
-			return e
-		}
-	}
-	// Exclusive publication prevents two independent owners from taking the same lock.
-	data := j.Encode(newObject("pid", os.Getpid(), "identity", identity(os.Getpid())))
-	published, err := storage.AtomicWrite(path, data, func(from, to string) error { return os.Link(from, to) }, func(file *os.File) error { return file.Sync() })
-	if published {
+	owned, err := storage.ClaimWriter(filepath.Join(f.root, "writer.json"), (*os.File).Sync)
+	if owned {
 		f.owned = true
+	}
+	if errors.Is(err, storage.ErrWriterUnavailable) {
+		return unavailable("Automation writer ownership is ambiguous", err)
+	}
+	if errors.Is(err, storage.ErrWriterLive) {
+		return unavailable("Automation storage already has a live writer", err)
 	}
 	return err
 }
 
 func readNames(path string) ([]string, error) {
-	entries, e := os.ReadDir(path)
+	entries, e := storage.ReadDir(path)
 	if e != nil {
 		return nil, e
 	}
@@ -140,7 +104,7 @@ func (f *fileStore) ensure() (err error) {
 	if err = storage.RealDirectory(f.root); err != nil {
 		return
 	}
-	if err = os.MkdirAll(f.root, 0700); err != nil {
+	if err = storage.MkdirAllDurable(f.root, 0700, (*os.File).Sync); err != nil {
 		return
 	}
 	if err = f.lock(); err != nil {
@@ -172,7 +136,7 @@ func (f *fileStore) ensure() (err error) {
 					return unavailable("Automation initialization is incomplete", nil)
 				}
 			}
-			if e = os.MkdirAll(path, 0700); e != nil {
+			if e = storage.MkdirAllDurable(path, 0700, (*os.File).Sync); e != nil {
 				return e
 			}
 		}
@@ -189,18 +153,18 @@ func (f *fileStore) ensure() (err error) {
 		if num(initial.Get("revision")) != 0 || obj(initial.Get("value")) == nil || obj(initial.Get("value")).Get("nextRevision") != float64(1) {
 			return unavailable("Ambiguous automation initialization", nil)
 		}
-		if _, e = storage.AtomicWrite(guard, []byte("initialized\n"), os.Rename, func(file *os.File) error { return file.Sync() }); e != nil {
+		if _, e = storage.AtomicWrite(guard, []byte("initialized\n"), storage.Rename, func(file *os.File) error { return file.Sync() }); e != nil {
 			return e
 		}
 	}
-	info, e := os.Lstat(guard)
+	info, e := storage.Lstat(guard)
 	if e != nil {
 		return e
 	}
 	if !info.Mode().IsRegular() {
 		return unavailable("Invalid automation initialization guard", nil)
 	}
-	b, e := os.ReadFile(guard)
+	b, e := storage.ReadFile(guard)
 	if e != nil {
 		return e
 	}
@@ -212,7 +176,7 @@ func (f *fileStore) ensure() (err error) {
 		if e = storage.RealDirectory(path); e != nil {
 			return e
 		}
-		info, e := os.Lstat(path)
+		info, e := storage.Lstat(path)
 		if e != nil || !info.IsDir() {
 			return unavailable("Automation "+kind+" inventory is missing", e)
 		}
@@ -594,7 +558,7 @@ func (f *fileStore) apply(name string, op *operation) error {
 		}
 		changed[strings.Split(path, "/")[0]] = true
 	}
-	if e := os.Remove(filepath.Join(f.root, "pending", name)); e != nil && !errors.Is(e, os.ErrNotExist) {
+	if e := storage.Remove(filepath.Join(f.root, "pending", name)); e != nil && !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
 	delete(f.pending, name)
@@ -697,7 +661,7 @@ func (f *fileStore) close() error {
 		f.timer = nil
 	}
 	if f.owned {
-		if err := os.Remove(filepath.Join(f.root, "writer.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := storage.Remove(filepath.Join(f.root, "writer.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return unavailable("Automation writer release unavailable", err)
 		}
 		f.owned = false

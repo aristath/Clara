@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"os"
 	"syscall"
 	"time"
@@ -49,7 +49,7 @@ func integer(value any, name string) (int64, error) {
 	case int64:
 		value = float64(n)
 	}
-	if n, ok := storage.Number(value).(float64); ok && validNumber(n) {
+	if n, ok := j.Number(value).(float64); ok && validNumber(n) {
 		return int64(n), nil
 	}
 	return 0, fmt.Errorf("%s must be a non-negative whole number; the supplied value could not be understood", name)

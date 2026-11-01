@@ -9,9 +9,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -31,7 +31,7 @@ type Config struct {
 }
 
 func LoadConfig(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	data, err := storage.ReadFile(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -155,7 +155,7 @@ func Open(config Config) (*Engine, error) {
 	return e, nil
 }
 func readFile(path string, maxBytes int64) ([]byte, error) {
-	file, err := os.Open(path)
+	file, err := storage.Open(path)
 	if err != nil {
 		return nil, err
 	}

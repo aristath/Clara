@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	storage "github.com/aristath/go-storage"
 	"time"
 )
 
@@ -17,7 +17,7 @@ type Config struct {
 
 func LoadConfig(path string) (Config, error) {
 	var c Config
-	data, err := os.ReadFile(path)
+	data, err := storage.ReadFile(path)
 	if err != nil {
 		return c, err
 	}
@@ -227,15 +227,32 @@ func Execute(ctx context.Context, request Request) (any, error) {
 
 // ResponseBytes is shared by the CLI and its tests; JSON null is a valid result.
 func ResponseBytes(ctx context.Context, data []byte, config Config) ([]byte, error) {
+	return EvaluateJSON(ctx, data, config, Evaluate)
+}
+
+// EvaluateJSON is the shared JSON boundary for native callers and the CLI.
+// The evaluator parameter preserves owner fault/cancellation tests without
+// duplicating conversion or byte safeguards in each caller.
+func EvaluateJSON(ctx context.Context, data []byte, config Config, evaluate func(context.Context, Request, Config) (any, error)) ([]byte, error) {
+	if config.MaxRequestBytes > 0 && int64(len(data)) > config.MaxRequestBytes {
+		return nil, fmt.Errorf("Calendar request exceeds configured byte safeguard")
+	}
 	var request Request
 	if err := DecodeInput(data, &request); err != nil {
 		return nil, err
 	}
-	result, err := Evaluate(ctx, request, config)
+	result, err := evaluate(ctx, request, config)
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(result)
+	output, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	if config.MaxResponseBytes > 0 && int64(len(output)) > config.MaxResponseBytes {
+		return nil, fmt.Errorf("Calendar response exceeds configured byte safeguard")
+	}
+	return output, nil
 }
 
 // Evaluate applies application configuration to a typed Go request. The CLI

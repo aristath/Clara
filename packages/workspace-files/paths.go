@@ -3,19 +3,16 @@ package workspacefiles
 import (
 	"errors"
 	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"path/filepath"
 	"strings"
-	"unicode"
 )
 
 type Workspace struct{ Root, UserID string }
 type target struct{ absolute, relative, canonical string }
 
 func CleanPath(path string) (string, error) {
-	// Match JavaScript trim(), including BOM but excluding U+0085.
-	path = strings.TrimFunc(path, func(r rune) bool {
-		return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
-	})
+	path = j.Trim(path)
 	path = strings.ReplaceAll(path, "\\", "/")
 	if strings.HasPrefix(path, "@") {
 		path = strings.TrimPrefix(path[1:], "/")
@@ -82,13 +79,13 @@ func (w Workspace) resolve(path string, mustExist, write bool) (target, error) {
 	if err = w.authorize(relative, write); err != nil {
 		return target{}, err
 	}
-	realBase, err := filepath.EvalSymlinks(base)
+	realBase, err := storage.CanonicalPath(base)
 	if err != nil {
 		return target{}, err
 	}
 	var realTarget string
 	if mustExist {
-		realTarget, err = filepath.EvalSymlinks(absolute)
+		realTarget, err = storage.CanonicalPath(absolute)
 	} else {
 		realTarget, err = storage.CanonicalWritePath(absolute)
 	}

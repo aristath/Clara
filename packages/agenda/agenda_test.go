@@ -2,11 +2,57 @@ package agenda
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
 	calendar "github.com/aristath/go-calendar"
 )
+
+func TestOutboxDuplicateChecksUseNormalizedEventIDs(t *testing.T) {
+	for _, domain := range []string{"events", "todos"} {
+		t.Run(domain, func(t *testing.T) {
+			engine := NewEngine("")
+			run := engine.Events.Run
+			if domain == "todos" {
+				run = engine.Todos.Run
+			}
+			root := t.TempDir()
+			call := func(op string, fields Object) (any, error) {
+				q := Object{"directory": root, "op": op, "now": float64(1000)}
+				for key, value := range fields {
+					q[key] = value
+				}
+				return run(q)
+			}
+			event := Object{"id": "  event:123  ", "kind": "todo", "occurredAt": float64(1000), "payload": Object{}}
+			q := Object{"event": event, "createdAt": float64(1000)}
+			if added, err := call("enqueue", q); err != nil || added != true {
+				t.Fatal("initial enqueue", added, err)
+			}
+			if added, err := call("enqueue", q); err != nil || added != false {
+				t.Fatal("normalized duplicate was accepted as new", added, err)
+			}
+			event["payload"] = Object{"changed": true}
+			if _, err := call("enqueue", q); err == nil || err.Error() != "automation_event_id_conflict" {
+				t.Fatal("conflict was not rejected before publication", err)
+			}
+			if entries, err := os.ReadDir(filepath.Join(root, "operations")); err != nil || len(entries) != 0 {
+				t.Fatal("conflict left a retrying operation", entries, err)
+			}
+			event["payload"] = Object{}
+			if delivered, err := call("delivered", Object{"id": "event:123", "at": float64(2000)}); err != nil || delivered != true {
+				t.Fatal("delivery", delivered, err)
+			}
+			if added, err := call("enqueue", q); err != nil || added != false {
+				t.Fatal("delivered event was accepted again", added, err)
+			}
+			if pending, err := call("pending", Object{"at": float64(3000)}); err != nil || len(pending.([]any)) != 0 {
+				t.Fatal("delivery state was lost", pending, err)
+			}
+		})
+	}
+}
 
 func TestOutboxStringIDsSurviveDeliveryAndRestart(t *testing.T) {
 	for _, domain := range []string{"events", "todos"} {

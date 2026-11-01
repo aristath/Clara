@@ -4,7 +4,7 @@ An independent Go package for local cooking evidence from all three Epicure
 models. Clara supplies language understanding and culinary reasoning. This
 package loads the configured model bundle and evaluates ingredient baskets,
 candidate additions, substitutions, pair scores, modes and direction arithmetic.
-Its only external Go dependency provides Unicode normalization.
+It uses shared storage for local artifact I/O and Unicode normalization for ingredient matching.
 
 ```go
 config, err := epicure.LoadConfig("data/cooking.json")

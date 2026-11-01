@@ -13,11 +13,14 @@ func (e *pendingSave) Unwrap() error   { return e.error }
 func (e *pendingBefore) Unwrap() error { return e.error }
 
 type owner struct {
-	mu       sync.Mutex
-	files    *Files
-	timer    *time.Timer
-	closed   bool
-	restored bool
+	mu                sync.Mutex
+	files             *Files
+	timer             *time.Timer
+	closed            bool
+	restored          bool
+	id                string
+	inventoryRestored bool
+	inventoryRequired bool
 }
 
 func (o *owner) schedule() {
@@ -107,7 +110,7 @@ func (e *Engine) Execute(q *Object) *Object {
 	e.mu.Lock()
 	o := e.owners[handle]
 	if o == nil {
-		o = &owner{}
+		o = &owner{id: uuid()}
 		o.files = newFiles(root, o.schedule)
 		e.owners[handle] = o
 	}
@@ -118,20 +121,50 @@ func (e *Engine) Execute(q *Object) *Object {
 	if root != f.Root {
 		return reply(nil, errors.New("Playbook handle directory changed"))
 	}
+	if previous := text(q.Get("owner")); previous != "" && previous != o.id {
+		o.inventoryRequired = true
+		// No operation has run on this owner yet. Ask Core for its full guard
+		// once; normal requests carry only the owner token and delta acknowledgement.
+		return j.New("owner", o.id, "restoreInventory", true)
+	}
+	if o.inventoryRequired && !q.Has("inventory") {
+		return j.New("owner", o.id, "restoreInventory", true)
+	}
+	respond := func(value any, err error) *Object {
+		result := reply(value, err)
+		result.Set("owner", o.id)
+		result.Set("inventory", f.inventoryChanges())
+		return result
+	}
+	if !o.inventoryRestored {
+		if q.Has("inventory") {
+			if err := f.restoreInventory(object(q.Get("inventory"))); err != nil {
+				return respond(nil, err)
+			}
+		}
+		o.inventoryRestored = true
+	}
+	o.inventoryRequired = false
+	if q.Has("inventoryRevision") {
+		f.inventoryTransport = true
+	}
+	f.acknowledgeInventory(number(q.Get("inventoryRevision")))
 	operation := text(q.Get("op"))
 	completed, err := f.adoptRetained(array(q.Get("retained")))
 	if err != nil {
-		return reply(nil, err)
+		return respond(nil, err)
 	}
 	if !o.restored {
 		if err := f.restoreDeferred(array(q.Get("deferred"))); err != nil {
-			return reply(nil, err)
+			return respond(nil, err)
 		}
 		o.restored = true
 	}
 	args := array(q.Get("args"))
 	var value any
 	switch operation {
+	case "pendingReferences":
+		value, err = f.pendingReferences()
 	case "ensure":
 		err = f.ensure()
 	case "begin":
@@ -177,7 +210,7 @@ func (e *Engine) Execute(q *Object) *Object {
 	default:
 		value, err = f.call(operation, args, float64(time.Now().UnixMilli()))
 	}
-	result := reply(value, err)
+	result := respond(value, err)
 	result.Set("completed", completed)
 	result.Set("deferred", f.deferredSnapshot())
 	return result

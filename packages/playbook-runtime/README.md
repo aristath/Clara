@@ -26,6 +26,25 @@ memory. A replacement worker restores those guards before admitting or claiming
 work. Verified completion releases retained copies; repaired or already recovered
 records clear deferred guards. No additional persistent files are introduced.
 
+Core also retains the native directory identity and committed metadata inventory.
+A replacement worker restores this guard before executing a request, so missing
+or replaced runtime storage cannot become an empty media-cleanup snapshot.
+Reference discovery reuses metadata read during its cold load within that request.
+Later requests read canonical records afresh; required files and directories are
+still checked during traversal.
+Normal replies carry acknowledged inventory changes; the complete inventory is
+sent only when reconnecting. Restoring the original files allows cleanup to resume.
+Loading also reconciles expected identities before admission: unavailable records
+pause new admission, affected runs remain unclaimable, and healthy existing work
+continues. The normal recovery timer clears those guards after repair; intentional
+retention releases them through its existing expiration intents.
+Unavailable retention storage is retried separately from healthy inventory reads
+and admission. Expected missing identities remain protected until the original
+records return or their retention intents can be verified. Explicit retention
+operations report filesystem failures as retryable storage errors.
+Retention keeps its existing `expired/` directories until Core acknowledges the
+inventory removal, allowing a lost retention reply to recover after worker death.
+
 Build with `npm run playbooks:build`; check with `npm run playbooks:check`.
 `npm run go:check` runs race tests and vet across all local Go modules, including
 shared storage. Go source and module changes also trigger the pre-commit checks.

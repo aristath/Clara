@@ -3,6 +3,7 @@ package workspacefiles
 import (
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"os"
 	"syscall"
 )
@@ -27,7 +28,7 @@ func fileID(info os.FileInfo) string {
 }
 
 func observe(path string) (*fileState, error) {
-	info, err := os.Lstat(path)
+	info, err := storage.Lstat(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -50,7 +51,7 @@ func mutationChanged() error {
 	return errors.New("Files changed while the operation was pending; current files were preserved. Refresh before retrying.")
 }
 func (w Workspace) prepareMutation(q Request) (*mutationState, error) {
-	root, err := os.Stat(w.Root)
+	root, err := storage.Stat(w.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (w Workspace) mutate(q Request) (any, error) {
 	if q.Before == nil {
 		return nil, errors.New("Workspace mutation requires its prepared file identities")
 	}
-	root, err := os.Stat(w.Root)
+	root, err := storage.Stat(w.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func (w Workspace) mutate(q Request) (any, error) {
 			return entry(t.relative, t.absolute)
 		}
 		if current != nil && !q.Overwrite {
-			info, err := os.Stat(t.absolute)
+			info, err := storage.Stat(t.absolute)
 			if err != nil {
 				return nil, err
 			}

@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { USERS_DIR, PLAYBOOKS_DIR, SHARED_DIR, CLARA_DIR } from "../core/paths"
 import { documentFiles } from "./document"
+import { playbookFiles } from "../playbooks/runtime-files/files"
 import { parseMarkdownChat, markdownBlocks, parseAction, type StoredAction } from "./markdown"
 
 /** Inspect live uses, not historical tool-result descriptions of generated files. */
@@ -83,18 +84,16 @@ export function mediaReferences(): { assets: Set<string>; pending: string } {
 			new Set(["artifacts"]),
 		)
 	const pendingRuns: string[] = []
-	for (const kind of ["queue", "runs"])
-		walk(join(CLARA_DIR, "playbook-runtime", kind), (path) => {
-			if (!path.endsWith("meta.json")) return
-			const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
-			const value = (raw.value ?? raw) as Record<string, unknown>
-			if (!["queued", "claimed", "running", "waiting"].includes(String(value.status))) return
-			const text = JSON.stringify(value)
-			collect(text)
-			pending.push(text)
-			if (typeof value.id === "string") pendingRuns.push(value.id)
-			if (typeof value.runId === "string") pendingRuns.push(value.runId)
-		})
+	for (const value of playbookFiles(join(CLARA_DIR, "playbook-runtime")).query<Record<string, unknown>[]>(
+		"pendingReferences",
+	)) {
+		const text = JSON.stringify(value)
+		collect(text)
+		pending.push(text)
+		if (typeof value.id === "string") pendingRuns.push(value.id)
+		if (typeof value.runId === "string") pendingRuns.push(value.runId)
+	}
+
 	if (pendingRuns.length)
 		walk(join(PLAYBOOKS_DIR, "artifacts"), (path) => {
 			if (path.endsWith(".json") && pendingRuns.some((id) => path.includes(id))) {

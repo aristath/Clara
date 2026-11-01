@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
+import { CLARA_DIR, USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { mediaReferences } from "./media-references"
 import { serializeAction } from "./markdown"
 const data = vi.hoisted(() => ({ image: "", historical: "" }))
@@ -60,3 +60,82 @@ it.each(["", "archived", "workers"])(
 		expect(refs.pending).toContain("active-backend")
 	},
 )
+
+it("gets pending playbook references through the owner and preserves protection while records are damaged", async () => {
+	const { playbookFiles, closePlaybookFiles } = await import("../playbooks/runtime-files/files")
+	const { queuePath } = await import("../playbooks/runtime-files/records")
+	const runtime = join(CLARA_DIR, "playbook-runtime")
+	const files = playbookFiles(runtime)
+	const asset = randomUUID(),
+		id = "media-" + randomUUID()
+	try {
+		files.atomic(() =>
+			files.call("enqueueWorkItem", [
+				{ id, scheduleId: "manual", playbookId: asset, runAsUserId: "ari", inputs: {} },
+				Date.now(),
+			]),
+		)
+		expect(mediaReferences().assets.has(asset)).toBe(true)
+		const path = join(runtime, queuePath(id), "meta.json"),
+			original = readFileSync(path)
+		writeFileSync(path, "damaged")
+		expect(() => mediaReferences()).toThrow()
+		writeFileSync(path, original)
+		expect(mediaReferences().assets.has(asset)).toBe(true)
+
+		unlinkSync(path)
+		expect(() => mediaReferences()).toThrow()
+		writeFileSync(path, original)
+		expect(mediaReferences().assets.has(asset)).toBe(true)
+		const directory = dirname(path),
+			retained = join(runtime, "temporarily-unavailable")
+		renameSync(directory, retained)
+		expect(() => mediaReferences()).toThrow()
+		renameSync(retained, directory)
+		expect(mediaReferences().assets.has(asset)).toBe(true)
+	} finally {
+		closePlaybookFiles(runtime)
+		rmSync(runtime, { recursive: true, force: true })
+	}
+})
+
+it("protects step-only media and backend references after the parent run finishes", async () => {
+	const { playbookFiles, closePlaybookFiles } = await import("../playbooks/runtime-files/files")
+	const { stepPath } = await import("../playbooks/runtime-files/records")
+	const runtime = join(CLARA_DIR, "playbook-runtime"),
+		files = playbookFiles(runtime)
+	const id = "step-reference-" + randomUUID(),
+		asset = randomUUID(),
+		backend = randomUUID()
+	try {
+		files.atomic(() => {
+			files.call("createPlaybookRun", [
+				{ id, playbookId: "reference-test", mode: "manual", runAsUserId: "ari", inputs: {} },
+				Date.now(),
+			])
+			files.call("upsertPlaybookRunStep", [
+				{
+					runId: id,
+					stepId: "generate",
+					stepType: "tool",
+					status: "running",
+					idempotencyKey: `asset:${asset}; backend:${backend}`,
+				},
+				Date.now(),
+			])
+			files.call("updatePlaybookRun", [id, { status: "failed" }, Date.now()])
+		})
+		const refs = mediaReferences()
+		expect(refs.assets.has(asset)).toBe(true)
+		expect(refs.pending).toContain(backend)
+		const path = join(runtime, stepPath(id, "generate"), "meta.json"),
+			original = readFileSync(path)
+		writeFileSync(path, "damaged step metadata")
+		expect(() => mediaReferences()).toThrow()
+		writeFileSync(path, original)
+		expect(mediaReferences().pending).toContain(backend)
+	} finally {
+		closePlaybookFiles(runtime)
+		rmSync(runtime, { recursive: true, force: true })
+	}
+})

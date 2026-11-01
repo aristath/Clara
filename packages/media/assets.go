@@ -6,21 +6,21 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"github.com/aristath/go-media/filetype"
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 )
 
-func Extension(mime string) string {
-	return map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "image/avif": ".avif", "image/heic": ".heic", "image/heif": ".heif", "image/svg+xml": ".svg"}[mime]
-}
+func Extension(mime string) string { return filetype.Extension(mime) }
 func Sniff(data []byte) any {
 	if len(data) >= 4 && bytes.Equal(data[:4], []byte{0x89, 'P', 'N', 'G'}) {
 		return "image/png"
@@ -97,12 +97,7 @@ func Dimensions(data []byte, mime string) Record {
 	return empty
 }
 
-// JavaScript trim's whitespace set, retained at the public filename boundary.
-func trim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool {
-		return r == 0x9 || r == 0xb || r == 0xc || r == 0x20 || r == 0xa0 || r == 0xfeff || r == 0xa || r == 0xd || r == 0x2028 || r == 0x2029 || r == 0x1680 || (r >= 0x2000 && r <= 0x200a) || r == 0x202f || r == 0x205f || r == 0x3000
-	})
-}
+func trim(s string) string { return j.Trim(s) }
 func Filename(value any) (string, error) {
 	name, ok := value.(string)
 	if !ok {
@@ -125,26 +120,26 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	if e := RealDirectory(c.Directory); e != nil {
 		return nil, e
 	}
-	if e := os.MkdirAll(c.Directory, 0700); e != nil {
+	if e := storage.MkdirAllDurable(c.Directory, 0700, syncFile); e != nil {
 		return nil, e
 	}
 	ext := Extension(text(opts["mimeType"]))
 	if ext == "" {
-		ext = strings.ToLower(filenameExtension(text(opts["filename"])))
+		ext = filetype.ExtensionOf(text(opts["filename"]))
 	}
 	if ext == "" && boolean(opts["buffer"]) {
 		ext = ".bin"
 	}
 	storageKey := id + ext
 	path := filepath.Join(c.Directory, storageKey)
-	f, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, e := storage.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
 		return nil, e
 	}
 	keep := false
 	defer func() {
 		if !keep {
-			os.Remove(path)
+			storage.Remove(path)
 		}
 	}()
 	hash := sha256.New()
@@ -202,7 +197,7 @@ func (h *headerWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func realPath(path string) (string, error) {
-	p, e := filepath.EvalSymlinks(path)
+	p, e := storage.CanonicalPath(path)
 	if e != nil {
 		if os.IsNotExist(e) || errors.Is(e, os.ErrNotExist) || errors.Is(e, syscall.ENOTDIR) {
 			return "", nil
@@ -251,7 +246,7 @@ func (c *Catalog) Reuse(data []byte, opts Record, sourcePath string, now float64
 		return collator.CompareString(text(a["id"]), text(b["id"])) < 0
 	})
 	for _, r := range candidates {
-		info, e := os.Stat(filepath.Join(c.Directory, text(r["storageKey"])))
+		info, e := storage.Stat(filepath.Join(c.Directory, text(r["storageKey"])))
 		if e == nil {
 			if info.Mode().IsRegular() && info.Size() == int64(len(data)) {
 				return r, nil
@@ -261,14 +256,4 @@ func (c *Catalog) Reuse(data []byte, opts Record, sourcePath string, now float64
 		}
 	}
 	return c.Publish(bytes.NewReader(data), opts, now)
-}
-
-// Node's extname treats a leading dot as part of a name, not an extension.
-func filenameExtension(name string) string {
-	base := filepath.Base(name)
-	index := strings.LastIndexByte(base, '.')
-	if index <= 0 || base == ".." {
-		return ""
-	}
-	return base[index:]
 }

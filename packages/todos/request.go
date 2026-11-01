@@ -3,7 +3,8 @@ package todos
 import (
 	"errors"
 	"fmt"
-	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -26,23 +27,23 @@ func (e *Engine) Run(q Object) (any, error) {
 }
 func (e *Engine) run(q Object) (any, error) {
 
-	q = storage.NumberFields(q, "now", "at", "createdAt", "limit")
+	q = j.NumberFields(q, "now", "at", "createdAt", "limit")
 	// Record IDs are numeric; outbox IDs are opaque strings, even when they look numeric.
 	switch text(q["op"]) {
 	case "get", "successor", "update", "delete":
-		q["id"] = storage.Number(q["id"])
+		q["id"] = j.Number(q["id"])
 	}
 	for _, key := range []string{"context", "options", "input", "patch"} {
 		if source := object(q[key]); source != nil {
-			fields := storage.NumberFields(source, "expectedRevision", "limit", "sortOrder")
+			fields := j.NumberFields(source, "expectedRevision", "limit", "sortOrder")
 			for _, field := range []string{"dependencyIds", "dependentIds"} {
 				if ids, ok := fields[field].([]any); ok {
-					fields[field] = storage.Numbers(ids)
+					fields[field] = j.Numbers(ids)
 				}
 			}
 			for _, field := range []string{"done", "archived"} {
 				if value, ok := fields[field]; ok {
-					fields[field] = storage.Bool(value)
+					fields[field] = j.Bool(value)
 				}
 			}
 			q[key] = fields

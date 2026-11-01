@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -117,7 +118,7 @@ func retainedAssets(root string, candidates []string, refs map[string]bool, reco
 }
 func (e *Engine) allRecords(usersDirectory string, now float64) ([]Record, error) {
 	out := []Record{}
-	users, err := os.ReadDir(usersDirectory)
+	users, err := storage.ReadDir(usersDirectory)
 	if os.IsNotExist(err) {
 		return out, nil
 	}
@@ -129,28 +130,13 @@ func (e *Engine) allRecords(usersDirectory string, now float64) ([]Record, error
 			continue
 		}
 		dir := filepath.Join(usersDirectory, user.Name(), "assets")
-		entries, err := os.ReadDir(dir)
-		if err != nil && !os.IsNotExist(err) {
-			return nil, err
-		}
-		for _, entry := range entries {
-			if !strings.HasSuffix(entry.Name(), ".meta.json") {
-				continue
-			}
-			id := strings.TrimSuffix(entry.Name(), ".meta.json")
-			if _, err := ReadRecord(filepath.Join(dir, entry.Name()), id); err != nil {
-				return nil, err
-			}
-		}
 		// Deletion decisions must reconcile every owner's current records, even
 		// when Core has not forwarded that profile's filesystem watch hint yet.
 		catalog := e.Catalog(dir)
-		catalog.dirty = true
-		rows, err := catalog.List(now)
-		if err != nil {
+		if err := catalog.refresh(now, true); err != nil {
 			return nil, err
 		}
-		out = append(out, rows...)
+		out = append(out, catalog.visibleRecords()...)
 	}
 	return out, nil
 }
@@ -175,7 +161,7 @@ func (e *Engine) beginDeletion(q Record) (*Deletion, error) {
 	if err := RealDirectory(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
-	if data, err := os.ReadFile(path); err == nil {
+	if data, err := storage.ReadFile(path); err == nil {
 		var v any
 		if err := decode(data, &v); err != nil {
 			return nil, err
@@ -319,7 +305,7 @@ func (e *Engine) deletionRequest(q Record) (any, error) {
 		if !SafeName(id) {
 			return nil, errors.New("Invalid asset ID")
 		}
-		err := os.Remove(deletionPath(c, id))
+		err := storage.Remove(deletionPath(c, id))
 		if os.IsNotExist(err) {
 			err = nil
 		}
@@ -332,7 +318,7 @@ func (e *Engine) deletionRequest(q Record) (any, error) {
 		if err := RealDirectory(filepath.Dir(deletionPath(c, id))); err != nil {
 			return nil, err
 		}
-		data, err := os.ReadFile(deletionPath(c, id))
+		data, err := storage.ReadFile(deletionPath(c, id))
 		if err != nil {
 			return nil, err
 		}

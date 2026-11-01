@@ -2,33 +2,28 @@
 package todos
 
 import (
-	"bytes"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
+	events "github.com/aristath/go-automation-events"
 	storage "github.com/aristath/go-storage"
-	"io"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
-	"syscall"
 	"time"
 	"unicode/utf16"
 )
 
 type Object = map[string]any
 
-func object(v any) Object  { r, _ := v.(map[string]any); return r }
-func array(v any) []any    { r, _ := v.([]any); return r }
-func text(v any) string    { r, _ := v.(string); return r }
-func number(v any) float64 { r, _ := v.(float64); return r }
-func finite(v any) bool    { n, ok := v.(float64); return ok && !math.IsNaN(n) && !math.IsInf(n, 0) }
-func integer(v any) bool {
-	return finite(v) && math.Trunc(number(v)) == number(v) && math.Abs(number(v)) <= 9007199254740991
-}
+func object(v any) Object     { r, _ := v.(map[string]any); return r }
+func array(v any) []any       { r, _ := v.([]any); return r }
+func text(v any) string       { r, _ := v.(string); return r }
+func number(v any) float64    { r, _ := v.(float64); return r }
+func finite(v any) bool       { n, ok := v.(float64); return ok && !math.IsNaN(n) && !math.IsInf(n, 0) }
+func integer(v any) bool      { return j.SafeInteger(v) }
 func positive(v any) bool     { return integer(v) && number(v) > 0 }
 func nullableID(v any) bool   { return v == nil || positive(v) }
 func nullableTime(v any) bool { return v == nil || finite(v) }
@@ -48,61 +43,12 @@ func truthy(v any) bool {
 	}
 	return true
 }
-func trim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool {
-		return strings.ContainsRune("\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff", r)
-	})
-}
-func jsonBytes(v any, pretty bool) ([]byte, error) {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	if pretty {
-		e.SetIndent("", "  ")
-	}
-	err := e.Encode(v)
-	return bytes.TrimSuffix(b.Bytes(), []byte{'\n'}), err
-}
-func jsonText(v any) string {
-	b, _ := jsonBytes(v, false)
-	// encoding/json escapes these two separators; JSON.stringify keeps them literal.
-	// Walk escape pairs so a literal "\\u2028" in user text stays escaped text.
-	var result strings.Builder
-	for i := 0; i < len(b); i++ {
-		if b[i] == '\\' && i+1 < len(b) {
-			if i+6 <= len(b) && (string(b[i:i+6]) == "\\u2028" || string(b[i:i+6]) == "\\u2029") {
-				if b[i+5] == '8' {
-					result.WriteRune('\u2028')
-				} else {
-					result.WriteRune('\u2029')
-				}
-				i += 5
-				continue
-			}
-			result.WriteByte(b[i])
-			i++
-		}
-		result.WriteByte(b[i])
-	}
-	return result.String()
-}
-func decode(b []byte, v any) error {
-	d := json.NewDecoder(bytes.NewReader(b))
-	if err := d.Decode(v); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return errors.New("expected one JSON value")
-	}
-	return nil
-}
-func clone(v any) any {
-	b, _ := jsonBytes(v, false)
-	var out any
-	_ = decode(b, &out)
-	return out
-}
-func copyObject(v Object) Object { return object(clone(v)) }
+func trim(s string) string                         { return j.Trim(s) }
+func jsonBytes(v any, pretty bool) ([]byte, error) { return j.Marshal(v, pretty) }
+func jsonText(v any) string                        { return j.MapText(v) }
+func decode(b []byte, v any) error                 { return j.Unmarshal(b, v) }
+func clone(v any) any                              { return j.CloneMap(v) }
+func copyObject(v Object) Object                   { return object(clone(v)) }
 func contains(v []any, x any) bool {
 	for _, a := range v {
 		if reflect.DeepEqual(a, x) {
@@ -146,15 +92,15 @@ func validIDs(v any, self any) bool {
 func validateTodo(r Object) error {
 	for _, key := range []string{"dependencyIds", "dependentIds"} {
 		if ids, ok := r[key].([]any); ok {
-			r[key] = storage.Numbers(ids)
+			r[key] = j.Numbers(ids)
 		}
 	}
 	if value, ok := r["done"]; ok {
-		r["done"] = storage.Bool(value)
+		r["done"] = j.Bool(value)
 	}
 	for _, key := range []string{"id", "revision", "createdAt", "updatedAt", "sortOrder", "recurrenceIndex", "completedAt", "archivedAt", "successorId", "recurrenceParentId"} {
 		if value, ok := r[key]; ok {
-			r[key] = storage.Number(value)
+			r[key] = j.Number(value)
 		}
 	}
 
@@ -198,7 +144,7 @@ func validateTodo(r Object) error {
 func validateState(r Object) error {
 	for _, key := range []string{"revision", "nextId", "sortHighWater"} {
 		if value, ok := r[key]; ok {
-			r[key] = storage.Number(value)
+			r[key] = j.Number(value)
 		}
 	}
 	if r == nil || !positive(r["nextId"]) || !finite(r["sortHighWater"]) || !integer(r["revision"]) || number(r["revision"]) < 0 {
@@ -207,23 +153,7 @@ func validateState(r Object) error {
 	return nil
 }
 func validateOutbox(r Object) error {
-	for _, key := range []string{"revision", "createdAt", "attempts", "nextAttemptAt", "deliveredAt"} {
-		if value, ok := r[key]; ok {
-			r[key] = storage.Number(value)
-		}
-	}
-	if event := object(r["event"]); event != nil {
-		if value, ok := event["occurredAt"]; ok {
-			event["occurredAt"] = storage.Number(value)
-		}
-	}
-	event := object(r["event"])
-	valid := r != nil && integer(r["revision"]) && number(r["revision"]) >= 0 && event != nil && isString(event["id"]) && text(event["id"]) != "" && isString(event["kind"]) && finite(event["occurredAt"]) && object(event["payload"]) != nil && finite(r["createdAt"]) && integer(r["attempts"]) && number(r["attempts"]) >= 0 && finite(r["nextAttemptAt"])
-	v, ok := r["lastError"]
-	valid = valid && ok && (v == nil || isString(v))
-	v, ok = r["deliveredAt"]
-	valid = valid && ok && nullableTime(v)
-	if !valid {
+	if err := events.ValidateReceipt(r); err != nil {
 		return errors.New("Invalid todo automation outbox record")
 	}
 	return nil
@@ -237,23 +167,10 @@ func taskPath(r Object) string {
 func realDirectory(path string) error { return storage.RealDirectory(path) }
 
 func readJSON(path string, validate func(Object) error) (Object, error) {
-	if err := realDirectory(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: err}
-	}
-	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
+	b, err := storage.ReadRegularFile(path)
+	if errors.Is(err, storage.ErrNotRegular) {
 		return nil, errors.New("Todo records must be regular files")
 	}
-	b, err := io.ReadAll(f)
 	if err != nil {
 		return nil, err
 	}
@@ -269,9 +186,9 @@ func readJSON(path string, validate func(Object) error) (Object, error) {
 }
 
 // These filesystem seams exercise the same pre/post-publication failures as the predecessor.
-var renameFile = os.Rename
+var renameFile = storage.Rename
 var syncFile = (*os.File).Sync
-var removeFile = os.Remove
+var removeFile = storage.Remove
 var readRecord = readJSON
 
 func flushDirectory(path string) error { return storage.FlushDirectory(path, syncFile) }

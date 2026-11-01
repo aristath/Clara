@@ -526,3 +526,33 @@ func TestLargeTranscriptAboveOldResponseLimitIsCached(t *testing.T) {
 		t.Fatalf("large cache missed: %d requests", backend.attempts)
 	}
 }
+
+func TestTranscriptionKeepsSymlinkedCacheAndReusesResult(t *testing.T) {
+	engine, backend, path := fixture(t, 1)
+	real := filepath.Join(t.TempDir(), "real-cache")
+	if err := os.Mkdir(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, engine.config.CacheDir); err != nil {
+		t.Fatal(err)
+	}
+	first, err := engine.Transcribe(context.Background(), path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := engine.Transcribe(context.Background(), path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first, second) || backend.attempts != 1 {
+		t.Fatal("recognition was repeated instead of reusing the published cache", backend.attempts, first, second)
+	}
+	entries, err := os.ReadDir(real)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	info, err := entries[0].Info()
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal(info, err)
+	}
+}

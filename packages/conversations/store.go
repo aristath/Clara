@@ -6,7 +6,6 @@ import (
 	"fmt"
 	storage "github.com/aristath/go-storage"
 	"github.com/aristath/go-storage/jsonvalue"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,7 +52,7 @@ func Path(directory, id string) (string, error) {
 	existing := []string{}
 	for _, root := range paths {
 		p := filepath.Join(root, id+".md")
-		if _, e := os.Lstat(p); e == nil {
+		if _, e := storage.Lstat(p); e == nil {
 			existing = append(existing, p)
 		} else if !errors.Is(e, os.ErrNotExist) {
 			return "", e
@@ -74,7 +73,7 @@ func Files(directory string) ([]any, error) {
 	}
 	files := map[string]string{}
 	for _, root := range paths {
-		entries, e := os.ReadDir(root)
+		entries, e := storage.ReadDir(root)
 		if errors.Is(e, os.ErrNotExist) {
 			continue
 		}
@@ -104,7 +103,7 @@ func Files(directory string) ([]any, error) {
 	return out, nil
 }
 func Fingerprint(path string) (string, error) {
-	info, e := os.Lstat(path)
+	info, e := storage.Lstat(path)
 	if e != nil {
 		return "", e
 	}
@@ -115,17 +114,11 @@ func Fingerprint(path string) (string, error) {
 	return fmt.Sprintf("%d:%d:%d:%d", stat.Ino, stat.Size, stat.Mtim.Sec*1e9+stat.Mtim.Nsec, stat.Ctim.Sec*1e9+stat.Ctim.Nsec), nil
 }
 func readText(path string) (string, error) {
-	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if e != nil {
-		return "", e
+	data, err := storage.ReadRegularFile(path)
+	if err == nil && !utf8.Valid(data) {
+		data, err = textunicode.UTF8.NewDecoder().Bytes(data)
 	}
-	file := os.NewFile(uintptr(fd), path)
-	defer file.Close()
-	data, e := io.ReadAll(file)
-	if e == nil && !utf8.Valid(data) {
-		data, e = textunicode.UTF8.NewDecoder().Bytes(data)
-	}
-	return string(data), e
+	return string(data), err
 }
 func Read(directory, id string) (*Object, error) {
 	if e := realDirectory(directory); e != nil {
@@ -177,9 +170,9 @@ func rememberDocumentLocked(path, revision string, chat *Object) {
 }
 func syncDirectory(path string) error { return storage.FlushDirectory(path, (*os.File).Sync) }
 func Atomic(path, text string, exclusive bool) error {
-	publish := os.Rename
+	publish := storage.Rename
 	if exclusive {
-		publish = os.Link
+		publish = storage.Link
 	}
 	_, err := storage.AtomicWrite(path, []byte(jsonvalue.UTF8(text)), publish, (*os.File).Sync)
 	return err
@@ -225,7 +218,7 @@ func Place(directory string, m *Object) error {
 	if source == target {
 		return nil
 	}
-	if _, e = os.Lstat(source); errors.Is(e, os.ErrNotExist) {
+	if _, e = storage.Lstat(source); errors.Is(e, os.ErrNotExist) {
 		return nil
 	}
 	if _, e = Fingerprint(source); e != nil {
@@ -234,13 +227,13 @@ func Place(directory string, m *Object) error {
 	if e = realDirectory(filepath.Dir(target)); e != nil {
 		return e
 	}
-	if e = os.MkdirAll(filepath.Dir(target), 0700); e != nil {
+	if e = storage.MkdirAllDurable(filepath.Dir(target), 0700, (*os.File).Sync); e != nil {
 		return e
 	}
-	if _, e = os.Lstat(target); e == nil {
+	if _, e = storage.Lstat(target); e == nil {
 		return fmt.Errorf("Conversation destination already exists")
 	}
-	if e = os.Rename(source, target); e != nil {
+	if e = storage.Rename(source, target); e != nil {
 		return e
 	}
 	if e = syncDirectory(filepath.Dir(source)); e != nil {
@@ -355,12 +348,12 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 }
 func sequence(directory string) (float64, error) {
 	path := filepath.Join(directory, ".message-sequence")
-	info, e := os.Lstat(path)
+	info, e := storage.Lstat(path)
 	if e == nil {
 		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 			return 0, fmt.Errorf("Message sequence must be a regular file")
 		}
-		text, e := os.ReadFile(path)
+		text, e := storage.ReadFile(path)
 		if e != nil {
 			return 0, e
 		}
@@ -459,9 +452,9 @@ func runStore(r *Object) (any, error) {
 			return nil, e
 		}
 		if truth(r.Get("create")) {
-			return true, os.MkdirAll(directory, 0700)
+			return true, storage.MkdirAllDurable(directory, 0700, (*os.File).Sync)
 		}
-		_, e := os.Lstat(directory)
+		_, e := storage.Lstat(directory)
 		if errors.Is(e, os.ErrNotExist) {
 			return false, nil
 		}
@@ -471,12 +464,12 @@ func runStore(r *Object) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		return nil, os.Remove(path)
+		return nil, storage.Remove(path)
 	case "next-id", "seed-ids":
 		if e := realDirectory(directory); e != nil {
 			return nil, e
 		}
-		if e := os.MkdirAll(directory, 0700); e != nil {
+		if e := storage.MkdirAllDurable(directory, 0700, (*os.File).Sync); e != nil {
 			return nil, e
 		}
 		previous, e := sequence(directory)
@@ -494,7 +487,7 @@ func runStore(r *Object) (any, error) {
 			} else {
 				next = previous
 			}
-			if _, e = os.Lstat(filepath.Join(directory, ".message-sequence")); e == nil && previous >= num(v) {
+			if _, e = storage.Lstat(filepath.Join(directory, ".message-sequence")); e == nil && previous >= num(v) {
 				return nil, nil
 			}
 		}

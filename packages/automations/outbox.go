@@ -3,138 +3,48 @@ package automations
 import (
 	"errors"
 	"fmt"
+	events "github.com/aristath/go-automation-events"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"math"
 	"os"
 	"sort"
-	"strings"
-	"unicode/utf16"
 )
 
-func units(s string) []uint16 {
-	out := []uint16{}
-	for len(s) > 0 {
-		r, n := j.Rune(s)
-		s = s[n:]
-		if r > 0xffff {
-			a, b := utf16.EncodeRune(r)
-			out = append(out, uint16(a), uint16(b))
-		} else {
-			out = append(out, uint16(r))
-		}
-	}
-	return out
-}
-func jsLess(a, b string) bool {
-	x, y := units(a), units(b)
-	for i := 0; i < len(x) && i < len(y); i++ {
-		if x[i] != y[i] {
-			return x[i] < y[i]
-		}
-	}
-	return len(x) < len(y)
-}
-func canonical(v any) (string, error) {
-	switch x := v.(type) {
-	case *Object:
-		keys := x.Keys()
-		sort.Slice(keys, func(i, k int) bool { return jsLess(keys[i], keys[k]) })
-		out := []string{}
-		for _, key := range keys {
-			s, e := canonical(x.Get(key))
-			if e != nil {
-				return "", e
-			}
-			out = append(out, j.Quote(key)+":"+s)
-		}
-		return "{" + strings.Join(out, ",") + "}", nil
-	case []any:
-		out := []string{}
-		for _, value := range x {
-			s, e := canonical(value)
-			if e != nil {
-				return "", e
-			}
-			out = append(out, s)
-		}
-		return "[" + strings.Join(out, ",") + "]", nil
-	case float64:
-		if math.IsInf(x, 0) || math.IsNaN(x) {
-			return "", errors.New("canonicalJsonLoose: non-finite number " + jsText(x))
-		}
-		return string(j.Encode(x)), nil
-	case nil, string, bool:
-		return string(j.Encode(x)), nil
-	default:
-		return "", errors.New("canonicalJsonLoose: unsupported value type")
-	}
-}
+func canonical(v any) (string, error) { return j.Canonical(v) }
 func normalizeEvent(input *Object, evaluation bool) (*Object, error) {
-	if input == nil {
-		return nil, errors.New("automation_event_invalid")
+	out, err := events.Normalize(input, func(v any, n int, code string) (string, error) { return bounded(v, n, code, true) })
+	if err != nil {
+		return nil, err
 	}
-	id, e := bounded(input.Get("id"), 200, "automation_event_id_invalid", true)
-	if e != nil {
-		return nil, e
-	}
-	kind, e := oneOf(input.Get("kind"), []string{"time", "calendar", "todo", "clara"}, "automation_event_kind_invalid")
-	if e != nil {
-		return nil, e
-	}
-	if !safe(input.Get("occurredAt")) || num(input.Get("occurredAt")) < 0 {
-		return nil, errors.New("automation_event_time_invalid")
-	}
-	payload, e := plain(input.Get("payload"), "automation_event_payload_invalid")
-	if e != nil {
-		return nil, e
-	}
-	if evaluation && len(j.Encode(payload)) > 240*1024 {
-		return nil, errors.New("automation_event_payload_too_large")
-	}
-	out := newObject("id", id, "kind", kind, "occurredAt", input.Get("occurredAt"), "payload", clone(payload))
-	if input.Has("targetRuleId") {
-		var target string
-		if evaluation {
-			target, e = ruleID(input.Get("targetRuleId"), "automation_event_lineage_invalid")
-		} else {
-			target, e = bounded(input.Get("targetRuleId"), 200, "automation_event_target_invalid", true)
+	if evaluation {
+		if len(j.Encode(out.Get("payload"))) > 240*1024 {
+			return nil, errors.New("automation_event_payload_too_large")
 		}
-		if e != nil {
-			return nil, e
-		}
-		out.Set("targetRuleId", target)
-	}
-	if evaluation && kind == "time" && !out.Has("targetRuleId") {
-		return nil, errors.New("automation_time_target_required")
-	}
-	if input.Has("lineageRuleIds") {
-		source, ok := input.Get("lineageRuleIds").([]any)
-		if !ok {
-			return nil, errors.New("automation_event_lineage_invalid")
-		}
-		lineage := []any{}
-		seen := map[string]bool{}
-		for _, v := range source {
-			var id string
-			if evaluation {
-				id, e = ruleID(v, "automation_event_lineage_invalid")
-			} else {
-				id, e = bounded(v, 200, "automation_event_lineage_invalid", true)
+		if out.Has("targetRuleId") {
+			id, err := ruleID(out.Get("targetRuleId"), "automation_event_lineage_invalid")
+			if err != nil {
+				return nil, err
 			}
-			if e != nil {
-				return nil, e
-			}
-			if seen[id] {
-				return nil, errors.New("automation_event_lineage_invalid")
-			}
-			seen[id] = true
-			lineage = append(lineage, id)
+			out.Set("targetRuleId", id)
 		}
-		if len(lineage) > 8 {
-			return nil, errors.New("automation_event_lineage_invalid")
+		if out.Get("kind") == "time" && !out.Has("targetRuleId") {
+			return nil, errors.New("automation_time_target_required")
 		}
-		if len(lineage) > 0 {
-			out.Set("lineageRuleIds", lineage)
+		if out.Has("lineageRuleIds") {
+			values := []any{}
+			seen := map[string]bool{}
+			for _, v := range arr(out.Get("lineageRuleIds")) {
+				id, err := ruleID(v, "automation_event_lineage_invalid")
+				if err != nil {
+					return nil, err
+				}
+				if seen[id] {
+					return nil, errors.New("automation_event_lineage_invalid")
+				}
+				seen[id] = true
+				values = append(values, id)
+			}
+			out.Set("lineageRuleIds", values)
 		}
 	}
 	return out, nil
@@ -173,7 +83,10 @@ func (s *store) enqueue(event *Object, createdAt float64) (any, error) {
 			}
 			return false, nil
 		}
-		entry := newObject("event", event, "createdAt", createdAt, "deliveredAt", nil, "attempts", 0, "nextAttemptAt", createdAt, "lastError", nil)
+		entry, err := events.Receipt(event, createdAt)
+		if err != nil {
+			return nil, err
+		}
 		return true, s.files.put("events", id, entry, []any{"event"})
 	})
 }
@@ -191,7 +104,11 @@ func (s *store) outbox(op string, q *Object, now float64) (any, error) {
 	}
 	switch op {
 	case "eventEnqueue":
-		return s.enqueue(obj(q.Get("event")), num(fallback(q.Get("createdAt"), now)))
+		created := j.Number(fallback(q.Get("createdAt"), now))
+		if !safe(created) || num(created) < 0 {
+			return nil, errors.New("automation_event_created_at_invalid")
+		}
+		return s.enqueue(obj(q.Get("event")), num(created))
 	case "eventHas":
 		value, e := s.files.read("events", id)
 		return value != nil, e
@@ -259,8 +176,7 @@ func (s *store) outbox(op string, q *Object, now float64) (any, error) {
 				next.Set("lastError", nil)
 				return true, s.files.put("events", id, next, []any{"event"})
 			}
-			attempts := math.Min(num(current.Get("attempts"))+1, 1000000)
-			at := now + math.Min(3600000, 1000*math.Pow(2, math.Min(attempts-1, 12)))
+			attempts, at := events.Failure(now, num(current.Get("attempts")))
 			message, e := bounded(q.Get("error"), 1000, "automation_event_error_invalid", true)
 			if e != nil {
 				return nil, e

@@ -1,6 +1,6 @@
 package store
 
-import outbox "github.com/aristath/go-storage/outbox"
+import outbox "github.com/aristath/go-automation-events"
 
 func newEvent(input Object, createdAt any) (Object, error) {
 	return outbox.New(input, createdAt, boundedText)

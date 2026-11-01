@@ -13,6 +13,14 @@ interface Reply<T> {
 	error?: ErrorDetail & { kind: "domain" | "storage" | "pending" | "pending-before" }
 	completed?: string[]
 	deferred?: Record<string, unknown>[]
+	owner?: string
+	restoreInventory?: boolean
+	inventory?: {
+		directory: { path: string; id: string } | null
+		revision: number
+		added: string[]
+		removed: string[]
+	}
 }
 function errorCause(detail: ErrorDetail | undefined): Error | undefined {
 	return detail ? new Error(detail.message, { cause: errorCause(detail.cause) }) : undefined
@@ -54,20 +62,43 @@ export class PlaybookFiles {
 	private staging = false
 	private retained = new Map<string, NonNullable<Prepared>>()
 	private deferred: Record<string, unknown>[] = []
+	private owner?: string
+	private directory: { path: string; id: string } | null = null
+	private metadata = new Set<string>()
+	private inventoryRevision = 0
 	constructor(readonly root: string) {}
 	query<T>(op: string, request: Record<string, unknown> = {}): T {
 		let reply: Reply<T>
 		try {
-			reply = playbookQuery<Reply<T>>({
-				directory: this.root,
-				handle: this.handle,
-				op,
-				retained: [...this.retained.values()],
-				deferred: this.deferred,
-				...request,
-			})
+			let restoreInventory = false
+			for (;;) {
+				reply = playbookQuery<Reply<T>>({
+					directory: this.root,
+					handle: this.handle,
+					op,
+					retained: [...this.retained.values()],
+					deferred: this.deferred,
+					...request,
+					owner: this.owner,
+					inventoryRevision: this.inventoryRevision,
+					...(restoreInventory
+						? { inventory: { directory: this.directory, metadata: [...this.metadata] } }
+						: {}),
+				})
+				if (!reply.restoreInventory) break
+				this.owner = reply.owner
+				this.inventoryRevision = 0
+				restoreInventory = true
+			}
 		} catch (cause) {
 			throw new PlaybookStorageError("Playbook engine unavailable", { cause })
+		}
+		this.owner = reply.owner
+		if (reply.inventory) {
+			this.directory = reply.inventory.directory
+			this.inventoryRevision = reply.inventory.revision
+			for (const path of reply.inventory.added) this.metadata.add(path)
+			for (const path of reply.inventory.removed) this.metadata.delete(path)
 		}
 		for (const name of reply.completed ?? []) this.retained.delete(name)
 		if (reply.deferred) this.deferred = reply.deferred

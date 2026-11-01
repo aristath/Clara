@@ -2,6 +2,7 @@ package media
 
 import (
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"maps"
 	"os"
 	"path/filepath"
@@ -16,7 +17,7 @@ type signature struct {
 }
 
 func fileSignature(path string) signature {
-	i, e := os.Lstat(path)
+	i, e := storage.Lstat(path)
 	if e != nil {
 		if os.IsNotExist(e) {
 			return signature{state: "missing"}
@@ -109,10 +110,13 @@ func (c *Catalog) Get(id string) (Record, error) {
 }
 func (c *Catalog) List(now float64) ([]Record, error) {
 	if c.dirty || now-c.scannedAt >= 1000 {
-		if e := c.refresh(now); e != nil {
+		if e := c.refresh(now, false); e != nil {
 			return nil, e
 		}
 	}
+	return c.visibleRecords(), nil
+}
+func (c *Catalog) visibleRecords() []Record {
 	out := []Record{}
 	for _, id := range c.order {
 		r := c.records[id]
@@ -120,14 +124,17 @@ func (c *Catalog) List(now float64) ([]Record, error) {
 			out = append(out, cloneRecord(r))
 		}
 	}
-	return out, nil
+	return out
 }
-func (c *Catalog) refresh(now float64) error {
+func (c *Catalog) refresh(now float64, strict bool) error {
 	if e := RealDirectory(c.Directory); e != nil {
 		return e
 	}
-	entries, e := os.ReadDir(c.Directory)
+	entries, e := storage.ReadDir(c.Directory)
 	if e != nil {
+		if strict && !os.IsNotExist(e) {
+			return e
+		}
 		if os.IsNotExist(e) {
 			c.records = map[string]Record{}
 			c.signatures = map[string]signature{}
@@ -137,6 +144,36 @@ func (c *Catalog) refresh(now float64) error {
 		}
 		c.scannedAt = now
 		return nil
+	}
+	read := c.read
+	if strict {
+		// Validate the complete deletion inventory before changing the catalog or
+		// finishing tombstones. Reconciliation reuses these reads and signatures.
+		type observed struct {
+			record    Record
+			signature signature
+		}
+		snapshot := map[string]observed{}
+		for _, entry := range entries {
+			if !strings.HasSuffix(entry.Name(), ".meta.json") {
+				continue
+			}
+			id := strings.TrimSuffix(entry.Name(), ".meta.json")
+			path := filepath.Join(c.Directory, entry.Name())
+			sig := fileSignature(path)
+			r, err := readRecord(path, id)
+			if err != nil {
+				return err
+			}
+			snapshot[id] = observed{r, sig}
+		}
+		read = func(id string) (Record, error) {
+			entry := snapshot[id]
+			c.set(id, entry.record)
+			c.signatures[id] = entry.signature
+			delete(c.warnings, id)
+			return entry.record, nil
+		}
 	}
 	ids := map[string]bool{}
 	for _, entry := range entries {
@@ -148,7 +185,7 @@ func (c *Catalog) refresh(now float64) error {
 			continue
 		}
 		ids[id] = true
-		r, e := c.read(id)
+		r, e := read(id)
 		if e != nil {
 			return e
 		}
