@@ -24,7 +24,7 @@ import { compactSegments } from "../chat/compact-view"
 import type { Settings } from "$lib/types/settings"
 
 const recipe = validateRecipe("remember", recipeJson)
-function parse(text: string, normal = true, chunks = [...text]) {
+async function parse(text: string, normal = true, chunks = [...text]) {
 	let visible = ""
 	const invocations: ShortcodeInvocation[] = []
 	const p = new ShortcodeParser(
@@ -32,18 +32,18 @@ function parse(text: string, normal = true, chunks = [...text]) {
 		(t) => (visible += t),
 		(v) => invocations.push(v),
 	)
-	chunks.forEach((t) => p.push(t))
-	p.finish(normal)
+	for (const chunk of chunks) await p.push(chunk)
+	await p.finish(normal)
 	return { visible, invocations }
 }
 afterEach(async () => {
 	await stopToolJobs()
 	vi.restoreAllMocks()
 })
-it("preserves inline prose and exact bodies, with independent visibility and forgiving defaults", () => {
+it("preserves inline prose and exact bodies, with independent visibility and forgiving defaults", async () => {
 	const text =
 		'First <remember>John prefers books &amp; maps.</remember>\nThen <remember hidden="true">Mary recommended a book.</remember> thank you. <remember hidden="false">John borrowed the recommended book.</remember>'
-	const expected = parse(text)
+	const expected = await parse(text)
 	expect(expected.visible).toBe(
 		"First John prefers books &amp; maps.\nThen  thank you. John borrowed the recommended book.",
 	)
@@ -53,22 +53,22 @@ it("preserves inline prose and exact bodies, with independent visibility and for
 		"John borrowed the recommended book.",
 	])
 	for (let i = 0; i <= text.length; i++)
-		expect(parse(text, true, [text.slice(0, i), text.slice(i)])).toEqual(expected)
-	expect(parse('<remember hiden="yes">Private.</remember>').visible).toBe("")
-	expect(parse('<remember hidden="invalid">Visible.</remember>').visible).toBe("Visible.")
+		expect(await parse(text, true, [text.slice(0, i), text.slice(i)])).toEqual(expected)
+	expect((await parse('<remember hiden="yes">Private.</remember>')).visible).toBe("")
+	expect((await parse('<remember hidden="invalid">Visible.</remember>')).visible).toBe("Visible.")
 	expect(() => validateRecipe("invalid", { ...recipe, name: "invalid", hide_content_prop: "missing" })).toThrow(
 		"boolean property",
 	)
 })
-it("never executes cancelled fragments or leaks their hidden bodies, and recovers only normal endings", () => {
+it("never executes cancelled fragments or leaks their hidden bodies, and recovers only normal endings", async () => {
 	for (const text of [
 		'Before <remember hidden="true">Private incomplete',
 		'Before <remember hidden="true">Private incomplete</remember',
 	]) {
-		expect(parse(text, false)).toEqual({ visible: "Before ", invocations: [] })
-		expect(parse(text).invocations).toHaveLength(1)
+		expect(await parse(text, false)).toEqual({ visible: "Before ", invocations: [] })
+		expect((await parse(text)).invocations).toHaveLength(1)
 	}
-	expect(parse('<remember hidden="true"', false).visible).toBe("")
+	expect((await parse('<remember hidden="true"', false)).visible).toBe("")
 	for (const text of [
 		"`<remember>Example.</remember>`",
 		"> <remember>Example.</remember>\n",
@@ -76,7 +76,7 @@ it("never executes cancelled fragments or leaks their hidden bodies, and recover
 		"```xml\n<remember>Example.</remember>\n```",
 		"<think><remember>Reasoning.</remember></think>",
 	])
-		expect(parse(text).invocations).toEqual([])
+		expect((await parse(text)).invocations).toEqual([])
 })
 it("saves through the dispatcher, preserves origin, replays safely and participates in semantic recall", async () => {
 	const embedInputs: string[] = []
@@ -131,8 +131,10 @@ it("saves through the dispatcher, preserves origin, replays safely and participa
 	const input = { run, requestIndex: 0, workspace: "/tmp", toolExposure: exposure }
 	const engine = markdownMemoryEngine(config)
 	try {
-		const invocations = parse(
-			'I remember <remember>John prefers illustrated library books.</remember> <remember hidden="true">Mary recommended an astronomy book.</remember><remember hidden="true">John prefers illustrated library books.</remember>',
+		const invocations = (
+			await parse(
+				'I remember <remember>John prefers illustrated library books.</remember> <remember hidden="true">Mary recommended an astronomy book.</remember><remember hidden="true">John prefers illustrated library books.</remember>',
+			)
 		).invocations
 		for (const invocation of invocations) {
 			const receipt = await executeShortcode(invocation, input)
@@ -231,7 +233,7 @@ it("reports denied and empty captures without publishing a memory", async () => 
 		signal: run.abort.signal,
 	})
 	try {
-		const invocations = parse("<remember>John prefers books.</remember><remember/>").invocations
+		const invocations = (await parse("<remember>John prefers books.</remember><remember/>")).invocations
 		for (const invocation of invocations) {
 			const result = await executeShortcode(invocation, { run, requestIndex: 0, workspace: "/tmp", toolExposure })
 			expect(JSON.stringify(result.messages)).toContain("failed")

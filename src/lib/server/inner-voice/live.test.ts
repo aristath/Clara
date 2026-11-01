@@ -75,8 +75,8 @@ it.skipIf(!config.url)(
 				() => undefined,
 				(value) => (invocation = value),
 			)
-			parser.push(`<inner-thought>${text}</inner-thought>`)
-			parser.finish()
+			await parser.push(`<inner-thought>${text}</inner-thought>`)
+			await parser.finish()
 			try {
 				const receipt = await executeShortcode(invocation!, {
 					run,

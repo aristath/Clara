@@ -17,8 +17,8 @@ const settings: Settings = {
 	workspace: "/tmp",
 	mcpServers: [],
 }
-beforeAll(() => {
-	new ShortcodeStore().save("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
+beforeAll(async () => {
+	await new ShortcodeStore().save("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
 })
 function exposure(denied = false, blacklisted = false) {
 	return createRunToolExposure({
@@ -94,11 +94,11 @@ it("keeps catalogue data user-scoped and out of denied, disabled and tool-only c
 		})
 		const store = new ShortcodeStore()
 		const saved = store.readRecipe("sfx")
-		store.save("sfx", { ...saved.recipe, enabled: false })
+		await store.save("sfx", { ...saved.recipe, enabled: false })
 		try {
 			expect((await prepareSystemContext(input)).render()).not.toContain("visible-preset")
 		} finally {
-			store.save("sfx", saved.recipe)
+			await store.save("sfx", saved.recipe)
 		}
 	})
 })

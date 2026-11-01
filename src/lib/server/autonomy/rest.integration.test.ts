@@ -93,7 +93,7 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 					permissionScope: { profile: "chat", settings: {}, sessionId },
 					signal: run.abort.signal,
 				})
-				const snapshot = new ShortcodeStore().save("rest", restRecipe)
+				const snapshot = await new ShortcodeStore().save("rest", restRecipe)
 				const available = loadShortcodeSnapshot(exposure.availableDefinitions!())
 				expect(available.recipes.map(({ recipe }) => recipe.name)).toContain("rest")
 				exposure.setInlineActions!(available.recipes)
@@ -118,8 +118,8 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 								invocation = value
 							},
 						)
-						parser.push(raw)
-						parser.finish()
+						await parser.push(raw)
+						await parser.finish()
 						const execution = await executeShortcode(invocation!, {
 							run,
 							requestIndex: requestIndex++,

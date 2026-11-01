@@ -39,7 +39,9 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [instructions](../src/lib/server/instructions): Core adapters and prompt rendering for
   [Go instructions](../packages/instructions), which owns agents, skills, frontmatter,
   shared file overlays and discovery caching through the shared storage package.
-  Settings retain their separate TypeScript object merging.
+- [shortcodes](../src/lib/server/shortcodes): Core execution, permission and prompt
+  adapters for [Go inline actions](../packages/shortcodes), which owns recipes,
+  streaming interpretation and invocation planning through the shared storage package.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
   recognition, host audio, breathing, and Himalaya adapters.

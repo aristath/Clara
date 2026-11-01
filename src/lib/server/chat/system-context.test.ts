@@ -43,7 +43,7 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 	})
 	const input = { settings, workspace: "/tmp", exposure }
 	try {
-		store.save("notice", definition)
+		await store.save("notice", definition)
 		const first = await prepareSystemContext(input)
 		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual(["tools_list"])
 		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
@@ -54,18 +54,18 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
 		expect(discovered?.tools).toEqual([])
 		expect(JSON.stringify(exposure.visibleTools())).not.toContain("inline-actions")
-		store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
+		await store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
 		await prepareSystemContext(input)
 		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
 			"All properties are optional and have defaults",
 		)
 		expect(first.shortcodes[0].recipe.props.mood.default).toBe("calm")
-		store.save("notice", { ...definition, enabled: false })
+		await store.save("notice", { ...definition, enabled: false })
 		await prepareSystemContext(input)
 		expect(exposure.inlineActionCorrection!("notice")).toBeUndefined()
 		expect(exposure.inlineActionCorrection!('notice mood="happy"/')).toBeUndefined()
 		expect(exposure.visibleTools()).toHaveLength(1)
-		store.save("notice", definition)
+		await store.save("notice", definition)
 		await prepareSystemContext(input)
 		await prepareSystemContext({ ...input, kind: "tool" })
 		expect(exposure.visibleTools()).toHaveLength(1)
@@ -89,7 +89,7 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 		await prepareSystemContext({ ...input, exposure: denied })
 		expect(denied.visibleTools()).toHaveLength(1)
 		expect(denied.inlineActionCorrection!('notice mood="happy"/')).toBeUndefined()
-		store.save("notice", { ...definition, tool_call: "not_a_real_backend" })
+		await store.save("notice", { ...definition, tool_call: "not_a_real_backend" })
 		const invalid = await prepareSystemContext(input)
 		expect(invalid.shortcodes).toHaveLength(0)
 		expect(exposure.visibleTools()).toHaveLength(1)

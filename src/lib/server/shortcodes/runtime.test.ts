@@ -44,15 +44,15 @@ const definition = {
 	tool_call: "set_status",
 	tool_call_args: { text: "$content" },
 }
-function invocation(text = "Shortcode integration status"): ShortcodeInvocation {
+async function invocation(text = "Shortcode integration status"): Promise<ShortcodeInvocation> {
 	let invocation: ShortcodeInvocation | undefined
 	const parser = new ShortcodeParser(
 		[{ recipe: validateRecipe("signal", definition), revision: "version" }],
 		() => undefined,
 		(c) => (invocation = c),
 	)
-	parser.push(`<signal>${text}</signal>`)
-	parser.finish()
+	await parser.push(`<signal>${text}</signal>`)
+	await parser.finish()
 	return invocation!
 }
 let sessionNumber = 0
@@ -77,6 +77,7 @@ function context(denied = false) {
 }
 afterEach(async () => {
 	await stopToolJobs()
+	vi.restoreAllMocks()
 })
 describe("shortcode execution through real tools and persisted chat", () => {
 	it("redirects every available recipe name, including new elements, without advertising or executing it", async () => {
@@ -138,8 +139,8 @@ describe("shortcode execution through real tools and persisted chat", () => {
 				() => undefined,
 				(invocation) => (value = invocation),
 			)
-			parser.push("<inner-thought>Why does this idea feel unfinished?</inner-thought>")
-			parser.finish()
+			await parser.push("<inner-thought>Why does this idea feel unfinished?</inner-thought>")
+			await parser.finish()
 			try {
 				const receipt = await executeShortcode(value!, input)
 				expect(JSON.stringify(receipt.messages)).toContain("Private thought started.")
@@ -205,35 +206,44 @@ describe("shortcode execution through real tools and persisted chat", () => {
 				call = c
 			},
 		)
-		parser.push("<set_status>Real inline status</set_status>")
-		parser.finish()
+		await parser.push("<set_status>Real inline status</set_status>")
+		await parser.finish()
+		const created = vi.spyOn(getToolJobExecutor().store, "create")
 		await executeShortcode(call!, input)
-		const jobs = getToolJobExecutor()
-			.store.list()
-			.filter((j) => j.owner.runId === input.run.id)
-		expect(jobs).toHaveLength(1)
-		await getToolJobExecutor().wait(jobs[0].id)
+		expect(created).toHaveBeenCalledTimes(1)
+		expect(created.mock.calls[0][0]).toMatchObject({ name: "set_status", args: { text: "Real inline status" } })
+		expect(input.run.streamEvents.findLast((event) => event.type === "tool_result")).toMatchObject({
+			shortcode: { status: "completed" },
+		})
 		expect(readClaraStatus().text).toBe("Real inline status")
 		finishRun(input.run, "done")
 	})
 	it("gives new retry actions a distinct identity even at the same source offset", async () => {
 		const input = context()
+		const created = vi.spyOn(getToolJobExecutor().store, "create")
 		try {
-			await executeShortcode(invocation("First accepted status"), input)
-			await executeShortcode(invocation("Different status after retry"), { ...input, generationAttempt: 1 })
+			await executeShortcode(await invocation("First accepted status"), input)
+			await executeShortcode(await invocation("Different status after retry"), { ...input, generationAttempt: 1 })
+			// Delivered jobs may already be pruned while the asynchronous parser
+			// accepts the next action. Inspect admissions and retained receipts.
+			expect(created).toHaveBeenCalledTimes(2)
+			const calls = input.run.streamEvents.filter((event) => event.type === "tool_call")
+			expect(calls).toHaveLength(2)
+			expect(calls[0].id).not.toBe(calls[1].id)
 			expect(
-				getToolJobExecutor()
-					.store.list()
-					.filter((job) => job.owner.runId === input.run.id),
-			).toHaveLength(2)
+				input.run.streamEvents
+					.filter((event) => event.type === "tool_result")
+					.map((event) => event.shortcode?.status),
+			).toEqual(["completed", "completed"])
 			expect(readClaraStatus().text).toBe("Different status after retry")
 		} finally {
+			created.mockRestore()
 			finishRun(input.run, "done")
 		}
 	})
 	it("persists original markup, accepts one durable job, delivers its receipt and never repeats it on replay", async () => {
 		const input = context(),
-			value = invocation()
+			value = await invocation()
 		expect(
 			input.toolExposure.availableDefinitions!().some(
 				(t) => t.type === "function" && t.function.name === "set_status",
@@ -241,11 +251,16 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		).toBe(true)
 		const visible = input.toolExposure.visibleTools()
 		expect(visible.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(false)
-		const messages = await executeShortcode(value, input)
 		const store = getToolJobExecutor().store
-		const job = store.list().find((j) => j.owner.runId === input.run.id)!
-		await getToolJobExecutor().wait(job.id)
-		expect(job.name).toBe("set_status")
+		const created = vi.spyOn(store, "create"),
+			finished = vi.spyOn(store, "finish")
+		const messages = await executeShortcode(value, input)
+		expect(created).toHaveBeenCalledTimes(1)
+		expect(created.mock.calls[0][0]).toMatchObject({ name: "set_status", args: { text: value.content } })
+		expect(finished.mock.results.find((result) => result.type === "return")?.value).toMatchObject({
+			name: "set_status",
+			status: "succeeded",
+		})
 		expect(
 			messages.messages.some(
 				(m) => m.role === "system" && typeof m.content === "string" && m.content.includes("completed"),
@@ -263,7 +278,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		).toBe(true)
 		// Admission uses the same ordinary job identity after a retry.
 		await executeShortcode(value, input)
-		expect(store.list().filter((j) => j.owner.runId === input.run.id)).toHaveLength(1)
+		expect(created).toHaveBeenCalledTimes(1)
 		finishRun(input.run, "done")
 		const saved = chatStore()
 			.messages(input.run.sessionId)
@@ -288,15 +303,18 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			shortcode: { raw: value.raw },
 		})
 		expect(store.list()).toHaveLength(before)
-		const reopened = new ToolJobStore(store.root)
-		expect(reopened.get(job.id)?.status).toBe("succeeded")
+		const source = chatStore()
+		const reopened = new FileChatStore(source.directory, source.userId, false)
+		expect(reopened.messages(input.run.sessionId).find((message) => message.id === saved.id)?.content).toEqual(
+			saved.content,
+		)
 	})
 	it("does not repeat immediate tools that do not use a background job", async () => {
 		const input = context()
 		const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Immediate action completed" }))
 		input.toolExposure.dispatch = undefined
 		input.toolExposure.execute = execute
-		const value = invocation()
+		const value = await invocation()
 		await executeShortcode(value, input)
 		await executeShortcode(value, input)
 		expect(execute).toHaveBeenCalledOnce()
@@ -307,14 +325,14 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(loadShortcodeSnapshot(input.toolExposure.availableDefinitions!(), new ShortcodeStore()).recipes).toEqual(
 			[],
 		)
-		const messages = await executeShortcode(invocation(), input)
+		const messages = await executeShortcode(await invocation(), input)
 		expect(messages.messages.at(-1)?.content).toContain("denied")
 		expect(
 			getToolJobExecutor()
 				.store.list()
 				.filter((j) => j.owner.runId === input.run.id),
 		).toEqual([])
-		const empty = { ...invocation(), content: "", error: "Content is missing" }
+		const empty = { ...(await invocation()), content: "", error: "Content is missing" }
 		expect((await executeShortcode(empty, { ...input, requestIndex: 1 })).messages.at(-1)?.content).toContain(
 			"Content is missing",
 		)
@@ -367,24 +385,34 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		})
 		const input = context()
 		const store = new ShortcodeStore()
-		store.save("flow", recipe)
+		await store.save("flow", recipe)
 		expect(
 			loadShortcodeSnapshot(input.toolExposure.availableDefinitions!(), store).recipes.map((s) => s.recipe.name),
 		).toContain("flow")
-		const result = await executeShortcode({ ...invocation("Exact source"), recipe }, input)
+		const admitted = vi.spyOn(getToolJobExecutor().store, "create")
+		const completed = vi.spyOn(getToolJobExecutor().store, "finish")
+		const result = await executeShortcode({ ...(await invocation("Exact source")), recipe }, input)
 		expect(result.messages.find((m) => m.role === "system" && m.name === "shortcode_receipt")).toMatchObject({
 			role: "system",
 			name: "shortcode_receipt",
 		})
 		expect(result.messages.some((message) => "tool_calls" in message)).toBe(false)
 
-		const job = getToolJobExecutor()
-			.store.list()
-			.find((j) => j.owner.runId === input.run.id)!
-		expect(job.args).toMatchObject({ playbook_id: "shortcode-integration", inputs: { source: "Exact source" } })
-		const finished = await getToolJobExecutor().wait(job.id, undefined, 10000)
-		expect(finished.status, JSON.stringify(finished.result)).toBe("succeeded")
-		expect(finished.result?.text).toContain("CAPTURED:Exact source")
+		expect(admitted).toHaveBeenCalledTimes(1)
+		expect(admitted.mock.calls[0][0].args).toMatchObject({
+			playbook_id: "shortcode-integration",
+			inputs: { source: "Exact source" },
+		})
+		const outcome = () => {
+			for (const result of completed.mock.results)
+				if (result.type === "return" && result.value.name === "run_playbook") return result.value
+			return undefined
+		}
+		await expect.poll(outcome, { timeout: 10000 }).toMatchObject({
+			status: "succeeded",
+			result: { text: expect.stringContaining("CAPTURED:Exact source") as unknown },
+		})
+
 		await (await import("../playbooks/queue-worker")).stopPlaybookQueue()
 		finishRun(input.run, "done")
 	})
@@ -439,10 +467,10 @@ describe("presence recipe through the shared runtime", () => {
 					(text) => visible.push(text),
 					(value) => values.push(value),
 				)
-				parser.push(
+				await parser.push(
 					"A reply. <presence>Verification entry: presence integration " + kind + ".</presence> Done.",
 				)
-				parser.finish()
+				await parser.finish()
 				expect(values).toHaveLength(1)
 				const receipts = await executeShortcode(values[0], input)
 				expect(
@@ -482,8 +510,10 @@ describe("presence recipe through the shared runtime", () => {
 			() => undefined,
 			(v) => invocations.push(v),
 		)
-		parser.push('`<presence>code</presence>`\n> <presence>blockquote</presence>\n"<presence>quoted</presence>"\n')
-		parser.finish()
+		await parser.push(
+			'`<presence>code</presence>`\n> <presence>blockquote</presence>\n"<presence>quoted</presence>"\n',
+		)
+		await parser.finish()
 		expect(invocations).toHaveLength(0)
 		const input = context(),
 			values: ShortcodeInvocation[] = []
@@ -492,8 +522,8 @@ describe("presence recipe through the shared runtime", () => {
 			() => undefined,
 			(v) => values.push(v),
 		)
-		active.push("<presence>Verification entry: failing write.</presence>")
-		active.finish()
+		await active.push("<presence>Verification entry: failing write.</presence>")
+		await active.finish()
 		vi.spyOn(PresenceStore.prototype, "write").mockImplementationOnce(() => {
 			throw new Error("Storage unavailable")
 		})
@@ -513,7 +543,7 @@ describe("presence recipe through the shared runtime", () => {
 
 it("continues only recipes that explicitly depend on their completed result", async () => {
 	const input = context()
-	const value = invocation()
+	const value = await invocation()
 	value.recipe = validateRecipe("signal", {
 		...definition,
 		continue_on_result: true,
@@ -554,7 +584,7 @@ it("returns successful receipts for identical presence text from different attem
 
 it("identifies unchanged results across new call IDs and timestamps, while changed actions remain new", async () => {
 	const input = context()
-	const action = invocation("A steady mood")
+	const action = await invocation("A steady mood")
 	action.recipe = validateRecipe("signal", {
 		...definition,
 		continue_on_result: true,
@@ -599,8 +629,8 @@ it("recovers the incident's native call as a real inline action with its selecte
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	for (const char of example) parser.push(char)
-	parser.finish()
+	for (const char of example) await parser.push(char)
+	await parser.finish()
 	expect(calls[0].error).toBeUndefined()
 	const outcome = await executeShortcode(calls[0], input)
 	expect(dispatch).toHaveBeenCalledTimes(1)

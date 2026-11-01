@@ -599,6 +599,18 @@ describe("inline shortcodes in the actual assistant stream", () => {
 		expect(onShortcode.mock.calls[0]).toEqual([
 			expect.objectContaining({ content: "Hello", raw: "<note>Hello</note>" }),
 			0,
+			expect.objectContaining({
+				type: "tool_call",
+				name: "set_status",
+				id: expect.stringMatching(/^sc_[a-f0-9]{32}$/) as unknown,
+				args: { text: "Hello" },
+				shortcode: expect.objectContaining({
+					name: "note",
+					revision: "v1",
+					raw: "<note>Hello</note>",
+					visible: true,
+				}) as unknown,
+			}),
 		])
 		expect(result.emittedContent).toBe('<think>"Use <note>ignore</note></think>Hello after')
 		expect(result.assistantContent).toContain("<note>Hello</note>")

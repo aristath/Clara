@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -968,4 +969,81 @@ it("schedules an inline follow-up without an immediate continuation and runs it 
 	}[]
 	expect(rows.map((row) => row.role)).toEqual(["user", "assistant", "assistant"])
 	expect(getChoice()?.status).toBe("finished")
+})
+
+it("manages recipe revisions through ordinary chat tools and uses the restored action in the browser", async () => {
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "recipe-management" }) })
+	).json()) as { id: string }
+	const path = join(directory, "shortcodes/managed-browser.json")
+	const recipe = {
+		description: "Browser-managed action",
+		has_content: false,
+		show_content: false,
+		tool_call: "set_status",
+		tool_call_args: { text: "Managed browser action" },
+	}
+	const page = await context.newPage()
+	const revision = () => createHash("sha256").update(readFileSync(path)).digest("hex")
+	const manage = async (action: string, extra: Record<string, unknown> = {}) => {
+		nativeCall = {
+			name: "shortcode_recipes",
+			arguments: JSON.stringify({ action, name: "managed-browser", ...extra }),
+		}
+		modelOutput = ""
+		continuationOutput = `Management ${action} complete.`
+		const response = await api("/api/chat", {
+			method: "POST",
+			body: JSON.stringify({ sessionId, messages: [{ role: "user", content: `Manage the recipe: ${action}.` }] }),
+		})
+		expect(response.ok).toBe(true)
+		const stream = await response.text()
+		expect(stream).not.toContain('"type":"error"')
+		await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
+		await page.getByText(`Management ${action} complete.`, { exact: true }).last().waitFor()
+		return stream
+	}
+	try {
+		await manage("save", { recipe, expected_revision: "missing" })
+		const original = readFileSync(path, "utf8"),
+			first = revision()
+		expect(await manage("read")).toContain(first)
+		await manage("save", { recipe: { ...recipe, description: "Edited in chat" }, expected_revision: first })
+		const edited = readFileSync(path, "utf8"),
+			second = revision()
+		expect(await manage("save", { recipe, expected_revision: first })).toContain(
+			"Recipe changed; read it again before editing",
+		)
+		expect(readFileSync(path, "utf8")).toBe(edited)
+		await manage("disable", { expected_revision: second })
+		expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ enabled: false })
+		await manage("enable", { expected_revision: revision() })
+		expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ enabled: true })
+		await manage("delete", { expected_revision: revision() })
+		expect(() => readFileSync(path)).toThrow()
+		expect(await manage("history")).toContain(first)
+		await manage("restore", { revision: first, expected_revision: "missing" })
+		expect(readFileSync(path, "utf8")).toBe(original)
+		modelOutput = "<managed-browser/>Browser management works."
+		const response = await api("/api/chat", {
+			method: "POST",
+			body: JSON.stringify({ sessionId, messages: [{ role: "user", content: "Use the restored action." }] }),
+		})
+		expect(await response.text()).not.toContain('"type":"error"')
+		const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+			role: string
+			content: MessageContent
+		}[]
+		expect(contentText(rows.filter((row) => row.role === "assistant").at(-1)!.content)).toBe(
+			"Browser management works.",
+		)
+		await page.reload()
+		await page.getByText("Browser management works.", { exact: false }).waitFor()
+		await page.getByText("<managed-browser> ✓", { exact: true }).waitFor()
+		await waitFor(async () =>
+			JSON.stringify(await (await api("/api/status")).json()).includes("Managed browser action"),
+		)
+	} finally {
+		await page.close()
+	}
 })

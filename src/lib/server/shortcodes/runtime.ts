@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import type OpenAI from "openai"
 import {
 	inlineActionData,
@@ -10,10 +9,9 @@ import {
 } from "@clara/shared"
 import { emitRunParts } from "../chat/run-state"
 import { executeToolCalls, type ExecuteToolCallsInput } from "../chat/tool-execution"
-import { targetInvocation } from "./recipes"
 import type { ShortcodeInvocation } from "./parser"
 import { isShortcodeAllowed } from "@clara/shared"
-import { actionNeedsResult, continueAfterResult } from "./continuation"
+import { shortcodeCall, shortcodeRequest, isShortcodeRecoverable } from "./engine.ts"
 
 export interface ShortcodeExecution {
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -22,57 +20,40 @@ export interface ShortcodeExecution {
 	continuationKey?: string
 }
 
-function outcomeContent(text: string): unknown {
-	const offset = text.lastIndexOf("\n[data]\n")
-	if (offset < 0) return text
-	const meaningful = (value: unknown): unknown => {
-		if (Array.isArray(value)) return value.map(meaningful)
-		if (value && typeof value === "object")
-			return Object.fromEntries(
-				Object.entries(value)
-					.filter(
-						([key]) => !["replayed", "createdAt", "created_at", "updatedAt", "updated_at"].includes(key),
-					)
-					.sort(([a], [b]) => a.localeCompare(b))
-					.map(([key, value]) => [key, meaningful(value)]),
-			)
-		return value
-	}
-	try {
-		return [text.slice(0, offset), meaningful(JSON.parse(text.slice(offset + 8)))]
-	} catch {
-		return text
-	}
+/** Native planning carries the ordinary call, with structured target arguments. */
+export type ShortcodePlan = ToolCallPart & {
+	args: Record<string, unknown>
+	shortcode: NonNullable<ToolCallPart["shortcode"]>
 }
 
 /** Uses the ordinary dispatcher, but reports the action Clara actually authored. */
 export async function executeShortcode(
 	invocation: ShortcodeInvocation,
-	input: Omit<ExecuteToolCallsInput, "toolCalls" | "onParts"> & { generationAttempt?: number },
+	input: Omit<ExecuteToolCallsInput, "toolCalls" | "onParts"> & { generationAttempt?: number; plan?: ShortcodePlan },
 ): Promise<ShortcodeExecution> {
-	const id = `sc_${createHash("sha256")
-		.update(
-			`${input.run.id}:${input.run.assistantMessageId}:${input.requestIndex}:${invocation.offset}${input.generationAttempt ? `:retry:${input.generationAttempt}` : ""}`,
-		)
-		.digest("hex")
-		.slice(0, 32)}`
-	const target = targetInvocation(invocation.recipe, invocation.props, invocation.content)
-	const shortcode = {
-		name: invocation.recipe.name,
-		revision: invocation.revision,
-		raw: invocation.raw,
-		visible: invocation.recipe.show_content && !invocation.props[invocation.recipe.hide_content_prop ?? ""],
-		notes: invocation.notes,
-		...(actionNeedsResult(invocation.recipe.tool_call, invocation.recipe.continue_on_result)
-			? { continue_on_result: true }
-			: {}),
+	let call = input.plan
+	if (!call) {
+		const args = [
+			invocation,
+			{ id: input.run.id, assistantMessageId: input.run.assistantMessageId },
+			input.requestIndex,
+			input.generationAttempt,
+		]
+		try {
+			call = shortcodeCall<ShortcodePlan>("plan-action", args)
+		} catch (error) {
+			if (!isShortcodeRecoverable(error)) throw error
+			call = await shortcodeRequest<ShortcodePlan>({ op: "plan-action", args })
+		}
 	}
-	const call: ToolCallPart = { type: "tool_call", id, name: target.name, args: target.args, shortcode }
-	const report = (
+	const { id, shortcode } = call
+	const target = { name: call.name, args: call.args }
+
+	const report = async (
 		result: ToolResultPart,
 		details = result.result,
 		images: OpenAI.Chat.ChatCompletionMessageParam[] = [],
-	): ShortcodeExecution => {
+	): Promise<ShortcodeExecution> => {
 		const receipt = shortcodeReceipt(result, [call, result])!
 		return {
 			messages: [
@@ -88,10 +69,10 @@ export async function executeShortcode(
 				},
 				...images,
 			],
-			continue: continueAfterResult(receipt.status, !!call.shortcode?.continue_on_result),
-			continuationKey: createHash("sha256")
-				.update(JSON.stringify([target.name, target.args, receipt.status, outcomeContent(result.result)]))
-				.digest("hex"),
+			...(await shortcodeRequest<Pick<ShortcodeExecution, "continue" | "continuationKey">>({
+				op: "complete-action",
+				args: [target, receipt.status, result.result, !!call.shortcode?.continue_on_result],
+			})),
 		}
 	}
 	const previous = input.run.streamEvents.find((event) => event.type === "tool_call" && event.id === id)

@@ -22,7 +22,7 @@ it("installs the default once without overwriting operator changes or restoring 
 	expect(() => readFileSync(path)).toThrow()
 })
 
-it("maps the hidden body to one ordered performance and keeps quoted examples inert", () => {
+it("maps the hidden body to one ordered performance and keeps quoted examples inert", async () => {
 	const recipe = validateRecipe("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
 	const invocations: ShortcodeInvocation[] = [],
 		output: string[] = []
@@ -37,8 +37,8 @@ it("maps the hidden body to one ordered performance and keeps quoted examples in
 		"clean-throat-hard pause-500ms laugh",
 		"</sfx> again.",
 	])
-		parser.push(part)
-	parser.finish()
+		await parser.push(part)
+	await parser.finish()
 	expect(invocations).toHaveLength(1)
 	expect(targetInvocation(recipe, invocations[0].props, invocations[0].content)).toMatchObject({
 		name: "play_sfx",
@@ -47,7 +47,7 @@ it("maps the hidden body to one ordered performance and keeps quoted examples in
 	expect(output.join("")).toBe("`<sfx>example</sfx>` Hello  again.")
 })
 
-it("passes a duration attribute through the streaming parser to play_sfx", () => {
+it("passes a duration attribute through the streaming parser to play_sfx", async () => {
 	const recipe = validateRecipe("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
 	const calls: ShortcodeInvocation[] = []
 	const parser = new ShortcodeParser(
@@ -57,8 +57,8 @@ it("passes a duration attribute through the streaming parser to play_sfx", () =>
 		},
 		(call) => calls.push(call),
 	)
-	for (const chunk of ["<sfx dura", 'tion="20s">fast-', "breathing</sfx>"]) parser.push(chunk)
-	parser.finish()
+	for (const chunk of ["<sfx dura", 'tion="20s">fast-', "breathing</sfx>"]) await parser.push(chunk)
+	await parser.finish()
 	expect(targetInvocation(recipe, calls[0].props, calls[0].content)).toEqual({
 		name: "play_sfx",
 		args: { sequence: "fast-breathing", duration: "20s" },

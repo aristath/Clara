@@ -712,8 +712,8 @@ async function mediaShortcode(name: string, text: string) {
 			calls.push(targetInvocation(call.recipe, call.props, call.content))
 		},
 	)
-	for (const char of text) parser.push(char)
-	parser.finish()
+	for (const char of text) await parser.push(char)
+	await parser.finish()
 	expect(calls).toHaveLength(1)
 	return calls[0]
 }
