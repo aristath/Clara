@@ -206,7 +206,7 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 	signal.throwIfAborted()
 	let version: number
 	try {
-		version = saveSoulDefinition(proposedDefinition!, original.version).version
+		version = (await saveSoulDefinition(proposedDefinition!, original.version)).version
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
 		// Reactions stay pending for another review.

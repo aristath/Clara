@@ -1,12 +1,16 @@
 package conversations
 
 import (
+	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	storage "github.com/aristath/go-storage"
 )
 
 func TestJobRetirementDoesNotRetainStandaloneHistory(t *testing.T) {
@@ -130,29 +134,77 @@ func TestJobInventoryRecoversAfterDiscoveryFailure(t *testing.T) {
 }
 
 func TestJobInventorySkipsInterruptedAtomicWrites(t *testing.T) {
-	root := jobTestRoot(t)
-	job := obj(jobTestValue(t, root, "create", jobTestInput()))
-	if err := os.MkdirAll(root, 0700); err != nil {
-		t.Fatal(err)
+	// The subprocess exits without running AtomicWrite's cleanup defers, just
+	// as a terminated worker can leave an unpublished file behind.
+	if len(os.Args) > 2 && os.Args[len(os.Args)-2] == "--interrupt-storage-write" {
+		_, err := storage.AtomicWrite(os.Args[len(os.Args)-1], []byte("unaccepted staged bytes"), func(string, string) error {
+			os.Exit(42)
+			return nil
+		}, (*os.File).Sync)
+		t.Fatalf("publication boundary was not reached: %v", err)
 	}
-	leftover, err := os.CreateTemp(root, "."+str(job.Get("id"))+".md-*.tmp")
+	root := jobTestRoot(t)
+	chatJob := obj(jobTestValue(t, root, "create", jobTestInput()))
+	input := jobTestInput()
+	input.Set("callId", "standalone")
+	obj(input.Get("owner")).Del("sessionId")
+	standalone := obj(jobTestValue(t, root, "create", input))
+	path := filepath.Join(root, str(standalone.Get("id"))+".md")
+	original, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = leftover.WriteString("partial write"); err != nil {
-		leftover.Close()
-		t.Fatal(err)
-	}
-	if err = leftover.Close(); err != nil {
-		t.Fatal(err)
-	}
 	jobTestValue(t, root, "close")
-	if rows := arr(jobTestValue(t, root, "listMetadata")); len(rows) != 1 || obj(rows[0]).Get("id") != job.Get("id") {
+	command := exec.Command(os.Args[0], "-test.run=^TestJobInventorySkipsInterruptedAtomicWrites$", "--", "--interrupt-storage-write", path)
+	output, err := command.CombinedOutput()
+	var exited *exec.ExitError
+	if !errors.As(err, &exited) || exited.ExitCode() != 42 {
+		t.Fatalf("writer did not exit at publication: %v %s", err, output)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orphan := ""
+	for _, entry := range entries {
+		if storage.IsTemporaryName(entry.Name()) {
+			if orphan != "" {
+				t.Fatal("multiple interrupted writes", entries)
+			}
+			orphan = filepath.Join(root, entry.Name())
+		}
+	}
+	if orphan == "" {
+		t.Fatal("actual interrupted write did not leave a recognizable artifact", entries)
+	}
+	if current, err := os.ReadFile(path); err != nil || !bytes.Equal(current, original) {
+		t.Fatal("accepted action changed", err)
+	}
+	// Reopening must discover both accepted actions with the actual orphan left
+	// in place. Staged bytes are never treated as a third action.
+	if rows := arr(jobTestValue(t, root, "listMetadata")); len(rows) != 2 {
 		t.Fatalf("temporary file changed admission: %s", Encode(rows))
 	}
-	available, err := runJobRequest(New("method", "available", "roots", []any{root}))
+	for _, job := range []*Object{chatJob, standalone} {
+		if row := obj(jobTestValue(t, root, "getMetadata", job.Get("id"))); row.Get("status") != "queued" {
+			t.Fatal("accepted action not recovered", row)
+		}
+	}
+	other := jobTestRoot(t)
+	jobTestValue(t, other, "create", jobTestInput())
+	available, err := runJobRequest(New("method", "available", "roots", []any{root, other}))
 	if err != nil || !truth(obj(available).Get("value")) {
-		t.Fatal("interrupted temporary write blocked healthy work")
+		t.Fatal("interrupted write blocked resource admission", err, available)
+	}
+	next := jobTestInput()
+	next.Set("callId", "after-restart")
+	obj(next.Get("owner")).Del("sessionId")
+	jobTestValue(t, root, "create", next)
+	if rows := arr(jobTestValue(t, root, "listMetadata")); len(rows) != 3 {
+		t.Fatal("new work was not admitted", Encode(rows))
+	}
+	if _, err = os.Stat(orphan); err != nil {
+		t.Fatal("discovery removed the artifact instead of ignoring it", err)
 	}
 }
 

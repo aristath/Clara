@@ -31,6 +31,8 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 
 - [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
   profile-owned file identities, and agent busy state.
+  [Go identity](../packages/identity) owns SOUL/USER revision rules and delegates
+  filesystem operations to the shared [storage package](../packages/storage).
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
   streams, steering, assets, search, rolling context, and recovery.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.

@@ -2,7 +2,7 @@ package workspacefiles
 
 import (
 	"errors"
-	"os"
+	storage "github.com/aristath/go-storage"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -66,31 +66,6 @@ func (w Workspace) authorize(path string, write bool) error {
 func inside(base, path string) bool {
 	return path == base || strings.HasPrefix(path, strings.TrimSuffix(base, string(filepath.Separator))+string(filepath.Separator))
 }
-func canonicalWritePath(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		return resolved, nil
-	}
-	if !os.IsNotExist(err) {
-		return "", err
-	}
-	_, statErr := os.Lstat(path)
-	if statErr == nil {
-		return "", err
-	} // A dangling link is not a missing descendant.
-	if !os.IsNotExist(statErr) {
-		return "", statErr
-	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return "", err
-	}
-	resolved, err = canonicalWritePath(parent)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(resolved, filepath.Base(path)), nil
-}
 func (w Workspace) resolve(path string, mustExist, write bool) (target, error) {
 	relative, err := CleanPath(path)
 	if err != nil {
@@ -115,7 +90,7 @@ func (w Workspace) resolve(path string, mustExist, write bool) (target, error) {
 	if mustExist {
 		realTarget, err = filepath.EvalSymlinks(absolute)
 	} else {
-		realTarget, err = canonicalWritePath(absolute)
+		realTarget, err = storage.CanonicalWritePath(absolute)
 	}
 	if err != nil {
 		return target{}, err

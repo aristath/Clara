@@ -58,3 +58,28 @@ func TestEquivalentRepresentations(t *testing.T) {
 		t.Fatal("invented a value for unclear input")
 	}
 }
+
+func TestTemporaryNamesFollowActualPublicationWriters(t *testing.T) {
+	root := t.TempDir()
+	interrupted := errors.New("before publication")
+	capture := func(from, to string) error {
+		if !IsTemporaryName(filepath.Base(from)) {
+			t.Errorf("writer artifact is not recognized: %s", from)
+		}
+		if IsTemporaryName(filepath.Base(to)) {
+			t.Errorf("accepted record treated as temporary: %s", to)
+		}
+		return interrupted
+	}
+	if published, err := AtomicWrite(filepath.Join(root, "record.json"), []byte("staged"), capture, (*os.File).Sync); published || !errors.Is(err, interrupted) {
+		t.Fatal(published, err)
+	}
+	if published, err := publishDirectory(filepath.Join(root, "revision"), map[string][]byte{"module.md": []byte("staged")}, capture, (*os.File).Sync); published || !errors.Is(err, interrupted) {
+		t.Fatal(published, err)
+	}
+	for _, name := range []string{"record.md", "record.json", "notes.tmp", ".unrelated.tmp", ".write-.tmp", ".publish-.tmp", "nested/.write-token.tmp", "../.write-token.tmp", ".write-token.md"} {
+		if IsTemporaryName(name) {
+			t.Errorf("unrelated entry hidden as a storage artifact: %q", name)
+		}
+	}
+}

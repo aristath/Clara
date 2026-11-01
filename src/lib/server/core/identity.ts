@@ -1,160 +1,38 @@
-import { createHash } from "node:crypto"
-import { constants, closeSync, existsSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs"
-import { basename, dirname, join, relative, resolve } from "node:path"
-import {
-	composeSoul,
-	isInnerProfile,
-	isSubconsciousModule,
-	SOUL_MODULE_NAME,
-	type ToolPermissionProfileId,
-	validateSoulDefinition,
-	coreSoul,
-	isCoreOnlySoul,
-	SOUL_CORE,
-	SOUL_SUBCONSCIOUS_CORE,
-	SoulValidationError,
-	type SoulDefinition,
-	type SoulMode,
-	type Identity,
-	type IdentityTarget,
-	type IdentityVersion,
+import type {
+	Identity,
+	IdentityTarget,
+	IdentityVersion,
+	SoulDefinition,
+	SoulMode,
+	ToolPermissionProfileId,
 } from "@clara/shared"
-import { CLARA_SCOPE_ID, USERS_DIR } from "./paths.ts"
-import { currentUserId, DEFAULT_USER_ID, requireUserId } from "./users.ts"
+import { currentUserId } from "./users.ts"
+import { USERS_DIR } from "./paths.ts"
 import { appRoot } from "./app-root.ts"
-import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
-import { readSoulRevision, soulRevisionPath, writeSoulRevision } from "./soul-files.ts"
+import { join } from "node:path"
+import { identityCall, identityMutation, identityMutations, IdentityConflictError } from "./identity-engine.ts"
 
 export type { Identity, IdentityTarget, IdentityVersion }
+export { IdentityConflictError }
 
-/** Both voices share one revision store, with independent module namespaces and no shared USER. */
 export function identityOwner(target: IdentityTarget, userId = currentUserId()): string {
-	const owner = requireUserId(userId)
-	return target === "soul" && owner === CLARA_SCOPE_ID ? DEFAULT_USER_ID : owner
+	return identityCall("owner", { target }, userId)
 }
-
-export class IdentityConflictError extends Error {
-	readonly status = 409
-	readonly body: { message: string }
-	constructor() {
-		super(
-			"Identity changed since this edit started. Your draft is retained; reload the current identity before saving again.",
-		)
-		this.body = { message: this.message }
-	}
-}
-
 export function identityDirectory(target: IdentityTarget, userId = currentUserId(), usersRoot = USERS_DIR): string {
-	if (target !== "soul" && target !== "user") throw new Error("Identity target must be soul or user")
-	return join(usersRoot, identityOwner(target, userId), "identity", target)
+	return identityCall("directory", { target }, userId, usersRoot)
 }
-
-function revisionNumbers(directory: string): number[] {
-	assertRealDirectory(directory)
-	if (!existsSync(directory)) return []
-	return readdirSync(directory)
-		.filter((name) => /^\d{6,}(?:\.md)?$/.test(name))
-		.map((name) => Number(name.replace(/\.md$/, "")))
-		.filter((version) => Number.isSafeInteger(version) && version > 0)
-		.sort((a, b) => b - a)
-}
-
-const digest = (content: string) => createHash("sha256").update(content).digest("hex")
-const revisionPath = (directory: string, version: number) => join(directory, `${String(version).padStart(6, "0")}.md`)
-
-/** Damaged revisions still occupy their numbers; clients must not infer this from the readable history. */
 export function nextIdentityVersion(target: IdentityTarget, userId = currentUserId()): number {
-	return (revisionNumbers(identityDirectory(target, userId))[0] ?? 0) + 1
+	return identityCall("next", { target }, userId)
 }
-
-export function readIdentityRevision(directory: string, version: number): IdentityVersion {
-	if (basename(directory) === "soul") return readSoulRevision(directory, version)
-	const path = revisionPath(directory, version)
-	if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
-		throw new Error("Identity revisions must be regular files")
-	const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
-	let text: string
-	try {
-		text = readFileSync(fd, "utf8")
-	} finally {
-		closeSync(fd)
-	}
-	const end = text.indexOf("\n---\n", 4)
-	if (!text.startsWith("---\n") || end < 0) throw new Error("Identity metadata is unreadable")
-	const metadata = JSON.parse(text.slice(4, end)) as { version?: unknown; updatedAt?: unknown; sha256?: unknown }
-	const content = text.slice(end + 5)
-	if (
-		metadata.version !== version ||
-		!Number.isSafeInteger(metadata.updatedAt) ||
-		(metadata.updatedAt as number) < 0 ||
-		metadata.sha256 !== digest(content)
-	)
-		throw new Error("Identity revision is incomplete or damaged")
-	return { version, updatedAt: metadata.updatedAt as number, content }
-}
-
-/** Publish a complete revision without overwriting history. */
-export function writeIdentityRevision(directory: string, revision: IdentityVersion): void {
-	if (
-		!Number.isSafeInteger(revision.version) ||
-		revision.version < 1 ||
-		!Number.isSafeInteger(revision.updatedAt) ||
-		revision.updatedAt < 0 ||
-		typeof revision.content !== "string"
-	)
-		throw new Error("Invalid identity revision")
-	if (existsSync(soulRevisionPath(directory, revision.version)))
-		throw Object.assign(new Error("Identity revision already exists"), { code: "EEXIST" })
-	const { content, ...metadata } = revision
-	writeAtomicFile(
-		revisionPath(directory, revision.version),
-		`---\n${JSON.stringify({ ...metadata, sha256: digest(content) })}\n---\n${content}`,
-		true,
-	)
-}
-
-/** Damaged revisions remain on disk; a readable predecessor keeps the identity available. */
 export function listIdentityVersions(target: IdentityTarget, userId = currentUserId()): IdentityVersion[] {
-	const directory = identityDirectory(target, userId)
-	const numbers = revisionNumbers(directory)
-	const versions: IdentityVersion[] = []
-	for (const version of numbers) {
-		try {
-			versions.push(readIdentityRevision(directory, version))
-		} catch (error) {
-			console.warn(
-				`Identity ${userId}/${target} revision ${version} needs repair:`,
-				error instanceof Error ? error.message : String(error),
-			)
-		}
-	}
-	if (numbers.length && !versions.length)
-		throw new Error(`Identity ${userId}/${target} has no readable revisions; existing files were preserved`)
-	return versions
+	return identityCall("list", { target }, userId)
 }
-
 export function readIdentity(target: IdentityTarget, userId = currentUserId()): IdentityVersion | null {
-	const directory = identityDirectory(target, userId)
-	const numbers = revisionNumbers(directory)
-	for (const version of numbers) {
-		try {
-			return readIdentityRevision(directory, version)
-		} catch (error) {
-			console.warn(
-				`Identity ${userId}/${target} revision ${version} needs repair:`,
-				error instanceof Error ? error.message : String(error),
-			)
-		}
-	}
-	if (numbers.length)
-		throw new Error(`Identity ${userId}/${target} has no readable revisions; existing files were preserved`)
-	return null
+	return identityCall("read", { target }, userId)
 }
-
-/** Chat can continue without a broken identity; editors and writers use the strict reader. */
 export function getIdentity(target: IdentityTarget, userId = currentUserId()): string {
 	try {
-		return readIdentity(target, userId)?.content ?? ""
+		return identityCall("get", { target }, userId)
 	} catch (error) {
 		console.warn(
 			"Identity unavailable; conversation continues:",
@@ -163,140 +41,74 @@ export function getIdentity(target: IdentityTarget, userId = currentUserId()): s
 		return ""
 	}
 }
-
-export function saveIdentity(
+export async function saveIdentity(
 	target: IdentityTarget,
 	content: string,
 	expectedVersion: number,
 	userId = currentUserId(),
 	force = false,
-): IdentityVersion {
-	const inner = target === "soul" && userId === CLARA_SCOPE_ID
-	userId = identityOwner(target, userId)
-	const directory = identityDirectory(target, userId)
-	const nextVersion = nextIdentityVersion(target, userId)
-	const current = readIdentity(target, userId)
-	if (!force && !inner && current?.content === content) return current
-	if (expectedVersion !== (current?.version ?? 0)) throw new IdentityConflictError()
-	if (target === "soul") {
-		if (current?.soulDefinition && !isCoreOnlySoul(current.soulDefinition))
-			throw new SoulValidationError(
-				"This SOUL has multiple modules or context-specific compositions. Whole-document replacement is unavailable; edit its modules together instead. Use read_identity and propose_identity_edit; read soul-modules.md.",
-			)
-		const definition = validateSoulDefinition(current?.soulDefinition ?? coreSoul(content))
-		definition.modules[inner ? SOUL_SUBCONSCIOUS_CORE : SOUL_CORE] = content
-		return saveSoulDefinition(definition, expectedVersion, userId, force)
-	}
-	const revision = { version: nextVersion, updatedAt: Date.now(), content }
-	try {
-		writeIdentityRevision(directory, revision)
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new IdentityConflictError()
-		throw error
-	}
-	return revision
+): Promise<IdentityVersion> {
+	return identityMutation("save", { target, content, expected: expectedVersion, force }, userId)
 }
-
-/** Initialize only missing SOUL history; deliberate empty or damaged revisions are never replaced. */
-export function seedSoul(userId = currentUserId()): void {
-	if (revisionNumbers(identityDirectory("soul", userId)).length) return
+export async function saveIdentities(
+	edits: { soul?: string | SoulDefinition; user?: string },
+	expectedVersions: Partial<Record<IdentityTarget, number>>,
+	userId = currentUserId(),
+): Promise<Partial<Record<IdentityTarget, number>>> {
+	const targets = (["soul", "user"] as const).filter((target) => edits[target] !== undefined)
+	const saved = await identityMutations<IdentityVersion>(
+		targets.map((target) => {
+			const value = edits[target]
+			const text = typeof value === "string"
+			return {
+				action: text ? "save" : "save-definition",
+				args: { target, [text ? "content" : "definition"]: value, expected: expectedVersions[target] },
+			}
+		}),
+		userId,
+	)
+	return Object.fromEntries(targets.map((target, i) => [target, saved[i].version]))
+}
+export async function seedSoul(userId = currentUserId(), onDeferred?: () => void): Promise<void> {
 	try {
-		saveSoulDefinition(coreSoul(readFileSync(join(appRoot(), "data", "soul-seed.md"), "utf8")), 0, userId)
+		await identityMutation("seed", { seedPath: join(appRoot(), "data", "soul-seed.md") }, userId, onDeferred)
 	} catch (error) {
 		if (!(error instanceof IdentityConflictError)) throw error
-		// Another writer initialized this profile first.
 	}
 }
-
-export function restoreIdentity(
+export async function restoreIdentity(
 	target: IdentityTarget,
 	version: number,
 	expectedVersion: number,
 	userId = currentUserId(),
-): IdentityVersion {
-	const revision = readIdentityRevision(identityDirectory(target, userId), version)
-	if (target === "soul") return saveSoulDefinition(revision.soulDefinition!, expectedVersion, userId, true)
-	return saveIdentity(target, revision.content, expectedVersion, userId, true)
+): Promise<IdentityVersion> {
+	return identityMutation("restore", { target, version, expected: expectedVersion }, userId)
 }
-
 export function loadIdentity(userId = currentUserId(), mode: SoulMode = "chat"): Identity {
-	let soul: string
 	try {
-		const revision = readIdentity("soul", userId)
-		soul = revision?.soulDefinition ? composeSoul(revision.soulDefinition, mode) : (revision?.content ?? "")
+		return identityCall("load", { mode }, userId)
 	} catch (error) {
 		console.warn(
 			"SOUL unavailable; conversation continues:",
 			error instanceof Error ? error.message : String(error),
 		)
-		soul = ""
+		return { soul: "", user: getIdentity("user", userId) }
 	}
-	return { soul, user: getIdentity("user", userId) }
 }
-
-export function saveSoulDefinition(
+export async function saveSoulDefinition(
 	value: SoulDefinition,
 	expectedVersion: number,
 	userId = currentUserId(),
 	force = false,
-): IdentityVersion {
-	const definition = validateSoulDefinition(value)
-	userId = identityOwner("soul", userId)
-	const nextVersion = nextIdentityVersion("soul", userId)
-	const current = readIdentity("soul", userId)
-	if (!force && current?.soulDefinition && JSON.stringify(current.soulDefinition) === JSON.stringify(definition))
-		return current
-	if (expectedVersion !== (current?.version ?? 0)) throw new IdentityConflictError()
-	let revision: IdentityVersion
-	try {
-		revision = writeSoulRevision(
-			identityDirectory("soul", userId),
-			{ version: nextVersion, updatedAt: Date.now(), content: "" },
-			definition,
-		)
-	} catch (error) {
-		if (["EEXIST", "ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code ?? ""))
-			throw new IdentityConflictError()
-		throw error
-	}
-	return revision
+): Promise<IdentityVersion> {
+	return identityMutation("save-definition", { definition: value, expected: expectedVersion, force }, userId)
 }
-
 export function identitySnapshot(userId = currentUserId()): Identity & {
 	versions: Record<IdentityTarget, number>
 	nextVersions: Record<IdentityTarget, number>
 } {
-	const soul = readIdentity("soul", userId),
-		user = readIdentity("user", userId)
-	return {
-		soul: soul?.content ?? "",
-		soulDefinition: validateSoulDefinition(soul?.soulDefinition ?? coreSoul("")),
-		user: user?.content ?? "",
-		versions: { soul: soul?.version ?? 0, user: user?.version ?? 0 },
-		nextVersions: { soul: nextIdentityVersion("soul", userId), user: nextIdentityVersion("user", userId) },
-	}
+	return identityCall("snapshot", {}, userId)
 }
-
-/** The identity files are managed revisions; model file tools must use MAGI for edits. */
 export function assertIdentityFileAccess(path: string, write = false, profile?: ToolPermissionProfileId): void {
-	const check = (candidate: string) => {
-		const owner = relative(USERS_DIR, candidate).split(/[\\/]/)
-		if (owner[1] !== "identity" || owner[0] === "..") return
-		if (write) throw new Error("Use propose_identity_edit to change identity; saved revisions are immutable")
-		if (owner[0] !== currentUserId() && !(owner[2] === "soul" && owner[0] === identityOwner("soul")))
-			throw new Error("Identity belongs to another profile")
-		if (owner[2] === "soul") {
-			const name = owner.at(-1)!
-			const inner = isInnerProfile(profile) || currentUserId() === CLARA_SCOPE_ID
-			if (!SOUL_MODULE_NAME.test(name) || isSubconsciousModule(name) !== inner)
-				throw new Error("Use read_identity to read your own voice's SOUL modules and ordering")
-		}
-	}
-	const requested = resolve(path)
-	check(requested)
-	// lstat also detects dangling file links: realpath rejects those rather than letting a write follow them.
-	const canonical = lstatSync(requested, { throwIfNoEntry: false })
-		? realpathSync(requested)
-		: join(realpathSync(dirname(requested)), basename(requested))
-	check(canonical)
+	identityCall("access", { path, write, profile })
 }

@@ -37,8 +37,10 @@ records remain recoverable and cannot authorize duplicate actions. Checkpoint
 damage is reported as retryable storage state; readable work remains usable.
 Job writes retain the source fingerprint and retry conflicts through the existing
 job recovery path, preserving concurrent chat edits and already-produced outcomes.
-Inventory discovery completes before indexing; interrupted atomic-write files are
-ignored in favor of the canonical Markdown records.
+Inventory discovery completes before indexing. Storage identifies its own
+temporary publication artifacts; the action loader ignores those artifacts in
+favor of the canonical Markdown records. A worker interrupted before publication
+therefore leaves accepted actions recoverable and resource admission available.
 
 `testdata/predecessor.json` contains synthetic examples captured from the original
 TypeScript implementation before replacement. Tests compare serialized Markdown,

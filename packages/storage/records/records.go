@@ -5,11 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"math"
 	"os"
-	"path/filepath"
-	"syscall"
 
 	"github.com/aristath/go-storage"
 	"github.com/aristath/go-storage/jsonvalue"
@@ -48,23 +45,10 @@ func Parse(value any) (*jsonvalue.Object, error) {
 
 // ReadJSON never treats an unavailable record as absent or empty.
 func ReadJSON(path string) (any, error) {
-	if err := storage.RealDirectory(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: err}
-	}
-	file := os.NewFile(uintptr(fd), path)
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
+	data, err := storage.ReadRegularFile(path)
+	if errors.Is(err, storage.ErrNotRegular) {
 		return nil, errors.New("File records must be regular files")
 	}
-	data, err := io.ReadAll(file)
 	if err != nil {
 		return nil, err
 	}

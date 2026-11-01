@@ -247,8 +247,8 @@ export async function callContextualTool(
 		const decision = [...verdict.matchAll(/CONSENSUS:\s*(approve|reject|error)/gi)].at(-1)?.[1]?.toLowerCase()
 		if (decision === "approve") {
 			try {
-				if (definition) saveSoulDefinition(definition, original?.version ?? 0)
-				else saveIdentity(target, content!, original?.version ?? 0)
+				if (definition) await saveSoulDefinition(definition, original?.version ?? 0)
+				else await saveIdentity(target, content!, original?.version ?? 0)
 			} catch (error) {
 				if (!(error instanceof IdentityConflictError)) throw error
 				return {

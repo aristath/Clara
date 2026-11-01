@@ -232,8 +232,8 @@ it("uses the next template on successive generations while preserving the prior 
 
 it("keeps each profile's identity separate and does not load chat documents into tool prompts", async () => {
 	for (const user of ["context-user-1", "context-user-2"]) {
-		saveIdentity("soul", `Soul of ${user}`, 0, user)
-		saveIdentity("user", `User of ${user}`, 0, user)
+		await saveIdentity("soul", `Soul of ${user}`, 0, user)
+		await saveIdentity("user", `User of ${user}`, 0, user)
 	}
 	for (const user of ["context-user-1", "context-user-2"])
 		await runWithUserContext(user, async () => {
@@ -261,8 +261,8 @@ it("keeps each profile's identity separate and does not load chat documents into
 
 it("keeps generic autonomy free of USER context while user autonomy receives its own scoped guidance", async () => {
 	await runWithUserContext("context-autonomy", async () => {
-		saveIdentity("soul", "Autonomy soul", 0, "context-autonomy")
-		saveIdentity("user", "Private user context", 0, "context-autonomy")
+		await saveIdentity("soul", "Autonomy soul", 0, "context-autonomy")
+		await saveIdentity("user", "Private user context", 0, "context-autonomy")
 		for (const kind of ["generic", "user"]) {
 			fixtureSession(chatStore(), kind)
 			chatStore().update(kind, (chat) => {

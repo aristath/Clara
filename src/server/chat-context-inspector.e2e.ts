@@ -136,8 +136,8 @@ beforeAll(async () => {
 		}),
 	}))
 	const { saveIdentity } = await import("$lib/server/core/identity")
-	saveIdentity("soul", "Inspector SOUL", 0, "user-1")
-	saveIdentity("user", "Inspector USER", 0, "user-1")
+	await saveIdentity("soul", "Inspector SOUL", 0, "user-1")
+	await saveIdentity("user", "Inspector USER", 0, "user-1")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { presenceStore } = await import("$lib/server/presence/store")
 	const { legacyPresence } = await import("$lib/server/presence/test-fixtures")

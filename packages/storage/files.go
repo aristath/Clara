@@ -2,10 +2,32 @@
 package storage
 
 import (
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+const (
+	writeTemporaryPrefix     = ".write-"
+	directoryTemporaryPrefix = ".publish-"
+	temporarySuffix          = ".tmp"
+)
+
+// IsTemporaryName identifies basenames reserved for storage's publication
+// artifacts. Owners can skip these when discovering accepted records.
+func IsTemporaryName(name string) bool {
+	if filepath.Base(name) != name || !strings.HasSuffix(name, temporarySuffix) {
+		return false
+	}
+	for _, prefix := range []string{writeTemporaryPrefix, directoryTemporaryPrefix} {
+		if strings.HasPrefix(name, prefix) && len(name) > len(prefix)+len(temporarySuffix) {
+			return true
+		}
+	}
+	return false
+}
 
 func RealDirectory(path string) error {
 	path, err := filepath.Abs(path)
@@ -45,7 +67,7 @@ func AtomicWrite(path string, data []byte, publish func(string, string) error, s
 	if err := RealDirectory(dir); err != nil {
 		return false, err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := MkdirAllDurable(dir, 0700, sync); err != nil {
 		return false, err
 	}
 	if info, err := os.Lstat(path); err == nil {
@@ -55,10 +77,38 @@ func AtomicWrite(path string, data []byte, publish func(string, string) error, s
 	} else if !os.IsNotExist(err) {
 		return false, err
 	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*.tmp")
+	return publishBytes(path, data, 0600, publish, sync)
+}
+
+// ReplaceFile publishes complete bytes to an authorized path. Parent symlinks
+// resolve to their existing directory; a destination symlink is replaced rather
+// than followed, as with rename. Mode is filtered by the process umask.
+func ReplaceFile(path string, data []byte, mode os.FileMode) (bool, error) {
+	return replaceFile(path, data, mode, os.Rename, (*os.File).Sync)
+}
+func replaceFile(path string, data []byte, mode os.FileMode, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
 		return false, err
 	}
+	return publishBytes(filepath.Join(dir, filepath.Base(path)), data, mode, publish, sync)
+}
+
+func publishBytes(path string, data []byte, mode os.FileMode, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
+	dir := filepath.Dir(path)
+	var f *os.File
+	for {
+		var err error
+		f, err = os.OpenFile(filepath.Join(dir, writeTemporaryPrefix+rand.Text()+temporarySuffix), os.O_CREATE|os.O_EXCL|os.O_RDWR, mode)
+		if os.IsExist(err) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		break
+	}
+	var err error
 	defer os.Remove(f.Name())
 	if _, err = f.Write(data); err == nil {
 		err = sync(f)
