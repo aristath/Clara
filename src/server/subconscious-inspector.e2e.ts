@@ -405,3 +405,55 @@ it("shows empty and failed inspection states without inference and preserves nav
 	await page.unroute("**/api/subconscious/sessions")
 	expect(inference).not.toHaveBeenCalled()
 })
+
+it("lets only the primary browser account control new runs and persists the toggle without editing private history", async () => {
+	const anonymous = await browser.newContext({ baseURL })
+	for (const context of [anonymous, other]) {
+		const expected = context === other ? 403 : 401
+		expect((await context.request.get("/api/subconscious/control")).status()).toBe(expected)
+		expect(
+			(
+				await context.request.post("/api/subconscious/control", {
+					data: { enabled: false },
+					headers: {
+						Origin: baseURL,
+						"x-clara-service-token": "fixture-service-token",
+						"x-clara-service-user": primaryId,
+					},
+				})
+			).status(),
+		).toBe(expected)
+	}
+	await anonymous.close()
+	const before = fingerprint(join(root, "users/clara"))
+	const settingsPath = join(root, "shared/settings.json")
+	const readSettings = () => JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>
+	const settings = { ...readSettings(), futureSetting: { keep: "unchanged" } }
+	writeFileSync(settingsPath, JSON.stringify(settings))
+	await page.goto("/app/overview")
+	await page.getByRole("button", { name: "Inspect subconscious", exact: true }).click()
+	let inspector = page.getByRole("dialog", { name: "Subconscious inspector", exact: true })
+	await page.route("**/api/subconscious/control", (route) =>
+		route.request().method() === "POST"
+			? route.fulfill({ status: 503, json: { message: "Fixture save unavailable" } })
+			: route.continue(),
+	)
+	await inspector.getByRole("button", { name: "Disable subconscious & autonomy", exact: true }).click()
+	await inspector.getByText("Fixture save unavailable", { exact: true }).waitFor()
+	expect(readSettings().subconsciousEnabled ?? true).toBe(true)
+	await page.unroute("**/api/subconscious/control")
+	await inspector.getByRole("button", { name: "Disable subconscious & autonomy", exact: true }).click()
+	await inspector.getByRole("button", { name: "Enable subconscious & autonomy", exact: true }).waitFor()
+	expect(readSettings().subconsciousEnabled).toBe(false)
+	expect(await (await primary.request.get("/api/subconscious/control")).json()).toEqual({ enabled: false })
+	await page.reload()
+	await page.getByRole("button", { name: "Inspect subconscious", exact: true }).click()
+	inspector = page.getByRole("dialog", { name: "Subconscious inspector", exact: true })
+	await inspector.getByRole("button", { name: "Enable subconscious & autonomy", exact: true }).click()
+	await inspector.getByRole("button", { name: "Disable subconscious & autonomy", exact: true }).waitFor()
+	const after = readSettings()
+	expect(after).toEqual({ ...settings, subconsciousEnabled: true })
+	expect(fingerprint(join(root, "users/clara"))).toEqual(before)
+	expect(inference).not.toHaveBeenCalled()
+	await inspector.getByRole("button", { name: "Close subconscious inspector", exact: true }).click()
+})

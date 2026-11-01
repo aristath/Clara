@@ -262,7 +262,7 @@ export function SystemBar() {
 								type="button"
 								className="subconscious-inspect-button"
 								aria-label="Inspect subconscious"
-								title={`${subconsciousLabel}. Open read-only inspector.`}
+								title={`${subconsciousLabel}. Open subconscious controls and inspector.`}
 								onClick={() => setInspecting(true)}
 							>
 								<span

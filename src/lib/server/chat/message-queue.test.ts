@@ -1,3 +1,4 @@
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureRunRecord } from ".//file-test-support"
@@ -511,4 +512,26 @@ it("dispatches a healthy conversation when an unrelated transcript needs repair"
 			}
 		).sessionId,
 	).toBe("b")
+})
+
+it("keeps private continuations queued while disabled while foreground chat continues", async () => {
+	const previous = loadDeviceSettings()
+	chatStore().update("b", (chat) => {
+		chat.metadata.meta.system = { kind: "inner_thought", ownerUserId: "clara" }
+	})
+	try {
+		saveDeviceSettings({ ...previous, subconsciousEnabled: false })
+		const privateMessage = enqueue("private work", "private-work", "b")
+		enqueue("foreground work", "foreground-work", "a")
+		await queue.processChatMessageQueue()
+		expect(mocks.start).toHaveBeenCalledOnce()
+		expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "a" }), expect.anything())
+		expect(queue.listQueuedChatMessages("b").find((r) => r.id === privateMessage.id)?.status).toBe("queued")
+		saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
+		await queue.processChatMessageQueue()
+		expect(mocks.start).toHaveBeenCalledTimes(2)
+		expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "b" }), expect.anything())
+	} finally {
+		saveDeviceSettings(previous)
+	}
 })

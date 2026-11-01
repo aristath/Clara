@@ -11,7 +11,7 @@ import {
 	TextInput,
 	Title,
 } from "@mantine/core"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import type { InspectedMessage, InspectedSession, SubconsciousDetail } from "@clara/shared"
@@ -31,6 +31,24 @@ const labels = { thought: "Private thought", autonomy: "Self-directed time", wor
 const privateQuery = { retry: false, gcTime: 0, refetchOnWindowFocus: false } as const
 
 export default function SubconsciousInspector({ onClose }: { onClose: () => void }) {
+	const queryClient = useQueryClient()
+	const controlKey = ["subconscious-inspector", "control"]
+	const control = useQuery({
+		...privateQuery,
+		queryKey: controlKey,
+		queryFn: ({ signal }) => clara.subconscious.control(signal),
+		refetchInterval: 5000,
+	})
+	const toggle = useMutation({
+		mutationFn: (enabled: boolean) => clara.subconscious.setEnabled(enabled),
+		onMutate: () => queryClient.cancelQueries({ queryKey: controlKey }),
+		onSuccess: (state) => {
+			queryClient.setQueryData(controlKey, state)
+		},
+		onError: () => {
+			void queryClient.invalidateQueries({ queryKey: controlKey })
+		},
+	})
 	const [selected, setSelected] = useState<string | null>(null)
 	const [filter, setFilter] = useState("all")
 	const [search, setSearch] = useState("")
@@ -56,6 +74,27 @@ export default function SubconsciousInspector({ onClose }: { onClose: () => void
 			closeButtonProps={{ "aria-label": "Close subconscious inspector" }}
 			className="subconscious-inspector"
 		>
+			<Stack gap="xs" mb="md">
+				<Group justify="space-between">
+					<Text fw={600}>
+						Subconscious & autonomy:{" "}
+						{control.data ? (control.data.enabled ? "enabled" : "disabled") : "unavailable"}
+					</Text>
+					<Button
+						disabled={!control.data}
+						loading={toggle.isPending}
+						aria-pressed={control.data?.enabled ?? false}
+						onClick={() => toggle.mutate(!control.data!.enabled)}
+					>
+						{control.data?.enabled ? "Disable subconscious & autonomy" : "Enable subconscious & autonomy"}
+					</Button>
+				</Group>
+				<Text size="sm" c="dimmed">
+					Disabling stops new private thoughts and autonomy runs. Work already in progress can finish.
+				</Text>
+				{control.error && <ErrorPane error={control.error} onRetry={() => void control.refetch()} />}
+				{toggle.error && <ErrorPane error={toggle.error} />}
+			</Stack>
 			<Group justify="space-between" mb="md">
 				<Text c="dimmed" size="sm">
 					Read-only access to Clara’s recorded private thinking.

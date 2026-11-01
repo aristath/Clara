@@ -29,6 +29,7 @@ vi.mock("../../core/users", async (original) => ({
 	loadProfiles: () => Promise.resolve([]),
 }))
 vi.mock("../../core/settings", () => ({
+	loadDeviceSettings: () => ({ subconsciousEnabled: true }),
 	loadSettings: () =>
 		Promise.resolve({
 			llmBaseUrl: "http://model.invalid/v1",

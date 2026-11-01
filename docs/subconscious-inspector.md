@@ -1,6 +1,6 @@
 # Subconscious inspector
 
-The primary account can open a read-only inspector by clicking the 🧠 indicator
+The primary account can open subconscious controls and a read-only inspector by clicking the 🧠 indicator
 in the bottom resource bar, or focusing it and pressing Enter or Space. It remains
 available while the subconscious is idle or its model is unavailable. The activity
 indicator also includes context processing, which may have no private conversation.
@@ -10,6 +10,22 @@ The primary account is selected by `server.defaultUserId` in
 cannot open the inspector. Every inspection endpoint independently requires a
 valid primary-account browser login; service credentials and identity headers do
 not grant inspection access.
+
+## Enable or disable runs
+
+The button at the top enables or disables new private thought and autonomy runs
+for the device. The master switch is saved as `subconsciousEnabled` in shared
+settings and survives restarts. It defaults to enabled. Individual autonomy
+settings and schedules are retained when it is disabled.
+
+Work already in progress can finish. Private continuations stay durably queued
+until the switch is enabled again; foreground chat and its ordinary tools remain
+available. Reading recorded history is always available.
+
+`GET` and `POST /api/subconscious/control` require the same primary-account browser
+login as the inspector. POST accepts `{ "enabled": false }` or `{ "enabled": true }`.
+The toggle changes only the master switch; inspecting recorded sessions remains
+read-only.
 
 ## What it shows
 
@@ -63,7 +79,8 @@ The inspector does not assign scores to the quality or meaning of her thinking.
 
 Inspection reads existing Markdown, snapshots and runtime records. It does not
 initialize/recover sessions, repair job files, execute tools, call a model, mark
-results delivered, change scheduling, or provide editing or continuation controls.
+results delivered, change scheduling, or provide editing or continuation controls. The separate
+master switch controls whether new private and autonomy runs may start.
 Her sessions remain outside ordinary chat lists, search and synchronization.
 SOUL modules, prompts, permissions and session ownership are unchanged.
 

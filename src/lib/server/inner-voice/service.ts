@@ -1,3 +1,4 @@
+import { loadDeviceSettings } from "../core/settings"
 import { createHash } from "node:crypto"
 import { chatStore } from "../chat/file-store"
 import { isInnerThoughtMetadata } from "../chat/internal-sessions"
@@ -32,6 +33,7 @@ export function thoughtWorkPending(id: string): boolean {
 /** One generation per turn; durable private chat metadata owns continuation, not a second log. */
 export async function runInnerThoughtTick(signal?: AbortSignal): Promise<boolean> {
 	return runWithUserContext("clara", async () => {
+		if (loadDeviceSettings().subconsciousEnabled === false) return false
 		const files = chatStore()
 		const candidates = files
 			.sessions()

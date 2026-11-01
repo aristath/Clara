@@ -31,6 +31,7 @@ import {
 function deviceDefaults(): DeviceSettings {
 	return {
 		contextSize: 0,
+		subconsciousEnabled: true,
 		innerVoiceModel: "subconcious",
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1 },
 		audioInputDevices: [],
@@ -82,6 +83,7 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 	writeDeviceSettingsRecord(
 		deviceSettingsFrom({
 			...settings,
+			subconsciousEnabled: settings.subconsciousEnabled ?? existing.subconsciousEnabled,
 			memoryStore: settings.memoryStore ?? existing.memoryStore,
 			reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
 			defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
@@ -133,6 +135,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(typeof raw.subconsciousEnabled === "boolean" ? { subconsciousEnabled: raw.subconsciousEnabled } : {}),
 		...(typeof raw.contextSize === "number" && Number.isSafeInteger(raw.contextSize) && raw.contextSize >= 0
 			? { contextSize: raw.contextSize }
 			: {}),

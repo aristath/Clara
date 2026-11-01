@@ -15,6 +15,7 @@ const permissionProfileFields: FieldTypes = { default: "string", tools: "stringR
 
 // Check supplied fields, without requiring defaults or changing legacy/unknown values.
 const fieldTypes = {
+	subconsciousEnabled: "boolean",
 	contextSize: "number",
 	memoryContext: {
 		enabled: "boolean",
