@@ -200,9 +200,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
 	const jobsBefore = runWithUserContext("user-1", () => getToolJobExecutor().store.list().length)
 	const page = await context.newPage()
-	await page.goto("/app/chat")
-	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
-	await page.reload()
+	await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
 	await page.getByText("Visible shortcode content. Finished.", { exact: false }).waitFor()
 	await page.getByText("<pulse> ✓", { exact: true }).waitFor()
 	await page.getByText("<aside> ✓", { exact: true }).waitFor()
@@ -288,9 +286,7 @@ Thank you.  That sounds lovely.`)
 		])
 	}
 	const page = await context.newPage()
-	await page.goto("/app/chat")
-	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
-	await page.reload()
+	await page.goto(`/app/chat?session=${encodeURIComponent(session.id)}`)
 	await page.getByText("<remember> ✓", { exact: true }).first().waitFor()
 	expect(await page.locator("body").innerText()).toContain(visible)
 	expect(await page.locator("body").innerText()).not.toContain(hidden)
@@ -344,9 +340,7 @@ it("keeps echoed runtime data and the historical incident marker out of executio
 		),
 	).toEqual(before)
 	const page = await context.newPage()
-	await page.goto("/app/chat")
-	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
-	await page.reload()
+	await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
 	await page.getByText("The review is intact.", { exact: true }).waitFor()
 	expect(await page.locator(".tool-details").count()).toBe(0)
 	expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("Must not save")
@@ -476,9 +470,7 @@ it("starts a new thought from the visible button without a user turn, preserves 
 	modelOutput = "<think>A new seasonal question</think>I wonder what the garden will look like next spring."
 	const page = await context.newPage()
 	try {
-		await page.goto("/app/chat")
-		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
-		await page.reload()
+		await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
 		await page.locator(".chat-message.assistant").waitFor()
 		const save = page.waitForResponse(
 			(response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat",
@@ -633,9 +625,7 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 	const pageErrors: string[] = []
 	page.on("pageerror", (error) => pageErrors.push(error.message))
 	try {
-		await page.goto(`${baseURL}/app/chat`)
-		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
-		await page.reload()
+		await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
 		const play = page.getByRole("button", { name: "Replay sound on Clara: replay-laugh", exact: true })
 		await play.waitFor()
 		expect(soundPlayback.play).toHaveBeenCalledTimes(1)
@@ -857,9 +847,7 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 	const before = soundPlayback.play.mock.calls.length
 	const page = await context.newPage()
 	try {
-		await page.goto(`${baseURL}/app/chat`)
-		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
-		await page.reload()
+		await page.goto(`/app/chat?session=${encodeURIComponent(sessionId)}`)
 		const prose = page.locator(".chat-message.assistant .chat-message-content.markdown-content")
 		await prose.locator(".structured-tool-details").last().waitFor()
 		expect(await prose.textContent()).toContain("Finished.")

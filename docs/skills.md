@@ -3,8 +3,9 @@
 Skills are specialized Markdown instructions. Core definitions live at
 `data/skills/<id>/SKILL.md`; shared overlays at `~/.clara/skills/<id>/SKILL.md`.
 An overlay replaces the same core ID. They are shared across profiles, not stored
-under individual user directories. [skills.ts](../src/lib/server/instructions/skills.ts)
-owns resolution, editing, disabling, and reset.
+under individual user directories. The [Go instructions package](../packages/instructions)
+owns resolution, editing, disabling, reset and discovery caching through the
+[Core adapter](../src/lib/server/instructions/skills.ts).
 
 ## Format
 
@@ -64,5 +65,9 @@ Reset uses `DELETE /api/skills/[id]?reset=1` to remove the overlay and restore
 core behavior. Disabled skills do not appear in model skill lists.
 
 The UI includes core/overlay metadata and a core snapshot for review/reset.
-IDs are sanitized and name/description/content validated. See [tools](tools.md)
+IDs are sanitized; names, descriptions and content retain their existing normalization.
+Empty descriptions and scalar-looking names such as `42` round-trip as text.
+Saves retain pending requests during recoverable storage/worker failures and confirm
+flushed file contents before acknowledging success. Recovery does not block Core's
+event loop; pending requests are retained in Core memory, not across a Core crash. See [tools](tools.md)
 for contextual availability and [path expansion](path-expansion.md) for `@/skills/`.
