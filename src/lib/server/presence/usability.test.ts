@@ -75,8 +75,8 @@ it.skipIf(!testConfig.presenceModel_URL)(
 					() => undefined,
 					(v) => invocations.push(v),
 				)
-				parser.push(assistant.content ?? "")
-				parser.finish()
+				await parser.push(assistant.content ?? "")
+				await parser.finish()
 				for (const invocation of invocations) {
 					expect(invocation.error).toBeUndefined()
 					const saved = await callBuiltinTool(

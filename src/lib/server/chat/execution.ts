@@ -403,9 +403,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								protectedMessages: [...selectionOptions.protectedMessages, ...observations],
 							},
 						).messages,
-					onShortcode: async (invocation, attempt) => {
+					onShortcode: async (invocation, attempt, plan) => {
 						const result = await executeShortcode(invocation, {
 							generationAttempt: attempt,
+							plan,
 							run,
 							requestIndex,
 							workspace,

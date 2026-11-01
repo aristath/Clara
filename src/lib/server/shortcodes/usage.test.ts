@@ -46,7 +46,7 @@ it("lists every available image style in the how-to without a catalog lookup", (
 	expect(recipe("video").usage).toContain("Leave ordinary breathing and incidental motion implicit")
 	expect(mediaGuidance.length).toBeLessThan(5000)
 })
-it("executes the documented anime shortcode with the same inherited defaults", () => {
+it("executes the documented anime shortcode with the same inherited defaults", async () => {
 	const r = recipe("image"),
 		calls: ShortcodeInvocation[] = []
 	const parser = new ShortcodeParser(
@@ -54,8 +54,8 @@ it("executes the documented anime shortcode with the same inherited defaults", (
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	parser.push('<image style="retroanime">Clara reading by a window</image>')
-	parser.finish()
+	await parser.push('<image style="retroanime">Clara reading by a window</image>')
+	await parser.finish()
 	expect(calls).toHaveLength(1)
 	expect(calls[0].error).toBeUndefined()
 	expect(targetInvocation(calls[0].recipe, calls[0].props, calls[0].content)).toEqual({
@@ -67,7 +67,7 @@ it("executes the documented anime shortcode with the same inherited defaults", (
 	})
 })
 
-it.each([true, false])("passes explicit=%s as a boolean without changing the selected style", (explicit) => {
+it.each([true, false])("passes explicit=%s as a boolean without changing the selected style", async (explicit) => {
 	const r = recipe("image"),
 		calls: ShortcodeInvocation[] = []
 	const parser = new ShortcodeParser(
@@ -75,8 +75,8 @@ it.each([true, false])("passes explicit=%s as a boolean without changing the sel
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	parser.push(`<image explicit="${explicit}" style="retroanime">A garden</image>`)
-	parser.finish()
+	await parser.push(`<image explicit="${explicit}" style="retroanime">A garden</image>`)
+	await parser.finish()
 	expect(calls).toHaveLength(1)
 	expect(calls[0].error).toBeUndefined()
 	expect(targetInvocation(r, calls[0].props, calls[0].content).args).toMatchObject({
@@ -93,7 +93,7 @@ it.each([
 	["display", '<display expression="happy">Hello.</display>', { expression: "happy", text: "Hello." }],
 	["attention", "<attention/>", { message: "" }],
 	["attention", "<attention>Hello.</attention>", { message: "Hello." }],
-] as const)("accepts the shipped optional-body example %s: %s", (name, text, args) => {
+] as const)("accepts the shipped optional-body example %s: %s", async (name, text, args) => {
 	const r = recipe(name)
 	for (let boundary = 0; boundary <= text.length; boundary++) {
 		const calls: ShortcodeInvocation[] = []
@@ -102,16 +102,16 @@ it.each([
 			() => undefined,
 			(call) => calls.push(call),
 		)
-		parser.push(text.slice(0, boundary))
-		parser.push(text.slice(boundary))
-		parser.finish()
+		await parser.push(text.slice(0, boundary))
+		await parser.push(text.slice(boundary))
+		await parser.finish()
 		expect(calls).toHaveLength(1)
 		expect(calls[0].error).toBeUndefined()
 		expect(targetInvocation(r, calls[0].props, calls[0].content).args).toMatchObject(args)
 	}
 })
 
-it("keeps required content and invalid content declarations guarded", () => {
+it("keeps required content and invalid content declarations guarded", async () => {
 	expect(() =>
 		validateRecipe("test", {
 			description: "test",
@@ -134,7 +134,7 @@ it("keeps required content and invalid content declarations guarded", () => {
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	parser.push("<image/>")
-	parser.finish()
+	await parser.push("<image/>")
+	await parser.finish()
 	expect(calls[0].error).toContain("Content is missing")
 })

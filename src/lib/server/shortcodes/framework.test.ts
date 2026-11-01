@@ -22,7 +22,7 @@ const definition = {
 	tool_call_args: { text: "$content" },
 }
 const snapshot = (): RecipeSnapshot => ({ recipe: validateRecipe("note", definition), revision: "revision-1" })
-function parse(text: string, chunks = [text], normal = true) {
+async function parse(text: string, chunks = [text], normal = true) {
 	let rendered = ""
 	const calls: ShortcodeInvocation[] = []
 	const parser = new ShortcodeParser(
@@ -30,8 +30,8 @@ function parse(text: string, chunks = [text], normal = true) {
 		(text) => (rendered += text),
 		(value) => calls.push(value),
 	)
-	for (const chunk of chunks) parser.push(chunk)
-	parser.finish(normal)
+	for (const chunk of chunks) await parser.push(chunk)
+	await parser.finish(normal)
 	return { rendered, calls }
 }
 const target: OpenAI.Chat.ChatCompletionTool = {
@@ -48,8 +48,8 @@ const target: OpenAI.Chat.ChatCompletionTool = {
 }
 
 describe("shortcode recipes and streaming interpretation", () => {
-	it("uses valid defaults and corrects clear property typos without changing intended content", () => {
-		const { calls, rendered } = parse(
+	it("uses valid defaults and corrects clear property typos without changing intended content", async () => {
+		const { calls, rendered } = await parse(
 			'Before <note styel="WHISPERING" count="2" enabled="no">Hello &amp; goodbye</note> after',
 		)
 		expect(rendered).toBe("Before  after")
@@ -59,24 +59,29 @@ describe("shortcode recipes and streaming interpretation", () => {
 		expect(calls[0].raw).toContain('styel="WHISPERING"')
 		expect(calls[0].notes).toContain("Interpreted styel as style")
 	})
-	it("produces identical invocations across every chunk boundary and single-character streams", () => {
+	it("produces identical invocations across every chunk boundary and single-character streams", async () => {
 		const text = 'Start <note styel="whispering">hello</note> end'
-		const expected = parse(text)
-		for (let i = 0; i <= text.length; i++) expect(parse(text, [text.slice(0, i), text.slice(i)])).toEqual(expected)
-		expect(parse(text, [...text])).toEqual(expected)
+		const expected = await parse(text)
+		for (let i = 0; i <= text.length; i++)
+			expect(await parse(text, [text.slice(0, i), text.slice(i)])).toEqual(expected)
+		expect(await parse(text, [...text])).toEqual(expected)
 	})
-	it("applies defaults for invalid values and unknown attributes", () => {
-		const { calls } = parse('<note style="bad" count="oops" enabled="maybe" unexpected="x">hello</note>')
+	it("applies defaults for invalid values and unknown attributes", async () => {
+		const { calls } = await parse('<note style="bad" count="oops" enabled="maybe" unexpected="x">hello</note>')
 		expect(calls[0].props).toEqual({ style: "warm", count: 1, enabled: true })
 		expect(calls[0].notes).toHaveLength(4)
 	})
-	it.each(["<note>hello", "<note>hello</note"])("recovers incomplete ending %s only on normal finish", (text) => {
-		const { calls } = parse(text)
-		expect(calls).toHaveLength(1)
-		expect(calls[0].content).toBe("hello")
-		expect(parse(text, [text], false).calls).toEqual([])
-	})
-	it("never invents missing content", () => expect(parse("<note/>").calls[0].error).toContain("Content is missing"))
+	it.each(["<note>hello", "<note>hello</note"])(
+		"recovers incomplete ending %s only on normal finish",
+		async (text) => {
+			const { calls } = await parse(text)
+			expect(calls).toHaveLength(1)
+			expect(calls[0].content).toBe("hello")
+			expect((await parse(text, [text], false)).calls).toEqual([])
+		},
+	)
+	it("never invents missing content", async () =>
+		expect((await parse("<note/>")).calls[0].error).toContain("Content is missing"))
 	it.each([
 		"`<note>example</note>`",
 		"``<note>example</note>``",
@@ -89,9 +94,9 @@ describe("shortcode recipes and streaming interpretation", () => {
 		"\\<note>example</note>",
 		"&lt;note>example&lt;/note>",
 		'<think>"I think <note>reasoning</note></think>',
-	])("leaves literal or reasoning text inert: %s", (text) => {
-		expect(parse(text, [...text]).calls).toEqual([])
-		expect(parse(text, [...text]).rendered).toBe(text)
+	])("leaves literal or reasoning text inert: %s", async (text) => {
+		expect((await parse(text, [...text])).calls).toEqual([])
+		expect((await parse(text, [...text])).rendered).toBe(text)
 	})
 	it.each([
 		'<clara_runtime>{"expression":"<note>must not execute</note>"}</clara_runtime>',
@@ -104,52 +109,56 @@ describe("shortcode recipes and streaming interpretation", () => {
 		'[<note> cancelled; job_id="job"]',
 		'[<note> failed; job_id="job"]',
 		"<clara_runtime><clara_runtime>inner</clara_runtime><note>ignore</note></clara_runtime>",
-	])("keeps runtime observations inert at every stream boundary: %s", (text) => {
+	])("keeps runtime observations inert at every stream boundary: %s", async (text) => {
 		for (let i = 0; i <= text.length; i++) {
-			const result = parse(text, [text.slice(0, i), text.slice(i)])
+			const result = await parse(text, [text.slice(0, i), text.slice(i)])
 			expect(result.calls).toEqual([])
 			expect(result.rendered).toBe("")
 		}
-		expect(parse(text, [...text])).toEqual({ calls: [], rendered: "" })
+		expect(await parse(text, [...text])).toEqual({ calls: [], rendered: "" })
 	})
-	it("recovers the incident's surrounding reply without executing its legacy marker", () => {
+	it("recovers the incident's surrounding reply without executing its legacy marker", async () => {
 		const text =
 			'[SHORTCODE <note>; call_id="old"]Read through — all the way.\n<clara_recollection><note>echo</note></clara_recollection>'
-		expect(parse(text, [...text])).toEqual({ calls: [], rendered: "Read through — all the way.\n" })
+		expect(await parse(text, [...text])).toEqual({ calls: [], rendered: "Read through — all the way.\n" })
 		expect(
-			parse("<clara_runtime>private</clara_runtime><note>fresh</note>", [
-				..."<clara_runtime>private</clara_runtime><note>fresh</note>",
-			]).calls.map((c) => c.content),
+			(
+				await parse("<clara_runtime>private</clara_runtime><note>fresh</note>", [
+					..."<clara_runtime>private</clara_runtime><note>fresh</note>",
+				])
+			).calls.map((c) => c.content),
 		).toEqual(["fresh"])
 	})
 	it.each([
 		"`<clara_runtime><note>example</note></clara_runtime>`",
 		"```xml\n<clara_runtime><note>example</note></clara_runtime>\n```",
 		"> <clara_runtime><note>example</note></clara_runtime>",
-	])("keeps literal runtime examples visible: %s", (text) => {
-		expect(parse(text, [...text])).toEqual({ calls: [], rendered: text })
+	])("keeps literal runtime examples visible: %s", async (text) => {
+		expect(await parse(text, [...text])).toEqual({ calls: [], rendered: text })
 	})
-	it("resumes parsing after reasoning, quoted text, fenced examples and blockquotes", () => {
+	it("resumes parsing after reasoning, quoted text, fenced examples and blockquotes", async () => {
 		const prefix =
 			'<think>"unfinished quote ` <note>ignore</note></think>\n```xml\n<note>ignore</note>\n```\n> <note>ignore</note>\n'
 		expect(
-			parse(prefix + "<note>execute</note>", [...(prefix + "<note>execute</note>")]).calls.map((c) => c.content),
+			(await parse(prefix + "<note>execute</note>", [...(prefix + "<note>execute</note>")])).calls.map(
+				(c) => c.content,
+			),
 		).toEqual(["execute"])
 	})
-	it("executes complete invocations before generation ends and never repeats on finish", () => {
+	it("executes complete invocations before generation ends and never repeats on finish", async () => {
 		let calls = 0
 		const p = new ShortcodeParser(
 			[snapshot()],
 			() => undefined,
 			() => calls++,
 		)
-		p.push("<note>now</note>")
+		await p.push("<note>now</note>")
 		expect(calls).toBe(1)
-		p.finish()
-		p.finish()
+		await p.finish()
+		await p.finish()
 		expect(calls).toBe(1)
 	})
-	it("recovers incomplete content-free invocations with defaults", () => {
+	it("recovers incomplete content-free invocations with defaults", async () => {
 		const calls: ShortcodeInvocation[] = []
 		const s = {
 			...snapshot(),
@@ -166,9 +175,9 @@ describe("shortcode recipes and streaming interpretation", () => {
 			() => undefined,
 			(c) => calls.push(c),
 		)
-		p.push("<ping")
+		await p.push("<ping")
 		expect(calls).toEqual([])
-		p.finish()
+		await p.finish()
 		expect(calls).toHaveLength(1)
 		expect(calls[0].props).toEqual({})
 	})
@@ -198,7 +207,7 @@ describe("shortcode recipes and streaming interpretation", () => {
 			},
 		})
 	})
-	it("compares object options structurally and parses typed JSON attributes", () => {
+	it("compares object options structurally and parses typed JSON attributes", async () => {
 		const recipe = validateRecipe("typed", {
 			description: "Typed arguments",
 			has_content: false,
@@ -215,8 +224,8 @@ describe("shortcode recipes and streaming interpretation", () => {
 			() => undefined,
 			(c) => calls.push(c),
 		)
-		p.push(`<typed options='{"a":1,"b":2}' items='[1,true]'/>`)
-		p.finish()
+		await p.push(`<typed options='{"a":1,"b":2}' items='[1,true]'/>`)
+		await p.finish()
 		expect(calls[0].props).toEqual({ options: { a: 1, b: 2 }, items: [1, true] })
 	})
 	it("inherits target defaults without losing explicit zero, false, empty and nested overrides", () => {
@@ -266,7 +275,7 @@ describe("shortcode recipes and streaming interpretation", () => {
 			}),
 		).toThrow("boolean")
 	})
-	it("validates omitted optional target arguments while retaining required argument checks", () => {
+	it("validates omitted optional target arguments while retaining required argument checks", async () => {
 		const recipe = validateRecipe("inherit", {
 			...definition,
 			props: { text: { type: "string", default: null, omit_if_default: true } },
@@ -283,7 +292,7 @@ describe("shortcode recipes and streaming interpretation", () => {
 			},
 		])
 		const store = new ShortcodeStore(mkdtempSync(join(tmpdir(), "shortcode-inherit-")))
-		store.save("inherit", { ...recipe, tool_call_args: { text: "$content" } })
+		await store.save("inherit", { ...recipe, tool_call_args: { text: "$content" } })
 		expect(loadShortcodeSnapshot([target], store).instructions).toContain("default omits mapped arguments")
 	})
 	it("rejects invalid recipes before runtime rather than asking Clara to supply required props", () => {
@@ -341,16 +350,16 @@ describe("Clara-owned JSON source of truth", () => {
 		expect(next.errors.join("\n")).toContain("broken.json")
 		expect(loadShortcodeSnapshot([], store).recipes).toEqual([])
 	})
-	it("supports reversible edits/deletion, concurrency checks and private files", () => {
-		const first = store.save("note", definition, "missing")
+	it("supports reversible edits/deletion, concurrency checks and private files", async () => {
+		const first = await store.save("note", definition, "missing")
 		expect(statSync(join(store.directory, "note.json")).mode & 0o777).toBe(0o600)
-		const next = store.save("note", { ...definition, enabled: false }, first.revision)
-		expect(() => store.save("note", definition, first.revision)).toThrow("changed")
+		const next = await store.save("note", { ...definition, enabled: false }, first.revision)
+		await expect(store.save("note", definition, first.revision)).rejects.toThrow("changed")
 		expect(loadShortcodeSnapshot([target], store).recipes).toEqual([])
 		expect(store.history("note")).toContain(first.revision)
-		store.delete("note", next.revision)
+		await store.delete("note", next.revision)
 		expect(store.list().items).toEqual([])
-		const restored = store.save("note", store.historical("note", first.revision), "missing")
+		const restored = await store.save("note", store.historical("note", first.revision), "missing")
 		expect(restored.recipe.enabled).toBe(true)
 		expect(() => store.historical("note", "../../escape")).toThrow("revision")
 	})

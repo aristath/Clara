@@ -1,0 +1,7905 @@
+{
+	"predecessor": "dcdcde89a5a833db2805edb279bd7de31597f50e",
+	"fixtures": [
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "d14fa7bbbb7b6b381eb39cd8ca9885435ab661d351a233f7a18205026bee33c4"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "d14fa7bbbb7b6b381eb39cd8ca9885435ab661d351a233f7a18205026bee33c4"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "44f8b5afe8759221503e9ec9b0177b77bb57e4eedf46744c60bc1f1e5bcf7a56"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "44f8b5afe8759221503e9ec9b0177b77bb57e4eedf46744c60bc1f1e5bcf7a56"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f79b74e39345dabcee5581a6b6c170f3388cf6e902ac0feec3f739edf495dbb8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f79b74e39345dabcee5581a6b6c170f3388cf6e902ac0feec3f739edf495dbb8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f9113372744796c64cb9aa0d36c9a17b6c5d48166256cf6a87bf45cb8f6ab456"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f9113372744796c64cb9aa0d36c9a17b6c5d48166256cf6a87bf45cb8f6ab456"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "d7df8557a6136164e6ff69bb9eff7dc08ae561e5f7361db176bd31c6dbf67f63"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "d7df8557a6136164e6ff69bb9eff7dc08ae561e5f7361db176bd31c6dbf67f63"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "01f5a3f6dc7a86c4dbd9d58271c54c2b1ded1e5d3e972337da4a24a2762c64bb"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "01f5a3f6dc7a86c4dbd9d58271c54c2b1ded1e5d3e972337da4a24a2762c64bb"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "c8fc76bdb52a6a380990ef13bdb637df3e41a840aced0471f4d7f7d5d15307f9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "c8fc76bdb52a6a380990ef13bdb637df3e41a840aced0471f4d7f7d5d15307f9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "ef563a09acef1857bc77a63c672a2b2bcb3fcb20742376289d4c9c3226f6a43a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "ef563a09acef1857bc77a63c672a2b2bcb3fcb20742376289d4c9c3226f6a43a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "d184df479b7433d1f630beb2fc28d2cccca0dd39330c297f01b5304e1542281f"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "d184df479b7433d1f630beb2fc28d2cccca0dd39330c297f01b5304e1542281f"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "267f7cefd19c4180848d54c32c5605d465454229be273651bfefaaa5d1957ace"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "267f7cefd19c4180848d54c32c5605d465454229be273651bfefaaa5d1957ace"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "deba9c5cddfca95bcb36c4a03dc36972d1441e3a030853082edc04e1779f7b65"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "deba9c5cddfca95bcb36c4a03dc36972d1441e3a030853082edc04e1779f7b65"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "9b340307923f93fee86ac4dc46bf5dabaa23f1db00d502c3fa31565d30af6b26"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "9b340307923f93fee86ac4dc46bf5dabaa23f1db00d502c3fa31565d30af6b26"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "09383a94804590a68772c7ece9073a222c6fb357c42d0c30dedfe858e9e6274d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "09383a94804590a68772c7ece9073a222c6fb357c42d0c30dedfe858e9e6274d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "c280c36888b8823ff2d8271ba58da16d13a1079d6840cc1a69e3f19c248a58e0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "c280c36888b8823ff2d8271ba58da16d13a1079d6840cc1a69e3f19c248a58e0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "e46e5eb46c6535f2b76498311c3ca0e374ff87a3463cb787fcef21814157a6a7"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "e46e5eb46c6535f2b76498311c3ca0e374ff87a3463cb787fcef21814157a6a7"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "99fcf2928833635483dbdf69b315fc6690d9e918769d15d6f380dab66866f148"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "99fcf2928833635483dbdf69b315fc6690d9e918769d15d6f380dab66866f148"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "f24617246ebdf57bf366d9f850f4d279887c675e96e76d0b4be96a7e4f9c3c7b"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "f24617246ebdf57bf366d9f850f4d279887c675e96e76d0b4be96a7e4f9c3c7b"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "e1161c4c387464e5ca907c27f4ccc445ba0e6b1c9b5df33a5783340d6339b2de"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "e1161c4c387464e5ca907c27f4ccc445ba0e6b1c9b5df33a5783340d6339b2de"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "d7e8d2309e0ab82b5a068fa5e07e942ae372e8e254f4d52c5ef24216c8ccd26e"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "d7e8d2309e0ab82b5a068fa5e07e942ae372e8e254f4d52c5ef24216c8ccd26e"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "4f156bf1eb06837224327dd5a2fdc2c0f07d543068734de1430949a0b20578b9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": true,
+				"continuationKey": "4f156bf1eb06837224327dd5a2fdc2c0f07d543068734de1430949a0b20578b9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "63409f4cb8f3f524c4578085139238362fc85dae8653dae512331aaf5bb334d0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "63409f4cb8f3f524c4578085139238362fc85dae8653dae512331aaf5bb334d0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "91c597ae5e543d79de1c795b0e20a7cd39e4458a80f1bef257638f691671aa10"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "91c597ae5e543d79de1c795b0e20a7cd39e4458a80f1bef257638f691671aa10"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "b55ab4bdfe594a439f781f76e1ee239ac3818ccac93023629ee51620bb62ef74"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "b55ab4bdfe594a439f781f76e1ee239ac3818ccac93023629ee51620bb62ef74"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "942da5f51898aedfaa03f83b9e4c1e559acd11bb3179c3bf31242a6405f99418"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "942da5f51898aedfaa03f83b9e4c1e559acd11bb3179c3bf31242a6405f99418"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f9e823c9b5db48778fc1c469bd0f6ff22ca44ecf62fbb9076cf70b38792e362a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "set_status",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": []
+					}
+				},
+				"continue": false,
+				"continuationKey": "f9e823c9b5db48778fc1c469bd0f6ff22ca44ecf62fbb9076cf70b38792e362a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "cc18d3f9061bf6b20de1e27add41c940587cf5e6f69fc388f4044dce7cad0491"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "cc18d3f9061bf6b20de1e27add41c940587cf5e6f69fc388f4044dce7cad0491"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "e7682f959d4699b74dc04c6cd74825c74d399561c882d9467ebd9a1b3a5be1d2"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "e7682f959d4699b74dc04c6cd74825c74d399561c882d9467ebd9a1b3a5be1d2"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "b78b52b584c68541edf028aa7c20550a4256549669953bb0224ba07779b99e80"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "b78b52b584c68541edf028aa7c20550a4256549669953bb0224ba07779b99e80"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "83dc9b6e6290886710f667619ab5a7fddb70c54cf93404870bd9cbe3ea4f5696"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "83dc9b6e6290886710f667619ab5a7fddb70c54cf93404870bd9cbe3ea4f5696"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "c3d7fff2abd9396ec3ee7fd1a75fec40946458785ed4eaf62a73f88c3ac601be"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "c3d7fff2abd9396ec3ee7fd1a75fec40946458785ed4eaf62a73f88c3ac601be"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f2150e0e690f66ea729597b4a65d1703c29822f85784e5b902154717beb98c6a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f2150e0e690f66ea729597b4a65d1703c29822f85784e5b902154717beb98c6a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "41ee40380cd8411de9d21a1ca4b130da777fb676fd4dd943a0463d0023be3786"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "41ee40380cd8411de9d21a1ca4b130da777fb676fd4dd943a0463d0023be3786"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "7b780a8c208ec0a98d47aa8e149fa8f90fc3a12cd38c4a7f378ea7820ffd105d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "7b780a8c208ec0a98d47aa8e149fa8f90fc3a12cd38c4a7f378ea7820ffd105d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "6865e37f66d18537c6483c8e90b2619d3f67f1f06596a2e30b6091a0f1f00865"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "6865e37f66d18537c6483c8e90b2619d3f67f1f06596a2e30b6091a0f1f00865"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "8212c0f712eb98e1697770d8509248ab33d18c0ac7772d53221bd6c59350decd"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "8212c0f712eb98e1697770d8509248ab33d18c0ac7772d53221bd6c59350decd"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "63907275d22b10044164f14aafa6fde1caad26aeac3525a446ad71fc7a856516"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "63907275d22b10044164f14aafa6fde1caad26aeac3525a446ad71fc7a856516"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "56bf11a63e29dc42c31ba881b269f079c6489662b8e105e4551064acc8821397"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "56bf11a63e29dc42c31ba881b269f079c6489662b8e105e4551064acc8821397"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "4c06d9b032c5474e26f68733834bcd84712d8552b95b7062c65e6d2e03e351b6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "4c06d9b032c5474e26f68733834bcd84712d8552b95b7062c65e6d2e03e351b6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "76e3191683d81e2b8a8aa17e38b864ec10627f44ae3ff1347bdc39e52a358472"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "76e3191683d81e2b8a8aa17e38b864ec10627f44ae3ff1347bdc39e52a358472"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "9fe0d00f598aa1da54a1ebd05d3c7c42fac3c178e8abad9c2c350389691973b8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "9fe0d00f598aa1da54a1ebd05d3c7c42fac3c178e8abad9c2c350389691973b8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "849756981d24a1b4d397aa4d8cb087b6832938bf64e8c1f75e9b6a998a532ea1"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "849756981d24a1b4d397aa4d8cb087b6832938bf64e8c1f75e9b6a998a532ea1"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "64be0069c4e50a6e885b0faaa0138b9929b8d48dbbdddb252e86519550918c26"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "64be0069c4e50a6e885b0faaa0138b9929b8d48dbbdddb252e86519550918c26"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "5e899151074d6835287b94d9d842320d181011e766a317d96df10c9f022198a3"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "5e899151074d6835287b94d9d842320d181011e766a317d96df10c9f022198a3"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "9e8f33a4bba3cad8347cf7dd9b11f4b6efe2e128a7f6bde49395869004541441"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "9e8f33a4bba3cad8347cf7dd9b11f4b6efe2e128a7f6bde49395869004541441"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "126ea5645686772ede6efffb86fb6cf13e9d366a660eb4e19522accfcb842b97"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "126ea5645686772ede6efffb86fb6cf13e9d366a660eb4e19522accfcb842b97"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "25deac4c2916e21dce079e6cf384296eda37489b66b28f598c8638a866a90afd"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "25deac4c2916e21dce079e6cf384296eda37489b66b28f598c8638a866a90afd"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "0a565bfb31a4a4cc90437efd7f9e8c94f5c415fbee997ebe985e5f317666edb6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "0a565bfb31a4a4cc90437efd7f9e8c94f5c415fbee997ebe985e5f317666edb6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "5552de90adbb6e87b166f055733c3dedaa7e0f354cf55621b6c260bc7491de6a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "5552de90adbb6e87b166f055733c3dedaa7e0f354cf55621b6c260bc7491de6a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "2f13c00087820e4f53eacf4f122ed23b58af6d9e9599ab15ad7f5d7338d89e6d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "2f13c00087820e4f53eacf4f122ed23b58af6d9e9599ab15ad7f5d7338d89e6d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "229c0da49b94beefece88b7835f76f8b4e174dbec2bd9a38133d6d9dc2defeec"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "memory_record",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "memory_record",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "229c0da49b94beefece88b7835f76f8b4e174dbec2bd9a38133d6d9dc2defeec"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "188fac74fba42d7db59f79a431d8b8e2ec3044f83d613a9c3d7cf17f6bab8944"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "188fac74fba42d7db59f79a431d8b8e2ec3044f83d613a9c3d7cf17f6bab8944"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "9f4a4811bb9330aa028fa0197a68a278ea5c0c8cf649573b74a3b85b86baf4ca"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "9f4a4811bb9330aa028fa0197a68a278ea5c0c8cf649573b74a3b85b86baf4ca"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f2a89e86f1860331b1b25f2c879501dd0faaabbea43245d24664f8c1d5fb7934"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f2a89e86f1860331b1b25f2c879501dd0faaabbea43245d24664f8c1d5fb7934"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "10d2952995aad391bb04e5aaa9213c3d2ba694506a044ac724f6a82e6fb0ff73"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "10d2952995aad391bb04e5aaa9213c3d2ba694506a044ac724f6a82e6fb0ff73"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "dc3b70b4550cc1ba1720cc3cc686306563074e8a42c704acbc4ab9b0c0450ead"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "completed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "dc3b70b4550cc1ba1720cc3cc686306563074e8a42c704acbc4ab9b0c0450ead"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "35498268ca4cb70d26e3c84e4a9a7073b96db5cd038507e73f3e73227c26b58a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "35498268ca4cb70d26e3c84e4a9a7073b96db5cd038507e73f3e73227c26b58a"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "8d572eaed4701a6c68f052d618cc97e20b43fb955005e602e5759f42debe0500"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "8d572eaed4701a6c68f052d618cc97e20b43fb955005e602e5759f42debe0500"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "dc17ed3dccfdfb187a491cea764fcb4a133861607e172ea60269233e2ba7397e"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "dc17ed3dccfdfb187a491cea764fcb4a133861607e172ea60269233e2ba7397e"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "35cd2c5128efd9b5fe2b21c21dc313226eb5d67f1e9707356029306c29dda52d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "35cd2c5128efd9b5fe2b21c21dc313226eb5d67f1e9707356029306c29dda52d"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f140056e84501e1519c10a44e1476e56dec83e82ecdb142ce0ca730ffd580975"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "failed",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "f140056e84501e1519c10a44e1476e56dec83e82ecdb142ce0ca730ffd580975"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "9d0e4095b58dcc7d643419fc5c571e17e7b557fe9f43134a14e2cb100a118c61"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "9d0e4095b58dcc7d643419fc5c571e17e7b557fe9f43134a14e2cb100a118c61"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "7ad043be121520f998a05bc82e8af0e2165f9f16295489eae42ec7c7f11333c6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "7ad043be121520f998a05bc82e8af0e2165f9f16295489eae42ec7c7f11333c6"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "d791ad602f216e903af5909fa644bcb82237ce2a6a9daa428b7e3dd356ef6aae"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "d791ad602f216e903af5909fa644bcb82237ce2a6a9daa428b7e3dd356ef6aae"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "3be144681609ba88577fc79ac99078199c18f6415748b2e38e0b2921171e10a9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "3be144681609ba88577fc79ac99078199c18f6415748b2e38e0b2921171e10a9"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "e0fc9c4d455b4b71f4e18346ddf162a020bbe3b1e3ffc3b477a34262b424e509"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "pending",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "e0fc9c4d455b4b71f4e18346ddf162a020bbe3b1e3ffc3b477a34262b424e509"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "a66f0df1406f729747a6a9d12dacbaa438f07645c84b95a1c5d2240fa44d7cbc"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "a66f0df1406f729747a6a9d12dacbaa438f07645c84b95a1c5d2240fa44d7cbc"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "001b988b5c115919d203302f5bfa88de9cb1cc8a4951f0420cb7bf58ea8498a0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "001b988b5c115919d203302f5bfa88de9cb1cc8a4951f0420cb7bf58ea8498a0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "b4cf24f7e7e480df831f93aa55aa12d4fbbe126986b6f177371235e5c9dba035"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "b4cf24f7e7e480df831f93aa55aa12d4fbbe126986b6f177371235e5c9dba035"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "a2c01e51d8a7cd90f55c338b00453b3aaaf8287799971ab1dd655ef43dbc5bbc"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "a2c01e51d8a7cd90f55c338b00453b3aaaf8287799971ab1dd655ef43dbc5bbc"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "e801a4576e1cd3d9935d3c8f3019ccd3314306cec5d426d8768933cbb4e15802"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "unknown",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": true,
+				"continuationKey": "e801a4576e1cd3d9935d3c8f3019ccd3314306cec5d426d8768933cbb4e15802"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "95ece04940375d46a1dbc893af76cc665ebe5b25568379a6450a900a48a60ab0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "plain result",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "95ece04940375d46a1dbc893af76cc665ebe5b25568379a6450a900a48a60ab0"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "0bdb7440250015314a6eb37dd78fc739439a7ee0c8d204826ac063434d9b1bd8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "header\n[data]\n{\"replayed\":true,\"updatedAt\":1,\"z\":2,\"ä\":3,\"a\":4,\"A\":5,\"nested\":{\"created_at\":1,\"b\":2}}",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "0bdb7440250015314a6eb37dd78fc739439a7ee0c8d204826ac063434d9b1bd8"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "927ab4808338b4e88a8a9ccc3491a2b691124a87f555099fa8c4bef24d99b384"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "last\n[data]\n{}\n[data]\n[1,{\"updated_at\":5,\"x\":0}]",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "927ab4808338b4e88a8a9ccc3491a2b691124a87f555099fa8c4bef24d99b384"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "73279b95e7b27caa535f4e13f6c006e02c515f4205a1c93605b3ece552a623f1"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "invalid\n[data]\n{",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "73279b95e7b27caa535f4e13f6c006e02c515f4205a1c93605b3ece552a623f1"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 0,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_e01c89722f02d3e59501eead0ceee708",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "7a6d49667e719d89b0db843b2003b41b3cd307d0f238801bd7006c6865e5dfc7"
+			}
+		},
+		{
+			"invocation": {
+				"recipe": {
+					"name": "note",
+					"description": "capture",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {},
+					"tool_call": "run_playbook",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"revision": "revision-1",
+				"raw": "<note>body</note>",
+				"content": "body",
+				"props": {},
+				"notes": [],
+				"offset": 7
+			},
+			"run": {
+				"id": "run:👩‍🍳",
+				"assistantMessageId": "message",
+				"streamEvents": []
+			},
+			"requestIndex": 2,
+			"generationAttempt": 1,
+			"result": "unicode 👩‍🍳\ud800",
+			"status": "cancelled",
+			"expected": {
+				"call": {
+					"type": "tool_call",
+					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
+					"name": "run_playbook",
+					"args": {
+						"text": "body"
+					},
+					"shortcode": {
+						"name": "note",
+						"revision": "revision-1",
+						"raw": "<note>body</note>",
+						"visible": false,
+						"notes": [],
+						"continue_on_result": true
+					}
+				},
+				"continue": false,
+				"continuationKey": "7a6d49667e719d89b0db843b2003b41b3cd307d0f238801bd7006c6865e5dfc7"
+			}
+		}
+	]
+}

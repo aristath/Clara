@@ -1,0 +1,450 @@
+{
+	"predecessor": "dcdcde89a5a833db2805edb279bd7de31597f50e",
+	"calls": [
+		{
+			"method": "list",
+			"args": [],
+			"expected": {
+				"value": {
+					"items": [],
+					"errors": []
+				}
+			}
+		},
+		{
+			"method": "save",
+			"args": [
+				"note",
+				{
+					"description": "Write a status",
+					"has_content": true,
+					"show_content": false,
+					"props": {
+						"style": {
+							"type": "string",
+							"default": "warm",
+							"valid_options": ["warm", "whispering"]
+						},
+						"count": {
+							"type": "integer",
+							"default": 1
+						},
+						"enabled": {
+							"type": "boolean",
+							"default": true
+						}
+					},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					}
+				},
+				"missing"
+			],
+			"expected": {
+				"value": {
+					"recipe": {
+						"name": "note",
+						"description": "Write a status",
+						"enabled": true,
+						"has_content": true,
+						"show_content": false,
+						"continue_on_result": false,
+						"props": {
+							"style": {
+								"type": "string",
+								"default": "warm",
+								"valid_options": ["warm", "whispering"]
+							},
+							"count": {
+								"type": "integer",
+								"default": 1
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							}
+						},
+						"tool_call": "set_status",
+						"tool_call_args": {
+							"text": "$content"
+						},
+						"examples": []
+					},
+					"revision": "89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+				}
+			}
+		},
+		{
+			"method": "readRecipe",
+			"args": ["note"],
+			"expected": {
+				"value": {
+					"recipe": {
+						"name": "note",
+						"description": "Write a status",
+						"enabled": true,
+						"has_content": true,
+						"show_content": false,
+						"continue_on_result": false,
+						"props": {
+							"style": {
+								"type": "string",
+								"default": "warm",
+								"valid_options": ["warm", "whispering"]
+							},
+							"count": {
+								"type": "integer",
+								"default": 1
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							}
+						},
+						"tool_call": "set_status",
+						"tool_call_args": {
+							"text": "$content"
+						},
+						"examples": []
+					},
+					"revision": "89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+				}
+			}
+		},
+		{
+			"method": "list",
+			"args": [],
+			"expected": {
+				"value": {
+					"items": [
+						{
+							"recipe": {
+								"name": "note",
+								"description": "Write a status",
+								"enabled": true,
+								"has_content": true,
+								"show_content": false,
+								"continue_on_result": false,
+								"props": {
+									"style": {
+										"type": "string",
+										"default": "warm",
+										"valid_options": ["warm", "whispering"]
+									},
+									"count": {
+										"type": "integer",
+										"default": 1
+									},
+									"enabled": {
+										"type": "boolean",
+										"default": true
+									}
+								},
+								"tool_call": "set_status",
+								"tool_call_args": {
+									"text": "$content"
+								},
+								"examples": []
+							},
+							"revision": "89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+						}
+					],
+					"errors": []
+				}
+			}
+		},
+		{
+			"method": "save",
+			"args": [
+				"note",
+				{
+					"description": "Greek Ελληνικά < &  ",
+					"has_content": true,
+					"show_content": false,
+					"props": {
+						"style": {
+							"type": "string",
+							"default": "warm",
+							"valid_options": ["warm", "whispering"]
+						},
+						"count": {
+							"type": "integer",
+							"default": 1
+						},
+						"enabled": {
+							"type": "boolean",
+							"default": true
+						}
+					},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"enabled": false
+				},
+				"89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+			],
+			"expected": {
+				"value": {
+					"recipe": {
+						"name": "note",
+						"description": "Greek Ελληνικά < &  ",
+						"enabled": false,
+						"has_content": true,
+						"show_content": false,
+						"continue_on_result": false,
+						"props": {
+							"style": {
+								"type": "string",
+								"default": "warm",
+								"valid_options": ["warm", "whispering"]
+							},
+							"count": {
+								"type": "integer",
+								"default": 1
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							}
+						},
+						"tool_call": "set_status",
+						"tool_call_args": {
+							"text": "$content"
+						},
+						"examples": []
+					},
+					"revision": "7deaf93b817e6a3b41f9a2d0c5e12158ed502dce2a0ecbd6e87c69d229178aad"
+				}
+			}
+		},
+		{
+			"method": "save",
+			"args": [
+				"note",
+				{
+					"description": "Write a status",
+					"has_content": true,
+					"show_content": false,
+					"props": {
+						"style": {
+							"type": "string",
+							"default": "warm",
+							"valid_options": ["warm", "whispering"]
+						},
+						"count": {
+							"type": "integer",
+							"default": 1
+						},
+						"enabled": {
+							"type": "boolean",
+							"default": true
+						}
+					},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					}
+				},
+				"89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+			],
+			"expected": {
+				"error": "Recipe changed; read it again before editing"
+			}
+		},
+		{
+			"method": "history",
+			"args": ["note"],
+			"expected": {
+				"value": ["89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"]
+			}
+		},
+		{
+			"method": "historical",
+			"args": ["note", "89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"],
+			"expected": {
+				"value": {
+					"name": "note",
+					"description": "Write a status",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {
+						"style": {
+							"type": "string",
+							"default": "warm",
+							"valid_options": ["warm", "whispering"]
+						},
+						"count": {
+							"type": "integer",
+							"default": 1
+						},
+						"enabled": {
+							"type": "boolean",
+							"default": true
+						}
+					},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				}
+			}
+		},
+		{
+			"method": "delete",
+			"args": ["note", "7deaf93b817e6a3b41f9a2d0c5e12158ed502dce2a0ecbd6e87c69d229178aad"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"method": "list",
+			"args": [],
+			"expected": {
+				"value": {
+					"items": [],
+					"errors": []
+				}
+			}
+		},
+		{
+			"method": "save",
+			"args": [
+				"note",
+				{
+					"name": "note",
+					"description": "Write a status",
+					"enabled": true,
+					"has_content": true,
+					"show_content": false,
+					"continue_on_result": false,
+					"props": {
+						"style": {
+							"type": "string",
+							"default": "warm",
+							"valid_options": ["warm", "whispering"]
+						},
+						"count": {
+							"type": "integer",
+							"default": 1
+						},
+						"enabled": {
+							"type": "boolean",
+							"default": true
+						}
+					},
+					"tool_call": "set_status",
+					"tool_call_args": {
+						"text": "$content"
+					},
+					"examples": []
+				},
+				"missing"
+			],
+			"expected": {
+				"value": {
+					"recipe": {
+						"name": "note",
+						"description": "Write a status",
+						"enabled": true,
+						"has_content": true,
+						"show_content": false,
+						"continue_on_result": false,
+						"props": {
+							"style": {
+								"type": "string",
+								"default": "warm",
+								"valid_options": ["warm", "whispering"]
+							},
+							"count": {
+								"type": "integer",
+								"default": 1
+							},
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							}
+						},
+						"tool_call": "set_status",
+						"tool_call_args": {
+							"text": "$content"
+						},
+						"examples": []
+					},
+					"revision": "89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+				}
+			}
+		},
+		{
+			"method": "delete",
+			"args": ["missing"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"method": "history",
+			"args": ["missing"],
+			"expected": {
+				"value": []
+			}
+		},
+		{
+			"method": "historical",
+			"args": ["note", "../../escape"],
+			"expected": {
+				"error": "Invalid recipe revision"
+			}
+		},
+		{
+			"method": "delete",
+			"args": ["note"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"method": "delete",
+			"args": ["note"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"method": "history",
+			"args": ["note"],
+			"expected": {
+				"value": [
+					"7deaf93b817e6a3b41f9a2d0c5e12158ed502dce2a0ecbd6e87c69d229178aad",
+					"89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e"
+				]
+			}
+		},
+		{
+			"method": "list",
+			"args": [],
+			"expected": {
+				"value": {
+					"items": [],
+					"errors": []
+				}
+			}
+		}
+	],
+	"files": [
+		{
+			"path": ".history/note/7deaf93b817e6a3b41f9a2d0c5e12158ed502dce2a0ecbd6e87c69d229178aad.json",
+			"data": "ewogICJuYW1lIjogIm5vdGUiLAogICJkZXNjcmlwdGlvbiI6ICJHcmVlayDOlc67zrvOt869zrnOus6sIDwgJiDigKgiLAogICJlbmFibGVkIjogZmFsc2UsCiAgImhhc19jb250ZW50IjogdHJ1ZSwKICAic2hvd19jb250ZW50IjogZmFsc2UsCiAgImNvbnRpbnVlX29uX3Jlc3VsdCI6IGZhbHNlLAogICJwcm9wcyI6IHsKICAgICJzdHlsZSI6IHsKICAgICAgInR5cGUiOiAic3RyaW5nIiwKICAgICAgImRlZmF1bHQiOiAid2FybSIsCiAgICAgICJ2YWxpZF9vcHRpb25zIjogWwogICAgICAgICJ3YXJtIiwKICAgICAgICAid2hpc3BlcmluZyIKICAgICAgXQogICAgfSwKICAgICJjb3VudCI6IHsKICAgICAgInR5cGUiOiAiaW50ZWdlciIsCiAgICAgICJkZWZhdWx0IjogMQogICAgfSwKICAgICJlbmFibGVkIjogewogICAgICAidHlwZSI6ICJib29sZWFuIiwKICAgICAgImRlZmF1bHQiOiB0cnVlCiAgICB9CiAgfSwKICAidG9vbF9jYWxsIjogInNldF9zdGF0dXMiLAogICJ0b29sX2NhbGxfYXJncyI6IHsKICAgICJ0ZXh0IjogIiRjb250ZW50IgogIH0sCiAgImV4YW1wbGVzIjogW10KfQo=",
+			"mode": 384
+		},
+		{
+			"path": ".history/note/89de424c043b877e7f21cf3c32f11d69ff7fe20fd9d726de7855333e21fc787e.json",
+			"data": "ewogICJuYW1lIjogIm5vdGUiLAogICJkZXNjcmlwdGlvbiI6ICJXcml0ZSBhIHN0YXR1cyIsCiAgImVuYWJsZWQiOiB0cnVlLAogICJoYXNfY29udGVudCI6IHRydWUsCiAgInNob3dfY29udGVudCI6IGZhbHNlLAogICJjb250aW51ZV9vbl9yZXN1bHQiOiBmYWxzZSwKICAicHJvcHMiOiB7CiAgICAic3R5bGUiOiB7CiAgICAgICJ0eXBlIjogInN0cmluZyIsCiAgICAgICJkZWZhdWx0IjogIndhcm0iLAogICAgICAidmFsaWRfb3B0aW9ucyI6IFsKICAgICAgICAid2FybSIsCiAgICAgICAgIndoaXNwZXJpbmciCiAgICAgIF0KICAgIH0sCiAgICAiY291bnQiOiB7CiAgICAgICJ0eXBlIjogImludGVnZXIiLAogICAgICAiZGVmYXVsdCI6IDEKICAgIH0sCiAgICAiZW5hYmxlZCI6IHsKICAgICAgInR5cGUiOiAiYm9vbGVhbiIsCiAgICAgICJkZWZhdWx0IjogdHJ1ZQogICAgfQogIH0sCiAgInRvb2xfY2FsbCI6ICJzZXRfc3RhdHVzIiwKICAidG9vbF9jYWxsX2FyZ3MiOiB7CiAgICAidGV4dCI6ICIkY29udGVudCIKICB9LAogICJleGFtcGxlcyI6IFtdCn0K",
+			"mode": 384
+		}
+	]
+}

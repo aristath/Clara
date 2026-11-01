@@ -63,7 +63,7 @@ export const shortcodeTools: BuiltinTool[] = [
 					data: { revisions: store.history(name) },
 				}
 			if (action === "delete") {
-				store.delete(name, expected)
+				await store.delete(name, expected)
 				return { ok: true, text: "Recipe deleted. Previous versions remain available through history." }
 			}
 			let recipe =
@@ -103,7 +103,7 @@ export const shortcodeTools: BuiltinTool[] = [
 			}
 			if (action === "validate")
 				return { ok: true, text: "Recipe and target binding are valid. Nothing saved.", data: { recipe } }
-			const saved = store.save(name, recipe, expected)
+			const saved = await store.save(name, recipe, expected)
 			return {
 				ok: true,
 				text: "Recipe saved. Available on the next generation without a restart.",

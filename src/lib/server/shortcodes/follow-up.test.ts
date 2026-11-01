@@ -13,7 +13,7 @@ import { CLARA_DIR } from "../core/paths"
 import { installFollowUpRecipe } from "./follow-up"
 const recipe = validateRecipe("follow-up", JSON.parse(readFileSync("data/shortcodes/follow-up.json", "utf8")))
 
-it("executes only actual response markup and never requires an immediate result continuation", () => {
+it("executes only actual response markup and never requires an immediate result continuation", async () => {
 	const calls: ShortcodeInvocation[] = [],
 		visible: string[] = []
 	const parser = new ShortcodeParser(
@@ -21,10 +21,10 @@ it("executes only actual response markup and never requires an immediate result 
 		(text) => visible.push(text),
 		(call) => calls.push(call),
 	)
-	parser.push(
+	await parser.push(
 		'`<follow-up/>`\n\n```html\n<follow-up/>\n```\n\n> <follow-up/>\n\nA pause. <follow-up seconds="0.25"/>',
 	)
-	parser.finish()
+	await parser.finish()
 	expect(calls).toHaveLength(1)
 	expect(calls[0]).toMatchObject({ props: { seconds: 0.25 }, content: "" })
 	expect(visible.join("")).toContain("A pause.")

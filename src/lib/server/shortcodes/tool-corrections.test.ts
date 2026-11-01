@@ -3,7 +3,7 @@ import { inlineActionToolCorrection, inlineActionToolName } from "./tool-correct
 import { recipeName, validateRecipe } from "./recipes"
 import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
 
-it("generates complete correction syntax from recipe properties even with a custom usage guide", () => {
+it("generates complete correction syntax from recipe properties even with a custom usage guide", async () => {
 	const recipe = validateRecipe("image", {
 		description: "Make an image",
 		usage: "Choose the scene you want to make.",
@@ -41,8 +41,8 @@ it("generates complete correction syntax from recipe properties even with a cust
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	parser.push(`<image ${attributes}>A garden</image>`)
-	parser.finish()
+	await parser.push(`<image ${attributes}>A garden</image>`)
+	await parser.finish()
 	expect(calls).toHaveLength(1)
 	expect(calls[0].error).toBeUndefined()
 	expect(calls[0].props).toEqual(

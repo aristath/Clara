@@ -138,8 +138,8 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 		(text) => visible.push(text),
 		(invocation) => invocations.push(invocation.content),
 	)
-	parser.push("Hello <sfx>chuckle pause-1s laughing-pause</sfx> there.")
-	parser.finish()
+	await parser.push("Hello <sfx>chuckle pause-1s laughing-pause</sfx> there.")
+	await parser.finish()
 	expect(invocations).toEqual(["chuckle pause-1s laughing-pause"])
 	expect(visible.join("")).toBe("Hello  there.")
 	expect(pageErrors).toEqual([])
