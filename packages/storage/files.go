@@ -83,6 +83,24 @@ func AtomicWrite(path string, data []byte, publish func(string, string) error, s
 func ReplaceFile(path string, data []byte, mode os.FileMode) (bool, error) {
 	return replaceFile(path, data, mode, os.Rename, (*os.File).Sync)
 }
+
+// ReplaceFilePreservingMode retains an existing file's permissions even when
+// the writer has a more restrictive umask. Mode changes are flushed before
+// publication; new files should use ReplaceFile's umask-filtered mode.
+func ReplaceFilePreservingMode(path string, data []byte, mode os.FileMode) (bool, error) {
+	return replaceFile(path, data, mode, os.Rename, func(f *os.File) error {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			if err = f.Chmod(mode); err != nil {
+				return err
+			}
+		}
+		return f.Sync()
+	})
+}
 func replaceFile(path string, data []byte, mode os.FileMode, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {

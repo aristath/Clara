@@ -7,7 +7,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import WebSocket, { WebSocketServer } from "ws"
 import { buildPairedDevicesStore } from "./devices"
-import { SecurityFiles } from "../core/security-records"
 import { issuePairingToken } from "./pairing"
 import { createRequestCookies } from "../../../server/cookies"
 const state = vi.hoisted(() => ({ store: null as ReturnType<typeof buildPairedDevicesStore> | null }))
@@ -86,7 +85,7 @@ async function pairedCookie(user = "user-1") {
 beforeEach(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-proxy-test-"))
 	mkdirSync(join(directory, "shared"))
-	state.store = buildPairedDevicesStore(new SecurityFiles(directory))
+	state.store = buildPairedDevicesStore(directory)
 	backend = createServer((req, res) => {
 		void (async () => {
 			const cookies = createRequestCookies(req.headers.cookie ?? null)

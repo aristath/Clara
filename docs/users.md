@@ -25,7 +25,9 @@ scope. See [storage](storage.md).
 
 ## Login
 
-[auth.ts](../src/lib/server/core/auth.ts) implements four-digit PIN login.
+[The Go authentication package](../packages/auth/README.md) implements four-digit
+PIN verification and lockouts; [auth.ts](../src/lib/server/core/auth.ts) handles
+HTTP cookie integration and identity initialization.
 Profiles without a configured PIN use `0000`. Three failed attempts lock login
 for three hours. Successful login issues an HMAC-signed `clara_auth` cookie and
 `clara_user` cookie with a one-year lifetime.

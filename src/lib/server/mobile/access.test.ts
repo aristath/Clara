@@ -4,7 +4,6 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { buildPairedDevicesStore } from "./devices"
-import { SecurityFiles } from "../core/security-records"
 import { issuePairingToken } from "./pairing"
 import { createRequestCookies } from "../../../server/cookies"
 
@@ -56,7 +55,7 @@ function cookiesFor(handoff: string) {
 beforeEach(() => {
 	directory = mkdtempSync(join(tmpdir(), "clara-mobile-auth-"))
 	mkdirSync(join(directory, "shared"))
-	state.store = buildPairedDevicesStore(new SecurityFiles(directory))
+	state.store = buildPairedDevicesStore(directory)
 })
 afterEach(() => rmSync(directory, { recursive: true, force: true }))
 
@@ -68,7 +67,7 @@ describe("paired web access", () => {
 		expect(cookies.responseHeaders()[0]).toContain("HttpOnly; Secure; SameSite=Strict")
 		expect(cookies.responseHeaders()[0]).toContain("Path=/")
 		expect(authenticatedDevice(cookies, now)).toMatchObject({ user: "second-profile", label: "Test phone" })
-		state.store = buildPairedDevicesStore(new SecurityFiles(directory))
+		state.store = buildPairedDevicesStore(directory)
 		expect(authenticatedDevice(cookies, now)).toMatchObject({ user: "second-profile" })
 		const renewal = challenge(keys)
 		const next = finishDeviceAuthentication(response(keys, renewal), now)

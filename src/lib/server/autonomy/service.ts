@@ -5,7 +5,7 @@ import { autonomySchedules } from "./schedule"
 import { cycleCompletedAt } from "./cycle-work"
 import { readAgentBusyState } from "../core/agent-busy"
 import { loadSettings } from "../core/settings"
-import { DEFAULT_USER_ID, loadProfileRecords, runWithUserContext } from "../core/users"
+import { DEFAULT_USER_ID, loadProfiles, runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { expandSettings } from "../core/workspace"
 import {
@@ -76,7 +76,7 @@ const scheduler = new AutonomyScheduler({
 				})
 		}
 		if (autonomy.user.enabled)
-			for (const profile of await loadProfileRecords()) {
+			for (const profile of await loadProfiles()) {
 				if (profile.id !== GLOBAL_PLAYBOOK_USER_ID)
 					scopes.push({
 						kind: "user",
