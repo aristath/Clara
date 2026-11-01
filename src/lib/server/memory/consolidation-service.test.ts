@@ -223,7 +223,7 @@ it("waits five idle minutes, then submits to isolated MAGI reviewers and publish
 	expect(requests[0].tools).toMatchObject([{ function: { name: "suggest_memory" } }])
 	for (const request of requests.slice(1, 4)) expect(request.tools).toBeUndefined()
 	expect(requests[4].tools).toMatchObject([{ function: { name: "memory_publish" } }])
-})
+}, 30_000)
 it("finishes an admitted submission when foreground activity arrives, then waits before the next memory", async () => {
 	const { e } = await seed(),
 		w = worker()

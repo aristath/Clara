@@ -36,7 +36,10 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
   streams, steering, assets, search, rolling context, and recovery.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
-- [instructions](../src/lib/server/instructions): agents, skills, and shared overlays.
+- [instructions](../src/lib/server/instructions): Core adapters and prompt rendering for
+  [Go instructions](../packages/instructions), which owns agents, skills, frontmatter,
+  shared file overlays and discovery caching through the shared storage package.
+  Settings retain their separate TypeScript object merging.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
   recognition, host audio, breathing, and Himalaya adapters.

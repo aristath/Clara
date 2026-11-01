@@ -1,0 +1,843 @@
+{
+	"revision": "e85a58ea1be51b684963a3685c3de8b6b7454c27",
+	"initial": {
+		"data/skills/core/SKILL.md": "---\nname: Core\ndescription: Built in\n---\n\nCore body.\n",
+		"data/skills/other/SKILL.md": "---\nname: Other\ndescription: Second\n---\nOther body.",
+		"data/skills/nested/child/SKILL.md": "---\nname: Nested\n---\nNested body.",
+		"data/skills/disabled/SKILL.md": "---\nname: Disabled\ndisabled: true\n---\nDo not include",
+		"overlay/skills/core/SKILL.md": "---\nname: Override\ndescription: Local\n---\nOverride body.",
+		"data/agents/tester.md": "---\nname: Tester\ndescription: Agent\ntemperature: 0.7\nskills:\n  - core\n  - missing\n  - disabled\n  - other\n---\nBase prompt.\n",
+		"data/agents/nested/another.md": "---\nname: Nested agent\n---\nNested.",
+		"overlay/agents/tester.md": "---\nname: Overlay tester\nskills:\n  - other\n  - core\n  - other\n  - disabled\n---\nOverlay base.\n",
+		"data/llm-strings.json": "{\"strings\":{\"agents.skill_block\":\"\\n\\n## Skill: {{skill_name}}\\n\\n{{content}}\"}}"
+	},
+	"operations": [
+		{
+			"name": "loadSkill",
+			"args": ["core"],
+			"expected": {
+				"value": {
+					"id": "core",
+					"name": "Override",
+					"description": "Local",
+					"content": "Override body.",
+					"source": "overlay",
+					"disabled": false
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["other"],
+			"expected": {
+				"value": {
+					"id": "other",
+					"name": "Other",
+					"description": "Second",
+					"content": "Other body.",
+					"disabled": false
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["missing"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["nested/child"],
+			"expected": {
+				"value": {
+					"id": "child",
+					"name": "Nested",
+					"description": "",
+					"content": "Nested body.",
+					"disabled": false
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["disabled"],
+			"expected": {
+				"value": {
+					"id": "disabled",
+					"name": "Disabled",
+					"description": "",
+					"content": "Do not include",
+					"disabled": true
+				}
+			}
+		},
+		{
+			"name": "listSkills",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false
+					},
+					{
+						"id": "child",
+						"name": "Nested",
+						"description": "",
+						"content": "Nested body.",
+						"source": "core",
+						"disabled": false
+					},
+					{
+						"id": "other",
+						"name": "Other",
+						"description": "Second",
+						"content": "Other body.",
+						"source": "core",
+						"disabled": false
+					}
+				]
+			}
+		},
+		{
+			"name": "listSkillRecords",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": true,
+						"coreSnapshot": {
+							"name": "Core",
+							"description": "Built in",
+							"content": "\nCore body.\n",
+							"disabled": false
+						}
+					},
+					{
+						"id": "disabled",
+						"name": "Disabled",
+						"description": "",
+						"content": "Do not include",
+						"source": "core",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": false,
+						"coreSnapshot": {
+							"name": "Disabled",
+							"description": "",
+							"content": "Do not include",
+							"disabled": true
+						}
+					},
+					{
+						"id": "other",
+						"name": "Other",
+						"description": "Second",
+						"content": "Other body.",
+						"source": "core",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": false,
+						"coreSnapshot": {
+							"name": "Other",
+							"description": "Second",
+							"content": "Other body.",
+							"disabled": false
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "listAgents",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "another",
+						"name": "Nested agent",
+						"description": "",
+						"skills": []
+					},
+					{
+						"id": "tester",
+						"name": "Overlay tester",
+						"description": "",
+						"skills": ["other", "core", "other", "disabled"]
+					}
+				]
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": ["tester"],
+			"expected": {
+				"value": {
+					"id": "tester",
+					"name": "Overlay tester",
+					"description": "",
+					"skills": ["other", "core", "other", "disabled"],
+					"systemPrompt": "Overlay base.\n\n\n## Skill: Other\n\nOther body.\n\n## Skill: Override\n\nOverride body.\n\n## Skill: Other\n\nOther body."
+				}
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": [
+				"tester",
+				{
+					"skills": false
+				}
+			],
+			"expected": {
+				"value": {
+					"id": "tester",
+					"name": "Overlay tester",
+					"description": "",
+					"skills": [],
+					"systemPrompt": "Overlay base.\n"
+				}
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": ["missing"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["  Hello World  "],
+			"expected": {
+				"value": "hello-world"
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["--a___b--"],
+			"expected": {
+				"value": "a___b"
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["  Café Ελληνικά  "],
+			"expected": {
+				"value": "caf"
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["İstanBUL"],
+			"expected": {
+				"value": "i-stanbul"
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["   "],
+			"expected": {
+				"error": {
+					"message": "Skill id is required"
+				}
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["---"],
+			"expected": {
+				"error": {
+					"message": "Skill id is required"
+				}
+			}
+		},
+		{
+			"name": "sanitizeSkillId",
+			"args": ["﻿Name﻿"],
+			"expected": {
+				"value": "name"
+			}
+		},
+		{
+			"name": "uniqueSkillId",
+			"args": ["New Skill", ["new-skill", "new-skill-2"]],
+			"expected": {
+				"value": "new-skill-3"
+			}
+		},
+		{
+			"name": "uniqueSkillId",
+			"args": ["", []],
+			"expected": {
+				"value": "skill"
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"  New Skill ",
+				{
+					"name": " New\nName ",
+					"description": " A\n  B ",
+					"content": " \r\n# New\r\n\nbody  \n "
+				}
+			],
+			"expected": {
+				"value": {
+					"id": "new-skill",
+					"name": "New Name",
+					"description": "A B",
+					"content": "\n# New\n\nbody\n",
+					"source": "overlay",
+					"disabled": false,
+					"hasOverlay": true,
+					"hasCore": false
+				}
+			}
+		},
+		{
+			"name": "listSkills",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false
+					},
+					{
+						"id": "child",
+						"name": "Nested",
+						"description": "",
+						"content": "Nested body.",
+						"source": "core",
+						"disabled": false
+					},
+					{
+						"id": "new-skill",
+						"name": "New Name",
+						"description": "A B",
+						"content": "\n# New\n\nbody\n",
+						"source": "overlay",
+						"disabled": false
+					},
+					{
+						"id": "other",
+						"name": "Other",
+						"description": "Second",
+						"content": "Other body.",
+						"source": "core",
+						"disabled": false
+					}
+				]
+			}
+		},
+		{
+			"name": "listSkillRecords",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": true,
+						"coreSnapshot": {
+							"name": "Core",
+							"description": "Built in",
+							"content": "\nCore body.\n",
+							"disabled": false
+						}
+					},
+					{
+						"id": "disabled",
+						"name": "Disabled",
+						"description": "",
+						"content": "Do not include",
+						"source": "core",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": false,
+						"coreSnapshot": {
+							"name": "Disabled",
+							"description": "",
+							"content": "Do not include",
+							"disabled": true
+						}
+					},
+					{
+						"id": "new-skill",
+						"name": "New Name",
+						"description": "A B",
+						"content": "\n# New\n\nbody\n",
+						"source": "overlay",
+						"disabled": false,
+						"hasCore": false,
+						"hasOverlay": true
+					},
+					{
+						"id": "other",
+						"name": "Other",
+						"description": "Second",
+						"content": "Other body.",
+						"source": "core",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": false,
+						"coreSnapshot": {
+							"name": "Other",
+							"description": "Second",
+							"content": "Other body.",
+							"disabled": false
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"other",
+				{
+					"name": "Changed",
+					"description": "x",
+					"content": "changed"
+				}
+			],
+			"expected": {
+				"value": {
+					"id": "other",
+					"name": "Changed",
+					"description": "x",
+					"content": "\nchanged\n",
+					"source": "overlay",
+					"disabled": false,
+					"hasOverlay": true,
+					"hasCore": true
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["other"],
+			"expected": {
+				"value": {
+					"id": "other",
+					"name": "Changed",
+					"description": "x",
+					"content": "\nchanged\n",
+					"source": "overlay",
+					"disabled": false
+				}
+			}
+		},
+		{
+			"name": "deleteSkill",
+			"args": ["other"],
+			"expected": {
+				"value": {
+					"ok": true,
+					"mode": "disabled"
+				}
+			}
+		},
+		{
+			"name": "listSkills",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false
+					},
+					{
+						"id": "child",
+						"name": "Nested",
+						"description": "",
+						"content": "Nested body.",
+						"source": "core",
+						"disabled": false
+					},
+					{
+						"id": "new-skill",
+						"name": "New Name",
+						"description": "A B",
+						"content": "\n# New\n\nbody\n",
+						"source": "overlay",
+						"disabled": false
+					}
+				]
+			}
+		},
+		{
+			"name": "listSkillRecords",
+			"args": [],
+			"expected": {
+				"value": [
+					{
+						"id": "core",
+						"name": "Override",
+						"description": "Local",
+						"content": "Override body.",
+						"source": "overlay",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": true,
+						"coreSnapshot": {
+							"name": "Core",
+							"description": "Built in",
+							"content": "\nCore body.\n",
+							"disabled": false
+						}
+					},
+					{
+						"id": "disabled",
+						"name": "Disabled",
+						"description": "",
+						"content": "Do not include",
+						"source": "core",
+						"disabled": false,
+						"hasCore": true,
+						"hasOverlay": false,
+						"coreSnapshot": {
+							"name": "Disabled",
+							"description": "",
+							"content": "Do not include",
+							"disabled": true
+						}
+					},
+					{
+						"id": "new-skill",
+						"name": "New Name",
+						"description": "A B",
+						"content": "\n# New\n\nbody\n",
+						"source": "overlay",
+						"disabled": false,
+						"hasCore": false,
+						"hasOverlay": true
+					},
+					{
+						"id": "other",
+						"name": "Other",
+						"description": "Second",
+						"content": "\nOther body.\n",
+						"source": "overlay",
+						"disabled": true,
+						"hasCore": true,
+						"hasOverlay": true,
+						"coreSnapshot": {
+							"name": "Other",
+							"description": "Second",
+							"content": "Other body.",
+							"disabled": false
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": ["tester"],
+			"expected": {
+				"value": {
+					"id": "tester",
+					"name": "Overlay tester",
+					"description": "",
+					"skills": ["other", "core", "other", "disabled"],
+					"systemPrompt": "Overlay base.\n\n\n## Skill: Override\n\nOverride body."
+				}
+			}
+		},
+		{
+			"name": "resetSkillOverlay",
+			"args": ["other"],
+			"expected": {
+				"value": {
+					"ok": true
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["other"],
+			"expected": {
+				"value": {
+					"id": "other",
+					"name": "Other",
+					"description": "Second",
+					"content": "Other body.",
+					"disabled": false
+				}
+			}
+		},
+		{
+			"name": "deleteSkill",
+			"args": ["new-skill"],
+			"expected": {
+				"value": {
+					"ok": true,
+					"mode": "removed"
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["new-skill"],
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"name": "resetSkillOverlay",
+			"args": ["absent"],
+			"expected": {
+				"value": {
+					"ok": true
+				}
+			}
+		},
+		{
+			"name": "deleteSkill",
+			"args": ["absent"],
+			"expected": {
+				"value": {
+					"ok": true,
+					"mode": "removed"
+				}
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"empty",
+				{
+					"name": "",
+					"description": "",
+					"content": ""
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "Skill content is required"
+				}
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"empty",
+				{
+					"name": "",
+					"description": "",
+					"content": "",
+					"disabled": true
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "description must be a string in <root>/overlay/skills/empty/SKILL.md"
+				}
+			}
+		},
+		{
+			"name": "loadSkill",
+			"args": ["empty"],
+			"expected": {
+				"error": {
+					"message": "description must be a string in <root>/overlay/skills/empty/SKILL.md"
+				}
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"bad",
+				{
+					"name": 42,
+					"description": "",
+					"content": "body"
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "Skill name must be a string"
+				}
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"bad",
+				{
+					"name": "Bad",
+					"description": false,
+					"content": "body"
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "Skill description must be a string"
+				}
+			}
+		},
+		{
+			"name": "saveSkill",
+			"args": [
+				"bad",
+				{
+					"name": "Bad",
+					"description": "",
+					"content": false
+				}
+			],
+			"expected": {
+				"error": {
+					"message": "Skill content must be a string"
+				}
+			}
+		},
+		{
+			"name": "resetSkillOverlay",
+			"args": ["core"],
+			"expected": {
+				"value": {
+					"ok": true
+				}
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": ["tester"],
+			"expected": {
+				"value": {
+					"id": "tester",
+					"name": "Overlay tester",
+					"description": "",
+					"skills": ["other", "core", "other", "disabled"],
+					"systemPrompt": "Overlay base.\n\n\n## Skill: Other\n\nOther body.\n\n## Skill: Core\n\n\nCore body.\n\n\n## Skill: Other\n\nOther body."
+				}
+			}
+		},
+		{
+			"name": "deleteSkill",
+			"args": ["core"],
+			"expected": {
+				"value": {
+					"ok": true,
+					"mode": "disabled"
+				}
+			}
+		},
+		{
+			"name": "resolveAgent",
+			"args": ["tester"],
+			"expected": {
+				"value": {
+					"id": "tester",
+					"name": "Overlay tester",
+					"description": "",
+					"skills": ["other", "core", "other", "disabled"],
+					"systemPrompt": "Overlay base.\n\n\n## Skill: Other\n\nOther body.\n\n## Skill: Other\n\nOther body."
+				}
+			}
+		},
+		{
+			"name": "resetSkillOverlay",
+			"args": ["core"],
+			"expected": {
+				"value": {
+					"ok": true
+				}
+			}
+		},
+		{
+			"name": "listSkillRecords",
+			"args": [],
+			"expected": {
+				"error": {
+					"message": "description must be a string in <root>/overlay/skills/empty/SKILL.md"
+				}
+			}
+		},
+		{
+			"name": "listSkills",
+			"args": [],
+			"expected": {
+				"error": {
+					"message": "description must be a string in <root>/overlay/skills/empty/SKILL.md"
+				}
+			}
+		}
+	],
+	"files": [
+		{
+			"path": "data/agents/nested/another.md",
+			"data": "LS0tCm5hbWU6IE5lc3RlZCBhZ2VudAotLS0KTmVzdGVkLg==",
+			"mode": 420
+		},
+		{
+			"path": "data/agents/tester.md",
+			"data": "LS0tCm5hbWU6IFRlc3RlcgpkZXNjcmlwdGlvbjogQWdlbnQKdGVtcGVyYXR1cmU6IDAuNwpza2lsbHM6CiAgLSBjb3JlCiAgLSBtaXNzaW5nCiAgLSBkaXNhYmxlZAogIC0gb3RoZXIKLS0tCkJhc2UgcHJvbXB0Lgo=",
+			"mode": 420
+		},
+		{
+			"path": "data/llm-strings.json",
+			"data": "eyJzdHJpbmdzIjp7ImFnZW50cy5za2lsbF9ibG9jayI6IlxuXG4jIyBTa2lsbDoge3tza2lsbF9uYW1lfX1cblxue3tjb250ZW50fX0ifX0=",
+			"mode": 420
+		},
+		{
+			"path": "data/skills/core/SKILL.md",
+			"data": "LS0tCm5hbWU6IENvcmUKZGVzY3JpcHRpb246IEJ1aWx0IGluCi0tLQoKQ29yZSBib2R5Lgo=",
+			"mode": 420
+		},
+		{
+			"path": "data/skills/disabled/SKILL.md",
+			"data": "LS0tCm5hbWU6IERpc2FibGVkCmRpc2FibGVkOiB0cnVlCi0tLQpEbyBub3QgaW5jbHVkZQ==",
+			"mode": 420
+		},
+		{
+			"path": "data/skills/nested/child/SKILL.md",
+			"data": "LS0tCm5hbWU6IE5lc3RlZAotLS0KTmVzdGVkIGJvZHku",
+			"mode": 420
+		},
+		{
+			"path": "data/skills/other/SKILL.md",
+			"data": "LS0tCm5hbWU6IE90aGVyCmRlc2NyaXB0aW9uOiBTZWNvbmQKLS0tCk90aGVyIGJvZHku",
+			"mode": 420
+		},
+		{
+			"path": "overlay/agents/tester.md",
+			"data": "LS0tCm5hbWU6IE92ZXJsYXkgdGVzdGVyCnNraWxsczoKICAtIG90aGVyCiAgLSBjb3JlCiAgLSBvdGhlcgogIC0gZGlzYWJsZWQKLS0tCk92ZXJsYXkgYmFzZS4K",
+			"mode": 420
+		},
+		{
+			"path": "overlay/skills/empty/SKILL.md",
+			"data": "LS0tCm5hbWU6IGVtcHR5CmRlc2NyaXB0aW9uOiAKZGlzYWJsZWQ6IHRydWUKLS0tCgoK",
+			"mode": 420
+		}
+	]
+}

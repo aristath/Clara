@@ -2,7 +2,9 @@
 
 Agents are Markdown system instructions with frontmatter. They select a prompt,
 optional temperature, and skills. They do not create a separate permission sandbox.
-[agents.ts](../src/lib/server/instructions/agents.ts) owns resolution.
+The [Go instructions package](../packages/instructions) owns discovery and resolution.
+[agents.ts](../src/lib/server/instructions/agents.ts) retains the Core interface and
+renders selected skill blocks with the application's configured prompt templates.
 
 ## Format and resolution
 

@@ -41,7 +41,7 @@
 		"pretest:coverage": "npm run tools:build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe",
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
-		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build",
+		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run instructions:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build",
 		"cooking:build": "cd packages/epicure && go build -trimpath -o ../../.bin/epicure ./cmd/epicure",
 		"cooking:check": "cd packages/epicure && go test -race ./... && go vet ./...",
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar && cd ../agenda && go build -trimpath -o ../../.bin/agenda ./cmd/agenda",
@@ -60,7 +60,9 @@
 		"playbooks:check": "cd packages/playbook-runtime && go test -race ./... && go vet ./...",
 		"todos:check": "cd packages/todos && go test -race ./... && go vet ./...",
 		"auth:build": "cd packages/auth && go build -trimpath -o ../../.bin/auth ./cmd/auth",
-		"auth:check": "cd packages/auth && go test -race ./... && go vet ./..."
+		"auth:check": "cd packages/auth && go test -race ./... && go vet ./...",
+		"instructions:build": "cd packages/instructions && go build -trimpath -o ../../.bin/instructions ./cmd/instructions",
+		"instructions:check": "cd packages/instructions && go test -race ./... && go vet ./..."
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
