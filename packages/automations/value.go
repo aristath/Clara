@@ -9,10 +9,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
-	"math"
 	"strconv"
-	"strings"
-	"unicode/utf16"
 )
 
 type Object = j.Object
@@ -26,56 +23,19 @@ func num(v any) float64     { n, _ := v.(float64); return n }
 func boolean(v any) bool    { b, _ := v.(bool); return b }
 func clone(v any) any       { return j.Clone(v) }
 func lower(s string) string { return cases.Lower(language.Und).String(s) }
-func safe(v any) bool {
-	n, ok := v.(float64)
-	return ok && !math.IsNaN(n) && !math.IsInf(n, 0) && math.Abs(n) <= 9007199254740991 && math.Trunc(n) == n
-}
+func safe(v any) bool       { return j.SafeInteger(v) }
 func requiredInt(v any, min, max float64, code string) (float64, error) {
 	if !safe(v) || num(v) < min || num(v) > max {
 		return 0, errors.New(code)
 	}
 	return num(v), nil
 }
-func utf16len(s string) int {
-	length := 0
-	for len(s) > 0 {
-		r, size := j.Rune(s)
-		s = s[size:]
-		length++
-		if r > 0xffff {
-			length++
-		}
-	}
-	return length
-}
+func utf16len(s string) int { return len(j.CodeUnits(s)) }
 func cut(s string, n int) string {
 	if utf16len(s) <= n {
 		return s
 	}
-	b := []uint16{}
-	for len(s) > 0 && len(b) < n {
-		r, k := j.Rune(s)
-		s = s[k:]
-		if r > 0xffff {
-			a, c := utf16.EncodeRune(r)
-			b = append(b, uint16(a))
-			if len(b) < n {
-				b = append(b, uint16(c))
-			}
-		} else {
-			b = append(b, uint16(r))
-		}
-	}
-	out := []byte{}
-	for i := 0; i < len(b); i++ {
-		r := rune(b[i])
-		if r >= 0xd800 && r <= 0xdbff && i+1 < len(b) && b[i+1] >= 0xdc00 && b[i+1] <= 0xdfff {
-			r = utf16.DecodeRune(r, rune(b[i+1]))
-			i++
-		}
-		out = j.AppendRune(out, r)
-	}
-	return string(out)
+	return j.SliceUTF16(s, 0, n)
 }
 func bounded(v any, max int, code string, multiline bool) (string, error) {
 	s, ok := v.(string)
@@ -157,8 +117,4 @@ func fallback(v, d any) any {
 	return v
 }
 
-func trim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool {
-		return (r >= 9 && r <= 13) || r == 32 || r == 0xa0 || r == 0x1680 || (r >= 0x2000 && r <= 0x200a) || r == 0x2028 || r == 0x2029 || r == 0x202f || r == 0x205f || r == 0x3000 || r == 0xfeff
-	})
-}
+func trim(s string) string { return j.Trim(s) }

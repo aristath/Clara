@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -162,10 +161,10 @@ func (f *Files) enqueue(input *Object, now float64) (any, error) {
 		"runAsUserId", input.Get("runAsUserId"),
 		"title", first(input.Get("title")),
 		"dedupeKey", dedupe,
-		"priority", fallback(storage.Number(input.Get("priority")), float64(0)),
+		"priority", fallback(j.Number(input.Get("priority")), float64(0)),
 		"reasoningEffort", first(input.Get("reasoningEffort")),
 		"status", "queued",
-		"eligibleAt", fallback(storage.Number(input.Get("eligibleAt")), now),
+		"eligibleAt", fallback(j.Number(input.Get("eligibleAt")), now),
 		"claimedAt", nil,
 		"startedAt", nil,
 		"finishedAt", nil,
@@ -201,7 +200,7 @@ func (f *Files) claim(now float64) (any, error) {
 	}
 	sort.SliceStable(candidates, func(i, k int) bool {
 		a, b := object(candidates[i]), object(candidates[k])
-		x, y := number(storage.Number(a.Get("priority"))), number(storage.Number(b.Get("priority")))
+		x, y := number(j.Number(a.Get("priority"))), number(j.Number(b.Get("priority")))
 		if x != y {
 			return x > y
 		}
@@ -390,7 +389,7 @@ func (f *Files) upsertStep(input *Object, now float64) (any, error) {
 		"inputArtifacts", fallback(input.Get("inputArtifacts"), fallback(current.Get("inputArtifacts"), []any{})),
 		"outputArtifacts", fallback(input.Get("outputArtifacts"), fallback(current.Get("outputArtifacts"), []any{})),
 		"timeoutSeconds", current.Get("timeoutSeconds"),
-		"retryCount", fallback(storage.Number(input.Get("retryCount")), fallback(current.Get("retryCount"), float64(0))),
+		"retryCount", fallback(j.Number(input.Get("retryCount")), fallback(current.Get("retryCount"), float64(0))),
 		"requiresLlm", fallback(current.Get("requiresLlm"), false),
 		"waitedForIdle", fallback(current.Get("waitedForIdle"), false),
 		"resumePolicy", fallback(input.Get("resumePolicy"), fallback(current.Get("resumePolicy"), "auto")),
@@ -406,9 +405,9 @@ func (f *Files) upsertStep(input *Object, now float64) (any, error) {
 			v := input.Get(field)
 			if field == "requiresLlm" || field == "waitedForIdle" {
 				def = false
-				v = storage.Bool(v)
+				v = j.Bool(v)
 			} else if includes(field, "timeoutSeconds", "startedAt", "completedAt") {
-				v = storage.Number(v)
+				v = j.Number(v)
 			}
 			next.Set(field, fallback(v, def))
 		}
@@ -531,7 +530,7 @@ func pageNumber(value any) float64 {
 			return parsed
 		}
 	}
-	return number(storage.Number(value))
+	return number(j.Number(value))
 }
 func limit(value any) float64 {
 	n := math.Floor(pageNumber(value))
@@ -811,7 +810,7 @@ func at(args []any, index int, now float64) float64 {
 	if index >= len(args) {
 		return now
 	}
-	return number(storage.Number(args[index]))
+	return number(j.Number(args[index]))
 }
 func count(args []any, index, def int) float64 {
 	if index >= len(args) {

@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,21 +24,12 @@ import (
 
 type Object = map[string]any
 
-func obj(v any) Object  { r, _ := v.(map[string]any); return r }
-func arr(v any) []any   { r, _ := v.([]any); return r }
-func text(v any) string { r, _ := v.(string); return r }
-func num(v any) float64 { r, _ := v.(float64); return r }
-func integer(v any) bool {
-	n, ok := v.(float64)
-	return ok && !math.IsNaN(n) && !math.IsInf(n, 0) && math.Trunc(n) == n && math.Abs(n) <= 9007199254740991
-}
-func encode(v any) []byte {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	_ = e.Encode(v)
-	return bytes.TrimSuffix(b.Bytes(), []byte{'\n'})
-}
+func obj(v any) Object    { r, _ := v.(map[string]any); return r }
+func arr(v any) []any     { r, _ := v.([]any); return r }
+func text(v any) string   { r, _ := v.(string); return r }
+func num(v any) float64   { r, _ := v.(float64); return r }
+func integer(v any) bool  { return j.SafeInteger(v) }
+func encode(v any) []byte { data, _ := j.Marshal(v, false); return data }
 
 type Engine struct {
 	Automations *automations.Engine

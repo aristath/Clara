@@ -3,7 +3,8 @@ package store
 import (
 	"errors"
 	"fmt"
-	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+
 	"maps"
 	"os"
 	"path/filepath"
@@ -28,20 +29,20 @@ func (e *Engine) Run(q Object) (any, error) {
 }
 func (e *Engine) run(q Object) (any, error) {
 
-	q = storage.NumberFields(q, "now", "at", "createdAt", "limit")
+	q = j.NumberFields(q, "now", "at", "createdAt", "limit")
 	// Record IDs are numeric; outbox IDs are opaque strings, even when they look numeric.
 	switch text(q["op"]) {
 	case "get", "record", "deletedAt", "update", "delete":
-		q["id"] = storage.Number(q["id"])
+		q["id"] = j.Number(q["id"])
 	}
 	if context := object(q["context"]); context != nil {
-		q["context"] = storage.NumberFields(context, "expectedRevision")
+		q["context"] = j.NumberFields(context, "expectedRevision")
 	}
 	for _, key := range []string{"input", "patch"} {
 		if source := object(q[key]); source != nil {
 			fields := maps.Clone(source)
 			if value, ok := fields["allDay"]; ok {
-				fields["allDay"] = storage.Bool(value)
+				fields["allDay"] = j.Bool(value)
 			}
 			q[key] = fields
 		}

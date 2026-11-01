@@ -1,4 +1,4 @@
-package storage
+package jsonvalue
 
 import (
 	"encoding/json"

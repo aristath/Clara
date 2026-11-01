@@ -1,11 +1,80 @@
 package media
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 )
+
+func TestDeletionInventoryReadsOnceBeforeCompletingTombstones(t *testing.T) {
+	restoreIO(t)
+	users := t.TempDir()
+	owner := NewEngine().Catalog(filepath.Join(users, "owner", "assets"))
+	for _, id := range []string{"a-deleted", "z-neighbor"} {
+		mustCreate(t, owner, fixtureRecord(id))
+	}
+	engine := NewEngine()
+	reads := map[string]int{}
+	readRecord = func(path, id string) (Record, error) {
+		reads[id]++
+		return ReadRecord(path, id)
+	}
+	for _, label := range []string{"cold", "warm"} {
+		clear(reads)
+		rows, err := engine.allRecords(users, 123)
+		if err != nil || len(rows) != 2 || reads["a-deleted"] != 1 || reads["z-neighbor"] != 1 {
+			t.Fatalf("%s inventory: %v, %v; reads %v", label, rows, err, reads)
+		}
+	}
+	deleted := fixtureRecord("a-deleted")
+	deleted["deleted"] = true
+	if err := owner.save(deleted, false); err != nil {
+		t.Fatal(err)
+	}
+	asset := filepath.Join(owner.Directory, "a-deleted.png")
+	if err := os.WriteFile(asset, []byte("retained until inventory validation"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	neighbor, _ := owner.Path("z-neighbor")
+	original, err := os.ReadFile(neighbor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(neighbor, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.allRecords(users, 123); err == nil {
+		t.Fatal("damaged inventory became an authoritative deletion snapshot")
+	}
+	metadata, _ := owner.Path("a-deleted")
+	for _, path := range []string{asset, metadata} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal("finished deletion before validating its neighbor", err)
+		}
+	}
+	if err := os.WriteFile(neighbor, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := engine.allRecords(users, 123)
+	if err != nil || len(rows) != 1 || text(rows[0]["id"]) != "z-neighbor" {
+		t.Fatal("inventory did not recover after repair", rows, err)
+	}
+	for _, path := range []string{asset, metadata} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("tombstone did not finish after repair", err)
+		}
+	}
+	// The strict snapshot also updates the ordinary catalog without reparsing.
+	readRecord = func(path, id string) (Record, error) { return nil, fmt.Errorf("unexpected reread: %s", id) }
+	if row, err := engine.Catalog(owner.Directory).Get("z-neighbor"); err != nil || row == nil {
+		t.Fatal("strict snapshot lost the record signature", row, err)
+	}
+	if rows, err := engine.Catalog(owner.Directory).List(123); err != nil || len(rows) != 1 {
+		t.Fatal("strict snapshot was not reconciled into the catalog", rows, err)
+	}
+}
 
 func TestDeletionRetainsSharedDescendantsAndRechecksReferences(t *testing.T) {
 	users := t.TempDir()

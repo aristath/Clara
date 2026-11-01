@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -37,7 +35,7 @@ var userName = regexp.MustCompile(`[^a-z0-9_-]+`)
 var revisionName = regexp.MustCompile(`^\d{6,}(?:\.md)?$`)
 
 func (s *Store) Owner(target, user string) (string, error) {
-	user = strings.TrimFunc(user, func(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) })
+	user = j.Trim(user)
 	user = strings.Trim(userName.ReplaceAllString(strings.ToLower(user), "-"), "-")
 	if user == "" {
 		return "", errors.New("user id is required")
@@ -112,7 +110,7 @@ func readText(path, message string) (string, error) {
 	return string(data), err
 }
 func validNumber(n float64) bool {
-	return !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && n <= 9007199254740991 && math.Trunc(n) == n
+	return n >= 0 && j.SafeInteger(n)
 }
 func ReadRevision(dir string, version int64) (*Revision, error) {
 	if filepath.Base(dir) == "soul" {

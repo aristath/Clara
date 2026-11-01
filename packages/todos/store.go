@@ -34,39 +34,7 @@ func (s *store) get(id any) (Object, error) {
 	return s.files.get(n)
 }
 func (s *store) calendar(q Object) (Object, error) {
-	config, err := calendar.LoadConfig(s.configPath)
-	if err != nil {
-		return nil, err
-	}
-	input, err := jsonBytes(q, false)
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(input)) > config.MaxRequestBytes {
-		return nil, errors.New("Calendar request exceeds configured byte safeguard")
-	}
-	if s.suspend != nil {
-		resume := s.suspend()
-		defer resume()
-	}
-	var request calendar.Request
-	if err := calendar.DecodeInput(input, &request); err != nil {
-		return nil, err
-	}
-	result, err := calendarExecute(context.Background(), request, config)
-	if err != nil {
-		return nil, err
-	}
-	output, err := jsonBytes(result, false)
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(output)) > config.MaxResponseBytes {
-		return nil, errors.New("Calendar response exceeds configured byte safeguard")
-	}
-	var r Object
-	err = decode(output, &r)
-	return r, err
+	return calendar.EvaluateObject(context.Background(), q, s.configPath, calendarExecute, s.suspend)
 }
 func normalizedIDs(v any) ([]any, error) {
 	if v == nil {

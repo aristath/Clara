@@ -3,6 +3,10 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 
+import { checkGoFilesystem } from "./check-go-filesystem.mjs"
+
+checkGoFilesystem()
+
 const root = fileURLToPath(new URL("../", import.meta.url))
 const modules = [
 	"tools",

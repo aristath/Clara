@@ -1,17 +1,15 @@
 package media
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	storage "github.com/aristath/go-storage"
-	"io"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // Record preserves provider provenance and unknown metadata through edits.
@@ -19,25 +17,14 @@ import (
 type Record map[string]any
 
 func decode(data []byte, target any) error {
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber()
-	if e := d.Decode(target); e != nil {
-		return e
-	}
-	var extra any
-	if e := d.Decode(&extra); e != io.EOF {
+	err := j.UnmarshalNumbers(data, target)
+	if errors.Is(err, j.ErrMultipleValues) {
 		return errors.New("Invalid JSON")
 	}
-	return nil
+	return err
 }
-func encode(v any) ([]byte, error) {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	err := e.Encode(v)
-	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), err
-}
-func text(v any) string { s, _ := v.(string); return s }
+func encode(v any) ([]byte, error) { return j.Marshal(v, false) }
+func text(v any) string            { s, _ := v.(string); return s }
 func object(v any) Record {
 	switch x := v.(type) {
 	case Record:
@@ -141,38 +128,28 @@ func ParseRecord(data []byte, id string) (Record, error) {
 func RealDirectory(path string) error { return storage.RealDirectory(path) }
 
 func ReadRecord(path, id string) (Record, error) {
-	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if e != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: e}
-	}
-	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
-	info, e := f.Stat()
-	if e != nil {
-		return nil, e
-	}
-	if !info.Mode().IsRegular() {
+	data, err := storage.ReadRegularFile(path)
+	if errors.Is(err, storage.ErrNotRegular) {
 		return nil, errors.New("Media metadata must be a regular file")
 	}
-	data, e := io.ReadAll(f)
-	if e != nil {
-		return nil, e
+	if err != nil {
+		return nil, err
 	}
 	return ParseRecord(data, id)
 }
 func flushDirectory(path string) error { return storage.FlushDirectory(path, syncFile) }
 
 // Narrow filesystem calls allow fault tests to exercise publication boundaries.
-var replaceFile = os.Rename
+var replaceFile = storage.Rename
 var syncFile = (*os.File).Sync
-var removeFile = os.Remove
+var removeFile = storage.Remove
 var readRecord = ReadRecord
 
 // published distinguishes failure before publication from a failed final flush.
 func atomicWrite(path string, data []byte, exclusive bool) (bool, error) {
 	publish := replaceFile
 	if exclusive {
-		publish = os.Link
+		publish = storage.Link
 	}
 	return storage.AtomicWrite(path, data, publish, syncFile)
 }

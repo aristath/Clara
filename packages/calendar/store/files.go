@@ -3,7 +3,8 @@ package store
 import (
 	"errors"
 	"fmt"
-	outbox "github.com/aristath/go-storage/outbox"
+	outbox "github.com/aristath/go-automation-events"
+	storage "github.com/aristath/go-storage"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -36,7 +37,7 @@ func (f *fileStore) has(path string) (bool, error) {
 	if err := realDirectory(filepath.Dir(full)); err != nil {
 		return false, err
 	}
-	_, err := os.Lstat(full)
+	_, err := storage.Lstat(full)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -50,7 +51,7 @@ func (f *fileStore) write(path string, r Object, validate func(Object) error) (b
 }
 func (f *fileStore) initialize() error {
 	for _, dir := range []string{"items", "operations", "outbox"} {
-		if err := os.MkdirAll(filepath.Join(f.root, dir), 0700); err != nil {
+		if err := storage.MkdirAllDurable(filepath.Join(f.root, dir), 0700, syncFile); err != nil {
 			return err
 		}
 	}
@@ -64,7 +65,7 @@ func (f *fileStore) ensure() error {
 	if err := realDirectory(f.root); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(f.root)
+	entries, err := storage.ReadDir(f.root)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -78,7 +79,7 @@ func (f *fileStore) ensure() error {
 		return err
 	}
 	if !guard {
-		entries, err = os.ReadDir(f.root)
+		entries, err = storage.ReadDir(f.root)
 		if err != nil {
 			return err
 		}
@@ -95,7 +96,7 @@ func (f *fileStore) ensure() error {
 				if err := realDirectory(path); err != nil {
 					return err
 				}
-				children, err := os.ReadDir(path)
+				children, err := storage.ReadDir(path)
 				if err != nil && !os.IsNotExist(err) {
 					return err
 				}
@@ -124,7 +125,7 @@ func (f *fileStore) ensure() error {
 			}
 		}
 	}
-	info, err := os.Lstat(filepath.Join(f.root, "initialized"))
+	info, err := storage.Lstat(filepath.Join(f.root, "initialized"))
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -136,7 +137,7 @@ func (f *fileStore) ensure() error {
 		if err := realDirectory(path); err != nil {
 			return err
 		}
-		info, err := os.Lstat(path)
+		info, err := storage.Lstat(path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -144,7 +145,7 @@ func (f *fileStore) ensure() error {
 			return fmt.Errorf("Event directory unavailable: %s", dir)
 		}
 	}
-	return os.MkdirAll(filepath.Join(f.root, "deleted"), 0700)
+	return storage.MkdirAllDurable(filepath.Join(f.root, "deleted"), 0700, syncFile)
 }
 func (f *fileStore) allocate() (float64, error) {
 	if err := f.prepare(); err != nil {
@@ -379,7 +380,7 @@ func (f *fileStore) snapshot(strict bool) (Object, error) {
 		warnings := append([]any{}, f.recoveryWarnings...)
 		warn := func(w string) { warnings = append(warnings, w) }
 		ids := map[float64]bool{}
-		shards, err := os.ReadDir(filepath.Join(f.root, "items"))
+		shards, err := storage.ReadDir(filepath.Join(f.root, "items"))
 		if err != nil {
 			warn("Event inventory is temporarily unavailable")
 		} else {
@@ -461,36 +462,18 @@ func (f *fileStore) outboxRecords(visit func(Object) error) error {
 	return nil
 }
 func (f *fileStore) remove(path string) error {
-	full := filepath.Join(f.root, path)
-	dir := filepath.Dir(full)
-	if err := realDirectory(dir); err != nil {
-		return err
+	err := storage.RemoveRegular(filepath.Join(f.root, path), removeFile, syncFile)
+	if errors.Is(err, storage.ErrNotRegular) {
+		return errors.New("Event records must be regular files")
 	}
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	info, err := os.Lstat(full)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if info != nil {
-		if !info.Mode().IsRegular() {
-			return errors.New("Event records must be regular files")
-		}
-		if err := removeFile(full); err != nil {
-			return err
-		}
-	}
-	return flushDirectory(dir)
+	return err
 }
 func (f *fileStore) names(directory string, onError func(string)) ([]string, error) {
 	full := filepath.Join(f.root, directory)
 	if err := realDirectory(full); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(full)
+	entries, err := storage.ReadDir(full)
 	if err != nil {
 		return nil, err
 	}

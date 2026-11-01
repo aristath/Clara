@@ -4,16 +4,14 @@ package playbooks
 import (
 	"errors"
 	"fmt"
+	"github.com/aristath/go-storage"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"github.com/aristath/go-storage/records"
 )
@@ -33,9 +31,7 @@ func fallback(v, d any) any {
 }
 func first(v any) any {
 	if s, ok := v.(string); ok {
-		s = strings.TrimFunc(s, func(r rune) bool {
-			return strings.ContainsRune("\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff", r)
-		})
+		s = j.Trim(s)
 		if s != "" {
 			return s
 		}
@@ -80,6 +76,12 @@ type Files struct {
 	pending                                     *Object
 	queueMeta, runMeta, activeQueue, activeRuns *Object
 	broken                                      map[string]bool
+	knownMetadata                               map[string]bool
+	directory                                   *storage.DirectoryIdentity
+	inventoryRevision                           float64
+	inventoryTransport                          bool
+	expirationPending                           bool
+	metadataChanges                             map[string]float64
 	deferred                                    map[string]*Object
 	retry                                       func()
 	publish                                     func(string, string) error
@@ -87,11 +89,11 @@ type Files struct {
 }
 
 func newFiles(root string, retry func()) *Files {
-	return &Files{Root: root, pending: j.New(), queueMeta: j.New(), runMeta: j.New(), activeQueue: j.New(), activeRuns: j.New(), broken: map[string]bool{}, deferred: map[string]*Object{}, retry: retry, publish: os.Rename, removeAll: os.RemoveAll}
+	return &Files{Root: root, pending: j.New(), queueMeta: j.New(), runMeta: j.New(), activeQueue: j.New(), activeRuns: j.New(), broken: map[string]bool{}, deferred: map[string]*Object{}, retry: retry, publish: storage.Rename, removeAll: storage.RemoveAll}
 }
-func exists(path string) bool { _, err := os.Stat(path); return err == nil }
+func exists(path string) bool { _, err := storage.Stat(path); return err == nil }
 func names(path string) ([]string, error) {
-	entries, err := os.ReadDir(path)
+	entries, err := storage.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}
@@ -101,30 +103,9 @@ func names(path string) ([]string, error) {
 	}
 	return out, nil
 }
-func processIdentity(pid int) string {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if err == nil {
-		parts := strings.SplitN(string(data), ") ", 2)
-		if len(parts) == 2 {
-			fields := strings.Fields(parts[1])
-			if len(fields) > 19 {
-				return fmt.Sprintf("%d:%s", pid, fields[19])
-			}
-		}
-	}
-	return strconv.Itoa(pid)
-}
-func (f *Files) rawWrite(path string, data []byte, exclusive bool) error {
-	publish := f.publish
-	if exclusive {
-		publish = func(from, to string) error {
-			if err := os.Link(from, to); err != nil {
-				return err
-			}
-			return os.Remove(from)
-		}
-	}
-	_, err := storage.AtomicWrite(path, data, publish, func(file *os.File) error { return file.Sync() })
+
+func (f *Files) rawWrite(path string, data []byte) error {
+	_, err := storage.AtomicWrite(path, data, f.publish, func(file *os.File) error { return file.Sync() })
 	return err
 }
 func (f *Files) writeRecord(path string, value *Object) error {
@@ -135,37 +116,17 @@ func (f *Files) lock() error {
 	if f.ownsLock {
 		return nil
 	}
-	path := filepath.Join(f.Root, "writer.json")
-	if exists(path) {
-		value, err := records.ReadJSON(path)
-		if err != nil {
-			return err
-		}
-		owner := object(value)
-		if owner == nil {
-			return errors.New("Invalid writer ownership")
-		}
-		pid := int(number(owner.Get("pid")))
-		if pid < 1 || float64(pid) != number(owner.Get("pid")) || text(owner.Get("identity")) == "" {
-			return storageError("Playbook writer ownership is unavailable", nil)
-		}
-		err = syscall.Kill(pid, 0)
-		live := err == nil
-		if err != nil && !errors.Is(err, syscall.ESRCH) {
-			return err
-		}
-		if live && processIdentity(pid) == text(owner.Get("identity")) {
-			return storageError("Playbook runtime already has a writer; stop the other Core process", nil)
-		}
-		if err := os.Remove(path); err != nil {
-			return err
-		}
+	owned, err := storage.ClaimWriter(filepath.Join(f.Root, "writer.json"), (*os.File).Sync)
+	if owned {
+		f.ownsLock = true
 	}
-	if err := f.rawWrite(path, j.Encode(j.New("pid", os.Getpid(), "identity", processIdentity(os.Getpid()))), true); err != nil {
-		return err
+	if errors.Is(err, storage.ErrWriterUnavailable) {
+		return storageError("Playbook writer ownership is unavailable", err)
 	}
-	f.ownsLock = true
-	return nil
+	if errors.Is(err, storage.ErrWriterLive) {
+		return storageError("Playbook runtime already has a writer; stop the other Core process", err)
+	}
+	return err
 }
 func allocation(value any) (*Object, error) {
 	state := object(value)
@@ -174,7 +135,7 @@ func allocation(value any) (*Object, error) {
 	}
 	for _, field := range []string{"nextOrder", "nextEventId", "nextRevision"} {
 		n, ok := state.Get(field).(float64)
-		if !ok || n < 1 || n > 9007199254740991 || n != float64(int64(n)) {
+		if !ok || !j.SafeInteger(n) || n < 1 {
 			return nil, storageError("Invalid playbook allocation state", nil)
 		}
 	}
@@ -212,6 +173,11 @@ func (f *Files) ensure() error {
 	return err
 }
 func (f *Files) ensureStorage() error {
+	if f.directory != nil {
+		if err := f.directory.Check(); err != nil {
+			return err
+		}
+	}
 	if f.ready {
 		return nil
 	}
@@ -223,15 +189,22 @@ func (f *Files) ensureStorage() error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(f.Root, 0700); err != nil {
+	if err := storage.MkdirAllDurable(f.Root, 0700, (*os.File).Sync); err != nil {
 		return err
+	}
+	if f.directory == nil {
+		var err error
+		f.directory, err = storage.SnapshotDirectory(f.Root)
+		if err != nil {
+			return err
+		}
 	}
 	if err := f.lock(); err != nil {
 		return err
 	}
 	initialize := func() error {
 		for _, dir := range []string{"queue", "runs", "pending"} {
-			if err := os.MkdirAll(filepath.Join(f.Root, dir), 0700); err != nil {
+			if err := storage.MkdirAllDurable(filepath.Join(f.Root, dir), 0700, (*os.File).Sync); err != nil {
 				return err
 			}
 		}
@@ -247,7 +220,7 @@ func (f *Files) ensureStorage() error {
 		if err := initialize(); err != nil {
 			return err
 		}
-		if err := f.rawWrite(filepath.Join(f.Root, "initialized"), []byte("initialized\n"), false); err != nil {
+		if err := f.rawWrite(filepath.Join(f.Root, "initialized"), []byte("initialized\n")); err != nil {
 			return err
 		}
 	}
@@ -284,7 +257,7 @@ func (f *Files) ensureStorage() error {
 				return e
 			}
 			if number(state.Get("nextOrder")) == 1 && number(state.Get("nextEventId")) == 1 && number(state.Get("nextRevision")) == 1 {
-				if err := f.rawWrite(filepath.Join(f.Root, "initialized"), []byte("initialized\n"), false); err != nil {
+				if err := f.rawWrite(filepath.Join(f.Root, "initialized"), []byte("initialized\n")); err != nil {
 					return err
 				}
 			}
@@ -298,7 +271,7 @@ func (f *Files) ensureStorage() error {
 		if err := storage.RealDirectory(path); err != nil {
 			return err
 		}
-		info, e := os.Lstat(path)
+		info, e := storage.Lstat(path)
 		if e != nil || !info.IsDir() {
 			return storageError("Playbook "+dir+" inventory is missing", e)
 		}
@@ -362,7 +335,7 @@ func (f *Files) apply(name string, op *Object) error {
 			return err
 		}
 	}
-	if err := os.Remove(filepath.Join(f.Root, "pending", name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := storage.Remove(filepath.Join(f.Root, "pending", name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	f.pending.Del(name)
@@ -410,11 +383,14 @@ func (f *Files) retryNow() {
 		op := object(f.pending.Get(name))
 		_ = f.publishPending(name, op)
 	}
+	if f.expirationPending {
+		_ = f.cleanupExpired()
+	}
 	f.loaded = false
 	_ = f.load()
 }
 func (f *Files) hasRetry() bool {
-	return len(f.pending.Keys()) > 0 || len(f.broken) > 0 || len(f.deferred) > 0
+	return len(f.pending.Keys()) > 0 || len(f.broken) > 0 || len(f.deferred) > 0 || f.expirationPending
 }
 func (f *Files) deferRecovery(kind, id string, now float64) {
 	path := runPath(id)
@@ -522,6 +498,10 @@ func (f *Files) adoptRetained(values []any) ([]any, error) {
 				complete = false
 				break
 			}
+			if err := f.index(path, current.Get("value")); err != nil {
+				complete = false
+				break
+			}
 		}
 		if complete {
 			completed = append(completed, name)
@@ -533,18 +513,27 @@ func (f *Files) adoptRetained(values []any) ([]any, error) {
 	return completed, nil
 }
 func (f *Files) index(path string, value any) error {
-	if !identityPath.MatchString(path) {
+	if !strings.HasSuffix(path, "meta.json") {
 		return nil
+	}
+	if recordPath.MatchString(path) {
+		f.rememberMetadata(path, true)
 	}
 	meta := object(value)
 	if meta == nil {
 		return storageError("Invalid playbook metadata", nil)
 	}
+	if _, ok := meta.Get("status").(string); !ok {
+		return storageError("Invalid playbook metadata status", nil)
+	}
+	if !identityPath.MatchString(path) {
+		delete(f.broken, path)
+		return nil
+	}
 	id, ok := meta.Get("id").(string)
 	_, created := meta.Get("createdAt").(float64)
 	_, updated := meta.Get("updatedAt").(float64)
-	_, status := meta.Get("status").(string)
-	if !ok || strings.Split(path, "/")[2] != key(id) || !created || !updated || !status {
+	if !ok || strings.Split(path, "/")[2] != key(id) || !created || !updated {
 		return storageError("Invalid playbook metadata", nil)
 	}
 	all, active := f.runMeta, f.activeRuns
@@ -562,48 +551,65 @@ func (f *Files) index(path string, value any) error {
 	return nil
 }
 func (f *Files) load() error {
+	_, err := f.loadMetadata()
+	return err
+}
+
+// loadMetadata returns records read during this load for reuse by the current
+// request. An already loaded inventory returns no snapshots.
+func (f *Files) loadMetadata() (map[string]*Object, error) {
 	if err := f.ensure(); err != nil {
-		return err
+		return nil, err
 	}
 	if f.loaded {
-		return nil
+		return nil, nil
+	}
+	if _, err := f.reconcileExpirations(); err != nil {
+		f.deferExpirationCleanup(err)
+	}
+	seen := map[string]*Object{}
+	read := func(relative string) {
+		meta, err := f.readMetadata(relative)
+		seen[relative] = meta
+		if err != nil {
+			f.isolateMetadata(relative, err)
+		}
 	}
 	for _, kind := range []string{"queue", "runs"} {
 		shards, err := names(filepath.Join(f.Root, kind))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, shard := range shards {
 			if !shardID.MatchString(shard) {
-				return storageError("Invalid playbook inventory shard", nil)
+				return nil, storageError("Invalid playbook inventory shard", nil)
 			}
 			base := filepath.Join(f.Root, kind, shard)
 			if err := storage.RealDirectory(base); err != nil {
-				return err
+				return nil, err
 			}
 			ids, err := names(base)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			for _, id := range ids {
 				if !hexID.MatchString(id) || !strings.HasPrefix(id, shard) {
-					return storageError("Invalid playbook inventory entry", nil)
+					return nil, storageError("Invalid playbook inventory entry", nil)
 				}
 				relative := kind + "/" + shard + "/" + id + "/meta.json"
-				record, e := records.Read(filepath.Join(f.Root, relative))
-				if e == nil {
-					e = f.index(relative, record.Get("value"))
-				}
-				if e != nil {
-					f.broken[relative] = true
-					f.warn("Playbook record isolated: "+relative, e)
-					f.retry()
-				}
+				read(relative)
 			}
 		}
 	}
+	// A missing directory is absent from the scan, but remains an expected
+	// identity after reconnect. Isolate it before admitting or claiming new work.
+	for relative := range f.knownMetadata {
+		if _, ok := seen[relative]; !ok {
+			read(relative)
+		}
+	}
 	f.loaded = true
-	return nil
+	return seen, nil
 }
 func (f *Files) metadata(kind string, active bool) ([]any, error) {
 	if err := f.load(); err != nil {
@@ -673,11 +679,16 @@ func (f *Files) read(relative string, optional bool) (any, error) {
 		return j.Clone(f.staging.Get(relative)), nil
 	}
 	path := filepath.Join(f.Root, relative)
-	_, statError := os.Lstat(path)
+	_, statError := storage.Lstat(path)
 	if statError != nil && !errors.Is(statError, os.ErrNotExist) {
 		return nil, storageError("File record unavailable: "+path, statError)
 	}
 	if optional && errors.Is(statError, os.ErrNotExist) {
+		if f.knownMetadata[relative] {
+			err := storageError("Known playbook metadata is unavailable: "+relative, statError)
+			f.isolateMetadata(relative, err)
+			return nil, err
+		}
 		parent := filepath.Dir(path)
 		if strings.HasSuffix(relative, "/meta.json") && exists(parent) {
 			entries, err := names(parent)
@@ -694,7 +705,16 @@ func (f *Files) read(relative string, optional bool) (any, error) {
 	}
 	record, err := records.Read(path)
 	if err != nil {
+		if f.knownMetadata[relative] {
+			f.isolateMetadata(relative, err)
+		}
 		return nil, err
+	}
+	if strings.HasSuffix(relative, "/meta.json") {
+		if err := f.index(relative, record.Get("value")); err != nil {
+			f.isolateMetadata(relative, err)
+			return nil, err
+		}
 	}
 	return record.Get("value"), nil
 }
@@ -879,7 +899,8 @@ func (f *Files) entries(relative string) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-func (f *Files) removeCompleted(paths []string) error {
+func (f *Files) removeCompleted(paths []string) (err error) {
+	defer func() { err = retentionError(err) }()
 	if err := f.admission(); err != nil {
 		return err
 	}
@@ -890,24 +911,11 @@ func (f *Files) removeCompleted(paths []string) error {
 	if err := storage.RealDirectory(trash); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(trash, 0700); err != nil {
+	if err := storage.MkdirAllDurable(trash, 0700, (*os.File).Sync); err != nil {
 		return err
 	}
-	old, err := names(trash)
-	if err != nil {
+	if err := f.cleanupExpired(); err != nil {
 		return err
-	}
-	for _, name := range old {
-		if !expirationName.MatchString(name) {
-			return storageError("Invalid expired playbook record", nil)
-		}
-		path := filepath.Join(trash, name)
-		if err := storage.RealDirectory(path); err != nil {
-			return err
-		}
-		if err := f.removeAll(path); err != nil {
-			return err
-		}
 	}
 	for _, path := range paths {
 		if !expirationPath.MatchString(path) {
@@ -922,28 +930,32 @@ func (f *Files) removeCompleted(paths []string) error {
 		if err := f.publish(source, target); err != nil {
 			return err
 		}
-		meta := path + "/meta.json"
-		for _, index := range []*Object{f.queueMeta, f.runMeta, f.activeQueue, f.activeRuns} {
-			index.Del(meta)
-		}
+		f.forgetMetadata(path)
 		for _, dir := range []string{filepath.Dir(source), trash} {
 			if err := storage.FlushDirectory(dir, func(file *os.File) error { return file.Sync() }); err != nil {
 				return err
 			}
 		}
-		if err := f.removeAll(target); err != nil {
-			return err
+		if !f.expirationUnacknowledged(filepath.Base(target)) {
+			if err := f.removeAll(target); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 func (f *Files) close() error {
+	if f.ownsLock && f.directory != nil {
+		if err := f.directory.Check(); err != nil {
+			return storageError("Playbook storage is unavailable; ownership was preserved", err)
+		}
+	}
 	f.ready = false
 	f.loaded = false
 	f.staging = nil
 	f.prepared = false
 	if f.ownsLock {
-		if err := os.Remove(filepath.Join(f.Root, "writer.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := storage.Remove(filepath.Join(f.Root, "writer.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		f.ownsLock = false

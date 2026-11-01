@@ -3,11 +3,10 @@
 package calendar
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	storage "github.com/aristath/go-storage"
-	"io"
+
+	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 type Object = map[string]any
@@ -118,14 +117,7 @@ type Page struct {
 }
 
 func Decode(data []byte, target any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(target); err != nil {
-		return err
-	}
-	if err := dec.Decode(new(any)); err != io.EOF {
-		return fmt.Errorf("expected one JSON value")
-	}
-	return nil
+	return j.Unmarshal(data, target)
 }
 func ptr(v int) *int { return &v }
 func val(v *int, fallback int) int {
@@ -139,14 +131,9 @@ func (d Date) complete() bool { return d.Year != nil && d.Month != nil && d.Day 
 // DecodeInput normalizes understood numeric spellings in calendar fields. User
 // metadata remains opaque; persisted data is read through the ordinary decoder.
 func DecodeInput(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
 	var value any
-	if err := decoder.Decode(&value); err != nil {
+	if err := j.UnmarshalNumbers(data, &value); err != nil {
 		return err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("expected one JSON value")
 	}
 	normalizeCalendarNumbers(value)
 	normalized, err := json.Marshal(value)
@@ -162,13 +149,14 @@ func normalizeCalendarNumbers(value any) {
 			switch key {
 			case "metadata", "payload":
 				continue
-   case "allDay","inclusive","descending","startsOnly","anchorOnly","requireComplete":value[key]=storage.Bool(v)
+			case "allDay", "inclusive", "descending", "startsOnly", "anchorOnly", "requireComplete":
+				value[key] = j.Bool(v)
 			case "id", "itemId", "interval", "count", "nthOfPeriod", "originalStart", "modifiedAt", "instant", "limit", "fromMs", "toMs", "startEpochMs", "originalStartEpochMs":
-				value[key] = storage.Number(v)
+				value[key] = j.Number(v)
 			case "byMonthDay", "byYearDay", "byWeekNo", "byHour", "byMinute", "bySecond", "bySetPosition":
 				if values, ok := v.([]any); ok {
 					for i, n := range values {
-						values[i] = storage.Number(n)
+						values[i] = j.Number(n)
 					}
 				}
 			default:

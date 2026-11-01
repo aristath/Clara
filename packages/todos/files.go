@@ -3,7 +3,8 @@ package todos
 import (
 	"errors"
 	"fmt"
-	outbox "github.com/aristath/go-storage/outbox"
+	outbox "github.com/aristath/go-automation-events"
+	storage "github.com/aristath/go-storage"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,7 +30,7 @@ var outboxPattern = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
 func outboxPath(id string) string { return outbox.Path(id) }
 
 func (f *fileStore) has(path string) (bool, error) {
-	_, err := os.Lstat(filepath.Join(f.root, path))
+	_, err := storage.Lstat(filepath.Join(f.root, path))
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -45,7 +46,7 @@ func (f *fileStore) ensure() error {
 	if err := realDirectory(f.root); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(f.root)
+	entries, err := storage.ReadDir(f.root)
 	fresh := os.IsNotExist(err) || err == nil && len(entries) == 0
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -71,7 +72,7 @@ func (f *fileStore) ensure() error {
 				if err := realDirectory(path); err != nil {
 					return err
 				}
-				children, err := os.ReadDir(path)
+				children, err := storage.ReadDir(path)
 				if err != nil && !os.IsNotExist(err) {
 					return err
 				}
@@ -103,7 +104,7 @@ func (f *fileStore) ensure() error {
 			if err := realDirectory(path); err != nil {
 				return err
 			}
-			if err := os.MkdirAll(path, 0700); err != nil {
+			if err := storage.MkdirAllDurable(path, 0700, syncFile); err != nil {
 				return err
 			}
 		}
@@ -121,7 +122,7 @@ func (f *fileStore) ensure() error {
 		}
 		f.initializing = false
 	}
-	info, err := os.Lstat(filepath.Join(f.root, "initialized"))
+	info, err := storage.Lstat(filepath.Join(f.root, "initialized"))
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -133,7 +134,7 @@ func (f *fileStore) ensure() error {
 		if err := realDirectory(path); err != nil {
 			return err
 		}
-		info, err := os.Lstat(path)
+		info, err := storage.Lstat(path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -434,23 +435,11 @@ func (f *fileStore) outboxRecords(visit func(Object) error) error {
 }
 
 func (f *fileStore) remove(path string) error {
-	full := filepath.Join(f.root, path)
-	if err := realDirectory(filepath.Dir(full)); err != nil {
-		return err
+	err := storage.RemoveRegular(filepath.Join(f.root, path), removeFile, syncFile)
+	if errors.Is(err, storage.ErrNotRegular) {
+		return errors.New("Todo records must be regular files")
 	}
-	info, err := os.Lstat(full)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if info != nil {
-		if !info.Mode().IsRegular() {
-			return errors.New("Todo records must be regular files")
-		}
-		if err := removeFile(full); err != nil {
-			return err
-		}
-	}
-	return flushDirectory(filepath.Dir(full))
+	return err
 }
 func (f *fileStore) readPhysical(id float64, paths []string) (Object, error) {
 	var best Object
@@ -507,7 +496,7 @@ func (f *fileStore) years() ([]string, error) {
 	if err := realDirectory(path); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(path)
+	entries, err := storage.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}
@@ -532,7 +521,7 @@ func (f *fileStore) names(dir string, onError func(string)) ([]string, error) {
 	} else if dir == "outbox" {
 		pattern = outboxPattern
 	}
-	entries, err := os.ReadDir(path)
+	entries, err := storage.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}

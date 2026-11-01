@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
 	"net/http"
@@ -55,7 +56,7 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := storage.ReadFile(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -106,14 +107,14 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 	if err := config.Limits.validate(); err != nil {
 		return Transcript{}, err
 	}
-	if err := os.MkdirAll(config.CacheDir, 0700); err != nil {
+	if err := storage.MkdirAll(config.CacheDir, 0700); err != nil {
 		return Transcript{}, err
 	}
-	work, err := os.MkdirTemp(config.CacheDir, ".work-")
+	work, err := storage.MkdirTemp(config.CacheDir, ".work-")
 	if err != nil {
 		return Transcript{}, err
 	}
-	defer os.RemoveAll(work)
+	defer storage.RemoveAll(work)
 	source := filepath.Join(work, "source")
 	digest, err := snapshot(ctx, path, source, config.Limits.MaxAudioBytes)
 	if err != nil {
@@ -160,7 +161,7 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 	}
 	key := sha256.Sum256(identity)
 	cache := filepath.Join(config.CacheDir, hex.EncodeToString(key[:])+".json")
-	if file, err := os.Open(cache); err == nil {
+	if file, err := storage.Open(cache); err == nil {
 		var cached Transcript
 		err = json.NewDecoder(io.LimitReader(file, config.Limits.MaxResponseBytes)).Decode(&cached)
 		file.Close()
@@ -193,7 +194,7 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 			command.Wait()
 		}
 	}()
-	pcm, err := os.OpenFile(filepath.Join(work, "audio.pcm"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	pcm, err := storage.OpenFile(filepath.Join(work, "audio.pcm"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {
 		return Transcript{}, err
 	}
@@ -353,7 +354,7 @@ func (r contextReader) Read(buffer []byte) (int, error) {
 }
 
 func snapshot(ctx context.Context, path, destination string, maxBytes int64) (string, error) {
-	input, err := os.Open(path)
+	input, err := storage.Open(path)
 	if err != nil {
 		return "", err
 	}
@@ -365,7 +366,7 @@ func snapshot(ctx context.Context, path, destination string, maxBytes int64) (st
 	if !before.Mode().IsRegular() || before.Size() <= 0 || before.Size() > maxBytes {
 		return "", fmt.Errorf("audio must be a nonempty regular file within the configured byte limit")
 	}
-	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	output, err := storage.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return "", err
 	}
@@ -386,23 +387,12 @@ func snapshot(ctx context.Context, path, destination string, maxBytes int64) (st
 }
 
 func save(path string, result Transcript) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".transcript-")
+	data, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(result)
-	closeErr := file.Close()
-	if err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
+	_, err = storage.ReplaceFile(path, append(data, '\n'), 0600)
+	return err
 }
 
 type processLog struct {

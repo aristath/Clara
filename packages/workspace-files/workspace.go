@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
 	"os"
@@ -25,7 +26,7 @@ func timestamp(info os.FileInfo) string {
 	return time.UnixMilli(int64(math.Floor(ms + 0.5))).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 func entry(relative, absolute string) (Entry, error) {
-	info, err := os.Stat(absolute)
+	info, err := storage.Stat(absolute)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -47,14 +48,14 @@ func (w Workspace) List(path string) (Listing, error) {
 	if err != nil {
 		return Listing{}, err
 	}
-	info, err := os.Stat(t.absolute)
+	info, err := storage.Stat(t.absolute)
 	if err != nil {
 		return Listing{}, err
 	}
 	if !info.IsDir() {
 		return Listing{}, errors.New("Path is not a directory")
 	}
-	entries, err := os.ReadDir(t.absolute)
+	entries, err := storage.ReadDir(t.absolute)
 	if err != nil {
 		return Listing{}, err
 	}
@@ -87,7 +88,7 @@ func (w Workspace) regularFile(path string) (target, os.FileInfo, error) {
 	if err != nil {
 		return target{}, nil, err
 	}
-	info, err := os.Stat(t.absolute)
+	info, err := storage.Stat(t.absolute)
 	if err != nil {
 		return target{}, nil, err
 	}
@@ -114,7 +115,7 @@ func (w Workspace) Read(path string, maxBytes any) (Content, error) {
 		maximum = 1_000_000
 	}
 	maximum = math.Max(1, math.Min(5_000_000, math.Floor(maximum)))
-	file, err := os.Open(t.absolute)
+	file, err := storage.Open(t.absolute)
 	if err != nil {
 		return Content{}, err
 	}
@@ -153,9 +154,9 @@ func (w Workspace) Directory(path string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	if err = os.MkdirAll(t.absolute, 0777); err != nil {
+	if err = storage.MkdirAll(t.absolute, 0777); err != nil {
 		if errors.Is(err, syscall.ENOTDIR) {
-			if info, statErr := os.Stat(t.absolute); statErr == nil && !info.IsDir() {
+			if info, statErr := storage.Stat(t.absolute); statErr == nil && !info.IsDir() {
 				return Entry{}, &os.PathError{Op: "mkdir", Path: t.absolute, Err: syscall.EEXIST}
 			}
 		}
@@ -175,15 +176,15 @@ func (w Workspace) Rename(path, nextPath string) (Entry, error) {
 	if source.relative == "" || dest.relative == "" {
 		return Entry{}, errors.New("Cannot rename the workspace root")
 	}
-	if _, err = os.Stat(dest.absolute); err == nil {
+	if _, err = storage.Stat(dest.absolute); err == nil {
 		return Entry{}, errors.New("Destination already exists")
 	} else if !os.IsNotExist(err) {
 		return Entry{}, err
 	}
-	if err = os.MkdirAll(filepath.Dir(dest.absolute), 0777); err != nil {
+	if err = storage.MkdirAll(filepath.Dir(dest.absolute), 0777); err != nil {
 		return Entry{}, err
 	}
-	if err = os.Rename(source.absolute, dest.absolute); err != nil {
+	if err = storage.Rename(source.absolute, dest.absolute); err != nil {
 		return Entry{}, err
 	}
 	return entry(dest.relative, dest.absolute)
@@ -196,10 +197,10 @@ func (w Workspace) Delete(path string) (map[string]string, error) {
 	if t.relative == "" {
 		return nil, errors.New("Cannot delete the workspace root")
 	}
-	if _, err = os.Lstat(t.absolute); err != nil {
+	if _, err = storage.Lstat(t.absolute); err != nil {
 		return nil, err
 	}
-	if err = os.RemoveAll(t.absolute); err != nil {
+	if err = storage.RemoveAll(t.absolute); err != nil {
 		return nil, err
 	}
 	return map[string]string{"path": t.relative}, nil
@@ -219,7 +220,7 @@ func (w Workspace) PrepareWrite(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(t.absolute), 0777); err != nil {
+	if err = storage.MkdirAll(filepath.Dir(t.absolute), 0777); err != nil {
 		return nil, err
 	}
 	return map[string]string{"absolutePath": t.absolute}, nil
@@ -229,14 +230,14 @@ func (w Workspace) PublishStream(path, staged string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	if err = os.Link(staged, t.absolute); err != nil {
+	if err = storage.Link(staged, t.absolute); err != nil {
 		if !os.IsExist(err) {
 			return Entry{}, err
 		}
 		// A lost reply may follow successful publication. Only this staging
 		// file's hard link is ours; an unrelated destination remains a collision.
-		source, sourceErr := os.Lstat(staged)
-		dest, destErr := os.Lstat(t.absolute)
+		source, sourceErr := storage.Lstat(staged)
+		dest, destErr := storage.Lstat(t.absolute)
 		if sourceErr != nil || destErr != nil || !os.SameFile(source, dest) {
 			return Entry{}, err
 		}
@@ -247,7 +248,7 @@ func existingPublication(t target, info os.FileInfo, sha string) (Entry, error) 
 	if !info.Mode().IsRegular() {
 		return Entry{}, errors.New("Destination is not a file")
 	}
-	file, err := os.Open(t.absolute)
+	file, err := storage.Open(t.absolute)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -273,10 +274,10 @@ func (w Workspace) Publish(path, staged string, overwrite bool, sha string) (Ent
 	if t.relative == "" {
 		return Entry{}, errors.New("A file path is required")
 	}
-	if err = os.MkdirAll(filepath.Dir(t.absolute), 0777); err != nil {
+	if err = storage.MkdirAll(filepath.Dir(t.absolute), 0777); err != nil {
 		return Entry{}, err
 	}
-	info, err := os.Stat(t.absolute)
+	info, err := storage.Stat(t.absolute)
 	if err != nil && !os.IsNotExist(err) {
 		return Entry{}, err
 	}
@@ -292,14 +293,14 @@ func (w Workspace) Publish(path, staged string, overwrite bool, sha string) (Ent
 			return Entry{}, err
 		}
 		temporary := filepath.Join(filepath.Dir(t.absolute), "."+filepath.Base(t.absolute)+".upload-"+hex.EncodeToString(random))
-		defer os.Remove(temporary)
-		if err = os.Link(staged, temporary); err != nil {
+		defer storage.Remove(temporary)
+		if err = storage.Link(staged, temporary); err != nil {
 			return Entry{}, err
 		}
-		if err = os.Rename(temporary, t.absolute); err != nil {
+		if err = storage.Rename(temporary, t.absolute); err != nil {
 			return Entry{}, err
 		}
-	} else if err = os.Link(staged, t.absolute); err != nil {
+	} else if err = storage.Link(staged, t.absolute); err != nil {
 		return Entry{}, err
 	}
 	return entry(t.relative, t.absolute)

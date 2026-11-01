@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	"io"
 	"math"
 	"os"
@@ -12,7 +13,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -57,7 +57,7 @@ func checkFilename(name string) error {
 	return nil
 }
 func folderPlaybook(dir string) (bool, error) {
-	entries, err := os.ReadDir(dir)
+	entries, err := storage.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -72,7 +72,7 @@ func folderPlaybook(dir string) (bool, error) {
 	return false, nil
 }
 func readDefinitionText(file string) ([]byte, error) {
-	data, err := os.ReadFile(file)
+	data, err := storage.ReadFile(file)
 	if err == nil && !utf8.Valid(data) {
 		data, err = textunicode.UTF8.NewDecoder().Bytes(data)
 	}
@@ -91,13 +91,10 @@ func definitionJSON(value any) string {
 	return out.String() + "\n"
 }
 func definitionWrite(file, content string) error {
-	temp := filepath.Join(filepath.Dir(file), "."+filepath.Base(file)+"."+uuid()+".tmp")
-	defer os.Remove(temp)
-	if err := os.WriteFile(temp, []byte(j.UTF8(content)), 0666); err != nil {
-		return err
-	}
-	return os.Rename(temp, file)
+	_, err := storage.ReplaceFile(file, []byte(j.UTF8(content)), 0666)
+	return err
 }
+
 func definitionTemp(dir string) string {
 	return filepath.Join(filepath.Dir(dir), "."+filepath.Base(dir)+".tmp-"+uuid())
 }
@@ -186,7 +183,7 @@ func (d definitions) entries() ([]any, error) {
 	result := []any{}
 	positions := map[string]int{}
 	for _, choice := range []struct{ root, source string }{{d.core, "core"}, {d.user, "user"}} {
-		entries, err := os.ReadDir(choice.root)
+		entries, err := storage.ReadDir(choice.root)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -222,12 +219,12 @@ func (d definitions) entries() ([]any, error) {
 
 // Copy the complete folder, including support files the editor does not display.
 func copyDefinitionFolder(from, to string) error {
-	info, err := os.Lstat(from)
+	info, err := storage.Lstat(from)
 	if err != nil {
 		return err
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		target, err := os.Readlink(from)
+		target, err := storage.Readlink(from)
 		if err != nil {
 			return err
 		}
@@ -237,13 +234,13 @@ func copyDefinitionFolder(from, to string) error {
 				return err
 			}
 		}
-		return os.Symlink(target, to)
+		return storage.Symlink(target, to)
 	}
 	if info.IsDir() {
-		if err := os.Mkdir(to, info.Mode().Perm()|0700); err != nil {
+		if err := storage.Mkdir(to, info.Mode().Perm()|0700); err != nil {
 			return err
 		}
-		entries, err := os.ReadDir(from)
+		entries, err := storage.ReadDir(from)
 		if err != nil {
 			return err
 		}
@@ -252,17 +249,17 @@ func copyDefinitionFolder(from, to string) error {
 				return err
 			}
 		}
-		return os.Chmod(to, info.Mode().Perm())
+		return storage.Chmod(to, info.Mode().Perm())
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("Cannot copy non-regular playbook file %q", from)
 	}
-	in, err := os.Open(from)
+	in, err := storage.Open(from)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+	out, err := storage.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
@@ -274,16 +271,16 @@ func copyDefinitionFolder(from, to string) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Chmod(to, info.Mode().Perm())
+	return storage.Chmod(to, info.Mode().Perm())
 }
 func (d definitions) userCopy(id string) (string, error) {
 	dir := filepath.Join(d.user, id)
-	if _, err := os.Stat(dir); err == nil {
+	if _, err := storage.Stat(dir); err == nil {
 		return dir, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if err := os.MkdirAll(d.user, 0777); err != nil {
+	if err := storage.MkdirAll(d.user, 0777); err != nil {
 		return "", err
 	}
 	core := filepath.Join(d.core, id)
@@ -292,15 +289,15 @@ func (d definitions) userCopy(id string) (string, error) {
 		return "", err
 	}
 	if !ok {
-		return dir, os.MkdirAll(dir, 0777)
+		return dir, storage.MkdirAll(dir, 0777)
 	}
 	temp := definitionTemp(dir)
-	defer os.RemoveAll(temp)
+	defer storage.RemoveAll(temp)
 	if err = copyDefinitionFolder(core, temp); err == nil {
-		err = os.Rename(temp, dir)
+		err = storage.Rename(temp, dir)
 	}
 	if err != nil {
-		if _, statErr := os.Stat(dir); statErr == nil {
+		if _, statErr := storage.Stat(dir); statErr == nil {
 			return dir, nil
 		}
 		return "", err
@@ -309,7 +306,7 @@ func (d definitions) userCopy(id string) (string, error) {
 }
 func fileInfo(dir, name, source string) *Object {
 	var size int64
-	if info, err := os.Stat(filepath.Join(dir, name)); err == nil {
+	if info, err := storage.Stat(filepath.Join(dir, name)); err == nil {
 		size = info.Size()
 	}
 	return j.New("name", name, "language", fileLanguage(name), "protected", protectedFile(name), "source", source, "size", size)
@@ -322,7 +319,7 @@ func (d definitions) files(id string) ([]any, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("Playbook %q is not a folder-based playbook", id)
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := storage.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -495,6 +492,9 @@ func definitionRequest(q *Object) (any, error) {
 	id, name := text(arg(0)), text(arg(1))
 	op := text(q.Get("op"))
 	// IDs always name one folder. Filenames have their own extension rules below.
+	if op == "sourceHashes" {
+		return sourceHashes(id, "")
+	}
 	if op != "list" && (id == "" || id == "." || id == ".." || strings.ContainsAny(id, "/\\\x00")) {
 		return nil, fmt.Errorf("Invalid playbook id %q", id)
 	}
@@ -540,7 +540,7 @@ func definitionRequest(q *Object) (any, error) {
 			if protectedFile(name) {
 				return nil, fmt.Errorf("%q already exists", name)
 			}
-			if _, err := os.Stat(filepath.Join(dir, name)); dir != "" && err == nil {
+			if _, err := storage.Stat(filepath.Join(dir, name)); dir != "" && err == nil {
 				return nil, fmt.Errorf("%q already exists", name)
 			}
 		}
@@ -548,7 +548,7 @@ func definitionRequest(q *Object) (any, error) {
 			if protectedFile(name) {
 				return nil, fmt.Errorf("%q cannot be deleted", name)
 			}
-			if _, err := os.Stat(filepath.Join(dir, name)); dir == "" || errors.Is(err, os.ErrNotExist) {
+			if _, err := storage.Stat(filepath.Join(dir, name)); dir == "" || errors.Is(err, os.ErrNotExist) {
 				return nil, fmt.Errorf("File %q not found in playbook %q", name, id)
 			}
 		}
@@ -564,7 +564,7 @@ func definitionRequest(q *Object) (any, error) {
 		}
 		if op == "deleteFile" {
 			path := filepath.Join(dir, name)
-			err = syscall.Unlink(path)
+			err = storage.Unlink(path)
 			if errors.Is(err, os.ErrNotExist) {
 				err = nil
 			}
@@ -578,7 +578,7 @@ func definitionRequest(q *Object) (any, error) {
 		}
 		return fileInfo(dir, name, "user"), nil
 	case "create":
-		if err := os.MkdirAll(d.user, 0777); err != nil {
+		if err := storage.MkdirAll(d.user, 0777); err != nil {
 			return nil, err
 		}
 		base := id
@@ -589,7 +589,7 @@ func definitionRequest(q *Object) (any, error) {
 			}
 			occupied := false
 			for _, root := range []string{d.core, d.user} {
-				_, err := os.Lstat(filepath.Join(root, id))
+				_, err := storage.Lstat(filepath.Join(root, id))
 				if err == nil {
 					occupied = true
 					break
@@ -604,8 +604,8 @@ func definitionRequest(q *Object) (any, error) {
 		}
 		dir := filepath.Join(d.user, id)
 		temp := definitionTemp(dir)
-		defer os.RemoveAll(temp)
-		if err := os.Mkdir(temp, 0777); err != nil {
+		defer storage.RemoveAll(temp)
+		if err := storage.Mkdir(temp, 0777); err != nil {
 			return nil, err
 		}
 		meta := j.New("name", name, "enabled", false, "schedule", nil, "cwd", "@/playbooks/artifacts/{{playbook-id}}")
@@ -615,7 +615,7 @@ func definitionRequest(q *Object) (any, error) {
 		if err := definitionWrite(filepath.Join(temp, "playbook.json"), definitionJSON(meta)); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(temp, dir); err != nil {
+		if err := storage.Rename(temp, dir); err != nil {
 			return nil, err
 		}
 		return loadFolderDefinition(dir, id)
@@ -626,7 +626,7 @@ func definitionRequest(q *Object) (any, error) {
 			return nil, err
 		}
 		if ok {
-			return true, os.RemoveAll(user)
+			return true, storage.RemoveAll(user)
 		}
 		ok, err = folderPlaybook(filepath.Join(d.core, id))
 		if err != nil {

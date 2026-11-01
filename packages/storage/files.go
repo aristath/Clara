@@ -64,9 +64,6 @@ func FlushDirectory(path string, sync func(*os.File) error) error {
 // publish/sync operations also let their existing fault tests exercise this boundary.
 func AtomicWrite(path string, data []byte, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
 	dir := filepath.Dir(path)
-	if err := RealDirectory(dir); err != nil {
-		return false, err
-	}
 	if err := MkdirAllDurable(dir, 0700, sync); err != nil {
 		return false, err
 	}

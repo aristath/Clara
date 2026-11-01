@@ -2,7 +2,6 @@ package conversations
 
 import (
 	"math"
-	"unicode/utf16"
 
 	"github.com/aristath/go-storage/jsonvalue"
 )
@@ -80,10 +79,7 @@ func isString(v any) bool { _, ok := v.(string); return ok }
 
 func isNumber(v any) bool { _, ok := v.(float64); return ok }
 
-func safeInt(v any) bool {
-	n, ok := v.(float64)
-	return ok && math.Abs(n) <= 9007199254740991 && math.Trunc(n) == n
-}
+func safeInt(v any) bool { return jsonvalue.SafeInteger(v) }
 
 func fallback(v any, d any) any {
 	if v == nil {
@@ -99,61 +95,12 @@ func propertyString(o *Object, k string) string {
 	return jsonvalue.String(o.Get(k))
 }
 
-func sliceUTF16(s string, start, end int) string {
-	u := []uint16{}
-	for len(s) > 0 && len(u) < end {
-		r, n := wtfRune(s)
-		s = s[n:]
-		if r > 0xffff {
-			a, b := utf16.EncodeRune(r)
-			u = append(u, uint16(a), uint16(b))
-		} else {
-			u = append(u, uint16(r))
-		}
-	}
-	if start < 0 {
-		start = 0
-	}
-	if start > len(u) {
-		start = len(u)
-	}
-	if end < start {
-		end = start
-	}
-	if end > len(u) {
-		end = len(u)
-	}
-	return fromUnits(u[start:end])
-}
+func sliceUTF16(s string, start, end int) string { return jsonvalue.SliceUTF16(s, start, end) }
 
 func wtfRune(s string) (rune, int) { return jsonvalue.Rune(s) }
 
 func appendRune(b []byte, r rune) []byte { return jsonvalue.AppendRune(b, r) }
 
-func codeUnits(s string) []uint16 {
-	u := []uint16{}
-	for len(s) > 0 {
-		r, n := wtfRune(s)
-		s = s[n:]
-		if r > 0xffff {
-			a, b := utf16.EncodeRune(r)
-			u = append(u, uint16(a), uint16(b))
-		} else {
-			u = append(u, uint16(r))
-		}
-	}
-	return u
-}
+func codeUnits(s string) []uint16 { return jsonvalue.CodeUnits(s) }
 
-func fromUnits(u []uint16) string {
-	b := []byte{}
-	for i := 0; i < len(u); i++ {
-		r := rune(u[i])
-		if r >= 0xd800 && r <= 0xdbff && i+1 < len(u) && u[i+1] >= 0xdc00 && u[i+1] <= 0xdfff {
-			r = utf16.DecodeRune(r, rune(u[i+1]))
-			i++
-		}
-		b = appendRune(b, r)
-	}
-	return string(b)
-}
+func fromUnits(u []uint16) string { return jsonvalue.FromUnits(u) }

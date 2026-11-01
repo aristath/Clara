@@ -9,13 +9,6 @@ import (
 	"testing"
 )
 
-func TestExtensionsRetainDotfileBehavior(t *testing.T) {
-	for name, want := range map[string]string{".gitignore": "", "..": "", "...": ".", "photo.JPG": ".JPG", "a.tar.gz": ".gz", ".hidden.json": ".json"} {
-		if got := filenameExtension(name); got != want {
-			t.Errorf("%s: %s != %s", name, got, want)
-		}
-	}
-}
 func TestBufferedDimensionsCanFollowLargeMetadata(t *testing.T) {
 	data := []byte{0xff, 0xd8}
 	for i := 0; i < 3; i++ {

@@ -84,6 +84,29 @@ func TestDirectoryPublicationReportsItsDurabilityBoundary(t *testing.T) {
 		t.Fatal("accepted an escaping path")
 	}
 }
+
+func TestDirectoryStagingFailureDoesNotPublish(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "revision")
+	failure := errors.New("staged file flush unavailable")
+	flush := func(file *os.File) error {
+		info, err := file.Stat()
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			return failure
+		}
+		return file.Sync()
+	}
+	published, err := publishDirectory(path, map[string][]byte{"nested/file.md": []byte("pending")}, os.Rename, flush)
+	if published || !errors.Is(err, failure) {
+		t.Fatalf("published an incompletely flushed tree: %v, %v", published, err)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("failed staging left files behind: %v, %v", entries, err)
+	}
+}
 func TestSharedReadsAndCanonicalPaths(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "file")

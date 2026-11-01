@@ -109,6 +109,12 @@ func (e *Engine) reply(value any, err error, settled []any) []byte {
 }
 
 func (e *Engine) run(q *Object) (any, error) {
+	q = q.Copy()
+	for _, key := range []string{"now", "createdAt", "at", "limit"} {
+		if q.Has(key) {
+			q.Set(key, j.Number(q.Get(key)))
+		}
+	}
 	op := text(q.Get("op"))
 	now := float64(time.Now().UnixMilli())
 	if q.Has("now") {

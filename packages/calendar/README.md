@@ -2,7 +2,7 @@
 
 Go calendar calculations: structured dates, IANA time zones,
 calendar/elapsed durations, recurrence filters, native additions/exclusions and
-occurrence exceptions, ordered paging, and next/previous occurrences. The calculation package has no Clara storage or application dependency. The package embeds Go's time-zone
+occurrence exceptions, ordered paging, and next/previous occurrences. The calculation package uses shared storage for configuration reads; event persistence remains in the store subpackage. The package embeds Go's time-zone
 data and uses `github.com/teambition/rrule-go` for recurrence iteration.
 
 From this directory:
@@ -17,6 +17,10 @@ The Go API exposes `NormalizeEvent`, `Occurrences`, and `Adjacent`. `Occurrences
 accepts a context, events, epoch-millisecond range bounds, a page limit and an
 optional cursor. It returns concrete occurrences, a continuation cursor and
 warnings for damaged input records. Inputs are not mutated. Storage belongs to the separate `store` subpackage; notification delivery stays in Clara.
+
+`EvaluateObject` is the shared adapter for native store map requests. It loads
+configuration and encodes the request before invoking the owner's suspension
+callback, then uses the same normalization and byte safeguards as `EvaluateJSON`.
 
 The executable accepts one config-file argument and one JSON request on stdin:
 

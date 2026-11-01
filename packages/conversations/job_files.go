@@ -106,7 +106,7 @@ func (f *jobFiles) load() (err error) {
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(f.root)
+	entries, err := storage.ReadDir(f.root)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -537,7 +537,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 		if err != nil {
 			return err
 		}
-		if err = os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err = storage.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		forget()
@@ -567,7 +567,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 			if err != nil {
 				return err
 			}
-			if err = os.Remove(path); err != nil {
+			if err = storage.Remove(path); err != nil {
 				return err
 			}
 		}

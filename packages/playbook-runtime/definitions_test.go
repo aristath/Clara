@@ -384,3 +384,42 @@ func TestConcurrentDefinitionPatchesPreserveEachField(t *testing.T) {
 		}
 	}
 }
+
+func TestDefinitionPublicationPreservesSymlinkAndCreationPermissions(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	alias := filepath.Join(root, "alias")
+	if err := os.Mkdir(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	baseline := filepath.Join(root, "baseline")
+	if err := os.WriteFile(baseline, []byte("baseline"), 0666); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(alias, "prompt.md")
+	if err := os.Symlink(baseline, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := definitionWrite(path, "new prompt"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != before.Mode().Perm() {
+		t.Fatal(info, err)
+	}
+	value, err := os.ReadFile(path)
+	if err != nil || string(value) != "new prompt" {
+		t.Fatal(string(value), err)
+	}
+	value, err = os.ReadFile(baseline)
+	if err != nil || string(value) != "baseline" {
+		t.Fatal("followed destination symlink", string(value), err)
+	}
+}
