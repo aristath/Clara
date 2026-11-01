@@ -192,6 +192,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let terminalError: string | null = null
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
+		let finalResponseRecovery = false
+		let hasVisibleResponse = false
+		let completedInlineActions = false
 		let executedToolCalls = false
 		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
 		if (toolIntentGuard.enabled && userMessageText) {
@@ -260,6 +263,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingFailureIds.push(...failures.ids)
 			if (steered.length > 0) {
 				newThought = false
+				finalResponseRecovery = false
+				hasVisibleResponse = false
+				completedInlineActions = false
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
@@ -423,7 +429,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					memoryOmissions: projected.memoryOmissions,
 					tools,
 					temperature: effectiveTemperature,
-					reasoningEffort: effectiveReasoningEffort,
+					reasoningEffort: finalResponseRecovery ? "off" : effectiveReasoningEffort,
 					maxTokens,
 					contextWindow: activeContextWindow,
 					signal,
@@ -443,7 +449,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			toolExposure?.completeStep?.([
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])
-			if (turn.shortcodeMessages?.length) executedToolCalls = true
+			hasVisibleResponse ||= visibleAssistantContent(turn.emittedContent ?? turn.assistantContent).length > 0
+			if (turn.shortcodeMessages?.length) {
+				executedToolCalls = true
+				completedInlineActions = true
+			}
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
 				(message.role === "tool" ||
@@ -522,6 +532,39 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						})
 						continue
 					}
+				}
+				// A provider can stop after emitting only reasoning. Keep that private
+				// and recover the missing answer instead of accepting a silent chat turn.
+				// Own thoughts, background work, and completed inline actions may be silent.
+				if (
+					!inner &&
+					context.toolPermissionScope.profile === "chat" &&
+					!newThought &&
+					!body.followUp &&
+					!context.autonomyInput &&
+					!completedInlineActions &&
+					!hasVisibleResponse
+				) {
+					if (finalResponseRecovery) {
+						terminalError =
+							"The model did not provide a visible response, even after retrying with thinking disabled."
+						emitRunError(run, terminalError)
+						break
+					}
+					finalResponseRecovery = true
+					const notice = {
+						role: "system",
+						name: "clara_runtime",
+						content:
+							"Your previous attempt ended without a visible response. Provide your final answer to the user's latest message now. Keep internal reasoning out of the answer. Any completed tool actions are already recorded; do not repeat them.",
+					} as const
+					currentMessages.push(notice)
+					pendingTransientMessages.push(notice)
+					emitChatActivity(run, "chat.response.recovery", {
+						requestIndex,
+						reason: "missing_visible_response",
+					})
+					continue
 				}
 				run.acceptingSteers = false
 				break

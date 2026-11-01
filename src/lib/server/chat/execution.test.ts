@@ -236,6 +236,145 @@ beforeEach(() => {
 	})
 })
 describe("chat execution", () => {
+	it.each(["<think>Private planning: I'll read this as a preference.</think>", ""])(
+		"recovers a foreground turn with no visible answer (%j) without promoting reasoning",
+		async (content) => {
+			const { executeChatRun } = await import("./execution")
+			const run = fakeRun()
+			mocks.streamAssistantTurn.mockResolvedValueOnce({
+				assistantContent: content,
+				emittedContent: content,
+				hasVisibleContent: false,
+				tokenSeq: 1,
+				toolCalls: [],
+			})
+			await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+			const retry = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+			expect(retry.reasoningEffort).toBe("off")
+			expect(
+				retry.messages.some(
+					(message) =>
+						message.role === "system" &&
+						typeof message.content === "string" &&
+						message.content.includes("without a visible response"),
+				),
+			).toBe(true)
+			expect(JSON.stringify(retry.messages)).not.toContain("Private planning")
+			expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+			expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(
+				run,
+				"tool_intent_guard.post_turn",
+				expect.anything(),
+			)
+			expect(mocks.emitChatActivity).toHaveBeenCalledWith(run, "chat.response.recovery", {
+				requestIndex: 1,
+				reason: "missing_visible_response",
+			})
+			expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		},
+	)
+	it("reports an unsuccessful answer recovery instead of silently completing or retrying indefinitely", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.streamAssistantTurn.mockResolvedValue({
+			assistantContent: "<think>Still thinking.</think>",
+			emittedContent: "<think>Still thinking.</think>",
+			hasVisibleContent: false,
+			tokenSeq: 1,
+			toolCalls: [],
+		})
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", expect.stringContaining("visible response"))
+	})
+	it("recovers a missing answer after a tool result without executing the tool again", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		const call = { id: "inspect", function: { name: "tools_list", arguments: "{}" } }
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({ assistantContent: "", emittedContent: "", tokenSeq: 0, toolCalls: [call] })
+			.mockResolvedValueOnce({
+				assistantContent: "<think>The tool succeeded.</think>",
+				emittedContent: "<think>The tool succeeded.</think>",
+				tokenSeq: 1,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "inspect", content: "Tools listed successfully" },
+		])
+		await executeChatRun(run, { messages: [{ role: "user", content: "What tools are available?" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(3)
+		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
+		const retry = mocks.streamAssistantTurn.mock.calls[2][0] as AssistantTurnInput
+		expect(retry.reasoningEffort).toBe("off")
+		expect(retry.messages.filter((message) => message.role === "tool")).toEqual([
+			expect.objectContaining({ tool_call_id: "inspect", content: "Tools listed successfully" }),
+		])
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+	it.each(["visible-answer", "inline-action"])("allows an empty continuation after a completed %s", async (kind) => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				assistantContent:
+					kind === "visible-answer" ? "Here is your answer." : "<think>Saving a memory.</think>",
+				emittedContent: kind === "visible-answer" ? "Here is your answer." : "<think>Saving a memory.</think>",
+				tokenSeq: 1,
+				toolCalls:
+					kind === "visible-answer"
+						? [{ id: "status", function: { name: "set_status", arguments: "{}" } }]
+						: [],
+				...(kind === "inline-action"
+					? {
+							shortcodeMessages: [{ role: "system", content: "Memory saved." }],
+							shortcodeContinue: true,
+						}
+					: {}),
+			})
+			.mockResolvedValueOnce({ assistantContent: "", emittedContent: "", tokenSeq: 1, toolCalls: [] })
+		mocks.executeToolCalls.mockResolvedValueOnce([{ role: "tool", tool_call_id: "status", content: "Status set" }])
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(run, "chat.response.recovery", expect.anything())
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+	it.each(["own-thought", "follow-up", "autonomy", "inner-profile", "playbook-profile"])(
+		"preserves intentional silence for %s",
+		async (kind) => {
+			const { executeChatRun } = await import("./execution")
+			const run = fakeRun()
+			if (kind === "autonomy") {
+				const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+				mocks.prepareChatExecutionContext.mockResolvedValueOnce({ ...context, autonomyInput: [] })
+			}
+			if (kind === "inner-profile" || kind === "playbook-profile") {
+				const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+				mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+					...context,
+					toolPermissionScope: {
+						...context.toolPermissionScope,
+						profile: kind === "inner-profile" ? "inner_thought" : "playbooks",
+					},
+				})
+			}
+			mocks.streamAssistantTurn.mockResolvedValueOnce({
+				assistantContent: "<think>A private thought.</think>",
+				emittedContent: "<think>A private thought.</think>",
+				hasVisibleContent: false,
+				tokenSeq: 1,
+				toolCalls: [],
+			})
+			await executeChatRun(run, {
+				messages: [{ role: "user", content: "hello" }],
+				...(kind === "own-thought" ? { newThoughtMessageId: 123 } : {}),
+				...(kind === "follow-up" ? { followUp: true } : {}),
+			})
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+			expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		},
+	)
 	it("selects retry observations with history while protecting the source question and current state", async () => {
 		const budget = await vi.importActual<typeof import("./context-budget")>("./context-budget")
 		const { tagMessageReference } = await import("./message-projection")
@@ -508,7 +647,7 @@ describe("chat execution", () => {
 				expect(states).toHaveLength(1)
 				requests.push((JSON.parse((states[0].content as string).split("\n")[1]) as { content: string }).content)
 				return Promise.resolve({
-					emittedContent: "",
+					emittedContent: requests.length === 1 ? "" : "Done",
 					assistantContent: requests.length === 1 ? "" : "Done",
 					lastUsageTokens: 0,
 					tokenSeq: 0,
@@ -933,7 +1072,7 @@ describe("chat execution", () => {
 		"<think>I'll read it as the daily total.</think>That is how I interpret your message.",
 		'<think>The notice matched "I\'ll read" and "I\'ll write".</think>No external action is needed.',
 		"First point.<think>I'll read this as a preference.</think>Second point.<think>I'll write a concise answer.</think>Final point.",
-		"<think>I'll read this as a preference.</think>",
+		"<think>I'll read this as a preference.</think>Understood.",
 		"The answer is above.<think>I'll write a shorter explanation",
 		"<THINK>I'll read it as a preference.</THINK>No external action is needed.",
 	])("does not correct tool-intent phrases confined to reasoning (%s)", async (assistantContent) => {
