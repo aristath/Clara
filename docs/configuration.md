@@ -3,8 +3,9 @@
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara separates device settings from user preferences. The contract is
 [DeviceSettings/UserPreferences](../packages/clara-shared/src/types.ts); defaults
-and persistence are in [settings.ts](../src/lib/server/core/settings.ts), with
-validation in [settings-validation.ts](../src/lib/server/core/settings-validation.ts).
+and server-side policy are owned by the [Go settings package](../packages/settings/README.md).
+[settings.ts](../src/lib/server/core/settings.ts) and
+[settings-validation.ts](../src/lib/server/core/settings-validation.ts) retain the TypeScript interfaces.
 
 ## Settings ownership
 

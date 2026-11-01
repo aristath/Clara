@@ -1,7 +1,6 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
-import { loadDeviceSettings, saveDeviceSettings } from "$lib/server/core/settings"
-import { DeviceSettingsPublishedError } from "$lib/server/core/device-settings"
-import { validateDeviceSettings } from "$lib/server/core/settings-validation"
+import { saveDeviceSettingsFromEditor, SettingsPublishedError, type SettingsChange } from "$lib/server/core/settings"
+import type { DeviceSettings } from "$lib/types/settings"
 import { readJsonBody } from "$lib/server/http"
 import { configureActivityHeartbeat } from "$lib/server/observability/activity"
 import { reloadAutonomyTimers } from "$lib/server/autonomy/service"
@@ -11,30 +10,29 @@ import { applyBreathingVolume } from "$lib/server/integrations/breathing-output"
 import { applySpeechVolume } from "$lib/server/integrations/audio-output"
 import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 
-export async function POST({ request }: RequestEvent) {
-	const body = validateDeviceSettings(await readJsonBody(request))
-	const previous = loadDeviceSettings()
-	const existing = previous.wakeWord
-	// Device settings edit hardware and detector tuning; chat controls own routing.
-	body.wakeWord = {
-		...(existing ?? { enabled: false, sessionId: "", phrase: "Clara", threshold: 0.1 }),
-		...(body.wakeWord ? { phrase: body.wakeWord.phrase, threshold: body.wakeWord.threshold } : {}),
-	}
-	let saveError: DeviceSettingsPublishedError | undefined
+let edits: Promise<unknown> = Promise.resolve()
+export function POST(event: RequestEvent): Promise<Response> {
+	const pending = edits.catch(() => undefined).then(() => save(event))
+	edits = pending
+	return pending
+}
+async function save({ request }: RequestEvent): Promise<Response> {
+	let change: SettingsChange<DeviceSettings>
+	let saveError: SettingsPublishedError | undefined
 	try {
-		saveDeviceSettings(body)
+		change = await saveDeviceSettingsFromEditor(await readJsonBody(request))
 	} catch (error) {
-		if (!(error instanceof DeviceSettingsPublishedError)) throw error
-		// Publication already happened. Reconcile live consumers before reporting the flush failure.
+		if (!(error instanceof SettingsPublishedError)) throw error
 		saveError = error
+		change = error.result as SettingsChange<DeviceSettings>
 	}
-	const saved = loadDeviceSettings()
+	const { previous, saved } = change
 	if (saved.breathingVolume !== previous.breathingVolume) applyBreathingVolume(saved.breathingVolume ?? 0.25)
 	await applySpeechVolume().catch((err: unknown) => console.error("Failed to update active speech volume:", err))
 	await configureDefaultBreathing().catch((err: unknown) => console.error("Failed to apply default breathing:", err))
 	await configureVoiceListener()
-	reconcileMcpPool(body.mcpServers ?? [])
-	configureActivityHeartbeat(body.activityHeartbeatMs)
+	reconcileMcpPool(saved.mcpServers ?? [])
+	configureActivityHeartbeat(saved.activityHeartbeatMs)
 	await reloadAutonomyTimers()
 	if (saveError) error(500, saveError.message)
 	return json({ ok: true })

@@ -1,4 +1,5 @@
-import { fsyncSync, readFileSync, writeFileSync } from "node:fs"
+import { settingsFault } from "./settings-query.test-support.ts"
+import { readFileSync, writeFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import { deviceSettingsPath } from "./device-settings"
 import { loadDeviceSettings, saveDeviceSettings, saveUserPreferences, loadSettings } from "./settings"
@@ -10,11 +11,6 @@ vi.mock("../autonomy/service", () => ({ reloadAutonomyTimers: vi.fn() }))
 vi.mock("../integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn() }))
 vi.mock("../integrations/breathing", () => ({ configureDefaultBreathing: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("../integrations/audio-output", () => ({ applySpeechVolume: vi.fn().mockResolvedValue(undefined) }))
-vi.mock("node:fs", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("node:fs")>()
-	return { ...actual, fsyncSync: vi.fn(actual.fsyncSync) }
-})
-
 describe("device settings durability and reconciliation", () => {
 	it.each([
 		{ llmApiKey: null, mcpServers: "invalid" },
@@ -45,7 +41,6 @@ describe("device settings durability and reconciliation", () => {
 		const { POST } = await import("../../../server/routes/api/settings/device/route")
 		const { configureVoiceListener } = await import("../audio/voice-listener")
 		const { reconcileMcpPool } = await import("../integrations/mcp-pool")
-		const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
 		saveDeviceSettings({
 			llmBaseUrl: "http://test.invalid/v1",
 			llmApiKey: "test-key",
@@ -56,11 +51,7 @@ describe("device settings durability and reconciliation", () => {
 		vi.mocked(configureVoiceListener).mockClear()
 		vi.mocked(reconcileMcpPool).mockClear()
 
-		let flushes = 0
-		vi.mocked(fsyncSync).mockImplementation((fd) => {
-			if (++flushes === failedFlush) throw new Error("Simulated flush failure")
-			actual.fsyncSync(fd)
-		})
+		settingsFault.mode = failedFlush === 2 ? "directory-flush" : "file-flush"
 		try {
 			const attempt = POST({
 				request: new Request("http://test/api/settings/device", {
@@ -84,7 +75,7 @@ describe("device settings durability and reconciliation", () => {
 			expect(vi.mocked(configureVoiceListener).mock.calls).toHaveLength(published ? 1 : 0)
 			expect(vi.mocked(reconcileMcpPool).mock.calls).toHaveLength(published ? 1 : 0)
 		} finally {
-			vi.mocked(fsyncSync).mockImplementation(actual.fsyncSync)
+			settingsFault.mode = ""
 		}
 		const retry = await POST({
 			request: new Request("http://test/api/settings/device", {
@@ -117,5 +108,18 @@ describe("device settings durability and reconciliation", () => {
 				expect(persisted).not.toHaveProperty("memoryContext")
 			})
 		}
+	})
+	it("keeps concurrent asynchronous saves in their request-local profile", async () => {
+		await Promise.all(
+			["ari", "clara"].map((user) =>
+				runWithUserContext(user, async () => {
+					await Promise.all([
+						saveUserPreferences({ workspace: `/one/${user}` }),
+						saveUserPreferences({ workspace: `/two/${user}` }),
+					])
+					expect(await loadSettings()).toMatchObject({ workspace: `/two/${user}` })
+				}),
+			),
+		)
 	})
 })
