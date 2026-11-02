@@ -13,7 +13,7 @@ import { memoryLock, readConsolidation, writeConsolidation, recoverConsolidation
 
 const busy = () => listAgentWork().some((work) => work.kind !== "inner" && work.kind !== "review")
 class WaitingForIdle extends Error {}
-const organizationHours = (now: number) => {
+const processingHours = (now: number) => {
 	const hour = new Date(now).getHours()
 	return hour >= 1 && hour < 6
 }
@@ -71,25 +71,21 @@ export class MemoryConsolidator {
 				const settings = await loadSettings()
 				const engine = markdownMemoryEngine(settings)
 				await memoryLock(engine.root, () => recoverConsolidation(engine))
+				if (!processingHours(this.clock())) return false
 				const next = Object.entries(readConsolidation(engine.root).pending).find(
 					([, job]) => job.owner === owner && job.retryAt <= now,
 				)
 				if (!next && Object.keys(readConsolidation(engine.root).pending).length) return false
 				const id = next?.[0]
-				if (!id && (!organizationHours(this.clock()) || (this.organizationRetry.get(engine.root) ?? 0) > now))
-					return false
-				let signal = this.abort.signal
-				let deadline: ReturnType<typeof setTimeout> | undefined
-				if (!id) {
-					const pause = new AbortController()
-					const end = new Date(this.clock())
-					end.setHours(6, 0, 0, 0)
-					signal = AbortSignal.any([signal, pause.signal])
-					deadline = setTimeout(() => pause.abort(new WaitingForIdle()), end.getTime() - this.clock())
-					deadline.unref()
-				}
+				if (!id && (this.organizationRetry.get(engine.root) ?? 0) > now) return false
+				const pause = new AbortController()
+				const end = new Date(this.clock())
+				end.setHours(6, 0, 0, 0)
+				const signal = AbortSignal.any([this.abort.signal, pause.signal])
+				const deadline = setTimeout(() => pause.abort(new WaitingForIdle()), end.getTime() - this.clock())
+				deadline.unref()
 				const guard = () => {
-					if (!this.canStart() || (!id && !organizationHours(this.clock()))) throw new WaitingForIdle()
+					if (!this.canStart() || !processingHours(this.clock())) throw new WaitingForIdle()
 				}
 				const request = async <T>(
 					run: (current: typeof settings, signal: AbortSignal) => Promise<T>,
@@ -180,7 +176,7 @@ export class MemoryConsolidator {
 							}
 						})
 				} finally {
-					if (deadline) clearTimeout(deadline)
+					clearTimeout(deadline)
 				}
 				return true
 			})

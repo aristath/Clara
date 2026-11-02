@@ -2,7 +2,7 @@
 
 Clara saves memories with her native memory tools. Saving stores the
 incoming account immediately and returns a durable receipt. The harness organises
-it into coherent accounts about people or topics while she is idle. It adds no
+it into coherent accounts about people or topics during the overnight idle window. It adds no
 processing instructions, tools or responsibilities to her context.
 
 ## Pending accounts and reviewed revisions
@@ -165,10 +165,13 @@ node scripts/try-memory-organization.mjs --settings /path/to/settings.json \
 
 ## Scheduling and transition
 
-Existing-memory organization runs only from **01:00 to 06:00 in the server’s local
-time** (Europe/Athens on Clara). At 06:00, inference pauses and retains unfinished
-work for the next night. Incoming-account processing keeps its normal all-day
-schedule. Recoverable publication journals still finish safely.
+All background memory processing runs only from **01:00 to 06:00 in the server’s
+local time** (Europe/Athens on Clara). This includes incoming-account consolidation,
+existing-memory organization, retries, and their MAGI reviews and publication.
+At 06:00, inference pauses and retains unfinished work for the next night.
+New memories still save immediately, and direct memory tools remain available
+all day. Recoverable publication journals still finish safely outside the window;
+they do not start new inference or proposals.
 
 The worker waits for **five continuous idle minutes** after startup or foreground
 activity. An in-progress writer request or MAGI review finishes when foreground activity

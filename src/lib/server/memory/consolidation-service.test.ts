@@ -7,13 +7,14 @@ import * as llm from "../integrations/llm"
 import { markdownMemoryEngine } from "./markdown-config"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { createMemoryRecord, memoryText } from "./records"
-import { readConsolidation } from "./consolidation-ledger"
+import { readConsolidation, writeConsolidation } from "./consolidation-ledger"
 import { MemoryConsolidator } from "./consolidation-service"
 let server: Server,
 	settings: Settings,
 	requests: Record<string, unknown>[],
 	priorities: (string | string[] | undefined)[],
 	hold: boolean,
+	holdAt: number | undefined,
 	release: () => void,
 	time: number,
 	busy: boolean
@@ -24,6 +25,7 @@ beforeEach(async () => {
 	requests = []
 	priorities = []
 	hold = false
+	holdAt = undefined
 	release = () => undefined
 	time = new Date(2026, 9, 31, 1).getTime()
 	busy = false
@@ -151,7 +153,7 @@ beforeEach(async () => {
 					}),
 				)
 			}
-			if (hold) release = reply
+			if (hold || requests.length === holdAt) release = reply
 			else reply()
 		})
 	})
@@ -354,13 +356,62 @@ it.each([0, 6, 12, 23])("does not organize existing memories at %s:00 local time
 	expect(readConsolidation(engine.root).organized?.[source.id]).toBeUndefined()
 })
 
-it("continues processing incoming memories outside the organization window", async () => {
-	time = new Date(2026, 9, 31, 12).getTime()
-	const { e } = await seed()
-	await worker(0).tick()
+it.each([0, 6, 12, 23])("saves incoming memories at %s:00 but leaves processing queued until 01:00", async (hour) => {
+	time = new Date(2026, 9, 31, hour).getTime()
+	const { e, incoming } = await seed()
+	const before = await e.run("get", { id: incoming.id })
+	const w = worker(0)
+	await w.tick()
+	expect(requests).toHaveLength(0)
+	expect((await e.run("get", { id: incoming.id })).hash).toBe(before.hash)
+	expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
+	time = new Date(2026, 10, 1, 1).getTime()
+	await w.tick()
 	expect(requests).toHaveLength(5)
 	expect(readConsolidation(e.root).pending).toEqual({})
 })
+
+it("finishes durable publication recovery outside the window without starting inference", async () => {
+	time = new Date(2026, 9, 31, 12).getTime()
+	const { e, existing, incoming } = await seed()
+	const source = await e.run("get", { id: incoming.id })
+	const untouched = await e.run("get", { id: existing.id })
+	const ledger = readConsolidation(e.root)
+	ledger.transaction = { writes: [], retire: [{ id: incoming.id, hash: source.hash }] }
+	writeConsolidation(e.root, ledger)
+	await worker(0).tick()
+	expect(requests).toHaveLength(0)
+	expect(readConsolidation(e.root).transaction).toBeUndefined()
+	expect(readConsolidation(e.root).pending).toEqual({})
+	await expect(e.run("get", { id: incoming.id })).rejects.toMatchObject({ code: "not_found" })
+	expect((await e.run("get", { id: existing.id })).hash).toBe(untouched.hash)
+})
+
+it.each([1, 3])(
+	"stops incoming processing at request %s at 06:00 and resumes its saved progress next night",
+	async (heldRequest) => {
+		time = new Date(2026, 9, 31, 5, 59, 59, 500).getTime()
+		const { e, existing, incoming } = await seed()
+		const before = await e.run("get", { id: incoming.id })
+		const w = worker(0)
+		holdAt = heldRequest
+		await w.tick()
+		expect(requests).toHaveLength(heldRequest)
+		expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
+		expect((await e.run("get", { id: incoming.id })).hash).toBe(before.hash)
+		time = new Date(2026, 9, 31, 6).getTime()
+		holdAt = undefined
+		release()
+		await w.tick()
+		expect(requests).toHaveLength(heldRequest)
+		time = new Date(2026, 10, 1, 1).getTime()
+		await w.tick()
+		expect(requests).toHaveLength(6)
+		expect(readConsolidation(e.root).pending).toEqual({})
+		expect(readConsolidation(e.root).receipt?.ids).toEqual([existing.id])
+	},
+	15000,
+)
 
 it("stops held organization inference at 06:00, preserves its source, and resumes next night", async () => {
 	time = new Date(2026, 9, 31, 5, 59, 59, 500).getTime()
