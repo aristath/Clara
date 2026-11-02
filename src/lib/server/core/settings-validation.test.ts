@@ -513,11 +513,10 @@ it.each(["revisionPrompt", "reviewPrompt", "organizationPrompt"] as const)(
 	},
 )
 
-it("accepts file-configured organization targets and neighbour counts without imposing a word cap", () => {
+it("accepts file-configured organization neighbour counts", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
-	expect(
-		validateDeviceSettings({ ...base, memoryStore: { organizationTargetWords: "750", organizationNeighbors: 12 } })
-			.memoryStore,
-	).toMatchObject({ organizationTargetWords: 750, organizationNeighbors: 12 })
+	expect(validateDeviceSettings({ ...base, memoryStore: { organizationNeighbors: "12" } }).memoryStore).toMatchObject(
+		{ organizationNeighbors: 12 },
+	)
 	expect(() => validateDeviceSettings({ ...base, memoryStore: { organizationNeighbors: 0 } })).toThrow("positive")
 })

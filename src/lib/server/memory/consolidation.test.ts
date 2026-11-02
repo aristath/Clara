@@ -43,10 +43,7 @@ const revision = (subject: string, text: string, replaces: string[] = [], aliase
 	text,
 	taxonomies: { memory_type: [{ type: "text", text: "event" }], topics: [{ type: "text", text: subject }] },
 })
-const plan = (memories: MemoryRevision[] = []): RevisionPlan => ({
-	memories,
-	needs_context: [],
-})
+const plan = (memories: MemoryRevision[] = []): RevisionPlan => ({ discard: [], memories, needs_context: [] })
 async function seed(text: string, subject?: string, aliases: string[] = []) {
 	const saved = await createMemoryRecord(old, {
 		body: text,

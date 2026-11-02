@@ -124,17 +124,15 @@ function editWorkspace(container: HTMLElement, value: string) {
 	})
 }
 
-it("saves organization prompts and soft targets without losing other memory settings", () => {
+it("saves organization prompts and candidate counts without losing other memory settings", () => {
 	const settings = { memoryStore: { embeddingModel: "BGE", organizationPrompt: "Old organizer" } } as Settings
 	const draft = memorySettingsDraft(settings)
 	expect(memoryStoreFromDraft(draft, settings)).toEqual(settings.memoryStore)
 	draft.memoryOrganizationPrompt = "Reorganize meaningful groups"
-	draft.memoryOrganizationTargetWords = 650
 	draft.memoryOrganizationNeighbors = 10
 	expect(memoryStoreFromDraft(draft, settings)).toEqual({
 		embeddingModel: "BGE",
 		organizationPrompt: "Reorganize meaningful groups",
-		organizationTargetWords: 650,
 		organizationNeighbors: 10,
 	})
 	draft.memoryOrganizationPrompt = undefined

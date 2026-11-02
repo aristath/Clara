@@ -392,7 +392,7 @@ func deviceFrom(raw *j.Object) *j.Object {
 				o.Set(key, m.Get(key))
 			}
 		}
-		for _, key := range []string{"embeddingDims", "duplicateThreshold", "organizationTargetWords", "organizationNeighbors"} {
+		for _, key := range []string{"embeddingDims", "duplicateThreshold", "organizationNeighbors"} {
 			if finite(m.Get(key)) {
 				o.Set(key, m.Get(key))
 			}

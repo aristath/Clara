@@ -32,9 +32,9 @@ it("resolves saved paths and built-in defaults without initializing storage or e
 			dimensions: 1024,
 		},
 	})
-	expect(one.revisionPrompt).toContain("complete revisions")
-	expect(one.reviewPrompt).toContain("previous memories")
-	expect(one.organizationPrompt).toContain("candidate embedding matches")
+	expect(one.revisionPrompt).toContain("complete plan")
+	expect(one.reviewPrompt).toContain("supplied current memories")
+	expect(one.organizationPrompt).toContain("candidate matches")
 	expect(JSON.stringify(one)).not.toContain("secret-")
 })
 

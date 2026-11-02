@@ -20879,7 +20879,6 @@
 					"memoryStore": {
 						"embeddingDims": null,
 						"duplicateThreshold": null,
-						"organizationTargetWords": null,
 						"organizationNeighbors": null
 					}
 				}
@@ -20887,7 +20886,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -20900,7 +20899,6 @@
 					"memoryStore": {
 						"embeddingDims": false,
 						"duplicateThreshold": false,
-						"organizationTargetWords": false,
 						"organizationNeighbors": false
 					}
 				}
@@ -20908,7 +20906,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -20921,7 +20919,6 @@
 					"memoryStore": {
 						"embeddingDims": true,
 						"duplicateThreshold": true,
-						"organizationTargetWords": true,
 						"organizationNeighbors": true
 					}
 				}
@@ -20934,7 +20931,6 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryStore": {
-					"organizationTargetWords": 1,
 					"organizationNeighbors": 1
 				}
 			},
@@ -20951,7 +20947,6 @@
 					"memoryStore": {
 						"embeddingDims": 0,
 						"duplicateThreshold": 0,
-						"organizationTargetWords": 0,
 						"organizationNeighbors": 0
 					}
 				}
@@ -20959,7 +20954,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -20972,7 +20967,6 @@
 					"memoryStore": {
 						"embeddingDims": -1,
 						"duplicateThreshold": -1,
-						"organizationTargetWords": -1,
 						"organizationNeighbors": -1
 					}
 				}
@@ -20980,7 +20974,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -20993,7 +20987,6 @@
 					"memoryStore": {
 						"embeddingDims": 1.5,
 						"duplicateThreshold": 1.5,
-						"organizationTargetWords": 1.5,
 						"organizationNeighbors": 1.5
 					}
 				}
@@ -21008,7 +21001,6 @@
 				"memoryStore": {
 					"embeddingDims": 1,
 					"duplicateThreshold": 1,
-					"organizationTargetWords": 2,
 					"organizationNeighbors": 2
 				}
 			},
@@ -21025,7 +21017,6 @@
 					"memoryStore": {
 						"embeddingDims": "",
 						"duplicateThreshold": "",
-						"organizationTargetWords": "",
 						"organizationNeighbors": ""
 					}
 				}
@@ -21033,7 +21024,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21046,7 +21037,6 @@
 					"memoryStore": {
 						"embeddingDims": "  sample  ",
 						"duplicateThreshold": "  sample  ",
-						"organizationTargetWords": "  sample  ",
 						"organizationNeighbors": "  sample  "
 					}
 				}
@@ -21054,7 +21044,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21067,7 +21057,6 @@
 					"memoryStore": {
 						"embeddingDims": "3",
 						"duplicateThreshold": "3",
-						"organizationTargetWords": "3",
 						"organizationNeighbors": "3"
 					}
 				}
@@ -21080,7 +21069,6 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryStore": {
-					"organizationTargetWords": 3,
 					"organizationNeighbors": 3
 				}
 			},
@@ -21097,7 +21085,6 @@
 					"memoryStore": {
 						"embeddingDims": [],
 						"duplicateThreshold": [],
-						"organizationTargetWords": [],
 						"organizationNeighbors": []
 					}
 				}
@@ -21105,7 +21092,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21118,7 +21105,6 @@
 					"memoryStore": {
 						"embeddingDims": {},
 						"duplicateThreshold": {},
-						"organizationTargetWords": {},
 						"organizationNeighbors": {}
 					}
 				}
@@ -21126,7 +21112,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21139,7 +21125,6 @@
 					"memoryStore": {
 						"embeddingDims": [" a ", "a", "b"],
 						"duplicateThreshold": [" a ", "a", "b"],
-						"organizationTargetWords": [" a ", "a", "b"],
 						"organizationNeighbors": [" a ", "a", "b"]
 					}
 				}
@@ -21147,7 +21132,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21164,9 +21149,6 @@
 						"duplicateThreshold": {
 							"enabled": false
 						},
-						"organizationTargetWords": {
-							"enabled": false
-						},
 						"organizationNeighbors": {
 							"enabled": false
 						}
@@ -21176,7 +21158,7 @@
 			"numbers": [],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21189,7 +21171,6 @@
 					"memoryStore": {
 						"embeddingDims": null,
 						"duplicateThreshold": null,
-						"organizationTargetWords": null,
 						"organizationNeighbors": null
 					}
 				}
@@ -21204,17 +21185,13 @@
 					"value": "NaN"
 				},
 				{
-					"path": ["value", "memoryStore", "organizationTargetWords"],
-					"value": "NaN"
-				},
-				{
 					"path": ["value", "memoryStore", "organizationNeighbors"],
 					"value": "NaN"
 				}
 			],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21227,7 +21204,6 @@
 					"memoryStore": {
 						"embeddingDims": null,
 						"duplicateThreshold": null,
-						"organizationTargetWords": null,
 						"organizationNeighbors": null
 					}
 				}
@@ -21242,17 +21218,13 @@
 					"value": "Infinity"
 				},
 				{
-					"path": ["value", "memoryStore", "organizationTargetWords"],
-					"value": "Infinity"
-				},
-				{
 					"path": ["value", "memoryStore", "organizationNeighbors"],
 					"value": "Infinity"
 				}
 			],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {
@@ -21265,7 +21237,6 @@
 					"memoryStore": {
 						"embeddingDims": null,
 						"duplicateThreshold": null,
-						"organizationTargetWords": null,
 						"organizationNeighbors": null
 					}
 				}
@@ -21280,17 +21251,13 @@
 					"value": "-Infinity"
 				},
 				{
-					"path": ["value", "memoryStore", "organizationTargetWords"],
-					"value": "-Infinity"
-				},
-				{
 					"path": ["value", "memoryStore", "organizationNeighbors"],
 					"value": "-Infinity"
 				}
 			],
 			"result": null,
 			"resultNumbers": [],
-			"error": "memoryStore.organizationTargetWords must be positive"
+			"error": "memoryStore.organizationNeighbors must be positive"
 		},
 		{
 			"query": {

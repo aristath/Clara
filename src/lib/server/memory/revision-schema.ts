@@ -1,6 +1,7 @@
 /** The harness owns the storage contract; prose prompts describe the work. */
-export function revisionResponseFormat(accounts: { id: string }[]) {
+export function revisionResponseFormat(accounts: { id: string }[], incoming?: { id: string }) {
 	const existingIds = accounts.map((account) => account.id)
+	const discardIds = [...new Set([...existingIds, ...(incoming ? [incoming.id] : [])])]
 	const text = { type: "string", minLength: 1 }
 	const strings = { type: "array", items: text }
 	const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({
@@ -52,6 +53,14 @@ export function revisionResponseFormat(accounts: { id: string }[]) {
 				items: object(fields),
 			},
 			needs_context: strings,
+			discard: {
+				type: "array",
+				...(discardIds.length ? {} : { maxItems: 0 }),
+				items: object({
+					id: discardIds.length ? { type: "string", enum: discardIds } : text,
+					reason: text,
+				}),
+			},
 		}),
 		$defs: {
 			value: {

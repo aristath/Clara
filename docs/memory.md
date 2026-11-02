@@ -106,7 +106,7 @@ Automatic recall controls recollections placed beside individual messages in mod
 It does not limit explicit memory-tool searches or the taxonomy names always supplied to Clara.
 Embedding settings apply to semantic/hybrid retrieval in the unified collection;
 writes, lexical searches and taxonomy queries do not need embeddings. The page
-has no vector-database or history controls. Revision, review, organization and organization-review prompts are editable in the same Memory settings page, alongside the soft word target and related candidate count. Only edited overrides are saved; inherited defaults remain absent.
+has no vector-database or history controls. Revision, review and organization prompts are editable in the same Memory settings page, alongside the related candidate count. MAGI uses the publication criteria in LLM strings. Only edited overrides are saved; inherited defaults remain absent.
 
 `GET /api/memory/configuration` reports saved collection locations and inherited
 non-secret defaults, including when no memory settings have been saved. It does not initialize

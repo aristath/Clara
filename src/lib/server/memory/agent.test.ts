@@ -28,6 +28,7 @@ const memory = (text: string) => ({
 	taxonomies: { memory_type: [{ type: "text", text: "reference" }], topics: [{ type: "text", text: "garden" }] },
 })
 const proposal = (text: string) => ({
+	discard: [],
 	memories: [memory(text)],
 	needs_context: [],
 	rationale: "Keep the garden account coherent.",
@@ -171,4 +172,55 @@ it("retries only unreadable reviewer votes while retaining completed votes", asy
 		"magi-melchior",
 	])
 	expect(publish).toHaveBeenCalledOnce()
+})
+
+it("keeps a proposed personal-history discard from publishing when MAGI rejects it", async () => {
+	const publish = vi.fn<MemoryPublisher>(() => Promise.resolve({ ids: [] }))
+	const source = {
+		id: "history",
+		text: "John described losing his dog and how deeply he missed him.",
+		taxonomies: { memory_type: [{ type: "text", text: "reflection" }] },
+	}
+	vi.mocked(runAgentJob)
+		.mockResolvedValueOnce("VOTE: reject\nREASONING: This is John's personal history despite its label.")
+		.mockResolvedValueOnce("VOTE: reject\nREASONING: The proposed discard loses a meaningful personal account.")
+		.mockResolvedValueOnce("VOTE: approve\nREASONING: Accept.")
+		.mockResolvedValueOnce("CONSENSUS: reject\nTALLY: 1/3\nDISSENT: Preserve personal history.")
+	let requests = 0
+	mock.create.mockImplementation(() => {
+		requests++
+		if (requests === 1)
+			return Promise.resolve(
+				toolReply("suggest_memory", {
+					memories: [],
+					discard: [{ id: source.id, reason: "An old reflection." }],
+					needs_context: [],
+					rationale: "Forget it.",
+				}),
+			)
+		if (requests === 2) {
+			expect(publish).not.toHaveBeenCalled()
+			return Promise.resolve(
+				toolReply("suggest_memory", {
+					memories: [],
+					discard: [],
+					needs_context: [],
+					rationale: "Keep this personal account unchanged.",
+				}),
+			)
+		}
+		return Promise.resolve(toolReply("memory_publish", {}))
+	})
+	const result = await memoryAgent(
+		settings,
+		"Worker instructions",
+		{ anchor: source.id, memories: [source] },
+		[source],
+		publish,
+	)
+	expect(result.discard).toEqual([])
+	expect(publish).toHaveBeenCalledOnce()
+	expect(publish.mock.calls[0][0].discard).toEqual([])
+	expect(vi.mocked(runAgentJob).mock.calls[0][0]).toContain(source.text)
+	expect(vi.mocked(runAgentJob).mock.calls[0][0]).toContain("not its labels alone")
 })

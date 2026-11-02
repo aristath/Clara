@@ -121,6 +121,7 @@ it("recalls every final subject after a multi-subject revision without historica
 	const message = files.appendMessage("chat", "user", "Tell me about Mary.")!
 	await loadRecollections("chat", settings, files)
 	await publishRevisions(captureEngine, await captureEngine.run("get", { id: original.id }), [], {
+		discard: [],
 		memories: [
 			{
 				title: "Bicycle",
@@ -277,6 +278,7 @@ it("recalls the complete compiled account, including its context cost, after mer
 		await engine.run("get", { id: incoming.id }),
 		await Promise.all([one, two].map((m) => engine.run("get", { id: m.id }))),
 		{
+			discard: [],
 			memories: [
 				{
 					title: "Mary",

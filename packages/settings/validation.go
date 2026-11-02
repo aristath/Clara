@@ -311,7 +311,7 @@ func validateDevice(v any, microphones int) *j.Object {
 		if _, ok := m.Get("duplicateThreshold").(float64); ok {
 			n.Set("duplicateThreshold", math.Max(0, math.Min(1, number(m.Get("duplicateThreshold")))))
 		}
-		for _, key := range []string{"organizationTargetWords", "organizationNeighbors"} {
+		for _, key := range []string{"organizationNeighbors"} {
 			if m.Has(key) {
 				value := jsNumber(m.Get(key))
 				if math.IsNaN(value) || math.IsInf(value, 0) || value < 1 {

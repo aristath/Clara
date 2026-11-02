@@ -15,6 +15,7 @@ export interface MemoryRevision {
 }
 export interface RevisionPlan {
 	memories: MemoryRevision[]
+	discard: { id: string; reason: string }[]
 	needs_context: string[]
 }
 export interface RevisionAccount {
@@ -98,8 +99,18 @@ export function parseRevisionPlan(text: string): RevisionPlan {
 	)
 	if (
 		!object(value) ||
-		Object.keys(value).some((k) => !["memories", "needs_context"].includes(k)) ||
+		Object.keys(value).some((k) => !["memories", "discard", "needs_context"].includes(k)) ||
 		!Array.isArray(value.memories) ||
+		(value.discard !== undefined &&
+			(!Array.isArray(value.discard) ||
+				!value.discard.every(
+					(d) =>
+						object(d) &&
+						typeof d.id === "string" &&
+						!!d.id.trim() &&
+						typeof d.reason === "string" &&
+						!!d.reason.trim(),
+				))) ||
 		(value.needs_context !== undefined && !strings(value.needs_context))
 	)
 		throw new Error("Invalid memory revision plan")
@@ -109,7 +120,11 @@ export function parseRevisionPlan(text: string): RevisionPlan {
 		const { title, subject, aliases, replaces, text, taxonomies } = memory
 		memories.push({ title, subject, aliases, replaces, text, taxonomies })
 	}
-	return { memories, needs_context: value.needs_context ?? [] }
+	const discard = (value.discard ?? []) as RevisionPlan["discard"]
+	const ids = discard.map((d) => d.id)
+	if (new Set(ids).size !== ids.length || memories.some((m) => m.replaces.some((id) => ids.includes(id))))
+		throw new Error("A memory can be discarded once and cannot also be replaced")
+	return { memories, discard, needs_context: value.needs_context ?? [] }
 }
 
 /** Each call starts fresh with only the account, relevant current texts and, for review, the draft. */
@@ -122,7 +137,6 @@ export function memoryReviser(settings: Settings, contextWindow?: number): Revis
 					? settings.memoryStore.revisionPrompt
 					: llmString("memory.revision.write"),
 				{
-					target_words: settings.memoryStore?.organizationTargetWords ?? 500,
 					...input,
 					...(proposed ? { proposed } : {}),
 				},
@@ -133,13 +147,12 @@ export function memoryReviser(settings: Settings, contextWindow?: number): Revis
 			)
 		const review = proposed !== undefined
 		const override = review ? settings.memoryStore?.reviewPrompt : settings.memoryStore?.revisionPrompt
-		const format = revisionResponseFormat(input.existing)
+		const format = revisionResponseFormat(input.existing, input.focus ? undefined : input.incoming)
 		return parseRevisionPlan(
 			await memoryCompletion(
 				settings,
 				override?.trim() ? override : llmString(review ? "memory.revision.review" : "memory.revision.write"),
 				JSON.stringify({
-					target_words: settings.memoryStore?.organizationTargetWords ?? 500,
 					...input,
 					...(review ? { proposed } : {}),
 					output_schema: format.json_schema.schema,

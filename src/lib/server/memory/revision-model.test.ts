@@ -2,6 +2,7 @@ import { expect, it } from "vitest"
 import { parseRevisionPlan, type RevisionPlan } from "./revision-model"
 
 const plan: RevisionPlan = {
+	discard: [],
 	memories: [
 		{
 			title: "Rowan’s exhilarating experience",
@@ -52,4 +53,22 @@ it("accepts a complete proposal with an unused extra field and normalizes to the
 	const input = structuredClone(plan)
 	Object.assign(input.memories[0], { unused: [] })
 	expect(parseRevisionPlan(JSON.stringify(input))).toEqual(plan)
+})
+
+it("accepts discard-only proposals and rejects missing reasons, duplicate IDs and replacement overlap", () => {
+	const dropped = {
+		memories: [],
+		discard: [{ id: "temporary", reason: "No lasting substance remains." }],
+		needs_context: [],
+	}
+	expect(parseRevisionPlan(JSON.stringify(dropped))).toEqual(dropped)
+	expect(() =>
+		parseRevisionPlan(JSON.stringify({ ...dropped, discard: [{ id: "temporary", reason: "" }] })),
+	).toThrow()
+	expect(() =>
+		parseRevisionPlan(JSON.stringify({ ...dropped, discard: [...dropped.discard, ...dropped.discard] })),
+	).toThrow()
+	expect(() =>
+		parseRevisionPlan(JSON.stringify({ ...plan, discard: [{ id: "existing", reason: "Discard and replace." }] })),
+	).toThrow()
 })
