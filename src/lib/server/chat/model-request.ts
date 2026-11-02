@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
+import { contextCall } from "./context-engine.ts"
 import { withModelTemplates } from "./model-templates"
 
 export interface ModelRequestInput {
@@ -38,21 +38,17 @@ export function buildModelRequest(input: ModelRequestInput): OpenAI.Chat.ChatCom
 	})
 }
 
-function normalizeMaxTokens(value: number | undefined): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) return 64_000
-	return Math.max(1, Math.floor(value))
-}
-
 export function completionTokenBudget(
 	input: Pick<ModelRequestInput, "maxTokens" | "contextWindow" | "messages" | "tools">,
 ): number {
-	return Math.max(1, Math.min(normalizeMaxTokens(input.maxTokens), availableCompletionTokens(input)))
-}
-
-function availableCompletionTokens(input: Pick<ModelRequestInput, "contextWindow" | "messages" | "tools">): number {
-	const window = input.contextWindow
-	if (typeof window !== "number" || !Number.isFinite(window) || window <= 0) return Infinity
-	return Math.floor(window) - contextSafetyMargin(window) - estimateRequestSafetyTokens(input.messages, input.tools)
+	return contextCall("completion-budget", [
+		{
+			messages: input.messages,
+			tools: input.tools,
+			contextWindow: input.contextWindow,
+			maxTokens: input.maxTokens,
+		},
+	])
 }
 
 /** Validate the actual normalized body, including observations or system-role fallback. */
@@ -60,7 +56,8 @@ export function budgetModelRequest(
 	request: Pick<OpenAI.Chat.ChatCompletionCreateParamsStreaming, "messages" | "tools" | "max_tokens">,
 	input: Pick<ModelRequestInput, "contextWindow" | "maxTokens">,
 ): void {
-	const available = availableCompletionTokens({ ...input, messages: request.messages, tools: request.tools ?? [] })
-	if (available < 1) throw new Error("Model context budget exceeded: the request leaves no room for a response")
-	request.max_tokens = Math.min(normalizeMaxTokens(input.maxTokens), available)
+	request.max_tokens = contextCall("budget-model-request", [
+		{ messages: request.messages, tools: request.tools },
+		{ contextWindow: input.contextWindow, maxTokens: input.maxTokens },
+	])
 }

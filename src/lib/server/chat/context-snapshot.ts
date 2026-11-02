@@ -1,5 +1,5 @@
 import type { ChatContextSnapshot } from "@clara/shared"
-import { compactSource } from "./compact-view.ts"
+import { compactSources } from "./compact-view.ts"
 import type { FileChatMessage } from "./markdown"
 
 const snapshots = new Map<string, ChatContextSnapshot>()
@@ -24,11 +24,12 @@ export function invalidateContextSnapshot(
 ): void {
 	if (!snapshots.has(key(directory, sessionId))) return
 	const byId = new Map(current.map((m) => [m.id, m]))
-	if (
-		previous.some(
-			(old) =>
-				old.state === "final" && (!byId.has(old.id) || compactSource(old) !== compactSource(byId.get(old.id)!)),
-		)
-	)
+	const finalized = previous.filter((message) => message.state === "final")
+	if (finalized.some((message) => !byId.has(message.id))) {
+		removeContextSnapshot(directory, sessionId)
+		return
+	}
+	const sources = compactSources([...finalized, ...finalized.map((message) => byId.get(message.id)!)])
+	if (finalized.some((_, index) => sources[index] !== sources[index + finalized.length]))
 		removeContextSnapshot(directory, sessionId)
 }

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	streamAssistantTurn: vi.fn(),
 	executeToolCalls: vi.fn(),
 	recordContextDiagnostic: vi.fn(),
+	nativeContext: vi.fn(),
 	estimateTokens: vi.fn(),
 	estimateRequestTokens: vi.fn(),
 	estimateRequestSafetyTokens: vi.fn(),
@@ -112,6 +113,16 @@ vi.mock("./request-budget", async (original) => ({
 	...(await original<typeof import("./request-budget")>()),
 	assertRequestBudget: vi.fn(),
 }))
+vi.mock("./context-engine.ts", async (original) => {
+	const actual = await original<typeof import("./context-engine.ts")>()
+	return {
+		...actual,
+		contextCall: (...args: Parameters<typeof actual.contextCall>) => {
+			mocks.nativeContext(...args)
+			return actual.contextCall(...args)
+		},
+	}
+})
 vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: mocks.recordContextDiagnostic }))
 vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
@@ -1020,7 +1031,10 @@ describe("chat execution", () => {
 		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "search" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
 		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([search, common])
-		expect(mocks.estimateRequestSafetyTokens).toHaveBeenCalledWith(expect.any(Array), [search, common])
+		expect(mocks.nativeContext).toHaveBeenCalledWith("rolling", [
+			expect.any(Array),
+			expect.objectContaining({ tools: [search, common] }),
+		])
 	})
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {
 		const { executeChatRun } = await import("./execution")
@@ -1362,7 +1376,7 @@ describe("chat execution", () => {
 				contextSize: 0,
 				contextCompaction: { enabled: true, reservePercent: 20, keepRecentTokens: 16, summaryMaxTokens: 8 },
 			},
-			modelContextWindow: 1000,
+			modelContextWindow: 8000,
 			effectiveTemperature: undefined,
 			cleanMessages: [{ role: "user", content: "read notes" }],
 			client: {},
@@ -1373,7 +1387,7 @@ describe("chat execution", () => {
 			workspace: "/tmp",
 			systemMessages: [{ role: "system", content: "Base context" }],
 		})
-		mocks.resolveEffectiveContextWindow.mockReturnValue(1000)
+		mocks.resolveEffectiveContextWindow.mockReturnValue(8000)
 		mocks.estimateRequestTokens.mockReturnValueOnce(0).mockReturnValueOnce(900).mockReturnValue(100)
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
@@ -1606,7 +1620,7 @@ describe("chat execution steering", () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
-			settings: { defaultModel: "model", contextSize: 1000 },
+			settings: { defaultModel: "model", contextSize: 16384 },
 			effectiveTemperature: undefined,
 			cleanMessages: [],
 			client: {},
@@ -1616,7 +1630,7 @@ describe("chat execution steering", () => {
 			workspace: "/tmp",
 			systemMessages: [{ role: "system", content: "Base context" }],
 		})
-		mocks.resolveEffectiveContextWindow.mockReturnValue(1000)
+		mocks.resolveEffectiveContextWindow.mockReturnValue(16384)
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
 			emittedContent: "final answer",
 			assistantContent: "final answer",
@@ -1625,8 +1639,8 @@ describe("chat execution steering", () => {
 			toolCalls: [],
 		})
 		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
-		expect(run.acceptingSteers).toBe(false)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		expect(run.acceptingSteers).toBe(false)
 	})
 	it("uses a conservative planning window instead of refusing unknown provider metadata", async () => {
 		const { executeChatRun } = await import("./execution")

@@ -1,14 +1,7 @@
 import { resolveChatCompaction, type ChatCompactionSettings } from "@clara/shared"
 import { callSubconcious } from "../integrations/subconcious"
-import {
-	cleanCompactOutput,
-	compactSegments,
-	hasCompactableText,
-	compactSource,
-	compactionFingerprint,
-	COMPACT_VERSION,
-	type CompactRecord,
-} from "./compact-view"
+import { compactSegments, hasCompactableText, contextSource, type CompactRecord } from "./compact-view"
+import { contextCall } from "./context-engine.ts"
 import type { IncomingChatMessage } from "./messages"
 
 export interface CompactionModels {
@@ -33,55 +26,21 @@ export async function compactMessage(
 	signal.throwIfAborted()
 	const segments = compactSegments(message)
 	const eligible = hasCompactableText(segments)
-	const methods: string[] = []
-	let transientFailure = false
-	for (const segment of segments) {
-		if (segment.type !== "text") continue
-		const original = segment.text
-		if (!eligible) {
-			methods.push("original")
-			continue
-		}
-		try {
-			const result = await models.subconcious(`${settings.prompt}\n\n${original}`, signal, settings.model)
-			const candidate = cleanCompactOutput(result.output)
-			// Count Unicode characters, excluding markers and source headers, on both sides.
-			if (
-				result.finish_reason === "stop" &&
-				candidate &&
-				[...candidate].length <= [...original].length * 0.6 &&
-				!unusableCandidate(candidate)
-			) {
-				segment.text = candidate
-				methods.push("subconcious")
-				continue
+	const outcomes: ({ output: string; finish_reason: string | null } | { failed: true })[] = []
+	if (eligible)
+		for (const segment of segments) {
+			if (segment.type !== "text") continue
+			try {
+				const { output, finish_reason } = await models.subconcious(
+					`${settings.prompt}\n\n${segment.text}`,
+					signal,
+					settings.model,
+				)
+				outcomes.push({ output, finish_reason })
+			} catch {
+				signal.throwIfAborted()
+				outcomes.push({ failed: true })
 			}
-			if (result.finish_reason !== "stop" || !candidate) transientFailure = true
-		} catch {
-			signal.throwIfAborted()
-			transientFailure = true
 		}
-		methods.push("original")
-	}
-	return {
-		version: COMPACT_VERSION,
-		source: compactSource(message),
-		recipe: compactionFingerprint(settings),
-		messageId: message.id,
-		segments,
-		methods,
-		createdAt: now,
-		...(transientFailure ? { retryAt: now + 300_000 } : {}),
-	}
-}
-
-function unusableCandidate(text: string): boolean {
-	return (
-		/^(?:I (?:can't|cannot|am unable to) (?:shorten|summarize|compress)|here(?:'s| is)|(?:sure|certainly)[!,.:])/i.test(
-			text,
-		) ||
-		/\[(?:COMPACTED|SHORTCODE|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED)|<clara_[a-z0-9_-]*(?:[\s/>]|$)/i.test(
-			text,
-		)
-	)
+	return contextCall("compact-finish", [contextSource(message), settings, now, outcomes, segments])
 }

@@ -3,6 +3,24 @@ import { buildModelRequest, budgetModelRequest } from "./model-request"
 import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
 import type OpenAI from "openai"
 
+it("budgets only request fields when a real turn also carries cyclic runtime objects", () => {
+	const client: { self?: unknown } = {}
+	client.self = client
+	const input = {
+		model: "model",
+		messages: [{ role: "user" as const, content: "Hello" }],
+		tools: [],
+		contextWindow: 8192,
+		maxTokens: 1,
+		client,
+	}
+	const request = { ...buildModelRequest(input), client }
+	expect(request.max_tokens).toBe(1)
+	budgetModelRequest(request, input)
+	expect(request.max_tokens).toBe(1)
+	expect(request.client).toBe(client)
+})
+
 it("starts a fresh assistant generation with thinking enabled and the conversation unchanged", () => {
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system", content: "Existing guidance" },

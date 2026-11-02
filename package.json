@@ -44,7 +44,7 @@
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
 		"shortcodes:build": "cd packages/shortcodes && go build -trimpath -o ../../.bin/shortcodes ./cmd/shortcodes",
 		"shortcodes:check": "cd packages/shortcodes && go test -race ./... && go vet ./...",
-		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run instructions:build && npm run shortcodes:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build && npm run settings:build && npm run sounds:build",
+		"tools:build": "npm run memory:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run instructions:build && npm run shortcodes:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build && npm run settings:build && npm run sounds:build && npm run context:build",
 		"cooking:build": "cd packages/epicure && go build -trimpath -o ../../.bin/epicure ./cmd/epicure",
 		"cooking:check": "cd packages/epicure && go test -race ./... && go vet ./...",
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar && cd ../agenda && go build -trimpath -o ../../.bin/agenda ./cmd/agenda",
@@ -69,7 +69,9 @@
 		"settings:build": "cd packages/settings && go build -trimpath -o ../../.bin/settings ./cmd/settings",
 		"settings:check": "cd packages/settings && go test -race ./... && go vet ./...",
 		"sounds:build": "cd packages/sounds && go build -trimpath -o ../../.bin/sounds ./cmd/sounds",
-		"sounds:check": "cd packages/sounds && go test -race ./... && go vet ./..."
+		"sounds:check": "cd packages/sounds && go test -race ./... && go vet ./...",
+		"context:build": "cd packages/chat-context && go build -trimpath -o ../../.bin/chat-context ./cmd/chat-context",
+		"context:check": "cd packages/chat-context && go test -race ./... && go vet ./..."
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

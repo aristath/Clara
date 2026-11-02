@@ -5,7 +5,7 @@ import { clearMessageEmbeddings, pruneMessageEmbeddings } from "./message-embedd
 import { recoverFileChats } from "./recovery.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import { join } from "node:path"
-import { compactSource } from "./compact-view.ts"
+import { compactSources } from "./compact-view.ts"
 import {
 	writeDocument,
 	observeDocument,
@@ -228,8 +228,10 @@ export class FileChatStore {
 					actions[id] = action
 				}
 		}
-		for (const message of chat.messages)
-			if (message.compact && message.compact.source !== compactSource(message)) delete message.compact
+		const compacted = chat.messages.filter((message) => message.compact)
+		const sources = compactSources(compacted)
+		for (const [index, message] of compacted.entries())
+			if (message.compact!.source !== sources[index]) delete message.compact
 		if (
 			previousMessages !== undefined &&
 			this.liveEnabled &&
