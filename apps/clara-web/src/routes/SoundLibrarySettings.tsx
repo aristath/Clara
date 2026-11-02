@@ -408,7 +408,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 					</Group>
 				</>
 			)}
-			{tab === "presets" && <Code block>{`<sfx>${sequence}</sfx>`}</Code>}
+			{tab === "presets" && <Code block>{`play_sfx(${JSON.stringify({ sequence })})`}</Code>}
 		</Stack>
 	)
 
@@ -664,7 +664,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 									/>
 								</Group>
 								{tab === "presets" && previewPanel}
-								<Code block>{`<sfx>${preset.name}</sfx>`}</Code>
+								<Code block>{`play_sfx(${JSON.stringify({ sequence: preset.name })})`}</Code>
 								<Button
 									color="red"
 									variant="subtle"

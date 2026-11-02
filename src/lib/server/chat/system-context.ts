@@ -108,7 +108,12 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		)
 		shortcodes = snapshot.recipes
 		input.exposure?.setInlineActions?.(tools ? shortcodes : [])
-		if (tools && shortcodes.some(({ recipe }) => recipe.name === "sfx" && recipe.tool_call === "play_sfx")) {
+		if (
+			tools &&
+			input.exposure
+				?.availableDefinitions?.()
+				.some((d) => d.type === "function" && d.function.name === "play_sfx")
+		) {
 			try {
 				values.SOUND_CATALOG = soundCatalogContext()
 			} catch (error) {

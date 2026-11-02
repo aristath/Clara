@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, useState } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ToolCallPart } from "@clara/shared"
 import { renderUi, type RenderResult } from "@/test/render"
-import { ShortcodePart } from "./ShortcodePart"
+import { MessagePartView } from "./MessagePartView"
 import { sfxSource } from "./SfxPart"
 const mocks = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn(), breathing: vi.fn() }))
 vi.mock("../../../client", () => ({
@@ -14,18 +14,13 @@ const call: ToolCallPart = {
 	id: "sound",
 	name: "play_sfx",
 	args: { sequence: "laugh-short pause-500ms laugh-short", duration: "20s" },
-	shortcode: {
-		name: "sfx",
-		revision: "saved",
-		raw: '<sfx duration="20s">laugh-short pause-500ms laugh-short</sfx>',
-		notes: [],
-	},
 }
 let view: RenderResult | undefined
 async function render(callValue = call) {
 	view = await renderUi(
-		<ShortcodePart
-			call={callValue}
+		<MessagePartView
+			part={callValue}
+			streaming={false}
 			parts={[
 				callValue,
 				{
@@ -33,7 +28,6 @@ async function render(callValue = call) {
 					id: callValue.id,
 					name: "play_sfx",
 					result: "Sound performance finished.",
-					shortcode: { name: "sfx", callId: callValue.id, status: "completed" },
 				},
 			]}
 		/>,
@@ -76,13 +70,73 @@ it("renders a single glyph without replaying history and sends saved arguments",
 	expect(options.duration).toBe("20s")
 	expect(options.playbackId).toMatch(/^sfx-[a-z0-9-]+$/)
 	expect(options.signal).toBeInstanceOf(AbortSignal)
-	expect(view!.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe("<sfx> ✓")
+	expect(view!.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe(
+		"play_sfx · completed",
+	)
 	expect(button("Replay")).toBeTruthy()
 })
-it("supports historical JSON arguments and leaves other inline actions alone", () => {
+it("supports JSON arguments and leaves other tool calls alone", () => {
 	expect(sfxSource({ ...call, args: JSON.stringify(call.args) })).toEqual(call.args)
 	expect(sfxSource({ ...call, name: "run_playbook" })).toBeNull()
 	expect(sfxSource({ ...call, args: "broken JSON" })).toBeNull()
+})
+it("replays native play_sfx calls with JSON arguments", async () => {
+	await render({ ...call, args: JSON.stringify(call.args) })
+	expect(mocks.play).not.toHaveBeenCalled()
+	expect(button("Replay").disabled).toBe(false)
+	expect(view!.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe(
+		"play_sfx · completed",
+	)
+	await click(button("Replay"))
+	expect(mocks.play.mock.calls[0].slice(0, 2)).toEqual(["laugh-short pause-500ms laugh-short", undefined])
+	expect(mocks.play.mock.calls[0][2]).toMatchObject({ duration: "20s" })
+})
+
+it("keeps native replay disabled until an accepted background playback completes", async () => {
+	const native = call
+	const accepted = {
+		type: "tool_result" as const,
+		id: native.id,
+		name: native.name,
+		result: 'Tool job accepted.\n{"job_id":"playing"}',
+	}
+	function Playback() {
+		const [finished, setFinished] = useState(false)
+		return (
+			<>
+				<button onClick={() => setFinished(true)}>Finish original playback</button>
+				<MessagePartView
+					part={native}
+					parts={[
+						native,
+						accepted,
+						...(finished
+							? [
+									{
+										type: "tool_result" as const,
+										id: "job-result:playing",
+										name: native.name,
+										result: "Playback finished.",
+									},
+								]
+							: []),
+					]}
+					streaming={false}
+				/>
+			</>
+		)
+	}
+	view = await renderUi(<Playback />)
+	expect(button("Replay").disabled).toBe(true)
+	await click(button("Replay"))
+	expect(mocks.play).not.toHaveBeenCalled()
+	await click(
+		[...view.container.querySelectorAll("button")].find((item) => item.textContent === "Finish original playback")!,
+	)
+	expect(button("Replay").disabled).toBe(false)
+	expect(view.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe(
+		"play_sfx · completed",
+	)
 })
 it("stops an in-flight replay by its own ID", async () => {
 	mocks.play.mockImplementation(
@@ -125,7 +179,9 @@ it("reports missing sounds without altering the original receipt", async () => {
 	await click(button("Replay"))
 	expect(view!.container.querySelector('[role="alert"]')?.textContent).toContain("removed-preset")
 	expect(button("Replay")).toBeTruthy()
-	expect(view!.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe("<sfx> ✓")
+	expect(view!.container.querySelector('[aria-label="Original sound receipt"]')?.textContent).toBe(
+		"play_sfx · completed",
+	)
 })
 
 it("cancels only its manual replay when the chat element unmounts", async () => {
@@ -146,7 +202,7 @@ it("cancels only its manual replay when the chat element unmounts", async () => 
 })
 
 it("waits for an original pending action instead of racing its autoplay", async () => {
-	view = await renderUi(<ShortcodePart call={call} parts={[call]} />)
+	view = await renderUi(<MessagePartView part={call} parts={[call]} streaming={false} />)
 	expect(button("Replay").disabled).toBe(true)
 	expect(button("Replay").title).toContain("Waiting for automatic playback")
 	await click(button("Replay"))

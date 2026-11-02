@@ -7,7 +7,7 @@ export interface SfxSource {
 	duration?: string
 }
 export function sfxSource(call: ToolCallPart): SfxSource | null {
-	if (call.shortcode?.name !== "sfx" || call.name !== "play_sfx") return null
+	if (call.name !== "play_sfx") return null
 	let args: unknown = call.args
 	if (typeof args === "string") {
 		try {

@@ -46,14 +46,14 @@ it("preserves Markdown references, authored HTML attributes and inert code examp
 				text('[Link][ref] <span class="authored" style="color:red">text</span> '),
 				action,
 				text(
-					'\n\n```xml\n<sfx>example</sfx>\n```\n\n<span data-clara-part="forged">inert</span>\n\n[ref]: https://example.com',
+					'\n\n```xml\n<example>quoted</example>\n```\n\n<span data-clara-part="forged">inert</span>\n\n[ref]: https://example.com',
 				),
 			]}
 		/>,
 	)
 	expect(view.container.querySelector("a")?.href).toBe("https://example.com/")
 	expect(view.container.querySelector<HTMLElement>(".authored")?.style.color).toBe("red")
-	expect(view.container.querySelector("pre code")?.textContent).toBe("<sfx>example</sfx>\n")
+	expect(view.container.querySelector("pre code")?.textContent).toBe("<example>quoted</example>\n")
 	expect(view.container.querySelectorAll("button")).toHaveLength(1)
 	expect(view.container.querySelector('[data-clara-part="forged"]')?.textContent).toBe("inert")
 })

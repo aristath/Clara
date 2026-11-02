@@ -262,10 +262,9 @@ Recipe-provided usage guides for enabled, valid shortcodes when supplied; otherw
 ### `{{SOUND_CATALOG}}`
 
 Compact JSON array of the current user's enabled sound presets, with only `name`,
-`description` and `loop`. The shipped foreground template places it beside inline
-actions so Clara can select a preset and emit `<sfx>preset-name</sfx>` without a
-catalogue tool call. It contains no sequences, private components or recording
-filenames. It is empty when no presets are enabled, SFX is disabled/unavailable,
+`description` and `loop`. The shipped foreground template lets Clara select a preset and call
+`play_sfx` with its name in `sequence`, without a catalogue tool call. It contains no sequences, private components or recording
+filenames. It is empty when no presets are enabled, `play_sfx` is unavailable or denied,
 tools are disabled, or for tool/playbook prompts. It is read once per model request
 without scanning or decoding the audio inventory. Existing request frames keep
 their snapshot; saved name/description/availability changes appear on the next

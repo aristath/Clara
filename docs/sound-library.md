@@ -63,14 +63,14 @@ edit its alternatives. For example, a preset named `laughter` can contain:
 oneOf(laughter-1,laughter-2,laughter-3)
 ```
 
-Clara can then call `<sfx>laughter</sfx>`. Choices can appear anywhere in a
+Clara can then call `play_sfx` with `sequence: "laughter"`. Choices can appear anywhere in a
 sequence, and can reference other presets. Each occurrence makes a separate
 draw; consecutive plays may choose the same alternative. Every alternative is
 validated before playback, including branches that are not selected. Available
 presets can contain private alternatives. Use commas without spaces
 inside `oneOf(...)`; pauses remain separate sequence steps.
 
-The resulting sequence uses the same syntax as inline SFX, for example:
+The resulting sequence uses the same syntax as `play_sfx`, for example:
 
 ```text
 laugh pause-1s clean-throat-hard pause-500ms laugh-hard pause-100ms chuckle
@@ -95,8 +95,7 @@ are offered as default breathing sounds in Settings. Every loop cycle makes fres
 each time, until stopped. Host loops decode the referenced samples once and choose
 new sequences without rendering or inference between cycles. Temporary host breathing
 loops expire after **30 seconds**, starting when playback is ready. Override with
-`<sfx duration="20s">fast-nose-breathing</sfx>` or `play_sfx`
-`duration: "20s"`; positive seconds and milliseconds (including `1.5s`) are accepted.
+`play_sfx` with `sequence: "fast-nose-breathing"` and `duration: "20s"`; positive seconds and milliseconds (including `1.5s`) are accepted.
 On expiry, the temporary loop fades out over 300 ms and saved default breathing
 fades in. Speech or a one-shot cancels the temporary state and restores default
 breathing afterward. A replacement loop receives its own deadline; `stop_sfx`
@@ -119,57 +118,37 @@ breathing player's 0.5–120-second range. Speech and foreground SFX pause the l
 Updating the sound library refreshes an active sample-based default. The previous breathing-generation model has been retired; archived audio remains
 available in the media library.
 
-## Clara's inline action
+## Native sound tools
 
-The foreground context's `{{SOUND_CATALOG}}` placeholder automatically supplies
-enabled preset names, descriptions and looping flags beside the inline-action
-guidance. Clara can choose a preset directly without a discovery call. Saving
-edits refreshes that list on the next model request. The prompt omits sequences
-and recording filenames. Custom context overrides need to include the placeholder;
+`play_sfx` plays the same recordings, presets, pauses and random choices:
+
+```json
+{ "sequence": "laugh pause-1s chuckle", "duration": "20s" }
+```
+
+`sequence` is required. `duration` defaults to `30s` for a looping preset called
+alone and does not truncate one-shots. `sound_catalog` lists exact available names;
+`stop_sfx` stops a performance or temporary loop and restores default breathing.
+One-shot results confirm finished playback; loop results confirm startup.
+
+The foreground context's `{{SOUND_CATALOG}}` placeholder supplies enabled preset
+names, descriptions and looping flags. Clara can choose a preset directly without
+a discovery call. Saved edits appear on the next model request. The prompt omits
+sequences and recording filenames. Custom context overrides need the placeholder;
 see [context templates](context.md#sound_catalog).
 
-Discover `sound_catalog` for detailed sequences and separately enabled recordings.
-Clara can then write:
+Playback validates the complete sequence before starting. Inspect a pending job
+instead of requesting the same performance again. Concurrent foreground audio
+uses the existing playback reservation.
 
-```xml
-<sfx>laugh pause-1s clean-throat-hard pause-500ms chuckle</sfx>
-```
-
-Or call a saved preset by name:
-
-```xml
-<sfx>relaxed-breathing</sfx>
-```
-
-Multiple `<sfx>` elements in one response play in their authored order. Each
-one-shot finishes before the next starts. A looping preset keeps its configured
-duration before the following element starts; explicit stops, speech and manual
-replacements can end it sooner. A new response can replace the previous response's
-breathing state as usual. The last loop returns to default breathing on expiry.
-
-The shared inline-action system maps this hidden body to `play_sfx`. Playback
-validates the complete sequence, snapshots the chosen recordings and renders
-sample-accurate silence before starting host playback. `play_sfx` waits for the
-one-shot performance to finish before returning its completed receipt. For a looping preset called alone, completion
-confirms startup; the loop continues independently until its duration expires or it is replaced. Inspect the
-existing job instead of requesting it again.
-Chat renders a saved `<sfx>` action as a text-sized amber **▶** inline in the response. Clicking it
-recreates the saved sequence and duration on **Clara's selected speakers**, with
-fresh random choices. It uses the current library; renamed or deleted references
-report the error on hover and to assistive technology. Automatic playback of a new action remains unchanged.
-Opening or reloading history never plays sounds. Replay waits while the original
-action is pending, preserving its automatic playback. Each manual replay has its own
-**Stop** control; stopping it or leaving the chat cannot cancel a later automatic
-sound or replacement loop. Loop replay ends on expiry or foreground replacement,
-then returns to default breathing. The sound name and original receipt are available on hover; playback shows **■**
-in the same place. Replays do not add or change chat history.
-
-Concurrent foreground audio is rejected by the existing playback reservation.
-The supplied `sfx` definition installs on startup only once; an existing standard SFX binding receives
-the duration property additively, preserving custom fields and archiving its
-previous revision. Later edits and deliberate deletion of `~/.clara/shortcodes/sfx.json` are preserved. Ordinary
-inline-action permissions and quoted/history protections apply. See
-[inline actions](shortcodes.md).
+Chat renders `play_sfx` as a text-sized amber **▶**. Clicking it recreates the
+saved sequence and duration on **Clara's selected speakers**, using the current
+library and fresh random choices. Missing or renamed sounds report an error on
+hover and to assistive technology. Opening or reloading history never plays audio.
+Replay waits for the original job to finish. Each manual replay has its own
+**Stop** control, shown as **■**; stopping it or leaving the chat cannot cancel a
+later sound or replacement loop. Loop replay ends on expiry or foreground
+replacement, then returns to default breathing. Replays do not change chat history.
 
 ## Storage and API
 

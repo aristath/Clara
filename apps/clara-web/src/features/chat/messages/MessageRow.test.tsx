@@ -64,20 +64,18 @@ describe("chat/MessageRow", () => {
 		})
 		expect(document.body.querySelector(".tool-receipt-panel pre")?.textContent).toContain("run_playbook")
 	})
-	it("joins prose around sounds across hidden receipts, preserving paragraph boundaries", async () => {
+	it("preserves prose and paragraph boundaries around native sounds and receipts", async () => {
 		const sound = {
 			type: "tool_call",
 			id: "sound",
 			name: "play_sfx",
 			args: { sequence: "laugh" },
-			shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", revision: "v1", notes: [] },
 		}
 		const receipt = {
 			type: "tool_result",
 			id: "sound",
 			name: "play_sfx",
 			result: "Done",
-			shortcode: { name: "sfx", callId: "sound", status: "completed" },
 		}
 		view = await renderUi(
 			row({
@@ -86,9 +84,8 @@ describe("chat/MessageRow", () => {
 					parts: [
 						{ type: "text", text: "# Heading\n\nFirst paragraph.\n\nHere is **a sound** " },
 						sound,
-						{ type: "text", text: " and mo" },
 						receipt,
-						{ type: "text", text: "re prose.\n\nAnother paragraph." },
+						{ type: "text", text: " and more prose.\n\nAnother paragraph." },
 					],
 				}),
 			}),
@@ -116,7 +113,6 @@ describe("chat/MessageRow", () => {
 							id: "sound",
 							name: "play_sfx",
 							args: { sequence: "laugh" },
-							shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", revision: "v1", notes: [] },
 						},
 						{ type: "text", text: "\n\nAfter" },
 					],
@@ -128,7 +124,6 @@ describe("chat/MessageRow", () => {
 	})
 
 	it.each([
-		"sfx",
 		"presence",
 		"remember",
 		"image",
@@ -143,7 +138,7 @@ describe("chat/MessageRow", () => {
 		const call = {
 			type: "tool_call",
 			id: "action",
-			name: name === "sfx" ? "play_sfx" : "backend",
+			name: "backend",
 			args: { sequence: "laugh" },
 			shortcode: { name, raw: `<${name}>example</${name}>`, revision: "test", notes: [] },
 		}
@@ -169,7 +164,7 @@ describe("chat/MessageRow", () => {
 		const prose = view.container.querySelector(".chat-message-content.markdown-content")!
 		expect(prose).toBeTruthy()
 		expect(prose.querySelectorAll(".markdown-content")).toHaveLength(0)
-		expect(prose.querySelector(name === "sfx" ? ".sfx-play-button" : ".shortcode-details")).toBeTruthy()
+		expect(prose.querySelector(".shortcode-details")).toBeTruthy()
 		expect(prose.querySelectorAll(":scope > p")).toHaveLength(1)
 		expect(prose.querySelector(".tool-details, .sfx-play-button")?.parentElement).toBe(prose.querySelector("p"))
 		expect(prose.querySelector(".markdown-segments, .text")).toBeNull()
