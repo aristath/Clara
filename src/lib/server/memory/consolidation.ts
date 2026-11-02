@@ -58,7 +58,12 @@ export function revisionInputFits(settings: Settings, input: RevisionInput, wind
 	)
 	const data = estimateRequestSafetyTokens([{ role: "user", content: JSON.stringify(input) }])
 	const contract = estimateRequestSafetyTokens([
-		{ role: "user", content: JSON.stringify(revisionResponseFormat(input.existing).json_schema.schema) },
+		{
+			role: "user",
+			content: JSON.stringify(
+				revisionResponseFormat(input.existing, input.focus ? undefined : input.incoming).json_schema.schema,
+			),
+		},
 	])
 	return instructions + contract + data * 3 + contextSafetyMargin(window) < window
 }
@@ -159,7 +164,8 @@ export async function processMemoryCapture(
 				: reviewedMemoryPublisher(engine, selected.incoming, documents, false, signal),
 			draftCache.agent,
 		)
-		if (!reviewed.needs_context.length) validateRevisionPlan(reviewed, documents)
+		if (!reviewed.needs_context.length)
+			validateRevisionPlan(reviewed, documents, input.focus ? undefined : selected.incoming)
 		return reviewed
 	}
 	for (;;) {
@@ -190,57 +196,63 @@ export async function processMemoryCapture(
 			const portions = await checked(routing, [], {})
 			if (portions.needs_context.length || portions.memories.some((m) => m.replaces.length))
 				throw new Error("Invalid focused routing result")
-			const combined: RevisionPlan = { memories: [], needs_context: [] },
-				previous = new Map<string, EngineDocument>()
-			for (const portion of portions.memories) {
-				const routed: EngineDocument = {
-					...selected.incoming,
-					record: {
-						...selected.incoming.record,
-						body: portion.text,
-						taxonomies: {
-							...portion.taxonomies,
-							subject: [{ type: "text", text: portion.subject }],
-							aliases: portion.aliases.map((text) => ({ type: "text", text })),
+			if (portions.discard.length) {
+				plan = portions
+				selected = { incoming: selected.incoming, documents: [] }
+			} else {
+				const combined: RevisionPlan = { memories: [], discard: [], needs_context: [] },
+					previous = new Map<string, EngineDocument>()
+				for (const portion of portions.memories) {
+					const routed: EngineDocument = {
+						...selected.incoming,
+						record: {
+							...selected.incoming.record,
+							body: portion.text,
+							taxonomies: {
+								...portion.taxonomies,
+								subject: [{ type: "text", text: portion.subject }],
+								aliases: portion.aliases.map((text) => ({ type: "text", text })),
+							},
 						},
-					},
-				}
-				const found = await revisionCandidates(
-					engine,
-					capture,
-					signal,
-					[portion.subject, ...portion.aliases],
-					beforeRequest,
-					routed,
-				)
-				// Direct known subjects take priority over merely similar accounts when context is constrained.
-				const labels = new Set([portion.subject, ...portion.aliases].map(subjectKey))
-				const direct = found.documents.filter((d) =>
-					[
-						...subjectLabels(d),
-						...(d.record.taxonomies?.people ?? []).flatMap((v) =>
-							v.type === "text" && v.text ? [v.text] : [],
-						),
-					].some((l) => labels.has(subjectKey(l))),
-				)
-				const docs = direct.length ? direct : found.documents
-				const focus: RevisionInput = {
-					incoming: input.incoming,
-					focus: { subject: portion.subject, text: portion.text },
-					existing: docs.map(account),
-					searched: [portion.subject, ...portion.aliases],
-				}
-				if (!revisionInputFits(settings, focus, window))
-					throw new Error(
-						`A subject exceeds the model context (${docs.length} accounts, ${JSON.stringify(focus).length} characters, ${window} tokens); its complete incoming account remains pending`,
+					}
+					const found = await revisionCandidates(
+						engine,
+						capture,
+						signal,
+						[portion.subject, ...portion.aliases],
+						beforeRequest,
+						routed,
 					)
-				const reviewed = await checked(focus, docs, {})
-				combined.memories.push(...reviewed.memories)
-				combined.needs_context.push(...reviewed.needs_context)
-				for (const doc of docs) previous.set(doc.record.id, doc)
+					// Direct known subjects take priority over merely similar accounts when context is constrained.
+					const labels = new Set([portion.subject, ...portion.aliases].map(subjectKey))
+					const direct = found.documents.filter((d) =>
+						[
+							...subjectLabels(d),
+							...(d.record.taxonomies?.people ?? []).flatMap((v) =>
+								v.type === "text" && v.text ? [v.text] : [],
+							),
+						].some((l) => labels.has(subjectKey(l))),
+					)
+					const docs = direct.length ? direct : found.documents
+					const focus: RevisionInput = {
+						incoming: input.incoming,
+						focus: { subject: portion.subject, text: portion.text },
+						existing: docs.map(account),
+						searched: [portion.subject, ...portion.aliases],
+					}
+					if (!revisionInputFits(settings, focus, window))
+						throw new Error(
+							`A subject exceeds the model context (${docs.length} accounts, ${JSON.stringify(focus).length} characters, ${window} tokens); its complete incoming account remains pending`,
+						)
+					const reviewed = await checked(focus, docs, {})
+					combined.memories.push(...reviewed.memories)
+					combined.discard.push(...reviewed.discard)
+					combined.needs_context.push(...reviewed.needs_context)
+					for (const doc of docs) previous.set(doc.record.id, doc)
+				}
+				plan = { ...combined, needs_context: [...new Set(combined.needs_context)] }
+				selected = { incoming: selected.incoming, documents: [...previous.values()] }
 			}
-			plan = { ...combined, needs_context: [...new Set(combined.needs_context)] }
-			selected = { incoming: selected.incoming, documents: [...previous.values()] }
 		}
 		signal?.throwIfAborted()
 		if (plan.needs_context.length) {

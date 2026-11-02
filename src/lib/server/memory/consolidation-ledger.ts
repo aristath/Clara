@@ -18,7 +18,14 @@ interface Alias {
 export interface ConsolidationTransaction {
 	receipt?: { key: string; ids: string[] }
 	writes: { record: MarkdownRecord & { id: string }; before?: string }[]
-	retire: { id: string; hash: string; target: string; operation?: string; created_at?: string; updated_at?: string }[]
+	retire: {
+		id: string
+		hash: string
+		target?: string
+		operation?: string
+		created_at?: string
+		updated_at?: string
+	}[]
 	capture?: string
 	/** Completed organization checks, committed with the replacement records. */
 	organized?: Record<string, string>
@@ -142,12 +149,13 @@ export async function recoverConsolidation(
 				throw new Error("Memory changed during consolidation retirement; record retained")
 			await engine.raw("delete", { id: retired.id, expected_hash: retired.hash })
 		}
-		writeChatRecord(aliasPath(engine.root, retired.id), {
-			target: retired.target,
-			...(retired.operation ? { operation: retired.operation } : {}),
-			created_at: retired.created_at,
-			updated_at: retired.updated_at,
-		})
+		if (retired.target)
+			writeChatRecord(aliasPath(engine.root, retired.id), {
+				target: retired.target,
+				...(retired.operation ? { operation: retired.operation } : {}),
+				created_at: retired.created_at,
+				updated_at: retired.updated_at,
+			})
 	}
 	// Network inference never belongs in read-time recovery. Published accounts remain
 	// readable/editable while an embedding refresh is deferred.
@@ -166,7 +174,10 @@ function finishTransaction(root: string, ledger: Ledger): void {
 		else delete ledger.pending[id]
 	}
 	if (tx.organized) ledger.organized = { ...ledger.organized, ...tx.organized }
-	for (const retired of tx.retire) if (ledger.organized) delete ledger.organized[retired.id]
+	for (const retired of tx.retire) {
+		if (ledger.organized) delete ledger.organized[retired.id]
+		delete ledger.pending[retired.id]
+	}
 	delete ledger.transaction
 	writeConsolidation(root, ledger)
 }

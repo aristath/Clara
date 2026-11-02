@@ -4,7 +4,7 @@ import { validateMemoryRevision } from "./revision-model"
 import { memoryText } from "./records"
 import { digest, publicationDigest } from "./record-digest"
 import { memoryId } from "./identity"
-import { subjectLabels, subjectKey, textLabels } from "./revision-candidates"
+import { subjectKey, textLabels } from "./revision-candidates"
 import {
 	commitConsolidation,
 	finishConsolidation,
@@ -41,10 +41,22 @@ function mergeMetadata(left: Record<string, unknown>, right: Record<string, unkn
 	}
 	return result
 }
-export function validateRevisionPlan(plan: RevisionPlan, documents: EngineDocument[]): void {
+export function validateRevisionPlan(plan: RevisionPlan, documents: EngineDocument[], incoming?: EngineDocument): void {
 	const ids = new Set(documents.map((d) => d.record.id))
 	if (plan.needs_context.length) throw new Error("The revision needs additional context")
-	if (!plan.memories.length) throw new Error("The incoming account has not been accounted for")
+	if (!plan.memories.length && !plan.discard.length)
+		throw new Error("The incoming account has not been accounted for")
+	const replaced = new Set(plan.memories.flatMap((m) => m.replaces)),
+		discarded = new Set<string>()
+	for (const { id, reason } of plan.discard) {
+		if ((!ids.has(id) && incoming?.record.id !== id) || discarded.has(id) || replaced.has(id) || !reason?.trim())
+			throw new Error("Discard must name a supplied memory once, with a reason, and cannot also replace it")
+		if (incoming?.record.id === id && plan.memories.length)
+			throw new Error("Discard an incoming account only when none of its information is retained")
+		discarded.add(id)
+	}
+	if (incoming && !plan.memories.length && !discarded.has(incoming.record.id))
+		throw new Error("The incoming account must be retained or explicitly discarded")
 	for (const revision of plan.memories) {
 		validateMemoryRevision(revision)
 		if (new Set(revision.replaces).size !== revision.replaces.length)
@@ -76,14 +88,7 @@ function recordFor(
 		links: unique(documents.flatMap((d) => d.record.links ?? [])),
 		extra: { ...winner.record.extra, ...(Object.keys(metadata).length ? { metadata } : {}) },
 	}
-	const named = new Set([revision.subject, ...revision.aliases].map((s) => s.normalize("NFKC").trim().toLowerCase()))
-	const aliases = unique([
-		revision.subject,
-		...revision.aliases,
-		...inputs
-			.filter((d) => subjectLabels(d).some((s) => named.has(s.normalize("NFKC").trim().toLowerCase())))
-			.flatMap(subjectLabels),
-	])
+	const aliases = unique([revision.subject, ...revision.aliases])
 	record.taxonomies = {
 		...revision.taxonomies,
 		subject: [{ type: "text", text: revision.subject }],
@@ -98,8 +103,6 @@ function recordFor(
 			if (refs.length) record.taxonomies[name] = unique([...(record.taxonomies[name] ?? []), ...refs])
 		}
 
-	const tags = unique(documents.flatMap((d) => d.record.taxonomies?.tags ?? []))
-	if (tags.length) record.taxonomies.tags = unique([...(record.taxonomies.tags ?? []), ...tags])
 	record.extra!.publication_sha256 = publicationDigest(record)
 	return record
 }
@@ -137,13 +140,13 @@ export async function publishRevisions(
 	organization = false,
 	receiptKey?: string,
 ): Promise<void> {
-	validateRevisionPlan(plan, previous)
+	validateRevisionPlan(plan, previous, organization ? undefined : incoming)
 	if (organization && plan.memories.some((m) => !m.replaces.length))
 		throw new Error("Every organized account must identify its source memories")
 	const byId = new Map(previous.map((d) => [d.record.id, d])),
 		usedIds = new Set<string>()
 	const outputs: { record: MarkdownRecord & { id: string }; before?: string }[] = [],
-		retired = new Map<string, { doc: EngineDocument; target: string }>()
+		retired = new Map<string, { doc: EngineDocument; target?: string }>()
 	const resultingIds: string[] = [],
 		embed = new Set<string>()
 	let incomingUsed = organization
@@ -195,28 +198,32 @@ export async function publishRevisions(
 	}
 	// A source can be partitioned into chapters. Any source retained by an output is still live.
 	for (const id of usedIds) retired.delete(id)
-	if (!incomingUsed) retired.set(incoming.record.id, { doc: incoming, target: resultingIds[0] })
-	const aliases = new Map([...retired].map(([id, { target }]) => [id, target]))
+	if (!incomingUsed && resultingIds.length)
+		retired.set(incoming.record.id, { doc: incoming, target: resultingIds[0] })
+	for (const { id } of plan.discard) retired.set(id, { doc: byId.get(id) ?? incoming })
+	const aliases = new Map([...retired].flatMap(([id, { target }]) => (target ? [[id, target] as const] : [])))
 	for (const write of outputs) {
 		write.record = remap(write.record, aliases)
 		write.record.extra!.publication_sha256 = publicationDigest(write.record)
 	}
-	const all = await engine.run("query", { limit: Number.MAX_SAFE_INTEGER }, { signal })
-	const others = await engine.run(
-		"get-many",
-		{
-			ids: all.items
-				.map((i) => i.id)
-				.filter((id) => !retired.has(id) && !outputs.some((w) => w.record.id === id)),
-		},
-		{ signal },
-	)
-	for (const doc of others.items) {
-		const record = remap(doc.record, aliases)
-		if (digest(record) !== digest(doc.record)) {
-			record.extra = { ...record.extra, publication_sha256: publicationDigest(record) }
-			outputs.push({ record, before: doc.hash })
-			if (searchable(record) !== searchable(doc.record)) embed.add(record.id)
+	if (aliases.size) {
+		const all = await engine.run("query", { limit: Number.MAX_SAFE_INTEGER }, { signal })
+		const others = await engine.run(
+			"get-many",
+			{
+				ids: all.items
+					.map((i) => i.id)
+					.filter((id) => !retired.has(id) && !outputs.some((w) => w.record.id === id)),
+			},
+			{ signal },
+		)
+		for (const doc of others.items) {
+			const record = remap(doc.record, aliases)
+			if (digest(record) !== digest(doc.record)) {
+				record.extra = { ...record.extra, publication_sha256: publicationDigest(record) }
+				outputs.push({ record, before: doc.hash })
+				if (searchable(record) !== searchable(doc.record)) embed.add(record.id)
+			}
 		}
 	}
 	const tx: ConsolidationTransaction = {
@@ -270,7 +277,7 @@ export function reviewedMemoryPublisher(
 		if (ledger.transaction) {
 			if (ledger.transaction.receipt?.key !== key) throw new Error("Another memory publication is unfinished")
 			await finishConsolidation(engine, signal)
-		} else if (organization && !plan.memories.length) {
+		} else if (organization && !plan.memories.length && !plan.discard.length) {
 			await memoryLock(engine.root, async () => {
 				for (const doc of documents)
 					if ((await engine.raw("get", { id: doc.record.id })).hash !== doc.hash)

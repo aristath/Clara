@@ -17,7 +17,7 @@ let server: Server,
 	release: () => void,
 	time: number,
 	busy: boolean
-let completion: "normal" | "empty" | "interrupted" | "length" | "malformed-review" = "normal"
+let completion: "normal" | "empty" | "interrupted" | "length" | "malformed-review" | "discard" = "normal"
 const workers: MemoryConsolidator[] = []
 beforeEach(async () => {
 	completion = "normal"
@@ -81,12 +81,13 @@ beforeEach(async () => {
 					return
 				}
 				const payload = JSON.parse((body.messages as { content: string }[])[1].content) as {
-					incoming: { text: string }
+					incoming: { id: string; text: string }
 					memories?: { id: string; text: string; word_count: number }[]
 					existing: { id: string; text: string }[]
 					proposed?: unknown
 				}
 				const result = {
+					discard: [] as { id: string; reason: string }[],
 					memories: payload.memories
 						? []
 						: [
@@ -103,6 +104,12 @@ beforeEach(async () => {
 								},
 							],
 					needs_context: [],
+				}
+				if (completion === "discard") {
+					result.memories = []
+					result.discard = [
+						{ id: payload.incoming.id, reason: "A transient activity log with no lasting substance." },
+					]
 				}
 				res.writeHead(200, { "content-type": "application/json" })
 				res.end(
@@ -304,10 +311,10 @@ it("organizes existing accounts through all four isolated MAGI requests with nor
 	await w.tick()
 	expect(requests).toHaveLength(5)
 	const first: unknown = JSON.parse((requests[0].messages as { content: string }[])[1].content)
-	expect(first).toMatchObject({ target_words: 500, memories: [{ word_count: 4 }] })
+	expect(first).toMatchObject({ memories: [{ word_count: 4 }] })
 	expect(first).not.toHaveProperty("incoming")
 	const review = (requests[1].messages as { content: string }[])[1].content
-	expect(review).toContain('"proposed":{"memories":[],"needs_context":[]}')
+	expect(review).toContain('"proposed":{"memories":[],"discard":[],"needs_context":[]}')
 	for (const request of requests.slice(1, 4)) {
 		expect(request.messages).toHaveLength(2)
 		expect(request.tools).toBeUndefined()
@@ -376,3 +383,21 @@ it("stops held organization inference at 06:00, preserves its source, and resume
 	expect(requests).toHaveLength(6)
 	expect(readConsolidation(engine.root).organized?.[source.id]).toBeTruthy()
 }, 15000)
+
+it("publishes a discard-only incoming proposal only after independent MAGI approval", async () => {
+	completion = "discard"
+	const e = markdownMemoryEngine(settings)
+	const incoming = await users.runWithUserContext("revision-worker", () =>
+		createMemoryRecord(e, { body: "A transient activity log." }),
+	)
+	await worker(0).tick()
+	expect(requests).toHaveLength(5)
+	expect(readConsolidation(e.root).pending).toEqual({})
+	expect(readConsolidation(e.root).receipt?.ids).toEqual([])
+	await expect(e.run("get", { id: incoming.id })).rejects.toMatchObject({ code: "not_found" })
+	for (const request of requests.slice(1, 4)) {
+		const material = (request.messages as { content: string }[])[1].content
+		expect(material).toContain('"discard":[{"id":"' + incoming.id + '"')
+		expect(material).toContain("Do not discard Aristeidis’s personal history")
+	}
+})

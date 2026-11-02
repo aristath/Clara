@@ -238,7 +238,8 @@ func (s *store) saveDevice(value any, editor bool) any {
 	schema.Set("workspace", "retired")
 	schema.Set("defaultBreathingPreset", "retired")
 	memorySchema := object(schema.Get("memoryStore"))
-	for _, key := range []string{"organizationPrompt", "organizationTargetWords", "organizationNeighbors", "splittingPrompt", "consolidationPrompt"} {
+	memorySchema.Set("organizationTargetWords", "retired")
+	for _, key := range []string{"organizationPrompt", "organizationNeighbors", "splittingPrompt", "consolidationPrompt"} {
 		memorySchema.Set(key, "recognized")
 	}
 	data := preserveUnknown(raw, saved, schema)

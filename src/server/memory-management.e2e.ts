@@ -274,10 +274,10 @@ it("edits both revision prompts, preserves them across reload and restores defau
 	const writer = page.getByRole("textbox", { name: "Revision prompt", exact: true }),
 		reviewer = page.getByRole("textbox", { name: "Review prompt", exact: true })
 	await writer.waitFor()
-	await expect.poll(() => writer.inputValue()).toContain("Incorporate the incoming account")
+	await expect.poll(() => writer.inputValue()).toContain("Incorporate the meaningful incoming material")
 	const originalWriter = await writer.inputValue(),
 		originalReviewer = await reviewer.inputValue()
-	expect(originalReviewer).toContain("Review the proposed plan")
+	expect(originalReviewer).toContain("Review the proposal against the supplied current memories")
 	await writer.fill("Preserve the complete subject account and its voice.")
 	await reviewer.fill("Review previous, incoming and proposed accounts; repair missing meaning.")
 	let saved = page.waitForResponse((r) => r.url().endsWith("/api/settings/device") && r.request().method() === "POST")

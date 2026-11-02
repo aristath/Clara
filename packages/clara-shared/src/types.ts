@@ -616,7 +616,6 @@ export interface DeviceSettings {
 		revisionPrompt?: string
 		reviewPrompt?: string
 		organizationPrompt?: string
-		organizationTargetWords?: number
 		organizationNeighbors?: number
 		userId?: string
 		collectionName?: string

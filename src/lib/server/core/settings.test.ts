@@ -157,14 +157,15 @@ describe("settings ownership", () => {
 		})
 		expect(loaded.memoryStore).not.toHaveProperty("splittingPrompt")
 		expect(loaded.memoryStore).not.toHaveProperty("consolidationPrompt")
+		expect(loaded.memoryStore).not.toHaveProperty("organizationTargetWords")
 		expect(persistedDeviceSettings().memoryStore).toHaveProperty("splittingPrompt")
 		saveDeviceSettings(loaded)
 		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("splittingPrompt")
 		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("consolidationPrompt")
+		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("organizationTargetWords")
 		expect(loadDeviceSettings().memoryStore?.revisionPrompt).toBe("New revision instruction.")
 		expect(loadDeviceSettings().memoryStore).toMatchObject({
 			organizationPrompt: "Organize existing memories.",
-			organizationTargetWords: 600,
 			organizationNeighbors: 10,
 		})
 	})

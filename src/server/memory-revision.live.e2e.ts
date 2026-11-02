@@ -153,6 +153,7 @@ it.skipIf(!testConfig.memoryRevisionLive)(
 			await processMemoryCapture(settings, correction.id, undefined, async (input, proposed, signal, window) => {
 				if (!proposed)
 					return {
+						discard: [],
 						memories: input.existing.map((m) => ({
 							title: m.title ?? m.subject ?? "Existing account",
 							subject: m.subject ?? "Existing account",

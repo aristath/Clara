@@ -26,7 +26,6 @@ export function memorySettingsDraft(settings: Settings) {
 		memoryRevisionPrompt: settings.memoryStore?.revisionPrompt,
 		memoryReviewPrompt: settings.memoryStore?.reviewPrompt,
 		memoryOrganizationPrompt: config.organizationPrompt,
-		memoryOrganizationTargetWords: config.organizationTargetWords ?? 500,
 		memoryOrganizationNeighbors: config.organizationNeighbors ?? 8,
 		memoryScope: config.userId ?? "",
 		memoryCollection: config.collectionName ?? "",
@@ -64,14 +63,10 @@ export function memoryStoreFromDraft(draft: MemorySettingsDraft, settings: Setti
 	const promptsChanged = (Object.keys(promptFields) as (keyof typeof promptFields)[]).filter(
 		(key) => draft[key] !== before[key],
 	)
-	const organizationChanged =
-		draft.memoryOrganizationTargetWords !== before.memoryOrganizationTargetWords ||
-		draft.memoryOrganizationNeighbors !== before.memoryOrganizationNeighbors
+	const organizationChanged = draft.memoryOrganizationNeighbors !== before.memoryOrganizationNeighbors
 	if (!changed.length && !dimensionsChanged && !promptsChanged.length && !organizationChanged)
 		return settings.memoryStore
 	const store = { ...settings.memoryStore }
-	if (draft.memoryOrganizationTargetWords !== before.memoryOrganizationTargetWords)
-		store.organizationTargetWords = draft.memoryOrganizationTargetWords
 	if (draft.memoryOrganizationNeighbors !== before.memoryOrganizationNeighbors)
 		store.organizationNeighbors = draft.memoryOrganizationNeighbors
 	for (const key of promptsChanged) {
@@ -179,17 +174,10 @@ export function MemorySettings({
 						memories after incoming accounts.
 					</Text>
 					<Text size="sm" c="dimmed">
-						The word target encourages coherent accounts without forcing a split. Embedding matches are
-						candidates; unrelated memories stay untouched.
+						Memory length follows its purpose and substance. Embedding matches are candidates; unrelated
+						memories stay untouched.
 					</Text>
 					<SimpleGrid cols={{ base: 1, sm: 2 }}>
-						<NumberInput
-							label="Memory word target (soft)"
-							min={1}
-							allowDecimal={false}
-							value={draft.memoryOrganizationTargetWords}
-							onChange={(value) => onChange({ memoryOrganizationTargetWords: Number(value) || 500 })}
-						/>
 						<NumberInput
 							label="Related candidates per organization"
 							min={1}

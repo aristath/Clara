@@ -187,7 +187,9 @@ export async function memoryAgent(
 	state: MemoryAgentState = {},
 ): Promise<RevisionPlan> {
 	let result: RevisionPlan | undefined
-	const schema = revisionResponseFormat(accounts).json_schema.schema
+	const incoming = "incoming" in input ? (input.incoming as { id: string }) : undefined
+	const discardIncoming = incoming && !("focus" in input)
+	const schema = revisionResponseFormat(accounts, discardIncoming ? incoming : undefined).json_schema.schema
 	const parameters = {
 		...schema,
 		properties: { ...schema.properties, rationale: { type: "string" } },
@@ -212,12 +214,23 @@ export async function memoryAgent(
 			done: () => !!result,
 			run: async (_name, args) => {
 				const proposal = parseRevisionPlan(
-					JSON.stringify({ memories: args.memories, needs_context: args.needs_context ?? [] }),
+					JSON.stringify({
+						memories: args.memories,
+						discard: args.discard ?? [],
+						needs_context: args.needs_context ?? [],
+					}),
 				)
 				const ids = new Set(accounts.map((account) => account.id))
 				if (proposal.memories.some((memory) => memory.replaces.some((id) => !ids.has(id))))
 					throw new Error("A proposal can replace only supplied source memories")
-				if ("incoming" in input && !proposal.memories.length && !proposal.needs_context.length)
+				if (proposal.discard.some((d) => !ids.has(d.id) && (!discardIncoming || incoming.id !== d.id)))
+					throw new Error("A proposal can discard only supplied memories")
+				if (
+					incoming &&
+					!proposal.memories.length &&
+					!proposal.discard.some((d) => d.id === incoming.id) &&
+					!proposal.needs_context.length
+				)
 					throw new Error("The incoming account needs a complete proposed memory")
 				if ("anchor" in input && proposal.memories.some((memory) => !memory.replaces.length))
 					throw new Error("Organized memories must identify their source accounts")

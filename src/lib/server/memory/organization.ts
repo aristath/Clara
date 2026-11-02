@@ -19,7 +19,6 @@ export interface OrganizationInput {
 	anchor: string
 	feedback?: string
 	searched: string[]
-	target_words: number
 	memories: (RevisionAccount & { word_count: number })[]
 }
 export type OrganizationRequest = (
@@ -48,7 +47,6 @@ export interface OrganizationProposal {
 
 export function organizationSettings(settings: Settings) {
 	return {
-		targetWords: Math.max(1, Math.round(settings.memoryStore?.organizationTargetWords ?? 500)),
 		neighbors: Math.max(1, Math.round(settings.memoryStore?.organizationNeighbors ?? 8)),
 		prompt: settings.memoryStore?.organizationPrompt?.trim()
 			? settings.memoryStore.organizationPrompt
@@ -84,10 +82,6 @@ export function memoryOrganizer(
 					material: JSON.stringify({
 						...input,
 						proposed,
-						proposed_word_counts: proposed.memories.map((m) => ({
-							title: m.title,
-							words: memoryWordCount(m.text),
-						})),
 					}),
 				}),
 				{ signal, reasoningEffort: "xhigh" },
@@ -112,10 +106,9 @@ export function memoryOrganizer(
 	}
 }
 
-function inputFor(anchor: string, documents: EngineDocument[], target: number): OrganizationInput {
+function inputFor(anchor: string, documents: EngineDocument[]): OrganizationInput {
 	return {
 		anchor,
-		target_words: target,
 		searched: [],
 		memories: documents.map((d) => ({
 			id: d.record.id,
@@ -202,7 +195,7 @@ export async function prepareMemoryOrganization(
 		for (const doc of candidates) {
 			if (documents.some((d) => d.record.id === doc.record.id)) continue
 			const group = [...documents, doc]
-			if (fits(settings, inputFor(anchorId, group, config.targetWords), window)) documents = group
+			if (fits(settings, inputFor(anchorId, group), window)) documents = group
 		}
 	}
 	beforeRequest()
@@ -210,7 +203,7 @@ export async function prepareMemoryOrganization(
 	const searched = new Set<string>()
 	const organize = request ?? memoryOrganizer(settings)
 	for (;;) {
-		let input: OrganizationInput = { ...inputFor(anchorId, documents, config.targetWords), searched: [...searched] }
+		let input: OrganizationInput = { ...inputFor(anchorId, documents), searched: [...searched] }
 		const key = digest({
 			input,
 			hashes: documents.map((d) => d.hash),
@@ -266,7 +259,7 @@ export async function prepareMemoryOrganization(
 			}
 		}
 		if (!reviewed.needs_context.length) {
-			if (reviewed.memories.length) {
+			if (reviewed.memories.length || reviewed.discard.length) {
 				validateRevisionPlan(reviewed, documents)
 				if (reviewed.memories.some((m) => !m.replaces.length))
 					throw new Error("Organized memories must identify their source accounts")
@@ -296,7 +289,7 @@ export async function applyMemoryOrganization(
 ) {
 	if (proposal.reviewed.needs_context.length) throw new Error("Organization still needs context; no changes applied")
 	const anchor = proposal.documents.find((d) => d.record.id === proposal.input.anchor)!
-	if (proposal.reviewed.memories.length) {
+	if (proposal.reviewed.memories.length || proposal.reviewed.discard.length) {
 		await publishRevisions(engine, anchor, proposal.documents, proposal.reviewed, signal, true)
 	} else {
 		await memoryLock(engine.root, async () => {
@@ -332,7 +325,6 @@ export async function processMemoryOrganization(
 		{ ids: page.items.filter((m) => !ledger.pending[m.id]).map((m) => m.id) },
 		{ signal },
 	)
-	const target = organizationSettings(settings).targetWords
 	const ordered = items
 		.filter(
 			(d) =>
@@ -343,11 +335,7 @@ export async function processMemoryOrganization(
 		.sort((a, b) => {
 			const aWords = memoryWordCount(memoryText(a.record)),
 				bWords = memoryWordCount(memoryText(b.record))
-			return (
-				Number(bWords > target) - Number(aWords > target) ||
-				bWords - aWords ||
-				a.record.id.localeCompare(b.record.id)
-			)
+			return bWords - aWords || a.record.id.localeCompare(b.record.id)
 		})
 	if (!ordered.length) return false
 	cache.active = { root: engine.root, id: ordered[0].record.id }

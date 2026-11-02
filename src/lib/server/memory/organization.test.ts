@@ -26,7 +26,7 @@ vi.mock("../tools/workflows/runtime", () => ({ runMagiJob: vi.fn() }))
 
 let root: string, server: Server, engine: MarkdownMemoryEngine, settings: Settings
 let embedded: string[], embeddingFails: boolean
-const plan = (memories: MemoryRevision[] = []): RevisionPlan => ({ memories, needs_context: [] })
+const plan = (memories: MemoryRevision[] = []): RevisionPlan => ({ discard: [], memories, needs_context: [] })
 const revision = (title: string, text: string, replaces: string[]): MemoryRevision => ({
 	title,
 	text,
@@ -135,12 +135,12 @@ it("reviews no-change decisions and does not repeatedly revisit unchanged memori
 	expect(request).toHaveBeenCalledTimes(4)
 })
 
-it("accepts a reviewed coherent account over the soft target without truncation", async () => {
+it("accepts a reviewed long coherent account without truncation", async () => {
 	const text = Array.from({ length: 620 }, (_, i) => `word${i}`).join(" ")
 	const a = await seed(text)
 	const request = vi.fn<OrganizationRequest>().mockResolvedValue(plan([revision("Long story", text, [a.record.id])]))
 	const proposal = await prepareMemoryOrganization(settings, a.record.id, { request })
-	expect(proposal.input).toMatchObject({ target_words: 500, memories: [{ word_count: 620 }] })
+	expect(proposal.input).toMatchObject({ memories: [{ word_count: 620 }] })
 	await applyMemoryOrganization(settings, proposal)
 	await finishConsolidation(engine)
 	expect(memoryText((await engine.run("get", { id: a.record.id })).record)).toBe(text)
@@ -250,7 +250,7 @@ it("tells the model when requested context found no additional memories", async 
 	const a = await seed("One coherent garden account.")
 	const request = vi
 		.fn<OrganizationRequest>()
-		.mockResolvedValueOnce({ memories: [], needs_context: ["missing story"] })
+		.mockResolvedValueOnce({ discard: [], memories: [], needs_context: ["missing story"] })
 		.mockResolvedValue(plan())
 	const proposal = await prepareMemoryOrganization(settings, a.record.id, { request })
 	expect(request).toHaveBeenCalledTimes(3)
@@ -263,7 +263,6 @@ it("sends complete sources, metadata, counts and the exact proposal to MAGI", as
 	const source = await seed("I think the roses are Rosa canina.")
 	const incoming = {
 		anchor: source.record.id,
-		target_words: 500,
 		searched: [],
 		memories: [
 			{
@@ -280,7 +279,7 @@ it("sends complete sources, metadata, counts and the exact proposal to MAGI", as
 	const [prompt, options] = vi.mocked(runMagiJob).mock.calls[0]
 	expect(prompt).toContain(JSON.stringify(incoming.memories))
 	expect(prompt).toContain(JSON.stringify(proposed))
-	expect(prompt).toContain('"proposed_word_counts"')
+	expect(prompt).not.toContain('"proposed_word_counts"')
 	expect(options?.reasoningEffort).toBe("xhigh")
 })
 it("keeps rejected sources intact and sends MAGI feedback to a fresh writer proposal", async () => {

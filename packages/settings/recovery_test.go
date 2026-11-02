@@ -324,8 +324,8 @@ func TestJavaScriptNumericNormalizationEdges(t *testing.T) {
 		}
 	}
 	value := float64(4503599627370497)
-	got := validateDevice(j.New("mcpServers", []any{}, "llmBaseUrl", "", "llmApiKey", "", "defaultModel", "", "memoryStore", j.New("organizationTargetWords", value)), 1)
-	if object(got.Get("memoryStore")).Get("organizationTargetWords") != value {
+	got := validateDevice(j.New("mcpServers", []any{}, "llmBaseUrl", "", "llmApiKey", "", "defaultModel", "", "memoryStore", j.New("organizationNeighbors", value)), 1)
+	if object(got.Get("memoryStore")).Get("organizationNeighbors") != value {
 		t.Fatal("rounding changed an already integral number")
 	}
 }

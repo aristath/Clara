@@ -87,7 +87,7 @@ it("roundtrips signed zero and non-finite validation results through the native 
 	expect(Object.is(value.contextSize, -0)).toBe(true)
 	expect(value.memoryContext.timeoutMs).toBeNaN()
 	expect(() =>
-		settingsCall("validate-device", { value: { ...base, memoryStore: { organizationTargetWords: "1_000" } } }),
+		settingsCall("validate-device", { value: { ...base, memoryStore: { organizationNeighbors: "1_000" } } }),
 	).toThrow("must be positive")
 })
 it("preserves unknown settings without leaking them into the public view", () => {
