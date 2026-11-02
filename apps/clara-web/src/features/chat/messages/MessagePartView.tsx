@@ -5,6 +5,7 @@ import { ExternalContextParts } from "./ExternalContextParts"
 import { MessageAudio } from "./MessageAudio"
 import { MessageVideo } from "./MessageVideo"
 import { MessageImages } from "./MessageImages"
+import { SfxPart, sfxSource } from "./SfxPart"
 
 /** The same interactive controls are used in prose and in expanded activity lists. */
 export function MessagePartView({
@@ -30,12 +31,19 @@ export function MessagePartView({
 				.filter((value): value is ToolResultPart => value.type === "tool_result")
 				.map((value) => [value.id, value]),
 		)
-		return (
-			<StructuredToolParts
-				parts={[part]}
-				status={part.type === "tool_call" ? toolCallStatus(part, results, streaming) : undefined}
-			/>
-		)
+		const status = part.type === "tool_call" ? toolCallStatus(part, results, streaming) : undefined
+		if (part.type === "tool_call") {
+			const source = sfxSource(part)
+			if (source)
+				return (
+					<SfxPart
+						source={source}
+						receipt={`play_sfx · ${status}`}
+						pending={status !== "completed" && status !== "failed" && status !== "cancelled"}
+					/>
+				)
+		}
+		return <StructuredToolParts parts={[part]} status={status} />
 	}
 	if (part.type === "external_context") return <ExternalContextParts parts={[part]} />
 	if (part.type === "audio") return <MessageAudio part={part} />

@@ -58,7 +58,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/paths")
 })
 
-it("labels whole recordings, previews unsaved presets, persists names, and exposes the same inline vocabulary", async () => {
+it("labels whole recordings, previews unsaved presets, persists names, and exposes the same native tool vocabulary", async () => {
 	await page.goto(`${baseURL}/app/settings`)
 	await page.getByRole("tab", { name: "Sound library", exact: true }).click()
 	await page.getByLabel("Search recordings", { exact: true }).fill("v1-laugh-short-01")
@@ -127,21 +127,10 @@ it("labels whole recordings, previews unsaved presets, persists names, and expos
 		ok: true,
 		data: { sounds: [{ name: "chuckle" }], presets: [{ name: "laughing-pause" }] },
 	})
-	const { validateRecipe } = await import("$lib/server/shortcodes/recipes")
-	const { ShortcodeParser } = await import("$lib/server/shortcodes/parser")
-	const { readFileSync } = await import("node:fs")
-	const recipe = validateRecipe("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
-	const invocations: string[] = [],
-		visible: string[] = []
-	const parser = new ShortcodeParser(
-		[{ recipe, revision: "fixture" }],
-		(text) => visible.push(text),
-		(invocation) => invocations.push(invocation.content),
+	const played = await runWithUserContext("ari", () =>
+		soundTools.find((tool) => tool.name === "play_sfx")!.execute({ sequence: "chuckle pause-1s laughing-pause" }),
 	)
-	await parser.push("Hello <sfx>chuckle pause-1s laughing-pause</sfx> there.")
-	await parser.finish()
-	expect(invocations).toEqual(["chuckle pause-1s laughing-pause"])
-	expect(visible.join("")).toBe("Hello  there.")
+	expect(played).toMatchObject({ ok: true, text: "Sound performance finished on Clara's selected audio output." })
 	expect(pageErrors).toEqual([])
 	await page.setViewportSize({ width: 390, height: 844 })
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

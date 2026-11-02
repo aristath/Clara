@@ -74,7 +74,9 @@ function inlineAction(items: Token[], index: number): boolean {
 		}
 		return false
 	})
-	return item.part.type === "tool_call" && item.part.shortcode ? sides.some(Boolean) : sides.every(Boolean)
+	return item.part.type === "tool_call" && (item.part.shortcode || item.part.name === "play_sfx")
+		? sides.some(Boolean)
+		: sides.every(Boolean)
 }
 
 /** Display projection only: original messages, indexes, and part payloads stay untouched. */

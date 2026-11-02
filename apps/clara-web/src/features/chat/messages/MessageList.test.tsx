@@ -283,7 +283,6 @@ describe("chat/MessageList", () => {
 			id: "sound",
 			name: "play_sfx",
 			args: { sequence: "laugh" },
-			shortcode: { name: "sfx", raw: "<sfx>laugh</sfx>", notes: [], revision: "v1" },
 		}
 		view = await renderUi(
 			<MessageList
@@ -305,6 +304,40 @@ describe("chat/MessageList", () => {
 		expect(view.container.querySelector(".activity-group")).toBeNull()
 		expect(view.container.querySelector("p strong .sfx-play-button")).toBeTruthy()
 		expect(view.container.querySelector("pre code")?.textContent).toBe("<think>example</think>\n")
+	})
+
+	it("keeps native sound replay beside one-sided prose without shortcode metadata", async () => {
+		view = await renderUi(
+			<MessageList
+				{...listProps([
+					{
+						id: 8,
+						role: "assistant",
+						content: normalizeContent({
+							parts: [
+								{ type: "text", text: "A little laugh: " },
+								{
+									type: "tool_call",
+									id: "native-sound",
+									name: "play_sfx",
+									args: { sequence: "laugh" },
+								},
+								{
+									type: "tool_result",
+									id: "native-sound",
+									name: "play_sfx",
+									result: "Sound performance finished.",
+								},
+							],
+						}),
+					},
+				])}
+			/>,
+		)
+		const control = view.container.querySelector(".sfx-play-button")
+		expect(control).toBeTruthy()
+		expect(control?.closest(".activity-group")).toBeNull()
+		expect(control?.parentElement?.textContent).toContain("A little laugh:")
 	})
 
 	it("keeps background actions processing until their terminal outcome arrives", async () => {

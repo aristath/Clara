@@ -230,8 +230,7 @@ so paragraphs, emphasis, links and lists continue across action boundaries. Inli
 controls are children of the actual paragraph or list item, with no fragment wrappers
 or CSS rules that join separate paragraphs. Receipts inherit the response's font
 and line height; their details open in a popover outside the prose. Images, video,
-reasoning and audio attachments retain their appropriate block layout. SFX keeps
-its text-sized play/stop character.
+reasoning and audio attachments retain their appropriate block layout.
 
 Original markup stays in the tool call's `shortcode` metadata. Response text
 contains the chosen visible content, with markup removed. Web and Android render

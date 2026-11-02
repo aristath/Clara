@@ -4,9 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	j "github.com/aristath/go-storage/jsonvalue"
-	"github.com/aristath/go-storage/records"
 )
 
 func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
@@ -25,7 +22,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind, ""); err != nil {
+			if err := Install(directory, bundled, group.kind); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {
@@ -41,7 +38,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind, ""); err != nil {
+			if err := Install(directory, bundled, group.kind); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {
@@ -53,7 +50,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind, ""); err != nil {
+			if err := Install(directory, bundled, group.kind); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {
@@ -65,82 +62,5 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 				t.Fatalf("marker: %s %v", marker, err)
 			}
 		})
-	}
-}
-
-func TestSoundInstallationAndDuration(t *testing.T) {
-	bundled, err := filepath.Abs("../../data/shortcodes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory := t.TempDir()
-	if err = Install(directory, bundled, "sounds", "duration guidance"); err != nil {
-		t.Fatal(err)
-	}
-	source, err := os.ReadFile(filepath.Join(bundled, "sfx.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(directory, "sfx.json")
-	got, err := os.ReadFile(path)
-	if err != nil || string(got) != string(source) {
-		t.Fatalf("bundle bytes: %v", err)
-	}
-	current, err := (Store{directory}).Read("sfx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy := object(current.Get("recipe"))
-	// Roundtrip through JSON to get a distinct recipe with ordered fields.
-	raw, err := j.Decode(j.Encode(legacy))
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy = object(raw)
-	props, args := j.New(), j.New()
-	for _, key := range object(legacy.Get("props")).Keys() {
-		if key != "duration" {
-			props.Set(key, object(legacy.Get("props")).Get(key))
-		}
-	}
-	for _, key := range object(legacy.Get("tool_call_args")).Keys() {
-		if key != "duration" {
-			args.Set(key, object(legacy.Get("tool_call_args")).Get(key))
-		}
-	}
-	legacy.Set("props", props)
-	legacy.Set("tool_call_args", args)
-	legacy.Set("enabled", false)
-	legacy.Set("usage", "custom instructions")
-	before := string(j.Encode(legacy))
-	if err = os.WriteFile(path, []byte(before), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.Remove(filepath.Join(directory, ".sfx-duration-installed")); err != nil {
-		t.Fatal(err)
-	}
-	if err = Install(directory, bundled, "sounds", "duration guidance"); err != nil {
-		t.Fatal(err)
-	}
-	after, err := (Store{directory}).Read("sfx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	recipe := object(after.Get("recipe"))
-	if recipe.Get("enabled") != false || recipe.Get("usage") != "custom instructions\nduration guidance" || !object(recipe.Get("props")).Has("duration") || object(recipe.Get("tool_call_args")).Get("duration") != "$props.duration" {
-		t.Fatalf("upgrade: %s", j.Encode(recipe))
-	}
-	history, err := os.ReadFile(filepath.Join(directory, ".history", "sfx", records.Digest(before)+".json"))
-	if err != nil || string(history) != before {
-		t.Fatalf("history bytes: %s %v", history, err)
-	}
-	if err = os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	if err = Install(directory, bundled, "sounds", "duration guidance"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("deletion restored: %v", err)
 	}
 }

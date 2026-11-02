@@ -1,5 +1,4 @@
 import { ToolReceipt } from "./ToolReceipt"
-import { SfxPart, sfxSource } from "./SfxPart"
 import { shortcodeLabel, shortcodeReceipt, type MessagePart, type ToolCallPart } from "@clara/shared"
 
 /** One compact receipt; backend records remain available only when expanded. */
@@ -21,15 +20,6 @@ export function ShortcodePart({ call, parts }: { call: ToolCallPart; parts: Mess
 		null,
 		2,
 	)
-	const source = sfxSource(call)
-	if (source)
-		return (
-			<SfxPart
-				source={source}
-				receipt={shortcodeLabel(receipt, final?.result)}
-				pending={receipt.status === "pending"}
-			/>
-		)
 	return (
 		<ToolReceipt
 			className="shortcode-details"

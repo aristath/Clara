@@ -16,7 +16,7 @@ export const soundTools: BuiltinTool[] = [
 		},
 		execute: async () => ({
 			ok: true,
-			text: 'Available vocal sounds and presets. Use their names in <sfx>sound-name pause-500ms another-sound</sfx>. Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. Presets with loop:true start temporary breathing playback when called alone, for 30s by default. Override with <sfx duration="20s">preset-name</sfx>. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.',
+			text: 'Available vocal sounds and presets. Pass exact names to play_sfx in sequence, for example "sound-name pause-500ms another-sound". Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. A preset with loop:true starts temporary breathing playback when called alone, for 30s by default. Set duration, for example "20s", to override. A loop result confirms startup; a one-shot result confirms finished playback. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.',
 			data: await availableSounds(),
 		}),
 	},

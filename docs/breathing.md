@@ -31,10 +31,10 @@ Existing saved-file defaults can continue playing until replaced by a library
 loop; those files are not deleted.
 
 Clara discovers enabled presets with `sound_catalog`. Calling a looping preset
-alone, such as `<sfx>relaxed-breathing</sfx>`, starts persistent background playback
+alone through `play_sfx` with `sequence: "relaxed-breathing"` starts temporary background playback
 and returns once it has started. Calling another looping preset replaces it.
 Speech or a one-shot sound ends the temporary loop; once the foreground sound
-finishes, the saved default resumes. There is no arbitrary expiry timer.
+finishes, the saved default resumes. Temporary loops expire after 30 seconds by default; set `duration` to override.
 `stop_sfx` stops a foreground SFX or temporary loop and restores the saved default.
 Shutdown drains the stream. Users cannot inspect, replace or stop another user's
 background stream directly.
@@ -79,6 +79,6 @@ The web composer's listening pause is saved per chat in this browser and restore
 before the first voice-focus claim on reload. Resuming clears that saved pause.
 
 Temporary breathing loops started through SFX expire after 30 seconds by default.
-Use `<sfx duration="20s">preset-name</sfx>` to override. Expiry fades back to the
+Call `play_sfx` with `sequence: "preset-name"` and `duration: "20s"` to override. Expiry fades back to the
 saved default; speech, one-shots, a replacement loop or an explicit stop can end
 the temporary state sooner. The configured default breathing itself does not expire.

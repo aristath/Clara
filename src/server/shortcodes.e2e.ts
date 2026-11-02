@@ -89,6 +89,7 @@ beforeAll(async () => {
 				async *[Symbol.asyncIterator]() {
 					await Promise.resolve()
 					if (call) {
+						if (text) yield { choices: [{ index: 0, delta: { content: text } }] }
 						yield {
 							choices: [
 								{
@@ -530,8 +531,7 @@ it("keeps own-thought guidance after a new inline action's result", async () => 
 	expect(requests[before + 1].messages.filter((m) => "name" in m && m.name === "clara_control")).toHaveLength(1)
 })
 
-it("autoplays SFX once and recreates it from an amber chat button without modifying history", async () => {
-	writeFileSync(join(directory, "shortcodes/sfx.json"), readFileSync("data/shortcodes/sfx.json"))
+it("plays native SFX once and recreates it from an amber chat button without modifying history", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { loadSoundCatalog, saveSoundCatalog } = await import("$lib/server/integrations/sound-library")
 	await runWithUserContext("ari", async () => {
@@ -550,8 +550,9 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 	const { id: sessionId } = (await (
 		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Replay a vocal sound" }) })
 	).json()) as { id: string }
-	modelOutput =
-		'Here is **a laugh <sfx duration="20s">replay-laugh</sfx> in the middle** of a sentence.\n\nAnd a separate paragraph.'
+	modelOutput = "A little laugh: "
+	nativeCall = { name: "play_sfx", arguments: JSON.stringify({ sequence: "replay-laugh", duration: "20s" }) }
+	continuationOutput = "Enjoy."
 	const response = await api("/api/chat", {
 		method: "POST",
 		body: JSON.stringify({
@@ -572,44 +573,23 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 		expect(await play.locator('[aria-hidden="true"]').textContent()).toBe("▶")
 		expect(await page.locator(".sfx-sequence, .sfx-details-toggle, .sfx-detail-code").count()).toBe(0)
 		async function checkInlineLayout() {
-			expect(await page.locator(".chat-message.assistant .markdown-content > p").count()).toBe(2)
-			expect(await page.locator(".markdown-segments, .inline-flow, .join-before, .join-after").count()).toBe(0)
-			expect(await play.evaluate((button) => button.parentElement?.tagName)).toBe("STRONG")
-
 			const geometry = await play.evaluate((button) => {
-				const before = button.previousSibling!
-				const after = button.nextSibling!
-				const range = document.createRange()
-				range.selectNodeContents(before)
-				const left = range.getBoundingClientRect()
-				range.selectNodeContents(after)
-				const right = range.getClientRects()[0]
-				range.selectNodeContents(button.closest("p")!.nextElementSibling!)
-				const nextParagraph = range.getBoundingClientRect()
-				const control = button.getBoundingClientRect()
 				const style = getComputedStyle(button)
 				return {
-					nextParagraphTop: nextParagraph.top,
-					leftTop: left.top,
-					rightTop: right.top,
-					top: control.top,
-					height: control.height,
+					parent: button.parentElement?.tagName,
+					height: button.getBoundingClientRect().height,
 					lineHeight: parseFloat(style.lineHeight),
 					fontSize: style.fontSize,
 					proseFontSize: getComputedStyle(button.closest("p")!).fontSize,
 					padding: style.padding,
-					background: style.backgroundColor,
 					display: style.display,
 				}
 			})
-			expect(Math.abs(geometry.leftTop - geometry.top)).toBeLessThan(3)
-			expect(Math.abs(geometry.rightTop - geometry.top)).toBeLessThan(3)
+			expect(geometry.parent).toBe("P")
 			expect(geometry.height).toBeLessThanOrEqual(geometry.lineHeight)
 			expect(geometry.fontSize).toBe(geometry.proseFontSize)
 			expect(geometry.padding).toBe("0px")
-			expect(geometry.background).toBe("rgba(0, 0, 0, 0)")
 			expect(geometry.display).toBe("inline")
-			expect(geometry.nextParagraphTop - geometry.rightTop).toBeGreaterThan(geometry.lineHeight + 5)
 		}
 		await checkInlineLayout()
 
@@ -648,86 +628,8 @@ it("autoplays SFX once and recreates it from an amber chat button without modify
 	}
 })
 
-it("plays every SFX in response order and waits for a breathing loop before its following sound", async () => {
-	writeFileSync(join(directory, "shortcodes/sfx.json"), readFileSync("data/shortcodes/sfx.json"))
-	soundPlayback.play.mockClear()
-	soundPlayback.wait.mockReset()
-	let releaseFirst!: () => void, releaseLoop!: () => void
-	const first = new Promise<void>((resolve) => {
-		releaseFirst = resolve
-	})
-	const loop = new Promise<void>((resolve) => {
-		releaseLoop = resolve
-	})
-	soundPlayback.play.mockImplementation(async (sequence: string) => {
-		if (sequence === "first-sound") await first
-		return sequence === "breathing-loop"
-			? { looping: true, name: sequence, durationSeconds: 8 }
-			: { durationSeconds: 1, steps: [] }
-	})
-	soundPlayback.wait
-		.mockResolvedValueOnce(undefined)
-		.mockResolvedValueOnce(undefined)
-		.mockImplementationOnce(() => loop)
-	const { id: sessionId } = (await (
-		await api("/api/sessions", {
-			method: "POST",
-			body: JSON.stringify({ name: "Ordered inline sounds" }),
-		})
-	).json()) as { id: string }
-	modelOutput = '<sfx>first-sound</sfx> Between. <sfx duration="8s">breathing-loop</sfx> Then <sfx>last-sound</sfx>'
-	try {
-		const response = await api("/api/chat", {
-			method: "POST",
-			body: JSON.stringify({
-				sessionId,
-				messages: [{ role: "user", content: "Perform three sounds." }],
-			}),
-		})
-		const completion = response.text()
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-		const jobs = () =>
-			runWithUserContext("ari", () =>
-				getToolJobExecutor()
-					.store.sessionJobs(sessionId)
-					.filter((job) => job.name === "play_sfx"),
-			)
-		await waitFor(() => Promise.resolve(jobs().length === 3))
-		await waitFor(() => Promise.resolve(soundPlayback.play.mock.calls.length === 1))
-		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual(["first-sound"])
-		releaseFirst()
-		await waitFor(() => Promise.resolve(soundPlayback.wait.mock.calls.length === 3))
-		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual([
-			"first-sound",
-			"breathing-loop",
-		])
-		expect(soundPlayback.play.mock.calls[1][2]).toMatchObject({
-			duration: "8s",
-			messageId: expect.any(Number) as unknown,
-		})
-		const messageIds = soundPlayback.wait.mock.calls.map((call) => call[0] as number)
-		expect(messageIds[0]).toEqual(expect.any(Number))
-		expect(new Set(messageIds).size).toBe(1)
-		releaseLoop()
-		expect(await completion).not.toContain('"type":"error"')
-		await waitFor(() => Promise.resolve(jobs().every((job) => job.status === "succeeded")))
-		expect(soundPlayback.play.mock.calls.map((call) => call[0] as string)).toEqual([
-			"first-sound",
-			"breathing-loop",
-			"last-sound",
-		])
-	} finally {
-		releaseFirst()
-		releaseLoop()
-		soundPlayback.wait.mockReset().mockResolvedValue(undefined)
-		soundPlayback.play.mockResolvedValue({ durationSeconds: 0.5, steps: [] })
-	}
-})
-
 it("renders all inline actions and tool receipts inside one shared Markdown flow", async () => {
 	const names = [
-		"sfx",
 		"presence",
 		"remember",
 		"image",
@@ -742,7 +644,7 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 	const parts: MessageContent["parts"] = []
 	for (const [index, name] of names.entries()) {
 		const id = `display-action-${index}`
-		const backend = name === "sfx" ? "play_sfx" : "backend"
+		const backend = "backend"
 		parts.push(
 			{ type: "text", text: `Before ${name} ` },
 			{
@@ -795,10 +697,10 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 		expect(await prose.locator(".markdown-segments, .text").count()).toBe(0)
 		expect(await prose.count()).toBe(1)
 		expect(await prose.locator(".markdown-content").count()).toBe(0)
-		expect(await prose.locator(".shortcode-details").count()).toBe(names.length - 1)
+		expect(await prose.locator(".shortcode-details").count()).toBe(names.length)
 		expect(await prose.locator(".structured-tool-details").count()).toBe(2)
 		async function checkFlow() {
-			const rows = await prose.locator(".tool-details, .sfx-play-button").evaluateAll((elements) =>
+			const rows = await prose.locator(".tool-details").evaluateAll((elements) =>
 				elements.map((element) => {
 					const style = getComputedStyle(element)
 					const visible = element

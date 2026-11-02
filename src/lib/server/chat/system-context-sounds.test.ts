@@ -1,10 +1,9 @@
-import { beforeAll, expect, it, vi } from "vitest"
-import { readFileSync, writeFileSync } from "node:fs"
+import { expect, it, vi } from "vitest"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Settings } from "@clara/shared"
 import { runWithUserContext, userDataDir } from "../core/users"
 import { loadSoundCatalog, saveSoundCatalog } from "../integrations/sound-library"
-import { ShortcodeStore } from "../shortcodes/store"
 import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext } from "./system-context"
 
@@ -17,10 +16,7 @@ const settings: Settings = {
 	workspace: "/tmp",
 	mcpServers: [],
 }
-beforeAll(async () => {
-	await new ShortcodeStore().save("sfx", JSON.parse(readFileSync("data/shortcodes/sfx.json", "utf8")))
-})
-function exposure(denied = false, blacklisted = false) {
+function exposure(denied = false) {
 	return createRunToolExposure({
 		mcpLease: {
 			handles: () => [],
@@ -37,7 +33,6 @@ function exposure(denied = false, blacklisted = false) {
 						chat: {
 							default: "allow",
 							tools: denied ? { play_sfx: "deny" } : {},
-							shortcodes: blacklisted ? { sfx: "deny" } : {},
 						},
 					},
 				},
@@ -53,7 +48,7 @@ async function catalog(description = "A brief amused laugh") {
 	)
 	return saveSoundCatalog(draft)
 }
-it("injects enabled metadata beside SFX guidance and refreshes it without changing older frames", async () => {
+it("injects enabled metadata beside native sound guidance and refreshes it without changing older frames", async () => {
 	await runWithUserContext("sound-context-refresh", async () => {
 		const saved = await catalog("Brief amusement, literal {{USER}}")
 		const input = { settings, workspace: "/tmp", exposure: exposure() }
@@ -82,24 +77,11 @@ it("keeps catalogue data user-scoped and out of denied, disabled and tool-only c
 	await runWithUserContext("sound-context-allowed", async () => {
 		await catalog()
 		const input = { settings, workspace: "/tmp", exposure: exposure() }
-		for (const overrides of [
-			{ toolsEnabled: false },
-			{ kind: "tool" as const },
-			{ exposure: exposure(true) },
-			{ exposure: exposure(false, true) },
-		])
+		for (const overrides of [{ toolsEnabled: false }, { kind: "tool" as const }, { exposure: exposure(true) }])
 			expect((await prepareSystemContext({ ...input, ...overrides })).render()).not.toContain("visible-preset")
 		await runWithUserContext("sound-context-other", async () => {
 			expect((await prepareSystemContext(input)).render()).not.toContain("visible-preset")
 		})
-		const store = new ShortcodeStore()
-		const saved = store.readRecipe("sfx")
-		await store.save("sfx", { ...saved.recipe, enabled: false })
-		try {
-			expect((await prepareSystemContext(input)).render()).not.toContain("visible-preset")
-		} finally {
-			await store.save("sfx", saved.recipe)
-		}
 	})
 })
 it("omits an unreadable catalogue without blocking a conversation", async () => {

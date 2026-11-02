@@ -36,7 +36,7 @@ No executable inline actions are currently defined.
 
 ### Available vocal sound presets
 
-Use these exact preset names directly in <sfx>preset-name</sfx>; no catalogue lookup is needed. The following JSON lists each available preset's name, description and loop flag. Descriptions help you choose an appropriate sound. One-shots play once. A looping breathing preset must be called alone; it lasts 30s by default, or use <sfx duration="20s">preset-name</sfx>. Expiry gently restores default breathing. Speech, a one-shot, another loop or an explicit stop can end the temporary state sooner. The configured default breathing does not expire. Use sound_catalog for detailed sequences or separately available recordings when needed.
+Call play_sfx with one of these exact preset names in sequence; no catalogue lookup is needed. The following JSON lists each available preset's name, description and loop flag. Descriptions help you choose an appropriate sound. One-shots play once. A looping breathing preset must be called alone; it lasts 30s by default, or set duration to "20s". Expiry gently restores default breathing. Speech, a one-shot, another loop or an explicit stop can end the temporary state sooner. The configured default breathing does not expire. Use sound_catalog for detailed sequences or separately available recordings when needed.
 
 {{SOUND_CATALOG}}
 {{/SOUND_CATALOG}}
