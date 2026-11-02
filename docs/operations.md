@@ -18,6 +18,12 @@ shutdown has a 25-second deadline inside the unit's 30-second stop timeout.
 This is the headless service template supplied by this branch. Inspect the effective installed unit
 before treating a tracked template as the active runtime.
 
+The Core service uses Node 24.22.2 from
+`~/.local/lib/clara-node-v24.22.2/bin/node`, shared with the toolbox. Keep this
+runtime installed when applying the unit; current Firebase browser SDK dependencies
+require Node 24.12 or newer during installation. Build with that runtime first in
+`PATH` so native dependencies match the service's Node version.
+
 [self-update.service](../systemd/self-update.service) runs the installed
 `~/self-update.sh`, whose tracked template is
 [scripts/clarabox-self-update.sh](../scripts/clarabox-self-update.sh). It refreshes
