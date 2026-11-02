@@ -524,9 +524,7 @@ describe("presence recipe through the shared runtime", () => {
 		)
 		await active.push("<presence>Verification entry: failing write.</presence>")
 		await active.finish()
-		vi.spyOn(PresenceStore.prototype, "write").mockImplementationOnce(() => {
-			throw new Error("Storage unavailable")
-		})
+		vi.spyOn(PresenceStore.prototype, "writeAsync").mockRejectedValueOnce(new Error("Storage unavailable"))
 		const receipts = await executeShortcode(values[0], input)
 		expect(
 			receipts.messages.some(

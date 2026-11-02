@@ -1,7 +1,9 @@
+import { mkdirSync, writeFileSync } from "node:fs"
+import { dirname } from "node:path"
 import { legacyPresence } from "./test-fixtures"
 import { describe, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
-import { PresenceStore, presenceStore } from "./store"
+import { presenceStore } from "./store"
 import { roomContext } from "./context"
 import { currentRoomWeather } from "./weather"
 vi.mock("./weather", () => ({ currentRoomWeather: vi.fn(() => Promise.resolve(undefined)) }))
@@ -57,13 +59,15 @@ describe("the room", () => {
 		expect(room).not.toContain("weather failed")
 	})
 	it("continues conversation when presence storage is unavailable, without inventing a state", async () => {
-		vi.spyOn(PresenceStore.prototype, "list").mockImplementationOnce(() => {
-			throw new Error("disk offline")
+		await runWithUserContext("unavailable-presence", async () => {
+			const store = presenceStore()
+			mkdirSync(dirname(store.directory), { recursive: true })
+			writeFileSync(store.directory, "storage is a file")
+			const room = await roomContext()
+			expect(room).toContain("Saved presence is temporarily unavailable")
+			expect(room).not.toContain("No presence entries saved yet")
+			expect(await roomContext(undefined, 0)).toBe("Saved presence entries are not included in this context.")
 		})
-		const room = await roomContext()
-		expect(room).toContain("Saved presence is temporarily unavailable")
-		expect(room).not.toContain("No presence entries saved yet")
-		vi.restoreAllMocks()
 	})
 })
 

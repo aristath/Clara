@@ -133,6 +133,10 @@ recipe or concurrent identity edit stops installation instead of overwriting it.
 `CLARA_PRESENCE_USER` selects the owning profile (default `ari`), and
 `CLARA_BASE_URL` selects Core (default `http://127.0.0.1:3000`).
 
+The existing Go identity worker owns presence storage and saved-state context;
+Core retains caller/tool integration and the weather MCP adapter. All filesystem
+mechanics use the shared Go storage package. No new service or data layout is needed.
+
 Presence files live under `~/.clara/users/OWNER/presence/`. OWNER follows SOUL
 ownership: normal profile ownership, with generic `clara` autonomy mapped to the
 main profile. Files contain JSON metadata between Markdown frontmatter delimiters

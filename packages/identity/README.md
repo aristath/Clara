@@ -1,7 +1,7 @@
 # Identity
 
-Go owner for Clara's SOUL and USER revisions. All filesystem I/O goes through
-`packages/storage`; identity owns revision numbering, formats, compositions,
+Go owner for Clara's SOUL and USER revisions and presence history. All filesystem
+I/O goes through `packages/storage`; identity owns revision numbering, formats, compositions,
 checksums, ownership, edit conflicts, seeding, restoration and recovery decisions.
 
 The TypeScript facade keeps synchronous reads and the existing conflict/validation
@@ -56,3 +56,36 @@ at `98ef4649`, using a fixed clock and isolated synthetic profiles. Its replay
 compares returned results, errors and complete final revision files. Native and
 integration checks also cover concurrent writers, damaged history, private voice
 isolation and repeated worker interruptions before and after publication.
+
+## Presence
+
+The existing identity worker also owns presence through its `presence` request
+domain, using the same SOUL ownership rules. It retains each invocation's
+SHA-256-named Markdown file, original text and timestamp, raw history pagination,
+newest-first ordering and the room's selection of recent distinct states.
+Unicode composition and JavaScript whitespace normalize only the comparison key.
+Historical duplicate and damaged files remain in place; unreadable entries are
+reported while healthy history stays usable.
+
+All filesystem work uses shared storage. Preparation retains the original
+directory identity in Core; publication is exclusive and the saved entry is its
+own receipt. Lost replies and flush retries reuse that entry instead of appending
+history. The public synchronous methods remain available; relative paths bind to
+the caller's working directory. Tools await recovery so other Core work can continue. A replaced directory remains protected until
+original storage is restored. Preparation transfers only directory metadata.
+
+Go builds saved-presence context; Core supplies user context, JavaScript transport
+and tool presentation, then adds optional weather through the unchanged MCP
+adapter. Existing context counts, zero-count behavior, weather caching and failure
+handling are preserved. Current UTC timestamps stay entirely in Go; nonstandard
+timestamp spellings use the host's exact Date.parse and locale representation at
+the boundary. No custom date parser or collation table is maintained. No new
+executable, configuration, index, sidecar or
+migration is introduced. Unusable empty history page sizes use the ordinary
+default instead of the predecessor's empty-page TypeError; context zero still
+intentionally excludes saved entries.
+
+`testdata/presence-predecessor.json` captures the actual TypeScript predecessor's
+results and final Markdown bytes. Integration checks also terminate the real
+worker and cover lost replies, concurrent duplicates, foreign storage trees,
+Unicode, paging, caller ownership and healthy work during recovery.

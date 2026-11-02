@@ -17,8 +17,8 @@ export const presenceTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args, ctx) => {
-			const entry = presenceStore().write(requiredStringArg(args.text, "text"), ctx?.invocationId)
+		execute: async (args, ctx) => {
+			const entry = await presenceStore().writeAsync(requiredStringArg(args.text, "text"), ctx?.invocationId)
 			return {
 				ok: true,
 				text: "Presence saved. Identical text reuses its existing entry and timestamp. The room shows the latest distinct states on the next model generation.",
