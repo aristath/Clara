@@ -1,1 +1,0 @@
-export const DEFAULT_READ_LIMIT = 200_000

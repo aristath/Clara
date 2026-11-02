@@ -115,17 +115,10 @@ func (w Workspace) Read(path string, maxBytes any) (Content, error) {
 		maximum = 1_000_000
 	}
 	maximum = math.Max(1, math.Min(5_000_000, math.Floor(maximum)))
-	file, err := storage.Open(t.absolute)
+	prefix, err := storage.ReadRange(t.absolute, 0, min(info.Size(), int64(maximum)))
 	if err != nil {
 		return Content{}, err
 	}
-	defer file.Close()
-	prefix := make([]byte, min(info.Size(), int64(maximum)))
-	n, err := file.Read(prefix)
-	if err != nil && err != io.EOF {
-		return Content{}, err
-	}
-	prefix = prefix[:n]
 	textLike := textExtensions[extension(t.absolute)] && !bytes.ContainsRune(prefix, 0)
 	text := ""
 	if textLike {

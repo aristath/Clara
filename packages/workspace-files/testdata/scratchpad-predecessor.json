@@ -1,0 +1,3763 @@
+{
+	"predecessor": "0d917b7a6a03dec97bf04c57b1185affc6aa18f5",
+	"cases": [
+		{
+			"op": "path",
+			"args": [""],
+			"missing": [],
+			"value": "<ROOT>"
+		},
+		{
+			"op": "path",
+			"args": ["  "],
+			"missing": [],
+			"value": "<ROOT>"
+		},
+		{
+			"op": "path",
+			"args": ["nested/file"],
+			"missing": [],
+			"value": "<ROOT>/nested/file"
+		},
+		{
+			"op": "path",
+			"args": [" nested\\file "],
+			"missing": [],
+			"value": "<ROOT>/nested/file"
+		},
+		{
+			"op": "path",
+			"args": ["a//b/"],
+			"missing": [],
+			"value": "<ROOT>/a/b"
+		},
+		{
+			"op": "path",
+			"args": ["@/plain"],
+			"missing": [],
+			"value": "<ROOT>/@/plain"
+		},
+		{
+			"op": "path",
+			"args": ["α/🐶.txt"],
+			"missing": [],
+			"value": "<ROOT>/α/🐶.txt"
+		},
+		{
+			"op": "path",
+			"args": ["a/./b"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths may not contain . or .. segments"
+			}
+		},
+		{
+			"op": "path",
+			"args": ["a/../b"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths may not contain . or .. segments"
+			}
+		},
+		{
+			"op": "path",
+			"args": ["../x"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths may not contain . or .. segments"
+			}
+		},
+		{
+			"op": "path",
+			"args": ["/tmp/x"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths must be relative to the scratchpad root"
+			}
+		},
+		{
+			"op": "path",
+			"args": ["C:relative"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths must be relative to the scratchpad root"
+			}
+		},
+		{
+			"op": "path",
+			"args": ["C:\\temp\\file"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"message": "Scratchpad paths must be relative to the scratchpad root"
+			}
+		},
+		{
+			"op": "path",
+			"args": [null],
+			"missing": [],
+			"value": "<ROOT>"
+		},
+		{
+			"op": "path",
+			"args": [0],
+			"missing": [],
+			"value": "<ROOT>/0"
+		},
+		{
+			"op": "path",
+			"args": [false],
+			"missing": [],
+			"value": "<ROOT>/false"
+		},
+		{
+			"op": "path",
+			"args": ["nul\u0000file"],
+			"missing": [],
+			"value": "<ROOT>/nul\u0000file"
+		},
+		{
+			"op": "path",
+			"args": ["\ud800"],
+			"missing": [],
+			"value": "<ROOT>/\ud800"
+		},
+		{
+			"op": "read",
+			"args": ["missing"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ENOENT"
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["missing"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "list",
+			"args": ["missing"],
+			"missing": [],
+			"value": []
+		},
+		{
+			"op": "list",
+			"args": [""],
+			"missing": [],
+			"value": []
+		},
+		{
+			"op": "write",
+			"args": ["notes.txt", " α🐶\n"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"bytes": 8,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"notes.txt",
+				"second\n",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"bytes": 7,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["notes.txt"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": -1
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " ",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 0
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " ",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 1
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " ",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 2
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " �",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 3
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 4
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α�",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 5
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α�",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 6
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α�",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 7
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 10
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nse",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 30
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": 2.9
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " �",
+				"truncated": true,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": null
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": null
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": null
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"notes.txt",
+				{
+					"maxBytes": "bad"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": " α🐶\nsecond\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"notes.txt",
+				"replacement",
+				{
+					"mode": "unknown"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"bytes": 11,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["notes.txt"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/notes.txt",
+				"content": "replacement",
+				"truncated": false,
+				"bytes": 11
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["binary", "77u/YQ=="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 1
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "�",
+				"truncated": true,
+				"bytes": 4
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 2
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "�",
+				"truncated": true,
+				"bytes": 4
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 3
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "﻿",
+				"truncated": true,
+				"bytes": 4
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 4
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "﻿a",
+				"truncated": false,
+				"bytes": 4
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["binary", "8J+Qtv/+4oI="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 1
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "�",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 2
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "�",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 3
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "�",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 4
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "🐶",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 5
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "🐶�",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 6
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "🐶��",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 7
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "🐶���",
+				"truncated": true,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 8
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "🐶���",
+				"truncated": false,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["binary", "AGFi"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 1
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "\u0000",
+				"truncated": true,
+				"bytes": 3
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 2
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "\u0000a",
+				"truncated": true,
+				"bytes": 3
+			}
+		},
+		{
+			"op": "read",
+			"args": [
+				"binary",
+				{
+					"maxBytes": 3
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/binary",
+				"content": "\u0000ab",
+				"truncated": false,
+				"bytes": 3
+			}
+		},
+		{
+			"op": "write-json",
+			"args": ["data-0.json", null],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-0.json",
+				"bytes": 5,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-0.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-0.json",
+				"content": "null\n",
+				"truncated": false,
+				"bytes": 5
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-0.json"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "write-json",
+			"args": ["data-1.json", false],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-1.json",
+				"bytes": 6,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-1.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-1.json",
+				"content": "false\n",
+				"truncated": false,
+				"bytes": 6
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-1.json"],
+			"missing": [],
+			"value": false
+		},
+		{
+			"op": "write-json",
+			"args": ["data-2.json", 0],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-2.json",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-2.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-2.json",
+				"content": "0\n",
+				"truncated": false,
+				"bytes": 2
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-2.json"],
+			"missing": [],
+			"value": 0
+		},
+		{
+			"op": "write-json",
+			"args": ["data-3.json", " α🐶<>&\n"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-3.json",
+				"bytes": 15,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-3.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-3.json",
+				"content": "\" α🐶<>&\\n\"\n",
+				"truncated": false,
+				"bytes": 15
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-3.json"],
+			"missing": [],
+			"value": " α🐶<>&\n"
+		},
+		{
+			"op": "write-json",
+			"args": ["data-4.json", [0, false, null]],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-4.json",
+				"bytes": 25,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-4.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-4.json",
+				"content": "[\n  0,\n  false,\n  null\n]\n",
+				"truncated": false,
+				"bytes": 25
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-4.json"],
+			"missing": [],
+			"value": [0, false, null]
+		},
+		{
+			"op": "write-json",
+			"args": [
+				"data-5.json",
+				{
+					"2": "two",
+					"10": "ten",
+					"a": []
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-5.json",
+				"bytes": 43,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-5.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-5.json",
+				"content": "{\n  \"2\": \"two\",\n  \"10\": \"ten\",\n  \"a\": []\n}\n",
+				"truncated": false,
+				"bytes": 43
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-5.json"],
+			"missing": [],
+			"value": {
+				"2": "two",
+				"10": "ten",
+				"a": []
+			}
+		},
+		{
+			"op": "write-json",
+			"args": [
+				"data-6.json",
+				{
+					"text": "\ud800",
+					"nested": {
+						"line": " "
+					}
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-6.json",
+				"bytes": 60,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-6.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-6.json",
+				"content": "{\n  \"text\": \"\\ud800\",\n  \"nested\": {\n    \"line\": \" \"\n  }\n}\n",
+				"truncated": false,
+				"bytes": 60
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-6.json"],
+			"missing": [],
+			"value": {
+				"text": "\ud800",
+				"nested": {
+					"line": " "
+				}
+			}
+		},
+		{
+			"op": "write-json",
+			"args": ["data-7.json", null],
+			"missing": [1],
+			"value": {
+				"path": "<ROOT>/data-7.json",
+				"bytes": 10,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["data-7.json"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/data-7.json",
+				"content": "undefined\n",
+				"truncated": false,
+				"bytes": 10
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["data-7.json"],
+			"missing": [],
+			"error": {
+				"name": "SyntaxError",
+				"message": "Unexpected token 'u', \"undefined\n\" is not valid JSON"
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", ""],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"error": {
+				"name": "SyntaxError",
+				"message": "Unexpected end of JSON input"
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", "77u/e30="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"error": {
+				"name": "SyntaxError",
+				"message": "Unexpected token '﻿', \"﻿{}\" is not valid JSON"
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", "e2JhZA=="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"error": {
+				"name": "SyntaxError",
+				"message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+			}
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", "MWUzMDk="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", "LTA="],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "seed",
+			"args": ["invalid.json", "eyJ4IjoxZTMwOSwibiI6LTB9"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["invalid.json"],
+			"missing": [],
+			"value": {
+				"x": null,
+				"n": null
+			}
+		},
+		{
+			"op": "mkdir",
+			"args": ["listing/a-dir/sub"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "mkdir",
+			"args": ["listing/α-dir"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": ["listing/A", "A"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/A",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a", "a"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/á", "á"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/á",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/ä", "ä"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/ä",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a10", "a10"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a10",
+				"bytes": 3,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a2", "a2"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a2",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a b", "a b"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a b",
+				"bytes": 3,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a_b", "a_b"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a_b",
+				"bytes": 3,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/_a", "_a"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/_a",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/-a", "-a"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/-a",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/é", "é"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/é",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/e", "e"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/e",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/E", "E"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/E",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/z", "z"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/z",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/Z", "Z"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/Z",
+				"bytes": 1,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/Α", "Α"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/Α",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/Ω", "Ω"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/Ω",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/β", "β"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/β",
+				"bytes": 2,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/🐶", "🐶"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/🐶",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/😀", "😀"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/😀",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a-dir/sub/nested", "nested"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a-dir/sub/nested",
+				"bytes": 6,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 1
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 2
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 3
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 5
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 10
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 200
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 1000
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": 0
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": false,
+					"limit": null
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 1
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 2
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 3
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 5
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 10
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 200
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir/sub"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 1000
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir/sub"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": 0
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": true,
+					"limit": null
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir/sub"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "write",
+			"args": ["target", "base"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "symlink",
+			"args": ["target", "linked"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": [
+				"linked",
+				"+",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/linked",
+				"bytes": 1,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["target"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"content": "base+",
+				"truncated": false,
+				"bytes": 5
+			}
+		},
+		{
+			"op": "hardlink",
+			"args": ["target", "hard"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": [
+				"hard",
+				"!",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/hard",
+				"bytes": 1,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["target"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"content": "base+!",
+				"truncated": false,
+				"bytes": 6
+			}
+		},
+		{
+			"op": "write",
+			"args": ["linked", "replaced"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/linked",
+				"bytes": 8,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["target"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"content": "base+!",
+				"truncated": false,
+				"bytes": 6
+			}
+		},
+		{
+			"op": "read",
+			"args": ["linked"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/linked",
+				"content": "replaced",
+				"truncated": false,
+				"bytes": 8
+			}
+		},
+		{
+			"op": "symlink",
+			"args": ["new-target", "dangling"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read-json",
+			"args": ["dangling"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "write",
+			"args": [
+				"dangling",
+				"created",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/dangling",
+				"bytes": 7,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["new-target"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/new-target",
+				"content": "created",
+				"truncated": false,
+				"bytes": 7
+			}
+		},
+		{
+			"op": "symlink",
+			"args": ["listing/a-dir", "dir-link"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": ["dir-link/through", "linked parent"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/dir-link/through",
+				"bytes": 13,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"dir-link",
+				{
+					"recursive": true
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "dir",
+					"path": "dir-link/sub"
+				},
+				{
+					"type": "file",
+					"path": "dir-link/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "dir-link/through",
+					"bytes": 13,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "read",
+			"args": ["listing/a-dir/through"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/listing/a-dir/through",
+				"content": "linked parent",
+				"truncated": false,
+				"bytes": 13
+			}
+		},
+		{
+			"op": "chmod",
+			"args": ["target", 384],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": [
+				"target",
+				"append",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"bytes": 6,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["target", "overwrite"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/target",
+				"bytes": 9,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["lone-\ud800", "\ud800"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/lone-\ud800",
+				"bytes": 3,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["lone-\ud800"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/lone-\ud800",
+				"content": "�",
+				"truncated": false,
+				"bytes": 3
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"empty-append",
+				"",
+				{
+					"mode": "append"
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/empty-append",
+				"bytes": 0,
+				"mode": "append"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["empty-append"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/empty-append",
+				"content": "",
+				"truncated": false,
+				"bytes": 0
+			}
+		},
+		{
+			"op": "write",
+			"args": ["dir-link", "now a file"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/dir-link",
+				"bytes": 10,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["dir-link"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/dir-link",
+				"content": "now a file",
+				"truncated": false,
+				"bytes": 10
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing/a-dir",
+				{
+					"recursive": true
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "dir",
+					"path": "listing/a-dir/sub"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/through",
+					"bytes": 13,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "read-json",
+			"args": ["listing"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "EISDIR"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["missing/child"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ENOENT"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["target/child", "blocked"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "EEXIST"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["target/a/b", "blocked"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ENOTDIR"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing/a-dir/sub/nested/child", "blocked"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "EEXIST"
+			}
+		},
+		{
+			"op": "symlink",
+			"args": ["missing-dir", "dangling-dir"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": ["dangling-dir/child", "blocked"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ENOENT"
+			}
+		},
+		{
+			"op": "symlink",
+			"args": ["missing-overwrite-target", "overwrite-dangling"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "write",
+			"args": ["overwrite-dangling", "replacement"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/overwrite-dangling",
+				"bytes": 11,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["overwrite-dangling"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/overwrite-dangling",
+				"content": "replacement",
+				"truncated": false,
+				"bytes": 11
+			}
+		},
+		{
+			"op": "read-json",
+			"args": ["missing-overwrite-target"],
+			"missing": [],
+			"value": null
+		},
+		{
+			"op": "symlink",
+			"args": ["self-link", "self-link"],
+			"missing": [],
+			"undefined": true
+		},
+		{
+			"op": "read",
+			"args": ["self-link"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ELOOP"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["self-link", "replaced loop"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/self-link",
+				"bytes": 13,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "read",
+			"args": ["self-link"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/self-link",
+				"content": "replaced loop",
+				"truncated": false,
+				"bytes": 13
+			}
+		},
+		{
+			"op": "write",
+			"args": ["dir-\ud800/file", "logical path"],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/dir-\ud800/file",
+				"bytes": 12,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"dir-\ud800",
+				{
+					"recursive": true
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "dir-\ud800/file",
+					"bytes": 12,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "write",
+			"args": [
+				"mode-normalization",
+				"kept",
+				{
+					"mode": false
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/mode-normalization",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"mode-normalization",
+				"kept",
+				{
+					"mode": 0
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/mode-normalization",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"mode-normalization",
+				"kept",
+				{
+					"mode": {}
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/mode-normalization",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "write",
+			"args": [
+				"mode-normalization",
+				"kept",
+				{
+					"mode": null
+				}
+			],
+			"missing": [],
+			"value": {
+				"path": "<ROOT>/mode-normalization",
+				"bytes": 4,
+				"mode": "overwrite"
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"listing",
+				{
+					"recursive": "false",
+					"limit": 5
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				}
+			]
+		},
+		{
+			"op": "read",
+			"args": ["listing"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "EISDIR"
+			}
+		},
+		{
+			"op": "list",
+			"args": ["target"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "ENOTDIR"
+			}
+		},
+		{
+			"op": "write",
+			"args": ["listing", "no"],
+			"missing": [],
+			"error": {
+				"name": "Error",
+				"code": "EISDIR"
+			}
+		},
+		{
+			"op": "list",
+			"args": [
+				"",
+				{
+					"recursive": true
+				}
+			],
+			"missing": [],
+			"value": [
+				{
+					"type": "file",
+					"path": "binary",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-0.json",
+					"bytes": 5,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-1.json",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-2.json",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-3.json",
+					"bytes": 15,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-4.json",
+					"bytes": 25,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-5.json",
+					"bytes": 43,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-6.json",
+					"bytes": 60,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "data-7.json",
+					"bytes": 10,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "dir-link",
+					"bytes": 10,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "dir-�"
+				},
+				{
+					"type": "file",
+					"path": "dir-�/file",
+					"bytes": 12,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "empty-append",
+					"bytes": 0,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "hard",
+					"bytes": 12,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "invalid.json",
+					"bytes": 18,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "linked",
+					"bytes": 8,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing"
+				},
+				{
+					"type": "file",
+					"path": "listing/_a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/-a",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/🐶",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/😀",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/A",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/á",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/ä",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a_b",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir"
+				},
+				{
+					"type": "dir",
+					"path": "listing/a-dir/sub"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/sub/nested",
+					"bytes": 6,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a-dir/through",
+					"bytes": 13,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a10",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/a2",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/e",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/E",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/é",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Z",
+					"bytes": 1,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Α",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "dir",
+					"path": "listing/α-dir"
+				},
+				{
+					"type": "file",
+					"path": "listing/β",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "listing/Ω",
+					"bytes": 2,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "lone-�",
+					"bytes": 3,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "mode-normalization",
+					"bytes": 4,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "new-target",
+					"bytes": 7,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "notes.txt",
+					"bytes": 11,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "overwrite-dangling",
+					"bytes": 11,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "self-link",
+					"bytes": 13,
+					"updated_at": "<TIME>"
+				},
+				{
+					"type": "file",
+					"path": "target",
+					"bytes": 9,
+					"updated_at": "<TIME>"
+				}
+			]
+		}
+	],
+	"files": [
+		{
+			"path": "binary",
+			"bytes": "AGFi",
+			"mode": 420
+		},
+		{
+			"path": "dangling",
+			"link": "new-target"
+		},
+		{
+			"path": "dangling-dir",
+			"link": "missing-dir"
+		},
+		{
+			"path": "data-0.json",
+			"bytes": "bnVsbAo=",
+			"mode": 420
+		},
+		{
+			"path": "data-1.json",
+			"bytes": "ZmFsc2UK",
+			"mode": 420
+		},
+		{
+			"path": "data-2.json",
+			"bytes": "MAo=",
+			"mode": 420
+		},
+		{
+			"path": "data-3.json",
+			"bytes": "IiDOsfCfkLY8PiZcbiIK",
+			"mode": 420
+		},
+		{
+			"path": "data-4.json",
+			"bytes": "WwogIDAsCiAgZmFsc2UsCiAgbnVsbApdCg==",
+			"mode": 420
+		},
+		{
+			"path": "data-5.json",
+			"bytes": "ewogICIyIjogInR3byIsCiAgIjEwIjogInRlbiIsCiAgImEiOiBbXQp9Cg==",
+			"mode": 420
+		},
+		{
+			"path": "data-6.json",
+			"bytes": "ewogICJ0ZXh0IjogIlx1ZDgwMCIsCiAgIm5lc3RlZCI6IHsKICAgICJsaW5lIjogIuKAqCIKICB9Cn0K",
+			"mode": 420
+		},
+		{
+			"path": "data-7.json",
+			"bytes": "dW5kZWZpbmVkCg==",
+			"mode": 420
+		},
+		{
+			"path": "dir-link",
+			"bytes": "bm93IGEgZmlsZQ==",
+			"mode": 420
+		},
+		{
+			"path": "dir-�/file",
+			"bytes": "bG9naWNhbCBwYXRo",
+			"mode": 420
+		},
+		{
+			"path": "empty-append",
+			"bytes": "",
+			"mode": 420
+		},
+		{
+			"path": "hard",
+			"bytes": "YmFzZSshYXBwZW5k",
+			"mode": 384
+		},
+		{
+			"path": "invalid.json",
+			"bytes": "eyJ4IjoxZTMwOSwibiI6LTB9",
+			"mode": 420
+		},
+		{
+			"path": "linked",
+			"bytes": "cmVwbGFjZWQ=",
+			"mode": 420
+		},
+		{
+			"path": "listing/-a",
+			"bytes": "LWE=",
+			"mode": 420
+		},
+		{
+			"path": "listing/A",
+			"bytes": "QQ==",
+			"mode": 420
+		},
+		{
+			"path": "listing/E",
+			"bytes": "RQ==",
+			"mode": 420
+		},
+		{
+			"path": "listing/Z",
+			"bytes": "Wg==",
+			"mode": 420
+		},
+		{
+			"path": "listing/_a",
+			"bytes": "X2E=",
+			"mode": 420
+		},
+		{
+			"path": "listing/a",
+			"bytes": "YQ==",
+			"mode": 420
+		},
+		{
+			"path": "listing/a b",
+			"bytes": "YSBi",
+			"mode": 420
+		},
+		{
+			"path": "listing/a-dir/sub/nested",
+			"bytes": "bmVzdGVk",
+			"mode": 420
+		},
+		{
+			"path": "listing/a-dir/through",
+			"bytes": "bGlua2VkIHBhcmVudA==",
+			"mode": 420
+		},
+		{
+			"path": "listing/a10",
+			"bytes": "YTEw",
+			"mode": 420
+		},
+		{
+			"path": "listing/a2",
+			"bytes": "YTI=",
+			"mode": 420
+		},
+		{
+			"path": "listing/a_b",
+			"bytes": "YV9i",
+			"mode": 420
+		},
+		{
+			"path": "listing/e",
+			"bytes": "ZQ==",
+			"mode": 420
+		},
+		{
+			"path": "listing/z",
+			"bytes": "eg==",
+			"mode": 420
+		},
+		{
+			"path": "listing/á",
+			"bytes": "w6E=",
+			"mode": 420
+		},
+		{
+			"path": "listing/ä",
+			"bytes": "w6Q=",
+			"mode": 420
+		},
+		{
+			"path": "listing/é",
+			"bytes": "w6k=",
+			"mode": 420
+		},
+		{
+			"path": "listing/Α",
+			"bytes": "zpE=",
+			"mode": 420
+		},
+		{
+			"path": "listing/Ω",
+			"bytes": "zqk=",
+			"mode": 420
+		},
+		{
+			"path": "listing/β",
+			"bytes": "zrI=",
+			"mode": 420
+		},
+		{
+			"path": "listing/🐶",
+			"bytes": "8J+Qtg==",
+			"mode": 420
+		},
+		{
+			"path": "listing/😀",
+			"bytes": "8J+YgA==",
+			"mode": 420
+		},
+		{
+			"path": "lone-�",
+			"bytes": "77+9",
+			"mode": 420
+		},
+		{
+			"path": "mode-normalization",
+			"bytes": "a2VwdA==",
+			"mode": 420
+		},
+		{
+			"path": "new-target",
+			"bytes": "Y3JlYXRlZA==",
+			"mode": 420
+		},
+		{
+			"path": "notes.txt",
+			"bytes": "cmVwbGFjZW1lbnQ=",
+			"mode": 420
+		},
+		{
+			"path": "overwrite-dangling",
+			"bytes": "cmVwbGFjZW1lbnQ=",
+			"mode": 420
+		},
+		{
+			"path": "self-link",
+			"bytes": "cmVwbGFjZWQgbG9vcA==",
+			"mode": 420
+		},
+		{
+			"path": "target",
+			"bytes": "b3ZlcndyaXRl",
+			"mode": 420
+		}
+	],
+	"numbers": [
+		{
+			"path": ["cases", 37, "args", 1, "maxBytes"],
+			"value": "NaN"
+		},
+		{
+			"path": ["cases", 38, "args", 1, "maxBytes"],
+			"value": "Infinity"
+		},
+		{
+			"path": ["cases", 92, "value"],
+			"value": "Infinity"
+		},
+		{
+			"path": ["cases", 94, "value"],
+			"value": "-0"
+		},
+		{
+			"path": ["cases", 96, "value", "x"],
+			"value": "Infinity"
+		},
+		{
+			"path": ["cases", 96, "value", "n"],
+			"value": "-0"
+		},
+		{
+			"path": ["cases", 128, "args", 1, "limit"],
+			"value": "NaN"
+		},
+		{
+			"path": ["cases", 137, "args", 1, "limit"],
+			"value": "NaN"
+		}
+	]
+}
