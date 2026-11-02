@@ -1,8 +1,6 @@
-import { playSoundSequence, stopSoundPlayback } from "$lib/server/integrations/sound-renderer"
+import { playSoundSequence, stopSoundPlayback, validateSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { loadSoundCatalog, previewSoundCatalog } from "$lib/server/integrations/sound-library"
-import { soundLoopDuration } from "$lib/server/integrations/sound-duration"
 import { currentBreathingStatus } from "$lib/server/integrations/breathing"
-import { resolveSoundSequence } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 
@@ -23,8 +21,7 @@ export async function POST({ request, params }: RequestEvent) {
 	const catalog =
 		body.catalog === undefined ? await loadSoundCatalog() : await previewSoundCatalog(body.catalog, body.sequence)
 	try {
-		soundLoopDuration(duration)
-		resolveSoundSequence(body.sequence, catalog, { includeDisabled: true })
+		validateSoundPlayback(body.sequence, catalog, duration)
 	} catch (err) {
 		error(400, (err as Error).message)
 	}
