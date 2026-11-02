@@ -1,6 +1,8 @@
 # Clara's breathing
 
 Breathing uses looping presets from the [sound library](sound-library.md).
+The [Go sounds package](../packages/sounds/README.md) prepares its sample manifests
+and validates saved-audio lookup; Core retains player lifecycle and transitions.
 There is no breathing-generation model, provisioning script or inference worker.
 Existing generated recordings remain user-owned archived media.
 

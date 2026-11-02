@@ -1,0 +1,48 @@
+# Sounds
+
+Go owns the sound catalog, sequence resolution and audio preparation. Core keeps
+HTTP/authentication, profile context and coordinating playback with speech,
+breathing, the host player and shutdown. The inline-action engine remains the
+owner of inline SFX syntax and dispatch.
+
+The existing `users/<id>/sound-library.json` version-1 catalog, bundled Opus IDs,
+SHA-256 revisions, sound-cache manifests and saved breathing audio paths remain.
+There is no new database, index, record wrapper, history, backup or service.
+Filesystem mechanics use `../storage`; archived-media metadata stays with its
+existing media integration.
+
+One request inventories the recordings once. Label edits, preset validation,
+preview, path authorization, sequence expansion and loop manifests share that
+snapshot. Browser editing retains types, syntax parsing and graph validation in
+`clara-shared`, without expanding sequences or choosing recordings; server callers
+use the native owner. Private preset components remain usable through published
+presets without becoming directly callable.
+
+A catalog save prepares fixed JSON and its original revision before publication.
+Newer edits and changed inventories are rejected without replacement. Already
+published writes are confirmed rather than rewritten after a lost reply. Core
+retains observed profile/library directory identities across worker restarts;
+unavailable data cannot become fresh defaults. Unknown persisted metadata survives
+normal edits. Malformed records remain untouched and report repair diagnostics.
+An applied save whose final flush failed refreshes live default breathing before
+reporting the saving error; confirmation retries without replaying the catalog.
+
+Rendering freezes the catalog and a random seed before preparation. Expansion is
+incremental, so heavily repeated nested presets cannot allocate an exponential
+playback list. Retrying a disconnected worker retains the same choices and takes.
+FFmpeg decodes mono 48-kHz signed
+16-bit PCM; Go composes the existing WAV/timeline and enforces the existing
+three-minute foreground window before allocating pauses. Timeline metadata is
+also bounded by the foreground audio buffer budget. Cancellation stops the
+decoder, and parent death stops its subprocess. Independent requests remain usable
+while decoding is pending. Preview returns audio; host playback uses a private
+native temporary WAV which Core releases after playback or cancellation.
+Loop preparation writes the existing sample-only manifests, including all private
+branches, without decoding audio or running inference.
+
+Build with `npm run sounds:build`; check with `npm run sounds:check`.
+`testdata/predecessor.json` was captured from TypeScript at `2ac9a99a` and covers
+342 pure cases, catalog operations and exact persisted bytes, plus a byte-exact
+Opus-to-WAV render and timeline. Tests also exercise real worker cancellation/death,
+publication failures, replay, missing/replaced storage, profile isolation and
+native artifact cleanup. Existing TypeScript and browser tests exercise callers.

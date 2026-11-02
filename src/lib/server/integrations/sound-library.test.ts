@@ -12,6 +12,8 @@ beforeAll(async () => {
 	fixture.root = mkdtempSync(join(tmpdir(), "clara-sound-library-"))
 	const folder = join(fixture.root, "data/female-sounds/laugh")
 	mkdirSync(folder, { recursive: true })
+	symlinkSync(resolve(".bin"), join(fixture.root, ".bin"))
+	symlinkSync(resolve("scripts"), join(fixture.root, "scripts"))
 	copyFileSync(resolve("data/runtime.json"), join(fixture.root, "data/runtime.json"))
 	copyFileSync(resolve("data/female-sounds/expressions/v1-laugh-short-01.opus"), join(folder, "v1-laugh.opus"))
 	library = await import("./sound-library")

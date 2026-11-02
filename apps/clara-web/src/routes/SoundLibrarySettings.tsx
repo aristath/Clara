@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
 	parseSoundSequence,
-	resolveSoundSequence,
+	validateSoundSequence,
 	type SoundCatalog,
 	type SoundPreset,
 	type SoundRecording,
@@ -124,7 +124,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	const sequenceError = (() => {
 		if (!sequence || !draft) return ""
 		try {
-			resolveSoundSequence(sequence, draft, { includeDisabled: true })
+			validateSoundSequence(sequence, draft, { includeDisabled: true })
 			return ""
 		} catch (err) {
 			return (err as Error).message

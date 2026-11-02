@@ -45,10 +45,6 @@ export type SoundStep =
 	| { type: "sound"; name: string }
 	| { type: "pause"; milliseconds: number }
 	| { type: "oneOf"; names: string[] }
-export type ResolvedSoundStep =
-	| { type: "sound"; name: string; recording: SoundRecording }
-	| { type: "pause"; milliseconds: number }
-
 export function validateSoundName(name: string): string {
 	if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name) || name.startsWith("pause-"))
 		throw new Error("Sound names must use lowercase letters, numbers and hyphens, and cannot start with pause-.")
@@ -82,12 +78,12 @@ export function parseSoundSequence(sequence: string): SoundStep[] {
 	return steps
 }
 
-/** Resolve everything before playback; repeated names and pauses retain their order. */
-export function resolveSoundSequence(
+/** Browser feedback validates the graph without expanding playback or choosing takes. */
+export function validateSoundSequence(
 	sequence: string,
 	catalog: Pick<SoundCatalog, "recordings" | "presets">,
-	options: { includeDisabled?: boolean; choose?: (count: number, name: string) => number } = {},
-): ResolvedSoundStep[] {
+	options: { includeDisabled?: boolean } = {},
+): void {
 	const sounds = new Map<string, SoundRecording[]>()
 	for (const recording of catalog.recordings) {
 		const variants = sounds.get(recording.name) ?? []
@@ -95,7 +91,6 @@ export function resolveSoundSequence(
 		sounds.set(recording.name, variants)
 	}
 	const presets = new Map(catalog.presets.map((preset) => [preset.name, preset]))
-	const parsedPresets = new Map<string, SoundStep[]>()
 	const validated = new Set<string>()
 	const validateName = (name: string, parents: string[]): void => {
 		const preset = presets.get(name)
@@ -111,7 +106,6 @@ export function resolveSoundSequence(
 			if (parents.includes(name)) throw new Error(`Circular preset: ${[...parents, name].join(" → ")}`)
 			if (validated.has(name)) return
 			const steps = parseSoundSequence(preset.sequence)
-			parsedPresets.set(name, steps)
 			validateSteps(steps, [...parents, name])
 			validated.add(name)
 		} else if (!sounds.has(name)) throw new Error(`Unknown or unavailable sound: ${name}`)
@@ -123,30 +117,6 @@ export function resolveSoundSequence(
 		}
 	}
 	const steps = parseSoundSequence(sequence)
-	// Check every alternative before making any random selections, including nested preset branches.
+	// Check every alternative, including nested preset branches.
 	validateSteps(steps, [])
-	const select = (count: number, name: string): number => {
-		const index = options.choose?.(count, name) ?? 0
-		if (!Number.isInteger(index) || index < 0 || index >= count) throw new Error("Invalid sound selection")
-		return index
-	}
-	const previous = new Map<string, string>()
-	const expand = (steps: SoundStep[], nested = false): ResolvedSoundStep[] =>
-		steps.flatMap((step): ResolvedSoundStep[] => {
-			if (step.type === "pause") return [step]
-			const name =
-				step.type === "oneOf"
-					? step.names[select(step.names.length, `oneOf(${step.names.join(",")})`)]
-					: step.name
-			const presetSteps = parsedPresets.get(name)
-			if (presetSteps) return expand(presetSteps, true)
-			const variants = sounds
-				.get(name)!
-				.filter((recording) => nested || options.includeDisabled === true || recording.enabled)
-			let index = select(variants.length, name)
-			if (variants.length > 1 && previous.get(name) === variants[index].id) index = (index + 1) % variants.length
-			previous.set(name, variants[index].id)
-			return [{ type: "sound", name, recording: variants[index] }]
-		})
-	return expand(steps)
 }

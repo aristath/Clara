@@ -14,7 +14,7 @@ import {
 	shutdownBreathingOutput,
 	applyBreathingVolume,
 } from "./breathing-output"
-import { DEFAULT_SOUND_LOOP_MS } from "./sound-duration"
+import { soundLoopDuration } from "./sound-duration"
 import { getDefaultBreathingPreset, prepareSoundLoop } from "./sound-breathing"
 
 let configuring = Promise.resolve()
@@ -123,7 +123,7 @@ export function startSoundLoop(
 	catalog: SoundCatalog,
 	signal?: AbortSignal,
 	includeDisabled = false,
-	durationMs = DEFAULT_SOUND_LOOP_MS,
+	durationMs = soundLoopDuration(),
 	playbackId: string = randomUUID(),
 	messageId?: number,
 ): Promise<void> {
@@ -136,7 +136,7 @@ export function startSoundLoop(
 			if (shuttingDown) throw new Error("Clara's audio is shutting down")
 			assertBreathingOutputAvailable()
 			if (isAudioPlaybackActive()) throw new Error("Wait for foreground audio to finish before starting a loop")
-			const prepared = await prepareSoundLoop(name, catalog, includeDisabled)
+			const prepared = await prepareSoundLoop(name, catalog, includeDisabled, signal)
 			signal?.throwIfAborted()
 			if (shuttingDown || isAudioPlaybackActive())
 				throw new Error("Audio playback changed while preparing the loop")
