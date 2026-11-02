@@ -1,8 +1,11 @@
 import { testJobStore, patchJob } from "../tools/jobs/test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage } from "./file-test-support"
+import { createQueueRecord } from "./queue-store"
+import { readCheckpointRecord, removeCheckpointRecord } from "./runtime-records"
+import { createHash } from "node:crypto"
 
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { WorkflowStore } from "../tools/workflows/store"
 import { boundedResultText, projectToolResult, resultContextBudget } from "../tools/result-context"
 import { readStoredToolResult, materializeToolResult } from "./tool-result-files"
@@ -12,6 +15,7 @@ import {
 	checkpointPage,
 	createToolCheckpoint,
 	combineToolCheckpoints,
+	pruneToolCheckpoints,
 	reuseAcceptedToolJob,
 } from "./tool-checkpoints"
 import { assertRequestBudget, boundModelToolMessages } from "./request-budget"
@@ -32,7 +36,113 @@ function fixture() {
 	return { store, create }
 }
 
+afterEach(() => {
+	for (const id of ["chat", "other"]) if (chatStore().read(id)) chatStore().delete(id)
+})
+
 describe("durable bounded tool context", () => {
+	it("retains checkpoints for archived results through cleanup and acknowledgement", () => {
+		const { store, create } = fixture()
+		const job = create()
+		store.finish(job.id, "succeeded", { ok: true, text: "Already completed" })
+		store.markDelivered(job.id)
+		expect(store.files.get(job.id)?.archived).toBe(true)
+		const id = createToolCheckpoint(store, [job.id], "chat", "user-1")
+		const message = checkpointMessage(store, id, "chat", 4_000)
+		pruneToolCheckpoints(store)
+		expect(() => checkpointPage(store, id, "chat")).not.toThrow()
+		expect(() => acknowledgeToolCheckpoints(store, "chat", [message])).not.toThrow()
+		expect(checkpointPage(store, id, "chat")).toMatchObject({ total: 1, previously_presented: true })
+	})
+	it("recovers a missing checkpoint from its saved transcript without replaying archived jobs", () => {
+		const { store, create } = fixture()
+		const job = create()
+		store.finish(job.id, "failed", { ok: false, text: "Saved failure" })
+		store.markDelivered(job.id)
+		const inventory = store.listMetadata().map((row) => [row.id, row.status])
+		const id = createToolCheckpoint(store, [job.id], "chat", "user-1")
+		fixtureMessage(chatStore(), "chat", "assistant", {
+			version: 2,
+			parts: [
+				{
+					type: "tool_result",
+					id,
+					name: "runtime_checkpoint",
+					result: checkpointMessage(store, id, "chat", 4_000),
+				},
+			],
+		})
+		removeCheckpointRecord(id, "chat", chatStore().directory)
+		expect(checkpointPage(store, id, "chat")).toMatchObject({ total: 1, counts: { failed: 1 } })
+		pruneToolCheckpoints(store)
+		expect(checkpointPage(store, id, "chat").total).toBe(1)
+		expect(store.files.get(job.id)?.archived).toBe(true)
+		expect(store.listMetadata().map((row) => [row.id, row.status])).toEqual(inventory)
+	})
+	it("recovers a paged checkpoint from the durable queue's complete accepted job IDs", () => {
+		const { store, create } = fixture()
+		const ids = Array.from({ length: 4 }, () => {
+			const job = create()
+			store.finish(job.id, "succeeded", { ok: true, text: "Completed" })
+			return job.id
+		})
+		const id = createToolCheckpoint(store, ids, "chat", "user-1")
+		const message = checkpointMessage(store, id, "chat", 1_000)
+		const page = JSON.parse(message.split("\n").slice(1).join("\n")) as { jobs: unknown[] }
+		expect(page.jobs.length).toBeLessThan(ids.length)
+		removeCheckpointRecord(id, "chat", chatStore().directory)
+		expect(() => acknowledgeToolCheckpoints(store, "chat", [message])).toThrow("not available")
+		createQueueRecord({
+			request_id: "checkpoint-recovery",
+			session_id: "chat",
+			content: JSON.stringify({ version: 2, parts: [{ type: "text", text: "Continue" }] }),
+			options: JSON.stringify({ resumeJobIds: [...ids.toReversed(), ids[0]] }),
+			status: "failed",
+			message_id: null,
+			run_id: null,
+			error: "Checkpoint missing",
+			created_at: Date.now(),
+		})
+		expect(checkpointPage(store, id, "chat").total).toBe(ids.length)
+	})
+	it("recovers a checkpoint removed while the model was reading its observation", () => {
+		const { store, create } = fixture()
+		const job = create()
+		const id = createToolCheckpoint(store, [job.id], "chat", "user-1")
+		const message = checkpointMessage(store, id, "chat", 4_000)
+		removeCheckpointRecord(id, "chat", chatStore().directory)
+		acknowledgeToolCheckpoints(store, "chat", [message])
+		expect(checkpointPage(store, id, "chat").previously_presented).toBe(true)
+		fixtureSession(chatStore(), "other")
+		removeCheckpointRecord(id, "chat", chatStore().directory)
+		expect(() => acknowledgeToolCheckpoints(store, "other", [message])).toThrow("not available")
+		expect(() => checkpointPage(store, id, "chat")).toThrow("not available")
+	})
+	it("rejects recovery references to another user's jobs without reading their payloads", () => {
+		const { store } = fixture()
+		const job = store.create({
+			name: "foreign",
+			args: {},
+			callId: "foreign-call",
+			owner: { userId: "other", sessionId: "chat", runId: "foreign", workspace: "/tmp" },
+			resources: [],
+			dependencies: [],
+		})
+		const id = `checkpoint:${createHash("sha256")
+			.update(JSON.stringify(["chat", [job.id]]))
+			.digest("hex")}`
+		const message = `Runtime tool checkpoint ${id}\n${JSON.stringify({ checkpoint_id: id, jobs: [{ job_id: job.id }] })}`
+		const result = vi.spyOn(store, "getResult").mockImplementation(() => {
+			throw new Error("Payload must not be read")
+		})
+		const args = vi.spyOn(store, "getArguments").mockImplementation(() => {
+			throw new Error("Payload must not be read")
+		})
+		expect(() => acknowledgeToolCheckpoints(store, "chat", [message])).toThrow("does not belong")
+		expect(readCheckpointRecord(id, chatStore().directory)).toBeNull()
+		expect(result).not.toHaveBeenCalled()
+		expect(args).not.toHaveBeenCalled()
+	})
 	it("combines restart and background events into one manifest under a small total budget", () => {
 		const { store, create } = fixture()
 		const ids: string[] = []
@@ -79,7 +189,7 @@ describe("durable bounded tool context", () => {
 		expect(message).not.toContain(huge)
 		const again = createToolCheckpoint(store, ids.toReversed(), "chat", "user-1")
 		expect(again).toBe(id)
-		acknowledgeToolCheckpoints([message])
+		acknowledgeToolCheckpoints(store, "chat", [message])
 		expect(checkpointPage(store, id, "chat").previously_presented).toBe(true)
 		const raw = { result: JSON.stringify(store.getResult(first.id)) }
 		expect((JSON.parse(raw.result) as { data: { huge: string } }).data.huge).toBe(huge)
@@ -205,9 +315,9 @@ describe("durable bounded tool context", () => {
 		store.finish(job.id, "succeeded", { ok: true, text: "Completed later" })
 		// Force distinct versions independent of the test machine's clock granularity.
 		patchJob(store, job.id, { updatedAt: originalVersion + 1 })
-		acknowledgeToolCheckpoints([observation])
+		acknowledgeToolCheckpoints(store, "chat", [observation])
 		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(0)
-		acknowledgeToolCheckpoints([checkpointMessage(store, id, "chat", 4_000)])
+		acknowledgeToolCheckpoints(store, "chat", [checkpointMessage(store, id, "chat", 4_000)])
 		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(1)
 	})
 })

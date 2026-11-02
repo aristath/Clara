@@ -55,7 +55,10 @@ cannot restore it. Reconnect cursors keep their existing event positions.
 
 Earlier successful continuations and already accepted inline actions, their
 receipts and attachments survive. The prior recovery checkpoint remains intact if
-saving its replacement fails. Retry context contains those real observations;
+saving its replacement fails. Archiving completed jobs retains their checkpoints.
+Missing checkpoints recover from saved queue or transcript references after checking
+the complete job set and conversation ownership, without resubmitting actions.
+Retry context contains those real observations;
 matching repeated inline actions reuse the original execution, while genuinely
 new actions get separate identities. Unfinished native calls and inline elements
 are discarded. Retries select history and retained observations within the normal

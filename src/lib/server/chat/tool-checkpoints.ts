@@ -4,6 +4,7 @@ import {
 	readCheckpointRecord,
 	saveCheckpointRecord,
 	removeCheckpointRecord,
+	type ToolCheckpointRecord,
 } from "./runtime-records"
 import { chatStore, chatsDirectory } from "./file-store"
 import { createHash } from "node:crypto"
@@ -30,7 +31,8 @@ export function readJobConsumption(id: string, root = chatsDirectory()): number[
 }
 export function pruneToolCheckpoints(db: ToolJobStore, root = chatsDirectory()): void {
 	for (const [id, record] of Object.entries(checkpointRecords(root))) {
-		const ids = record.job_ids.filter((job) => !!db.getMetadata(job) && !db.files.get(job)?.archived)
+		// Archived jobs still have canonical results and can be referenced by retries.
+		const ids = record.job_ids.filter((job) => db.getMetadata(job) !== null)
 		if (!ids.length) removeCheckpointRecord(id, record.session_id, root)
 		else if (ids.length !== record.job_ids.length)
 			saveCheckpointRecord(
@@ -47,6 +49,67 @@ export function pruneToolCheckpoints(db: ToolJobStore, root = chatsDirectory()):
 	}
 }
 
+function checkpointId(sessionId: string, jobIds: string[]): string {
+	return `checkpoint:${createHash("sha256")
+		.update(JSON.stringify([sessionId, jobIds]))
+		.digest("hex")}`
+}
+
+/** Recover a lost manifest from saved references, retaining its exact job set and ownership checks. */
+function checkpointRecord(
+	db: ToolJobStore,
+	id: string,
+	sessionId: string,
+	observations: string[] = [],
+): ToolCheckpointRecord {
+	const root = chatsDirectory()
+	const existing = readCheckpointRecord(id, root)
+	if (existing?.session_id === sessionId) return existing
+	if (!existing) {
+		const candidates: unknown[][] = []
+		const observedJobs: unknown[] = []
+		const collect = (content: string) => {
+			if (!content.startsWith(`${PREFIX}${id}\n`)) return
+			try {
+				const page = JSON.parse(content.slice(content.indexOf("\n") + 1)) as {
+					checkpoint_id?: unknown
+					jobs?: { job_id?: unknown }[]
+				} | null
+				if (page?.checkpoint_id === id && Array.isArray(page.jobs))
+					observedJobs.push(...page.jobs.map((job: { job_id?: unknown }) => job?.job_id))
+			} catch {
+				// Other durable references may still contain the complete manifest.
+			}
+		}
+		for (const content of observations) collect(content)
+		const chat = chatStore().read(sessionId)
+		for (const value of Object.values(chat?.state?.queue ?? {})) {
+			try {
+				const raw = (value as { options?: unknown }).options
+				const options = (typeof raw === "string" ? JSON.parse(raw) : raw) as
+					| { resumeJobIds?: unknown }
+					| undefined
+				if (Array.isArray(options?.resumeJobIds)) candidates.push(options.resumeJobIds)
+			} catch {
+				// A damaged queue option must not hide an intact transcript reference.
+			}
+		}
+		for (const message of chat?.messages ?? [])
+			for (const part of message.content.parts)
+				if (part.type === "tool_result" && part.id === id && part.name === "runtime_checkpoint")
+					collect(part.result)
+		candidates.push(observedJobs)
+		for (const candidate of candidates) {
+			const jobs = [...new Set(candidate.filter((job): job is string => typeof job === "string"))].sort()
+			if (checkpointId(sessionId, jobs) !== id || jobs.some((job) => db.getMetadata(job) === null)) continue
+			createToolCheckpoint(db, jobs, sessionId, chatStore().userId)
+			const recovered = readCheckpointRecord(id, root)
+			if (recovered) return recovered
+		}
+	}
+	throw new Error(`Tool result '${id}' is not available in this session`)
+}
+
 /** Stable manifest contains IDs only; full payloads remain in the canonical job ledger. */
 export function createToolCheckpoint(db: ToolJobStore, ids: string[], sessionId: string, userId: string): string {
 	const jobIds = [...new Set(ids)].filter((id) => db.getMetadata(id) !== null).sort()
@@ -55,9 +118,7 @@ export function createToolCheckpoint(db: ToolJobStore, ids: string[], sessionId:
 		if (parsed?.sessionId !== sessionId || parsed.userId !== userId)
 			throw new Error("Tool recovery checkpoint does not belong to this conversation")
 	}
-	const id = `checkpoint:${createHash("sha256")
-		.update(JSON.stringify([sessionId, jobIds]))
-		.digest("hex")}`
+	const id = checkpointId(sessionId, jobIds)
 	const prioritized = jobIds.map((jobId) => {
 		const job = db.getMetadata(jobId)!
 		return { id: job.id, status: job.status, updated_at: job.updatedAt }
@@ -88,8 +149,7 @@ export function checkpointPage(
 	offset = 0,
 	budget = MODEL_RESULT_BYTES,
 ): Record<string, unknown> {
-	const row = readCheckpointRecord(id, chatsDirectory())
-	if (row?.session_id !== sessionId) throw new Error(`Tool result '${id}' is not available in this session`)
+	const row = checkpointRecord(db, id, sessionId)
 	const ids = row.job_ids.filter((id) => db.getMetadata(id) !== null)
 	// Inspect bounded metadata, never fetch/parse complete results or arguments for a checkpoint.
 	const entries: CheckpointEntry[] = ids.map((jobId) => {
@@ -234,7 +294,7 @@ export function checkpointMessage(db: ToolJobStore, id: string, sessionId: strin
 /** One manifest budget covers simultaneous restart and background-continuation events. */
 export function combineToolCheckpoints(db: ToolJobStore, ids: string[], sessionId: string, userId: string): string {
 	const jobs = ids.flatMap((id) => {
-		const row = readCheckpointRecord(id, chatsDirectory())
+		const row = readCheckpointRecord(id, chatsDirectory()) ?? checkpointRecord(db, id, sessionId)
 		if (row?.session_id !== sessionId)
 			throw new Error("Tool recovery checkpoint does not belong to this conversation")
 		return row.job_ids
@@ -242,12 +302,11 @@ export function combineToolCheckpoints(db: ToolJobStore, ids: string[], sessionI
 	return createToolCheckpoint(db, jobs, sessionId, userId)
 }
 
-export function acknowledgeToolCheckpoints(contents: string[]): void {
+export function acknowledgeToolCheckpoints(db: ToolJobStore, sessionId: string, contents: string[]): void {
 	for (const content of contents) {
 		if (content.startsWith(PREFIX)) {
 			const [id, ...json] = content.slice(PREFIX.length).split("\n")
-			const record = readCheckpointRecord(id, chatsDirectory())
-			if (!record) throw new Error("Tool checkpoint is missing")
+			const record = checkpointRecord(db, id, sessionId, contents)
 			const page = JSON.parse(json.join("\n")) as { jobs: { job_id: string; updated_at: number }[] }
 			// Acknowledge only jobs actually presented in this bounded page.
 			const versions = { ...record.versions }
