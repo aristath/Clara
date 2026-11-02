@@ -734,37 +734,46 @@ it("discovers a new reply while an idle history reconciliation is stalled", asyn
 })
 
 it("recovers browser connectivity and replays saved run events without restarting generation", async () => {
-	const sessionId = await freshSession(),
-		before = runs.length
-	await page.clock.install()
-	await send("network interruption")
-	await expect.poll(() => runs.length).toBe(before + 1)
-	const entry = runs[before],
-		{ emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
-		{ runWithUserContext } = await import("$lib/server/core/users")
-	runWithUserContext("user-1", () => {
-		emitRunText(entry.run, "Before interruption ")
-		emitRunParts(entry.run, [])
-	})
-	await page.locator(".chat-message.assistant").filter({ hasText: "Before interruption" }).waitFor()
-	await context.setOffline(true)
-	await page.clock.fastForward(35_001)
-	runWithUserContext("user-1", () => {
-		emitRunText(entry.run, "after interruption ")
-		emitRunParts(entry.run, [])
-	})
-	await context.setOffline(false)
-	await page.evaluate(() => window.dispatchEvent(new Event("online")))
-	await page.clock.runFor(1000)
-	await page
-		.locator(".chat-message.assistant")
-		.filter({ hasText: "Before interruption after interruption" })
-		.waitFor()
-	expect(entry.run.abort.signal.aborted).toBe(false)
-	expect(runs.length).toBe(before + 1)
-	entry.finish()
-	await page.clock.resume()
-	expect((await queued(sessionId)).messages.length).toBeLessThanOrEqual(1)
+	// Keep the simulated clock and offline transport out of subsequent restart tests.
+	const previousPage = page
+	page = await context.newPage()
+	try {
+		const sessionId = await freshSession(),
+			before = runs.length
+		await page.clock.install()
+		await send("network interruption")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		const entry = runs[before],
+			{ emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
+			{ runWithUserContext } = await import("$lib/server/core/users")
+		runWithUserContext("user-1", () => {
+			emitRunText(entry.run, "Before interruption ")
+			emitRunParts(entry.run, [])
+		})
+		await page.locator(".chat-message.assistant").filter({ hasText: "Before interruption" }).waitFor()
+		await context.setOffline(true)
+		await page.clock.fastForward(35_001)
+		runWithUserContext("user-1", () => {
+			emitRunText(entry.run, "after interruption ")
+			emitRunParts(entry.run, [])
+		})
+		await context.setOffline(false)
+		await page.evaluate(() => window.dispatchEvent(new Event("online")))
+		await page.clock.runFor(1000)
+		await page
+			.locator(".chat-message.assistant")
+			.filter({ hasText: "Before interruption after interruption" })
+			.waitFor()
+		expect(entry.run.abort.signal.aborted).toBe(false)
+		expect(runs.length).toBe(before + 1)
+		entry.finish()
+		await page.clock.resume()
+		expect((await queued(sessionId)).messages.length).toBeLessThanOrEqual(1)
+	} finally {
+		await context.setOffline(false)
+		await page.close()
+		page = previousPage
+	}
 })
 
 it("recovers accepted input after a real restart, discards unfinished text and accepts the next send", async () => {

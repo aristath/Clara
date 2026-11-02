@@ -168,10 +168,10 @@ export function MemorySettings({
 				<Stack gap="sm">
 					<Title order={2}>Memory processing</Title>
 					<Text size="sm" c="dimmed">
-						After five idle minutes, memory workers propose updates using xhigh reasoning. MAGI reviews each
+						Between 1 a.m. and 6 a.m. local time, after five idle minutes, memory workers process incoming
+						accounts and organize related existing memories using xhigh reasoning. MAGI reviews each
 						proposal and publishes approved changes. Rejected proposals return to the same worker for
-						refinement. Between 1 a.m. and 6 a.m. local time, an organizer works across related existing
-						memories after incoming accounts.
+						refinement. New memories save immediately; unfinished processing waits for the next night.
 					</Text>
 					<Text size="sm" c="dimmed">
 						Memory length follows its purpose and substance. Embedding matches are candidates; unrelated
