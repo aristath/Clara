@@ -1,6 +1,5 @@
-import { runtimeData } from "@clara/shared"
+import { contextCall } from "./context-engine.ts"
 import type OpenAI from "openai"
-import { reasoningSegments } from "./reasoning-text"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
 const originalMessages = new WeakMap<Message, Message>()
@@ -38,54 +37,28 @@ export function messageReasoning(message: Message): string {
 
 /** Restore the selected response's saved thinking in the model template's native field. */
 export function withNativeReasoning(message: Message): Message {
-	if (message.role !== "assistant" || typeof message.content !== "string") return message
-	const segments = reasoningSegments(message.content, true)
-	const reasoning = segments
-		.filter((segment) => segment.type === "REASONING")
-		.map((segment) => segment.body)
-		.join("\n")
-		.trim()
-	if (!reasoning) return message
-	const restored = {
-		...message,
-		content: segments
-			.filter((segment) => segment.type === "MESSAGE")
-			.map((segment) => segment.body)
-			.join(""),
-		// vLLM maps this API field to reasoning_content for the model template.
-		reasoning,
-	}
-	return inheritMessageReference(message, restored)
+	const restored = contextCall<Message | null>("native-reasoning", [message])
+	return restored ? inheritMessageReference(message, { ...message, ...restored } as Message) : message
 }
 
 /** Remove archived reasoning from the model projection; the transcript is unchanged. */
 export function withoutArchivedReasoning(message: Message): Message {
-	if (message.role !== "assistant" || typeof message.content !== "string") return message
-	const content = reasoningSegments(message.content, true)
-		.filter((segment) => segment.type === "MESSAGE")
-		.map((segment) => segment.body)
-		.join("")
-	return content === message.content ? message : inheritMessageReference(message, { ...message, content })
+	const content = contextCall<{ content?: unknown }>("archived", [message]).content
+	return content === message.content ? message : inheritMessageReference(message, { ...message, content } as Message)
 }
 
 /** Only trusted record identities enter here. Never infer provenance by parsing message text. */
 export function withMessageReference(message: Message, reference?: MessageReference): Message | null {
-	if (
-		!reference?.sessionId ||
-		!Number.isSafeInteger(reference.messageId) ||
-		reference.messageId < 1 ||
-		(message.role !== "user" && message.role !== "assistant")
-	)
-		return message
-	// Strip reasoning before adding metadata, so a header cannot keep a reasoning-only row alive.
-	const visible = withoutArchivedReasoning(message)
-	if (
-		visible.role === "assistant" &&
-		!visible.tool_calls?.length &&
-		!messageReasoning(visible) &&
-		(visible.content === null || (typeof visible.content === "string" && !visible.content.trim()))
-	)
-		return null
+	const projected = contextCall<{ tagged?: boolean; drop?: boolean; content?: string }>("project-reference", [
+		message,
+		reference,
+	])
+	if (projected.drop) return null
+	if (!projected.tagged || !reference) return message
+	const visible = Object.hasOwn(projected, "content")
+		? inheritMessageReference(message, { ...message, content: projected.content } as Message)
+		: message
+
 	tagMessageReference(visible, reference)
 	originalMessages.set(visible, visible)
 	return visible
@@ -97,23 +70,5 @@ export function sourceObservation(
 	role: "user" | "assistant",
 	origin?: "scheduler" | "inner_voice",
 ): Message {
-	const created = reference.createdAt === undefined ? undefined : new Date(reference.createdAt)
-	return tagMessageReference(
-		{
-			role: "system",
-			name: "clara_runtime",
-			content: runtimeData({
-				kind: "message_source",
-				session_id: reference.sessionId,
-				message_id: reference.messageId,
-				role,
-				...(created && Number.isFinite(created.getTime())
-					? { created_at: created.toISOString().replace(/\.\d{3}Z$/, "Z") }
-					: {}),
-				...(origin ? { origin } : {}),
-				...(reference.compacted ? { compacted: true } : {}),
-			}),
-		},
-		reference,
-	)
+	return tagMessageReference(contextCall("source-observation", [reference, role, origin]), reference)
 }

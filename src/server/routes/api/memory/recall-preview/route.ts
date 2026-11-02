@@ -3,7 +3,7 @@ import { normalizeContent } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonObjectBody } from "$lib/server/http"
 import { loadSettings } from "$lib/server/core/settings"
-import { lookupMessageMemories, recallDecision } from "$lib/server/memory/recall"
+import { lookupMessageMemories, recallDecisions } from "$lib/server/memory/recall"
 
 /** Rank every memory and indicate how the current automatic-recall policy would select it. */
 export async function POST({ request }: RequestEvent) {
@@ -16,12 +16,25 @@ export async function POST({ request }: RequestEvent) {
 		role,
 		content: normalizeContent(body.text),
 	})
-	const seen = new Set<string>()
+	const elapsedMs = Math.round(performance.now() - start)
+	const candidates = matches.map((hit) => ({
+		id: hit.id,
+		content: hit.content,
+		title: hit.title,
+		score: hit.relevance ?? null,
+	}))
+	const eligible = candidates.filter((_, index) => !(index >= lookup.limit))
+	const decisions =
+		lookup.status === "disabled" || lookup.status === "continuation"
+			? []
+			: recallDecisions(
+					eligible.map((memory) => ({ memory, minScore: lookup.minScore })),
+					new Set(),
+				)
 	return json({
 		...lookup,
-		elapsedMs: Math.round(performance.now() - start),
-		candidates: matches.map((hit, index) => {
-			const memory = { id: hit.id, content: hit.content, title: hit.title, score: hit.relevance ?? null }
+		elapsedMs,
+		candidates: candidates.map((memory, index) => {
 			const reason =
 				lookup.status === "disabled"
 					? "disabled"
@@ -29,7 +42,7 @@ export async function POST({ request }: RequestEvent) {
 						? "continuation"
 						: index >= lookup.limit
 							? "outside_limit"
-							: recallDecision(memory, lookup.minScore, seen)
+							: decisions[index]
 			return { ...memory, reason }
 		}),
 	} satisfies MemoryRecallPreview)

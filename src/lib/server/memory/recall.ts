@@ -6,6 +6,7 @@ import { embeddingConfigFromSettings } from "../embeddings"
 import { messageChunks, encodeMessageVectors, embedMessageChunks } from "../chat/message-embeddings"
 import { markdownMemoryEngine } from "./markdown-config"
 import { memoryText } from "./records"
+import { contextCall } from "../chat/context-engine.ts"
 import type { MemorySearchMatch } from "./store"
 
 /** The tester ranks the whole catalogue; automatic recall uses its own bounded batch. */
@@ -75,10 +76,19 @@ export function recallDecision(
 	minScore: number,
 	seen: Set<string>,
 ) {
-	if (typeof memory.score !== "number" || !Number.isFinite(memory.score)) return "no_score"
-	if (memory.score < minScore) return "below_threshold"
-	if (seen.has(memory.id)) return "duplicate"
-	if (!memory.content.trim()) return "empty"
-	seen.add(memory.id)
-	return "included"
+	return recallDecisions([{ memory, minScore }], seen)[0]
+}
+
+export function recallDecisions(
+	candidates: { memory: { id: string; content: string; score: number | null }; minScore: number }[],
+	seen: Set<string>,
+) {
+	if (!candidates.length) return []
+	const decisions = contextCall<("no_score" | "below_threshold" | "duplicate" | "empty" | "included")[]>(
+		"recall-decisions",
+		[candidates, [...seen]],
+	)
+	for (const [index, decision] of decisions.entries())
+		if (decision === "included") seen.add(candidates[index].memory.id)
+	return decisions
 }

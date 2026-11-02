@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto"
-import { normalizeContent, reasoningSegments, runtimeJson } from "@clara/shared"
+import { contextCall } from "./context-engine.ts"
+import { normalizeContent } from "@clara/shared"
 import type { FileChatMessage } from "./markdown"
 import type OpenAI from "openai"
 
@@ -17,27 +17,12 @@ export interface MemoryOmission {
 	reason: "context_window"
 }
 
-/** Only words spoken in the discussion, never runtime projections or tool payloads. */
+/** Shared content normalization stays at the transport boundary. */
 export function recallText(message: Pick<FileChatMessage, "role" | "content">): string {
-	return normalizeContent(message.content)
-		.parts.flatMap((part) => {
-			if (part.type !== "text") return []
-			const visible =
-				message.role === "assistant"
-					? reasoningSegments(part.text, true)
-							.filter((s) => s.type === "MESSAGE")
-							.map((s) => s.body)
-							.join("")
-					: part.text
-			return [visible]
-		})
-		.join("\n")
-		.trim()
+	return contextCall("recall-text", [{ role: message.role, content: normalizeContent(message.content) }])
 }
 export function recallSource(message: Pick<FileChatMessage, "role" | "content">): string {
-	return createHash("sha256")
-		.update(JSON.stringify([message.role, recallText(message)]))
-		.digest("hex")
+	return contextCall("recall-source", [{ role: message.role, content: normalizeContent(message.content) }])
 }
 
 const RECOLLECTION = Symbol("recollection")
@@ -50,13 +35,15 @@ export function isRecollection(message: OpenAI.Chat.ChatCompletionMessageParam):
 		((message.role === "system" || message.role === "user") && message.name === "recalled_memory")
 	)
 }
+export function tagRecollection(
+	message: RecollectionMessage,
+	reference: { messageId: number; memoryId: string },
+): RecollectionMessage {
+	message[RECOLLECTION] = reference
+	return message
+}
 export function recollectionMessage(messageId: number, memory: Recollection): RecollectionMessage {
-	return {
-		role: "system",
-		name: "recalled_memory",
-		content: `<clara_recollection>\n${runtimeJson({ kind: "recollection", after_message: messageId, memory_id: memory.id, relevance: memory.score, memory: memory.content })}\n</clara_recollection>`,
-		[RECOLLECTION]: { messageId, memoryId: memory.id },
-	}
+	return tagRecollection(contextCall("recollection", [messageId, memory]), { messageId, memoryId: memory.id })
 }
 
 export function recollectionReference(message: OpenAI.Chat.ChatCompletionMessageParam) {

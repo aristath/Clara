@@ -9,7 +9,7 @@ import { runWithUserContext } from "../core/users"
 import { markdownMemoryEngine } from "./markdown-config"
 import { memoryText } from "./records"
 import { isContinuation } from "../chat/continuation"
-import { recallDecision } from "./recall"
+import { recallDecisions } from "./recall"
 
 /** Current-catalogue recall for exactly the source messages selected for context. */
 export async function loadRecollections(
@@ -69,17 +69,26 @@ export async function loadRecollections(
 		throw new Error("Semantic memory recall unavailable")
 	const docs = new Map(found.documents.map((d) => [d.record.id, d]))
 	const latest = new Map(files.read(sessionId)?.messages.map((m) => [m.id, recallSource(m)]))
-	const seen = new Set<string>()
+	const candidates: { memory: Recollection; minScore: number }[] = []
+	const groups: { id: number; start: number; memories: Recollection[] }[] = []
 	for (const [i, message] of messages.entries()) {
 		if (latest.get(message.id) !== recallSource(message)) continue
+		const start = candidates.length
 		const memories = found.results[i].items.flatMap((hit) => {
 			const doc = docs.get(hit.id)
 			if (!doc) return []
 			const memory = { id: doc.record.id, hash: doc.hash, score: hit.score ?? 0, content: memoryText(doc.record) }
-			return recallDecision(memory, config[message.role].minScore, seen) === "included" ? [memory] : []
+			candidates.push({ memory, minScore: config[message.role].minScore })
+			return [memory]
 		})
-		result.set(message.id, memories)
+		groups.push({ id: message.id, start, memories })
 	}
+	const decisions = recallDecisions(candidates, new Set())
+	for (const group of groups)
+		result.set(
+			group.id,
+			group.memories.filter((_, index) => decisions[group.start + index] === "included"),
+		)
 	return result
 }
 
