@@ -1,6 +1,11 @@
 import type OpenAI from "openai"
-import { reasoningDelta } from "./chat-deltas"
-import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
+import {
+	createLLMOutputLoopGuard,
+	loopGuardConfig,
+	LLMOutputLoopError,
+	type LoopGuardConfig,
+	type LLMOutputLoopGuard,
+} from "./repetition-guard"
 import { normalizeToolCallHistory } from "./tool-call-history"
 import { fallbackSystemMessages, rejectsSystemMessages } from "./system-message-fallback"
 
@@ -47,6 +52,7 @@ export async function* streamLoopProtectedChatCompletion(
 
 	for (let attempt = 0; ; ) {
 		options.signal?.throwIfAborted()
+		const intervalMs = options.loopGuard === false ? 0 : loopGuardConfig(options.loopGuard).checkIntervalMs
 		let receivedOutput = false
 		const requestAbort = new AbortController()
 		const parentSignal = options.signal
@@ -54,7 +60,7 @@ export async function* streamLoopProtectedChatCompletion(
 		if (parentSignal?.aborted) requestAbort.abort(parentSignal.reason)
 		else parentSignal?.addEventListener("abort", abortFromParent, { once: true })
 
-		const choices = new Map<number, ChoiceState>()
+		const choices = new Map<number, LLMOutputLoopGuard>()
 		// Held in an object so the `detect` closure mutates a property rather than
 		// an outer `let`; the latter defeats TypeScript's control-flow narrowing of
 		// the variable at the throw sites below.
@@ -76,9 +82,16 @@ export async function* streamLoopProtectedChatCompletion(
 			requestAbort.abort(loop.error)
 		}
 
-		const firstGuard = createLLMOutputLoopGuard(options.loopGuard)
-		const intervalMs = firstGuard?.checkIntervalMs ?? 0
-		const timer = intervalMs > 0 ? setInterval(() => detect(), intervalMs) : null
+		const timer =
+			intervalMs > 0
+				? setInterval(() => {
+						try {
+							detect()
+						} catch (error) {
+							console.warn("LLM repetition scan deferred:", error)
+						}
+					}, intervalMs)
+				: null
 
 		try {
 			const stream = await createChatCompletionStreamWithRateLimitRetry(client, request, {
@@ -280,32 +293,6 @@ export async function createLoopProtectedChatCompletion(
 	}
 }
 
-class ChoiceState {
-	private readonly guard
-	private detTotal = 0
-
-	constructor(config: Partial<LoopGuardConfig> | false | undefined) {
-		this.guard = createLLMOutputLoopGuard(config)
-	}
-
-	appendTracked(text: string) {
-		if (!text || !this.guard) return
-		const bytes = Buffer.from(text)
-		this.guard.append(text)
-		this.detTotal += bytes.length
-	}
-
-	appendUntracked(text: string) {
-		if (!text || !this.guard) return
-		this.guard.append(text)
-		this.detTotal += Buffer.byteLength(text)
-	}
-
-	scan(windowBytes?: number) {
-		return this.guard?.scan(windowBytes) ?? null
-	}
-}
-
 export function normalizeChatRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
@@ -317,26 +304,23 @@ export function normalizeChatRequest(
 }
 
 function feedChoices(
-	choices: Map<number, ChoiceState>,
+	choices: Map<number, LLMOutputLoopGuard>,
 	chunk: ChatChunk,
 	config: Partial<LoopGuardConfig> | false | undefined,
 ) {
+	if (config === false) return
 	for (const choice of chunk.choices) {
 		const index = choice.index ?? 0
 		let state = choices.get(index)
 		if (!state) {
-			state = new ChoiceState(config)
+			state = createLLMOutputLoopGuard(config)!
 			choices.set(index, state)
 		}
-		const delta = choice.delta
-		const reasoning = reasoningDelta(delta)
-		if (reasoning) state.appendTracked(reasoning)
-		if (delta?.content) state.appendTracked(delta.content)
-		if (delta?.tool_calls) state.appendUntracked(JSON.stringify(delta.tool_calls))
+		state.feed(choice.delta)
 	}
 }
 
-function scanChoices(choices: Map<number, ChoiceState>, windowBytes?: number) {
+function scanChoices(choices: Map<number, LLMOutputLoopGuard>, windowBytes?: number) {
 	const indices = [...choices.keys()].sort((a, b) => a - b)
 	for (const index of indices) {
 		const detection = choices.get(index)?.scan(windowBytes)

@@ -1,5 +1,9 @@
 # Chat system
 
+Model response interpretation runs in [the Go response package](../packages/llm-response/README.md).
+The application retains model connections, raw streaming buffers, cancellation,
+and action execution. Existing chat formats, model settings, and response interfaces remain unchanged.
+
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and

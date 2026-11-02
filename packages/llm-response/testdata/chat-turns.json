@@ -1,0 +1,3349 @@
+[
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "Hello α🐶"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "Hello α🐶",
+				"assistantContent": "Hello α🐶",
+				"emittedContent": "Hello α🐶",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 1
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "Hello α🐶"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"Hello α🐶"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"reasoning": "a",
+							"reasoning_content": "b",
+							"thinking": "c"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "Answer"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "<think>abc</think>Answer",
+				"assistantContent": "<think>abc</think>Answer",
+				"emittedContent": "<think>abc</think>Answer",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 2
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "reasoning",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "reasoning",
+						"tokenSeq": 1,
+						"text": "abc"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 2,
+						"text": "Answer"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<think>"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"abc</think>Answer"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "B"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "e"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "f"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "o"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "r"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "e"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": " "
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "<"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "t"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "h"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "i"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "n"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "k"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": ">"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "h"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "i"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "d"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "d"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "e"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "n"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "<"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "/"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "t"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "h"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "i"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "n"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "k"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": ">"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": " "
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "a"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "f"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "t"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "e"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "r"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "Before <think>hidden</think> after",
+				"assistantContent": "Before <think>hidden</think> after",
+				"emittedContent": "Before <think>hidden</think> after",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 14
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "B"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 2,
+						"text": "e"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 3,
+						"text": "f"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 4,
+						"text": "o"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 5,
+						"text": "r"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 6,
+						"text": "e"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 7,
+						"text": " "
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 8,
+						"text": "<think>hidden</think>"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 9,
+						"text": " "
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 10,
+						"text": "a"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 11,
+						"text": "f"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 12,
+						"text": "t"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 13,
+						"text": "e"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 14,
+						"text": "r"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"B"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"e"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"f"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"o"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"r"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"e"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					" "
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<think>hidden</think>"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					" "
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"a"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"f"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"t"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"e"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"r"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "Be"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "fo"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "re"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": " <"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "th"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "in"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "k>"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "hi"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "dd"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "en"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "</"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "th"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "in"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "k>"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": " a"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "ft"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "er"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "Before <think>hidden</think> after",
+				"assistantContent": "Before <think>hidden</think> after",
+				"emittedContent": "Before <think>hidden</think> after",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 8
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "Be"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 2,
+						"text": "fo"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 3,
+						"text": "re"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 4,
+						"text": " "
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 5,
+						"text": "<think>hidden</think>"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 6,
+						"text": " a"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 7,
+						"text": "ft"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 8,
+						"text": "er"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"Be"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"fo"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"re"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					" "
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<think>hidden</think>"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					" a"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"ft"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"er"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "Before "
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "<think>"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "hidden<"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "/think>"
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": " after"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "Before <think>hidden</think> after",
+				"assistantContent": "Before <think>hidden</think> after",
+				"emittedContent": "Before <think>hidden</think> after",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 3
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "Before "
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 2,
+						"text": "<think>hidden</think>"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 3,
+						"text": " after"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"Before "
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<think>hidden</think>"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					" after"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "[COMPACTED]\n[clara_source session_id=\"s\" message_id=1]\n[REASONING COMPACTED]\nAnswer"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "Answer",
+				"assistantContent": "Answer",
+				"emittedContent": "Answer",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 1
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "[COMPACTED]\n[clara_source session_id=\"s\" message_id=1]\n[REASONING COMPACTED]\nAnswer"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"Answer"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"tool_calls": [
+								{
+									"index": 2,
+									"id": "b",
+									"type": "function",
+									"function": {
+										"name": "read",
+										"arguments": "{"
+									}
+								},
+								{
+									"index": 0,
+									"id": "a",
+									"type": "function",
+									"function": {
+										"name": "first",
+										"arguments": "{}"
+									}
+								}
+							]
+						}
+					}
+				]
+			},
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"tool_calls": [
+								{
+									"index": 2,
+									"id": "later",
+									"function": {
+										"name": "_more",
+										"arguments": "}"
+									}
+								}
+							]
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "",
+				"assistantContent": "",
+				"emittedContent": "",
+				"hasVisibleContent": false,
+				"toolCalls": [
+					{
+						"index": 0,
+						"id": "a",
+						"type": "function",
+						"function": {
+							"name": "first",
+							"arguments": "{}"
+						}
+					}
+				],
+				"lastUsageTokens": 0,
+				"tokenSeq": 0
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"tool.call.delta",
+					{
+						"requestIndex": 1,
+						"callIndex": 2,
+						"toolCallId": "b",
+						"nameDelta": "read",
+						"argumentsDelta": "{"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"tool.call.delta",
+					{
+						"requestIndex": 1,
+						"callIndex": 0,
+						"toolCallId": "a",
+						"nameDelta": "first",
+						"argumentsDelta": "{}"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"tool.call.delta",
+					{
+						"requestIndex": 1,
+						"callIndex": 2,
+						"toolCallId": "later",
+						"nameDelta": "_more",
+						"argumentsDelta": "}"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": false
+					}
+				]
+			],
+			"text": []
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "<tool_call><function=read>{\"x\":3}</function></tool_call>"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "",
+				"assistantContent": "",
+				"emittedContent": "<tool_call><function=read>{\"x\":3}</function></tool_call>",
+				"hasVisibleContent": false,
+				"toolCalls": [
+					{
+						"index": 0,
+						"id": "xml-2000-0",
+						"type": "function",
+						"function": {
+							"name": "read",
+							"arguments": "{\"x\":3}"
+						}
+					}
+				],
+				"lastUsageTokens": 0,
+				"tokenSeq": 1
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "<tool_call><function=read>{\"x\":3}</function></tool_call>"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<tool_call><function=read>{\"x\":3}</function></tool_call>"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "",
+				"assistantContent": "",
+				"emittedContent": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>",
+				"hasVisibleContent": false,
+				"toolCalls": [
+					{
+						"index": 0,
+						"id": "xml-2000-1",
+						"type": "function",
+						"function": {
+							"name": "read",
+							"arguments": "{\"x\":3}"
+						}
+					}
+				],
+				"lastUsageTokens": 0,
+				"tokenSeq": 1
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<tool_call><function=read><parameter=x>3</parameter></function></tool_call>"
+				]
+			]
+		}
+	},
+	{
+		"chunks": [
+			{
+				"choices": [
+					{
+						"index": 0,
+						"delta": {
+							"content": "An incomplete thought <think>hidden"
+						}
+					}
+				]
+			}
+		],
+		"value": {
+			"result": {
+				"shortcodeMessages": [],
+				"shortcodeContinue": false,
+				"contextContent": "An incomplete thought <think>hidden",
+				"assistantContent": "An incomplete thought <think>hidden",
+				"emittedContent": "An incomplete thought <think>hidden",
+				"hasVisibleContent": true,
+				"toolCalls": [],
+				"lastUsageTokens": 0,
+				"tokenSeq": 2
+			},
+			"activity": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.started",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"phase": "prefill"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.first_token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 1,
+						"text": "An incomplete thought "
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.token",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"attempt": 0,
+						"channel": "content",
+						"tokenSeq": 2,
+						"text": "<think>hidden"
+					}
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"llm.request.finished",
+					{
+						"model": "fixture",
+						"requestIndex": 1,
+						"sawFirstToken": true
+					}
+				]
+			],
+			"text": [
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"An incomplete thought "
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"<think>"
+				],
+				[
+					{
+						"id": "r",
+						"userId": "ari",
+						"sessionId": "",
+						"assistantMessageId": 0,
+						"assistantMessageCreatedAt": 1000,
+						"rootAssistantMessageId": 0,
+						"abort": {},
+						"steeringQueue": [],
+						"streamEvents": [],
+						"listeners": {},
+						"status": "running",
+						"assistantContent": "",
+						"toolParts": [],
+						"pendingMessageEvents": [],
+						"pendingMessageFlush": null
+					},
+					"hidden"
+				]
+			]
+		}
+	}
+]
