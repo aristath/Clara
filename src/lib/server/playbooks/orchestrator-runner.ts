@@ -23,6 +23,7 @@ import type { Settings } from "$lib/types/settings"
 import type { ToolResult } from "../tools/types"
 import { encodePlaybookResult } from "./result"
 import { executionResources } from "../tools/execution-policy"
+import { interpretationCall } from "./interpretation-engine.ts"
 
 /**
  * Thrown by the orchestrator's `process.exit()` shim to unwind the script.
@@ -225,10 +226,15 @@ export async function* runOrchestrator(
 	Object.assign(orchestratorEnv, initialOutputs ?? {})
 
 	function readPrompt(file: string, context?: Record<string, unknown>): string {
-		let content = readFileSync(file.startsWith("/") ? file : join(playbookDir, file), "utf8")
-		for (const [key, value] of Object.entries(context ?? {}))
-			content = content.split(`{{${key}}}`).join(typeof value === "string" ? value : JSON.stringify(value))
-		return content
+		const content = readFileSync(file.startsWith("/") ? file : join(playbookDir, file), "utf8")
+		if (!context || Object.keys(context).length === 0) return content
+		return interpretationCall<string>("prompt-context", [
+			content,
+			Object.entries(context).map(([key, value]) => [
+				key,
+				typeof value === "string" ? value : JSON.stringify(value),
+			]),
+		])
 	}
 
 	async function executePrompt(

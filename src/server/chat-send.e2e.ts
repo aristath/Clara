@@ -535,6 +535,7 @@ async function editableHistory() {
 		.filter({ hasText: "Selected revert point" })
 		.getByRole("button", { name: "Edit and resend" })
 		.click()
+	await expect.poll(() => page.getByLabel("Edit message", { exact: true }).inputValue()).toBe("Selected revert point")
 	return sessionId
 }
 
@@ -620,7 +621,14 @@ it("edit and resend replaces the selected message and its subsequent history", a
 	const sessionId = await editableHistory(),
 		before = runs.length
 	await page.getByLabel("Edit message", { exact: true }).fill("Revised selected question")
+	const accepted = page.waitForResponse(
+		(response) =>
+			response.url().endsWith("/api/chat/queue") &&
+			response.request().method() === "POST" &&
+			(response.request().postDataJSON() as { sessionId?: string } | null)?.sessionId === sessionId,
+	)
 	await page.getByRole("button", { name: "Resend", exact: true }).click()
+	expect((await accepted).status()).toBe(202)
 	await expect.poll(() => runs.length).toBe(before + 1)
 	expect(runs[before].text).toBe("Revised selected question")
 	runs[before].finish()

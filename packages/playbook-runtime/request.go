@@ -96,6 +96,30 @@ func (e *Engine) Execute(q *Object) *Object {
 	if q == nil {
 		return reply(nil, errors.New("Expected playbook request"))
 	}
+	if q.Get("domain") == "interpretation" {
+		if len(array(q.Get("numbers"))) > 0 || len(array(q.Get("missing"))) > 0 {
+			q = cloneObject(q)
+		}
+		restored, err := j.DecodeSpecialNumbers(q, array(q.Get("numbers")))
+		if err != nil {
+			return reply(nil, err)
+		}
+		if q.Get("op") == "hash" {
+			e.definitionsMu.Lock()
+			defer e.definitionsMu.Unlock()
+		}
+		value, err := interpretationRequest(object(restored))
+		result := reply(value, err)
+		var syntax syntaxFailure
+		if errors.As(err, &syntax) {
+			object(result.Get("error")).Set("syntax", syntax.raw)
+		}
+		missing := []any{}
+		safe, numbers := j.EncodeSpecialNumbers(compatibleValue(result, nil, &missing))
+		object(safe).Set("numbers", numbers)
+		object(safe).Set("missing", missing)
+		return object(safe)
+	}
 	if q.Get("domain") == "definitions" {
 		e.definitionsMu.Lock()
 		defer e.definitionsMu.Unlock()

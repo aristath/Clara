@@ -1,4 +1,4 @@
-# Playbook definitions and runtime storage
+# Playbook definitions, interpretation, and runtime storage
 
 Go port of Clara's queue and execution-record storage. It preserves the existing
 `~/.clara/playbook-runtime/` layout, checksummed JSON envelopes, allocation state,
@@ -9,7 +9,7 @@ The package also owns folder definitions, metadata patches, file editing, comple
 copy-on-first-edit overrides, creation, and deletion. Markdown prompt files remain
 ordinary sibling files; standalone Markdown definitions are not supported.
 
-The package owns execution storage and its recovery timer. Execution,
+The package owns execution storage and its recovery timer. Effect execution,
 model/tool calls, live streams, run logs, orchestrator checkpoints, permissions,
 and tool-job protection remain with their existing owners. Device pairing remains
 independent of execution storage.
@@ -67,3 +67,38 @@ Numeric metadata accepts equivalent numeric strings and stores canonical numbers
 
 Creation chooses an unused ID across files and folders in both definition roots.
 Unpublished creation and copy stages are hidden and excluded from discovery.
+
+## Validation and interpretation
+
+The same native owner also normalizes and lints declarative definitions, expands
+step-output, nested-item, and orchestrator-context templates, converts definitions into ordered execution
+targets, interprets condition/list/JSON outputs, formats existing summaries, and
+selects durable loop resume points. Typed tool arguments are prepared in one
+request. Definition hashing reuses native normalization and source-file hashing.
+The existing inline and folder metadata contracts retain their own rules.
+
+These calculations are stateless. A lost worker or reply can repeat the calculation
+without replaying a model request, tool, shell command, event, or completed step.
+They run before write transactions where possible; normal record mutations validate
+inputs in their existing operation. No second worker, transport, or replay journal
+is needed. JavaScript retains effects, lifecycle, and pre-transport checks for values
+that JSON cannot represent, such as cyclic objects or functions. Browser input
+helpers and public server interfaces remain available.
+Orchestrator contexts retain their ordered literal replacements and JavaScript
+value serialization at the host boundary, including custom `toJSON` values.
+
+The boundary preserves absent values separately from null, special numbers,
+UTF-16 code units, and ordered JSON properties. Equivalent numeric strings at
+numeric definition fields and explicit boolean spellings are normalized rather
+than rejected. Existing limits and execution policy are unchanged.
+
+Malformed structured output uses the [Go jsonrepair port](https://github.com/kaptinlin/jsonrepair)
+of the previous JavaScript dependency. Fenced and embedded JSON retain their
+existing candidate selection; lone surrogates are escaped before UTF-8 repair.
+Unrepairable input keeps the host's original SyntaxError diagnostics.
+
+`testdata/interpretation.json` freezes TypeScript results from `f7c316bf`, including
+all step kinds, invalid definitions, nested references, JSON recovery, Unicode,
+input serialization, execution ordering, hashing, and loop recovery decisions.
+Adapter tests compare these through production calls and exercise actual worker
+termination, lost replies, durable records, and shell/tool effects occurring once.

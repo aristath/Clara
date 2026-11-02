@@ -117,13 +117,14 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 			reason: "work_queue",
 		})
 		const now = Date.now()
+		const playbookHash = playbookContentHash(playbook)
 		await persistPlaybookChange(() =>
 			app.withPlaybookTransaction(() => {
 				app.createPlaybookRun(
 					{
 						id: playbookRunId,
 						playbookId,
-						playbookHash: playbookContentHash(playbook),
+						playbookHash,
 						reasoningEffort,
 						mode: "manual",
 						triggeringUserId,

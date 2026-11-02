@@ -75,6 +75,41 @@ function setup(playbookJs: string, files: Record<string, string> = {}): { playbo
 }
 
 describe("runOrchestrator", () => {
+	it("renders prompt contexts through Go and replays the completed prompt without another model call", async () => {
+		const { playbookDir, workDir } = setup(
+			`await prompt("PROMPT.md", {useTools:false, context:{name:"{{later}}",later:"α🐶",data:{rows:[0,false,null]},absent:undefined,date:new Date("2026-11-02T10:00Z")}});`,
+			{ "PROMPT.md": "{{name}} {{data}} {{absent}} {{date}} {{unresolved}}" },
+		)
+		let calls = 0
+		const runtime = makeRuntime(playbookDir, workDir, memCheckpoint())
+		runtime.client = {
+			chat: {
+				completions: {
+					create: () => {
+						calls++
+						return Promise.resolve({
+							*[Symbol.asyncIterator]() {
+								yield { choices: [{ delta: { content: "done" } }] }
+							},
+						})
+					},
+				},
+			},
+		} as never
+		const logs: string[] = []
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const gen = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+			let result = await gen.next()
+			while (!result.done) {
+				if (result.value.type === "node:token") logs.push(result.value.text)
+				result = await gen.next()
+			}
+			expect(result.value).toBe("done")
+		}
+		expect(logs.join("\n")).toContain('α🐶 {"rows":[0,false,null]} , "2026-11-02T10:00:00.000Z" {{unresolved}}')
+		expect(calls).toBe(1)
+	})
+
 	it("resolves step scripts from the definition dir and injects Clara env vars", async () => {
 		// probe.sh lives in the definition dir; it must be found there (not in workDir),
 		// and $CLARA_APP_ROOT must be injected so scripts can reference app paths.
