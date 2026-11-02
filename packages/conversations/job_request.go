@@ -15,6 +15,7 @@ func runJobRequest(request *Object) (any, error) {
 	jobMutex.Lock()
 	defer jobMutex.Unlock()
 	method := str(request.Get("method"))
+
 	if method == "available" {
 		restoreRoots := []any{}
 		for _, root := range arr(request.Get("roots")) {
@@ -62,6 +63,16 @@ func runJobRequest(request *Object) (any, error) {
 	f, err := openJobFiles(str(request.Get("root")))
 	if err != nil {
 		return nil, err
+	}
+	if method == "autonomyComplete" {
+		facts := arr(request.Get("args"))
+		if len(facts) == 0 {
+			return nil, errors.New("Autonomy completion observations are required")
+		}
+		idle, err := autonomyChatIdle(f.chats, obj(facts[0]))
+		if err != nil || !idle {
+			return New("value", nil), err
+		}
 	}
 	f.now = num(request.Get("now"))
 	if !f.restored && !request.Has("retained") {
@@ -169,6 +180,8 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return s.result(id)
 	case "listMetadata":
 		return s.listMetadata(at(0))
+	case "autonomyComplete":
+		return s.autonomyCompleted(obj(at(0)))
 	case "sessionJobs":
 		return s.sessionJobs(id)
 	case "latestCall":

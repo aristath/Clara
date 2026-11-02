@@ -14,6 +14,19 @@ format. Atomic publication uses temporary files that are removed after writing.
 The package owns the Markdown codec, action encoding, document access and
 publication, archive placement, revisions, message ID allocation and lexical search. It also owns the tool-job ledger, call deduplication, dependency admission,
 interrupted-job recovery decisions, workflow checkpoints and failure/resume acknowledgements.
+The same owner implements autonomy schedule transitions, due ordering and fairness,
+rest deduplication, completion decisions, session selection/rotation, and private
+Markdown topic operations. It uses storage's durable regular-file operations and
+the existing conversation writer; there is no separate autonomy executable,
+execution ledger, database or persisted format. Core supplies live run/job facts
+and retains timers, model execution, API/tool wiring and subscriptions.
+
+Core retains native directory observations through worker replacement. Topic
+mutations retain a native fingerprint until publication is acknowledged, so a
+lost reply can be reconciled without overwriting a concurrent edit. Schedule
+transitions reuse cycle and invocation identities. Damaged records stay intact
+and failing scopes are deferred while healthy scopes continue.
+
 Raw-file paging and literal archive searches also use the package, with their
 existing character offsets and byte budgets.
 
@@ -48,3 +61,10 @@ decoded values, validation errors, selected-message recovery, action summaries,
 Unicode behavior and lexical search. The original application integration tests
 exercise streaming, edits, archive/restore, privacy, queued input, accepted work,
 action outcomes, compaction and recovery through the Go implementation.
+
+`testdata/autonomy-predecessor.json` captures TypeScript autonomy behavior before
+replacement: normalization, schedule bytes and deadlines, topic hashes/order,
+conversation metadata and archival boundaries, and scheduler traces. Native
+race tests and application recovery tests additionally cover stale observations,
+concurrent rest requests, unavailable state, and real native-process exits before
+and after publication.

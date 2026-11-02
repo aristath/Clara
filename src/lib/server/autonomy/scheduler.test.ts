@@ -198,3 +198,41 @@ it("continues other due sessions after one profile fails", async () => {
 		error.mockRestore()
 	}
 })
+
+it("does not scan live activity for scopes whose wake is still in the future", async () => {
+	const busy = vi.fn(() => false)
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic, ari]),
+		busy,
+		completed: () => null,
+		run: () => Promise.resolve({ ran: false }),
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(0)
+	expect(busy).not.toHaveBeenCalled()
+	await vi.advanceTimersByTimeAsync(1000)
+	expect(busy).toHaveBeenCalled()
+})
+it("waits for the busy retry interval when foreground work arrives during preparation", async () => {
+	let busy = false
+	const run = vi.fn(() => {
+		busy = true
+		return Promise.resolve({ ran: false })
+	})
+	scheduler = new AutonomyScheduler({
+		store,
+		scopes: () => Promise.resolve([generic]),
+		busy: () => busy,
+		completed: () => null,
+		run,
+	})
+	scheduler.start()
+	await vi.advanceTimersByTimeAsync(1000)
+	const observe = vi.spyOn(store, "observe")
+	await vi.advanceTimersByTimeAsync(999)
+	expect(observe).not.toHaveBeenCalled()
+	await vi.advanceTimersByTimeAsync(1)
+	expect(observe).toHaveBeenCalledOnce()
+	expect(run).toHaveBeenCalledOnce()
+})

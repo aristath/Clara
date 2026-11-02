@@ -67,3 +67,11 @@ it("rejects traversal, symlinked files and symlinked topic directories", () => {
 	expect(() => writeTopic("garden.md", "change", true, linked)).toThrow()
 	expect(readFileSync(outside, "utf8")).toBe("private")
 })
+
+it("preserves domain diagnostics for directories used as topic files", () => {
+	const dir = fixture()
+	mkdirSync(join(dir, "folder.md"))
+	expect(() => readTopic("folder.md", dir)).toThrow("A subconscious topic must be a regular file")
+	expect(() => writeTopic("folder.md", "", true, dir)).toThrow("Runtime records must be regular files")
+	expect(() => writeTopic("folder.md", "", false, dir)).toThrow("A subconscious topic must be a regular file")
+})

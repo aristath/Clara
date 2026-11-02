@@ -106,7 +106,7 @@ of autonomy guidance and does not invoke the model.
 Autonomy owns this lifecycle:
 
 - check the central `isAgentBusy` gate for the user-reminder lane
-- wake the self-directed inner stream independently of foreground activity
+- wait for the configured quiet period before starting a self-directed cycle
 - provide lane-appropriate context to the model
 - append the scheduled prompt to the lane's durable chat session
 - start an ordinary persistent chat turn and wait for it to finish
@@ -147,6 +147,16 @@ not set a reminder.
 Generic autonomy retains memory access without selecting a memory as an agenda
 for each wake. User autonomy skips the model unless it has user-relevant event
 context.
+
+The existing Go conversations owner implements durable schedules, rest transitions,
+due ordering and fairness, session selection/rotation, and topic file operations.
+TypeScript keeps application timers, observes live activity and ordinary job
+recovery, starts normal chat runs, and exposes tools and status. Filesystem
+mechanics use the shared storage package. Paths and persisted formats are unchanged.
+
+Unavailable or damaged storage defers the affected scope; it does not authorize
+replacement state. Healthy scopes continue. Native-worker reconnection reconciles
+accepted transitions and topic publications before retrying their effects.
 
 ## Settings
 
