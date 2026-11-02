@@ -58,6 +58,10 @@ export interface OccurrenceQuery {
 }
 
 const EVENT_ROOT = join(CLARA_DIR, "shared", "events")
+export function notifyEventChange(): void {
+	requestAutomationScheduleRefresh()
+	queueMicrotask(notifyWakeListeners)
+}
 export function createEventStore(root = EVENT_ROOT): EventHandle {
 	const temporary = root === ":memory:"
 	if (temporary) root = mkdtempSync(join(tmpdir(), "clara-events-"))
@@ -67,8 +71,7 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 		eventQueryAsync<T>({ directory: root, handle, ...request })
 	function changed<T>(result: T): T {
 		if (result) {
-			requestAutomationScheduleRefresh()
-			queueMicrotask(notifyWakeListeners)
+			notifyEventChange()
 		}
 		return result
 	}

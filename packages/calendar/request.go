@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	TimeZone         string `json:"timeZone"`
+	Sync             any    `json:"sync,omitempty"`
 	MaxRequestBytes  int64  `json:"maxRequestBytes"`
 	MaxResponseBytes int64  `json:"maxResponseBytes"`
 	PageSize         int    `json:"pageSize"`

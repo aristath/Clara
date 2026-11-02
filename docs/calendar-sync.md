@@ -4,6 +4,11 @@ Clara synchronizes selected Evolution calendars in both directions. Evolution
 continues to own Google authentication, its cache, and communication with Google.
 There is no second Google account or direct Google API connector in Clara.
 
+The [Go calendar sync package](../packages/calendar/sync/README.md) owns
+configuration validation, comparison, conflicts, sync links and recovery through
+the existing agenda process. Core retains MCP calls, timers, cancellation,
+and API status. Local changes use the existing event writer and automation outbox.
+
 `data/calendar.json` selects the MCP server, calendar UIDs, default destination,
 and polling interval. It currently selects **ARIS STATHOPOULOS** only. The interval
 is configurable (`sync.intervalMs`, currently 60000). An empty `sync.calendars`
@@ -66,6 +71,8 @@ Clara calendar configuration.
 - Stable UIDs, per-event durable state and saved write intentions make retries
   repeatable. A restart after a partly written series finishes that write;
   concurrent edits outside that intention are reconciled by modification time.
+  A fresh snapshot confirming a complete write acknowledges it without writing it
+  again; partial recurring-series writes still resume.
 - The local event store checks revisions before applying an imported update or
   deletion. Local edits made during a remote write remain pending for the next pass.
 - Read-only calendars can be imported. Unsendable local changes remain local and
@@ -77,7 +84,12 @@ Clara calendar configuration.
 Sync links and saved iCalendar templates live under
 `~/.clara/shared/calendar-sync/`, one atomic JSON file per event. The existing
 automation outbox remains independent. Imported changes use ordinary event-store
-mutations and therefore reach calendar automation rules.
+mutations and therefore reach calendar automation rules. Damaged or observed
+missing links report repair diagnostics while healthy links continue. An unavailable
+observed directory cannot become a fresh empty sync inventory. A missing local
+record without a deletion receipt is unavailable, rather than permission to delete
+its remote counterpart. Visible state publications are directory-flushed before
+reuse after interruption.
 
 ## Calendar fidelity and display
 

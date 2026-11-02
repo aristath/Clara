@@ -636,71 +636,84 @@ func scheduleOnly(e Event) any {
 	return []any{e.At, e.Duration, e.AllDay, e.Recurrence, e.InclusionRules, e.ExclusionRules, e.AdditionalDates, e.ExcludedDates}
 }
 
-// ICalendarWriteInProgress recognizes the intermediate states of our own
-// multi-component write. A concurrent edit to any other content is not ours.
-func ICalendarWriteInProgress(before, desired, current []string, zone string) (bool, error) {
-	type componentMap map[string]string
-	canonical := func(values []string) (componentMap, error) {
-		components, err := readComponents(values)
-		if err != nil {
-			return nil, err
-		}
-		result := componentMap{}
-		loc, err := location(zone)
-		if err != nil {
-			return nil, err
-		}
-		for _, comp := range components {
-			key := "master"
-			if p := comp.Props.Get(ical.PropRecurrenceID); p != nil {
-				d, err := icalDate(*p, loc)
-				if err != nil {
-					return nil, err
-				}
-				t, err := d.Time(false)
-				if err != nil {
-					return nil, err
-				}
-				key = strconv.FormatInt(t.UnixMilli(), 10)
-			}
-			for _, name := range []string{ical.PropCreated, ical.PropLastModified, ical.PropDateTimeStamp, ical.PropSequence, "X-EVOLUTION-CALDAV-ETAG", "X-EVOLUTION-CALDAV-HREF", "X-EVOLUTION-DATA-REVISION"} {
-				comp.Props.Del(name)
-			}
-			for _, name := range []string{ical.PropDescription, ical.PropLocation} {
-				if prop := comp.Props.Get(name); prop != nil && prop.Value == "" {
-					comp.Props.Del(name)
-				}
-			}
-			for name, values := range comp.Props {
-				for i := range values {
-					delete(values[i].Params, "X-EVOLUTION-ENDDATE")
-				}
-				comp.Props[name] = values
-			}
-			// RFC defaults often become explicit when a provider stores an event.
-			if comp.Props.Get(ical.PropStatus) == nil {
-				comp.Props.SetText(ical.PropStatus, "CONFIRMED")
-			}
-			if comp.Props.Get(ical.PropTransparency) == nil {
-				comp.Props.SetText(ical.PropTransparency, "OPAQUE")
-			}
-			data, err := json.Marshal(comp)
+func canonicalICalendar(values []string, zone string) (map[string]string, error) {
+	components, err := readComponents(values)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string]string{}
+	loc, err := location(zone)
+	if err != nil {
+		return nil, err
+	}
+	for _, comp := range components {
+		key := "master"
+		if p := comp.Props.Get(ical.PropRecurrenceID); p != nil {
+			d, err := icalDate(*p, loc)
 			if err != nil {
 				return nil, err
 			}
-			result[key] = string(data)
+			t, err := d.Time(false)
+			if err != nil {
+				return nil, err
+			}
+			key = strconv.FormatInt(t.UnixMilli(), 10)
 		}
-		return result, nil
+		for _, name := range []string{ical.PropCreated, ical.PropLastModified, ical.PropDateTimeStamp, ical.PropSequence, "X-EVOLUTION-CALDAV-ETAG", "X-EVOLUTION-CALDAV-HREF", "X-EVOLUTION-DATA-REVISION"} {
+			comp.Props.Del(name)
+		}
+		for _, name := range []string{ical.PropDescription, ical.PropLocation} {
+			if prop := comp.Props.Get(name); prop != nil && prop.Value == "" {
+				comp.Props.Del(name)
+			}
+		}
+		for name, values := range comp.Props {
+			for i := range values {
+				delete(values[i].Params, "X-EVOLUTION-ENDDATE")
+			}
+			comp.Props[name] = values
+		}
+		// RFC defaults often become explicit when a provider stores an event.
+		if comp.Props.Get(ical.PropStatus) == nil {
+			comp.Props.SetText(ical.PropStatus, "CONFIRMED")
+		}
+		if comp.Props.Get(ical.PropTransparency) == nil {
+			comp.Props.SetText(ical.PropTransparency, "OPAQUE")
+		}
+		data, err := json.Marshal(comp)
+		if err != nil {
+			return nil, err
+		}
+		result[key] = string(data)
 	}
-	old, err := canonical(before)
+	return result, nil
+}
+
+// ICalendarWriteComplete confirms the entire desired series, using the same
+// provider normalization rules as partial-write recovery.
+func ICalendarWriteComplete(desired, current []string, zone string) (bool, error) {
+	wanted, err := canonicalICalendar(desired, zone)
 	if err != nil {
 		return false, err
 	}
-	next, err := canonical(desired)
+	actual, err := canonicalICalendar(current, zone)
 	if err != nil {
 		return false, err
 	}
-	actual, err := canonical(current)
+	return len(wanted) == len(desired) && len(actual) == len(current) && maps.Equal(wanted, actual), nil
+}
+
+// ICalendarWriteInProgress recognizes intermediate states of our own write.
+func ICalendarWriteInProgress(before, desired, current []string, zone string) (bool, error) {
+	old, err := canonicalICalendar(before, zone)
+	if err != nil {
+		return false, err
+	}
+	next, err := canonicalICalendar(desired, zone)
+	if err != nil {
+		return false, err
+	}
+	actual, err := canonicalICalendar(current, zone)
 	if err != nil {
 		return false, err
 	}
