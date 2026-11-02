@@ -2,14 +2,13 @@ import { expandPaths, type PathExpansionContext } from "../core/workspace"
 import { getPlaybookByName } from "../playbooks/definitions"
 
 /** Memory content and query values are literal data, never destination paths. */
-const VERBATIM_TOOLS = new Set(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
 
 export function expandToolArguments(
 	name: string,
 	args: Record<string, unknown>,
 	context: string | PathExpansionContext,
 ): Record<string, unknown> {
-	if (VERBATIM_TOOLS.has(name)) return args
+	if (name.startsWith("memory_")) return args
 	if (
 		name !== "run_playbook" ||
 		typeof args.playbook_id !== "string" ||

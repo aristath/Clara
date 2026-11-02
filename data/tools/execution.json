@@ -506,8 +506,6 @@
 	"media_list": {},
 	"media_update": {},
 	"memory_graph": {},
-	"memory_query": {},
-	"memory_record": {},
 	"memory_vocabulary": {},
 	"notify_user": {},
 	"presence_read": {},
@@ -576,7 +574,9 @@
 	"tool_job_cancel": {},
 	"tool_job_status": {},
 	"tool_job_wait": {},
-	"transcribe_audio": { "resource": "asr" },
+	"transcribe_audio": {
+		"resource": "asr"
+	},
 	"view_image": {},
 	"view_video": {},
 	"write_file": {
@@ -606,5 +606,7 @@
 	"display_attention": {
 		"resource": "display"
 	},
-	"display_status": {}
+	"display_status": {},
+	"memory_create": {},
+	"memory_list": {}
 }

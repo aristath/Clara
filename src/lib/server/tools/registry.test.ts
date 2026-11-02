@@ -91,7 +91,16 @@ describe("image tools", () => {
 		expect(names).not.toContain("list_chat_memory_review_candidates")
 		expect(names).not.toContain("mark_chat_memory_reviewed")
 		expect(names).toContain("scratchpad_read")
-		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
+		for (const name of [
+			"memory_create",
+			"memory_list",
+			"memory_search",
+			"memory_read",
+			"memory_update",
+			"memory_delete",
+			"memory_vocabulary",
+			"memory_graph",
+		])
 			expect(names).toContain(name)
 		expect(names).not.toContain("remember_memory")
 		expect(names).not.toContain("search_memories")

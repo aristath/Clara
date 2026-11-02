@@ -138,18 +138,6 @@ export function toolPermissionFor(
 ): ToolPermissionValue {
 	const permissions = normalizeToolPermissions(settings.toolPermissions)
 	const profileSettings = permissions.profiles[profile] ?? defaultToolPermissionProfile(profile)
-	const parent = (
-		{
-			memory_search: "memory_query",
-			memory_read: "memory_record",
-			memory_update: "memory_record",
-			memory_delete: "memory_record",
-		} as Record<string, string>
-	)[toolName]
-	if (parent) {
-		if (profileSettings.tools[parent] === "deny") return "deny"
-		return profileSettings.tools[toolName] ?? profileSettings.tools[parent] ?? profileSettings.default
-	}
 	return profileSettings.tools[toolName] ?? profileSettings.default
 }
 

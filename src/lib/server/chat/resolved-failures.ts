@@ -23,9 +23,6 @@ function operation(call: ToolCallPart): string | undefined {
 		return
 	}
 	if (!args || !Object.keys(args).length) return
-	if (call.name === "memory_query") {
-		if (typeof args.query === "string") args = { ...args, query: { text: args.query } }
-	}
 	return `${call.name}:${JSON.stringify(canonical(args))}`
 }
 
@@ -35,16 +32,7 @@ function preExecutionRejection(call: ToolCallPart, text: string): boolean {
 		text.startsWith(`Error: Tool "${call.name}" is denied for `)
 	)
 		return true
-	// These are known decoder/argument checks in the local memory handlers, before mutation.
-	if (
-		["memory_query", "memory_record", "memory_graph", "memory_vocabulary"].includes(call.name) &&
-		text.startsWith("Error: input JSON:")
-	)
-		return true
-	return (
-		(call.name === "memory_query" && text === "Error: query must be an object") ||
-		(call.name === "memory_record" && text === "Error: action must be a string")
-	)
+	return false
 }
 
 /** Only proven pre-execution rejections can disappear after a matching successful repair. */

@@ -20,8 +20,8 @@ resubmission. Workers cannot directly create, update or delete stored memories.
 
 Requests use **xhigh** reasoning and the configured model’s sampling defaults,
 without SOUL, CONTEXT or Clara's tool catalogue.
-Current memory texts are authoritative. Old original accounts remain evidence;
-they are not re-imported to restore information removed through later edits.
+Current memory texts are authoritative. Existing opaque attachments are preserved
+until separate manual cleanup and are not supplied as worker instructions.
 
 The harness supplies the revision schema in the `suggest_memory` definition:
 aliases are names, metadata uses native typed values, and replacements can name
@@ -35,7 +35,7 @@ accounts. Every result has a title and nonempty `memory_type` and `topics` text 
 The worker and MAGI reconsider the title against the complete account on every revision;
 an appropriate existing title can stay. New accounts have no replaced IDs.
 Accounts already containing the information retain their exact text while their
-title and labels are reviewed and the incoming evidence is attached.
+title and labels are reviewed.
 Unrelated candidates are omitted from the plan entirely and
 remain untouched. The worker can ask for specific additional context. Repeating an
 unresolved context request defers the capture instead of looping indefinitely.
@@ -80,7 +80,7 @@ readers observe a partial replacement. It is removed after completion, without
 permanent revision history, archived source records or stored model responses.
 
 Existing accounts are updated in place when possible, preserving IDs and creation
-dates. Unaffected records stay unchanged. Source evidence and graph references
+dates. Unaffected records stay unchanged. Existing stored attachments and graph references
 survive merges; retired IDs retain the existing alias/retry behaviour. Different
 dates can coexist in a final account rather than blocking a legitimate narrative.
 Edits through the memory tools or API queue the saved account for the same review.
@@ -91,7 +91,7 @@ publication, embedding refresh can be deferred without making the new accounts
 unreadable or restoring old versions over subsequent edits. Only changed search
 content needs re-embedding. The pending job and publication plan remain until that
 refresh finishes. Identical repeated information with unchanged titles and labels does not rewrite an unchanged
-account; new source evidence can still be attached without re-embedding its text.
+account; metadata-only changes do not require re-embedding unchanged text.
 
 Inference requests use the router's existing priorities: interactive chat first,
 memory workers at normal priority, and subconscious runs at background priority.
@@ -138,8 +138,7 @@ receive the same review. Interrupted inference preserves pending submissions and
 completed votes for retry; publication receipts prevent duplicate writes.
 
 Approved plans use the existing hash checks and recoverable publication journal.
-Original user accounts remain verbatim, stored once across split results instead
-of copied into every chapter. Completed records are marked by content digest only
+New records contain standalone memory content without evidence attachments. Completed records are marked by content digest only
 after embedding refresh succeeds, so unchanged memories are not repeatedly
 reorganized. Later edits make them eligible again. Pending captures take priority.
 

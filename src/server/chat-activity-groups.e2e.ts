@@ -46,14 +46,14 @@ beforeAll(async () => {
 		version: 2,
 		parts: [
 			{ type: "text", text: "<think>Look up the existing record.</think>" },
-			...action("query", "memory_query"),
+			...action("query", "memory_list"),
 		],
 	})!.id
 	appendChatMessage(sessionId, "assistant", {
 		version: 2,
 		parts: [
 			{ type: "text", text: "<think>Save the corrected record.</think>" },
-			...action("record", "memory_record"),
+			...action("record", "memory_create"),
 		],
 	})
 	appendChatMessage(sessionId, "assistant", "The example is corrected.")
@@ -86,7 +86,7 @@ it("groups saved continuations on desktop and mobile while keeping inspection, h
 		await groups.nth(1).waitFor()
 		expect(await groups.count()).toBe(2)
 		expect(await groups.nth(1).locator(":scope > summary").textContent()).toBe(
-			"tools_list • Thinking • memory_query • Thinking • memory_record",
+			"tools_list • Thinking • memory_list • Thinking • memory_create",
 		)
 		const pulse = await groups.nth(1).evaluate((node) => {
 			node.setAttribute("data-processing", "true")
@@ -118,7 +118,7 @@ it("groups saved continuations on desktop and mobile while keeping inspection, h
 		await groups
 			.nth(1)
 			.locator("button.structured-tool-details")
-			.filter({ hasText: "Tool call: memory_query" })
+			.filter({ hasText: "Tool call: memory_list" })
 			.click()
 		await expect.poll(() => page.getByRole("dialog").locator("code").textContent()).toContain('"query": "example"')
 		await page.keyboard.press("Escape")

@@ -24,7 +24,7 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 	beforeAll(async () => {
 		directory = mkdtempSync(join(tmpdir(), "clara-live-simplification-"))
 		mkdirSync(join(directory, "shortcodes"), { recursive: true })
-		for (const name of ["remember", "presence"])
+		for (const name of ["presence"])
 			writeFileSync(join(directory, `shortcodes/${name}.json`), readFileSync(`data/shortcodes/${name}.json`))
 		vi.resetModules()
 		vi.doMock("$lib/server/core/paths", () => ({
@@ -80,8 +80,8 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 		cookie = login.headers.get("set-cookie")?.split(";")[0] ?? ""
 		const tools = Object.fromEntries(
 			[
-				"memory_record",
-				"memory_query",
+				"memory_create",
+				"memory_list",
 				"memory_search",
 				"memory_read",
 				"memory_update",
@@ -191,7 +191,7 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 		expect(parts).toContainEqual(
 			expect.objectContaining({
 				type: "tool_call",
-				shortcode: expect.objectContaining({ name: "remember" }) as unknown,
+				name: "memory_create",
 			}),
 		)
 		expect(parts).toContainEqual(expect.objectContaining({ type: "tool_call", name: "memory_read" }))
@@ -203,7 +203,7 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 		expect(JSON.stringify(read)).toMatch(/uncertain|not certain|around|approx/i)
 		const corrected = await send(
 			id,
-			"A correction: his English spelling is Piko, not Pico. Please update the existing memory, preserve my original account and uncertainty, and read it back before moving on.",
+			"A correction: his English spelling is Piko, not Pico. Please update the existing memory, preserve the details and uncertainty, and read it back before moving on.",
 			"correction and read-back",
 		)
 		expect(corrected).toContainEqual(expect.objectContaining({ type: "tool_call", name: "memory_update" }))

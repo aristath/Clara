@@ -111,7 +111,7 @@ describe("run-scoped tool exposure", () => {
 		if (definition.type !== "function") throw new Error("Expected function")
 		expect(definition.function.description).toContain('"web": Web search, URL reading and browser interaction')
 		expect(definition.function.description).toContain(
-			'"memory": Find, read, change or forget memories; save new memories with <remember>',
+			'"memory": Create, find, list, read, update and delete memories',
 		)
 		expect(definition.function.parameters?.properties).toHaveProperty(
 			"group.enum",
@@ -120,7 +120,7 @@ describe("run-scoped tool exposure", () => {
 		expect(inventory(exposure)).toEqual(
 			expect.arrayContaining([
 				"generate_speech",
-				"memory_record",
+				"memory_create",
 				"shortcode_recipes",
 				"conversation_memory_write",
 			]),
@@ -322,7 +322,7 @@ describe("run-scoped tool exposure", () => {
 		await exposure.execute("tools_list", { group: "memory" })
 		expect(names(exposure.visibleTools())).toContain("mcp__searxng__web_search")
 		expect(names(exposure.visibleTools())).toContain("memory_read")
-		expect(names(exposure.visibleTools())).not.toContain("memory_record")
+		expect(names(exposure.visibleTools())).toContain("memory_create")
 	})
 
 	it("retains the small memory family through another discovery for correction and read-back", async () => {
@@ -333,7 +333,7 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toEqual(
 			expect.arrayContaining(["memory_search", "memory_read", "memory_update", "memory_delete"]),
 		)
-		expect(names(exposure.visibleTools())).not.toContain("memory_record")
+		expect(names(exposure.visibleTools())).toContain("memory_create")
 	})
 	it("retains the used chat tool without retaining unrelated chat operations", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
@@ -489,7 +489,7 @@ describe("run-scoped tool exposure", () => {
 			await expect(exposure.execute(name, {})).rejects.toThrow("not available")
 		},
 	)
-	it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
+	it.each(["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])(
 		"rejects async dispatch of %s before executing a memory operation",
 		async (name) => {
 			const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })

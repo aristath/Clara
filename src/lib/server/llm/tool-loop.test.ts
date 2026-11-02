@@ -42,15 +42,11 @@ describe("streamWithTools", () => {
 			const calls = [
 				{ name: "tools_list", arguments: JSON.stringify({ group: "memory" }) },
 				{
-					name: "memory_record",
+					name: "memory_create",
 					arguments: JSON.stringify({
-						action: "create",
-						record: {
-							id: "new-memory",
-							title: "An account",
-							body: "Test",
-							taxonomies: { activities: [{ type: "text", text: "Private activity entry" }] },
-						},
+						content: "Test",
+						title: "An account",
+						metadata: { activities: "Private activity entry" },
 					}),
 				},
 			]

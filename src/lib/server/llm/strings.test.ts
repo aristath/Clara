@@ -16,10 +16,10 @@ describe("LLM strings", () => {
 				.filter((tool) => tool.type === "function")
 				.map((tool) => [tool.function.name, tool]),
 		)
-		expect(byName.get("memory_record")?.function.description).toBe(llmString("tools.memory_record.description"))
-		const properties = byName.get("memory_record")?.function.parameters?.properties as Record<string, unknown>
-		expect(properties.record).toMatchObject({
-			description: llmString("tools.memory_record.parameters.record.description"),
+		expect(byName.get("memory_create")?.function.description).toBe(llmString("tools.memory_create.description"))
+		const properties = byName.get("memory_create")?.function.parameters?.properties as Record<string, unknown>
+		expect(properties.content).toMatchObject({
+			description: llmString("tools.memory_create.parameters.content.description"),
 		})
 		expect(properties.event_at).toBeUndefined()
 	})

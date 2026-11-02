@@ -30,7 +30,7 @@ describe("playbookToExecutionTarget", () => {
 					{
 						id: "query",
 						type: "tool",
-						config: { tool: "memory_query", args: { query: { text: "garden" } }, outputType: "json" },
+						config: { tool: "memory_list", args: { query: { text: "garden" } }, outputType: "json" },
 					},
 				],
 			}),
@@ -54,7 +54,7 @@ describe("playbookToExecutionTarget", () => {
 				type: "tool",
 				id: "query",
 				label: "query",
-				config: { tool: "memory_query", args: { query: { text: "garden" } }, outputType: "json" },
+				config: { tool: "memory_list", args: { query: { text: "garden" } }, outputType: "json" },
 			},
 		])
 		expect(target.cwd).toBe("@/playbooks/artifacts/{{playbook-id}}")

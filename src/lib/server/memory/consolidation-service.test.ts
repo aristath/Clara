@@ -196,7 +196,7 @@ async function seed() {
 		const incoming = await createMemoryRecord(
 			e,
 			{ body: "Rowan’s dog died around 2011; he is unsure and still misses him." },
-			{ original_account: "Around 2011. I still miss him." },
+			{},
 		)
 		return { e, existing, incoming }
 	})

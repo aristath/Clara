@@ -75,7 +75,7 @@ export async function loadRecollections(
 		const memories = found.results[i].items.flatMap((hit) => {
 			const doc = docs.get(hit.id)
 			if (!doc) return []
-			const memory = { id: doc.record.id, score: hit.score ?? 0, content: memoryText(doc.record) }
+			const memory = { id: doc.record.id, hash: doc.hash, score: hit.score ?? 0, content: memoryText(doc.record) }
 			return recallDecision(memory, config[message.role].minScore, seen) === "included" ? [memory] : []
 		})
 		result.set(message.id, memories)

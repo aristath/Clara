@@ -30,7 +30,7 @@ const markers = (parts: MessagePart[]) =>
 		.map((segment) => JSON.parse(segment.text) as Record<string, unknown>)
 
 it("keeps the exact memory reference across compaction without depending on nearby shortened text", () => {
-	const saved = call("save", "memory_record", { action: "create" })
+	const saved = call("save", "memory_create", { action: "create" })
 	saved.shortcode = {
 		name: "remember",
 		revision: "v1",
@@ -41,7 +41,7 @@ it("keeps the exact memory reference across compaction without depending on near
 	const facts = markers([
 		{ type: "text", text: "A blue shirt." },
 		saved,
-		result("save", "memory_record", 'Memory saved.\n[data]\n{"id":"memory-blue"}'),
+		result("save", "memory_create", 'Memory saved.\n[data]\n{"id":"memory-blue"}'),
 	])
 	expect(facts).toEqual([
 		expect.objectContaining({
@@ -129,25 +129,25 @@ it("removes only old proven repaired rejections while retaining recent, uncertai
 	fixtureMessage(files, "chat", "user", "Find the blue shirt memory")
 	const failed = fixtureMessage(files, "chat", "assistant", {
 		parts: [
-			call("bad", "memory_query", { query: "blue shirt" }),
-			result("bad", "memory_query", "Error: query must be an object", true),
+			call("bad", "memory_list", { query: "blue shirt" }),
+			result("bad", "memory_list", "Error: Unknown or unavailable tool memory_list", true),
 		],
 	})
-	const unknown = result("uncertain", "memory_record", "Unknown outcome: storage disconnected", true)
+	const unknown = result("uncertain", "memory_create", "Unknown outcome: storage disconnected", true)
 	unknown.shortcode = { name: "remember", callId: "uncertain", status: "unknown" }
 	fixtureMessage(files, "chat", "assistant", {
-		parts: [call("uncertain", "memory_record", { action: "create", record: { body: "blue shirt" } }), unknown],
+		parts: [call("uncertain", "memory_create", { action: "create", record: { body: "blue shirt" } }), unknown],
 	})
 	fixtureMessage(files, "chat", "assistant", {
 		parts: [
-			call("good", "memory_query", { query: { text: "blue shirt" } }),
-			result("good", "memory_query", "Found blue shirt."),
+			call("good", "memory_list", { query: "blue shirt" }),
+			result("good", "memory_list", "Found blue shirt."),
 		],
 	})
 	fixtureMessage(files, "chat", "assistant", {
 		parts: [
-			call("unfixed", "memory_query", { query: "other" }),
-			result("unfixed", "memory_query", "Error: query must be an object", true),
+			call("unfixed", "memory_list", { query: "other" }),
+			result("unfixed", "memory_list", "Error: Unknown or unavailable tool memory_list", true),
 		],
 	})
 	const rows = files.messages("chat")
@@ -160,6 +160,6 @@ it("removes only old proven repaired rejections while retaining recent, uncertai
 	expect(text).toContain("uncertain")
 	expect(text).toContain("unfixed")
 	const recent = compactContextMessages(rows, files.directory, "chat", 12).find((message) => message.id === failed)!
-	expect(JSON.stringify(recent[CONTEXT_SEGMENTS])).toContain("query must be an object")
+	expect(JSON.stringify(recent[CONTEXT_SEGMENTS])).toContain("Unknown or unavailable tool memory_list")
 	expect(readFileSync(files.path("chat"), "utf8")).toBe(archive)
 })

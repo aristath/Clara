@@ -35,8 +35,6 @@ const memory: MemoryRecord = {
 		memory_type: [{ type: "text", text: "user-history" }],
 		event_time: [{ type: "time", time: { date: "2008" } }],
 	},
-	originalAccounts: [{ text: "I met her in 2008." }],
-	sources: [{ session_id: "conversation", message_id: 17, part: 0, recorded_at: "2026-01-01T00:00:00Z" }],
 }
 async function setup(record: MemoryRecord = memory, openEditor = true) {
 	vi.spyOn(clara.memory, "stats").mockResolvedValue({ totalMemories: 1, recentMemories: 0, source: "markdown" })
@@ -76,34 +74,10 @@ function labelled(container: HTMLElement, text: string) {
 	const label = [...container.querySelectorAll("label")].find((item) => item.textContent === text)!
 	return document.getElementById(label.htmlFor) as HTMLInputElement | HTMLTextAreaElement
 }
-it("shows editable categories and original accounts, and opens the referenced chat message", async () => {
-	const source = vi.spyOn(clara.sessions, "messages").mockResolvedValue([
-		{
-			id: 17,
-			role: "user",
-			content: { version: 1, parts: [{ type: "text", text: "The original source message from chat." }] },
-			created_at: 1,
-		} as never,
-	])
+it("shows editable categories without an evidence-management section", async () => {
 	const { container } = await setup()
 	expect(container.textContent).toContain("user-history")
-	act(() =>
-		[...container.querySelectorAll("button")]
-			.find((b) => b.textContent === "Original accounts and sources")!
-			.click(),
-	)
-	await settle()
-	expect(container.textContent).toContain("I met her in 2008.")
-	const link = [...container.querySelectorAll("button")].find((item) =>
-		item.textContent?.includes("View user message #17"),
-	)!
-	act(() => link.click())
-	await settle()
-	expect(source).toHaveBeenCalledWith("conversation")
-	await vi.waitFor(async () => {
-		await settle()
-		expect(document.body.textContent).toContain("The original source message from chat.")
-	})
+	expect(container.textContent).not.toContain("Original accounts and sources")
 })
 it("saves a corrected standalone memory while retaining its editable category and native date metadata", async () => {
 	const update = vi
@@ -124,27 +98,19 @@ it("saves a corrected standalone memory while retaining its editable category an
 	)
 	expect(update.mock.calls[0][1]).not.toHaveProperty("originalAccount")
 })
-it("creates an unlabelled memory with optional original testimony through the same form", async () => {
+it("creates an unlabelled standalone memory through the same form", async () => {
 	const create = vi.spyOn(clara.memory, "create").mockResolvedValue({ id: "new" })
 	const { container } = await setup(memory, false)
 	act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "New memory")!.click())
 	await settle()
 	const createPanel = container.querySelector<HTMLElement>(".memory-editor")!
-	act(() =>
-		[...createPanel.querySelectorAll("button")]
-			.find((b) => b.textContent === "Original accounts and sources")!
-			.click(),
-	)
-	await settle()
 	edit(labelled(createPanel, "Memory"), "A self-contained personal account.")
-	edit(labelled(createPanel, "Original account (optional)"), "My exact original words.")
 	act(() => [...createPanel.querySelectorAll("button")].find((item) => item.textContent === "Save")!.click())
 	await settle()
 	expect(create).toHaveBeenCalledWith({
 		content: "A self-contained personal account.",
 		tags: [],
 		metadata: {},
-		originalAccount: "My exact original words.",
 	})
 })
 
@@ -203,8 +169,10 @@ it("keeps the browser compact until a memory is opened, and has no navigation co
 	const draft = labelled(container, "Memory")
 	edit(draft, "An unsaved thought.")
 	act(() => container.querySelector<HTMLButtonElement>('[aria-label="Close memory editor"]')!.click())
-	await settle()
-	expect(container.textContent).toContain("Discard changes?")
+	await vi.waitFor(async () => {
+		await settle()
+		expect(container.textContent).toContain("Discard changes?")
+	})
 	act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "Keep editing")!.click())
 	await settle()
 	expect(draft.value).toBe("An unsaved thought.")

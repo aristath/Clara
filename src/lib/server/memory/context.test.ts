@@ -183,11 +183,7 @@ it("regenerates vectors after cache eviction and when the embedding model change
 	expect(existsSync(join(files.directory, "chat.embeddings.json"))).toBe(false)
 })
 it("excludes evidence text from memory embeddings", async () => {
-	const saved = await createMemoryRecord(
-		engine,
-		{ body: "The bicycle is blue." },
-		{ original_account: "Myra teaches piano. This is a separate fact." },
-	)
+	const saved = await createMemoryRecord(engine, { body: "The bicycle is blue." }, {})
 	files.appendMessage("chat", "user", "Myra's work")
 	const result = await loadRecollections("chat", settings, files)
 	expect([...result.values()].flat().some((m) => m.id === saved.id)).toBe(false)

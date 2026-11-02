@@ -22,6 +22,8 @@ export function validMemoryValue(value: unknown, depth = 0): value is MemoryValu
 			Array.isArray(value.items) &&
 			value.items.every((item) => validMemoryValue(item, depth + 1))
 		)
+	if (value.type === "reference")
+		return only(value, ["type", "ref"]) && typeof value.ref === "string" && !!value.ref.trim()
 	if (value.type === "text")
 		return only(value, ["type", "text"]) && typeof value.text === "string" && !!value.text.trim()
 	if (value.type !== "time" || !only(value, ["type", "time"]) || !object(value.time)) return false

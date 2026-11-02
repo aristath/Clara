@@ -1,11 +1,8 @@
 # Clara's actions, memory and continuity
 
-Clara uses one ordinary action path: inline elements request the actions they
-represent, and their results establish what happened. New memories use
-`<remember>`. The memory group provides search, read, update and deletion; the
-separate memory-details group retains structured records, labels and relationships.
-The original configurable tool-intent guard checks claimed actions against inline
-elements or tools. There is no conversation goal lifecycle.
+Memory uses native create/search/list/read/update/delete tools with consistent content,
+title and metadata fields. Runtime revisions protect concurrent writes without a
+mandatory model-issued read. Successful writes return their confirmed records.
 
 ## What the harness keeps
 
@@ -63,8 +60,7 @@ The audit applied these decisions across that surface:
 | External MCP services                         | Keep meaningful service arguments and existing descriptions. Await their results without changing another service's API.                                                           |
 
 The existing argument normalizer remains responsible for clear representations.
-Ordinary memory tools reject unknown fields with a concise signature correction;
-advanced `memory_query` also accepts a plain search string. No missing write
+Memory tools use direct operation-specific schemas. No missing write
 content or intended side effect is guessed.
 
 ## Compaction and recovery

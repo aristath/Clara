@@ -3,7 +3,6 @@ import {
 	ActionIcon,
 	Alert,
 	Button,
-	Checkbox,
 	Group,
 	Modal,
 	Stack,
@@ -21,7 +20,6 @@ import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
-import { MemoryEvidence } from "./MemoryEvidence"
 import {
 	categorizedMetadata,
 	editableMetadata,
@@ -39,8 +37,6 @@ const draftFor = (memory: MemoryRecord | null) => ({
 	categories: memory ? memoryCategories(memory) : [],
 	tags: Array.isArray(memory?.tags) ? memory.tags.filter((tag): tag is string => typeof tag === "string") : [],
 	metadata: memory ? editableMetadata(memory) : "{}",
-	replaceEvidence: false,
-	originalAccount: "",
 })
 export function MemoryEditor({
 	id,
@@ -83,7 +79,6 @@ export function MemoryEditor({
 	const [draft, setDraft] = useState(() => draftFor(null))
 	const [sections, setSections] = useState<string[]>([])
 	const [pendingAction, setPendingAction] = useState<EditorAction | null>(null)
-	const [sourceOpen, setSourceOpen] = useState(false)
 	const [notice, setNotice] = useState("")
 	const dirty = JSON.stringify(draft) !== JSON.stringify(draftFor(applied))
 	const changedElsewhere = dirty && selected && applied && selected.hash !== applied.hash
@@ -116,7 +111,6 @@ export function MemoryEditor({
 					id: (
 						await clara.memory.create({
 							...input,
-							...(draft.originalAccount.trim() ? { originalAccount: draft.originalAccount } : {}),
 						})
 					).id,
 				}
@@ -124,9 +118,6 @@ export function MemoryEditor({
 			return clara.memory.update(id, {
 				...input,
 				expectedHash: applied.hash,
-				...(draft.replaceEvidence
-					? { originalAccount: draft.originalAccount.trim() ? draft.originalAccount : null }
-					: {}),
 			})
 		},
 		onSuccess: (result, advance) => {
@@ -153,7 +144,7 @@ export function MemoryEditor({
 	})
 	const busy = save.isPending || remove.isPending
 	function leave(action: EditorAction) {
-		if (busy || sourceOpen) return
+		if (busy) return
 		if (dirty || action.kind === "delete") setPendingAction(action)
 		else if (action?.kind === "close") onClose()
 		else if (action.kind === "navigate") onNavigate(action.id)
@@ -176,7 +167,7 @@ export function MemoryEditor({
 				size="xl"
 				classNames={{ content: "memory-editor", body: "memory-editor-body", header: "memory-editor-header" }}
 				closeButtonProps={{ "aria-label": "Close memory editor", disabled: busy }}
-				closeOnEscape={!pendingAction && !sourceOpen}
+				closeOnEscape={!pendingAction}
 			>
 				{id && detail.isLoading ? (
 					<LoadingPane label="Loading memory" />
@@ -191,7 +182,6 @@ export function MemoryEditor({
 						}}
 						onKeyDown={(event) => {
 							if (
-								!sourceOpen &&
 								(event.ctrlKey || event.metaKey) &&
 								event.key === "Enter" &&
 								!busy &&
@@ -264,47 +254,6 @@ export function MemoryEditor({
 													disabled={busy}
 													clearable
 												/>
-											</Stack>
-										</Accordion.Panel>
-									</Accordion.Item>
-									<Accordion.Item value="sources">
-										<Accordion.Control>Original accounts and sources</Accordion.Control>
-										<Accordion.Panel>
-											<Stack gap="sm">
-												{selected && (
-													<MemoryEvidence memory={selected} onOpenChange={setSourceOpen} />
-												)}
-												{id && (
-													<Checkbox
-														label="Replace attached evidence"
-														checked={draft.replaceEvidence}
-														onChange={(e) =>
-															updateDraft({ replaceEvidence: e.currentTarget.checked })
-														}
-														disabled={busy}
-													/>
-												)}
-												{(!id || draft.replaceEvidence) && (
-													<Textarea
-														label={
-															id
-																? "Replacement original account"
-																: "Original account (optional)"
-														}
-														description={
-															id
-																? "Replaces attached accounts and references. Leave blank to clear them."
-																: "Keep original words alongside the memory, if useful."
-														}
-														value={draft.originalAccount}
-														onChange={(e) =>
-															updateDraft({ originalAccount: e.currentTarget.value })
-														}
-														minRows={3}
-														autosize
-														readOnly={busy}
-													/>
-												)}
 											</Stack>
 										</Accordion.Panel>
 									</Accordion.Item>

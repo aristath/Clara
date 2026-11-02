@@ -2,20 +2,9 @@ import { consolidatedOperation } from "./consolidation-ledger"
 import { digest, publicationDigest } from "./record-digest"
 import { join } from "node:path"
 import { constants, openSync, closeSync, fsyncSync } from "node:fs"
-import type { FileChatStore } from "../chat/file-store"
-import { prepareAccounts, type SourceSelection } from "./accounts"
-import { resolveContextSources, validateContextSources } from "./source-context"
-import { memoryBody, standaloneMemory, replaceMemoryText, validateStandalone, originalAccounts } from "./user-history"
-import type { OriginalAccount } from "./accounts"
+import { standaloneMemory, replaceMemoryText } from "./user-history"
 import { memoryId } from "./identity"
 import { MemoryEngineError, type MarkdownMemoryEngine, type MarkdownRecord } from "./markdown-engine"
-
-export interface MemoryEvidence {
-	source_messages?: SourceSelection[]
-	context_messages?: SourceSelection[]
-	original_account?: string | null
-	operation_id?: string
-}
 
 export function memoryTypes(record: MarkdownRecord): string[] {
 	return (record.taxonomies?.memory_type ?? []).flatMap((value) =>
@@ -23,7 +12,7 @@ export function memoryTypes(record: MarkdownRecord): string[] {
 	)
 }
 
-/** Compact recall and UI content; complete originals remain available through record reads. */
+/** Standalone content for recall and UI; existing attachment bytes remain stored unchanged. */
 export function memoryText(record: MarkdownRecord): string {
 	return standaloneMemory(record.body ?? "")?.text ?? record.body ?? ""
 }
@@ -32,26 +21,24 @@ export function memoryText(record: MarkdownRecord): string {
 export async function createMemoryRecord(
 	engine: MarkdownMemoryEngine,
 	input: MarkdownRecord,
-	evidence: MemoryEvidence = {},
+	operation: { operation_id?: string } = {},
 	options: {
 		signal?: AbortSignal
-		files?: FileChatStore
-		origin?: { session_id: string; message_id: number; invocation_id: string }
 	} = {},
 ) {
 	if (
-		evidence.operation_id !== undefined &&
-		(typeof evidence.operation_id !== "string" ||
-			!evidence.operation_id.trim() ||
-			evidence.operation_id.length > 512)
+		operation.operation_id !== undefined &&
+		(typeof operation.operation_id !== "string" ||
+			!operation.operation_id.trim() ||
+			operation.operation_id.length > 512)
 	)
 		throw new Error("operation_id must be a nonempty stable operation identifier")
-	if (evidence.operation_id && input.id) throw new Error("Supply operation_id or record.id, not both")
+	if (operation.operation_id && input.id) throw new Error("Supply operation_id or record.id, not both")
 	const record = structuredClone(input)
-	const id = evidence.operation_id ? memoryId(evidence.operation_id) : (record.id ?? memoryId())
-	const inputDigest = digest({ record, evidence })
+	const id = operation.operation_id ? memoryId(operation.operation_id) : (record.id ?? memoryId())
+	const inputDigest = digest({ record, operation })
 	const replay = async () => {
-		if (!evidence.operation_id) return null
+		if (!operation.operation_id) return null
 		let saved
 		try {
 			saved = await engine.run("get", { id }, options)
@@ -78,25 +65,9 @@ export async function createMemoryRecord(
 	}
 	const previous = await replay()
 	if (previous) return previous
-	const hasEvidence =
-		evidence.source_messages !== undefined ||
-		evidence.original_account !== undefined ||
-		evidence.context_messages !== undefined
-	if (hasEvidence) {
-		if (record.sources?.length)
-			throw new Error(
-				"Supply source_messages and context_messages instead of record.sources when attaching chat evidence",
-			)
-		attachEvidence(record, record.body ?? "", evidence, options.files)
-	} else if (standaloneMemory(record.body ?? "")) {
-		record.body = memoryBody({ title: record.title, memory: record.body ?? "" }, [])
-	}
 
-	// Runtime attribution is a reference to Clara's own expression, never user testimony.
-	if (options.origin)
-		record.sources = [...(record.sources ?? []), { kind: "context", role: "assistant", ...options.origin }]
 	record.id = id
-	if (evidence.operation_id) {
+	if (operation.operation_id) {
 		record.extra = { ...record.extra, operation_sha256: inputDigest }
 		record.extra.publication_sha256 = publicationDigest(record)
 	}
@@ -108,32 +79,6 @@ export async function createMemoryRecord(
 		if (winner) return winner
 		throw error
 	}
-}
-
-/** Optional evidence is the same operation for every memory, independent of taxonomy. */
-function attachEvidence(record: MarkdownRecord, text: string, evidence: MemoryEvidence, files?: FileChatStore): void {
-	validateStandalone(record.title, text)
-	const accounts =
-		evidence.source_messages !== undefined || evidence.original_account != null
-			? prepareAccounts(
-					evidence.source_messages !== undefined
-						? {
-								sources: evidence.source_messages,
-								...(evidence.original_account !== undefined
-									? { account: evidence.original_account }
-									: {}),
-							}
-						: { account: evidence.original_account },
-					files,
-				)
-			: []
-	const context = resolveContextSources(evidence.context_messages, files)
-	record.body = memoryBody({ title: record.title, memory: text.trim() }, accounts, context)
-	record.sources = [
-		...accounts.flatMap(({ source }) => (source ? [{ ...source }] : [])),
-		...context.map((source) => ({ ...source, kind: "context" })),
-	]
-	if (!record.sources.length) delete record.sources
 }
 
 function merge(target: Record<string, unknown>, patch: Record<string, unknown>): void {
@@ -151,7 +96,7 @@ function merge(target: Record<string, unknown>, patch: Record<string, unknown>):
 	}
 }
 
-/** Plain text edits retain attachments; evidence arguments explicitly replace or clear them. */
+/** Updates preserve storage fields not explicitly changed. */
 export async function patchMemoryRecord(
 	engine: MarkdownMemoryEngine,
 	id: string,
@@ -160,9 +105,6 @@ export async function patchMemoryRecord(
 	options: {
 		signal?: AbortSignal
 		replaceMetadata?: Record<string, unknown>
-		evidence?: MemoryEvidence
-		appendEvidence?: boolean
-		files?: FileChatStore
 	} = {},
 ) {
 	for (const field of Object.keys(changes))
@@ -179,32 +121,6 @@ export async function patchMemoryRecord(
 	const text = Object.hasOwn(changes, "body") ? (record.body ?? "") : memoryText(document.record)
 	if (Object.hasOwn(changes, "body") || Object.hasOwn(changes, "title"))
 		record.body = replaceMemoryText(document.record.body ?? "", record.title, text)
-	if (options.evidence) {
-		if (Object.hasOwn(changes, "sources"))
-			throw new Error("Supply source_messages and context_messages or record.sources, not both")
-		attachEvidence(record, text, options.evidence, options.files)
-		if (options.appendEvidence) {
-			const accounts = [
-				...originalAccounts(document.record.body ?? "", document.record.sources),
-				...originalAccounts(record.body ?? "", record.sources),
-			]
-			const unique = [...new Map(accounts.map((account) => [JSON.stringify(account), account])).values()]
-			record.sources = [
-				...new Map(
-					[...(document.record.sources ?? []), ...(record.sources ?? [])].map((source) => [
-						JSON.stringify(source),
-						source,
-					]),
-				).values(),
-			]
-			const context = validateContextSources(
-				record.sources
-					.filter((source) => source.kind === "context" && typeof source.sha256 === "string")
-					.map(({ kind: _kind, ...source }) => source),
-			)
-			record.body = memoryBody({ title: record.title, memory: text }, unique as OriginalAccount[], context)
-		}
-	}
 
 	return engine.run("update", { record, expected_hash }, options)
 }

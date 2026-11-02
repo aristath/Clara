@@ -1,4 +1,4 @@
-import type { MemoryOriginalAccount, MemoryTaxonomies } from "@clara/shared"
+import type { MemoryTaxonomies } from "@clara/shared"
 
 export interface MemoryRecord {
 	hash?: string
@@ -7,8 +7,6 @@ export interface MemoryRecord {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	sources?: Record<string, unknown>[]
-	originalAccounts?: MemoryOriginalAccount[]
 	tags?: unknown
 	metadata?: unknown
 	created_at?: number | null
@@ -74,7 +72,6 @@ export interface MemoryStoreInput {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	originalAccount?: string | null
 	content: string
 	tags?: string[]
 	metadata?: MemoryMetadata
@@ -85,7 +82,6 @@ export interface MemoryStoreUpdateInput {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	originalAccount?: string | null
 	content?: string
 	tags?: string[]
 	metadata?: MemoryMetadata
