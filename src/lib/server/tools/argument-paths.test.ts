@@ -5,7 +5,7 @@ import { expandPaths } from "../core/workspace"
 describe("verbatim memory arguments", () => {
 	const literal = "I wrote ~/notes, @/archive, PLAYBOOK_CWD and Playbook_CWD('old-notes')."
 	it("preserves memory tool evidence while ordinary file tools retain path expansion", () => {
-		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
+		for (const name of ["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])
 			expect(expandToolArguments(name, { account: literal, metadata: { retelling: literal } }, "/tmp")).toEqual({
 				account: literal,
 				metadata: { retelling: literal },

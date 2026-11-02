@@ -137,7 +137,7 @@ describe("executeToolCalls", () => {
 	it("preserves verbatim memory input through the chat dispatch boundary", async () => {
 		const toolExposure = exposure()
 		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."
-		const call = toolCall("memory_record")
+		const call = toolCall("memory_create")
 		call.function!.arguments = JSON.stringify({ action: "create", record: { title: "Memory", body: account } })
 		await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -146,7 +146,7 @@ describe("executeToolCalls", () => {
 			workspace: "/tmp",
 			toolExposure,
 		})
-		expect(toolExposure.execute).toHaveBeenCalledWith("memory_record", {
+		expect(toolExposure.execute).toHaveBeenCalledWith("memory_create", {
 			action: "create",
 			record: { title: "Memory", body: account },
 		})

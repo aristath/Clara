@@ -2,7 +2,7 @@ import { expect, it } from "vitest"
 import { actionNeedsResult, continueAfterResult } from "./continuation"
 
 it("returns requested work and memory outcomes without adding model choices", () => {
-	for (const target of ["memory_record", "generate_image", "edit_image", "generate_video", undefined])
+	for (const target of ["memory_create", "generate_image", "edit_image", "generate_video", undefined])
 		expect(continueAfterResult("completed", actionNeedsResult(target))).toBe(true)
 })
 it("keeps successful expression quiet, while returning failures and uncertainty", () => {

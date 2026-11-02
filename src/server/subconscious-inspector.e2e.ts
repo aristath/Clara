@@ -148,7 +148,7 @@ beforeAll(async () => {
 				{ role: "system", name: "clara_runtime", content: "Runtime continuation observation" },
 				{ role: "assistant", reasoning: "Native saved reasoning", content: "Previous reflection" },
 			],
-			tools: [{ type: "function", function: { name: "memory_query", parameters: { type: "object" } } }],
+			tools: [{ type: "function", function: { name: "memory_list", parameters: { type: "object" } } }],
 		},
 	})
 	fixtureSession(inner, "own-time", "My own time", 2, 3)
@@ -176,7 +176,7 @@ beforeAll(async () => {
 	fixtureMessage(inner, "worker", "assistant", "Delegated research evidence.", 14)
 	const store = new ToolJobStore(join(root, "users/clara/actions"))
 	const job = store.create({
-		name: "memory_query",
+		name: "memory_list",
 		args: { query: "garden associations" },
 		callId: "query",
 		owner: { userId: "clara", sessionId: "thought-garden", runId: "run-latest", workspace: "/tmp" },

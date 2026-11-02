@@ -22,34 +22,25 @@ and content edits retain their identity.
 
 The `memory_type` taxonomy is optional and open-ended; no default is assigned.
 `kind`, people, activities, topics, tags, typed dates and references retain the
-engine’s native meaning. See [memory behavior](memory.md) and [user-history](user-history.md).
+engine’s native meaning. See [memory behavior](memory.md).
 
 ## Native tools and model context
 
-`memory_record`, `memory_query`, `memory_vocabulary`, and `memory_graph` operate
-on the configured collection and require blocking execution. Generic record
-writes use the shared publication service, including optional selected chat-source
-capture for any memory and hash-protected edits. Summary edits retain attachments;
-explicit evidence edits can replace or clear them. Taxonomies impose no edit restrictions.
-Standalone text boundaries are explicit in newly written capture documents, so
-headings inside memory text cannot be interpreted as evidence delimiters. Existing
-documents remain readable without a rewrite until edited.
+`memory_create`, `memory_read`, `memory_update`, `memory_delete`,
+`memory_search`, `memory_list`, `memory_vocabulary`, and `memory_graph` operate
+on the configured collection and require blocking execution. Writes use the shared durable publication service and internal revision checks.
+New captures store literal standalone text. Existing attachment-bearing documents
+remain readable, and attached bytes are preserved pending separate manual cleanup.
 
 The tool contracts, typed values, record/hash receipts, filters, pagination and
 edit examples are documented in [the memory guide](memory.md#everyday-memory).
-The HTTP/UI adapter uses its documented `content`/`metadata` shape; do not pass
-that shape to the native `memory_record` tool, which takes `record.body` and
-`record.taxonomies`.
-
-Queries default to 50 candidates, maximum 50 per page, and return counts and
-`next_offset` before candidates. Read full records separately by selected IDs.
+Native tools use `content` and `metadata`. Lists return complete records and explicit pagination.
 Names-only taxonomy context refreshes before each model call; vocabulary entries
 are requested explicitly. Discovery failure is reported as unavailable.
 
 Memory and query arguments remain literal data without filesystem shorthand
 expansion. The shared API/UI adapter, automatic recall and autonomy seed selection
-read compact standalone text while complete records keep
-original accounts and contextual evidence. Recall and query hits carry optional category labels. Search ranking still belongs to the
+read compact standalone text without source-chat dependencies. Recall and query hits carry optional category labels. Search ranking still belongs to the
 engine and can match original testimony.
 
 ## Embeddings and verification
@@ -87,7 +78,7 @@ normal memory-tool write. Back up records before manual storage maintenance and
 use the [storage guide](storage.md) for ownership and backups.
 
 Integration tests use real Go subprocesses, isolated directories, and a fake
-embedding endpoint. They verify unified capture, privacy, original text, durable
+embedding endpoint. They verify unified capture, privacy, literal content, durable
 retries, concurrent publication, editing, retrieval, and type filtering.
 
 ## Body-only memories

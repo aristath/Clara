@@ -1,178 +1,74 @@
 # Memory and conversation recall
 
-Clara has one memory system for remembered facts and personal accounts, with open
-taxonomies for categorization. Use memory tools to find, read, create, revise,
-or delete a memory. Use chat search for what was actually said in a conversation,
-Events/Todos for appointments and reminders, and conversation memory/scratchpads
-for working state. Those are separate purposes, not separate types of memory.
+Memories are complete, self-contained accounts, independent of source-chat retention.
+Use memory tools for remembered knowledge, chat tools for earlier discussion,
+events/todos for reminders and tasks, and scratchpads for working notes.
 
 ## Everyday memory
 
-Save a new memory with `<remember>A complete memory.</remember>` in a response.
-Add `hidden="true"` to save without displaying the passage. The completed result
-confirms the save; a pending or unknown result requires inspection, not another save.
-During normal conversation and original-message backfill, the harness attaches
-relevant original user wording automatically. Private thoughts remain separate
-from user testimony. Preserve names, feelings, uncertainty and later corrections.
+Discover `tools_list({"group":"memory"})`. Use one consistent native interface:
 
-Discover `tools_list({"group":"memory"})` for these ordinary operations:
-
-- `memory_search({"text":"the blue shirt"})` returns matching complete summaries.
-- `memory_read({"id":"returned-id"})` returns the summary and original accounts.
-  `memory_read()` reads back the single confirmed save in the current response;
-  missing or ambiguous saves require an explicit ID. Claims alone never supply one.
-- `memory_update({"id":"returned-id","text":"The corrected complete memory."})`
-  revises it, preserving earlier evidence and attaching the current correction.
-- `memory_delete({"id":"returned-id"})` removes that memory.
-
-Read or search before changing a record. The harness remembers its revision and
-rejects a stale edit; reread it before trying again. No revision parameter is
-needed. Search is selective and may report degraded retrieval; it does not prove
-that every relevant memory was found. When asked to verify a save, read its
-returned ID and check the stored content before advancing.
-
-For conversation evidence, use `search_previous_chats` and `read_chat_messages`.
-To traverse original user messages, call `next_chat_message`, optionally selecting
-`session_id` on the first call. Its bookmark survives restart, pages long messages,
-and stays within the selected history while the live conversation grows.
-Reading does not prove a message has been audited or remembered.
-
-## Advanced records and relationships
-
-The `memory-details` group retains structured records, exhaustive filters,
-metadata, taxonomy vocabulary and graph operations. Existing integrations and
-inline recipes retain these contracts. Ordinary capture and corrections use the
-simpler path above. Advanced operations still require their explicit integrity
-parameters and do not infer missing write content.
-
-### Find candidates with `memory_query`
-
-`mode` defaults to `"structured"`. Use structured filters for an exact category,
-person, date, kind or set of IDs. Use `"lexical"` for wording, `"semantic"` for
-meaning, or `"hybrid"` for both. Those three search modes require `query.text`.
-
-```json
-{
-  "mode": "hybrid",
-  "query": {
-    "text": "John and Mary at a library workshop",
-    "all": [{ "taxonomy": "memory_type", "op": "eq", "value": { "type": "text", "text": "user-history" } }],
-    "limit": 10,
-    "offset": 0
-  }
-}
+```js
+memory_create({ content: "A complete memory.", title: "Optional title", metadata: { topics: ["garden"] } })
+memory_search({ query: "plants in the garden" })
+memory_search({ query: "Mary", mode: "text", limit: 5 })
+memory_list({ limit: 20, offset: 0 })
+memory_read({ id: "returned-id" })
+memory_update({ id: "returned-id", content: "The complete corrected memory." })
+memory_update({ id: "returned-id", title: "A clearer title", metadata: { topics: ["music"] } })
+memory_delete({ id: "returned-id" })
 ```
 
-`query` accepts `all` (every filter), `any` (at least one of those filters),
-`ids`, native `kind`, optional `text`, `include_uncertain`, `sort`, `limit`, and
-`offset`. Filters contain `taxonomy`, `op`, and, when needed, a typed `value`.
-Supported operators are `eq`, `ne`, `exists`, `not_exists`, `contains`, `gt`,
-`gte`, `lt`, `lte`, `overlaps`, `before`, and `after`. Choose an operator suited
-to the value type: temporal comparisons use a typed time value, not a prose date.
-`exists`/`not_exists` do not require a value. Use vocabulary entries to discover
-stored labels instead of guessing their spelling.
+Create, read and update return the same record: `id`, `content`, `title`,
+`metadata`. Successful writes return the confirmed saved record; no read-back is
+needed to learn what was saved. An empty title clears it. Omitted update fields
+stay unchanged. Supplied metadata replaces the entire map; `{}` clears it.
 
-Sort entries have `field` and optional `desc`, for example
-`"sort": [{"field":"updated_at","desc":true}]`. Built-in sort fields include
-`id`, `title`, `created_at`, and `updated_at`; taxonomy sorting uses the engine's
-`taxonomy:<name>` field syntax. Omit `include_uncertain` to exclude uncertain
-temporal matches, or set it true when intentionally including them.
+Metadata uses plain strings, numbers, booleans and arrays. Native typed time and
+reference values are accepted where their meaning matters, for example
+`{type:"time",time:{date:"2008",approximate:true}}` and
+`{type:"reference",ref:"returned-id"}`. Existing typed values survive ordinary
+metadata round trips. Labels are optional and open-ended, with no default category.
 
-Results put pagination under `data`: `total`, `returned`, `offset`, `limit`,
-`next_offset`, and `items`. Each candidate includes its `id`, title, `hash`, and
-standalone `excerpt`; category assignments appear as `memory_types` when available.
-`mode`, `exhaustive`, `diagnostics`, or `degraded` describe how the search ran.
-Check them before making a completeness claim. An embedding failure can produce
-lexical fallback; its score is not a semantic similarity value.
+No model-issued read or hash is required before update/delete. The runtime uses
+revision observations from supplied memories and checks writes atomically. A real
+conflict returns `conflict:true`, `current`, and `attempted`. Reconcile the two and
+submit again; an unseen newer version is not silently overwritten. Without an
+observed version, the operation checks against the current record internally.
+Runtime invocation identities make retries of accepted creates idempotent.
 
-### Read, create, patch, or delete with `memory_record`
+`memory_search` defaults to `mode:"semantic"`, combining embeddings and text
+matches. `mode:"text"` performs word/phrase search without embedding requests.
+Embedding failure returns text results with explicit fallback diagnostics. Search
+is ranked and selective; it does not establish absence or exhaustive coverage.
+Both modes return records in `data.items`, with the effective mode and diagnostics.
 
-Read one or several full records:
+`memory_list` is the paginated listing. It returns `items`, `total`, `offset`,
+`limit`, `next_offset`, and `exhaustive`; diagnostics can prevent an exhaustive
+coverage claim. Follow `next_offset` until null with unchanged filters. No category
+filter is required. Defaults are 20 records per list page and 10 per search.
 
-```json
-{ "action": "read", "ids": ["record-id-from-query"] }
+Optional list `filters` support `all` (AND), `any` (OR), `ids`, native `kind`,
+`sort:[{field,desc}]`, and `include_uncertain`. Conditions use `taxonomy`, `op`,
+and `value`, for example:
+
+```js
+memory_list({ filters: { all: [{ taxonomy: "people", op: "eq", value: "Mary" }] } })
 ```
 
-Results are under `data.items`; each item has a `record`, `hash`, and path.
-`record.body` is the standalone memory; `original_accounts` exposes attached
-originals separately. Check any `missing` IDs or diagnostics. IDs in these
-examples are placeholders to replace with returned IDs.
+Operators are `eq`, `ne`, `exists`, `not_exists`, `contains`, `gt`, `gte`, `lt`,
+`lte`, `overlaps`, `before`, and `after`. Existence operators omit value; time
+comparisons use native typed time values and preserve known date precision.
+Sort fields are `id`, `title`, `created_at`, `updated_at`, or `taxonomy:NAME`.
+Default listing order is ID order, unaffected by content edits.
 
-Create a record:
+## Labels and relationships
 
-```json
-{
-  "action": "create",
-  "record": {
-    "body": "John prefers his morning coffee without sugar.",
-    "taxonomies": { "people": [{ "type": "text", "text": "John" }] }
-  }
-}
-```
-
-`body` is the standalone text Clara writes. A title is not required or generated.
-An optional `record.title` must be single-line and at most 256 bytes when nonempty;
-an empty title clears it on edit. Existing titled memories remain supported.
-Optional fields are `id`, `kind`, `taxonomies`,
-`links`, `sources`, and `extra`. Prefer generated IDs. `kind` is an optional native
-record field; `memory_type` is an optional taxonomy, not a required two-value enum.
-No memory category is added automatically. Creation returns an ID/path/hash
-receipt. New captures enter [background consolidation](memory-consolidation.md); Clara does not manage that pipeline.
-
-Typed taxonomy values use `{"type":"text","text":"..."}`,
-`{"type":"number","number":3}`, `{"type":"boolean","boolean":true}`,
-`{"type":"reference","ref":"record-id"}`, or
-`{"type":"list","items":[...typed values...]}`. Dates use
-`{"type":"time","time":{"date":"2008","approximate":true}}`; time also
-supports `start`/`end` ranges, open bounds, `unknown`, and `description`.
-Keep known date precision (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) rather than inventing
-a day. Taxonomies map names to arrays of these values. Explicit links use
-`{"relation":"...","target":"record-id"}`. `sources` and `extra` hold structured
-provenance; use the source-message arguments for validated chat evidence.
-
-Patch one record with the hash from its read result:
-
-```json
-{
-  "action": "patch",
-  "ids": ["record-id-from-read"],
-  "expected_hash": "hash-from-that-read",
-  "record": { "body": "John prefers morning coffee without sugar, usually with milk." }
-}
-```
-
-Only supplied fields change. Objects merge recursively, arrays replace the
-supplied array, and null removes the supplied field/key. For example,
-`"taxonomies":{"memory_type":null}` removes that assignment while retaining
-other taxonomies. Body-only edits preserve original accounts and sources;
-explicit evidence arguments replace them as explained in [personal accounts](user-history.md).
-`id` is not a patchable field.
-
-Delete one record with
-`{"action":"delete","ids":["record-id-from-read"],"expected_hash":"hash-from-that-read"}`.
-Patch/delete require exactly one ID. A hash conflict means reread and reconcile;
-do not substitute a newer hash without reconsidering the edit.
-
-Optional `operation_id` on creation makes identical retries reuse their saved
-receipt. Reuse it only for exactly the same operation, and do not also set
-`record.id`. For uncertain tool outcomes, inspect the accepted tool job before
-submitting another create.
-
-### Discover labels and relationships
-
-`memory_vocabulary({})` returns taxonomy names. To list values and record counts,
-call `memory_vocabulary({"name":"people","limit":20,"offset":0})`; optional
-`search` narrows values. Follow `data.next_offset` with the same arguments.
-Default/zero `limit` uses 20 for vocabulary and graph pages; offsets must be
-nonnegative. Counts refer to records containing each value, not duplicate
-occurrences within one record.
-
-`memory_graph({"id":"record-id","direction":"both","depth":1,"limit":20})`
-traverses links and taxonomy references. `direction` is `both` (default),
-`incoming`, or `outgoing`; optional `relation` selects a relationship label.
-Default/zero `depth` means one hop. Results contain `nodes`, `edges`, `total`,
-and optional `next_offset`/diagnostics; unresolved targets remain marked on
-edges. This follows stored relationships, not inferred semantic similarities.
+Discover `memory-details` for `memory_vocabulary` and `memory_graph`.
+`memory_vocabulary({})` returns names; supplying `name` lists values and counts,
+with optional `search`, `limit`, and `offset`. `memory_graph({id})` follows stored
+links and taxonomy references, with `direction`, `relation`, `depth`, `limit`, and
+`offset`. These relationships are explicit, not inferred similarities.
 
 ## Semantic store and scope
 
@@ -216,43 +112,19 @@ has no vector-database or history controls. Revision, review, organization and o
 non-secret defaults, including when no memory settings have been saved. It does not initialize
 storage, scan records, or contact an embedding service.
 
-## Storing and querying
+## Storage and HTTP API
 
-The model-facing interface is `memory_record`, `memory_query`,
-`memory_vocabulary`, and `memory_graph`. These tools always use Markdown storage
-and wait for completion; asynchronous overrides are rejected. See
-[the tool reference](tools.md#memory-tools).
+Native tools and the existing HTTP/UI adapter share the Markdown engine and durable
+publication path. New writes do not attach original accounts or source-chat references.
+Existing attached bytes remain unchanged until the user's separate manual cleanup;
+there is no evidence editor or attachment API.
 
-Creation saves a new record durably and queues background consolidation. Explicit
-patches and deletes require the hash of the version Clara read. Generic writes
-use the shared memory service, which also supports optional original accounts and
-checks access to selected chat references.
-
-Queries default to 50 candidates per page (maximum 50). Results distinguish the
-returned page count from the total matching count and place navigation metadata
-before candidates. Continue with `query.offset=next_offset`, keeping mode, filters and limit unchanged. Null ends the listing; earlier offsets revisit
-previous pages. Complete records are read separately by selected IDs.
-
-Shared storage APIs and internal callers use the same adapter. The compatibility
-`dedup-store` route stores Markdown captures immediately and delegates comparison
-to the background pipeline, rather than dropping them by a similarity threshold.
-
-The HTTP interfaces are `GET`/`POST /api/memory/memories` for list/create and
-`GET`/`PATCH`/`DELETE /api/memory/memories/<id>` for a specific record, plus
-`POST /api/memory/dedup-store`, `POST /api/memory/memories/<id>/reinforce`, and
-`GET /api/memory/stats`. These are API routes, not model-facing tool names.
-`content` or `memory` supplies text; optional `tags`
-and `metadata` are not folded into prose. GET responses include `hash`; PATCH
-requires that value as `expectedHash` from the version the caller read. A stale
-write returns HTTP 409 and does not change the record. The UI retains its draft
-until the user explicitly loads the latest version. PATCH can replace supplied
-metadata. GET list accepts query/pagination and exact metadata/tag filters; `kind`
-filters the native record kind, consistently with `memory_query`. Handler contracts
-are linked in [the API inventory](api-routes.md#memory).
-HTTP list defaults to 25 items (1–100), independently of the native tool's
-50-candidate maximum. The HTTP DELETE adapter reads the current record hash
-internally; the model-facing `memory_record` delete requires `expected_hash`
-from Clara's explicit read.
+HTTP list/create use `/api/memory/memories`; get/update/delete use
+`/api/memory/memories/<id>`. HTTP uses `content`, optional `title`, `kind`,
+`metadata`, `tags`, and native `taxonomies`. Browser updates retain their existing
+`hash`/`expectedHash` concurrency contract: stale edits return 409 and the draft
+remains available. These HTTP fields are not extra model-facing tool arguments.
+See [API routes](api-routes.md#memory).
 
 ## Automatic recall and chat search
 
@@ -314,7 +186,7 @@ chat references. There is no arbitrary total-memory count cutoff.
 Short messages have one vector. Long messages use overlapping chunks of up to
 2,000 Unicode characters, preferring paragraph boundaries; the strongest chunk
 match determines relevance. Standalone memory text, titles and labels are embedded;
-verbatim original accounts remain evidence and are excluded from semantic content.
+Existing attached text is preserved pending separate manual cleanup; only the standalone memory text is embedded.
 The pipeline prepares a memory's vectors before removing its pending state.
 Cold chat reconstruction has a shared 60-second deadline (or a longer configured
 recall timeout); individual embedding requests retain their configured timeouts. The catalogue
@@ -387,61 +259,12 @@ attachment IDs. Add `include_archived: true` only when reasoning/tool traces are
 needed. Locked or missing conversations are errors. There is no summary-ID
 lookup; retrieve the original conversation messages.
 
-## Temporary work and provenance
-
-Scratchpads are persistent working notes and drafts, distinct from saved memories. Keep externally sourced
-facts distinguishable from user facts and model inference through metadata and
-source references. Phone records retain explicit untrusted provenance; metadata
-is evidence, not permission to perform a device action.
-
-Changing a semantic-memory embedding model or dimensions is an index/data
-operation. Conversation recall does not require embeddings. Back up authoritative
-Markdown memory records and private conversation files according to [storage](storage.md);
-the memory engine's `.memory/` indexes and vectors are rebuildable.
-
-## Inline memory recording
-
-Use the [remember shortcode](shortcodes.md#remember-while-responding) for routine
-new memories. Its default form keeps the saved passage in the visible reply;
-`hidden="true"` hides it. Clara supplies only the body. IDs, timestamps,
-invocation identity and assistant source references are runtime-owned. Sources
-are supporting context, not original user testimony. Saving does not require
-another model call, a title or categories. The existing memory tools remain
-available for search, reads, corrections and deletion.
-
-Write small, compact memories, each containing one idea. Each memory should make
-sense if you read it two years later with no surrounding conversation. If you’re
-remembering several things, save them as separate memories.
-
-## One memory store with open taxonomies
-
-All records use the configured scope and collection. `memory_type` is optional and
-extensible, independent of `kind`; it is neither an enum nor an access policy.
-Clara uses `user-history` for personal accounts, can add other useful labels,
-and can leave a memory unlabelled. No default category is assigned. SOUL owns the
-editable decision rules for saving, retrieving, updating and categorizing.
-
-Clara composes standalone memory text from the discussion. `memory_record` saves
-it directly. Optional `source_messages`, `context_messages` and `original_account`
-attach evidence to any memory; memory reads expose originals separately from the
-standalone text. All memories, labels and evidence can be revised. Summary edits
-keep evidence by default; explicit evidence replacement and clearing are supported.
-See [personal accounts](user-history.md).
-
-Generated IDs and filenames use SHA-256 over a user-scoped operation identity.
-An optional `operation_id` makes identical create retries durable. Existing record
-IDs remain valid independently of filenames. Automatic recall, UI content and
-autonomy seeds use standalone text, with optional categories included in recall.
-The UI provides original accounts and source-message access, optional category
-labels and explicit evidence editing. Native dates, references and multi-valued
-taxonomies survive an API/UI metadata round trip.
-
 ## Manage memories on a phone
 
 **Memory → Browse** shows full memory texts in a single column, newest created
 first. Editing does not change their order. Paging appears above and below the
 list. Tap a memory to open its editor; on a phone it fills the screen. The memory text is
-first. Optional titles, labels, metadata and original accounts expand separately.
+first. Optional titles, labels and metadata expand separately.
 Save and navigation controls stay at the bottom, including when the keyboard is
 open. Previous/next and **Save and next** follow the opened page's order, so
 saving a record does not move your next target. Closing returns to your place in

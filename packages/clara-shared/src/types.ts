@@ -1227,10 +1227,6 @@ export type MemoryValue =
 			items: MemoryValue[]
 	  }
 export type MemoryTaxonomies = Record<string, MemoryValue[]>
-export interface MemoryOriginalAccount {
-	text: string
-	source?: Record<string, unknown>
-}
 export interface MemoryRecord {
 	hash?: string
 	id: string
@@ -1238,8 +1234,6 @@ export interface MemoryRecord {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	sources?: Record<string, unknown>[]
-	originalAccounts?: MemoryOriginalAccount[]
 	tags?: unknown
 	metadata?: unknown
 	created_at?: number | null
@@ -1337,7 +1331,6 @@ export interface MemoryInput {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	originalAccount?: string | null
 	content: string
 	tags?: string[]
 	metadata?: Record<string, unknown>
@@ -1347,7 +1340,6 @@ export interface MemoryUpdateInput {
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies
-	originalAccount?: string | null
 	content?: string
 	tags?: string[]
 	metadata?: Record<string, unknown>

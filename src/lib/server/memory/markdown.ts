@@ -2,7 +2,6 @@ import { createMemoryRecord, patchMemoryRecord, memoryText } from "./records"
 import type { Settings } from "$lib/types/settings"
 import { randomInt } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
-import { originalAccounts } from "./user-history"
 import { memoryScopeConfig } from "./config"
 import { clampInt, isRecord, numberField } from "./utils"
 import { markdownMemoryEngine } from "./markdown-config"
@@ -13,6 +12,7 @@ import {
 	type MarkdownRecord,
 	type MemoryValue,
 } from "./markdown-engine"
+import { validMemoryValue } from "./values"
 import { normalizeMemoryStoreMetadata } from "./provenance"
 import type {
 	MemoryStore,
@@ -109,11 +109,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 	async store(input: MemoryStoreInput) {
 		if (!input.content.trim()) throw new Error("Memory content is required")
 		const record = recordFields(input)
-		const receipt = await createMemoryRecord(
-			this.engine,
-			record,
-			input.originalAccount === undefined ? {} : { original_account: input.originalAccount },
-		)
+		const receipt = await createMemoryRecord(this.engine, record)
 		return { ...receipt, content: input.content, user_id: this.config.userId }
 	}
 
@@ -172,9 +168,6 @@ export class MarkdownMemoryStore implements MemoryStore {
 			},
 			{
 				replaceMetadata: opaque,
-				...(input.originalAccount === undefined
-					? {}
-					: { evidence: { original_account: input.originalAccount } }),
 			},
 		)
 		return this.get(id)
@@ -235,6 +228,8 @@ export class MarkdownMemoryStore implements MemoryStore {
 }
 
 export function metadataValue(value: unknown): MemoryValue | undefined {
+	if (validMemoryValue(value)) return value
+	if (isRecord(value) && validMemoryValue({ type: "time", time: value })) return { type: "time", time: value }
 	if (typeof value === "string") return { type: "text", text: value }
 	if (typeof value === "number" && Number.isFinite(value)) return { type: "number", number: value }
 	if (typeof value === "boolean") return { type: "boolean", boolean: value }
@@ -308,8 +303,6 @@ export function publicRecord(document: EngineDocument): MemoryRecord {
 		title: record.title,
 		kind: record.kind,
 		taxonomies: record.taxonomies ?? {},
-		sources: record.sources ?? [],
-		originalAccounts: originalAccounts(record.body ?? "", record.sources),
 		content: memoryText(record),
 		tags: combined.tags ?? null,
 		metadata: combined,
@@ -322,7 +315,7 @@ export function publicRecord(document: EngineDocument): MemoryRecord {
 	}
 }
 
-function recordFields(input: MemoryStoreInput): MarkdownRecord {
+export function recordFields(input: MemoryStoreInput): MarkdownRecord {
 	const metadata = normalizeMemoryStoreMetadata(input) ?? {}
 	const taxonomies: Record<string, MemoryValue[]> = {},
 		opaque: Record<string, unknown> = {}

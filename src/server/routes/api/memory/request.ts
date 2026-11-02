@@ -4,8 +4,8 @@ import type { MemoryMetadataFilters, MemoryStoreUpdateInput } from "$lib/server/
 
 export function memoryDetails(
 	body: Record<string, unknown>,
-): Pick<MemoryStoreUpdateInput, "title" | "kind" | "taxonomies" | "originalAccount"> {
-	const fields: Pick<MemoryStoreUpdateInput, "title" | "kind" | "taxonomies" | "originalAccount"> = {}
+): Pick<MemoryStoreUpdateInput, "title" | "kind" | "taxonomies"> {
+	const fields: Pick<MemoryStoreUpdateInput, "title" | "kind" | "taxonomies"> = {}
 	for (const name of ["title", "kind"] as const) {
 		if (!Object.hasOwn(body, name)) continue
 		if (typeof body[name] !== "string") error(400, `${name} must be a string`)
@@ -22,11 +22,6 @@ export function memoryDetails(
 		)
 			error(400, "taxonomies must map names to arrays of typed values")
 		fields.taxonomies = body.taxonomies as NonNullable<MemoryStoreUpdateInput["taxonomies"]>
-	}
-	if (Object.hasOwn(body, "originalAccount")) {
-		if (body.originalAccount !== null && (typeof body.originalAccount !== "string" || !body.originalAccount.trim()))
-			error(400, "originalAccount must be nonempty text or null to clear attached evidence")
-		fields.originalAccount = body.originalAccount
 	}
 	return fields
 }

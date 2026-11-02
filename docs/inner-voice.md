@@ -53,7 +53,7 @@ as Clara's own runtime inner reflection, not user speech or a new instruction.
 
 This archives without returning anything. No explanation, insight or conclusion is
 required. Neither action deletes the private transcript. Saved memories remain
-separate: Clara can use `<remember>` or permitted memory tools when she chooses.
+separate: Clara can use `memory_create` when she chooses.
 Memory storage follows the existing configured collection/account; a memory saved
 from a private session is not automatically private to that session.
 

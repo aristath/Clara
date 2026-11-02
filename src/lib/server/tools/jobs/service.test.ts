@@ -79,8 +79,8 @@ async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
 it.each([
-	"memory_record",
-	"memory_query",
+	"memory_create",
+	"memory_list",
 	"memory_vocabulary",
 	"memory_graph",
 	"generate_image",

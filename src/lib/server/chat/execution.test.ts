@@ -653,7 +653,7 @@ describe("chat execution", () => {
 					tokenSeq: 0,
 					toolCalls:
 						requests.length === 1
-							? [{ id: "memory-vocab", function: { name: "memory_record", arguments: "{}" } }]
+							? [{ id: "memory-vocab", function: { name: "memory_create", arguments: "{}" } }]
 							: [],
 				})
 			})

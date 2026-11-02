@@ -33,7 +33,7 @@ it("coerces documented representations without any argument-sensitive execution 
 	expect(args.send).toBe(true)
 })
 
-it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
+it.each(["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])(
 	"exposes %s without execution-mode controls",
 	(name) => {
 		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!

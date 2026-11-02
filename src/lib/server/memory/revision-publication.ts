@@ -2,9 +2,7 @@ import type { EngineDocument, MarkdownRecord, MemoryValue, MarkdownMemoryEngine 
 import type { MemoryRevision, RevisionPlan } from "./revision-model"
 import { validateMemoryRevision } from "./revision-model"
 import { memoryText } from "./records"
-import { memoryBody, originalAccounts, replaceMemoryText } from "./user-history"
-import type { OriginalAccount } from "./accounts"
-import type { ContextSource } from "./source-context"
+import { standaloneMemory } from "./user-history"
 import { digest, publicationDigest } from "./record-digest"
 import { memoryId } from "./identity"
 import { subjectLabels, subjectKey, textLabels } from "./revision-candidates"
@@ -62,22 +60,17 @@ function recordFor(
 	winner: EngineDocument,
 	inputs: EngineDocument[],
 	incoming?: EngineDocument,
-	organizationEvidence?: Set<string>,
 ): MarkdownRecord & { id: string } {
 	const documents = incoming ? [...inputs, incoming] : inputs
 	const sources = unique(documents.flatMap((d) => d.record.sources ?? []))
-	const accounts = unique(documents.flatMap((d) => originalAccounts(d.record.body ?? "", d.record.sources))).filter(
-		(account) => {
-			if (!organizationEvidence) return true
-			const key = digest(account)
-			if (organizationEvidence.has(key)) return false
-			organizationEvidence.add(key)
-			return true
-		},
-	) as OriginalAccount[]
-	const context = sources.filter(
-		(s) => s.kind === "context" && typeof s.sha256 === "string",
-	) as unknown as ContextSource[]
+	// Existing attachment bytes are opaque stored content until the user's manual cleanup.
+	const tails = unique(
+		documents.flatMap((d) => {
+			const body = d.record.body ?? "",
+				memory = standaloneMemory(body)
+			return memory ? [body.slice(memory.endOffset)] : []
+		}),
+	)
 	const text = revision.text
 	const title = revision.title.trim()
 	let metadata: Record<string, unknown> = {}
@@ -89,10 +82,9 @@ function recordFor(
 	const record: MarkdownRecord & { id: string } = {
 		...structuredClone(winner.record),
 		title,
-		body:
-			organizationEvidence || accounts.length || context.length
-				? memoryBody({ title, memory: text }, accounts, context)
-				: replaceMemoryText(winner.record.body ?? "", title, text),
+		body: tails.length
+			? `\n${title ? `# ${title}\n\n` : ""}## Memory\n\n<!-- clara-memory-summary-bytes:${Buffer.byteLength(text, "utf8")} -->\n${text}${tails.join("\n")}`
+			: text,
 		sources,
 		links: unique(documents.flatMap((d) => d.record.links ?? [])),
 		extra: { ...winner.record.extra, ...(Object.keys(metadata).length ? { metadata } : {}) },
@@ -167,7 +159,6 @@ export async function publishRevisions(
 		retired = new Map<string, { doc: EngineDocument; target: string }>()
 	const resultingIds: string[] = [],
 		embed = new Set<string>()
-	const evidence = organization ? new Set<string>() : undefined
 	let incomingUsed = organization
 	for (const [index, revision] of plan.memories.entries()) {
 		const inputs = revision.replaces.map((id) => byId.get(id)!)
@@ -195,7 +186,7 @@ export async function publishRevisions(
 		resultingIds.push(id)
 		const source = organization ? inputs[0] : incoming
 		const base: EngineDocument = winner ?? { ...source, record: { ...source.record, id } }
-		const record = recordFor(revision, base, inputs, organization ? undefined : incoming, evidence)
+		const record = recordFor(revision, base, inputs, organization ? undefined : incoming)
 		if (!winner) {
 			delete record.extra!.operation_sha256
 			delete record.extra!.capture_sha256

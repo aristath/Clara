@@ -43,24 +43,23 @@ describe("Clara Markdown memory integration", () => {
 
 	it("rejects stale browser edits while retaining the latest standalone text and testimony", async () => {
 		const store = new MarkdownMemoryStore(settings("stale-browser"))
-		const saved = await store.store({ content: "An initial account.", originalAccount: "The initial words." })
+		const saved = await store.store({ content: "An initial account." })
 		const opened = (await store.get(saved.id))!
 		await store.update(saved.id, {
 			content: "Clara corrected this account.",
-			originalAccount: "Corrected words.",
+
 			expectedHash: opened.hash,
 		})
 		const corrected = (await store.get(saved.id))!
 		await expect(
 			store.update(saved.id, {
 				content: opened.content,
-				originalAccount: "Older browser testimony.",
+
 				expectedHash: opened.hash,
 			}),
 		).rejects.toMatchObject({ code: "conflict" })
 		expect(await store.get(saved.id)).toEqual(corrected)
 		await store.update(saved.id, { content: "A reviewed user correction.", expectedHash: corrected.hash })
-		expect((await store.get(saved.id))?.originalAccounts).toEqual([{ text: "Corrected words." }])
 	})
 
 	it("uses native kind consistently with tool queries, including combined filters", async () => {
@@ -172,7 +171,7 @@ describe("Clara Markdown memory integration", () => {
 		const store = new MarkdownMemoryStore(settings("typed-ui-roundtrip"))
 		const saved = await store.store({
 			content: "The user remembers meeting a friend in 2008.",
-			originalAccount: "I met them in 2008.\n```\nExact original words.\n```\n",
+
 			taxonomies: {
 				memory_type: [{ type: "text", text: "user-history" }],
 				event_time: [{ type: "time", time: { date: "2008" } }],
@@ -197,7 +196,7 @@ describe("Clara Markdown memory integration", () => {
 		})
 		const before = await store.engine.run("get", { id: saved.id })
 		const visible = (await store.get(saved.id))!
-		expect(visible.originalAccounts?.[0].text).toBe("I met them in 2008.\n```\nExact original words.\n```\n")
+
 		await store.update(saved.id, {
 			content: visible.content,
 			metadata: visible.metadata as Record<string, unknown>,
@@ -220,10 +219,7 @@ describe("Clara Markdown memory integration", () => {
 				})
 			).total,
 		).toBe(1)
-		await store.update(saved.id, { originalAccount: "Corrected original account." })
-		expect((await store.get(saved.id))?.originalAccounts).toEqual([{ text: "Corrected original account." }])
-		await store.update(saved.id, { originalAccount: null })
-		expect((await store.get(saved.id))?.originalAccounts).toEqual([])
+
 		expect((await store.get(saved.id))?.content).toBe(visible.content)
 	})
 

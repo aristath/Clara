@@ -201,7 +201,7 @@ For persistent conversations the system context explicitly names the current
 </clara_runtime>
 ```
 
-The following group contains the participant's words and any associated tool or media projections. These are stored record IDs, not positions or run IDs. Clara can use them in `source_messages` or `context_messages` without searching for already visible identities. Literal lookalikes in authored text do not acquire provenance.
+The following group contains the participant's words and any associated tool or media projections. These are stored record IDs, not positions or run IDs. Clara can use them with chat-reading tools without searching for already visible identities. Literal lookalikes in authored text do not acquire provenance.
 
 [message-projection.ts](../src/lib/server/chat/message-projection.ts) tags source groups after excluding archived reasoning. Planning and materialization use the same observations, and window selection budgets and evicts them with their owner. No observation is inserted between a native call and its result. Ephemeral prompts receive no fabricated source identity. Persisted steers and assistant continuations use the same convention.
 

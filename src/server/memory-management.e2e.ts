@@ -83,16 +83,8 @@ beforeAll(async () => {
 			body: "Rowan’s garden seeds are in a GREEN ARMY BOX.",
 			taxonomies: { people: [{ type: "text", text: "Rowan" }], topics: [{ type: "text", text: "garden" }] },
 		},
-		{ original_account: "These are my exact garden words." },
+		{},
 	)
-	const garden = await engine.run("get", { id: "garden" })
-	await engine.run("patch", {
-		id: "garden",
-		expected_hash: garden.hash,
-		changes: {
-			sources: [{ session_id: "source-chat", message_id: 17, part: 0, recorded_at: "2026-01-01T00:00:00Z" }],
-		},
-	})
 	const { createApp } = await import("./app")
 	const { serve } = await import("./test-server")
 	const app = createApp()
@@ -110,18 +102,6 @@ beforeAll(async () => {
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
 	page = await context.newPage()
 	page.setDefaultTimeout(10000)
-	await page.route("**/api/sessions/source-chat/messages", (route) =>
-		route.fulfill({
-			json: [
-				{
-					id: 17,
-					role: "user",
-					created_at: 1,
-					content: { version: 1, parts: [{ type: "text", text: "The original test message." }] },
-				},
-			],
-		}),
-	)
 	await page.route("**/api/health", (route) => route.fulfill({ json: { llm: { models: [] } } }))
 }, 120000)
 afterAll(async () => {
@@ -161,17 +141,6 @@ it("keeps browsing and paging on screen, with a focused phone editor and save-an
 	const editor = page.getByRole("dialog", { name: "Edit memory", exact: true })
 	await editor.waitFor()
 	await expect.poll(() => editor.getByLabel("Memory", { exact: true }).inputValue()).toContain("GREEN ARMY BOX")
-	await editor.getByRole("button", { name: "Original accounts and sources", exact: true }).click()
-	await editor.getByText("These are my exact garden words.", { exact: true }).waitFor()
-	await editor.getByRole("button", { name: "View user message #17", exact: true }).click()
-	await page
-		.getByRole("dialog", { name: "Source message #17", exact: true })
-		.getByText("The original test message.", { exact: true })
-		.waitFor()
-	await page.keyboard.press("Escape")
-	await editor.waitFor()
-	await expect.poll(() => page.getByRole("dialog").count()).toBe(1)
-	await editor.getByRole("button", { name: "Original accounts and sources", exact: true }).click()
 	await editor.getByLabel("Memory", { exact: true }).fill("Rowan’s garden seeds are in a BLUE CUPBOARD.")
 	await page.screenshot({ path: "/tmp/clara-memories-phone-editor.png", fullPage: true })
 	await page.evaluate(() => {

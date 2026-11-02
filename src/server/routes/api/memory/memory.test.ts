@@ -113,7 +113,7 @@ describe("Memory API routes", () => {
 		})
 	})
 
-	it("accepts optional titles, open taxonomies and original accounts on create and edit", async () => {
+	it("accepts optional titles, open taxonomies on create and edit", async () => {
 		const create = await import("./memories/route")
 		const edit = await import("./memories/[id]/route")
 		const taxonomies = {
@@ -125,7 +125,6 @@ describe("Memory API routes", () => {
 				content: "A standalone memory.",
 				title: "A title",
 				taxonomies,
-				originalAccount: "My original words.",
 			}),
 		} as Parameters<typeof create.POST>[0])
 		expect(memoryStoreMock.store).toHaveBeenCalledWith({
@@ -134,7 +133,6 @@ describe("Memory API routes", () => {
 			metadata: undefined,
 			title: "A title",
 			taxonomies,
-			originalAccount: "My original words.",
 		})
 		await edit.PATCH({
 			params: { id: "memory-id" },
@@ -142,18 +140,16 @@ describe("Memory API routes", () => {
 				expectedHash: "opened-version",
 				title: "A corrected title",
 				taxonomies: {},
-				originalAccount: null,
 			}),
 		} as unknown as Parameters<typeof edit.PATCH>[0])
 		expect(memoryStoreMock.update).toHaveBeenCalledWith("memory-id", {
 			expectedHash: "opened-version",
 			title: "A corrected title",
 			taxonomies: {},
-			originalAccount: null,
 		})
 	})
 
-	it.each([{ title: 5 }, { taxonomies: { event_time: "2008" } }, { originalAccount: 3 }])(
+	it.each([{ title: 5 }, { taxonomies: { event_time: "2008" } }])(
 		"rejects malformed memory detail fields %j",
 		async (fields) => {
 			const create = await import("./memories/route")

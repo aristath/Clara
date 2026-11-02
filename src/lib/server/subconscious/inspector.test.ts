@@ -116,7 +116,7 @@ function digest(path: string): Record<string, string> {
 }
 function job(sessionId = "thought") {
 	const j = jobStore.create({
-		name: "memory_query",
+		name: "memory_list",
 		callId: sessionId,
 		args: { query: "Exact args" },
 		owner: { userId: "clara", sessionId, runId: "run", workspace: "/tmp" },
@@ -204,7 +204,7 @@ it("reads the exact latest request with run/request identity; never reconstructs
 				{ role: "system", name: "clara_runtime", content: "Continue your own thought" },
 				{ role: "assistant", reasoning: "saved reasoning", content: "exact response" },
 			],
-			tools: [{ name: "memory_query" }],
+			tools: [{ name: "memory_list" }],
 		},
 	}
 	saveContextSnapshot(inner.directory, "thought", snapshot)
@@ -440,7 +440,7 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
 	activity("llm.request.finished")
 	const j = jobStore.create({
-		name: "memory_query",
+		name: "memory_list",
 		callId: "pending",
 		args: {},
 		owner: { userId: "clara", sessionId: "thought", runId: "live", workspace: "/tmp" },

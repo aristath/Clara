@@ -8,7 +8,6 @@ import * as config from "./markdown-config"
 import * as llm from "../integrations/llm"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { createMemoryRecord, patchMemoryRecord, memoryText } from "./records"
-import { originalAccounts } from "./user-history"
 import { processMemoryCapture } from "./consolidation"
 import { publishRevisions } from "./revision-publication"
 import { revisionCandidates } from "./revision-candidates"
@@ -55,12 +54,8 @@ async function seed(text: string, subject?: string, aliases: string[] = []) {
 	})
 	return old.run("get", { id: saved.id })
 }
-async function capture(text: string, evidence?: string) {
-	const saved = await createMemoryRecord(
-		engine,
-		{ body: text },
-		{ ...(evidence ? { original_account: evidence } : {}) },
-	)
+async function capture(text: string, _evidence?: string) {
+	const saved = await createMemoryRecord(engine, { body: text }, {})
 	return engine.run("get", { id: saved.id })
 }
 const get = (id: string) => engine.run("get", { id })
@@ -125,7 +120,6 @@ it("reviews and repairs a draft before any multi-subject account is published", 
 		b = await seed("Sarah played cello.", "Sarah")
 	const incoming = await capture(
 		"I borrowed Jane’s library book; it was fucking useful. Sarah also played piano. LIBCAT means Library Catalogue.",
-		"My exact original words, with uncertainty.",
 	)
 	const writer = plan([
 		revision("Jane Example", "Jane is a archivist.", [a.record.id], ["Jane"]),
@@ -154,9 +148,6 @@ it("reviews and repairs a draft before any multi-subject account is published", 
 	expect(current.record.created_at).toBe(a.record.created_at)
 	expect(memoryText((await get(b.record.id)).record)).toContain("piano")
 	expect((await engine.run("query", { limit: 100 })).total).toBe(3)
-	expect(originalAccounts(current.record.body!, current.record.sources)[0].text).toBe(
-		"My exact original words, with uncertainty.",
-	)
 	expect(readConsolidation(root).pending).toEqual({})
 	expect(readConsolidation(root).transaction).toBeUndefined()
 	expect(embeddingInputs.some((text) => text.includes("fucking useful"))).toBe(true)
@@ -210,7 +201,7 @@ it("does not rewrite or re-embed an unchanged account when a repeat adds no evid
 	expect((await get(incoming.record.id)).record.id).toBe(prior.record.id)
 	expect(readConsolidation(root).pending).toEqual({})
 })
-it("reviews titles on creation and after edits while preserving the memory ID and original account", async () => {
+it("reviews titles on creation and after edits while preserving the memory ID", async () => {
 	const original = "Mary teaches piano."
 	const incoming = await capture(original, original)
 	const run = async (title: string) =>
@@ -222,7 +213,7 @@ it("reviews titles on creation and after edits while preserving the memory ID an
 	await run("Mary’s piano teaching")
 	const saved = await get(incoming.record.id)
 	expect(saved.record.title).toBe("Mary’s piano teaching")
-	expect(saved.record.body).toContain("# Mary’s piano teaching\n")
+	expect(saved.record.body).toBe("Mary teaches piano.")
 	expect(saved.record.taxonomies?.memory_type).toEqual([{ type: "text", text: "event" }])
 	expect(readConsolidation(root).pending).toEqual({})
 	await patchMemoryRecord(engine, saved.record.id, saved.hash, { body: "Mary teaches piano and plays bass." })
@@ -230,11 +221,10 @@ it("reviews titles on creation and after edits while preserving the memory ID an
 	await run("Mary’s musical life")
 	const updated = await get(saved.record.id)
 	expect(updated.record.title).toBe("Mary’s musical life")
-	expect(updated.record.body).toContain("# Mary’s musical life\n")
+	expect(updated.record.body).toBe("Mary teaches piano and plays bass.")
 	expect(updated.record.body).not.toContain("# Mary’s piano teaching")
 	expect(updated.record.created_at).toBe(saved.record.created_at)
 	expect(memoryText(updated.record)).toBe("Mary teaches piano and plays bass.")
-	expect(originalAccounts(updated.record.body!, updated.record.sources).map((a) => a.text)).toEqual([original])
 	expect(readConsolidation(root).pending).toEqual({})
 })
 it("keeps an edit queued when the previous publication is still awaiting embedding refresh", async () => {
@@ -248,7 +238,7 @@ it("keeps an edit queued when the previous publication is still awaiting embeddi
 	expect(readConsolidation(root).pending[saved.record.id]).toEqual({ owner: "test", retryAt: 0 })
 	expect(memoryText((await get(saved.record.id)).record)).toBe("Mary now teaches violin.")
 })
-it("attaches a new account only to the revised memory and leaves omitted candidates untouched", async () => {
+it("incorporates a new account only into the revised memory and leaves omitted candidates untouched", async () => {
 	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
 		nora = await seed("John attended a library workshop with Nora Example.", "Nora Example"),
 		other = await seed("An account of another encounter.", "Another encounter")
@@ -263,13 +253,11 @@ it("attaches a new account only to the revised memory and leaves omitted candida
 	)
 	await finishConsolidation(engine)
 	const revised = await get(jane.record.id)
-	expect(
-		originalAccounts(revised.record.body!, revised.record.sources).some((account) => account.text === text),
-	).toBe(true)
+	expect(revised.record.sources ?? []).toEqual([])
 	expect((await get(nora.record.id)).hash).toBe(nora.hash)
 	expect((await get(other.record.id)).hash).toBe(other.hash)
 })
-it("reviews metadata and adds supporting evidence without changing already-covered text", async () => {
+it("reviews metadata without changing already-covered text", async () => {
 	const jane = await seed("John attended a library workshop with Jane Example.", "Jane Example", ["Jane"]),
 		other = await seed("John attended a library workshop with Nora Example.", "Nora Example")
 	const text = "John attended a library workshop with Jane."
@@ -282,9 +270,7 @@ it("reviews metadata and adds supporting evidence without changing already-cover
 	expect(covered.record.title).toBe("John’s library workshop with Jane")
 	expect(covered.record.taxonomies?.topics).toEqual([{ type: "text", text: "Jane Example" }])
 	expect(memoryText(covered.record)).toBe(memoryText(jane.record))
-	expect(
-		originalAccounts(covered.record.body!, covered.record.sources).some((account) => account.text === text),
-	).toBe(true)
+	expect(covered.record.sources ?? []).toEqual([])
 	expect((await get(other.record.id)).hash).toBe(other.hash)
 })
 it("gathers all known fragments and permits distinct dates in the final coherent account", async () => {
@@ -342,11 +328,7 @@ it.each(["edit", "delete"] as const)("rejects a proposed revision after a concur
 	else await expect(get(prior.record.id)).rejects.toThrow()
 })
 it("does not reimport removed information from old original accounts", async () => {
-	const saved = await createMemoryRecord(
-		old,
-		{ body: "Mary teaches piano." },
-		{ original_account: "Mary teaches piano. A removed private fact." },
-	)
+	const saved = await createMemoryRecord(old, { body: "Mary teaches piano." }, {})
 	const incoming = await capture("Mary also plays bass.")
 	await processMemoryCapture(settings, incoming.record.id, undefined, (input) => {
 		expect(JSON.stringify(input.existing)).not.toContain("removed private fact")

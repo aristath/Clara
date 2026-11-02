@@ -24,7 +24,8 @@ Shell commands also receive `CLARA_USER_ID`, `CLARA_DATA_DIR`, and
 `CLARA_APP_ROOT` in their environment. Use `CLARA_APP_ROOT` for app-owned
 scripts such as files under `scripts/`.
 
-Memory tool arguments (`memory_record`, `memory_query`, `memory_vocabulary`,
+Memory tool arguments (`memory_create`, `memory_read`, `memory_update`, `memory_delete`,
+`memory_search`, `memory_list`, `memory_vocabulary`,
 `memory_graph`) remain literal data. For `run_playbook`, inputs named in the
 folder's `verbatimInputs` array are also preserved; other inputs expand normally.
 Raw `write_file` content is otherwise subject to the same expansion as other

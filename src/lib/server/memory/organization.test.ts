@@ -6,7 +6,6 @@ import { createServer, type Server } from "node:http"
 import type { Settings } from "@clara/shared"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { createMemoryRecord, memoryText } from "./records"
-import { originalAccounts } from "./user-history"
 import * as config from "./markdown-config"
 import * as llm from "../integrations/llm"
 import * as model from "./model"
@@ -36,12 +35,8 @@ const revision = (title: string, text: string, replaces: string[]): MemoryRevisi
 	replaces,
 	taxonomies: { memory_type: [{ type: "text", text: "reference" }], topics: [{ type: "text", text: "garden" }] },
 })
-const seed = async (text: string, title = text.slice(0, 80), original?: string) => {
-	const saved = await createMemoryRecord(
-		engine,
-		{ body: text, title },
-		original ? { original_account: original } : undefined,
-	)
+const seed = async (text: string, title = text.slice(0, 80), _original?: string) => {
+	const saved = await createMemoryRecord(engine, { body: text, title }, undefined)
 	return engine.run("get", { id: saved.id })
 }
 
@@ -122,9 +117,7 @@ it("reviews a two-to-four split, preserves originals once and leaves irrelevant 
 	expect(page.total).toBe(5)
 	expect((await engine.run("get", { id: unrelated.record.id })).hash).toBe(unrelated.hash)
 	const { items } = await engine.run("get-many", { ids: page.items.map((m) => m.id) })
-	expect(items.flatMap((d) => originalAccounts(d.record.body ?? "", d.record.sources)).map((a) => a.text)).toEqual([
-		"I planted the fig myself.",
-	])
+	expect(items.every((d) => !d.record.sources?.length)).toBe(true)
 	expect(readConsolidation(root).pending).toEqual({})
 	expect(items.map((d) => memoryText(d.record)).join(" ")).toContain("I felt proud.")
 })

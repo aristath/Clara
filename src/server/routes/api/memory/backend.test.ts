@@ -27,7 +27,7 @@ it("serves Markdown memory over HTTP without selecting a backend", async () => {
 	expect(JSON.stringify(await listed.json())).toContain(id)
 })
 
-it("requires the version the browser read and reports a stale write as HTTP 409 without losing newer evidence", async () => {
+it("requires the version the browser read and reports a stale write as HTTP 409 without losing newer content", async () => {
 	const config = {
 		memoryStore: { userId: "http-version-test", collectionName: "memories" },
 	} as Settings
@@ -44,13 +44,7 @@ it("requires the version the browser read and reports a stale write as HTTP 409 
 		hash: string
 	}
 	const engine = markdownMemoryEngine(config)
-	await patchMemoryRecord(
-		engine,
-		id,
-		opened.hash,
-		{ body: "Clara's latest correction." },
-		{ evidence: { original_account: "The corrected words." } },
-	)
+	await patchMemoryRecord(engine, id, opened.hash, { body: "Clara's latest correction." })
 	const request = (body: Record<string, unknown>) =>
 		edit({
 			params: { id },
@@ -72,7 +66,7 @@ it("requires the version the browser read and reports a stale write as HTTP 409 
 		originalAccounts: { text: string }[]
 	}
 	expect(latest.content).toBe("Clara's latest correction.")
-	expect(latest.originalAccounts).toEqual([{ text: "The corrected words." }])
+	expect(latest).not.toHaveProperty("originalAccounts")
 	await expect(request({ content: "No version supplied." })).rejects.toMatchObject({ status: 400 })
 	expect((await request({ expectedHash: latest.hash, content: "A reviewed correction." })).status).toBe(200)
 })

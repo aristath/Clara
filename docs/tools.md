@@ -141,57 +141,20 @@ unknown enums, and unmet dependencies.
 
 ## Memory Tools
 
-Clara saves new memories through `<remember>` and uses `memory_search`,
-`memory_read`, `memory_update` and `memory_delete` for ordinary retrieval and edits.
-The harness keeps revision checks internal and preserves original testimony.
-All memory operations wait for completion; scheduling controls are not exposed.
-See [everyday memory](memory.md#everyday-memory).
+The Memory group provides `memory_create`, `memory_search`, `memory_list`,
+`memory_read`, `memory_update`, and `memory_delete`. All content arguments use
+`content`; search uses `query`. Native creation replaces inline memory recording.
+Create/read/update return consistent complete records with ID, content, title and
+metadata. Metadata is replaced completely when supplied and preserved when omitted.
+No preceding read or model-managed hash is required. Real conflicts return the
+current record and attempted change for reconciliation.
 
-The separate `memory-details` group retains advanced structured capabilities:
-
-- `memory_record` reads selected complete records or creates, patches and deletes
-  memories of any category. Creation saves directly without semantic deduplication.
-  Patch/delete require the hash from the record Clara inspected.
-- `memory_query` lists or searches compact candidates using structured taxonomy
-  filters or lexical, semantic and hybrid ranking. Read selected IDs with
-  `memory_record` when complete content is needed.
-- `memory_vocabulary` returns taxonomy names, or paginated values and record
-  counts for an explicitly requested taxonomy.
-- `memory_graph` traverses explicit links and taxonomy references.
-
-`memory_query` defaults to 50 candidates per page, with `query.limit` from 1 to
-50 and nonnegative `query.offset` (default 0). The result puts `total`, `returned`,
-`offset`, `limit` and `next_offset` before candidate bodies. Follow `next_offset`
-with the same mode, filters and limit; null means the last page.
-Earlier offsets revisit previous pages. Invalid pagination is rejected.
-
-All four tools use one configured memory collection. Filter the `memory_type`
-taxonomy for any useful value, such as `user-history`, or omit it to search all memories.
-`memory_record` optionally attaches original accounts using `source_messages`
-and optional `context_messages`; no playbook or additional model call is needed.
-Taxonomy names refresh in context; values are fetched only when requested.
-Ranked results do not establish completeness. See [user-history capture](user-history.md).
-
-Example structured query:
-
-```json
-{
-  "query": {
-    "all": [{ "taxonomy": "domain", "op": "eq", "value": { "type": "text", "text": "garden" } }],
-    "limit": 50,
-    "offset": 0
-  }
-}
-```
-
-All memories can be read, created, revised and deleted. Categories are optional
-and extensible; no category is assigned by default. `memory_record` reads return
-standalone text and attached originals separately. Body-only patches keep evidence;
-explicit evidence arguments replace it, and `original_account: null` clears it.
-The shared storage adapter serves the memory UI, HTTP APIs, automatic recall and
-internal callers.
-Reminders and calendar operations use the Events/Todos tools; remembered facts
-may carry typed time values.
+Search defaults to combined semantic/text retrieval, with explicit text mode and
+reported text fallback when embeddings fail. Use paginated listing for complete
+coverage. The Memory details group retains vocabulary and graph traversal.
+All memory arguments are literal data, never filesystem paths. Writes use the
+existing durable publication and retry mechanisms, without attaching chat evidence.
+See [memory](memory.md) for exact calls, filters, pagination and storage contracts.
 
 ## URL reading and scratchpad
 

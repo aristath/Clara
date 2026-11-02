@@ -8,6 +8,7 @@ export interface RelatedMemory {
 	score: number
 }
 export interface Recollection extends RelatedMemory {
+	hash?: string
 	content: string
 }
 export interface MemoryOmission {
