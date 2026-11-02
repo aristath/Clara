@@ -1,45 +1,75 @@
-import { beforeEach, expect, it, vi } from "vitest"
-const controller = vi.hoisted(() => ({ play: vi.fn(), set: vi.fn(), status: vi.fn(), stop: vi.fn() }))
-vi.mock("../lighting/controller", () => ({ lightingController: controller }))
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { mkdtempSync, rmSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { LightingEngine, lightingController } from "../lighting/engine"
+import { sdkServer } from "../lighting/test-sdk"
 import { lightingTools } from "./lighting"
 import { normalizeToolArguments } from "./argument-normalization"
-const control = lightingTools.find((tool) => tool.name === "control_lighting")!
-beforeEach(() => {
-	vi.resetAllMocks()
-	controller.status.mockResolvedValue({ connected: true, playing: false })
+let engine: LightingEngine, sdk: Awaited<ReturnType<typeof sdkServer>>, directory: string
+beforeEach(async () => {
+	sdk = await sdkServer()
+	directory = mkdtempSync(join(tmpdir(), "clara-lighting-tools-"))
+	engine = new LightingEngine({ directory, address: sdk.address })
+	vi.spyOn(lightingController, "control").mockImplementation((...args) => engine.control(...args))
+	vi.spyOn(lightingController, "set").mockImplementation((...args) => engine.set(...args))
+	vi.spyOn(lightingController, "status").mockImplementation((...args) => engine.status(...args))
+	vi.spyOn(lightingController, "stop").mockImplementation((...args) => engine.stop(...args))
+	vi.spyOn(lightingController, "list").mockImplementation((...args) => engine.list(...args))
+	vi.spyOn(lightingController, "get").mockImplementation((...args) => engine.get(...args))
+	vi.spyOn(lightingController, "save").mockImplementation((...args) => engine.save(...args))
+	vi.spyOn(lightingController, "playNamed").mockImplementation((...args) => engine.playNamed(...args))
 })
-
-it("executes the one-call interface with BPM and palette metadata for status", async () => {
-	await control.execute({ animation: { type: "heartbeat", colors: ["#000000", "#aaaaaa"], rate: 90 } })
-	expect(controller.play).toHaveBeenCalledWith(expect.objectContaining({ name: "heartbeat", repeat: 0 }), undefined, {
-		target: undefined,
-		controls: { type: "heartbeat", colors: ["000000", "aaaaaa"], rate: 90 },
+afterEach(async () => {
+	await engine.shutdown()
+	await sdk.close()
+	rmSync(directory, { recursive: true, force: true })
+	vi.restoreAllMocks()
+})
+async function call(name: string, args: Record<string, unknown> = {}) {
+	const result = await lightingTools.find((t) => t.name === name)!.execute(args)
+	if (typeof result === "string") throw new Error("Expected structured receipt")
+	return result
+}
+it("preserves the complete tool surface and one-call heartbeat receipts", async () => {
+	expect(lightingTools.map((t) => t.name)).toEqual([
+		"control_lighting",
+		"led_status",
+		"led_set",
+		"led_animations",
+		"led_animation_save",
+		"led_animation_play",
+		"led_stop",
+	])
+	const result = await call("control_lighting", {
+		animation: { type: "heartbeat", colors: ["#000000", "#aaaaaa"], rate: 90 },
 	})
-	expect(controller.set).not.toHaveBeenCalled()
+	expect(result.text).toBe("heartbeat started at 90 heartbeats per minute.")
+	expect(result.data).toMatchObject({
+		playing: true,
+		animation: { name: "heartbeat", rate: 90, colors: ["000000", "aaaaaa"], repeat: 0 },
+	})
 })
-
-it("exposes and normalizes nested animation controls, including numeric representations", async () => {
-	if (control.definition.type !== "function") throw new Error("Missing function")
+it("normalizes nested numeric representations through the existing schema", async () => {
+	const definition = lightingTools[0].definition
+	if (definition.type !== "function") throw new Error("Missing schema")
 	const args = normalizeToolArguments(
-		{ animation: { type: "heartbeat", colors: ["#000000", "#aaaaaa"], rate: "90" } },
-		control.definition.function.parameters,
+		{ animation: { type: "heartbeat", colors: ["000000", "aaaaaa"], rate: "90" } },
+		definition.function.parameters,
 	)
-	await control.execute(args)
-	expect(controller.play).toHaveBeenCalled()
+	expect((await call("control_lighting", args)).text).toBe("heartbeat started at 90 heartbeats per minute.")
 })
-
-it("supports direct colors, status, stop, and off through the same tool", async () => {
-	await control.execute({ color: "#aaaaaa", target: "top", transition_ms: 500 })
-	expect(controller.set).toHaveBeenCalledWith({ color: "#aaaaaa", target: "top", transition_ms: 500 }, undefined)
-	await control.execute({})
-	expect(controller.status).toHaveBeenCalledOnce()
-	await control.execute({ action: "stop" })
-	expect(controller.stop).toHaveBeenCalledOnce()
-	await control.execute({ action: "off" })
-	expect(controller.set).toHaveBeenLastCalledWith({ color: "000000" }, undefined)
+it("supports direct colors, read-only status, stop and off through the same interface", async () => {
+	expect((await call("control_lighting", { color: "#aaaaaa", target: "top" })).text).toBe("Lighting colors accepted.")
+	expect(sdk.colors().slice(12)).toEqual(Array<string>(12).fill("000080"))
+	const count = sdk.writes.length
+	expect((await call("control_lighting")).ok).toBe(true)
+	expect(sdk.writes).toHaveLength(count)
+	expect((await call("control_lighting", { action: "stop" })).text).toContain("holding the last frame")
+	expect((await call("control_lighting", { action: "off" })).text).toBe("Case lighting is off.")
+	expect(sdk.colors()).toEqual(Array<string>(24).fill("000000"))
 })
-
-it("rejects ambiguous calls before invoking hardware", async () => {
+it("rejects ambiguous calls before accessing hardware", async () => {
 	for (const args of [
 		{ animation: { type: "heartbeat" }, color: "ffffff" },
 		{ animation: { type: "heartbeat" }, action: "stop" },
@@ -47,8 +77,34 @@ it("rejects ambiguous calls before invoking hardware", async () => {
 		{ animation: { type: "heartbeat", rate: -1 } },
 		{ action: "invalid" },
 	])
-		await expect(control.execute(args)).rejects.toThrow()
-	expect(controller.play).not.toHaveBeenCalled()
-	expect(controller.set).not.toHaveBeenCalled()
-	expect(controller.stop).not.toHaveBeenCalled()
+		await expect(call("control_lighting", args)).rejects.toThrow()
+	expect(sdk.packets).toHaveLength(0)
+})
+it("preserves legacy saved-program, listing, direct-set and stop receipts", async () => {
+	const before = await call("led_animations")
+	expect(before.data?.animations as unknown[]).toHaveLength(5)
+	const value = {
+		name: "authored",
+		description: "Two colors",
+		repeat: 0,
+		steps: [{ colors: ["123456", "abcdef"], hold_ms: 100 }],
+	}
+	expect((await call("led_animation_save", value)).text).toBe(
+		"Saved LED animation authored; playback has not changed.",
+	)
+	expect(sdk.writes).toHaveLength(0)
+	expect(JSON.parse(readFileSync(join(directory, "authored.json"), "utf8"))).toMatchObject({
+		name: "authored",
+		repeat: 0,
+	})
+	expect((await call("led_animations", { name: "authored" })).data).toMatchObject({
+		animations: [{ name: "authored", source: "saved" }],
+	})
+	expect((await call("led_animation_play", { name: "authored" })).data).toMatchObject({ playing: true })
+	expect((await call("led_status")).ok).toBe(true)
+	expect((await call("led_stop")).text).toBe("LED playback stopped; the last colors remain displayed.")
+	await call("led_set", { colors: ["112233", "445566"] })
+	expect(sdk.colors()).toEqual([...Array<string>(12).fill("112233"), ...Array<string>(12).fill("445566")])
+	await call("led_stop", { off: true })
+	expect(sdk.colors()).toEqual(Array<string>(24).fill("000000"))
 })

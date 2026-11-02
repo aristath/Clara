@@ -11,7 +11,7 @@ import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compac
 import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
-import { lightingController } from "$lib/server/lighting/controller"
+import { lightingController } from "$lib/server/lighting/engine"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
