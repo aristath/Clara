@@ -78,7 +78,7 @@ vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(),
 vi.mock("$lib/server/integrations/playback-meter", () => ({ shutdownPlaybackMeter: mocks.stopPlayback }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ shutdownAudioPlayback: mocks.stopSpeech }))
 vi.mock("$lib/server/integrations/sound-renderer", () => ({ shutdownSoundPlayback: mocks.stopSounds }))
-vi.mock("$lib/server/lighting/controller", () => ({ lightingController: { shutdown: mocks.stopLighting } }))
+vi.mock("$lib/server/lighting/engine", () => ({ lightingController: { shutdown: mocks.stopLighting } }))
 vi.mock("$lib/server/integrations/input-meter", () => ({ shutdownInputMeter: mocks.stopInput }))
 import { stopBackgroundServices } from "./startup"
 beforeEach(() => {

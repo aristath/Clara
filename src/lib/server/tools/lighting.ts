@@ -1,7 +1,6 @@
 import { llmString } from "../llm/strings"
-import { animationLibrary } from "../lighting/library"
-import { lightingController } from "../lighting/controller"
-import { controlledAnimation, LIGHTING_TYPES } from "../lighting/parameterized"
+import { lightingController } from "../lighting/engine"
+import LIGHTING_TYPES from "../../../../packages/lighting/types.json"
 import { optionalBooleanArg, optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
 
 const stepSchema = {
@@ -99,50 +98,18 @@ export const lightingTools: BuiltinTool[] = [
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
-			if (
-				Object.keys(args).some(
-					(key) =>
-						!["animation", "color", "colors", "target", "transition_ms", "easing", "action"].includes(key),
-				)
-			)
-				throw new Error("Unknown lighting option")
-			const writes = [args.animation, args.color, args.colors].filter((value) => value !== undefined).length
-			if (writes > 1 || (args.action !== undefined && writes))
-				throw new Error("Supply one of animation, color, colors, or action")
-			if (args.animation !== undefined) {
-				if (args.transition_ms !== undefined || args.easing !== undefined)
-					throw new Error(
-						"transition_ms and easing apply to direct colors; animation timing uses animation.rate",
-					)
-				const { animation, controls } = controlledAnimation(args.animation)
-				const state = await lightingController.play(animation, ctx?.signal, { target: args.target, controls })
+			const { state, kind, controls } = await lightingController.control(args, ctx?.signal)
+			if (kind === "animation" && controls)
 				return {
 					ok: true,
 					text: `${controls.type} started at ${controls.rate} ${controls.type === "heartbeat" ? "heartbeats" : controls.type === "breathe" ? "breaths" : "cycles"} per minute.`,
 					data: state,
 				}
-			}
-			if (writes) {
-				const state = await lightingController.set(args, ctx?.signal)
-				return { ok: true, text: "Lighting colors accepted.", data: state }
-			}
-			if (args.target !== undefined || args.transition_ms !== undefined || args.easing !== undefined)
-				throw new Error("target, transition_ms and easing require a color or animation")
-			if (args.action === undefined || args.action === "status") {
-				const state = await lightingController.status()
-				return { ok: state.connected, text: JSON.stringify(state), data: state }
-			}
-			if (args.action !== "off" && args.action !== "stop") throw new Error("action must be status, stop, or off")
-			const state =
-				args.action === "off"
-					? await lightingController.set({ color: "000000" }, ctx?.signal)
-					: await lightingController.stop()
+			if (kind === "set") return { ok: true, text: "Lighting colors accepted.", data: state }
+			if (kind === "status") return { ok: state.connected === true, text: JSON.stringify(state), data: state }
 			return {
 				ok: true,
-				text:
-					args.action === "off"
-						? "Case lighting is off."
-						: "Lighting playback stopped; holding the last frame.",
+				text: kind === "off" ? "Case lighting is off." : "Lighting playback stopped; holding the last frame.",
 				data: state,
 			}
 		},
@@ -211,16 +178,22 @@ export const lightingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const animations =
-				args.name === undefined
-					? animationLibrary.list().map(({ steps, ...animation }) => ({
-							...animation,
-							step_count: steps.length,
-							cycle_ms: steps.reduce((sum, step) => sum + step.fade_ms + step.hold_ms, 0),
-						}))
-					: [animationLibrary.get(requiredStringArg(args.name, "name"))]
-			return { ok: true, text: JSON.stringify(animations), data: { animations } }
+		execute: async (args) => {
+			if (args.name !== undefined) {
+				const animations = [await lightingController.get(requiredStringArg(args.name, "name"))]
+				return { ok: true, text: JSON.stringify(animations), data: { animations } }
+			}
+			const listed = await lightingController.list()
+			const animations = listed.animations.map(({ steps, ...animation }) => ({
+				...animation,
+				step_count: steps.length,
+				cycle_ms: steps.reduce((sum, step) => sum + step.fade_ms + step.hold_ms, 0),
+			}))
+			return {
+				ok: true,
+				text: JSON.stringify(animations),
+				data: { animations, ...(listed.diagnostics.length ? { diagnostics: listed.diagnostics } : {}) },
+			}
 		},
 	},
 	{
@@ -243,9 +216,9 @@ export const lightingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args, ctx) => {
+		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
-			const animation = animationLibrary.save(args)
+			const animation = await lightingController.save(args, ctx?.signal)
 			return {
 				ok: true,
 				text: `Saved LED animation ${animation.name}; playback has not changed.`,
@@ -272,15 +245,12 @@ export const lightingTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			if ((args.name === undefined) === (args.steps === undefined))
-				throw new Error("Supply exactly one of name or steps")
-			const animation =
-				args.name === undefined
-					? { name: "custom", description: "Unsaved LED animation", steps: args.steps, repeat: 1 }
-					: animationLibrary.get(requiredStringArg(args.name, "name"))
-			const repeat = optionalFiniteNumberArg(args.repeat, "repeat")
-			const state = await lightingController.play(
-				{ ...animation, ...(repeat === undefined ? {} : { repeat }) },
+			const state = await lightingController.playNamed(
+				{
+					...(args.name === undefined ? {} : { name: requiredStringArg(args.name, "name") }),
+					...(args.steps === undefined ? {} : { steps: args.steps }),
+					...(args.repeat === undefined ? {} : { repeat: optionalFiniteNumberArg(args.repeat, "repeat") }),
+				},
 				ctx?.signal,
 			)
 			return {
