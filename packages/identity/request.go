@@ -11,6 +11,7 @@ import (
 )
 
 type Request struct {
+	Domain      string `json:"domain"`
 	Op          string `json:"op"`
 	UsersRoot   string `json:"usersRoot"`
 	DefaultUser string `json:"defaultUser"`
@@ -147,6 +148,9 @@ func Handle(input []byte) (output []byte) {
 	}()
 	if err := json.Unmarshal(input, &e); err != nil {
 		return encode(Reply{Error: err.Error()})
+	}
+	if e.Request.Domain == "presence" {
+		return handlePresence(input, e.ID)
 	}
 	return encode(Run(e.Request))
 }
