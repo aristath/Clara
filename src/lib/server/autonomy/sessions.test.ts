@@ -1,3 +1,4 @@
+import runtime from "../core/runtime-config"
 import { parseAutonomySessionMetadata } from "../chat/internal-sessions"
 import {
 	testChatFiles,
@@ -7,15 +8,12 @@ import {
 	fixtureMessage,
 } from "../chat/file-test-support"
 import { describe, expect, it } from "vitest"
-import {
-	autonomySessionId,
-	currentAutonomySessionId,
-	ensureAutonomySession,
-	LONG_AUTONOMY_REST_MS,
-	TOPIC_AUTONOMY_MAX_AGE_MS,
-} from "./sessions"
+import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession } from "./sessions"
 import { searchPreviousChats } from "../chat/search"
 import type { Settings } from "$lib/types/settings"
+
+const LONG_AUTONOMY_REST_MS = 5 * 60 * 60 * 1000
+const TOPIC_AUTONOMY_MAX_AGE_MS = runtime.autonomy.topicArchiveDays * 24 * 60 * 60 * 1000
 
 describe("autonomy sessions", () => {
 	it("creates one hidden generic session and reuses it", () => {

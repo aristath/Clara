@@ -1,3 +1,4 @@
+import { autonomyQuery } from "./engine"
 import { listTopics, readTopic } from "./topics"
 import { randomUUID } from "node:crypto"
 import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
@@ -46,9 +47,7 @@ export interface AutonomyTickOptions {
 
 function autonomyBusy(kind: AutonomyKind, minIdleMs?: number, now = Date.now()): boolean {
 	const state = readAgentBusyState({ now, recentChatBusyMs: minIdleMs })
-	return kind === "generic"
-		? state.recentChat.remainingMs > 0 || state.active.some((work) => work.kind === "chat")
-		: state.busy
+	return autonomyQuery("busy", { kind, state })
 }
 
 let autonomyStarted = false
@@ -67,25 +66,34 @@ const scheduler = new AutonomyScheduler({
 				intervalMs: autonomy.generic.intervalMs,
 				minIdleMs: autonomy.generic.minIdleMs,
 			})
-			for (const topic of listTopics())
-				scopes.push({
-					kind: "generic",
-					userId: GLOBAL_PLAYBOOK_USER_ID,
-					topic,
-					intervalMs: autonomy.generic.intervalMs,
-					minIdleMs: autonomy.generic.minIdleMs,
-				})
-		}
-		if (autonomy.user.enabled)
-			for (const profile of await loadProfiles()) {
-				if (profile.id !== GLOBAL_PLAYBOOK_USER_ID)
+			try {
+				for (const topic of listTopics())
 					scopes.push({
-						kind: "user",
-						userId: profile.id,
-						intervalMs: autonomy.user.intervalMs,
-						minIdleMs: autonomy.user.minIdleMs,
+						kind: "generic",
+						userId: GLOBAL_PLAYBOOK_USER_ID,
+						topic,
+						intervalMs: autonomy.generic.intervalMs,
+						minIdleMs: autonomy.generic.minIdleMs,
 					})
+			} catch (error) {
+				console.error("Autonomy topic discovery deferred:", errorMessage(error))
 			}
+		}
+		if (autonomy.user.enabled) {
+			try {
+				for (const profile of await loadProfiles()) {
+					if (profile.id !== GLOBAL_PLAYBOOK_USER_ID)
+						scopes.push({
+							kind: "user",
+							userId: profile.id,
+							intervalMs: autonomy.user.intervalMs,
+							minIdleMs: autonomy.user.minIdleMs,
+						})
+				}
+			} catch (error) {
+				console.error("Autonomy profile discovery deferred:", errorMessage(error))
+			}
+		}
 		return scopes
 	},
 	busy: (scope) => autonomyBusy(scope.kind, scope.minIdleMs),
@@ -101,8 +109,7 @@ const scheduler = new AutonomyScheduler({
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
-	if (options.topic !== undefined && kind !== "generic")
-		throw new Error("Only generic autonomy has subconscious topics")
+	autonomyQuery("scope", { kind, userId: options.userId, topic: options.topic })
 	const now = options.now ?? Date.now()
 	const userId = kind === "generic" ? GLOBAL_PLAYBOOK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
 	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))

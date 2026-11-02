@@ -29,6 +29,8 @@ vi.mock("../chat/runner", async (importOriginal) => {
 const { createEventStore } = await import("../events/store")
 const { runAutonomyTick } = await import("./service")
 const { autonomySchedules } = await import("./schedule")
+const originalSessions = await vi.importActual<typeof import("./sessions")>("./sessions")
+const originalChat = await vi.importActual<typeof import("../chat/sessions")>("../chat/sessions")
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -67,8 +69,8 @@ function fakeRun(sessionId: string, status: ChatRun["status"] = "done"): ChatRun
 describe("scheduled autonomy chats", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_generic")
-		mocks.appendChatMessage.mockReturnValue({ id: 1, created_at: 1 })
+		mocks.ensureAutonomySession.mockImplementation(originalSessions.ensureAutonomySession)
+		mocks.appendChatMessage.mockImplementation(originalChat.appendChatMessage)
 		mocks.loadChatMessages.mockReturnValue([{ role: "user", content: "scheduled prompt" }])
 		mocks.startPersistentChatRun.mockImplementation(({ sessionId }: { sessionId: string }) => ({
 			run: fakeRun(sessionId),
@@ -114,7 +116,6 @@ describe("scheduled autonomy chats", () => {
 		const events = createEventStore(":memory:")
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		await events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
-		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_user_dafni")
 
 		await runAutonomyTick({
 			kind: "user",

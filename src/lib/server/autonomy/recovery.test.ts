@@ -1,0 +1,184 @@
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import {
+	chmodSync,
+	existsSync,
+	mkdtempSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { AutonomyScheduleStore } from "./schedule"
+import { deleteTopic, readTopic, writeTopic } from "./topics"
+import { ensureAutonomySession } from "./sessions"
+import { FileChatStore } from "../chat/file-store"
+import { runWithUserContext } from "../core/users"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { createPersistentChatRun, finishRun } from "../chat/run-state"
+import { cycleCompletedAt } from "./cycle-work"
+import { autonomySchedules } from "./schedule"
+
+const native = vi.hoisted(() => ({ root: "", executable: "", fault: "" }))
+vi.mock("../chat/conversation-engine.ts", async () => {
+	const { createGoQuery } = await import("../core/go-engine.ts")
+	return {
+		conversationQuery: createGoQuery(
+			() => native.executable,
+			() => resolve("scripts/go-engine-worker.mjs"),
+		),
+	}
+})
+beforeAll(() => {
+	native.root = mkdtempSync(join(tmpdir(), "autonomy-recovery-"))
+	native.executable = join(native.root, "relay")
+	native.fault = join(native.root, "fault.json")
+	writeFileSync(
+		native.executable,
+		`#!${process.execPath}
+const {spawn}=require('node:child_process'),fs=require('node:fs'),{createInterface}=require('node:readline');
+const child=spawn(${JSON.stringify(resolve(".bin/conversations"))},[],{stdio:['pipe','pipe','inherit']});
+let withheld;
+function die(){child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')}
+createInterface({input:process.stdin}).on('line',line=>{
+ const q=JSON.parse(line);let f;try{f=JSON.parse(fs.readFileSync(${JSON.stringify(native.fault)},'utf8'))}catch{}
+ if(f&&((q.op==='autonomy'&&q.action===f.action&&q.command===f.command)||(q.op==='job'&&f.action==='job'&&q.method===f.command))){
+  fs.unlinkSync(${JSON.stringify(native.fault)});
+  if(f.phase==='before')return die();
+  withheld=f;
+ }
+ child.stdin.write(line+'\\n');
+});
+createInterface({input:child.stdout}).on('line',line=>{
+ if(withheld){if(withheld.change)fs.writeFileSync(withheld.change,'Concurrent edit');return die()}
+ process.stdout.write(line+'\\n');
+});
+process.stdin.on('end',()=>child.kill());
+child.on('exit',code=>process.exit(code??1));
+`,
+	)
+	chmodSync(native.executable, 0o755)
+})
+afterAll(() => rmSync(native.root, { recursive: true, force: true }))
+function fault(action: string, command: string, phase: string, change?: string) {
+	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change }))
+}
+for (const phase of ["before", "after"]) {
+	it(`recovers cycle transitions ${phase} publication without duplicate rest choices or changed deadlines`, () => {
+		const root = join(native.root, `schedule-${phase}`),
+			store = new AutonomyScheduleStore((user) => join(root, user))
+		const scope = { kind: "generic" as const, userId: "clara" }
+		store.ensure(scope, 1000, 10000)
+		fault("schedule", "begin", phase)
+		store.begin(scope, "cycle", 11000)
+		fault("schedule", "request", phase)
+		expect(store.request(scope, "cycle", "invocation", 9.25)).toBe(9.25)
+		expect(store.request(scope, "cycle", "invocation", 40)).toBe(9.25)
+		expect(store.read(scope)?.cycle?.requests).toEqual([{ id: "invocation", minutes: 9.25 }])
+		fault("schedule", "complete", phase)
+		expect(store.complete(scope, 1000, 12000)).toEqual({
+			nextWakeAt: 567000,
+			completedAt: 12000,
+			lastRestMinutes: 9.25,
+			cycle: null,
+		})
+		expect(readdirSync(join(root, "clara", "autonomy"))).toEqual(["generic.json"])
+		expect(existsSync(native.fault)).toBe(false)
+	})
+	it(`recovers topic create, edit and delete ${phase} publication with their original receipts`, () => {
+		const root = join(native.root, `topics-${phase}`)
+		fault("topic", "write", phase)
+		writeTopic("garden.md", "First 🌿", true, root)
+		expect(readTopic("garden.md", root)).toBe("First 🌿")
+		expect(() => writeTopic("garden.md", "First 🌿", true, root)).toThrow()
+		fault("topic", "write", phase)
+		writeTopic("garden.md", "Second", false, root)
+		expect(readTopic("garden.md", root)).toBe("Second")
+		fault("topic", "delete", phase)
+		expect(deleteTopic("garden.md", root)).toBe(true)
+		expect(deleteTopic("garden.md", root)).toBe(false)
+		expect(readdirSync(root)).toEqual([])
+	})
+	it(`recovers session creation and rotation ${phase} publication without duplicate conversations`, () => {
+		const handle = new FileChatStore(join(native.root, `chats-${phase}`), "clara", false)
+		fault("session", "ensure", phase)
+		const original = ensureAutonomySession("generic", "clara", 1000, handle)
+		fault("session", "ensure", phase)
+		const current = ensureAutonomySession("generic", "clara", 6 * 3600000, handle, 1000)
+		expect(current).not.toBe(original)
+		expect(ensureAutonomySession("generic", "clara", 6 * 3600000, handle, 1000)).toBe(current)
+		expect(
+			handle
+				.sessions()
+				.filter((row) => row.archived_at === null)
+				.map((row) => row.id),
+		).toEqual([current])
+		expect(handle.session(original)?.archived_at).not.toBeNull()
+	})
+}
+it("preserves concurrent topic content when a published update reply is lost", () => {
+	const root = join(native.root, "concurrent")
+	writeTopic("garden.md", "Old", true, root)
+	fault("topic", "write", "after", join(root, "garden.md"))
+	expect(() => writeTopic("garden.md", "Intended", false, root)).toThrow("changed while")
+	expect(readTopic("garden.md", root)).toBe("Concurrent edit")
+})
+it("blocks a replaced profile after reconnect while another profile keeps making progress", () => {
+	const root = join(native.root, "profiles"),
+		store = new AutonomyScheduleStore((user) => join(root, user))
+	const scope = { kind: "generic" as const, userId: "clara" }
+	store.begin(scope, "cycle", 1000)
+	renameSync(join(root, "clara"), join(root, "retained"))
+	// This is a different tree at the same path, not an empty authoritative store.
+	mkdirSync(join(root, "clara"))
+	fault("schedule", "read", "before")
+	const other = { kind: "user" as const, userId: "ari" }
+	store.begin(other, "healthy", 1000)
+	expect(() => store.read(scope)).toThrow()
+	rmSync(join(root, "clara"), { recursive: true })
+	renameSync(join(root, "retained"), join(root, "clara"))
+	expect(store.read(scope)?.cycle?.runId).toBe("cycle")
+	expect(store.read(other)?.cycle?.runId).toBe("healthy")
+	expect(readFileSync(join(root, "clara", "autonomy", "generic.json"), "utf8")).toContain("cycle")
+})
+
+for (const phase of ["before", "after"]) {
+	it(`retains ordinary unfinished jobs across a lost completion-check reply ${phase} dispatch`, () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(100000)
+		try {
+			runWithUserContext(`autonomy-job-${phase}`, () => {
+				const scope = { kind: "user" as const, userId: `autonomy-job-${phase}` }
+				const sessionId = ensureAutonomySession(scope.kind, scope.userId)
+				const run = createPersistentChatRun(sessionId)
+				autonomySchedules.begin(scope, run.id, run.createdAt)
+				const cycle = autonomySchedules.read(scope)!.cycle!
+				const jobs = getToolJobStore()
+				const job = jobs.create({
+					name: "read_doc",
+					args: { path: "example.md" },
+					callId: "one-job",
+					owner: { userId: scope.userId, sessionId, runId: run.id, workspace: "/tmp" },
+					resources: [],
+					dependencies: [],
+				})
+				finishRun(run, "done")
+				fault("job", "autonomyComplete", phase)
+				expect(() => cycleCompletedAt(scope, cycle)).toThrow()
+				expect(cycleCompletedAt(scope, cycle)).toBeNull()
+				expect(autonomySchedules.read(scope)?.cycle?.runId).toBe(run.id)
+				jobs.finish(job.id, "succeeded", { ok: true, text: "done once" })
+				expect(cycleCompletedAt(scope, cycle)).toBeNull()
+				jobs.markDelivered(job.id)
+				vi.setSystemTime(120000)
+				expect(cycleCompletedAt(scope, cycle)).toBe(120000)
+				expect(jobs.getMetadata(job.id)).toMatchObject({ id: job.id, status: "succeeded" })
+			})
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+}

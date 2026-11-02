@@ -1,5 +1,5 @@
 import { errorMessage } from "@clara/shared"
-import { AutonomyScheduleStore, scheduleKey, type AutonomyScope, type AutonomySchedule } from "./schedule"
+import { AutonomyScheduleStore, type AutonomyScope, type AutonomySchedule } from "./schedule"
 
 export interface ScheduledScope extends AutonomyScope {
 	intervalMs: number
@@ -19,8 +19,7 @@ export class AutonomyScheduler {
 	private timer?: ReturnType<typeof setTimeout>
 	private active?: Promise<void>
 	private stopped = true
-	private order = 0
-	private served = new Map<string, number>()
+	private fairness: unknown
 	constructor(private readonly deps: SchedulerDependencies) {}
 	start(): void {
 		this.stopped = false
@@ -55,53 +54,48 @@ export class AutonomyScheduler {
 	private async pump(): Promise<void> {
 		const scopes = await this.deps.scopes()
 		if (this.stopped) return
-		let retry = false
-		const waiting: { scope: ScheduledScope; at: number }[] = []
-		for (const scope of scopes) {
-			let row = this.deps.store.ensure(scope, scope.intervalMs, Date.now())
-			if (row.cycle) {
-				const finished = this.deps.completed(scope, row.cycle)
-				if (finished === null) {
-					retry = true
-					continue
-				}
-				row = this.deps.store.complete(scope, scope.intervalMs, finished)
-			}
-			waiting.push({ scope, at: row.nextWakeAt! })
-		}
-		waiting.sort(
-			(a, b) =>
-				a.at - b.at ||
-				(this.served.get(scheduleKey(a.scope)) ?? 0) - (this.served.get(scheduleKey(b.scope)) ?? 0),
-		)
-		for (const { scope, at } of waiting) {
-			if (at > Date.now()) continue
-			if (this.deps.busy(scope)) {
-				retry = true
-				continue
-			}
-			this.served.set(scheduleKey(scope), ++this.order)
+		const observations = this.deps.store.observe(scopes, Date.now()).map((entry) => {
+			if (entry.error) return entry
 			try {
-				const result = await this.deps.run(scope)
-				if (!result.ran) {
-					if (this.deps.busy(scope)) retry = true
-					else this.deps.store.defer(scope, scope.intervalMs, Date.now())
-				} else {
-					const row = this.deps.store.read(scope)
-					if (row?.cycle) {
-						const finished = this.deps.completed(scope, row.cycle)
-						if (finished !== null) this.deps.store.complete(scope, scope.intervalMs, finished)
-					}
+				const completedAt = entry.record?.cycle
+					? this.deps.completed(entry.scope, entry.record.cycle)
+					: undefined
+				return {
+					...entry,
+					completedAt,
+					...(entry.observeBusy && completedAt !== null ? { busy: this.deps.busy(entry.scope) } : {}),
 				}
 			} catch (error) {
-				console.error("Autonomy cycle failed:", errorMessage(error))
-				if (!this.deps.store.read(scope)?.cycle) this.deps.store.defer(scope, scope.intervalMs, Date.now())
+				return { ...entry, error: errorMessage(error) }
 			}
-			// Yield between cycles, including zero rest, so foreground I/O can run.
-			this.arm(retry ? 1000 : 0)
-			return
+		})
+		const plan = this.deps.store.plan(observations, this.fairness, Date.now())
+		this.fairness = plan.fairness
+		for (const failure of plan.errors)
+			console.error("Autonomy scope deferred", failure.scope, errorMessage(failure.error))
+		let delay = plan.delay
+		if (plan.entry) {
+			const scope = plan.entry.scope
+			let result = { ran: false },
+				failed = false
+			try {
+				result = await this.deps.run(scope)
+			} catch (error) {
+				failed = true
+				console.error("Autonomy cycle failed:", errorMessage(error))
+			}
+			const row = this.deps.store.read(scope)
+			delay = this.deps.store.settle(plan.entry, {
+				delay,
+				ran: result.ran,
+				failed,
+				busy: !failed && !result.ran && this.deps.busy(scope),
+				completedAt: result.ran && row?.cycle ? this.deps.completed(scope, row.cycle) : null,
+				expectedRunId: row?.cycle?.runId,
+				now: Date.now(),
+			})
 		}
-		const next = waiting.map(({ at }) => at).filter((at) => at > Date.now())
-		this.arm(Math.min(retry ? 1000 : 60_000, ...next.map((at) => at - Date.now())))
+		// Native planning yields after one cycle; Core owns only the actual timer.
+		this.arm(delay)
 	}
 }

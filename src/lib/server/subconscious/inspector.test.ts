@@ -27,8 +27,25 @@ import {
 	inspectorResult,
 } from "./inspector"
 
+// Each fixture recreates its profiles, equivalent to a fresh Core process.
+// Keep the real native transport while separating its retained observations.
+const fixtureNative = vi.hoisted<{ guard: unknown }>(() => ({ guard: undefined }))
+vi.mock("../chat/conversation-engine", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../chat/conversation-engine")>()
+	return {
+		...actual,
+		conversationQuery: <T>(request: Record<string, unknown>): T => {
+			if (request.op !== "autonomy" || !("guard" in request)) return actual.conversationQuery<T>(request)
+			const reply = actual.conversationQuery<{ guard: unknown }>({ ...request, guard: fixtureNative.guard })
+			fixtureNative.guard = reply.guard
+			return reply as T
+		},
+	}
+})
+
 let inner: FileChatStore, outer: FileChatStore, jobStore: ToolJobStore
 beforeEach(async () => {
+	fixtureNative.guard = undefined
 	inner = new FileChatStore(chatsDirectory("clara"), "clara")
 	outer = new FileChatStore(chatsDirectory(DEFAULT_USER_ID), DEFAULT_USER_ID)
 	await saveProfiles([

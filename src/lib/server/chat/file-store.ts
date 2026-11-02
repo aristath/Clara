@@ -295,6 +295,10 @@ export class FileChatStore {
 		}
 	}
 
+	/** Native metadata edits are observed through existing fingerprints and subscriptions. */
+	notifyNativeSessionChange(): void {
+		if (this.liveEnabled) publishSessionChange()
+	}
 	session(id: string): FileSessionRecord | null {
 		const fingerprint = this.historyRevision(id)
 		if (fingerprint === null) return null
