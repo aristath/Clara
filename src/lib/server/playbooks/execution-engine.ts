@@ -1,3 +1,4 @@
+import { interpretationCall } from "./interpretation-engine.ts"
 import { assertToolAllowed } from "../tools/permissions"
 import { isInnerProfile } from "@clara/shared"
 import { subconciousConnection } from "../integrations/subconcious"
@@ -43,39 +44,8 @@ function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
 }
 
-// One-line, human-readable summary of what a step does. Capped so a long
-// command/prompt stays compact in run views.
 function summarizeStep(step: ExecutionStep): string | undefined {
-	let raw: string | undefined
-	switch (step.type) {
-		case "shell":
-			raw = step.config.command
-			break
-		case "orchestrator":
-			raw = "orchestrator"
-			break
-		case "tool": {
-			const args = step.config.args ? Object.keys(step.config.args).join(", ") : ""
-			raw = args ? `${step.config.tool}(${args})` : step.config.tool
-			break
-		}
-		case "prompt":
-		case "magi":
-			raw = step.config.prompt
-			break
-		case "condition":
-			raw = step.config.question
-			break
-		case "loop":
-			raw = step.config.itemsFrom ? `loop ${step.config.itemsFrom}` : "loop"
-			break
-		case "until":
-			raw = step.config.condition ? `until ${step.config.condition}` : "until"
-			break
-	}
-	const oneLine = raw?.replace(/\s+/g, " ").trim()
-	if (!oneLine) return undefined
-	return oneLine.length > 80 ? `${oneLine.slice(0, 79)}…` : oneLine
+	return interpretationCall<string | null>("step-summary", [step]) ?? undefined
 }
 
 function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
@@ -96,30 +66,7 @@ function normalizeOutputForStep(step: ExecutionStep, output: string): string {
 }
 
 function untilStopConditionMet(step: Extract<ExecutionStep, { type: "until" }>, outputs: Map<string, string>): boolean {
-	const { stopStepId } = step.config
-	if (!stopStepId) return false
-	const raw = outputs.get(stopStepId)
-	if (raw === undefined) throw new Error(`Until step "${step.id}" could not read stop step "${stopStepId}"`)
-	const parsed: unknown = JSON.parse(normalizeJsonOutput(raw))
-	const value = step.config.stopPath ? selectJsonPath(parsed, step.config.stopPath) : parsed
-	return sameScalar(value, step.config.stopEquals)
-}
-
-function selectJsonPath(value: unknown, path: string): unknown {
-	let current = value
-	for (const segment of path.split(".").filter(Boolean)) {
-		if (typeof current !== "object" || current === null || Array.isArray(current)) return undefined
-		current = (current as Record<string, unknown>)[segment]
-	}
-	return current
-}
-
-function sameScalar(value: unknown, expected: string | number | boolean | null | undefined): boolean {
-	if (expected === undefined) return value === true
-	return (
-		(value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") &&
-		Object.is(value, expected)
-	)
+	return interpretationCall("until", [step, [...outputs]])
 }
 
 interface StepExecutionState {

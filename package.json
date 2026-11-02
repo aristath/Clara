@@ -99,7 +99,6 @@
 		"firebase-admin": "^14.5.0",
 		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
-		"jsonrepair": "^3.14.0",
 		"node-pty": "^1.1.0",
 		"openai": "^6.34.0",
 		"playwright-core": "^1.60.0",

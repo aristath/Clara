@@ -5,33 +5,16 @@ import { ensurePlaybookWorkspace, valueUsesPlaybookCwd } from "../core/workspace
 import { expandToolArguments } from "../tools/argument-paths"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
-import { substitute } from "./substitute"
+import { interpretationCall } from "./interpretation-engine.ts"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
-import { isRecord } from "../records.ts"
 
 type ToolStep = Extract<ExecutionStep, { type: "tool" }>
-const EXACT_JSON_TEMPLATE_RE = /^\{\{[^}]+\.json\??\}\}$/
-
 export interface PreparedToolStep {
 	toolName: string
 	args: Record<string, unknown>
 	playbookCwd: string
 	usesPlaybookCwd?: boolean
-}
-
-function substituteArgValue(value: unknown, outputs: Map<string, string>, itemStack: string[]): unknown {
-	if (typeof value === "string") {
-		const substituted = substitute(value, outputs, itemStack)
-		return EXACT_JSON_TEMPLATE_RE.test(value) ? JSON.parse(substituted) : substituted
-	}
-	if (Array.isArray(value)) return value.map((item) => substituteArgValue(item, outputs, itemStack))
-	if (isRecord(value)) {
-		return Object.fromEntries(
-			Object.entries(value).map(([key, item]) => [key, substituteArgValue(item, outputs, itemStack)]),
-		)
-	}
-	return value
 }
 
 export function prepareToolStep(
@@ -43,10 +26,10 @@ export function prepareToolStep(
 	playbookCwd: string,
 	playbookCwdResolver: (playbookId: string) => string,
 ): PreparedToolStep {
-	const toolName = substitute(step.config.tool, outputs, itemStack).trim()
-	if (!toolName) throw new Error(`Playbook step "${step.id}" must specify a tool`)
-	const substitutedArgs = substituteArgValue(step.config.args ?? {}, outputs, itemStack)
-	if (!isRecord(substitutedArgs)) throw new Error(`Playbook step "${step.id}" tool args must be an object`)
+	const { toolName, args: substitutedArgs } = interpretationCall<{ toolName: string; args: Record<string, unknown> }>(
+		"tool-input",
+		[step, [...outputs], itemStack],
+	)
 	return {
 		toolName,
 		args: expandToolArguments(toolName, substitutedArgs, {

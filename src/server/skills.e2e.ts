@@ -67,6 +67,8 @@ it("creates, edits, reloads and deletes an overlay-only skill through the browse
 	const created = reply("POST", "/api/skills")
 	await page.getByRole("button", { name: "New", exact: true }).click()
 	expect((await created).status()).toBe(201)
+	await page.getByRole("heading", { name: "new-skill", exact: true }).waitFor()
+	await expect.poll(() => page.getByLabel("Name", { exact: true }).inputValue()).toBe("new-skill")
 	await page.getByLabel("Name", { exact: true }).fill("42")
 	await page.getByLabel("Description", { exact: true }).fill("")
 	await page.locator('.cm-content[aria-label="Skill instructions"]').fill("# Retained browser instructions")

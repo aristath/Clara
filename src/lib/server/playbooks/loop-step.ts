@@ -1,3 +1,4 @@
+import { interpretationCall } from "./interpretation-engine.ts"
 import { readFile } from "node:fs/promises"
 import { runParallelLoop } from "./loop-runner"
 import { formatLoopSummary, parseItems } from "./step-output"
@@ -112,14 +113,8 @@ function loopStartIndex(
 	items: string[],
 	durableState: DurableRunState | undefined,
 ): number {
-	const current = durableState?.get(loopKey)
-	if (!current || current === "running") return 0
-	if (current === "done") return items.length
-	const index = items.indexOf(current)
-	if (index < 0) {
-		throw new Error(`Loop "${loopStep.id}" state points to an item that is not in the current item list`)
-	}
-	return index
+	if (!durableState) return 0
+	return interpretationCall("loop-start", [loopStep.id, items, durableState.get(loopKey)])
 }
 
 function loopBodyForItem(
@@ -128,70 +123,15 @@ function loopBodyForItem(
 	iterPath: string,
 	durableState: DurableRunState | undefined,
 ): ExecutionStep[] {
-	const activeChildIndex = loopStep.body.findIndex((step) => {
-		const value = durableState?.get(durableStateKey(step.id, iterPath))
-		return value === item || (step.type === "loop" && Boolean(value) && value !== "done")
-	})
-	if (activeChildIndex < 0) return loopStep.body
-	// Recreate transient outputs required by the active child without replaying
-	// unrelated file-backed setup steps for the current loop item.
-	return loopStep.body.slice(resumeStartIndex(loopStep.body, activeChildIndex))
-}
-
-function resumeStartIndex(steps: ExecutionStep[], activeIndex: number): number {
-	const localIndex = new Map(steps.map((step, index) => [step.id, index]))
-	const visited = new Set<string>()
-	let startIndex = activeIndex
-
-	function visit(step: ExecutionStep): void {
-		for (const ref of requiredOutputRefs(step)) {
-			if (visited.has(ref)) continue
-			visited.add(ref)
-			const index = localIndex.get(ref)
-			if (index === undefined || index >= activeIndex) continue
-			startIndex = Math.min(startIndex, index)
-			visit(steps[index])
-		}
-	}
-
-	visit(steps[activeIndex])
-	return startIndex
-}
-
-function requiredOutputRefs(step: ExecutionStep): Set<string> {
-	const refs = new Set<string>()
-	if (step.type === "loop" && step.config.stepId) refs.add(step.config.stepId)
-	for (const template of stepTemplates(step)) {
-		for (const match of template.matchAll(/\{\{([^}]+)\}\}/g)) {
-			const expression = match[1].trim()
-			if (expression.endsWith("?")) continue
-			const id = stepOutputRefId(expression)
-			if (id) refs.add(id)
-		}
-	}
-	return refs
-}
-
-function stepTemplates(step: ExecutionStep): string[] {
-	if (step.type === "prompt" || step.type === "magi") return [step.config.prompt]
-	if (step.type === "condition") return [step.config.question]
-	if (step.type === "shell") return [step.config.command, step.config.cwd ?? ""]
-	if (step.type === "loop") return []
-	if (step.type === "until") return [step.config.condition ?? ""]
-	return []
-}
-
-function stepOutputRefId(expression: string): string | undefined {
-	if (
-		expression === "item" ||
-		expression.startsWith("item.") ||
-		expression === "outer" ||
-		expression.startsWith("outer.")
-	) {
-		return undefined
-	}
-	const match = /^([A-Za-z0-9_.-]+)\.(?:output|json|[\w-]+(?:\.json)?)$/.exec(expression)
-	return match?.[1]
+	if (!durableState) return loopStep.body
+	const states = Object.fromEntries(
+		loopStep.body.map((step) => {
+			const key = durableStateKey(step.id, iterPath)
+			return [key, durableState.get(key)]
+		}),
+	)
+	const start = interpretationCall<number>("loop-body", [loopStep.body, item, iterPath, states])
+	return loopStep.body.slice(start)
 }
 
 async function readLoopSource(

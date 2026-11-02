@@ -6,12 +6,12 @@ export interface DefinitionStoreOptions {
 	corePlaybookDir?: string
 	userPlaybookDir?: string
 }
-interface Failure {
+export interface Failure {
 	message: string
 	cause?: Failure
 }
-function failure(value: Failure): Error {
-	return new Error(value.message, value.cause ? { cause: failure(value.cause) } : undefined)
+export function playbookFailure(value: Failure): Error {
+	return new Error(value.message, value.cause ? { cause: playbookFailure(value.cause) } : undefined)
 }
 export function definitionQuery<T>(op: string, args: unknown[] = [], options: DefinitionStoreOptions = {}): T {
 	const reply = playbookQuery<{ value: T; error?: Failure }>({
@@ -21,6 +21,6 @@ export function definitionQuery<T>(op: string, args: unknown[] = [], options: De
 		corePlaybookDir: options.corePlaybookDir ?? join(appRoot(), "data", "playbooks"),
 		userPlaybookDir: options.userPlaybookDir ?? PLAYBOOKS_DIR,
 	})
-	if (reply.error) throw failure(reply.error)
+	if (reply.error) throw playbookFailure(reply.error)
 	return reply.value
 }

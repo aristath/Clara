@@ -119,15 +119,13 @@ func (f *Files) getWork(id string) (any, error) {
 	return f.work(object(value))
 }
 func inputs(value any) (*Object, error) {
-	if value == nil {
-		return j.New(), nil
+	o, err := normalizeInputs(value, "inputs")
+	if o == nil && err == nil {
+		o = j.New()
 	}
-	o := object(value)
-	if o == nil {
-		return nil, errors.New("inputs must be an object")
-	}
-	return o, nil
+	return o, err
 }
+
 func (f *Files) enqueue(input *Object, now float64) (any, error) {
 	if err := f.admission(); err != nil {
 		return nil, err
