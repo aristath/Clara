@@ -23,7 +23,8 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 - `shared/users.json`: profile registry and salted PIN hashes.
 - `shared/service-auth.json`: trusted service credential.
 - `agents/` and `skills/`: shared instruction overlays.
-- `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts.
+- `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts,
+  owned by [the native workspace/scratchpad worker](../packages/workspace-files/README.md#scratchpad).
   Exact tool-result overflow lives in its owning conversation Markdown file.
 
 - `edge/cloudflare-proxy.json`: the existing tunnel origin service configuration.

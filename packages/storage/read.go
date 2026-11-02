@@ -10,6 +10,36 @@ import (
 
 var ErrNotRegular = errors.New("File must be a regular file")
 
+// ReadRange follows caller-authorized links to regular files and reads at most
+// length bytes at a known offset. Shrinking files retain their short reads.
+func ReadRange(path string, offset, length int64) ([]byte, error) {
+	if offset < 0 || length < 0 {
+		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EINVAL}
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
+	}
+	if !info.Mode().IsRegular() {
+		return nil, ErrNotRegular
+	}
+	length = min(length, max(0, info.Size()-offset))
+	data := make([]byte, length)
+	n, err := f.ReadAt(data, offset)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	return data[:n], nil
+}
+
 // ReadRegularFile never follows a file or parent-directory symlink, or blocks
 // opening a special file. Missing and unavailable files retain their errno.
 func ReadRegularFile(path string) ([]byte, error) {

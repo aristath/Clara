@@ -17,6 +17,7 @@ type fileState struct {
 }
 type mutationState struct {
 	Root        string     `json:"root"`
+	Offset      int64      `json:"offset,omitempty"`
 	Source      *fileState `json:"source,omitempty"`
 	Destination *fileState `json:"destination,omitempty"`
 	Staged      *fileState `json:"staged,omitempty"`
@@ -35,13 +36,16 @@ func observe(path string) (*fileState, error) {
 	if err != nil {
 		return nil, err
 	}
+	return snapshot(info), nil
+}
+func snapshot(info os.FileInfo) *fileState {
 	stat := info.Sys().(*syscall.Stat_t)
 	payload := fmt.Sprintf("%d:%d:%d:%d", info.Size(), info.Mode(), info.ModTime().Unix(), info.ModTime().Nanosecond())
 	return &fileState{
 		ID:      fileID(info),
 		Payload: payload,
 		Version: fmt.Sprintf("%s:%d:%d", payload, stat.Ctim.Sec, stat.Ctim.Nsec),
-	}, nil
+	}
 }
 func sameState(a, b *fileState) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.ID == b.ID && a.Version == b.Version

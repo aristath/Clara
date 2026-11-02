@@ -2,11 +2,10 @@ import { createReadStream } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { open, unlink, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 import type { WorkspaceFileContent, WorkspaceFileEntry, WorkspaceFileList } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths.ts"
 import { currentUserId } from "../core/users.ts"
-import { workspaceQuery } from "./workspace-engine.ts"
+import { workspaceQuery, workspaceRequest } from "./workspace-engine.ts"
 
 export type { WorkspaceFileContent, WorkspaceFileEntry } from "@clara/shared"
 
@@ -22,22 +21,7 @@ async function query<T>(op: string, path: string, options: Record<string, unknow
 		userId: currentUserId(),
 		path: String(path ?? ""),
 	}
-	let recovering = false
-	for (;;) {
-		try {
-			return await workspaceQuery.async<T>(request)
-		} catch (error) {
-			// decodeGoReply marks native replies with an errno property, including
-			// application errors without a syscall errno. Each asynchronous operation
-			// is read-only, idempotent, or guarded by its retained mutation snapshot.
-			if (!(error instanceof Error) || Object.hasOwn(error, "errno")) throw error
-			if (!recovering)
-				console.warn(`Workspace ${op} interrupted; checking its outcome after reconnecting.`, error)
-			recovering = true
-			request.recovering = true
-			await sleep(250)
-		}
-	}
+	return workspaceRequest<T>(request)
 }
 async function mutate<T>(op: string, path: string, options: Record<string, unknown> = {}): Promise<T> {
 	const before = await query<unknown>("prepare-mutation", path, { ...options, action: op })

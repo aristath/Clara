@@ -8,6 +8,7 @@ import (
 )
 
 type Request struct {
+	Domain     string         `json:"domain"`
 	Op         string         `json:"op"`
 	Root       string         `json:"root"`
 	UserID     string         `json:"userId"`
@@ -20,6 +21,9 @@ type Request struct {
 	Action     string         `json:"action"`
 	Before     *mutationState `json:"before"`
 	Recovering bool           `json:"recovering"`
+	Content    string         `json:"content"`
+	Mode       any            `json:"mode"`
+	Limit      any            `json:"limit"`
 }
 
 func Run(q Request) (any, error) {
@@ -85,6 +89,9 @@ func Handle(input []byte) (output []byte) {
 		}
 	}()
 	err := json.Unmarshal(input, &envelope)
+	if err == nil && envelope.Request.Domain == "scratchpad" {
+		return handleScratchpad(input, envelope.ID, envelope.Request)
+	}
 	var value any
 	if err == nil {
 		value, err = Run(envelope.Request)

@@ -48,3 +48,35 @@ interrupted transfers, and final filesystem contents. Root paths and wall-clock
 modification timestamps are normalized; filesystem failures retain their errno.
 Go tests also cover authorization before side effects, repaired storage,
 idempotent staged publication, immutable identity revisions, and request isolation.
+
+## Scratchpad
+
+The same worker owns the five scratchpad tools through the `scratchpad` request
+domain. It preserves `scratchpad/<user-id>/`, public server functions, text/JSON
+reads and writes, append mode, bounded previews, recursive listings, and existing
+missing-file behavior. Scratchpad path rules remain distinct from Files: `@` is
+literal, parent links are followed, append follows a final link and retains the
+file inode, while overwrite replaces a final link with a complete file.
+
+Storage supplies bounded byte ranges, ordinary append handles and flushed
+appends, and complete-file replacement. Core retains Go-authored write identities
+and starting offsets while the existing bridge reconnects. Canonical paths and
+inode keys keep concurrent alias writes ordered; an interrupted append completes
+only its missing byte suffix. Conflicting replacement files are preserved.
+Preparation carries only metadata, not a duplicate copy of the content. No new
+worker, persistent index, receipt file, or application setting is introduced.
+
+The host binds the authenticated user's root, preserves JavaScript `toJSON`
+behavior before transport, and presents tool results. Go owns JSON parsing and
+formatting, including property order and special-number reads; syntax failures
+retain the host's familiar `SyntaxError`. The host retains its exact locale-sensitive
+listing order and ordered result limit, as it does for Files. Each visited
+directory uses one native request; metadata errors are surfaced only for selected
+entries. Existing read/list limits remain unchanged; equivalent
+numeric spellings are normalized. FIFOs and devices are rejected instead of
+blocking healthy work.
+
+`testdata/scratchpad-predecessor.json` captures results and final file contents
+from the actual TypeScript predecessor. Tests compare the public adapters and
+exercise tool/user isolation, native worker termination, lost replies, partial
+UTF-8 appends, aliases, concurrent writes, and preservation of foreign changes.
