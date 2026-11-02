@@ -2,7 +2,6 @@ import { consolidatedOperation } from "./consolidation-ledger"
 import { digest, publicationDigest } from "./record-digest"
 import { join } from "node:path"
 import { constants, openSync, closeSync, fsyncSync } from "node:fs"
-import { standaloneMemory, replaceMemoryText } from "./user-history"
 import { memoryId } from "./identity"
 import { MemoryEngineError, type MarkdownMemoryEngine, type MarkdownRecord } from "./markdown-engine"
 
@@ -12,9 +11,9 @@ export function memoryTypes(record: MarkdownRecord): string[] {
 	)
 }
 
-/** Standalone content for recall and UI; existing attachment bytes remain stored unchanged. */
+/** Literal memory content shared by recall and UI. */
 export function memoryText(record: MarkdownRecord): string {
-	return standaloneMemory(record.body ?? "")?.text ?? record.body ?? ""
+	return record.body ?? ""
 }
 
 /** One deterministic publication path for the tool and ordinary storage adapter. */
@@ -118,9 +117,5 @@ export async function patchMemoryRecord(
 	// The API adapter replaces its complete metadata map; native tool patches remain recursive.
 	if (options.replaceMetadata !== undefined)
 		record.extra = { ...record.extra, metadata: structuredClone(options.replaceMetadata) }
-	const text = Object.hasOwn(changes, "body") ? (record.body ?? "") : memoryText(document.record)
-	if (Object.hasOwn(changes, "body") || Object.hasOwn(changes, "title"))
-		record.body = replaceMemoryText(document.record.body ?? "", record.title, text)
-
 	return engine.run("update", { record, expected_hash }, options)
 }

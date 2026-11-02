@@ -22,21 +22,19 @@ it("publishes concurrent retries once and rejects changed input for the same ope
 	expect(document.record.sources).toBeUndefined()
 })
 
-it("preserves stored attachment bytes during an ordinary edit and rejects stale changes", async () => {
+it("edits literal memory text and rejects stale changes", async () => {
 	const engine = markdownMemoryEngine({
 		memoryStore: { userId: "publication", collectionName: "existing" },
 	} as Settings)
-	const tail = "\n\n## Original accounts — verbatim\n\nStored text awaiting manual cleanup.\r\n"
 	const saved = await engine.run("create", {
-		body: "\n# Existing\n\n## Memory\n\n<!-- clara-memory-summary-bytes:8 -->\nOld text" + tail,
-		sources: [{ old: "reference" }],
+		body: "Old text",
 	})
 	const first = await engine.run("get", { id: saved.id })
 	await patchMemoryRecord(engine, saved.id, first.hash, { body: "Updated 🐶", title: "New" })
 	const next = await engine.run("get", { id: saved.id })
 	expect(memoryText(next.record)).toBe("Updated 🐶")
-	expect(next.record.body?.endsWith(tail)).toBe(true)
-	expect(next.record.sources).toEqual(first.record.sources)
+	expect(next.record.body).toBe("Updated 🐶")
+	expect(next.record.title).toBe("New")
 	await expect(patchMemoryRecord(engine, saved.id, first.hash, { body: "Stale" })).rejects.toMatchObject({
 		code: "conflict",
 	})

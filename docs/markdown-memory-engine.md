@@ -29,8 +29,7 @@ engine’s native meaning. See [memory behavior](memory.md).
 `memory_create`, `memory_read`, `memory_update`, `memory_delete`,
 `memory_search`, `memory_list`, `memory_vocabulary`, and `memory_graph` operate
 on the configured collection and require blocking execution. Writes use the shared durable publication service and internal revision checks.
-New captures store literal standalone text. Existing attachment-bearing documents
-remain readable, and attached bytes are preserved pending separate manual cleanup.
+Memory bodies store literal standalone text without a separate attachment format.
 
 The tool contracts, typed values, record/hash receipts, filters, pagination and
 edit examples are documented in [the memory guide](memory.md#everyday-memory).
