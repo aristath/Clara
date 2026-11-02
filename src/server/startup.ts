@@ -34,6 +34,7 @@ import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/me
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { ensurePlaybookQueueStarted, stopPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { startPlaybookCleanup, stopPlaybookCleanup } from "$lib/server/playbooks/cleanup"
+import { startPushDelivery, stopPushDelivery } from "$lib/server/notifications/push"
 
 let started = false
 
@@ -43,6 +44,7 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	installSoundRecipe()
 	installFollowUpRecipe()
 	started = true
+	startPushDelivery()
 	startToolJobs()
 	startMediaCleanup()
 	startChatMessageQueue()
@@ -87,6 +89,7 @@ export async function stopBackgroundServices(): Promise<void> {
 	}
 	// Invoke quiescence synchronously before aborting or awaiting active work.
 	const quiescing = [
+		stopPushDelivery,
 		stopPlaybookCleanup,
 		stopPlaybookQueue,
 		stopChatMessageQueue,

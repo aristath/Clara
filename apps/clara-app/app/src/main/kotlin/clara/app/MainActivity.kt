@@ -55,6 +55,10 @@ class MainActivity : ComponentActivity() {
     private var chooser: android.webkit.ValueCallback<Array<Uri>>? = null
     private var download: Pair<String, String>? = null
     private lateinit var downloads: Downloads
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) PushNotifications.enable(this)
+        notificationStateChanged()
+    }
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scan() else showConnection("Camera access is needed to scan Clara’s pairing code.")
     }
@@ -75,6 +79,7 @@ class MainActivity : ComponentActivity() {
         authentication = Authentication(vault)
         downloads = Downloads(this)
         returnPath = savedInstanceState?.getString("returnPath")
+        if (intent.getBooleanExtra("clara.notification", false)) returnPath = "/app/chat?session=system_notifications"
         root = FrameLayout(this)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -102,6 +107,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra("clara.notification", false)) {
+            returnPath = "/app/chat?session=system_notifications"
+            val target = credentials
+            if (target != null && web?.url?.let { target.owns(it) } == true) {
+                web?.loadUrl(target.url(returnPath!!)); returnPath = null
+            } else if (target != null) connect()
+        }
         val incoming = intent.dataString
         intent.data = null
         incoming?.let(::acceptPairing)
@@ -164,6 +176,7 @@ class MainActivity : ComponentActivity() {
                 if (pairing != null) { clearWebSession(); if (credentials != null && credentials?.origin != target.origin) vault.clear(); returnPath = null }
                 vault.save(target)
                 credentials = target
+                if (PushNotifications.preferences(this@MainActivity).getBoolean("enabled", false)) PushNotifications.enqueue(this@MainActivity)
                 val browser = browser()
                 root.removeAllViews()
                 (browser.parent as? ViewGroup)?.removeView(browser)
@@ -189,6 +202,21 @@ class MainActivity : ComponentActivity() {
             browser.settings.allowFileAccess = false
             browser.settings.allowContentAccess = true
             browser.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            browser.addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun status(): String = PushNotifications.status(this@MainActivity)
+                @android.webkit.JavascriptInterface fun enable() { runOnUiThread {
+                    if (credentials?.owns(browser.url.orEmpty()) != true) return@runOnUiThread
+                    PushNotifications.channel(this@MainActivity)
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else PushNotifications.enable(this@MainActivity)
+                    notificationStateChanged()
+                } }
+                @android.webkit.JavascriptInterface fun disable() { runOnUiThread {
+                    if (credentials?.owns(browser.url.orEmpty()) != true) return@runOnUiThread
+                    PushNotifications.disable(this@MainActivity); notificationStateChanged()
+                } }
+            }, "ClaraNotifications")
             CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
             browser.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -318,11 +346,15 @@ class MainActivity : ComponentActivity() {
         web?.clearHistory()
     }
     private suspend fun clearPairing() {
+        PushNotifications.unpair(this)
         credentials = null
         vault.clear()
         web?.stopLoading()
         clearWebSession()
         returnPath = null
+    }
+    private fun notificationStateChanged() {
+        web?.evaluateJavascript("window.dispatchEvent(new Event('clara-notifications-changed'))", null)
     }
     private fun hideFullscreen() {
         fullscreen?.let { root.removeView(it) }; fullscreen = null

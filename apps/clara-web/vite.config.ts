@@ -31,6 +31,11 @@ export default () => {
 			rolldownOptions: {
 				input: {
 					app: fileURLToPath(new URL("./index.html", import.meta.url)),
+					"firebase-messaging-sw": fileURLToPath(new URL("./src/notifications/worker.ts", import.meta.url)),
+				},
+				output: {
+					entryFileNames: (chunk: { name: string }) =>
+						chunk.name === "firebase-messaging-sw" ? "firebase-messaging-sw.js" : "assets/[name]-[hash].js",
 				},
 			},
 		},

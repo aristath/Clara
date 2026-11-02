@@ -1,0 +1,13 @@
+{
+	"web": {
+		"projectId": "clara-notifications-7c41f2",
+		"appId": "1:5999859144:web:d3f6e3d73163074a729cfd",
+		"storageBucket": "clara-notifications-7c41f2.firebasestorage.app",
+		"apiKey": "AIzaSyCNZ1VImJGZBkku-GkiXok4eKC5rl66y8E",
+		"authDomain": "clara-notifications-7c41f2.firebaseapp.com",
+		"messagingSenderId": "5999859144",
+		"projectNumber": "5999859144",
+		"version": "2"
+	},
+	"vapidKey": "BKLmIgQMsrIq2wQSpLdC4vjKqpVloYy45W9jHYZve0MmTkSG-gt6gmwk3QjJYdemV1YQMtZnVvGV3Nidg-LZtqg"
+}

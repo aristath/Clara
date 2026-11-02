@@ -34,12 +34,16 @@ class DeviceVaultTest {
         assertNull(DeviceVault(context).load())
         assertThrows(IllegalStateException::class.java) {reopened.publicKey(origin,false)}
     }
-    @Test fun installedManifestHasNoPhoneProvidersServicesOrSensitivePermissions() {
+    @Test fun installedManifestOnlyAddsPushAndRegistrationRecoveryToTheWrapper() {
         @Suppress("DEPRECATION")
         val info = context.packageManager.getPackageInfo(context.packageName,PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
         val androidPermissions = info.requestedPermissions.orEmpty().filter {it.startsWith("android.permission.")}.toSet()
-        assertEquals(setOf("android.permission.CAMERA","android.permission.INTERNET"),androidPermissions)
-        assertTrue(info.services.orEmpty().all {it.name == "androidx.camera.core.impl.MetadataHolderService" && !it.enabled && !it.exported})
-        assertTrue(info.receivers.orEmpty().all {it.name == "androidx.profileinstaller.ProfileInstallReceiver" && it.permission == "android.permission.DUMP"})
+        assertEquals(setOf("android.permission.CAMERA", "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS", "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED"), androidPermissions)
+        assertTrue(info.services.orEmpty().any {it.name == "clara.app.ClaraMessagingService" && !it.exported})
+        assertTrue(info.services.orEmpty().filter {it.exported}.all {it.name == "androidx.work.impl.background.systemjob.SystemJobService" && it.permission == "android.permission.BIND_JOB_SERVICE"})
+        assertTrue(info.receivers.orEmpty().filter {it.exported}.all {
+            it.permission == "android.permission.DUMP" ||
+                (it.name == "com.google.firebase.iid.FirebaseInstanceIdReceiver" && it.permission == "com.google.android.c2dm.permission.SEND")
+        })
     }
 }

@@ -1,0 +1,29 @@
+{
+	"project_info": {
+		"project_number": "5999859144",
+		"project_id": "clara-notifications-7c41f2",
+		"storage_bucket": "clara-notifications-7c41f2.firebasestorage.app"
+	},
+	"client": [
+		{
+			"client_info": {
+				"mobilesdk_app_id": "1:5999859144:android:1503b34d3318a6a8729cfd",
+				"android_client_info": {
+					"package_name": "clara.app"
+				}
+			},
+			"oauth_client": [],
+			"api_key": [
+				{
+					"current_key": "AIzaSyCLp_H9GzwiZBrF7XO0ENXpboF_7KD5nAU"
+				}
+			],
+			"services": {
+				"appinvite_service": {
+					"other_platform_oauth_client": []
+				}
+			}
+		}
+	],
+	"configuration_version": "1"
+}

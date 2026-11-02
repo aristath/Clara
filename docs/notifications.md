@@ -6,12 +6,22 @@
 { "message": "Your image generation is ready." }
 ```
 
-The conversation is visible in the ordinary chat list and supports normal replies. History is stored in the same Markdown conversation files as other chats, without a separate delivery database, per-device queue, mirror, or acknowledgement protocol. Internal autonomy and worker conversations retain their separate visibility rules.
+The conversation is visible in the ordinary chat list and supports normal replies. History is stored in the same Markdown conversation files as other chats. Internal autonomy and worker conversations retain their separate visibility rules.
 
 Automation review, action and failure notices use this same conversation. Their stable deduplication keys and message IDs are saved atomically with each message; retrying the same notice does not duplicate it. User autonomy can read the five latest posted notices as context.
 
 To start a separate replyable conversation, `create_chat` takes `title` and `message`. It saves the assistant’s opening message directly in a normal web chat. It returns `user_id` and `session_id`; the recipient is the current user, or the default user during generic autonomy. Do not also call `notify_user` for that opening.
 
-Core activity events are distinct from user notifications. Chat and job streams remain available through the web UI. No phone notification listener or Android push delivery is part of this product.
+## Android and browser push
 
-Source: [notification channel](../src/lib/server/notifications/system-channel.ts), [tool](../src/lib/server/tools/notifications.ts), and [conversation creation](../src/lib/server/chat/start-conversation.ts).
+In **Connect**, enable **Notifications on this device** and allow the operating system or browser permission. Android requires the current APK and Google Play services. Browsers require HTTPS (or localhost), service workers, and the Push API. Each device opts in independently; disabling notifications affects that installation. A force-stopped Android app resumes delivery after it is opened again.
+
+Firebase Cloud Messaging transports a generic alert, “You have a new notification in Clara.” Message text remains on Core. Tapping the alert opens the saved Notifications conversation. This covers `notify_user` and automation notices; ordinary chat replies and Core activity events do not generate push alerts.
+
+Core stores installation IDs and delivery cursors in each profile's private `push.json`. New subscriptions start at the current history. Existing subscriptions resume pending messages after a restart or network failure; transient failures retry with backoff. Invalid Firebase registrations are removed. A successful Firebase send means acceptance by FCM, not confirmation that the device displayed or read the alert. Stable notification tags replace duplicate alerts after an ambiguous send or interrupted cursor write.
+
+Android registration uses the existing signed pairing flow and durable WorkManager retries, without a persistent connection to Clara. Logout, unpairing, revocation, and re-pairing invalidate its server binding. Browser registrations renew on open, focus, and reconnection after permission has already been granted. Browser workers verify their current authenticated session before displaying a push, so expired sessions and profile changes cannot display another session's alerts.
+
+Public Firebase app configuration and the web push public key live in `data/firebase.json`; Android uses `apps/clara-app/app/google-services.json`. The FCM sending credential lives outside Git at `~/.config/clara/firebase-service-account.json`, on each Core host, with private file permissions. Its project must match the public configuration. No Analytics SDK or database is required.
+
+Source: [notification channel](../src/lib/server/notifications/system-channel.ts), [push delivery](../src/lib/server/notifications/push.ts), [tool](../src/lib/server/tools/notifications.ts), and [conversation creation](../src/lib/server/chat/start-conversation.ts). Firebase setup follows the official [Android](https://firebase.google.com/docs/cloud-messaging/android/get-started) and [web](https://firebase.google.com/docs/cloud-messaging/web/get-started) guides.
