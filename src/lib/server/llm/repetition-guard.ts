@@ -1,3 +1,4 @@
+import { responseCall } from "./response-engine.ts"
 export interface LoopGuardConfig {
 	windowBytes: number
 	repeats: number
@@ -22,160 +23,86 @@ export class LLMOutputLoopError extends Error {
 	}
 }
 
-const DEFAULT_CONFIG: LoopGuardConfig = {
-	windowBytes: 256 * 1024,
-	repeats: 30,
-	checkIntervalMs: 5000,
+export function loopGuardConfig(config: Partial<LoopGuardConfig> | undefined): LoopGuardConfig {
+	return responseCall("guard-config", [config])
 }
-
 export function createLLMOutputLoopGuard(
 	config: Partial<LoopGuardConfig> | false | undefined,
 ): LLMOutputLoopGuard | null {
-	if (config === false) return null
-	return new LLMOutputLoopGuard({ ...DEFAULT_CONFIG, ...config })
+	return config === false ? null : new LLMOutputLoopGuard(config)
 }
-
+/** Raw retained bytes stay with the request; detection and scheduling decisions belong to Go. */
 export class LLMOutputLoopGuard {
-	private readonly detector: ExactRepeatDetector
+	private buffer = Buffer.alloc(0)
+	private next: number | null = null
 	private readonly config: LoopGuardConfig
-	private nextScanAt: number | null = null
-
-	constructor(config: LoopGuardConfig) {
-		this.config = {
-			windowBytes: Math.max(1, Math.floor(config.windowBytes)),
-			repeats: Math.max(2, Math.floor(config.repeats)),
-			checkIntervalMs: Math.max(0, Math.floor(config.checkIntervalMs)),
-		}
-		this.detector = new ExactRepeatDetector(this.config.windowBytes, this.config.repeats)
+	constructor(config?: Partial<LoopGuardConfig>) {
+		this.config = loopGuardConfig(config)
 	}
-
 	get checkIntervalMs(): number {
 		return this.config.checkIntervalMs
 	}
-
-	append(text: string | undefined | null) {
+	append(text: string | undefined | null): void {
 		if (!text) return
-		this.detector.append(Buffer.from(text))
+		const bytes = Buffer.from(text),
+			max = this.config.windowBytes
+		if (bytes.length >= max) this.buffer = Buffer.from(bytes.subarray(bytes.length - max))
+		else
+			this.buffer = Buffer.concat([
+				this.buffer.subarray(Math.max(0, this.buffer.length + bytes.length - max)),
+				bytes,
+			])
 	}
-
+	feed(delta: unknown): void {
+		const raw = delta as
+			| {
+					content?: unknown
+					reasoning?: unknown
+					reasoning_content?: unknown
+					thinking?: unknown
+					tool_calls?: unknown
+			  }
+			| undefined
+			| null
+		for (const part of responseCall<string[]>("guard-text", [
+			{
+				content: raw?.content,
+				reasoning: raw?.reasoning,
+				reasoning_content: raw?.reasoning_content,
+				thinking: raw?.thinking,
+				tool_calls: raw?.tool_calls,
+			},
+		]))
+			this.append(part)
+	}
 	scan(windowBytes?: number): LoopDetection | null {
-		const period = this.detector.scan(windowBytes)
-		if (period === 0) return null
-		return {
-			period,
-			repeats: this.config.repeats,
-			snippet: this.detector.snippet(period, 160).toString("utf-8"),
-		}
+		const bytes = windowBytes === undefined ? this.buffer : this.buffer.subarray(-windowBytes)
+		return responseCall("guard-scan", [bytes.toString("base64"), this.config.repeats])
 	}
-
 	loopExtent(period: number): number {
-		return this.detector.loopExtent(period)
+		return responseCall("guard-extent", [this.buffer.toString("base64"), period])
 	}
-
 	observe(text: string | undefined | null, now = Date.now()): LoopDetection | null {
-		if (!text) return null
-		this.append(text)
-		if (!this.shouldScan(now)) return null
-		this.nextScanAt = now + this.config.checkIntervalMs
-		return this.scan()
-	}
-
-	assertSafe(text: string | undefined | null, now = Date.now()) {
-		const detection = this.observe(text, now)
-		if (detection) throw new LLMOutputLoopError(detection)
-	}
-
-	private shouldScan(now: number): boolean {
-		if (this.config.checkIntervalMs === 0) return true
-		if (this.nextScanAt === null) {
-			this.nextScanAt = now + this.config.checkIntervalMs
-			return false
-		}
-		return now >= this.nextScanAt
-	}
-}
-
-class ExactRepeatDetector {
-	private buffer = Buffer.alloc(0)
-
-	constructor(
-		private readonly maxBytes: number,
-		private readonly repeats: number,
-	) {}
-
-	append(bytes: Buffer) {
-		if (bytes.length === 0) return
-		if (bytes.length >= this.maxBytes) {
-			this.buffer = Buffer.from(bytes.subarray(bytes.length - this.maxBytes))
-			return
-		}
-		if (this.buffer.length + bytes.length <= this.maxBytes) {
-			this.buffer = Buffer.concat([this.buffer, bytes])
-			return
-		}
-		const excess = this.buffer.length + bytes.length - this.maxBytes
-		this.buffer = Buffer.concat([this.buffer.subarray(excess), bytes])
-	}
-
-	scan(windowBytes?: number): number {
-		const buffer = windowBytes === undefined ? this.buffer : this.buffer.subarray(-windowBytes)
-		const n = buffer.length
-		const k = this.repeats
-		if (n < k) return 0
-
-		const reversed = Buffer.allocUnsafe(n)
-		for (let i = 0; i < n; i++) reversed[i] = buffer[n - 1 - i]
-		const z = zFunction(reversed)
-		const maxPeriod = Math.floor(n / k)
-		const needed = k - 1
-		for (let period = 1; period <= maxPeriod; period++) {
-			if (z[period] >= needed * period) return period
-		}
-		return 0
-	}
-
-	loopExtent(period: number): number {
-		if (period <= 0 || this.buffer.length < period) return 0
-		const n = this.buffer.length
-		const unit = this.buffer.subarray(n - period)
-		let count = 0
-		for (; (count + 1) * period <= n; count++) {
-			const start = n - (count + 1) * period
-			let match = true
-			for (let i = 0; i < period; i++) {
-				if (this.buffer[start + i] !== unit[i]) {
-					match = false
-					break
-				}
-			}
-			if (!match) break
-		}
-		return count
-	}
-
-	snippet(period: number, maxBytes: number): Buffer {
-		const n = this.buffer.length
-		if (period <= 0 || period > n) return Buffer.alloc(0)
-		const start = n - period
-		const end = maxBytes > 0 && period > maxBytes ? start + maxBytes : n
-		return Buffer.from(this.buffer.subarray(start, end))
-	}
-}
-
-function zFunction(input: Buffer): number[] {
-	const n = input.length
-	const z = new Array<number>(n).fill(0)
-	if (n === 0) return z
-	z[0] = n
-	let left = 0
-	let right = 0
-	for (let i = 1; i < n; i++) {
-		if (i < right) z[i] = Math.min(z[i - left], right - i)
-		while (i + z[i] < n && input[z[i]] === input[i + z[i]]) z[i]++
-		if (i + z[i] > right) {
-			left = i
-			right = i + z[i]
+		const previous = this.buffer
+		try {
+			this.append(text)
+			const decision = responseCall<{ scan: boolean; next: number | null }>("guard-clock", [
+				this.config.checkIntervalMs,
+				this.next,
+				now,
+				Boolean(text),
+			])
+			const hit = decision.scan ? this.scan() : null
+			this.next = decision.next
+			return hit
+		} catch (error) {
+			this.buffer = previous
+			throw error
 		}
 	}
-	return z
+
+	assertSafe(text: string | undefined | null, now = Date.now()): void {
+		const hit = this.observe(text, now)
+		if (hit) throw new LLMOutputLoopError(hit)
+	}
 }

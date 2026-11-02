@@ -1,10 +1,6 @@
-/**
- * Accumulates OpenAI-style streamed `tool_calls` deltas into canonical calls.
- * This is the single, backend-agnostic merge used by both the chat and autonomy
- * loops, so they can no longer drift. It tolerates the irregularities local
- * backends produce: a name split across deltas, fragments with no index, gaps
- * and out-of-order indices, missing ids, and empty arguments.
- */
+import { responseCall } from "../response-engine.ts"
+/** Raw fragments for the shared agent decoder. Go owns their assembly;
+ * chat's separate provider-delta contract uses the same native owner. */
 export interface ToolCall {
 	id: string
 	name: string
@@ -20,31 +16,20 @@ export interface ToolCallDelta {
 }
 
 let counter = 0
-
+/** Process-lifetime identities survive replacement of the interpretation worker. */
+export function toolCallIds(calls: ToolCall[]): ToolCall[] {
+	return calls.map((call) => ({ ...call, id: call.id || `acc-${++counter}` }))
+}
 export class ToolCallAccumulator {
-	private readonly byIndex = new Map<number, { id: string; name: string; arguments: string }>()
-	private lastIndex = 0
-
+	private readonly deltas: ToolCallDelta[] = []
 	add(delta: ToolCallDelta): void {
-		const index = delta.index ?? this.lastIndex
-		this.lastIndex = index
-		const call = this.byIndex.get(index) ?? { id: "", name: "", arguments: "" }
-		if (delta.id) call.id = delta.id
-		if (delta.function?.name) call.name += delta.function.name
-		if (delta.function?.arguments) call.arguments += delta.function.arguments
-		this.byIndex.set(index, call)
+		this.deltas.push({
+			index: delta.index,
+			id: delta.id,
+			function: delta.function ? { name: delta.function.name, arguments: delta.function.arguments } : undefined,
+		})
 	}
-
-	/** Canonical calls, ordered by index; nameless partials are dropped. */
 	result(): ToolCall[] {
-		return [...this.byIndex.entries()]
-			.sort(([a], [b]) => a - b)
-			.map(([, call]) => call)
-			.filter((call) => call.name !== "")
-			.map((call) => ({
-				id: call.id || `acc-${++counter}`,
-				name: call.name,
-				arguments: call.arguments || "{}",
-			}))
+		return toolCallIds(responseCall("calls", [this.deltas]))
 	}
 }

@@ -17,6 +17,7 @@ import {
 import { ThinkTagWrapper } from "./think-wrapper"
 import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
+import { responseCall } from "../llm/response-engine.ts"
 import { reasoningDelta } from "../llm/chat-deltas"
 import { buildModelRequest, budgetModelRequest } from "./model-request"
 export { completionTokenBudget } from "./model-request"
@@ -94,7 +95,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	})
 	let assistantContent = ""
 	let emittedContent = ""
-	let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
+	let toolCallDeltas: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 	let thinkWrapper = new ThinkTagWrapper()
 	let sourceGuard = new SourceOutputGuard()
 	let reasoningBuffer = new ReasoningBuffer()
@@ -217,10 +218,11 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 					assistantContent = ""
 					emittedContent = ""
 					pendingReasoning = ""
-					toolCalls = []
+					toolCallDeltas = []
 					lastUsage = null
 					sawFirstToken = false
 					occurrences.clear()
+
 					sourceGuard = new SourceOutputGuard()
 					reasoningBuffer = new ReasoningBuffer()
 					thinkWrapper = new ThinkTagWrapper()
@@ -267,15 +269,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 							nameDelta: toolCall.function?.name,
 							argumentsDelta: toolCall.function?.arguments,
 						})
-						const existing = toolCalls[toolCall.index]
-						if (!existing) {
-							toolCalls[toolCall.index] = { ...toolCall }
-						} else {
-							existing.function = existing.function ?? {}
-							existing.function.arguments =
-								(existing.function.arguments ?? "") + (toolCall.function?.arguments ?? "")
-							existing.function.name = existing.function.name ?? toolCall.function?.name
-						}
+						toolCallDeltas.push(structuredClone(toolCall))
 					}
 				}
 			}
@@ -317,6 +311,9 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		// Recover XML-dialect tool calls the backend could not parse natively — from
 		// streamed content, or from a backend parse error whose message carries the
 		// raw <tool_call> text.
+		let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = responseCall("chat-calls", [
+			toolCallDeltas,
+		])
 		let recoveredParserError = false
 		if (toolCalls.length === 0) {
 			let recoverySource = assistantContent.includes("<tool_call>") ? assistantContent : ""
@@ -354,10 +351,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		if (streamError && !recoveredParserError) throw streamError
 		// Backends are instructed not to batch calls, but enforce the invariant here as
 		// well so XML recovery or a non-conforming provider cannot bypass it.
-		toolCalls = toolCalls
-			.filter((call) => call?.function?.name)
-			.sort((a, b) => a.index - b.index)
-			.slice(0, 1)
+		toolCalls = responseCall("first-call", [toolCalls])
 
 		if (lastUsage)
 			emitContextUsage(input.run, {

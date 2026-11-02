@@ -1,3 +1,4 @@
+import { responseCall } from "../response-engine.ts"
 /**
  * Splits a streamed chat delta into its content and reasoning text. Local
  * backends surface reasoning under different keys (`reasoning_content` for
@@ -18,12 +19,12 @@ interface StreamDelta {
 }
 
 export function extractDelta(delta: StreamDelta | undefined | null): DeltaParts {
-	return {
-		content: str(delta?.content),
-		reasoning: str(delta?.reasoning_content) || str(delta?.thinking) || str(delta?.reasoning),
-	}
-}
-
-function str(value: string | null | undefined): string {
-	return typeof value === "string" ? value : ""
+	return responseCall("delta", [
+		{
+			content: delta?.content,
+			reasoning: delta?.reasoning,
+			reasoning_content: delta?.reasoning_content,
+			thinking: delta?.thinking,
+		},
+	])
 }

@@ -1,9 +1,5 @@
-import { stripXmlToolCalls } from "../llm/xml-tool-calls"
-
+import { responseCall } from "../llm/response-engine.ts"
 /** The response text, excluding reasoning and embedded tool calls. */
 export function visibleAssistantContent(content: string): string {
-	return stripXmlToolCalls(content)
-		.replace(/<think>[\s\S]*?<\/think>/giu, " ")
-		.replace(/<think>[\s\S]*$/giu, " ")
-		.trim()
+	return responseCall("visible", [content])
 }
