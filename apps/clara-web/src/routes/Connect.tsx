@@ -7,6 +7,7 @@ import QRCode from "qrcode"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
+import { NotificationSettings } from "../notifications/NotificationSettings"
 
 /**
  * Connect — QR pairing and revocation for the Android web wrapper.
@@ -72,6 +73,7 @@ export function Connect() {
 
 	return (
 		<Stack gap="md" w="100%">
+			<NotificationSettings />
 			<Card withBorder padding="lg">
 				<Stack gap="sm">
 					<Group justify="space-between" wrap="nowrap">

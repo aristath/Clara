@@ -9,6 +9,7 @@ import { formatTime } from "../format"
 import { ErrorPane, LoadingPane } from "./DataState"
 import { queryKeys } from "../query-keys"
 import { writeStoredActiveSessionId } from "../session-storage"
+import { NotificationRegistration } from "../notifications/NotificationSettings"
 
 interface AuthGateProps {
 	children: ReactNode
@@ -36,7 +37,12 @@ export function AuthGate({ children }: AuthGateProps) {
 			/>
 		)
 	}
-	return <AuthContext.Provider value={authQuery.data}>{children}</AuthContext.Provider>
+	return (
+		<AuthContext.Provider value={authQuery.data}>
+			<NotificationRegistration userId={authQuery.data.activeUserId} />
+			{children}
+		</AuthContext.Provider>
+	)
 }
 
 interface LoginViewProps {

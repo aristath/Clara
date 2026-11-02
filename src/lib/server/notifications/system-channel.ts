@@ -14,7 +14,7 @@ export interface UserNotificationInput {
 	body: string
 	createdAt?: number
 }
-/** Post directly into a regular web conversation; no phone queue, receipts or background delivery. */
+/** Save a normal conversation message; push delivery resumes from this durable history. */
 export function postUserNotification(
 	input: { message: string; dedupeKey?: string; now?: number },
 	files: FileChatStore = chatStore(),

@@ -21,6 +21,11 @@ vite.config.ts.timestamp-*
 !.env.test
 settings.json
 
+# Firebase SDK/CLI configuration generated from .env
+/.firebaserc
+/data/firebase.json
+/apps/clara-app/app/google-services.json
+
 # OS
 .DS_Store
 Thumbs.db

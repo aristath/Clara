@@ -1,7 +1,17 @@
 import java.util.Properties
 import java.io.File
 
-plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("com.google.gms.google-services") }
+val configureFirebase by tasks.registering(Exec::class) {
+    val repository = rootProject.projectDir.resolve("../..")
+    workingDir(repository)
+    commandLine("node", "scripts/configure-firebase.mjs", "--android")
+    inputs.file(repository.resolve(".env")).optional()
+    inputs.file(repository.resolve("scripts/firebase-config.ts"))
+    inputs.file(repository.resolve("scripts/configure-firebase.mjs"))
+    outputs.files(repository.resolve(".firebaserc"), repository.resolve("data/firebase.json"), project.file("google-services.json"))
+}
+tasks.matching { it.name.endsWith("GoogleServices") }.configureEach { dependsOn(configureFirebase) }
 val releaseSigningFile =
 	file(
 		"${System.getProperty("user.home")}/.config/clara/android-release.properties",
@@ -25,12 +35,16 @@ val hasReleaseSigning =
 android {
     namespace = "clara.app"
     compileSdk = 36
-    defaultConfig { applicationId = "clara.app"; minSdk = 26; targetSdk = 36; versionCode = 26102401; versionName = "2026.10.24.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "clara.app"; minSdk = 26; targetSdk = 36; versionCode = 26110101; versionName = "2026.11.1.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     signingConfigs { if (hasReleaseSigning) { create("release") { storeFile = releaseStoreFile; storePassword = releaseStorePassword; keyAlias = releaseKeyAlias; keyPassword = releaseKeyPassword; enableV1Signing = true; enableV2Signing = true; enableV3Signing = true } } }
     buildTypes { release { if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release"); isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies {
+    constraints { implementation("androidx.fragment:fragment:1.9.1") { because("Activity result contracts require Fragment 1.3 or newer, including FCM's transitive dependency.") } }
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")

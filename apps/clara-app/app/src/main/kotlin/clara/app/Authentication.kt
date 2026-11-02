@@ -28,21 +28,36 @@ class Authentication(private val vault: DeviceVault) {
     }
     /** Redeem a private handoff to revoke even when WebView's cookie has expired. */
     fun revoke(credentials: Credentials) {
-        val handoff = connect(credentials)
-        val session = Request.Builder().url(credentials.url("/api/mobile/session"))
-            .post(("handoff=" + java.net.URLEncoder.encode(handoff, "UTF-8"))
-                .toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
-        val cookie = client.newCall(session).execute().use { response ->
-            if (response.code == 401) throw DeviceRevoked()
-            check(response.code == 303) { "Browser handoff failed" }
-            response.headers.values("Set-Cookie").map { it.substringBefore(';') }
-                .single { it.startsWith("__Host-clara_device=") }
-        }
+        val cookie = sessionCookie(credentials)
         client.newCall(Request.Builder().url(credentials.url("/api/auth/logout"))
             .header("Origin", credentials.origin).header("Cookie", cookie)
             .post(ByteArray(0).toRequestBody()).build()).execute().use { response ->
             if (response.code == 401) throw DeviceRevoked()
             check(response.isSuccessful) { "Revocation failed" }
+        }
+    }
+    fun updatePush(credentials: Credentials, id: String, fid: String?): String? {
+        val data = JSONObject().put("id", id)
+        if (fid != null) data.put("fid", fid).put("platform", "android")
+        val request = Request.Builder().url(credentials.url("/api/push/subscriptions"))
+            .header("Origin", credentials.origin).header("Cookie", sessionCookie(credentials))
+            .method(if (fid == null) "DELETE" else "POST", data.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 401) throw DeviceRevoked()
+            check(response.isSuccessful) { "Notification registration failed" }
+            return if (fid == null) null else JSONObject(requireNotNull(response.body).string()).getString("binding")
+        }
+    }
+    private fun sessionCookie(credentials: Credentials): String {
+        val handoff = connect(credentials)
+        val session = Request.Builder().url(credentials.url("/api/mobile/session"))
+            .post(("handoff=" + java.net.URLEncoder.encode(handoff, "UTF-8"))
+                .toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
+        return client.newCall(session).execute().use { response ->
+            if (response.code == 401) throw DeviceRevoked()
+            check(response.code == 303) { "Browser handoff failed" }
+            response.headers.values("Set-Cookie").map { it.substringBefore(';') }
+                .single { it.startsWith("__Host-clara_device=") }
         }
     }
     private fun post(credentials: Credentials, path: String, data: JSONObject): JSONObject {

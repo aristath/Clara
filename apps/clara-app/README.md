@@ -4,7 +4,9 @@ Clara’s Android app is a small wrapper for the server-hosted web UI. Open Conn
 
 The existing Cloudflare tunnel forwards to Core’s authenticated web proxy. No new tunnel is provisioned. See [the replacement contract](../../docs/android-replacement.md) for authentication and activation boundaries.
 
-The app has one Gradle module, `:app`, and requests only Internet and camera access. All chats, settings, files, calendars, and other application screens come from Core. It does not collect phone data or run background providers. Selected uploads use Android’s file picker; downloads ask for an explicit destination.
+The app has one Gradle module, `:app`. All chats, settings, files, calendars, and other application screens come from Core. It does not collect phone data or run background providers. Selected uploads use Android’s file picker; downloads ask for an explicit destination.
+
+Optional Firebase push notifications are enabled in Connect. The app asks for notification permission, registers through its paired identity, and uses WorkManager to retry registration after connection loss or restart. Firebase alerts contain generic text and open the saved Notifications conversation. Network-state, wake-lock and boot permissions support FCM and registration recovery; there is no foreground service or persistent Clara connection. Google Play services are required for push. See [notifications](../../docs/notifications.md).
 
 Build with JDK 21 and Android SDK 36:
 

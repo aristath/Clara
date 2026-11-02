@@ -8,6 +8,7 @@
 		"packages/*"
 	],
 	"scripts": {
+		"firebase:configure": "node scripts/configure-firebase.mjs",
 		"dev": "npm run tools:build && node scripts/dev.mjs",
 		"build": "npm run tools:build && npm run web:build && vite build && node scripts/copy-react-dist.mjs",
 		"start": "node build/index.js",
@@ -88,6 +89,7 @@
 	"dependencies": {
 		"@hono/node-server": "^2.0.4",
 		"@modelcontextprotocol/sdk": "^1.29.0",
+		"firebase-admin": "^14.5.0",
 		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
 		"jsonrepair": "^3.14.0",
