@@ -487,7 +487,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						content.startsWith("Runtime tool checkpoint ") || /job:[^\s"\\:]+:result/u.test(content),
 				)
 			)
-				acknowledgeToolCheckpoints(observations)
+				acknowledgeToolCheckpoints(getToolJobStore(), run.sessionId, observations)
 			pendingFailureIds = []
 			pendingTransientMessages = []
 			tokenSeq = turn.tokenSeq
