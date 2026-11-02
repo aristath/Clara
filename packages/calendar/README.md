@@ -68,3 +68,9 @@ implementation at `45fe1348`; native tests compare those results with generated
 UUIDs normalized. Native fault and concurrency tests cover recovery, atomic
 publication, secure file access, strict snapshots and revision checks across
 normalization. Clara integration tests cover routes, tools, sync and occurrences.
+
+## Calendar synchronization
+
+The [sync subpackage](sync/README.md) owns two-way reconciliation and the existing
+calendar-sync link files. Agenda composes it with the same event engine; Core
+keeps MCP transport, application timers, cancellation, and status presentation.

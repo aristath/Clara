@@ -18,6 +18,7 @@ import (
 	automations "github.com/aristath/go-automations"
 	calendar "github.com/aristath/go-calendar"
 	events "github.com/aristath/go-calendar/store"
+	calendarsync "github.com/aristath/go-calendar/sync"
 	j "github.com/aristath/go-storage/jsonvalue"
 	todos "github.com/aristath/go-todos"
 )
@@ -32,16 +33,18 @@ func integer(v any) bool  { return j.SafeInteger(v) }
 func encode(v any) []byte { data, _ := j.Marshal(v, false); return data }
 
 type Engine struct {
-	Automations *automations.Engine
-	Events      *events.Engine
-	Todos       *todos.Engine
-	Calculator  string
-	mu          sync.Mutex
-	pending     map[string]context.CancelFunc
+	Automations  *automations.Engine
+	Events       *events.Engine
+	Todos        *todos.Engine
+	CalendarSync *calendarsync.Engine
+	Calculator   string
+	mu           sync.Mutex
+	pending      map[string]context.CancelFunc
 }
 
 func NewEngine(calculator string) *Engine {
 	e := &Engine{Events: events.NewEngine(), Todos: todos.NewEngine(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
+	e.CalendarSync = calendarsync.NewEngine(e.Events.Run)
 	e.Automations = automations.NewEngine()
 	e.Automations.Todos = func(directory string) ([]any, error) {
 		value, err := e.Todos.Run(Object{"op": "query", "directory": directory, "options": Object{"done": false}})
@@ -87,6 +90,10 @@ func (e *Engine) Dispatch(input []byte) <-chan []byte {
 		return completed(nil, errors.New("Expected agenda request"))
 	}
 	switch text(q["domain"]) {
+	case "calendar-sync":
+		result := make(chan []byte, 1)
+		go func() { result <- Reply(e.CalendarSync.Run(q), nil) }()
+		return result
 	case "automations":
 		return e.Automations.Dispatch(input)
 	case "events":

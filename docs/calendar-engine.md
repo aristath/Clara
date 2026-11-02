@@ -19,9 +19,10 @@ automation execution, authorization, and notification delivery.
 | Previous/next scheduled instant                                 | Time automations                             | Scheduler integration tests                      |
 | Ordered bounded pages, cancellation                             | Event tools, calendar, context and scheduler | Dense-series and process cancellation tests      |
 
-[Calendar sync through Evolution](calendar-sync.md) is owned by Clara outside
-the calculation engine. The Go package also provides the iCalendar wire-format
-conversion. Provider identifiers do not control native recurrence.
+[Calendar sync through Evolution](calendar-sync.md) uses the Go package's
+`sync` subpackage for reconciliation and durable sync links through agenda.
+Core retains MCP communication and timers. The package also provides iCalendar
+wire-format conversion. Provider identifiers do not control native recurrence.
 
 The implementation uses the established
 [rrule-go](https://github.com/teambition/rrule-go) recurrence iterator. Its source
@@ -85,8 +86,9 @@ their snapshots into the calendar view. Event-only occurrence queries and the
 combined view share native range handling, paging and cancellation. Requests select `domain: "events"`,
 `"todos"` or `"calendar"`. Synchronous reads and asynchronous mutations retain
 the existing application interface, file layouts and redo recovery. No separate
-service or fallback engine is needed. Evolution sync still runs in Clara and
-reads strict native event snapshots.
+service or fallback engine is needed. The `calendar-sync` domain reconciles
+strict event snapshots through that same writer; Core performs remote MCP calls
+between native operations without holding event-store locks.
 
 `data/calendar.json` configures the application timezone, request/reply byte
 safeguards and the default page size. The shipped safeguards allow 256 MiB requests and 128 MiB replies; the
