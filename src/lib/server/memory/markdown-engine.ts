@@ -1,4 +1,3 @@
-import { standaloneMemory } from "./user-history"
 import { memoryOperation } from "./consolidation-ledger"
 import { spawn } from "node:child_process"
 import { join } from "node:path"
@@ -232,10 +231,7 @@ export class MarkdownMemoryEngine {
 						).items.map((hit) => hit.id)
 			const docs = await this.raw("get-many", { ids }, options)
 			const bodies = Object.fromEntries(
-				docs.items.map((doc) => [
-					doc.record.id,
-					{ hash: doc.hash, text: standaloneMemory(doc.record.body ?? "")?.text ?? doc.record.body ?? "" },
-				]),
+				docs.items.map((doc) => [doc.record.id, { hash: doc.hash, text: doc.record.body ?? "" }]),
 			)
 			payload = JSON.stringify({
 				queries:

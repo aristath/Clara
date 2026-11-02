@@ -116,8 +116,7 @@ storage, scan records, or contact an embedding service.
 
 Native tools and the existing HTTP/UI adapter share the Markdown engine and durable
 publication path. New writes do not attach original accounts or source-chat references.
-Existing attached bytes remain unchanged until the user's separate manual cleanup;
-there is no evidence editor or attachment API.
+Memory bodies contain literal standalone text; there is no evidence editor or attachment API.
 
 HTTP list/create use `/api/memory/memories`; get/update/delete use
 `/api/memory/memories/<id>`. HTTP uses `content`, optional `title`, `kind`,

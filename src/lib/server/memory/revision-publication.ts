@@ -2,7 +2,6 @@ import type { EngineDocument, MarkdownRecord, MemoryValue, MarkdownMemoryEngine 
 import type { MemoryRevision, RevisionPlan } from "./revision-model"
 import { validateMemoryRevision } from "./revision-model"
 import { memoryText } from "./records"
-import { standaloneMemory } from "./user-history"
 import { digest, publicationDigest } from "./record-digest"
 import { memoryId } from "./identity"
 import { subjectLabels, subjectKey, textLabels } from "./revision-candidates"
@@ -62,15 +61,6 @@ function recordFor(
 	incoming?: EngineDocument,
 ): MarkdownRecord & { id: string } {
 	const documents = incoming ? [...inputs, incoming] : inputs
-	const sources = unique(documents.flatMap((d) => d.record.sources ?? []))
-	// Existing attachment bytes are opaque stored content until the user's manual cleanup.
-	const tails = unique(
-		documents.flatMap((d) => {
-			const body = d.record.body ?? "",
-				memory = standaloneMemory(body)
-			return memory ? [body.slice(memory.endOffset)] : []
-		}),
-	)
 	const text = revision.text
 	const title = revision.title.trim()
 	let metadata: Record<string, unknown> = {}
@@ -82,10 +72,7 @@ function recordFor(
 	const record: MarkdownRecord & { id: string } = {
 		...structuredClone(winner.record),
 		title,
-		body: tails.length
-			? `\n${title ? `# ${title}\n\n` : ""}## Memory\n\n<!-- clara-memory-summary-bytes:${Buffer.byteLength(text, "utf8")} -->\n${text}${tails.join("\n")}`
-			: text,
-		sources,
+		body: text,
 		links: unique(documents.flatMap((d) => d.record.links ?? [])),
 		extra: { ...winner.record.extra, ...(Object.keys(metadata).length ? { metadata } : {}) },
 	}
