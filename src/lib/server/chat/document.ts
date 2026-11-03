@@ -5,6 +5,9 @@ import type { FileChatMetadata, MarkdownChat } from "./markdown.ts"
 export function documentPath(directory: string, id: string): string {
 	return conversationQuery({ op: "path", directory, id })
 }
+export function confirmDocumentPublication(directory: string, id: string): void {
+	conversationQuery({ op: "confirm-publication", directory, id })
+}
 export function documentFiles(directory: string): { id: string; path: string }[] {
 	return conversationQuery<{ id: string; path: string }[]>({ op: "files", directory }).sort((a, b) =>
 		a.id.localeCompare(b.id),

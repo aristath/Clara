@@ -2,6 +2,7 @@ import { loadDeviceSettings } from "../core/settings"
 import { isInternalSessionMetadata } from "./internal-sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
+import { confirmDocumentPublication } from "./document.ts"
 import { getChatRunRecord } from "../observability/chat-run-history"
 import {
 	queuedRecords,
@@ -20,7 +21,6 @@ import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 import { parseSessionMetadata } from "./privacy"
-import { cancelFollowUp } from "./follow-up-store"
 
 export interface QueuedChatMessage {
 	id: number
@@ -73,6 +73,8 @@ export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 			!queueContentMatches(existing, serializeContent(input.content))
 		)
 			throw new QueueConflictError("requestId was already used for a different message")
+		confirmDocumentPublication(chatStore().directory, existing.session_id)
+		users.add(currentUserId())
 		return view(existing)
 	}
 	const sessionId = input.sessionId ?? createChatSession(undefined).id
@@ -88,7 +90,6 @@ export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 		error: null,
 		created_at: Date.now(),
 	})
-	cancelFollowUp(chatStore().directory, sessionId)
 	users.add(currentUserId())
 	return view(row)
 }

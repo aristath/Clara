@@ -1,5 +1,5 @@
 import { isInternalSessionMetadata } from "./internal-sessions.ts"
-import { invalidateFollowUp } from "./follow-up-store.ts"
+import { cancelFollowUp } from "./follow-up-store.ts"
 import { recordReplyChanges } from "./read-state.ts"
 import { clearMessageEmbeddings, pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
@@ -201,7 +201,6 @@ export class FileChatStore {
 		} catch {
 			/* Explicit archive repair must work even when the previous file is unreadable. */
 		}
-		if (this.liveEnabled) invalidateFollowUp(this.directory, chat, previousMessages)
 		const retained = new Set(chat.messages.map((message) => message.id))
 		const removed = previousMessages?.filter((message) => !retained.has(message.id)) ?? []
 		if (removed.some((message) => message.state === "final")) {
@@ -255,6 +254,8 @@ export class FileChatStore {
 			if (message.state === "streaming") message.content = { version: message.content.version, parts: [] }
 		inheritDocumentRevision(chat, durable)
 		const canonical = writeDocument(this.directory, durable, createOnly, expectedSha256)
+		if (canonical.state) chat.state = structuredClone(canonical.state)
+		else delete chat.state
 		Object.assign(chat.metadata, {
 			revision: canonical.metadata.revision,
 			created_at: canonical.metadata.created_at,
@@ -429,6 +430,7 @@ export class FileChatStore {
 	}
 
 	delete(id: string): boolean {
+		cancelFollowUp(this.directory, id)
 		const chat = this.read(id)
 		if (!chat) return false
 		const pending = [chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})]

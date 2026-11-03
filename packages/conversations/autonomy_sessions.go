@@ -3,6 +3,7 @@ package conversations
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,9 +197,6 @@ func (a *autonomyRequest) session() (any, error) {
 			metadata.Set("archived_at", now)
 			metadata.Set("updated_at", now)
 			obj(metadata.Get("meta")).Del("related_memories")
-			if followUp := obj(obj(chat.Get("state")).Get("followUp")); followUp.Get("status") == "pending" || followUp.Get("status") == "claimed" {
-				followUp.Set("status", "cancelled")
-			}
 			a.retry, a.changed = true, true
 			if _, err = Write(root, chat, false, "", str(row.Get("fingerprint"))); err != nil {
 				return nil, err
@@ -250,32 +248,13 @@ func autonomyChatIdle(directory string, q *Object) (bool, error) {
 	if row == nil {
 		return false, errors.New("Autonomy conversation is unavailable; completion will retry")
 	}
-	for _, value := range obj(obj(obj(row.Get("chat")).Get("state")).Get("queue")).Values() {
-		status := obj(value).Get("status")
-		if status == "queued" || status == "running" {
-			return false, nil
-		}
-	}
-	return true, nil
+	pending, err := pendingChatInput(obj(row.Get("chat")), math.Inf(-1))
+	return !pending, err
 }
 func (s *jobStore) autonomyCompleted(q *Object) (any, error) {
-	jobs, err := s.sessionJobs(str(q.Get("sessionId")))
-	if err != nil {
+	_, pending, err := s.sessionWork(str(q.Get("sessionId")), num(q.Get("startedAt")))
+	if err != nil || pending {
 		return nil, err
-	}
-	for _, value := range jobs {
-		job := obj(value)
-		if num(job.Get("createdAt")) < num(q.Get("startedAt")) {
-			continue
-		}
-		record, err := s.files.get(str(job.Get("id")))
-		if err != nil {
-			return nil, err
-		}
-		status := obj(record.Get("event")).Get("status")
-		if !jobTerminal(job) || (job.Get("deliveredAt") == nil && job.Get("status") != "cancelled") || status == "queued" || status == "running" {
-			return nil, nil
-		}
 	}
 	return s.files.now, nil
 }

@@ -1,6 +1,6 @@
 import type { AutonomyKind } from "@clara/shared"
 import { userDataDir, sanitizeUserId } from "../core/users"
-import { autonomyQuery } from "./engine"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 
 export interface AutonomyScope {
 	kind: AutonomyKind
@@ -14,13 +14,18 @@ export interface AutonomySchedule {
 	cycle: { runId: string; startedAt: number; requests: { id: string; minutes: number }[] } | null
 }
 export function restMinutes(value: unknown): number {
-	return autonomyQuery("rest", { value })
+	return conversationStateQuery("rest", { value })
 }
 /** Existing public interface; records and transitions belong to the native owner. */
 export class AutonomyScheduleStore {
 	constructor(private readonly directory: (userId: string) => string = userDataDir) {}
 	private query<T>(command: string, scope: AutonomyScope, fields: Record<string, unknown> = {}): T {
-		return autonomyQuery("schedule", { command, scope, directory: this.directory(scope.userId), ...fields })
+		return conversationStateQuery("schedule", {
+			command,
+			scope,
+			directory: this.directory(scope.userId),
+			...fields,
+		})
 	}
 	read(scope: AutonomyScope): AutonomySchedule | null {
 		return this.query("read", scope)
@@ -41,7 +46,7 @@ export class AutonomyScheduleStore {
 		this.query("defer", scope, { intervalMs, now })
 	}
 	observe<S extends AutonomyScope & { intervalMs: number }>(scopes: S[], now: number): ScheduleObservation<S>[] {
-		return autonomyQuery("observe", {
+		return conversationStateQuery("observe", {
 			entries: scopes.map((scope) => ({
 				scope,
 				directory: this.directory(scope.userId),
@@ -55,10 +60,10 @@ export class AutonomyScheduleStore {
 		fairness: unknown,
 		now: number,
 	): SchedulePlan<S> {
-		return autonomyQuery("plan", { entries, fairness, now })
+		return conversationStateQuery("plan", { entries, fairness, now })
 	}
 	settle<S extends AutonomyScope>(entry: ScheduleObservation<S>, outcome: Record<string, unknown>): number {
-		return autonomyQuery("settle", { entry, ...outcome })
+		return conversationStateQuery("settle", { entry, ...outcome })
 	}
 }
 export interface ScheduleObservation<S extends AutonomyScope> {

@@ -1,16 +1,16 @@
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths.ts"
-import { autonomyQuery } from "./engine.ts"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 
 export const SUBCONSCIOUS_TOPICS_DIR = join(CLARA_DIR, "subconscious-topics")
 export function validTopicName(name: unknown): name is string {
-	return autonomyQuery("topic", { command: "valid", name })
+	return conversationStateQuery("topic", { command: "valid", name })
 }
 export function topicKey(name: string): string {
-	return autonomyQuery("topic", { command: "key", name })
+	return conversationStateQuery("topic", { command: "key", name })
 }
 function topic<T>(command: string, directory: string, fields: Record<string, unknown> = {}): T {
-	return autonomyQuery("topic", { command, directory, ...fields })
+	return conversationStateQuery("topic", { command, directory, ...fields })
 }
 export function topicPath(name: string, directory = SUBCONSCIOUS_TOPICS_DIR): string {
 	return topic("path", directory, { name })

@@ -4,11 +4,15 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 
-it.each(["normal", "locked", "inner", "autonomy", "reminder", "worker"])(
+it.each(["normal", "damaged-follow-up", "locked", "inner", "autonomy", "reminder", "worker"])(
 	"discovers and retains native chat_follow_up only in eligible conversations: %s",
 	async (kind) => {
 		fixtureSession(chatStore(), kind)
-		if (kind !== "normal")
+		if (kind === "damaged-follow-up")
+			chatStore().update(kind, (chat) => {
+				;(chat.state ??= {}).followUp = false
+			})
+		else if (kind !== "normal")
 			chatStore().update(kind, (chat) => {
 				if (kind === "locked") chat.metadata.meta.privacy = { private: true }
 				else
@@ -36,7 +40,7 @@ it.each(["normal", "locked", "inner", "autonomy", "reminder", "worker"])(
 				release: () => Promise.resolve(),
 			},
 		})
-		const eligible = kind === "normal"
+		const eligible = kind === "normal" || kind === "damaged-follow-up"
 		expect(
 			exposure.availableDefinitions!().some((d) => d.type === "function" && d.function.name === "chat_follow_up"),
 		).toBe(eligible)

@@ -3,6 +3,7 @@ package conversations
 import (
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -72,6 +73,16 @@ func runJobRequest(request *Object) (any, error) {
 		idle, err := autonomyChatIdle(f.chats, obj(facts[0]))
 		if err != nil || !idle {
 			return New("value", nil), err
+		}
+	}
+	if method == "followUpPlan" {
+		facts := arr(request.Get("args"))
+		if len(facts) == 0 {
+			return nil, errors.New("Follow-up observations are required")
+		}
+		ready, result, err := followUpStep(f.chats, obj(facts[0]), nil)
+		if err != nil || !ready {
+			return New("value", result), err
 		}
 	}
 	f.now = num(request.Get("now"))
@@ -180,6 +191,17 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return s.result(id)
 	case "listMetadata":
 		return s.listMetadata(at(0))
+	case "followUpPlan":
+		_, result, err := followUpStep(f.chats, obj(at(0)), s)
+		return result, err
+	case "thoughtPending":
+		q := obj(at(0))
+		idle, err := autonomyChatIdle(f.chats, q)
+		if err != nil || !idle {
+			return !idle, err
+		}
+		_, pending, err := s.sessionWork(str(q.Get("sessionId")), math.Inf(-1))
+		return pending, err
 	case "autonomyComplete":
 		return s.autonomyCompleted(obj(at(0)))
 	case "sessionJobs":

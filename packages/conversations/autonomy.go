@@ -25,6 +25,11 @@ var autonomyMutex sync.Mutex
 func autonomy(r *Object) any {
 	autonomyMutex.Lock()
 	defer autonomyMutex.Unlock()
+	if numbers, ok := r.Get("numbers").([]any); ok {
+		if _, err := j.DecodeSpecialNumbers(r, numbers); err != nil {
+			return New("error", err.Error())
+		}
+	}
 	guard := obj(clone(r.Get("guard")))
 	if guard == nil {
 		guard = New("directories", New(), "files", New())
@@ -41,7 +46,9 @@ func autonomy(r *Object) any {
 			reply.Set("errno", -int(errno))
 		}
 	}
-	return reply
+	safe, numbers := j.EncodeSpecialNumbers(reply)
+	obj(safe).Set("numbers", numbers)
+	return safe
 }
 
 func autonomyHash(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(j.UTF8(text)))) }
@@ -71,6 +78,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "follow-up":
+		return a.followUp()
 	case "scope":
 		_, _, err := a.sessionID()
 		return nil, err
