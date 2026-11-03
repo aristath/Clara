@@ -70,17 +70,35 @@ it("derives edit dimensions from its one source without default identity", () =>
 	})
 
 })
-it("honors disabled styling and Qwen's own defaults", () => {
-	const result = compose({
-		prompt: "Teapot",
-		entities: [],
-		model: "qwen-image-2.1",
-		transparent_background: true,
-	}).result
-	expect(result).toMatchObject({ prompt: "Teapot", steps: 25, guidance: 1, transparent_background: true })
-	expect(result).not.toHaveProperty("style")
+it("keeps styling independent of exact adapter selection", () => {
+	const empty = compose({ prompt: "Teapot", adapters: [], style: "retroanime" }).result
+	expect(empty.adapters).toEqual([])
+	expect(empty.style).toMatchObject({ id: "retroanime" })
+	const selected = compose({ prompt: "Teapot", adapters: ["realism-engine"], style: "none" }).result
+	expect(selected.adapters).toEqual([
+		expect.objectContaining({ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.7 }),
+	])
+	expect(selected).not.toHaveProperty("style")
 	expect(compose({ prompt: "Scene", style_strength: 0 }).result).not.toHaveProperty("style")
+	expect((compose({ prompt: "Scene" }).result.adapters as { id: string }[]).map((a) => a.id)).toEqual([
+		"realism-engine",
+	])
 })
+it.each([
+	["krea", "krea2_moody_v3_fp8.safetensors"],
+	["krea-2-turbo-original-fp8", "krea2_turbo_fp8_scaled.safetensors"],
+	["krea2", "lusty_krea2_q8_0.gguf"],
+	["krea-wild", "wild_krea2_turbo_q8_0.gguf"],
+])("selects %s without changing the adapter choice", (model, filename) => {
+	expect(compose({ prompt: "Teapot", model, adapters: [] }).result).toMatchObject({ model: filename, adapters: [] })
+})
+it("replays frozen adapter strengths instead of today's catalog", () => {
+	const adapters = [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.4 }]
+	const { result } = compose({ prompt: "Scene", adapters: ["realism-engine"], adapter_settings: adapters })
+	expect(result.adapters).toEqual(adapters)
+	expect((result.parameters as Record<string, unknown>).adapters).toEqual(adapters)
+})
+
 it.each([
 	{ width: 1000 },
 	{ width: 4128 },
@@ -88,8 +106,9 @@ it.each([
 	{ seed: -2 },
 	{ guidance: -1 },
 	{ model: "missing" },
-	{ model: "krea", transparent_background: true },
-	{ model: "qwen-image-2.1", style: "retroanime" },
+	{ adapters: ["missing"] },
+	{ adapters: "realism-engine" },
+	{ model: "qwen-image-2.1" },
 ])("rejects unusable settings before rendering: %j", (input) => {
 	expect(() => compose({ prompt: "Scene", ...input })).toThrow()
 })

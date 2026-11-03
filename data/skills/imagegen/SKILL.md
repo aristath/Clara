@@ -1,6 +1,6 @@
 ---
 name: imagegen
-description: Generate images and semantic edits with recipe-selected Krea or Qwen on Clara's RTX 3090. Shared appearance comes from the visual-identity playbook.
+description: Generate images and semantic edits with recipe-selected Krea on Clara's RTX 3090. Shared appearance comes from the visual-identity playbook.
 ---
 
 Use `generate_image` with a `prompt` describing the scene, pose, clothing,
@@ -22,16 +22,18 @@ and `playbook.js`/`files.mjs` for image preparation. Core handles durable backen
 jobs, source bytes, storage and delivery. User overrides take effect without
 restarting Core. Edit `visual-identity/recipe.json` to evolve saved appearances.
 
-`model` is optional: `krea` (Quiho Moody Krea2 Mix v3), `krea2`, or `qwen-image-2.1`.
+`model` is optional: `krea` (Moody v3 FP8), `krea-2-turbo-original-fp8`,
+`krea2`, or `krea-wild`. Every model uses Quiho abliterated FP8 text
+encoding and the original Krea VAE. Qwen is not an image-tool option.
 Omission uses the recipe. Generation uses text inputs only. Editing uses one
 source image; Krea automatically loads ReID and exposes `reid_strength` to control
 likeness preservation. Krea supports the catalog's style LoRAs with a separate
 style strength. Selecting a style appends its
-trigger; `style: "none"` disables it. Qwen does not accept Krea styles.
+trigger; `style: "none"` disables it.
 
 Sampling defaults come from the selected model's recipe entry. Width, height,
 steps, guidance, seed, sampler, scheduler and negative_prompt can be overridden.
-Native transparency requires Qwen. There is no mask or img2img strength control.
+Krea output is opaque. There is no mask or img2img strength control.
 Generative edits do not guarantee pixel preservation; use an image-processing
 program for exact cropping/resizing/compositing, then attach the result.
 
@@ -39,5 +41,8 @@ Images execute as durable background jobs. Wait for their existing receipt with
 `tool_job_status`/`tool_job_wait`; cancel with `tool_job_cancel`. Do not resubmit an
 accepted or uncertain request. Successful tools save and attach their image;
 do not call `attach_image` again. `view_image` loads pixels for inspection.
-Prompts contain only the supplied identity, scene, explicit format request (Qwen)
-and selected style trigger; no automatic content filters or safety prompts.
+Prompts contain only the supplied identity, scene and selected style trigger; no automatic content filters or safety prompts.
+
+`adapters` selects an exact list containing `realism-engine`. Omit it for the
+recipe default (Realism Engine); use `[]` to disable it. Style and editing ReID
+remain independent. `adapters.json` owns its filename and strength.

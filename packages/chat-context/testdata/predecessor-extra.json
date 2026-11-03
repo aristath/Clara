@@ -4454,7 +4454,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -4516,7 +4516,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -4649,7 +4649,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -4712,7 +4712,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -4845,7 +4845,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -4908,7 +4908,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -5939,7 +5939,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6002,7 +6002,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6138,7 +6138,7 @@
 					"tools": []
 				}
 			],
-			"value": 87049
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6202,7 +6202,7 @@
 					"tools": []
 				}
 			],
-			"value": 87049
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6338,7 +6338,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6402,7 +6402,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6437,7 +6437,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6500,7 +6500,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6636,7 +6636,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6700,7 +6700,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6836,7 +6836,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6900,7 +6900,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -6935,7 +6935,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -6998,7 +6998,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -7134,7 +7134,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -7198,7 +7198,7 @@
 					"tools": []
 				}
 			],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "completion-budget",
@@ -7334,7 +7334,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "budget-model-request",
@@ -7398,7 +7398,7 @@
 					"tools": []
 				}
 			],
-			"value": 64000
+			"value": 32768
 		}
 	],
 	"numbers": [

@@ -146,3 +146,15 @@ it("requires the saved model ID instead of guessing from a checkpoint filename",
 	p.parameters!.style = null
 	expect(canRegenerateMedia("image/png", p)).toBe(false)
 })
+
+it.each([
+	{ adapters: [] },
+	{ adapters: [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.4 }] },
+])("preserves exact saved adapter settings: %j", ({ adapters }) => {
+	const p = image()
+	p.parameters!.adapters = adapters
+	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({
+		adapters: adapters.map((a) => a.id),
+		adapter_settings: adapters,
+	})
+})

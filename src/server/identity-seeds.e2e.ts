@@ -720,17 +720,19 @@ it("runs native generation through text identity and editable recipe defaults", 
 		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
-	const qwen = await nativeImage("generate_image", {
+	const originalTurbo = await nativeImage("generate_image", {
 		prompt: "A teapot",
 		entities: [],
-		model: "qwen-image-2.1",
+		model: "krea-2-turbo-original-fp8",
+		style: "none",
+		adapters: [],
 		seed: 0,
 	})
-	expect(qwen.ok, qwen.text).toBe(true)
+	expect(originalTurbo.ok, originalTurbo.text).toBe(true)
 	expect(generations.at(-1)).toMatchObject({
-		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+		model: "krea2_turbo_fp8_scaled.safetensors",
 		prompt: "A teapot",
-		steps: 25,
+		steps: 8,
 		seed: 0,
 	})
 })
@@ -914,12 +916,18 @@ it("forwards model and style overrides and sampling options", async () => {
 		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
-	const qwen = await generateClara({ prompt: "An empty beach", entities: [], model: "qwen-image-2.1" })
-	expect(qwen.result.ok, qwen.result.text).toBe(true)
-	expect(generations.at(-1)).toMatchObject({
-		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
-		steps: 25,
+		entities: [],
+		model: "krea-2-turbo-original-fp8",
+		style: "none",
+		adapters: ["realism-engine"],
+	})
+	expect(originalTurbo.result.ok, originalTurbo.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "krea2_turbo_fp8_scaled.safetensors",
+		prompt: "An empty beach",
+		steps: 8,
 		sourceImage: undefined,
 	})
 })
@@ -937,8 +945,8 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 			default_model: string
 			models: Record<string, { steps: number }>
 		}
-		recipe.default_model = "qwen-image-2.1"
-		recipe.models["qwen-image-2.1"].steps = 31
+		recipe.default_model = "krea-2-turbo-original-fp8"
+		recipe.models["krea-2-turbo-original-fp8"].steps = 31
 		writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(recipe))
 		const definitionsPath = join(imageFolder, "tools.json")
 		const definitions = JSON.parse(readFileSync(definitionsPath, "utf8")) as {
@@ -960,10 +968,10 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
 			),
 		)
-		const completed = { result: await nativeImage("generate_image", { prompt: "Scene" }) }
+		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", style: "none" }) }
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({
-			model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+			model: "krea2_turbo_fp8_scaled.safetensors",
 			steps: 31,
 			prompt: identity.identities[0].description + "\n\nScene Custom workflow.",
 		})

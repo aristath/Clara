@@ -26,7 +26,7 @@ and recipe hash used.
 The editable `generate-clara-image/recipe.json` defines the default model, model
 sampling defaults, default style and adapter strengths. Initially Krea is the
 default, with Realism Engine at 0.7 and `softwatercolor`
-(Art Deco watercolor) as its default style at strength 1. `model` can choose `krea`, `krea2` or `qwen-image-2.1`.
+(Art Deco watercolor) as its default style at strength 1. `model` can choose `krea`, `krea-2-turbo-original-fp8`, `krea2` or `krea-wild`.
 `style` chooses an adapter from `styles.json`; its trigger phrase is appended
 without rewriting the scene. `style: "none"` disables styling.
 

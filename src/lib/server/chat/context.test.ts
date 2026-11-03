@@ -395,9 +395,9 @@ describe("chat context", () => {
 			workspace: settings.workspace,
 		})
 
-		expect(prompt).not.toContain("Attached images")
+		expect(prompt).not.toContain("Attached image files are available to your tools at these paths")
 		expect(prompt).not.toContain("local_path")
-		expect(prompt).not.toContain("edit_image")
+		expect(prompt).toContain("edits use edit_image with instruction")
 		expect(prompt).toContain(settings.workspace)
 	})
 
@@ -587,7 +587,7 @@ it("places shortcode guidance immediately after SOUL at the beginning of the mod
 	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline actions/)
 	expect(prompt.indexOf("## Your inline actions")).toBeLessThan(prompt.indexOf("USER_AFTER"))
 	expect(prompt).not.toContain("expected_revision")
-	expect(prompt).toContain("All properties have defaults")
+	expect(prompt).toContain("For an inline element, use the minimal form shown in its guide")
 	await prepared.mcpLease.release()
 })
 
