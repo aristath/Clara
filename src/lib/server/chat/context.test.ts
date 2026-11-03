@@ -34,6 +34,9 @@ vi.mock("../memory/context", () => ({
 	loadRecollections: vi.fn(() => Promise.resolve(new Map())),
 }))
 
+// Private reflection projection has dedicated real-store integration checks.
+vi.mock("../inner-voice/store", () => ({ innerObservations: () => [] }))
+
 vi.mock("../events/context", () => ({
 	formatEventContext: vi.fn(() => "Near-now event."),
 }))

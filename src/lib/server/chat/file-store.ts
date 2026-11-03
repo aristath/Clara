@@ -86,6 +86,13 @@ export class FileChatStore {
 		return join(this.directory, `${id}.md`)
 	}
 
+	/** Trusted live content for native decisions while the canonical row is streaming. */
+	streamingSnapshot(id: string): { fingerprint: string | null; messages: FileChatMessage[] } | undefined {
+		const messages = this.liveEnabled ? liveMessages.get(this.liveKey(id)) : undefined
+		if (!messages?.size) return undefined
+		return { fingerprint: this.historyRevision(id), messages: structuredClone([...messages.values()]) }
+	}
+
 	read(id: string): MarkdownChat | null {
 		const chat = this.readCached(id)
 		if (!chat || chat.metadata.meta.deleted) return null
@@ -297,8 +304,11 @@ export class FileChatStore {
 	}
 
 	/** Native metadata edits are observed through existing fingerprints and subscriptions. */
-	notifyNativeSessionChange(): void {
-		if (this.liveEnabled) publishSessionChange()
+	notifyNativeSessionChange(finalizedSessionId?: string): void {
+		if (this.liveEnabled) {
+			if (finalizedSessionId) publishMessageFinalized(this, finalizedSessionId)
+			publishSessionChange()
+		}
 	}
 	session(id: string): FileSessionRecord | null {
 		const fingerprint = this.historyRevision(id)

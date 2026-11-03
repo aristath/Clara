@@ -25,6 +25,13 @@ the existing conversation writer; there is no separate autonomy executable,
 execution ledger, database or persisted format. Core supplies live run/job facts
 and retains timers, model execution, API/tool wiring and subscriptions.
 
+The same owner handles source-bound private thoughts: session creation, source
+validation, contribution delivery, technical pause/resume/termination, and
+continuation bookkeeping. Core supplies fingerprint-bound live content for
+streaming source messages and presents selected contributions as runtime
+observations. Interrupted creation and delivery reuse the existing conversation
+records, with no companion transcript or delivery ledger.
+
 Core retains native directory observations through worker replacement. Topic
 mutations retain a native fingerprint until publication is acknowledged, so a
 lost reply can be reconciled without overwriting a concurrent edit. Schedule

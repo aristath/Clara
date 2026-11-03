@@ -1,4 +1,13 @@
-import { startThought, thoughtState, updateThought, returnThought, sourcePrompt } from "../inner-voice/store"
+import {
+	startThought,
+	thoughtState,
+	returnThought,
+	thoughtSessions,
+	resumeThought,
+	terminateThought,
+	thoughtSourceContext,
+	persistThought,
+} from "../inner-voice/store"
 import { currentUserId } from "../core/users"
 import { requiredStringArg, type BuiltinTool, type ToolContext } from "./types"
 
@@ -22,24 +31,9 @@ export const innerVoiceTools: BuiltinTool[] = [
 		execute: async (args, ctx) => {
 			if (currentUserId() !== "clara" || ctx?.profile !== "inner_autonomy")
 				throw new Error("Available only during self-directed time.")
-			const { chatStore } = await import("../chat/file-store")
-			if (args.session_id !== undefined) {
-				const id = requiredStringArg(args.session_id, "session_id")
-				const state = thoughtState(id)
-				if (state?.status !== "paused") throw new Error("Only a technically paused thought can be resumed.")
-				if (sourcePrompt(state.source) === null) {
-					updateThought(id, { status: "source_missing" })
-					throw new Error("Source no longer available; thought archived.")
-				}
-				updateThought(id, { status: "active", repetitions: 0, failures: 0, pauseReason: undefined })
-			}
-			const sessions = chatStore()
-				.sessions()
-				.filter((s) => s.archived_at === null)
-				.flatMap((s) => {
-					const state = thoughtState(s.id)
-					return state ? [{ id: s.id, status: state.status, reason: state.pauseReason }] : []
-				})
+			const id = args.session_id === undefined ? undefined : requiredStringArg(args.session_id, "session_id")
+			if (id !== undefined) await resumeThought(id)
+			const sessions = await persistThought(() => thoughtSessions())
 			return { ok: true, text: JSON.stringify(sessions) }
 		},
 	},
@@ -57,11 +51,12 @@ export const innerVoiceTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args, ctx) => {
+		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
 			if (ctx?.profile && ctx.profile !== "chat")
 				throw new Error("Private thoughts start only from a foreground conversation.")
-			const sessionId = startThought(requiredStringArg(args.content, "content"), ctx ?? {})
+			const content = requiredStringArg(args.content, "content")
+			const sessionId = await persistThought((recovering) => startThought(content, ctx ?? {}, recovering))
 			return {
 				ok: true,
 				text: "Thought saved for private reflection.",
@@ -80,8 +75,9 @@ export const innerVoiceTools: BuiltinTool[] = [
 				parameters: { type: "object", properties: { content: { type: "string" } }, required: ["content"] },
 			},
 		},
-		execute: (args, ctx) => {
-			returnThought(privateSession(ctx), requiredStringArg(args.content, "content"))
+		execute: async (args, ctx) => {
+			const text = requiredStringArg(args.content, "content")
+			await persistThought(() => returnThought(privateSession(ctx), text))
 			return { ok: true, text: "Thought handed back; private session archived." }
 		},
 	},
@@ -96,10 +92,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 				parameters: { type: "object", properties: {} },
 			},
 		},
-		execute: (_args, ctx) => {
-			const id = privateSession(ctx)
-			const state = thoughtState(id)!
-			if (state.status === "active") updateThought(id, { status: "terminated" })
+		execute: async (_args, ctx) => {
+			await persistThought(() => terminateThought(privateSession(ctx)))
 			return { ok: true, text: "Private thought session archived." }
 		},
 	},
@@ -114,20 +108,10 @@ export const innerVoiceTools: BuiltinTool[] = [
 				parameters: { type: "object", properties: {} },
 			},
 		},
-		execute: async (_args, ctx) => {
-			const state = thoughtState(privateSession(ctx))!
-			if (sourcePrompt(state.source) === null) throw new Error("Source context is no longer available.")
-			const { chatStore } = await import("../chat/file-store")
-			const { searchableMessageText } = await import("../chat/search")
-			const rows = chatStore(state.source.userId).messages(state.source.sessionId, { includeStreaming: true })
-			const index = rows.findIndex((m) => m.id === state.source.messageId)
-			if (index < 0) throw new Error("Source context is no longer available.")
+		execute: (_args, ctx) => {
 			return {
 				ok: true,
-				text: rows
-					.slice(Math.max(0, index - 2), index + 1)
-					.map((m) => `${m.role}: ${searchableMessageText(m.content, false, m.role)}`)
-					.join("\n\n"),
+				text: thoughtSourceContext(privateSession(ctx)),
 			}
 		},
 	},
