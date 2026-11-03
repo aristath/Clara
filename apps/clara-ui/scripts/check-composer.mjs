@@ -289,10 +289,10 @@ try {
 
 	assert.equal(await page.locator("header").count(), 0)
 	assert.equal(await page.locator("footer.clara-systembar").count(), 1)
-	assert.equal(await page.getByRole("button", { name: /listening|microphone/i }).count(), 0)
+	assert.equal(await page.getByRole("button", { name: "Pause listening", exact: true }).isVisible(), false)
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: multiline/Enter; emoji; slash commands/model; attachment picker/upload/removal; retry retains request ID across reload; streaming, active-run steering, Stop/New thought, cursor-based reconnect; mobile bottom layout; no voice controls or JavaScript errors.",
+		"PASS: multiline/Enter; emoji; slash commands/model; attachment picker/upload/removal; retry retains request ID across reload; streaming, active-run steering, Stop/New thought, cursor-based reconnect; mobile bottom layout; idle listening controls remain hidden; no JavaScript errors.",
 	)
 } finally {
 	await browser.close()

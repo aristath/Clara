@@ -1,6 +1,6 @@
 import { Mic, Volume2 } from "lucide-react"
 
-const thresholds = [-54, -42, -34, -28, -22, -16, -12, -8, -4, -1]
+import { audioLevelBands } from "../audio-level-stream"
 
 export function AudioLevelMeter({
 	direction,
@@ -27,7 +27,7 @@ export function AudioLevelMeter({
 			title={available ? label : direction === "input" ? "Microphone inactive" : `${label} unavailable`}
 		>
 			<div className="audio-level-leds" aria-hidden="true">
-				{thresholds.map((threshold, index) => (
+				{audioLevelBands.map((threshold, index) => (
 					<span
 						key={threshold}
 						className={`audio-level-led ${direction === "input" ? "input-led" : "playback-led"}`}

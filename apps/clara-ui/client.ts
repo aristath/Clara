@@ -33,3 +33,13 @@ export { resourceValue, resourceSeverity } from "../clara-web/src/shell/resource
 export { attachmentDetail } from "../clara-web/src/features/chat/composer/attachment-detail"
 
 export { contextMessageView } from "../clara-web/src/features/chat/context-message"
+
+export { createVoiceFocus } from "../clara-web/src/features/chat/voice-focus-controller"
+export { readVoicePause, subscribeVoicePause } from "../clara-web/src/features/chat/voice-pause-storage"
+export { voiceStatusLabel, voicePreview } from "../clara-web/src/features/chat/voice-status-label"
+export { observeAudioLevel, audioLevelBands } from "../clara-web/src/features/chat/audio-level-stream"
+export {
+	browserPeak,
+	registerPlaybackAudio,
+	registerStreamingAudio,
+} from "../clara-web/src/features/chat/playback-analysis"
