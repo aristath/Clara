@@ -34,18 +34,14 @@ export function splitExecutionArguments(input: Record<string, unknown>): {
 	return { args, options: value }
 }
 
-export function executionResources(name: string, args: Record<string, unknown>, userId: string): string[] {
+export function executionResources(name: string, userId: string): string[] {
 	const resource = toolExecutionPolicy(name).resource
 	if (!resource) return []
 	if (resource === "gpu") return ["host:gpu-b60"]
 	if (resource === "asr") return ["host:asr-files"]
 	if (resource === "browser") return ["host:firefox"]
 	if (resource === "sentinel" || resource === "wallet") return [`server:${resource}`]
-	if (resource === "mail") return [`${userId}:mail:${resourceValue(args.account)}`]
 	return [`${userId}:${resource}`]
-}
-function resourceValue(value: unknown): string {
-	return typeof value === "string" || typeof value === "number" ? String(value) : "default"
 }
 
 export function normalizedExecutionArguments(

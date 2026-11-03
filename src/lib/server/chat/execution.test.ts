@@ -705,7 +705,7 @@ describe("chat execution", () => {
 			fixtureSession(chatStore(), "chat")
 			const store = getToolJobStore()
 			const job = store.create({
-				name: "himalaya_message_send",
+				name: "mcp__evolution__send_email",
 				args: {},
 				callId: "send",
 				owner: { userId: currentUserId(), sessionId: "chat", runId: "original", workspace: "/tmp" },

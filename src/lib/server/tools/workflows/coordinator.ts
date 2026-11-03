@@ -162,7 +162,7 @@ export class WorkflowCoordinator {
 									parentJobId: job.id,
 									parentIteration: row.index,
 								},
-								resources: executionResources(body.tool, args, job.owner.userId),
+								resources: executionResources(body.tool, job.owner.userId),
 								dependencies: options.depends_on ?? [],
 							})
 							this.iterations.link(job.id, row.index, { childId: child.id })
