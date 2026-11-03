@@ -60,3 +60,67 @@ console.log(conversationQuery({op:"search-has-words",query:"hello"}))
 		}
 	},
 )
+
+it("recovers published partial output after the owning Node process is killed", () => {
+	const root = mkdtempSync(join(tmpdir(), "clara-chat-core-restart-"))
+	try {
+		const imports = `
+const {FileChatStore}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/chat/file-store.ts")).href)})
+const {conversationStateQuery}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/chat/state-engine.ts")).href)})
+const {recoverFileChats}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/chat/recovery.ts")).href)})
+const files=new FileChatStore(${JSON.stringify(root)},"cold-core",false)
+`
+		const started = spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"--eval",
+				imports +
+					`
+files.create({format:2,id:"chat",name:"Cold restart",name_source:"manual",created_at:10000,updated_at:10000,agent_id:null,archived_at:null,meta:{}})
+const identity={directory:files.directory,sessionId:"chat",runId:"accepted-run",now:10000}
+const run=conversationStateQuery("chatRun",{...identity,command:"create"})
+conversationStateQuery("chatRun",{...identity,command:"flush",messageId:run.messageId,messageCreatedAt:run.createdAt,rootMessageId:run.messageId,contentHash:run.contentHash,events:[{type:"text",text:"Published before Core stopped"},{type:"tool_result",id:"accepted",name:"fixture",result:"Accepted once"}]})
+process.kill(process.pid,"SIGKILL")
+`,
+			],
+			{ encoding: "utf8", timeout: 10000 },
+		)
+		expect(started.error).toBeUndefined()
+		expect(started.signal, started.stderr).toBe("SIGKILL")
+		const recovered = spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"--eval",
+				imports +
+					`
+recoverFileChats(files,20000)
+const chat=files.read("chat")
+const {readFileSync}=await import("node:fs")
+const saved=readFileSync(files.path("chat"),"utf8")
+recoverFileChats(files,21000)
+if(readFileSync(files.path("chat"),"utf8")!==saved)throw new Error("Recovery repeated a publication")
+console.log(JSON.stringify(chat))
+`,
+			],
+			{ encoding: "utf8", timeout: 10000 },
+		)
+		expect(recovered.error).toBeUndefined()
+		expect(recovered.status, recovered.stderr).toBe(0)
+		const chat = JSON.parse(recovered.stdout) as import("./markdown").MarkdownChat
+		expect(chat.messages).toHaveLength(1)
+		expect(chat.messages[0]).toMatchObject({
+			state: "final",
+			content: {
+				parts: [
+					{ type: "text", text: "Published before Core stopped" },
+					{ type: "tool_result", id: "accepted", result: "Accepted once" },
+				],
+			},
+		})
+		expect(chat.state?.runs?.["accepted-run"]).toMatchObject({ status: "interrupted" })
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
+})

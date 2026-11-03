@@ -103,7 +103,7 @@ it.each(["reasoning", "content", "raw-think", "budget"])(
 				client,
 				model: "model",
 				messages: [
-					{ role: "user", content: channel === "budget" ? "word ".repeat(56_000) : "Original user message" },
+					{ role: "user", content: channel === "budget" ? "word ".repeat(68_000) : "Original user message" },
 				],
 				contextWindow: 262_144,
 				tools: [],
@@ -113,7 +113,7 @@ it.each(["reasoning", "content", "raw-think", "budget"])(
 				tokenSeq: 0,
 				signal: run.abort.signal,
 			})
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			expect(action).toHaveBeenCalledOnce()
 			expect(captured).toHaveLength(2)
 			expect(captured[1].messages).toEqual([...captured[0].messages, ...observations])
@@ -149,7 +149,7 @@ it.each(["reasoning", "content", "raw-think", "budget"])(
 			expect(JSON.stringify(streamed)).toContain("Recovered answer")
 			expect(JSON.stringify(streamed)).not.toContain("Provisional")
 		} finally {
-			if (run.status === "running") finishRun(run, "cancelled")
+			if (run.status === "running") void finishRun(run, "cancelled")
 			files.delete(id)
 		}
 	},

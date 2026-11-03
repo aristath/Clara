@@ -36,8 +36,8 @@ Back up this directory with Clara's other data.
 
 Each enabled, valid element automatically gets a hidden correction handler with
 exactly the same name. No tool schema or discovery listing advertises it. This is
-a correction only: calling `image(...)` returns a concise error directing me to
-write `<image>` in response text. A tag or attribute-bearing fragment used as the
+a correction only: calling `video(...)` returns a concise error directing me to
+write `<video>` in response text. A tag or attribute-bearing fragment used as the
 native tool name is recognised too: `display mode="media" asset_id="ID"/` returns
 `Write: <display mode="media" asset_id="ID"/>`, preserving the supplied selection.
 The suggestion is built from the current recipe and escaped as literal markup;
@@ -200,7 +200,7 @@ Matching actions in the retry reuse their original execution; new actions can
 execute normally with a distinct attempt identity. Repeated identical actions
 within one successful attempt retain their separate occurrences.
 
-The UI labels receipts `<image> ✓`, `<image> pending`, or `<image> failed`. Model-facing receipts are separate system-role runtime observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
+The UI labels receipts `<video> ✓`, `<video> pending`, or `<video> failed`. Model-facing receipts are separate system-role runtime observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
 Clara authored the inline action; the harness ran its backend. Backend arguments and
 results remain in collapsed diagnostics rather than appearing as an additional
 ordinary tool call. The same attribution is preserved in loaded and compacted
@@ -232,31 +232,6 @@ silently. Existing recipes can opt quiet actions into continuation with
 `continue_on_result: true`; Clara supplies no extra callback argument.
 Cancelled work is not resumed. Delivery is idempotent, and each receipt retains
 its invocation and pending job ID. Never emit the action again merely to check it.
-
-## Images
-
-The supplied [image recipe](../data/shortcodes/image.json) calls
-`generate-clara-image`, which gets editable text appearances from `visual-identity`.
-`<image>Clara reading by a window</image>` inherits the image playbook's subjects,
-model, style and sampling defaults. `entities='[]'` requests a general image
-without text identity. Other subject names must exist in the visual identity
-recipe.
-
-The supplied [editing recipe](../data/shortcodes/edit_image.json) calls
-`edit_image`. For example,
-`<edit_image input_path="OWNED_ASSET_ID">Change the blouse to blue.</edit_image>`.
-Supply an owned asset ID or local image path, including relative paths. The
-source image establishes appearance. A source image is required. Krea loads ReID automatically; a style such
-as `style="retroanime"` stacks its LoRA and appends its trigger. Both recipes
-expose model/style overrides, adapter strengths and sampling controls. An
-omitted control inherits its target's defaults, without copying those defaults
-into the shortcode. See [Images](./images.md) for supported models and styles.
-
-Install these definitions into `@/shortcodes/` through `shortcode_recipes` with
-the current `expected_revision` (or `"missing"` for a new definition). Installation
-is explicit: the bundled examples never overwrite Clara's live customizations
-automatically. Prior definitions remain in recipe history. After installation,
-edits take effect on the next generation without restarting Core.
 
 ## Extending the vocabulary
 

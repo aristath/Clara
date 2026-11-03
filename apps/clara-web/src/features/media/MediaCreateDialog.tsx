@@ -49,7 +49,7 @@ export function MediaCreateDialog({
 		[kind, setKind] = useState<MediaGenerationKind>(reference ? "video" : "image"),
 		[modelId, setModelId] = useState("")
 	const [prompt, setPrompt] = useState(""),
-		[parameters, setParameters] = useState<Record<string, string | number | boolean>>({}),
+		[parameters, setParameters] = useState<Record<string, string | number | boolean | string[]>>({}),
 		[identities, setIdentities] = useState<string[]>([])
 	const [images, setImages] = useState<string[]>(reference ? [reference.id] : []),
 		[videos, setVideos] = useState<string[]>([]),
@@ -102,7 +102,7 @@ export function MediaCreateDialog({
 			onClose()
 		},
 	})
-	function update(field: MediaGenerationField, value: string | number | boolean) {
+	function update(field: MediaGenerationField, value: string | number | boolean | string[]) {
 		setParameters((previous) => {
 			const next = { ...previous }
 			if (value === "") delete next[field.key]
@@ -118,6 +118,31 @@ export function MediaCreateDialog({
 	}
 	function fieldControl(field: MediaGenerationField) {
 		const value = parameters[field.key]
+		if (field.type === "array") {
+			const selected = Array.isArray(value) ? value : []
+			return (
+				<Stack key={field.key} gap="xs">
+					<Text size="sm" fw={500}>
+						{field.label}
+					</Text>
+					{field.options?.map((option) => (
+						<Switch
+							key={option}
+							label={field.optionLabels?.[option] ?? option}
+							checked={selected.includes(option)}
+							onChange={(event) =>
+								update(
+									field,
+									event.currentTarget.checked
+										? [...selected, option]
+										: selected.filter((id) => id !== option),
+								)
+							}
+						/>
+					))}
+				</Stack>
+			)
+		}
 		if (field.key === "style")
 			return (
 				<Select

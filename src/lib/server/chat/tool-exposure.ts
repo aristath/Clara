@@ -304,13 +304,15 @@ export function createRunToolExposure(input: {
 					userId,
 					profile: input.permissionScope?.profile,
 					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
+					playbookRunId: input.toolContext?.playbookRunId,
 					parentIteration: input.toolContext?.parentIteration ?? owner.parentIteration,
 				},
 				resources: executionResources(name, userId),
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					!workflowNames.has(name) && name !== "run_playbook" && name !== "propose_identity_edit"
+					!workflowNames.has(name) &&
+					!["run_playbook", "propose_identity_edit", "generate_image", "edit_image"].includes(name)
 						? (signal) =>
 								binding.execute(
 									normalized,

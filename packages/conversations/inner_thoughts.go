@@ -39,32 +39,6 @@ func thoughtNumber(value any) float64 {
 	return n
 }
 
-// Only Core's live content supplements streaming messages; canonical metadata,
-// identities and finalized messages always come from the conversation owner.
-func thoughtView(row, live *Object) (*Object, error) {
-	chat := obj(row.Get("chat"))
-	if len(arr(live.Get("messages"))) == 0 {
-		return chat, nil
-	}
-	if !strictEqual(row.Get("fingerprint"), live.Get("fingerprint")) {
-		return nil, stateStorage(errConversationChanged)
-	}
-	messages := append([]any{}, arr(chat.Get("messages"))...)
-	for index, value := range messages {
-		message := obj(value)
-		if message.Get("state") != "streaming" {
-			continue
-		}
-		for _, partial := range arr(live.Get("messages")) {
-			if strictEqual(message.Get("id"), obj(partial).Get("id")) {
-				messages[index] = message.Copy().Merge(New("content", obj(partial).Get("content")))
-				break
-			}
-		}
-	}
-	return chat.Copy().Merge(New("messages", messages)), nil
-}
-
 func thoughtPrompt(chat, source *Object) any {
 	if chat == nil || obj(chat.Get("metadata")).Get("archived_at") != nil {
 		return nil
@@ -102,7 +76,7 @@ func thoughtPrompt(chat, source *Object) any {
 	return nil
 }
 
-func (a *autonomyRequest) thoughtSource(directory string, source, live *Object) (*Object, any, error) {
+func (a *autonomyRequest) thoughtSource(directory string, source *Object) (*Object, any, error) {
 	row, err := a.stateRead(directory, str(source.Get("sessionId")))
 	if err != nil {
 		return nil, nil, err
@@ -113,11 +87,7 @@ func (a *autonomyRequest) thoughtSource(directory string, source, live *Object) 
 		_, err = storage.SnapshotDirectory(directory)
 		return nil, nil, stateStorage(err)
 	}
-	view, err := thoughtView(row, live)
-	if err != nil {
-		return nil, nil, err
-	}
-	return row, thoughtPrompt(view, source), nil
+	return row, thoughtPrompt(obj(row.Get("chat")), source), nil
 }
 
 func (a *autonomyRequest) thoughtUpdate(directory string, row, patch *Object, unset []any) error {
@@ -198,11 +168,7 @@ func (a *autonomyRequest) thoughtStart() (any, error) {
 	if row == nil || truth(definition.Get("deleted")) || thoughtMetadata(definition) || worker(definition) || parseAutonomyMetadata(string(Encode(definition))) != nil || !truth(source.Get("messageId")) || invocation == "" {
 		return nil, errors.New("Private thoughts require a foreground conversation and the runtime identity of their source response.")
 	}
-	view, err := thoughtView(row, obj(a.q.Get("live")))
-	if err != nil {
-		return nil, err
-	}
-	if thoughtPrompt(view, source) == nil {
+	if thoughtPrompt(obj(row.Get("chat")), source) == nil {
 		return nil, errors.New("The originating action is no longer present in this chat.")
 	}
 	if a.q.Get("command") == "prepare-start" {
@@ -245,7 +211,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		return a.thoughtStart()
 	}
 	if command == "source" {
-		_, prompt, err := a.thoughtSource(directory, obj(a.q.Get("source")), obj(a.q.Get("live")))
+		_, prompt, err := a.thoughtSource(directory, obj(a.q.Get("source")))
 		return prompt, err
 	}
 	if command == "list" || command == "candidates" {
@@ -325,7 +291,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		}
 		for _, value := range arr(obj(metadata.Get("meta")).Get("innerContributions")) {
 			entry := obj(value)
-			_, prompt, e := a.thoughtSource(directory, obj(entry.Get("source")), obj(a.q.Get("live")))
+			_, prompt, e := a.thoughtSource(directory, obj(entry.Get("source")))
 			if e != nil {
 				return nil, e
 			}
@@ -411,7 +377,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		if state.Get("status") != "active" {
 			return nil, errors.New("This thought session is no longer active.")
 		}
-		_, prompt, e := a.thoughtSource(sourceDirectory, source, obj(a.q.Get("live")))
+		_, prompt, e := a.thoughtSource(sourceDirectory, source)
 		if e != nil {
 			return nil, e
 		}
@@ -441,7 +407,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		if command == "resume" && state.Get("status") != "paused" {
 			return nil, errors.New("Only a technically paused thought can be resumed.")
 		}
-		origin, prompt, e := a.thoughtSource(sourceDirectory, source, obj(a.q.Get("live")))
+		origin, prompt, e := a.thoughtSource(sourceDirectory, source)
 		if e != nil {
 			return nil, e
 		}
@@ -462,11 +428,7 @@ func (a *autonomyRequest) thought() (any, error) {
 			return nil, a.thoughtUpdate(directory, row, New("status", "active", "repetitions", float64(0), "failures", float64(0)), []any{"pauseReason"})
 		}
 		if command == "source-context" {
-			view, e := thoughtView(origin, obj(a.q.Get("live")))
-			if e != nil {
-				return nil, e
-			}
-			messages := arr(view.Get("messages"))
+			messages := arr(obj(origin.Get("chat")).Get("messages"))
 			for i, value := range messages {
 				if num(obj(value).Get("id")) != thoughtNumber(source.Get("messageId")) {
 					continue

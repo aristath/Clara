@@ -426,34 +426,40 @@ it("polls, checks dependencies and shuts down without reading historical payload
 	await expect(executor.shutdown()).resolves.toBeUndefined()
 })
 
-it("retains an accepted blocking playbook job across graceful shutdown and resumes the same identity", async () => {
-	const first = setup({
-		execute: (_job, signal) =>
-			new Promise((_resolve, reject) =>
-				signal.addEventListener(
-					"abort",
-					() => reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted")),
-					{ once: true },
+it.each(["run_playbook", "generate_image", "edit_image", "image_render"])(
+	"retains accepted %s work across graceful shutdown and resumes the same identity",
+	async (name) => {
+		const first = setup({
+			execute: (_job, signal) =>
+				new Promise((_resolve, reject) =>
+					signal.addEventListener(
+						"abort",
+						() => reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted")),
+						{ once: true },
+					),
 				),
-			),
-		canResume: (job) => job.name === "run_playbook",
-	})
-	const job = first.store.create({
-		name: "run_playbook",
-		args: { playbook_id: "capture" },
-		callId: "capture",
-		owner: { userId: "user-1", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
-		resources: [],
-		dependencies: [],
-	})
-	await first.executor.tick()
-	await settle()
-	await first.executor.shutdown()
-	expect(first.store.get(job.id)?.status).toBe("running")
-	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Original durable capture completed" }))
-	const resumed = new ToolJobExecutor(first.store, { execute, canResume: (item) => item.name === "run_playbook" })
-	executors.push(resumed)
-	await resumed.recover()
-	expect((await resumed.wait(job.id)).result?.text).toBe("Original durable capture completed")
-	expect(execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: job.id }), expect.any(AbortSignal))
-})
+			canResume: (job) => job.name === name,
+		})
+		const job = first.store.create({
+			name,
+			args: { playbook_id: "capture" },
+			callId: "capture",
+			owner: { userId: "user-1", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
+			resources: [],
+			dependencies: [],
+		})
+		await first.executor.tick()
+		await settle()
+		await first.executor.shutdown()
+		expect(first.store.get(job.id)?.status).toBe("running")
+		const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Original durable capture completed" }))
+		const resumed = new ToolJobExecutor(first.store, { execute, canResume: (item) => item.name === name })
+		executors.push(resumed)
+		await resumed.recover()
+		expect((await resumed.wait(job.id)).result?.text).toBe("Original durable capture completed")
+		expect(execute).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id: job.id }),
+			expect.any(AbortSignal),
+		)
+	},
+)

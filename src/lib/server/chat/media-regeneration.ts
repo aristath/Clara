@@ -1,4 +1,4 @@
-import { IMAGE_MODELS } from "../integrations/image-config"
+import { readImageRecipe } from "../integrations/image-recipes"
 import { VIDEO_MODELS, WAN_NUMBERS, WAN_STRINGS } from "../integrations/video-config"
 import type { MediaProvenance } from "./media-records"
 
@@ -14,12 +14,8 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 	const image = mime.startsWith("image/") && ["generate_image", "edit_image"].includes(provenance.tool)
 	const video = mime.startsWith("video/") && ["generate_video", "generate_clara_animation"].includes(provenance.tool)
 	if (!image && !video) throw new Error("This file cannot be regenerated")
-	const savedModel = image ? (p.model_id ?? p.model) : p.model
-	const model =
-		image && typeof savedModel === "string" && !Object.hasOwn(IMAGE_MODELS, savedModel)
-			? Object.entries(IMAGE_MODELS).find(([, value]) => value.name === savedModel)?.[0]
-			: savedModel
-	if (typeof model !== "string" || !Object.hasOwn(image ? IMAGE_MODELS : VIDEO_MODELS, model))
+	const model = image ? p.model_id : p.model
+	if (typeof model !== "string" || !Object.hasOwn(image ? readImageRecipe().recipe.models : VIDEO_MODELS, model))
 		throw new Error("The original generation model is unavailable")
 	for (const key of ["width", "height", "steps", "guidance"])
 		if (typeof p[key] !== "number" || !Number.isFinite(p[key])) throw new Error(`Saved ${key} is unavailable`)
@@ -32,7 +28,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		args.input_path = p.input_path
 	}
 	const keys = image
-		? [...common, "transparent_background"]
+		? [...common]
 		: [
 				...common,
 				"duration_seconds",
@@ -60,7 +56,10 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 			if (reid.strength !== undefined) args.reid_strength = reid.strength
 			else if (p.reid_strength !== undefined) args.reid_strength = p.reid_strength
 		}
-		args.transparent_background = p.transparent_background ?? false
+		if (Array.isArray(p.adapters)) {
+			args.adapters = p.adapters.map((adapter) => object(adapter).id)
+			args.adapter_settings = p.adapters
+		}
 	} else {
 		// Video backend settings already contain the identity-expanded prompt.
 		args.identities = []

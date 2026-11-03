@@ -25,7 +25,7 @@ afterEach(() => {
 	closeJobFiles()
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
-it("publishes only finished streamed text and preserves independent state changes", () => {
+it("publishes streamed text durably and preserves independent state changes", () => {
 	const { files } = setup()
 	const message = files.appendMessage("chat", "assistant", "", { state: "streaming" })!
 	const initial = readFileSync(files.path("chat"), "utf8")
@@ -33,7 +33,7 @@ it("publishes only finished streamed text and preserves independent state change
 		files.updateMessage("chat", message.id, (message) => {
 			message.content = textContent("stream " + i)
 		})
-	expect(readFileSync(files.path("chat"), "utf8")).toBe(initial)
+	expect(readFileSync(files.path("chat"), "utf8")).not.toBe(initial)
 	expect(files.messages("chat", { includeStreaming: true })[0].content).toEqual(textContent("stream 20"))
 	updateDocument(files.directory, "chat", (chat) => {
 		chat.note = "Keep this note"
@@ -62,7 +62,7 @@ it("rejects stale snapshots after another update and after manual edits", () => 
 	expect(() => writeDocument(files.directory, direct)).toThrow(/concurrently/)
 	expect(files.read("chat")?.metadata.name).toBe("Changed manually")
 })
-it("loses only unfinished in-memory text on a cold restart and preserves accepted actions", () => {
+it("retains unfinished canonical text and accepted actions on a cold restart", () => {
 	const { files, jobs } = setup()
 	const empty = files.appendMessage("chat", "assistant", "Uncommitted words", { state: "streaming" })!
 	const source = files.appendMessage("chat", "assistant", "More uncommitted words", { state: "streaming" })!
@@ -76,10 +76,14 @@ it("loses only unfinished in-memory text on a cold restart and preserves accepte
 	})
 	const cold = new FileChatStore(files.directory, "user-1", false)
 	recoverFileChats(cold, 100)
-	expect(cold.messages("chat").some((message) => message.id === empty.id)).toBe(false)
-	expect(cold.messages("chat")[0]).toMatchObject({ id: source.id, state: "final", content: { parts: [] } })
+	expect(cold.messages("chat").some((message) => message.id === empty.id)).toBe(true)
+	expect(cold.messages("chat").find((message) => message.id === source.id)).toMatchObject({
+		id: source.id,
+		state: "final",
+		content: { parts: [{ type: "text", text: "More uncommitted words" }] },
+	})
 	expect(jobs.getMetadata(job.id)?.owner.messageId).toBe(source.id)
-	expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Uncommitted words")
+	expect(readFileSync(files.path("chat"), "utf8")).toContain("Uncommitted words")
 })
 it.each(["revert", "delete"])(
 	"cancels accepted work after %s without executing it or retaining removed context",

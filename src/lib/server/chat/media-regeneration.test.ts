@@ -139,10 +139,22 @@ it("refuses missing inputs, unsupported models, thumbnails and uploads", () => {
 	expect(canRegenerateMedia("image/png", q)).toBe(false)
 })
 
-it("recognises saved checkpoint filenames without requiring metadata changes", () => {
+it("requires the saved model ID instead of guessing from a checkpoint filename", () => {
 	const p = image()
 	delete p.parameters!.model_id
 	p.parameters!.model = "qwen-image-2.1-UC-int8_convrot.safetensors"
 	p.parameters!.style = null
-	expect(mediaRegenerationInput("image/png", p).args.model).toBe("qwen-image-2.1")
+	expect(canRegenerateMedia("image/png", p)).toBe(false)
+})
+
+it.each([
+	{ adapters: [] },
+	{ adapters: [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.4 }] },
+])("preserves exact saved adapter settings: %j", ({ adapters }) => {
+	const p = image()
+	p.parameters!.adapters = adapters
+	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({
+		adapters: adapters.map((a) => a.id),
+		adapter_settings: adapters,
+	})
 })

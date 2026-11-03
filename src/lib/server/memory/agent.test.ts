@@ -72,7 +72,7 @@ it("keeps saving tools out of the worker and confines suggest_memory to its dedi
 		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["suggest_memory"])
 	expect(requests[2].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["memory_publish"])
 	expect(requests[0].messages).toHaveLength(2)
-	expect(requests[0].max_tokens).toBe(64000)
+	expect(requests[0].max_tokens).toBe(32768)
 	const ordinary = getBuiltinToolDefinitions({ agentRunner: () => Promise.resolve("") })
 	expect(
 		ordinary.some((t) => t.type === "function" && ["suggest_memory", "memory_publish"].includes(t.function.name)),

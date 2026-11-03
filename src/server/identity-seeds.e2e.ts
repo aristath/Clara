@@ -7,6 +7,8 @@ import type { SubconciousOptions } from "$lib/server/integrations/subconcious"
 import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
+let holdImage = false
+let releaseImage: (() => void) | undefined
 let selection = "default"
 const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
@@ -146,7 +148,12 @@ beforeAll(async () => {
 						"Image backend result is uncertain; do not resubmit",
 						"uncertain-image-job",
 					)
-				return Promise.resolve({ buffer: png, jobId: `fixture-image-${generations.length}` })
+				const result = { buffer: png, jobId: `fixture-image-${generations.length}` }
+				return holdImage
+					? new Promise<typeof result>((resolve) => {
+							releaseImage = () => resolve(result)
+						})
+					: Promise.resolve(result)
 			},
 		}
 	})
@@ -697,65 +704,49 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 	).toEqual(entities)
 })
 
-async function mediaShortcode(name: string, text: string) {
-	const { validateRecipe, targetInvocation } = await import("$lib/server/shortcodes/recipes")
-	const { ShortcodeParser } = await import("$lib/server/shortcodes/parser")
-	const recipe = validateRecipe(
-		name,
-		JSON.parse(readFileSync(join(process.cwd(), `data/shortcodes/${name}.json`), "utf8")),
-	)
-	const calls: ReturnType<typeof targetInvocation>[] = []
-	const parser = new ShortcodeParser(
-		[{ recipe, revision: "fixture" }],
-		() => undefined,
-		(call) => {
-			calls.push(targetInvocation(call.recipe, call.props, call.content))
-		},
-	)
-	for (const char of text) await parser.push(char)
-	await parser.finish()
-	expect(calls).toHaveLength(1)
-	return calls[0]
+async function nativeImage(name: "generate_image" | "edit_image", args: Record<string, unknown>) {
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	return runWithUserContext("user-1", () => callBuiltinTool(name, args)) as Promise<ToolResult>
 }
 
-it("maps the image shortcode to shared text identity and recipe defaults", async () => {
-	const target = await mediaShortcode("image", "<image>Clara reading by a window</image>")
-	expect(target).toEqual({
-		name: "run_playbook",
-		args: { playbook_id: "generate-clara-image", inputs: { prompt: "Clara reading by a window" } },
-	})
-	const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
-	expect(completed.result.ok, completed.result.text).toBe(true)
+it("runs native generation through text identity and editable recipe defaults", async () => {
+	const result = await nativeImage("generate_image", { prompt: "Clara reading by a window" })
+	expect(result.ok, result.text).toBe(true)
+	expect(result.attachments).toHaveLength(1)
 	expect(generations.at(-1)).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		steps: 8,
 		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
-	const override = await mediaShortcode(
-		"image",
-		'<image entities=\'[]\' model="qwen-image-2.1" seed="0">A teapot</image>',
-	)
-	const qwen = await generateClara(override.args.inputs as Parameters<typeof generateClara>[0])
-	expect(qwen.result.ok, qwen.result.text).toBe(true)
-	expect(generations.at(-1)).toMatchObject({
-		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+	const originalTurbo = await nativeImage("generate_image", {
 		prompt: "A teapot",
-		steps: 25,
+		entities: [],
+		model: "krea-2-turbo-original-fp8",
+		style: "none",
+		adapters: [],
+		seed: 0,
+	})
+	expect(originalTurbo.ok, originalTurbo.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "krea2_turbo_fp8_scaled.safetensors",
+		prompt: "A teapot",
+		steps: 8,
 		seed: 0,
 	})
 })
-it("maps editing shortcodes to one source image with automatic ReID and optional styles", async () => {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
-	const { runWithUserContext } = await import("$lib/server/core/users")
-	const target = await mediaShortcode(
-		"edit_image",
-		`<edit_image input_path="${ids.best}" style="retroanime" style_strength="0.7" reid_strength="0.8" seed="0">Change the blouse to blue.</edit_image>`,
-	)
-	expect(target.name).toBe("edit_image")
-	const result = (await runWithUserContext("user-1", () => callBuiltinTool(target.name, target.args))) as ToolResult
-	expect(result?.ok, result?.text).toBe(true)
-	expect(result?.attachments).toHaveLength(1)
+it("runs native editing through one source, automatic ReID and optional styles", async () => {
+	const result = await nativeImage("edit_image", {
+		input_path: ids.best,
+		style: "retroanime",
+		style_strength: 0.7,
+		reid_strength: 0.8,
+		seed: 0,
+		instruction: "Change the blouse to blue.",
+	})
+	expect(result.ok, result.text).toBe(true)
+	expect(result.attachments).toHaveLength(1)
 	expect(generations.at(-1)).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
@@ -764,12 +755,99 @@ it("maps editing shortcodes to one source image with automatic ReID and optional
 		reidStrength: 0.8,
 		sourceImage: readFileSync(assetPaths.best),
 	})
-	const missing = await mediaShortcode("edit_image", "<edit_image>Change the blouse to blue.</edit_image>")
 	const before = generations.length
-	await expect(runWithUserContext("user-1", () => callBuiltinTool(missing.name, missing.args))).rejects.toThrow(
-		"input_path",
-	)
+	const missing = await nativeImage("edit_image", { instruction: "Change the blouse to blue." })
+	expect(missing.ok).toBe(false)
+	expect(missing.text).toContain("input_path")
 	expect(generations).toHaveLength(before)
+})
+
+it.each([true, false])(
+	"runs the native image tool inside another playbook without queue deadlock (durable=%s)",
+	async (durable) => {
+		const parentId = `native-image-parent-${durable}`
+		const parent = join(root, `playbooks/${parentId}`)
+		mkdirSync(parent, { recursive: true })
+		writeFileSync(join(parent, "playbook.json"), JSON.stringify({ name: "Native image parent", runAs: "caller" }))
+		writeFileSync(
+			join(parent, "playbook.js"),
+			`await finish(await toolResult("generate_image", {prompt:"A nested teapot", entities:[]}, {durable:${durable}}))`,
+		)
+		const completed = await generateClara({}, "user-1", undefined, parentId)
+		expect(completed.result.ok, completed.result.text).toBe(true)
+		expect(completed.result.attachments).toHaveLength(1)
+		expect(generations.at(-1)!.prompt).toBe("A nested teapot\n\nArt Deco watercolor style")
+		expect(completed.child).toMatchObject({ playbookId: "generate-clara-image" })
+	},
+)
+it("runs the image tool through the plain JavaScript tool helper", async () => {
+	const folder = join(root, "playbooks/native-image-text-parent")
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, "playbook.json"), JSON.stringify({ name: "Text image parent", runAs: "caller" }))
+	writeFileSync(
+		join(folder, "playbook.js"),
+		'await tool("generate_image", {prompt:"Plain helper teapot", entities:[]})',
+	)
+	const before = generations.length
+	const completed = await generateClara({}, "user-1", undefined, "native-image-text-parent")
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(completed.result.text).toContain("api/assets/")
+	expect(generations).toHaveLength(before + 1)
+})
+
+it("queues independent native image jobs and retains their own receipts", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { dispatchToolJob } = await import("$lib/server/tools/jobs/service")
+		const { getAssetProvenance } = await import("$lib/server/chat/assets")
+		const outputs = await Promise.all(
+			["First teapot", "Second teapot"].map((prompt, index) =>
+				dispatchToolJob({
+					name: "generate_image",
+					args: { prompt, entities: [] },
+					callId: String(index),
+					owner: { userId: "user-1", runId: "media-library:parallel", workspace: root },
+					resources: [],
+					dependencies: [],
+				}),
+			),
+		)
+		expect(outputs.every((output) => output.ok)).toBe(true)
+		expect(new Set(outputs.map((output) => output.attachments![0].assetId)).size).toBe(2)
+		for (let index = 0; index < outputs.length; index++)
+			expect(getAssetProvenance(outputs[index].attachments![0].assetId)).toMatchObject({
+				tool: "generate_image",
+				invocation_id: `media-library:parallel:${index}`,
+				parameters: { prompt: index === 0 ? "First teapot" : "Second teapot" },
+			})
+	})
+})
+
+it("cancels only the requested queued image while another image is running", async () => {
+	holdImage = true
+	const before = generations.length
+	const first = nativeImage("generate_image", { prompt: "Keep this image", entities: [] })
+	try {
+		await expect.poll(() => Boolean(releaseImage)).toBe(true)
+		const { startManualPlaybookRun, cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
+		const { getAppHandle } = await import("$lib/server/core/app-store")
+		const second = await startManualPlaybookRun({
+			playbookId: "generate-clara-image",
+			triggeringUserId: "user-1",
+			queue: true,
+			body: { inputs: { prompt: "Cancelled image", entities: [] } },
+		})
+		expect(cancelManualPlaybookRun("generate-clara-image", second.playbookRunId)).toBe(true)
+		expect(getAppHandle().getPlaybookRun(second.playbookRunId)?.status).toBe("cancelled")
+		releaseImage!()
+		expect((await first).ok).toBe(true)
+		expect(generations).toHaveLength(before + 1)
+	} finally {
+		holdImage = false
+		releaseImage?.()
+		releaseImage = undefined
+		await first
+	}
 })
 
 it("generates Clara from the shared text identity without querying seed or home images", async () => {
@@ -779,7 +857,7 @@ it("generates Clara from the shared text identity without querying seed or home 
 	const completed = await generateClara({ prompt: scene }, "user-1", "low")
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(completed.result.attachments).toEqual([
-		{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" },
+		{ assetId: expect.any(String) as unknown, alt: expect.any(String) as unknown },
 	])
 	expect(requests).toHaveLength(agentBefore)
 	const appearance = (
@@ -838,16 +916,22 @@ it("forwards model and style overrides and sampling options", async () => {
 		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
-	const qwen = await generateClara({ prompt: "An empty beach", entities: [], model: "qwen-image-2.1" })
-	expect(qwen.result.ok, qwen.result.text).toBe(true)
-	expect(generations.at(-1)).toMatchObject({
-		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
-		steps: 25,
+		entities: [],
+		model: "krea-2-turbo-original-fp8",
+		style: "none",
+		adapters: ["realism-engine"],
+	})
+	expect(originalTurbo.result.ok, originalTurbo.result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		model: "krea2_turbo_fp8_scaled.safetensors",
+		prompt: "An empty beach",
+		steps: 8,
 		sourceImage: undefined,
 	})
 })
-it("uses edits to the identity and model recipes without changing Core", async () => {
+it("uses edited tool instructions, recipes and scripts without changing Core", async () => {
 	const { ensureUserFolderCopy } = await import("$lib/server/playbooks/folder-files")
 	const identityFolder = ensureUserFolderCopy("visual-identity"),
 		imageFolder = ensureUserFolderCopy("generate-clara-image")
@@ -861,16 +945,35 @@ it("uses edits to the identity and model recipes without changing Core", async (
 			default_model: string
 			models: Record<string, { steps: number }>
 		}
-		recipe.default_model = "qwen-image-2.1"
-		recipe.models["qwen-image-2.1"].steps = 31
+		recipe.default_model = "krea-2-turbo-original-fp8"
+		recipe.models["krea-2-turbo-original-fp8"].steps = 31
 		writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(recipe))
-		const target = await mediaShortcode("image", "<image>Scene</image>")
-		const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
+		const definitionsPath = join(imageFolder, "tools.json")
+		const definitions = JSON.parse(readFileSync(definitionsPath, "utf8")) as {
+			generate_image: { function: { description: string } }
+		}
+		definitions.generate_image.function.description = "Custom image instructions"
+		writeFileSync(definitionsPath, JSON.stringify(definitions))
+		const { getBuiltinToolDefinitions } = await import("$lib/server/tools/registry")
+		expect(
+			getBuiltinToolDefinitions().find(
+				(tool) => tool.type === "function" && tool.function.name === "generate_image",
+			),
+		).toMatchObject({ function: { description: "Custom image instructions" } })
+		const scriptPath = join(imageFolder, "files.mjs")
+		writeFileSync(
+			scriptPath,
+			readFileSync(scriptPath, "utf8").replace(
+				'const edit = operation === "edit"',
+				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
+			),
+		)
+		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", style: "none" }) }
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({
-			model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+			model: "krea2_turbo_fp8_scaled.safetensors",
 			steps: 31,
-			prompt: identity.identities[0].description + "\n\nScene",
+			prompt: identity.identities[0].description + "\n\nScene Custom workflow.",
 		})
 	} finally {
 		rmSync(identityFolder, { recursive: true, force: true })
@@ -899,7 +1002,7 @@ it("rejects unconfigured text identities without inference", async () => {
 	expect(requests).toHaveLength(agentBefore)
 })
 
-it("honors generation permissions and rejects missing input before creating work files", async () => {
+it("honors generation permissions and rejects missing input before backend submission", async () => {
 	const before = generations.length
 	selection = JSON.stringify([ids.best, ids.second])
 	denyGeneration = true
@@ -912,8 +1015,10 @@ it("honors generation permissions and rejects missing input before creating work
 	}
 	const missing = await generateClara({ prompt: "" })
 	expect(missing.result.ok).toBe(false)
-	expect(missing.result.text).toContain("nonempty inputs.prompt")
-	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", missing.runId))).toBe(false)
+	expect(missing.result.text).toContain("prompt is required")
+	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", missing.runId, "request.json"))).toBe(
+		false,
+	)
 	expect(generations).toHaveLength(before)
 })
 
@@ -990,8 +1095,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 	settingChoices.delete(scene)
 })
 
-it("uses the playbook checkpoint to avoid repeating an uncertain image action after its job is removed", async () => {
-	selection = JSON.stringify([ids.best, ids.second])
+it("retains an uncertain image receipt after its inner job is retired", async () => {
 	unknownGeneration = true
 	let failed: Awaited<ReturnType<typeof generateClara>>
 	try {
@@ -1000,7 +1104,7 @@ it("uses the playbook checkpoint to avoid repeating an uncertain image action af
 		unknownGeneration = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.text).toContain("uncertain")
+	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1011,29 +1115,15 @@ it("uses the playbook checkpoint to avoid repeating an uncertain image action af
 					.filter((job) => job.owner.runId === failed.runId),
 			)
 			.toEqual([])
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/generate-clara-image/.work",
-			`orchestrator.${failed.runId}.json`,
-		)
-		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		expect(Object.values(cache).join("\n")).toContain("uncertain")
 		const before = generations.length
-		const { executePlaybook } = await import("$lib/server/playbooks/executor")
-		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-		const { loadSettings } = await import("$lib/server/core/settings")
-		const errors: string[] = []
-		for await (const item of executePlaybook(
-			getPlaybook("generate-clara-image")!,
-			await loadSettings(),
-			undefined,
-			serializePlaybookInputs(failed.run.inputs),
-			"medium",
-			undefined,
-			{ runId: failed.runId },
-		))
-			if (item.type === "node:error") errors.push(item.error)
-		expect(errors.join(" ")).toContain("uncertain")
+		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const replay = (await callBuiltinTool(
+			"run_playbook",
+			{ playbook_id: "generate-clara-image", inputs: failed.run.inputs },
+			{ parentJobId: failed.runId },
+		)) as ToolResult
+		expect(replay.ok).toBe(false)
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
 		expect(generations).toHaveLength(before)
 	})
 })

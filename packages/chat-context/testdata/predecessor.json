@@ -145527,7 +145527,7 @@
 		{
 			"op": "reserve",
 			"args": [null, null],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145557,7 +145557,7 @@
 		{
 			"op": "reserve",
 			"args": [null, 100000],
-			"value": 100000
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145567,7 +145567,7 @@
 		{
 			"op": "reserve",
 			"args": [null, null],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145577,7 +145577,7 @@
 		{
 			"op": "reserve",
 			"args": [null, null],
-			"value": 64000
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145677,7 +145677,7 @@
 		{
 			"op": "reserve",
 			"args": [250000.5, null],
-			"value": 62500
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145707,7 +145707,7 @@
 		{
 			"op": "reserve",
 			"args": [250000.5, 100000],
-			"value": 62500
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145717,7 +145717,7 @@
 		{
 			"op": "reserve",
 			"args": [250000.5, null],
-			"value": 62500
+			"value": 32768
 		},
 		{
 			"op": "window",
@@ -145727,7 +145727,7 @@
 		{
 			"op": "reserve",
 			"args": [250000.5, null],
-			"value": 62500
+			"value": 32768
 		},
 		{
 			"op": "window",
