@@ -380,10 +380,27 @@
 				</div>
 			</section>
 			<section>
-				<h3>Browser notifications</h3>
-				<p x-text="notificationLabel"></p>
-				<button type="button" x-show="notificationPermission === 'default'" @click="enableNotifications()">
-					Enable browser notifications
+				<h3>Notifications on this device</h3>
+				<p x-text="$store.deviceNotifications.label"></p>
+				<p
+					class="danger"
+					role="alert"
+					x-show="$store.deviceNotifications.error"
+					x-text="$store.deviceNotifications.error"
+				></p>
+				<button
+					type="button"
+					:disabled="!chat.profile || $store.deviceNotifications.busy"
+					@click="$store.deviceNotifications.change()"
+					x-text="$store.deviceNotifications.busy ? 'Connecting…' : $store.deviceNotifications.state === 'disabled' ? 'Enable notifications' : 'Disable notifications'"
+				></button>
+				<button
+					type="button"
+					x-show="$store.deviceNotifications.error && $store.deviceNotifications.state === 'pending'"
+					:disabled="$store.deviceNotifications.busy"
+					@click="$store.deviceNotifications.sync()"
+				>
+					Retry notification registration
 				</button>
 			</section>
 		</div>
@@ -461,7 +478,6 @@
 		snapshot: null,
 		contextLoading: false,
 		contextController: null,
-		notificationPermission: typeof Notification === "undefined" ? "unsupported" : Notification.permission,
 		json: (value) => JSON.stringify(value, null, 2),
 		get levels() {
 			return chatReasoningOptions(this.chat.settings).levels
@@ -497,19 +513,7 @@
 				? used.toLocaleString() + (limit ? " of " + limit.toLocaleString() : "") + " tokens"
 				: "No context usage reported yet"
 		},
-		get notificationLabel() {
-			return this.notificationPermission === "granted"
-				? "Enabled for replies while this page is hidden."
-				: this.notificationPermission === "denied"
-					? "Blocked by this browser. Change this site's notification permission to enable them."
-					: this.notificationPermission === "unsupported"
-						? "This browser does not support notifications."
-						: "Get notified when Clara finishes while this page is hidden."
-		},
-		async enableNotifications() {
-			if (typeof Notification !== "undefined")
-				this.notificationPermission = await Notification.requestPermission()
-		},
+
 		openOptions() {
 			if (this.options) return
 			this.options = true
