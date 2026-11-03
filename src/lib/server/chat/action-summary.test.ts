@@ -75,7 +75,7 @@ it("does not turn a claim or a successful inner thought into proof of a memory s
 
 it("uses the terminal background result once instead of retaining an obsolete pending receipt", () => {
 	const image = call("image", "run_playbook", {})
-	image.shortcode = { name: "image", revision: "v1", raw: "<image>A garden</image>", notes: [] }
+	image.shortcode = { name: "image", revision: "v1", raw: "<illustration>A garden</illustration>", notes: [] }
 	const pending = result("image", "run_playbook", 'Accepted.\n[data]\n{"job_id":"job1","status":"pending"}')
 	pending.shortcode = { name: "image", callId: "image", status: "pending", jobId: "job1" }
 	const completed = result("job-result:job1", "run_playbook", 'Ready.\n[data]\n{"asset_id":"garden"}')

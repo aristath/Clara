@@ -1,0 +1,190 @@
+{
+	"generate_image": {
+		"type": "function",
+		"function": {
+			"name": "generate_image",
+			"description": "Generate and attach an image using the editable image playbook. Omit entities to draw Clara; use entities: [] for general images. The playbook supplies saved appearance, model, style and sampling defaults. Describe the scene, pose, clothing, lighting and framing; add appearance details only for a deliberate change. Text inputs only. The saved output is automatically sent to the phone display. Do not repeat an accepted or uncertain request.",
+			"parameters": {
+				"type": "object",
+				"properties": {
+					"prompt": {
+						"type": "string",
+						"description": "Specific visual description: subject, composition, style, lighting, and any exact text to render."
+					},
+					"nsfw": {
+						"type": "boolean",
+						"description": "Mark intimate or sexually explicit output as NSFW. Independent of generation settings. Defaults to false."
+					},
+					"explicit": {
+						"type": "boolean",
+						"description": "Record whether this is an explicit Krea image. Defaults to false. Krea loads its standard adapters independently of this flag and style. Qwen requires false. Use nsfw for sensitive-media classification."
+					},
+					"model": {
+						"type": "string",
+						"enum": ["krea", "krea-lusty", "qwen-image-2.1"],
+						"description": "Optional model override: krea (Quiho Moody Krea2 Mix v3), krea-lusty, or qwen-image-2.1. Omit to use the editable generate-clara-image/recipe.json default. Model-specific sampling defaults come from that same recipe. No automatic model fallback."
+					},
+					"style": {
+						"type": "string",
+						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style. Qwen does not accept Krea styles."
+					},
+					"style_strength": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 2,
+						"description": "Optional style LoRA strength 0–2; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
+					},
+					"entities": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1
+						},
+						"description": "Subjects from visual-identity. Omit to draw Clara using the recipe defaults; use [] for an image without a saved identity."
+					},
+					"transparent_background": {
+						"type": "boolean",
+						"description": "Optional native transparency request, supported by Qwen only. Krea cannot produce native transparent output. Omit to leave the prompt unchanged."
+					},
+					"width": {
+						"type": "integer",
+						"description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+					},
+					"height": {
+						"type": "integer",
+						"description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+					},
+					"steps": {
+						"type": "integer",
+						"description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+					},
+					"guidance": {
+						"type": "number",
+						"description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+					},
+					"seed": {
+						"type": "integer",
+						"description": "Optional integer seed from -1 to 9007199254740991. -1 means random; nonnegative seeds support repeatability."
+					},
+					"negative_prompt": {
+						"type": "string",
+						"description": "Optional description of visual elements to avoid. Defaults to empty."
+					},
+					"sampler": {
+						"type": "string",
+						"description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+					},
+					"scheduler": {
+						"type": "string",
+						"description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+					},
+					"filename": {
+						"type": "string",
+						"description": "Optional display filename for the PNG result."
+					},
+					"alt": {
+						"type": "string",
+						"description": "Optional short alt text or caption."
+					}
+				},
+				"required": ["prompt"],
+				"additionalProperties": false
+			}
+		}
+	},
+	"edit_image": {
+		"type": "function",
+		"function": {
+			"name": "edit_image",
+			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. Krea uses ReID for the source and can stack a style LoRA. Qwen supports native transparency. Saves and attaches the result. Generative editing is not pixel-exact; no mask or img2img strength control. The saved output is automatically sent to the phone display; no display tool call is needed.",
+			"parameters": {
+				"type": "object",
+				"properties": {
+					"instruction": {
+						"type": "string",
+						"description": "Natural-language description of the edit, e.g. \"tidy and declutter the kitchen\" or \"make the sofa green velvet\"."
+					},
+					"input_path": {
+						"type": "string",
+						"description": "Required source image: owned image asset ID or local PNG/JPEG/WebP path, at most 32 MiB. Supports @/ and ~/."
+					},
+					"reid_strength": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 2,
+						"description": "Optional Krea editing strength for preserving the source person’s likeness: 0–2, default from the image recipe. Independent of the style adapter."
+					},
+					"nsfw": {
+						"type": "boolean",
+						"description": "Optional saved NSFW classification, independent of generator settings. Use true for intimate or sexually explicit media, false to clear it. Omit to inherit a marked source; otherwise false."
+					},
+					"explicit": {
+						"type": "boolean",
+						"description": "Record whether this is an explicit Krea image. Defaults to false. Krea loads its standard adapters independently of this flag and style. Qwen requires false. Use nsfw for sensitive-media classification."
+					},
+					"model": {
+						"type": "string",
+						"enum": ["krea", "krea-lusty", "qwen-image-2.1"],
+						"description": "Optional model override: krea (Quiho Moody Krea2 Mix v3), krea-lusty, or qwen-image-2.1. Omit to use the editable generate-clara-image/recipe.json default. Model-specific sampling defaults come from that same recipe. No automatic model fallback."
+					},
+					"style": {
+						"type": "string",
+						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style. Qwen does not accept Krea styles."
+					},
+					"style_strength": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 2,
+						"description": "Optional style LoRA strength 0–2; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
+					},
+					"transparent_background": {
+						"type": "boolean",
+						"description": "Optional native transparency request, supported by Qwen only. Krea cannot produce native transparent output. Omit to leave the prompt unchanged."
+					},
+					"width": {
+						"type": "integer",
+						"description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit to derive dimensions from the source image, fitted within a 1024-pixel edge and rounded to multiples of 32."
+					},
+					"height": {
+						"type": "integer",
+						"description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit to derive dimensions from the source image, fitted within a 1024-pixel edge and rounded to multiples of 32."
+					},
+					"steps": {
+						"type": "integer",
+						"description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+					},
+					"guidance": {
+						"type": "number",
+						"description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+					},
+					"seed": {
+						"type": "integer",
+						"description": "Optional integer seed from -1 to 9007199254740991. -1 means random; nonnegative seeds support repeatability."
+					},
+					"negative_prompt": {
+						"type": "string",
+						"description": "Optional description of visual elements to avoid. Defaults to empty."
+					},
+					"sampler": {
+						"type": "string",
+						"description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+					},
+					"scheduler": {
+						"type": "string",
+						"description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+					},
+					"filename": {
+						"type": "string",
+						"description": "Optional display filename for the PNG result."
+					},
+					"alt": {
+						"type": "string",
+						"description": "Optional short alt text or caption."
+					}
+				},
+				"required": ["instruction", "input_path"],
+				"additionalProperties": false
+			}
+		}
+	}
+}

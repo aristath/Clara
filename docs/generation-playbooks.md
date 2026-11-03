@@ -1,6 +1,7 @@
 # Image and video generation playbooks
 
-`generate-clara-image` and `generate-clara-video` accept an original `prompt`,
+`generate_image` runs `generate-clara-image`; video generation uses
+`generate-clara-video`. Both workflows accept an original `prompt`,
 optional model controls and `entities`. They use the same editable text identity.
 Call `list_playbooks` to inspect the effective installed definitions; user
 playbook overrides take precedence over bundled files.
@@ -36,15 +37,18 @@ required `input_path` and an instruction. Width, height, steps, guidance, seed,
 sampler/scheduler, negative prompt and style_strength can override
 the recipe. Seed `-1` means random. See [image generation](images.md).
 
+Call `generate_image` with:
+
 ```json
 {
-  "playbook_id": "generate-clara-image",
-  "inputs": {
-    "prompt": "Clara reading beside a sunlit window",
-    "style": "retroanime"
-  }
+  "prompt": "Clara reading beside a sunlit window",
+  "style": "retroanime"
 }
 ```
+
+The image folder's `tools.json` supplies public schemas and instructions.
+`playbook.js` and `files.mjs` resolve identities, styles, defaults and edit sizing;
+Core handles the private durable render job and saved-image delivery.
 
 ## Videos
 
@@ -67,7 +71,7 @@ and tiled VAE decoding controls. MiniMax retains generated audio, fixed 24 fps
 and ordered image/video/audio reference controls. Its Ref2VA checkpoint does not
 anchor endpoints. See [video generation](videos.md) for every option and examples.
 
-`<image>`, `<edit_image>` and `<video>` pass only explicit overrides, so omitted
+Image tools and `<video>` pass only explicit overrides, so omitted
 values continue to follow editable playbook defaults.
 
 User playbook files override bundled files. Edit the effective files when changing
@@ -94,7 +98,8 @@ separate from `visual-identity` text recipes.
 
 ## Delivery and recovery
 
-Run these playbooks through `run_playbook`, which waits for the final result. Use
+Image tools wait for their workflow result. Run other playbooks through
+`run_playbook`. Use
 `read_playbook_run` to inspect an existing run. Successful generation returns one saved media attachment
 and its metadata. Accepted backend jobs are observed by stable ID, never
 regenerated to poll. Cancellation stops the worker owned by that job. Each run

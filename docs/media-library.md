@@ -364,8 +364,8 @@ are disabled on NSFW library cards and enabled in the modal only after reveal.
 Closing the modal resets the reveal choice. The primary profile can also classify
 Clara's shared subconscious creative outputs, alongside its other media-management actions.
 
-Clara can create marked outputs using `<image nsfw="true">…</image>`,
-`<edit_image nsfw="true" input_path="ASSET_ID">…</edit_image>` or
+Clara can create marked outputs using `generate_image` or `edit_image` with
+`nsfw: true`, or
 `<video nsfw="true">…</video>`. Native image, editing, video and animation tools
 accept the same boolean, as do the image/video playbooks. Use true for intimate
 or sexually explicit media. This records her classification; it does not enable

@@ -72,7 +72,7 @@ afterEach(() => vi.resetAllMocks())
 it("exposes two discoverable GPU tools with distinct contracts and resource coordination", () => {
 	for (const name of ["generate_video", "generate_clara_animation"]) {
 		expect(getBuiltinToolCatalog().find((t) => t.name === name)?.category).toBe("Videos")
-		expect(executionResources(name, "ari")).toEqual(executionResources("generate_image", "ari"))
+		expect(executionResources(name, "ari")).toEqual(["host:gpu-b60"])
 	}
 	const definition = getBuiltinToolDefinitions().find(
 		(t) => t.type === "function" && t.function.name === "generate_clara_animation",

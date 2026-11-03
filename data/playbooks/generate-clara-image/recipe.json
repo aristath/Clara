@@ -12,7 +12,8 @@
 			"guidance": 1,
 			"seed": -1,
 			"sampler": "euler",
-			"scheduler": "simple"
+			"scheduler": "simple",
+			"filename": "krea2_moody_v3_fp8.safetensors"
 		},
 		"krea-lusty": {
 			"width": 1344,
@@ -21,7 +22,8 @@
 			"guidance": 3.5,
 			"seed": -1,
 			"sampler": "euler",
-			"scheduler": "simple"
+			"scheduler": "simple",
+			"filename": "lusty_krea2_q8_0.gguf"
 		},
 		"qwen-image-2.1": {
 			"width": 1344,
@@ -30,7 +32,8 @@
 			"guidance": 1,
 			"seed": -1,
 			"sampler": "euler",
-			"scheduler": "simple"
+			"scheduler": "simple",
+			"filename": "qwen-image-2.1-UC-int8_convrot.safetensors"
 		}
 	},
 	"default_subjects": ["Clara"]

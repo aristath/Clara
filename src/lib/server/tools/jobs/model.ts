@@ -10,6 +10,7 @@ export interface JobOwner {
 	inlineAction?: boolean
 	userId: string
 	parentJobId?: string
+	playbookRunId?: string
 	parentIteration?: number
 	sessionId?: string
 	runId: string

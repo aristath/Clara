@@ -22,6 +22,10 @@ import { isolatedAgent } from "../isolated-agent"
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
 	const settings = expandSettings(await loadSettings())
+	if (job.name === "image_render") {
+		const { renderImage } = await import("../../playbooks/image-render")
+		return renderImage(job, signal)
+	}
 	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
@@ -38,6 +42,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 		signal,
 		sessionId: job.owner.sessionId,
 		parentJobId: job.id,
+		playbookRunId: job.owner.playbookRunId,
 		skills,
 		agentRunner: async (prompt, opts) =>
 			runSubAgent({

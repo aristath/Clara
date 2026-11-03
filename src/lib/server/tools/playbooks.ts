@@ -11,7 +11,13 @@ import { llmString } from "../llm/strings"
 import { cancelManualPlaybookRun, startManualPlaybookRun } from "../playbooks/manual-runs"
 import { getPlaybookByName, listPlaybooks } from "../playbooks/definitions"
 import { normalizePlaybookInputs } from "../playbooks/input-values"
-import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
+import {
+	optionalFiniteNumberArg,
+	requiredStringArg,
+	type BuiltinTool,
+	type ToolContext,
+	type ToolResult,
+} from "./types"
 import { decodePlaybookResult } from "../playbooks/result"
 
 const PLAYBOOK_RUN_TERMINAL_STATUSES = new Set<PlaybookRunStatus>(["succeeded", "failed", "cancelled", "interrupted"])
@@ -235,10 +241,10 @@ async function completedRunResult(run: PlaybookRun, output: PlaybookRunOutput | 
 			throw new Error("Playbook result image is not available in this user's media library")
 	}
 	return {
-		ok: !["failed", "cancelled", "interrupted"].includes(run.status),
+		ok: structured?.ok ?? !["failed", "cancelled", "interrupted"].includes(run.status),
 		...(structured?.attachments?.length ? { attachments: structured.attachments } : {}),
 		...(structured?.artifacts?.length ? { artifacts: structured.artifacts } : {}),
-		text: formatPlaybookRunResult(run, output, waitedMs),
+		text: structured?.ok === false ? structured.text : formatPlaybookRunResult(run, output, waitedMs),
 		data: {
 			runId: run.id,
 			playbookId: run.playbookId,
@@ -250,4 +256,67 @@ async function completedRunResult(run: PlaybookRun, output: PlaybookRunOutput | 
 			...(structured?.data ? { output: structured.data } : {}),
 		},
 	}
+}
+
+/** Native capabilities run their editable workflow with the accepted tool-job identity. */
+export async function executeToolPlaybook(
+	playbookId: string,
+	inputs: Record<string, unknown>,
+	ctx?: ToolContext,
+): Promise<ToolResult> {
+	const settings = await loadSettings()
+	const scope = ctx?.profile ? { profile: ctx.profile, sessionId: ctx.sessionId, settings } : undefined
+	const playbook = getPlaybookByName(playbookId)
+	if (!playbook) throw new Error(`Playbook "${playbookId}" not found`)
+	assertInnerPlaybookAllowed(playbook, scope)
+	const { getToolJobStore } = await import("./jobs/runtime-store")
+	const parentJob = ctx?.parentJobId ? getToolJobStore().getMetadata(ctx.parentJobId) : null
+	const parentRunId = ctx?.playbookRunId ?? parentJob?.owner.runId
+	const parentRun = parentRunId ? getAppHandle().getPlaybookRun(parentRunId) : null
+	let output: string | undefined
+	if (parentRun) {
+		const { runNestedPlaybook } = await import("../playbooks/nested-playbook")
+		output = await runNestedPlaybook({
+			parentRunId: parentRun.id,
+			callId: ctx?.parentJobId ?? requiredStringArg(ctx?.invocationId, "invocationId"),
+			toolJobId: ctx?.parentJobId,
+			playbookId,
+			inputs,
+			settings,
+			toolPermissionScope: scope,
+			stack: [parentRun.playbookId],
+			signal: ctx?.signal,
+			onEvent: () => undefined,
+		})
+	} else {
+		const { playbookRunId } = await startManualPlaybookRun({
+			playbookId,
+			runId: ctx?.parentJobId,
+			triggeringUserId: currentUserId(),
+			body: { inputs },
+			queue: true,
+		})
+		const cancel = () => {
+			if (!(ctx?.signal?.reason instanceof RuntimeShutdownError))
+				cancelManualPlaybookRun(playbookId, playbookRunId)
+		}
+		ctx?.signal?.addEventListener("abort", cancel, { once: true })
+		if (ctx?.signal?.aborted) cancel()
+		try {
+			const result = await readPlaybookRun(playbookRunId, Infinity, ctx?.signal)
+			if (result.run.status !== "succeeded")
+				return {
+					ok: false,
+					text: formatPlaybookRunResult(result.run, result.output, result.waitedMs),
+					data: { runId: playbookRunId, status: result.run.status },
+				}
+			output = result.output?.output
+		} finally {
+			ctx?.signal?.removeEventListener("abort", cancel)
+		}
+	}
+	const result = output ? decodePlaybookResult(output) : null
+	if (!result)
+		throw new Error("Image playbook returned no structured result; inspect the existing run before repeating it")
+	return result
 }

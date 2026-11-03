@@ -215,8 +215,17 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 		available_skills: (ctx?.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n"),
 	}
 	return [
-		...tools.map((tool) => {
-			const definition = applyLlmStringsToToolDefinition(tool.definition, vars)
+		...tools.flatMap((tool) => {
+			let definition: OpenAI.Chat.ChatCompletionTool
+			try {
+				definition = ["generate_image", "edit_image"].includes(tool.name)
+					? tool.definition
+					: applyLlmStringsToToolDefinition(tool.definition, vars)
+			} catch (error) {
+				if (!["generate_image", "edit_image"].includes(tool.name)) throw error
+				console.warn(`Image tool definition ${tool.name} unavailable:`, error)
+				return []
+			}
 			if (tool.name === "run_playbook" && definition.type === "function") {
 				const properties = definition.function.parameters?.properties as
 					| Record<string, Record<string, unknown>>
@@ -224,7 +233,7 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 				const levels = ctx?.reasoningLevels ?? [...DEFAULT_REASONING_LEVELS]
 				if (properties?.reasoning_effort && levels.length) properties.reasoning_effort.enum = levels
 			}
-			return definition
+			return [definition]
 		}),
 		...getContextualToolDefinitions(ctx).map((tool) => applyLlmStringsToToolDefinition(tool, vars)),
 	]

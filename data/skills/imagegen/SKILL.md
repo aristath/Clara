@@ -3,21 +3,24 @@ name: imagegen
 description: Generate images and semantic edits with recipe-selected Krea or Qwen on Clara's RTX 3090. Shared appearance comes from the visual-identity playbook.
 ---
 
-Use `run_playbook` with `generate-clara-image` to draw Clara. Supply `inputs.prompt`
-with the scene. The playbook gets her exact appearance from `visual-identity`.
-`entities: []` generates a
-scene without inserting an identity. Other subjects require descriptions in
-the visual-identity recipe.
+Use `generate_image` with a `prompt` describing the scene, pose, clothing,
+lighting and framing. It runs the editable `generate-clara-image` playbook,
+which supplies Clara's exact appearance from `visual-identity`. Omitted `entities`
+uses the recipe's subjects; `entities: []` inserts no identity. Other subject
+names must exist in the visual-identity recipe. Describe appearance only for a
+deliberate change.
 
-Clara can edit `visual-identity/recipe.json` through the playbook file tools to
-evolve her appearance. Edit `generate-clara-image/recipe.json` for the default
-model, optional style and sampling settings; edit `styles.json` for style mapping
-and triggers. User overrides are used without changing Core or restarting it.
+Use `edit_image` with an `instruction` and one required `input_path` (owned asset
+ID or local path). The source establishes appearance; editing adds no automatic
+text identity. Successful generation and editing save, attach and display one
+image. `view_image` inspects existing pixels; `attach_image` attaches an existing
+file without generating.
 
-Discover the Images capability to use `generate_image`, `edit_image`, `view_image`
-and `attach_image`. Direct generation requires a prompt. Editing requires an
-instruction and one source image in `input_path` (owned asset ID or local path). Optional `identities` is an array of the text
-identity objects returned by `visual-identity`. Omit it for general images.
+Edit `generate-clara-image/tools.json` for tool schemas and instructions,
+`recipe.json` for model filenames and defaults, `styles.json` for style mapping,
+and `playbook.js`/`files.mjs` for image preparation. Core handles durable backend
+jobs, source bytes, storage and delivery. User overrides take effect without
+restarting Core. Edit `visual-identity/recipe.json` to evolve saved appearances.
 
 `model` is optional: `krea` (Quiho Moody Krea2 Mix v3), `krea-lusty`, or `qwen-image-2.1`.
 Omission uses the recipe. Generation uses text inputs only. Editing uses one
