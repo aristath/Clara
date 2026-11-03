@@ -1,4 +1,4 @@
-import { autonomyQuery } from "../autonomy/engine"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 import { chatStore } from "../chat/file-store"
 import { getChatRun } from "../chat/run-state"
 import { currentUserId, userDataDir } from "../core/users"
@@ -8,7 +8,7 @@ import type { BuiltinTool } from "./types"
 export function autonomyRestAvailable(sessionId?: string): boolean {
 	if (!sessionId) return false
 	const session = chatStore().session(sessionId)
-	return autonomyQuery("rest-tool", {
+	return conversationStateQuery("rest-tool", {
 		command: "available",
 		metadata: session?.meta,
 		archivedAt: session?.archived_at,
@@ -33,7 +33,7 @@ export const autonomyTools: BuiltinTool[] = [
 		},
 		execute: (args, ctx) => {
 			const run = ctx?.sessionId ? getChatRun(null, ctx.sessionId) : undefined
-			const minutes = autonomyQuery<number>("rest-tool", {
+			const minutes = conversationStateQuery<number>("rest-tool", {
 				command: "request",
 				directory: chatStore().directory,
 				userDirectory: userDataDir(currentUserId()),

@@ -21,6 +21,29 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { cycleCompletedAt } from "./cycle-work"
 import { autonomySchedules } from "./schedule"
+import { normalizeContent } from "@clara/shared"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
+import { emitRunParts } from "../chat/run-state"
+import { requestFollowUp, runFollowUpTick } from "../chat/follow-ups"
+import { readFollowUp, cancelFollowUp } from "../chat/follow-up-store"
+import { queueChatMessage } from "../chat/message-queue"
+import { queuedRecords, queueReceipt } from "../chat/queue-store"
+
+const followUpRunner = vi.hoisted(() => ({ calls: [] as string[] }))
+vi.mock("../chat/runner", async () => {
+	const state = await import("../chat/run-state")
+	return {
+		...state,
+		startPersistentChatRun: (body: { sessionId: string }, runId: string) => {
+			followUpRunner.calls.push(runId)
+			const run = state.createPersistentChatRun(body.sessionId, runId)
+			state.emitRunParts(run, [{ type: "text", text: "One later thought" }])
+			state.finishRun(run, "done")
+			return { run, completion: Promise.resolve() }
+		},
+	}
+})
 
 const native = vi.hoisted(() => ({ root: "", executable: "", fault: "" }))
 vi.mock("../chat/conversation-engine.ts", async () => {
@@ -45,7 +68,7 @@ let withheld;
 function die(){child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')}
 createInterface({input:process.stdin}).on('line',line=>{
  const q=JSON.parse(line);let f;try{f=JSON.parse(fs.readFileSync(${JSON.stringify(native.fault)},'utf8'))}catch{}
- if(f&&((q.op==='autonomy'&&q.action===f.action&&q.command===f.command)||(q.op==='job'&&f.action==='job'&&q.method===f.command))){
+ if(f&&((q.op==='autonomy'&&q.action===f.action&&q.command===f.command)||(q.op==='job'&&f.action==='job'&&q.method===f.command)||(q.op===f.action&&f.command===''))){
   fs.unlinkSync(${JSON.stringify(native.fault)});
   if(f.phase==='before')return die();
   withheld=f;
@@ -66,7 +89,108 @@ afterAll(() => rmSync(native.root, { recursive: true, force: true }))
 function fault(action: string, command: string, phase: string, change?: string) {
 	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change }))
 }
+it.each(["queued reply", "source edit"])("does not replay a lost claim after a concurrent %s", (change) => {
+	runWithUserContext(`follow-up-concurrent-${change.replaceAll(" ", "-")}`, () => {
+		fixtureSession(chatStore(), "chat")
+		chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
+		const run = createPersistentChatRun("chat")
+		emitRunParts(run, [{ type: "text", text: "Take your time" }])
+		requestFollowUp("chat", run.assistantMessageId, "one", 0)
+		finishRun(run, "done")
+		getToolJobStore().files.ensure()
+		followUpRunner.calls = []
+		const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+		try {
+			fault("job", "followUpPlan", "after")
+			runFollowUpTick()
+			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("claimed")
+			if (change === "queued reply")
+				queueChatMessage({ sessionId: "chat", requestId: "concurrent", content: normalizeContent("I am back") })
+			else
+				chatStore().updateMessage("chat", run.assistantMessageId, (message) => {
+					message.content = normalizeContent("Edited source")
+				})
+			runFollowUpTick()
+			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
+			expect(followUpRunner.calls).toHaveLength(0)
+		} finally {
+			errors.mockRestore()
+		}
+	})
+})
 for (const phase of ["before", "after"]) {
+	it(`recovers accepted input ${phase} publication and confirms a replay before acknowledging it`, () => {
+		runWithUserContext(`follow-up-input-${phase}`, () => {
+			fixtureSession(chatStore(), "chat")
+			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
+			const run = createPersistentChatRun("chat")
+			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			requestFollowUp("chat", run.assistantMessageId, "choice", 30)
+			finishRun(run, "done")
+			const input = { sessionId: "chat", requestId: "reply", content: normalizeContent("I am back") }
+			fault("write", "", phase)
+			expect(() => queueChatMessage(input)).toThrow()
+			expect(queueReceipt("reply") !== null).toBe(phase === "after")
+			if (phase === "after") {
+				fault("confirm-publication", "", phase)
+				expect(() => queueChatMessage(input)).toThrow()
+			}
+			const accepted = queueChatMessage(input)
+			const before = readFileSync(chatStore().path("chat"))
+			expect(queueChatMessage(input).id).toBe(accepted.id)
+			expect(readFileSync(chatStore().path("chat"))).toEqual(before)
+			expect(queuedRecords().filter((row) => row.request_id === "reply")).toHaveLength(1)
+			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
+		})
+	})
+	it(`recovers follow-up choices and cancellation ${phase} publication without duplicate invocations`, () => {
+		runWithUserContext(`follow-up-choice-${phase}`, () => {
+			fixtureSession(chatStore(), "chat")
+			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
+			const run = createPersistentChatRun("chat")
+			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			fault("follow-up", "request", phase)
+			expect(requestFollowUp("chat", run.assistantMessageId, "one", 0.5)).toBe(0.5)
+			expect(requestFollowUp("chat", run.assistantMessageId, "one", 40)).toBe(0.5)
+			expect(readFollowUp(chatStore().directory, "chat")?.requests).toEqual([{ id: "one", seconds: 0.5 }])
+			fault("follow-up", "cancel", phase)
+			cancelFollowUp(chatStore().directory, "chat")
+			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
+			finishRun(run, "done")
+			expect(existsSync(native.fault)).toBe(false)
+		})
+	})
+	it(`recovers a follow-up claim ${phase} its reply, and never repeats a registered run after worker replacement`, () => {
+		runWithUserContext(`follow-up-claim-${phase}`, () => {
+			fixtureSession(chatStore(), "chat")
+			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
+			const run = createPersistentChatRun("chat")
+			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			requestFollowUp("chat", run.assistantMessageId, "one", 0)
+			finishRun(run, "done")
+			getToolJobStore().files.ensure()
+			followUpRunner.calls = []
+			const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+			try {
+				fault("job", "followUpPlan", phase)
+				runFollowUpTick()
+				expect(followUpRunner.calls).toHaveLength(0)
+				const interrupted = readFollowUp(chatStore().directory, "chat")!
+				expect(interrupted.status).toBe(phase === "after" ? "claimed" : "pending")
+				runFollowUpTick()
+				expect(followUpRunner.calls).toHaveLength(1)
+				if (phase === "after") expect(followUpRunner.calls[0]).toBe(interrupted.runId)
+				fault("job", "followUpPlan", "before")
+				runFollowUpTick()
+				runFollowUpTick()
+				expect(followUpRunner.calls).toHaveLength(1)
+				expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("finished")
+				expect(existsSync(native.fault)).toBe(false)
+			} finally {
+				errors.mockRestore()
+			}
+		})
+	})
 	it(`recovers cycle transitions ${phase} publication without duplicate rest choices or changed deadlines`, () => {
 		const root = join(native.root, `schedule-${phase}`),
 			store = new AutonomyScheduleStore((user) => join(root, user))

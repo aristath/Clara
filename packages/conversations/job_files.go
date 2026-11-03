@@ -102,7 +102,7 @@ func (f *jobFiles) load() (err error) {
 	if err = realDirectory(f.chats); err != nil {
 		return err
 	}
-	files, err := Files(f.chats)
+	files, err := scanFiles(f.chats)
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,15 @@ func (f *jobFiles) loadOwner(path, owner string) {
 		if _, exists := f.unavailable[path]; !exists {
 			f.failedPaths = append(f.failedPaths, path)
 		}
-		f.unavailable[path] = jobUnavailable{owner, jobFingerprint(path)}
+		fingerprint := jobFingerprint(path)
+		if owner != "" {
+			if _, pathErr := Path(f.chats, owner); pathErr != nil {
+				// Repairing a duplicate folder entry need not change the canonical
+				// file's fingerprint. Recheck that identity on the next recovery pass.
+				fingerprint = "unavailable"
+			}
+		}
+		f.unavailable[path] = jobUnavailable{owner, fingerprint}
 	}
 	f.safety()
 }

@@ -16,7 +16,11 @@ publication, archive placement, revisions, message ID allocation and lexical sea
 interrupted-job recovery decisions, workflow checkpoints and failure/resume acknowledgements.
 The same owner implements autonomy schedule transitions, due ordering and fairness,
 rest deduplication, completion decisions, session selection/rotation, and private
-Markdown topic operations. It uses storage's durable regular-file operations and
+Markdown topic operations. Foreground follow-up validation, deduplication,
+completion/deadline decisions, claims and cancellation use this same worker.
+Every canonical write invalidates a follow-up whose source changed. Completion
+checks share the existing action ledger and include retired receipts when their
+timestamps anchor a follow-up's pause. It uses storage's durable regular-file operations and
 the existing conversation writer; there is no separate autonomy executable,
 execution ledger, database or persisted format. Core supplies live run/job facts
 and retains timers, model execution, API/tool wiring and subscriptions.
@@ -68,3 +72,17 @@ conversation metadata and archival boundaries, and scheduler traces. Native
 race tests and application recovery tests additionally cover stale observations,
 concurrent rest requests, unavailable state, and real native-process exits before
 and after publication.
+
+`testdata/follow-up-predecessor.json` captures actual TypeScript follow-up
+decisions, execution requests, errors and canonical bytes before replacement.
+The captured completion case exposes a predecessor defect: retired delivered jobs
+disappeared from the completion timestamp calculation. The native regression
+keeps the original fixture and proves the pause starts after that work finishes.
+Recovery tests kill the actual worker around choice publication and claims, then
+verify stable identities and no repeated dispatch after run registration.
+Queued input now cancels a choice in the same canonical write. The predecessor
+used two writes and could report a saved reply as rejected when cancellation
+failed. Its captured queue case retains the original bytes; comparison explicitly
+accounts for the single removed revision increment and checks everything else.
+The source turn's own running input receipt is distinguished from a later reply,
+so choosing a pause during that turn does not cancel the choice itself.

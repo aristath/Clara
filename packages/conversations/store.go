@@ -66,12 +66,15 @@ func Path(directory, id string) (string, error) {
 	}
 	return filepath.Join(paths[0], id+".md"), nil
 }
-func Files(directory string) ([]any, error) {
+
+// scanFiles retains per-conversation discovery failures so schedulers can defer
+// damaged identities while continuing work in healthy conversations.
+func scanFiles(directory string) ([]any, error) {
 	paths, e := roots(directory)
 	if e != nil {
 		return nil, e
 	}
-	files := map[string]string{}
+	files := map[string]*Object{}
 	for _, root := range paths {
 		entries, e := storage.ReadDir(root)
 		if errors.Is(e, os.ErrNotExist) {
@@ -85,10 +88,11 @@ func Files(directory string) ([]any, error) {
 				continue
 			}
 			id := strings.TrimSuffix(entry.Name(), ".md")
-			if _, ok := files[id]; ok {
-				return nil, fmt.Errorf("Duplicate conversation %s in chat folders", id)
+			if previous := files[id]; previous != nil {
+				previous.Set("error", fmt.Sprintf("Duplicate conversation %s in chat folders", id))
+				continue
 			}
-			files[id] = filepath.Join(root, entry.Name())
+			files[id] = New("id", id, "path", filepath.Join(root, entry.Name()))
 		}
 	}
 	ids := []string{}
@@ -98,9 +102,21 @@ func Files(directory string) ([]any, error) {
 	sort.Strings(ids)
 	out := []any{}
 	for _, id := range ids {
-		out = append(out, New("id", id, "path", files[id]))
+		out = append(out, files[id])
 	}
 	return out, nil
+}
+func Files(directory string) ([]any, error) {
+	files, err := scanFiles(directory)
+	if err != nil {
+		return nil, err
+	}
+	for _, value := range files {
+		if failure := str(obj(value).Get("error")); failure != "" {
+			return nil, errors.New(failure)
+		}
+	}
+	return files, nil
 }
 func Fingerprint(path string) (string, error) {
 	info, e := storage.Lstat(path)
@@ -169,6 +185,18 @@ func rememberDocumentLocked(path, revision string, chat *Object) {
 	}
 }
 func syncDirectory(path string) error { return storage.FlushDirectory(path, (*os.File).Sync) }
+
+// ConfirmPublication makes a replayed receipt durable without rewriting its work.
+func ConfirmPublication(directory, id string) error {
+	path, err := Path(directory, id)
+	if err != nil {
+		return err
+	}
+	if _, err = Fingerprint(path); err != nil {
+		return err
+	}
+	return storage.ConfirmPublication(path)
+}
 func Atomic(path, text string, exclusive bool) error {
 	publish := storage.Rename
 	if exclusive {
@@ -305,6 +333,8 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	nextMetadata := m.Copy()
 	nextMetadata.Set("revision", nextRevision)
 	next.Set("metadata", nextMetadata)
+	beforePolicy := next
+	next = invalidateFollowUp(next, obj(previous.Get("chat")))
 	text, e := Serialize(next)
 	if e != nil {
 		return nil, e
@@ -344,7 +374,7 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	documentCache.Lock()
 	rememberDocumentLocked(path, fingerprint, persisted)
 	documentCache.Unlock()
-	return New("revision", nextRevision, "fingerprint", fingerprint, "canonical", Changes(next, persisted)), nil
+	return New("revision", nextRevision, "fingerprint", fingerprint, "canonical", Changes(beforePolicy, persisted)), nil
 }
 func sequence(directory string) (float64, error) {
 	path := filepath.Join(directory, ".message-sequence")
@@ -397,6 +427,8 @@ func runStore(r *Object) (any, error) {
 		return Files(directory)
 	case "read":
 		return Read(directory, id)
+	case "confirm-publication":
+		return nil, ConfirmPublication(directory, id)
 	case "read-metadata":
 		path, e := Path(directory, id)
 		if e != nil {
@@ -464,7 +496,7 @@ func runStore(r *Object) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		return nil, storage.Remove(path)
+		return nil, storage.RemoveRegular(path, storage.Remove, (*os.File).Sync)
 	case "next-id", "seed-ids":
 		if e := realDirectory(directory); e != nil {
 			return nil, e

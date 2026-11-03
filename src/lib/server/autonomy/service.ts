@@ -1,4 +1,4 @@
-import { autonomyQuery } from "./engine"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 import { listTopics, readTopic } from "./topics"
 import { randomUUID } from "node:crypto"
 import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
@@ -47,7 +47,7 @@ export interface AutonomyTickOptions {
 
 function autonomyBusy(kind: AutonomyKind, minIdleMs?: number, now = Date.now()): boolean {
 	const state = readAgentBusyState({ now, recentChatBusyMs: minIdleMs })
-	return autonomyQuery("busy", { kind, state })
+	return conversationStateQuery("busy", { kind, state })
 }
 
 let autonomyStarted = false
@@ -109,7 +109,7 @@ const scheduler = new AutonomyScheduler({
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
-	autonomyQuery("scope", { kind, userId: options.userId, topic: options.topic })
+	conversationStateQuery("scope", { kind, userId: options.userId, topic: options.topic })
 	const now = options.now ?? Date.now()
 	const userId = kind === "generic" ? GLOBAL_PLAYBOOK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
 	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))

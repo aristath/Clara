@@ -182,7 +182,7 @@ it("recovers interrupted work using the same transcript row instead of appending
 it("recognizes a completed run after a crash between run completion and queue bookkeeping", async () => {
 	const item = enqueue("already done")
 	fixtureRunRecord(chatStore(), "finished", "title", "a", "running", 1, 1)
-	finishChatRunRecord("finished", "done")
+	finishChatRunRecord("finished", "done", "a")
 	updateQueueRecord(item.id, { status: "running", run_id: "finished" })
 	await queue.processChatMessageQueue()
 	expect(mocks.start).not.toHaveBeenCalled()

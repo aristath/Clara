@@ -312,7 +312,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 				chatStore(run.userId).deleteMessage(run.sessionId, run.assistantMessageId)
 			}
 		}
-		finishChatRunRecord(run.id, status, errorMessage ?? null, run.userId)
+		finishChatRunRecord(run.id, status, run.sessionId, errorMessage ?? null, run.userId)
 	}
 	try {
 		finishPersistedRun()
@@ -321,7 +321,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		errorMessage = `Could not save the reply: ${cause instanceof Error ? cause.message : String(cause)}`
 		publishPending = false
 		try {
-			finishChatRunRecord(run.id, status, errorMessage, run.userId)
+			finishChatRunRecord(run.id, status, run.sessionId, errorMessage, run.userId)
 		} catch (error) {
 			console.error("Could not record chat persistence failure:", error)
 		}

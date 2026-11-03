@@ -1,4 +1,4 @@
-import { autonomyQuery } from "../autonomy/engine.ts"
+import { conversationStateQuery } from "./state-engine.ts"
 import { TOOL_PERMISSION_PROFILE_IDS } from "@clara/shared"
 import type { ToolPermissionProfileId } from "$lib/types/settings"
 
@@ -75,7 +75,7 @@ export function autonomySessionMetadata(
 	ownerUserId: string,
 	topic?: string,
 ): AutonomySessionMetadata {
-	return autonomyQuery("metadata", { kind: autonomyKind, userId: ownerUserId, topic })
+	return conversationStateQuery("metadata", { kind: autonomyKind, userId: ownerUserId, topic })
 }
 
 export function isAutonomySessionMetadata(meta: string | null | undefined): boolean {
@@ -83,5 +83,5 @@ export function isAutonomySessionMetadata(meta: string | null | undefined): bool
 }
 
 export function parseAutonomySessionMetadata(meta: string | null | undefined): AutonomySessionMetadata | null {
-	return autonomyQuery("parse-metadata", { value: meta })
+	return conversationStateQuery("parse-metadata", { value: meta })
 }

@@ -1,4 +1,5 @@
-import { updateDocument } from "./document"
+import { updateDocument, saveChatState } from "./document"
+import type { FollowUp } from "./follow-up-store"
 import { afterEach } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -16,6 +17,9 @@ export function testChatFiles(): FileChatStore {
 	const directory = mkdtempSync(join(tmpdir(), "clara-test-chats-"))
 	directories.push(directory)
 	return new FileChatStore(directory)
+}
+export function fixtureFollowUp(files: FileChatStore, value: FollowUp): void {
+	saveChatState(files.directory, value.sessionId, "followUp", value)
 }
 export function fixtureSession(
 	files: FileChatStore,

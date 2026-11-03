@@ -2,10 +2,10 @@ import type { AutonomyKind } from "@clara/shared"
 import { chatStore } from "../chat/file-store"
 import { sanitizeUserId } from "../core/users"
 import runtime from "../core/runtime-config"
-import { autonomyQuery } from "./engine"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 
 export function autonomySessionId(kind: AutonomyKind, userId: string, topic?: string): string {
-	return autonomyQuery("session", { command: "id", kind, userId: sanitizeUserId(userId), topic })
+	return conversationStateQuery("session", { command: "id", kind, userId: sanitizeUserId(userId), topic })
 }
 export function currentAutonomySessionId(
 	kind: AutonomyKind,
@@ -13,7 +13,7 @@ export function currentAutonomySessionId(
 	handle = chatStore(),
 	topic?: string,
 ): string {
-	return autonomyQuery("session", {
+	return conversationStateQuery("session", {
 		command: "current",
 		kind,
 		userId: sanitizeUserId(userId),
@@ -38,6 +38,6 @@ export function ensureAutonomySession(
 		directory: handle.directory,
 		topicArchiveDays: runtime.autonomy.topicArchiveDays,
 	}
-	autonomyQuery("session", { ...fields, command: "prepare" })
-	return autonomyQuery("session", { ...fields, command: "ensure" }, () => handle.notifyNativeSessionChange())
+	conversationStateQuery("session", { ...fields, command: "prepare" })
+	return conversationStateQuery("session", { ...fields, command: "ensure" }, () => handle.notifyNativeSessionChange())
 }

@@ -324,7 +324,11 @@ of `CONTEXT.md` tells her she scheduled this continuation herself; the ordinary
 New thought button remains independent. Empty visible or reasoning-only output is
 allowed. Each choice runs once, and Clara may deliberately schedule another.
 
-Pending schedules survive restart under each account's `chats/.follow-ups/`.
+Pending schedules survive restart in `state.followUp` inside each account's
+canonical conversation Markdown. Go owns validation, completion checks, deadlines,
+claims, and cancellation through the existing conversations worker. TypeScript
+supplies live observations, manages the timer, and starts the normal chat runner.
+All canonical writes apply source invalidation, including native mutations.
 Durable run IDs and assistant request receipts prevent a claimed run from being
 submitted twice; existing chat/job recovery owns work already started. Failed or
 cancelled source turns do not arm a timer. Reverting/removing/editing the source,
@@ -332,6 +336,8 @@ archiving/deleting the chat, or replacing away its history cancels the choice.
 Busy chats and unfinished jobs defer admission; queued user messages have priority.
 Locked or internal sessions cannot start a follow-up. Private thinking, autonomy
 and delegated branches do not expose the tool.
+Unavailable or damaged conversations defer their own follow-ups without replacing
+accepted work or stopping healthy conversations.
 
 This is an available conversational choice, not an instruction to fill silence,
 produce emotional support, or schedule another response after every turn.

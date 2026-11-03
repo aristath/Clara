@@ -37,6 +37,7 @@ export function createChatRunRecord(input: { id: string; title: string; refId?: 
 export function finishChatRunRecord(
 	id: string,
 	status: RunViewStatus,
+	sessionId: string,
 	error?: string | null,
 	userId = currentUserId(),
 ): void {
@@ -50,11 +51,10 @@ export function finishChatRunRecord(
 		})
 		return
 	}
-	const record = allChatRunRecords(chatsDirectory(userId)).find((record) => record.id === id)
-	if (record?.refId)
-		updateDocument(chatsDirectory(userId), record.refId, (chat) => {
-			chat.state!.runs![id] = { ...record, status, error: error ?? null, updatedAt: Date.now() }
-		})
+	updateDocument(chatsDirectory(userId), sessionId, (chat) => {
+		const record = chat.state?.runs?.[id] as FileRunRecord | undefined
+		if (record) chat.state!.runs![id] = { ...record, status, error: error ?? null, updatedAt: Date.now() }
+	})
 }
 export function allChatRunRecords(chatsRoot = chatsDirectory()): FileRunRecord[] {
 	return documentIndex(chatsRoot)
