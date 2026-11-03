@@ -76,7 +76,7 @@ it("finds accepted and completed actions in an archived chat after a cold reopen
 	expect(files.delete("chat")).toBe(true)
 	expect(existsSync(join(files.directory, "archived/chat.md"))).toBe(false)
 })
-it("retains in-memory streamed text across moves, then saves completion in the current folder", () => {
+it("retains canonical streamed text across moves and completes it in the current folder", () => {
 	const files = testChatFiles()
 	fixtureSession(files, "chat")
 	const message = files.appendMessage("chat", "assistant", "", { state: "streaming" })!
@@ -87,7 +87,7 @@ it("retains in-memory streamed text across moves, then saves completion in the c
 		chat.metadata.archived_at = 123
 	})
 	expect(files.messages("chat", { includeStreaming: true })[0].content).toEqual(textContent("In progress"))
-	expect(readFileSync(files.path("chat"), "utf8")).not.toContain("In progress")
+	expect(readFileSync(files.path("chat"), "utf8")).toContain("In progress")
 	files.updateMessage("chat", message.id, (message) => {
 		message.state = "final"
 	})

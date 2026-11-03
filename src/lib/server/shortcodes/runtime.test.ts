@@ -88,7 +88,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			...snapshot.recipes,
 			{ recipe: validateRecipe("brand-new-element", definition), revision: "custom" },
 		]
-		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(expect.arrayContaining(["image", "brand-new-element"]))
+		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(expect.arrayContaining(["video", "brand-new-element"]))
 		input.toolExposure.setInlineActions!(recipes)
 		try {
 			for (const { recipe } of recipes) {
@@ -122,7 +122,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 					.filter((job) => job.owner.runId === input.run.id),
 			).toHaveLength(0)
 		} finally {
-			finishRun(input.run, "done")
+			void finishRun(input.run, "done")
 		}
 	})
 	it("corrects a native collision without a job while the matching element executes its real backend", async () => {
@@ -176,7 +176,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			shortcode: { status: "completed" },
 		})
 		expect(presenceStore().list(1).entries[0]?.text).toBe("Real inline presence")
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	})
 	it("gives new retry actions a distinct identity even at the same source offset", async () => {
 		const input = context()
@@ -201,7 +201,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			expect(presenceStore().list(1).entries[0]?.text).toBe("Different presence after retry")
 		} finally {
 			created.mockRestore()
-			finishRun(input.run, "done")
+			void finishRun(input.run, "done")
 		}
 	})
 	it("persists original markup, accepts one durable job, delivers its receipt and never repeats it on replay", async () => {
@@ -244,7 +244,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		// Admission uses the same ordinary job identity after a retry.
 		await executeShortcode(value, input)
 		expect(created).toHaveBeenCalledTimes(1)
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 		const saved = chatStore()
 			.messages(input.run.sessionId)
 			.find((m) => m.id === input.run.assistantMessageId)!
@@ -283,7 +283,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		await executeShortcode(value, input)
 		await executeShortcode(value, input)
 		expect(execute).toHaveBeenCalledOnce()
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	})
 	it("does not bypass permissions or execute a missing body", async () => {
 		const input = context(true)
@@ -301,7 +301,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect((await executeShortcode(empty, { ...input, requestIndex: 1 })).messages.at(-1)?.content).toContain(
 			"Content is missing",
 		)
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	})
 	it("lets Clara manage recipes through ordinary tools without advanced filesystem access", async () => {
 		const call = async (action: string, extra: Record<string, unknown> = {}) => {
@@ -379,7 +379,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		})
 
 		await (await import("../playbooks/queue-worker")).stopPlaybookQueue()
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	})
 	it("recovers interrupted non-resumable actions as unknown without repeating a side effect", async () => {
 		const store = testJobStore()
@@ -463,7 +463,7 @@ describe("presence recipe through the shared runtime", () => {
 					},
 				)
 				expect(typeof replay === "object" && replay?.data?.entry).toEqual(original)
-				finishRun(input.run, "done")
+				void finishRun(input.run, "done")
 			})
 		},
 	)
@@ -500,7 +500,7 @@ describe("presence recipe through the shared runtime", () => {
 		).toBe(true)
 		expect(input.run.streamEvents.some((e) => e.type === "tool_result" && e.isError)).toBe(true)
 		vi.restoreAllMocks()
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	})
 })
 
@@ -520,7 +520,7 @@ it("continues only recipes that explicitly depend on their completed result", as
 	})
 	expect(JSON.stringify(execution.messages)).toContain("inline_action_result")
 	expect(execution.messages.some((m) => "tool_calls" in m)).toBe(false)
-	finishRun(input.run, "done")
+	void finishRun(input.run, "done")
 })
 
 it("returns successful receipts for identical presence text from different attempts", async () => {
@@ -565,7 +565,7 @@ it("identifies unchanged results across new call IDs and timestamps, while chang
 			first.continuationKey,
 		)
 	} finally {
-		finishRun(input.run, "done")
+		void finishRun(input.run, "done")
 	}
 })
 
@@ -609,5 +609,5 @@ it("recovers the incident's native call as a real inline action with its selecte
 				message.content.includes('"name":"display"'),
 		),
 	).toBe(true)
-	finishRun(input.run, "done")
+	void finishRun(input.run, "done")
 })

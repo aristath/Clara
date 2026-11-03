@@ -132,7 +132,7 @@ it("permits images only in self-directed time and never shows disallowed element
 		const names = snapshot.recipes.map((r) => r.recipe.name)
 		expect(names).not.toContain("speak")
 		expect(names).not.toContain("inner-thought")
-		expect(names.includes("image")).toBe(profile === "inner_autonomy")
+		expect(isToolAllowed(s.settings, profile, "generate_image")).toBe(profile === "inner_autonomy")
 		expect(names).not.toContain("rest")
 		expect(names).not.toContain("bring-forward")
 		tools.setInlineActions!(snapshot.recipes)
@@ -141,14 +141,14 @@ it("permits images only in self-directed time and never shows disallowed element
 })
 it("honors element-specific blacklist overrides", () => {
 	const s = scope("inner_autonomy")
-	s.settings.toolPermissions!.profiles.inner_autonomy!.shortcodes!.image = "deny"
+	s.settings.toolPermissions!.profiles.inner_autonomy!.shortcodes!.video = "deny"
 	const tools = exposure(s)
 	const result = loadShortcodeSnapshot(
 		tools.availableDefinitions!(),
 		new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
 		s,
 	)
-	expect(result.recipes.map((r) => r.recipe.name)).not.toContain("image")
+	expect(result.recipes.map((r) => r.recipe.name)).not.toContain("video")
 	expect(isToolAllowed(s.settings, s.profile, "generate_image")).toBe(true)
 })
 it.each(["inner_thought", "inner_autonomy"] as const)(
@@ -168,7 +168,7 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		await expect(tools.execute("propose_identity_edit", { key: "soul" })).rejects.toThrow("denied")
 	},
 )
-it("allows shipped media internals but rejects denied dependencies, changed executable code and arbitrary script playbooks", () => {
+it("allows editable media workflows while retaining capability permissions and rejecting arbitrary script playbooks", () => {
 	const original = join(appRoot(), "data", "playbooks", "generate-clara-image")
 	const root = mkdtempSync(join(tmpdir(), "clara-backend-"))
 	directories.push(root)
@@ -182,7 +182,7 @@ it("allows shipped media internals but rejects denied dependencies, changed exec
 		"Arbitrary",
 	)
 	appendFileSync(join(directory, "playbook.js"), "\n// changed\n")
-	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).toThrow("differs")
+	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).not.toThrow()
 })
 
 it("keeps outward phone actions out of private directed thoughts and delegated workers", () => {

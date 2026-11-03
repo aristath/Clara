@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { readDocument, updateDocument } from "./document"
 import { serializeMarkdownChat } from "./markdown"
-import { fixtureMessage, fixtureSession, testChatFiles } from "./file-test-support"
+import { fixtureMessage, fixtureSession, fixtureRunRecord, testChatFiles } from "./file-test-support"
 import { recoverFileChats } from "./recovery"
 
 it("recovers live partial output after restart and removes only empty placeholders", () => {
@@ -62,6 +62,8 @@ it("opens healthy history even when another file is damaged, and notices its rep
 	fixtureSession(files, "healthy")
 	fixtureSession(files, "damaged")
 	fixtureMessage(files, "healthy", "assistant", "Saved partial", 1, "streaming")
+	fixtureMessage(files, "damaged", "assistant", "Recover after repair", 1, "streaming")
+	fixtureRunRecord(files, "lost", "Chat damaged", "damaged")
 	const original = files.read("damaged")!
 	writeFileSync(files.path("damaged"), "bad edit")
 	const recovered = chatStore(user)
@@ -70,7 +72,16 @@ it("opens healthy history even when another file is damaged, and notices its rep
 		expect.objectContaining({ id: "damaged", history_error: expect.any(String) as unknown }),
 	)
 	expect(() => files.write(original)).toThrow()
+	const live = fixtureMessage(recovered, "healthy", "assistant", "Still executing", 2, "streaming")
 	writeFileSync(files.path("damaged"), serializeMarkdownChat(original))
+	expect(chatStore(user)).toBe(recovered)
+	expect(recovered.messages("damaged")).toMatchObject([
+		{ state: "final", content: { parts: [{ text: "Recover after repair" }] } },
+	])
+	expect(recovered.read("damaged")?.state?.runs?.lost).toMatchObject({ status: "interrupted" })
+	expect(
+		recovered.messages("healthy", { includeStreaming: true }).find((message) => message.id === live)?.state,
+	).toBe("streaming")
 	expect(recovered.sessions().find((s) => s.id === "damaged")?.history_error).toBeUndefined()
 	expect(recovered.hasUnreadableChats()).toBe(false)
 })

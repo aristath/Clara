@@ -111,7 +111,7 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 				}).run
 				const run = createPersistentChatRun(row.sessionId!, claim.runId)
 				emitRunParts(run, [{ type: "text", text }])
-				finishRun(run, status === "done" ? "done" : "error", status === "failed" ? "Offline" : undefined)
+				void finishRun(run, status === "done" ? "done" : "error", status === "failed" ? "Offline" : undefined)
 				queueQuery("finish", { id: row.queueId, runId: run.id, status: run.status, error: run.error })
 			}
 			await run({ job, poll, finish, worker, record })
@@ -384,5 +384,19 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 		vi.useRealTimers()
 	}
 	const path = join(process.cwd(), "packages/conversations/testdata/workflow-predecessor.json")
-	expect(cases).toEqual(JSON.parse(readFileSync(path, "utf8")))
+	const predecessor = JSON.parse(readFileSync(path, "utf8")) as { files?: Record<string, { text: string }> }[]
+	const comparable = structuredClone(cases) as typeof predecessor
+	for (const [index, scenario] of comparable.entries())
+		for (const [name, file] of Object.entries(scenario.files ?? {})) {
+			if (!name.endsWith(".md")) continue
+			const saved = predecessor[index].files![name].text
+			const registeredRuns = (file.text.match(/<!-- clara:run -->/g) ?? []).length
+			const before = (JSON.parse(saved.split("\n")[1]) as { revision: number }).revision
+			const after = (JSON.parse(file.text.split("\n")[1]) as { revision: number }).revision
+			// Each captured worker combines registration (-1), publishes its batch (+1),
+			// then combines completion (-1). Everything else remains byte-for-byte equal.
+			expect(before - after, `${index}/${name} lifecycle publications`).toBe(registeredRuns)
+			file.text = file.text.replace(/"revision":\d+/, `"revision":${before}`)
+		}
+	expect(comparable).toEqual(predecessor)
 }, 30000)

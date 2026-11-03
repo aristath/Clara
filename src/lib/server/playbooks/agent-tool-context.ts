@@ -15,6 +15,7 @@ export interface AgentToolContextOptions {
 	mcpHandles: MCPClientHandle[]
 	workspace: string
 	playbookId: string
+	playbookRunId?: string
 	playbookCwd: string
 	playbookCwdResolver: (playbookId: string) => string
 	reasoningSettings?: Pick<Settings, "reasoningLevels" | "defaultReasoningEffort">
@@ -30,6 +31,7 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 		sessionId: options.toolPermissionScope.sessionId,
 		reasoningLevels: reasoningOptions(options.reasoningSettings ?? {}).levels,
 		playbookId: options.playbookId,
+		playbookRunId: options.playbookRunId,
 		agentRunner,
 		...(options.skills?.length ? { skills: options.skills } : {}),
 	}

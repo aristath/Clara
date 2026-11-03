@@ -141,7 +141,7 @@ describe("FileChatStore", () => {
 		expect(files.messages("chat-1")[0].id).toBe(message.id)
 	})
 
-	it("persists streamed chunks in a small Markdown file and merges them into the archive on completion", () => {
+	it("persists streamed chunks in the canonical Markdown file before completion", () => {
 		const files = store()
 		files.create(metadata())
 		files.appendMessage("chat-1", "user", "Question")
@@ -151,8 +151,8 @@ describe("FileChatStore", () => {
 			files.updateMessage("chat-1", assistant.id, (message) => {
 				message.content = { version: 1, parts: [{ type: "text", text: "word ".repeat(index + 1) }] }
 			})
-		expect(readFileSync(files.path("chat-1"), "utf8")).toBe(original)
-		const reloaded = new FileChatStore(files.directory)
+		expect(readFileSync(files.path("chat-1"), "utf8")).not.toBe(original)
+		const reloaded = new FileChatStore(files.directory, files.userId, false)
 		expect(reloaded.messages("chat-1", { includeStreaming: true })[1].content.parts[0]).toEqual({
 			type: "text",
 			text: "word ".repeat(10),
@@ -168,7 +168,7 @@ describe("FileChatStore", () => {
 		expect(existsSync(join(files.directory, ".live", "chat-1.md"))).toBe(false)
 	})
 
-	it("keeps streaming in memory and commits later tool delivery to the completed message", () => {
+	it("retains canonical streaming output and commits later tool delivery to the completed message", () => {
 		const files = store()
 		files.create(metadata())
 		const assistant = files.appendMessage("chat-1", "assistant", "Reply", { state: "streaming" })!

@@ -83,6 +83,8 @@ interface PromptOptions {
 }
 
 interface OrchestratorContext {
+	imageSource: (path: string) => Promise<{ path: string; width: number; height: number; nsfw: boolean }>
+	renderImage: (args: Record<string, unknown>) => Promise<ToolResult>
 	runPlaybook: (id: string, inputs?: Record<string, unknown>) => Promise<string>
 	toolResult: (name: string, args?: Record<string, unknown>, options?: { durable?: boolean }) => Promise<ToolResult>
 	finish: (result: ToolResult) => Promise<void>
@@ -328,6 +330,7 @@ export async function* runOrchestrator(
 		name: string,
 		args?: Record<string, unknown>,
 		options?: { timeoutSeconds?: number },
+		callKey?: string,
 	): Promise<string> {
 		assertToolAllowed(toolPermissionScope, name)
 
@@ -347,7 +350,12 @@ export async function* runOrchestrator(
 			)
 		}
 
-		const builtinResult = await withTimeout(callBuiltinTool(name, args ?? {}, toolContext))
+		const builtinResult = await withTimeout(
+			callBuiltinTool(name, args ?? {}, {
+				...toolContext,
+				invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+			}),
+		)
 		if (builtinResult !== null) return toolResultToText(builtinResult)
 
 		const tools = getResolvedMcpTools(mcpHandles)
@@ -398,6 +406,42 @@ export async function* runOrchestrator(
 	}
 
 	const ctx: OrchestratorContext = {
+		imageSource: async (path) =>
+			JSON.parse(
+				await checkpointed("image-source", path, async () => {
+					assertToolAllowed(toolPermissionScope, "edit_image")
+					const { imageSource } = await import("./image-render")
+					return JSON.stringify(await imageSource(path))
+				}),
+			) as { path: string; width: number; height: number; nsfw: boolean },
+		renderImage: async (args) =>
+			JSON.parse(
+				await checkpointed("image-render", "image", async (callKey) => {
+					if (playbookId !== "generate-clara-image" || !runId)
+						throw new Error("Image rendering requires its durable image playbook")
+					assertToolAllowed(toolPermissionScope, args.operation === "edit" ? "edit_image" : "generate_image")
+					const { dispatchToolJob } = await import("../tools/jobs/service")
+					const result = await stepControl.wait(
+						dispatchToolJob({
+							name: "image_render",
+							args,
+							callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+							owner: {
+								userId: currentUserId(),
+								runId,
+								profile: toolPermissionScope.profile,
+								sessionId: toolPermissionScope.sessionId,
+								workspace,
+							},
+							resources: ["host:gpu-b60"],
+							dependencies: [],
+							signal,
+						}),
+					)
+					return JSON.stringify(result)
+				}),
+			) as ToolResult,
+
 		runPlaybook: (id, inputs) =>
 			checkpointed("playbook", id, async (callKey) => {
 				assertToolAllowed(toolPermissionScope, "run_playbook")
@@ -425,6 +469,7 @@ export async function* runOrchestrator(
 							...toolContext,
 							signal: callSignal ?? signal,
 							parentJobId,
+							invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
 						})
 						if (!result || typeof result === "string")
 							throw new Error(`Tool "${name}" does not return a structured result`)
@@ -456,12 +501,12 @@ export async function* runOrchestrator(
 				}),
 			) as ToolResult,
 		finish: async (result) => {
-			if (!result.ok) throw new Error(result.text)
 			await checkpointed("result", "final", () => Promise.resolve(encodePlaybookResult(result)))
 		},
 		prompt: (file, options) => checkpointed("prompt", file, () => executePrompt(file, options)),
 		run: (file, options) => checkpointed("run", file, () => executeRun(file, options)),
-		tool: (name, args, options) => checkpointed("tool", name, () => executeTool(name, args, options)),
+		tool: (name, args, options) =>
+			checkpointed("tool", name, (callKey) => executeTool(name, args, options, callKey)),
 		magi: (file, options) => checkpointed("magi", file, () => executeMagi(file, options)),
 		playbook: { id: playbookId, dir: playbookDir, cwd: workDir, runId },
 	}
@@ -515,6 +560,8 @@ export async function* runOrchestrator(
 		"runPlaybook",
 		"toolResult",
 		"finish",
+		"imageSource",
+		"renderImage",
 	] as const
 	const wrapped = `(async function (${paramNames.join(", ")}) {\n${source}\n})`
 
@@ -542,6 +589,8 @@ export async function* runOrchestrator(
 				ctx.runPlaybook,
 				ctx.toolResult,
 				ctx.finish,
+				ctx.imageSource,
+				ctx.renderImage,
 			)
 		} catch (err) {
 			// A graceful process.exit(0) unwinds via OrchestratorExit — not an error.

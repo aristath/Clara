@@ -59,18 +59,20 @@ def normalize(data):
         if data.get(key):
             raise ValueError(f"Unsupported image setting: {key}")
     params = data.get("sample_params", {})
-    model = data.get("model", MODEL)
+    model = data.get("model", next(iter(KREA_MODELS)) if ROUTER else MODEL)
     model = {"qwen-image-2.1": MODEL, **{value: key for key, value in KREA_MODELS.items()}}.get(
         model, model
     )
-    if model not in (MODEL, *KREA_MODELS):
+    if model not in (KREA_MODELS if ROUTER else (MODEL, *KREA_MODELS)):
         raise ValueError("Unsupported image model")
     explicit = data.get("explicit", False)
     if type(explicit) is not bool:
         raise ValueError("explicit must be a boolean")
     if explicit and model not in KREA_MODELS:
         raise ValueError("Explicit anatomy adapters require a Krea model")
-    guidance = params.get("guidance", {}).get("txt_cfg", 1)
+    guidance = params.get("guidance", {}).get(
+        "txt_cfg", 3.5 if model == "lusty_krea2_q8_0.gguf" else 1
+    )
     sampler = params.get("sample_method", "euler")
     scheduler = params.get("scheduler", "simple")
     if sampler not in SAMPLERS or scheduler not in SCHEDULERS:
@@ -82,7 +84,10 @@ def normalize(data):
         "negative_prompt": data.get("negative_prompt", ""),
         "width": data.get("width", 1344),
         "height": data.get("height", 768),
-        "steps": params.get("sample_steps", 25),
+        "steps": params.get(
+            "sample_steps",
+            52 if model == "lusty_krea2_q8_0.gguf" else 8 if model in KREA_MODELS else 25,
+        ),
         "guidance": guidance,
         "seed": data.get("seed", -1),
         "sampler": sampler,
@@ -106,16 +111,46 @@ def normalize(data):
     limit = 1 if model in KREA_MODELS else 10
     if not isinstance(references, list) or len(references) > limit:
         raise ValueError(f"This image model supports at most {limit} reference images")
+    adapters = data.get(
+        "adapters",
+        [{"filename": filename, "strength": strength} for filename, strength in DEFAULT_LORAS]
+        if model in KREA_MODELS
+        else [],
+    )
+    if not isinstance(adapters, list):
+        raise ValueError("adapters must be an array")
+    if adapters and model not in KREA_MODELS:
+        raise ValueError("Content adapters require a Krea model")
+    selected = []
+    filenames = set()
+    for adapter in adapters:
+        if (
+            not isinstance(adapter, dict)
+            or not isinstance(adapter.get("filename"), str)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*\.safetensors", adapter["filename"])
+        ):
+            raise ValueError("Invalid Krea adapter filename")
+        value = adapter.get("strength", 1)
+        if isinstance(value, bool):
+            raise ValueError("Invalid Krea adapter strength")
+        try:
+            strength = float(value)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Invalid Krea adapter strength") from error
+        if not math.isfinite(strength) or not 0 <= strength <= 2:
+            raise ValueError("Invalid Krea adapter strength")
+        if strength > 0 and adapter["filename"] not in filenames:
+            selected.append({**adapter, "strength": strength})
+            filenames.add(adapter["filename"])
+    result["adapters"] = selected
     style = data.get("style")
     if style:
         if model not in KREA_MODELS or not isinstance(style, dict):
             raise ValueError("Style LoRAs require a Krea model")
         if style.get("filename") in tuple(filename for filename, _ in DEFAULT_LORAS):
             raise ValueError(
-                "Default adapters are always enabled for Krea; choose a separate style adapter"
+                "Select content adapters with adapters; choose a separate style adapter"
             )
-        import re
-
         if (
             not isinstance(style.get("filename"), str)
             or not re.fullmatch(r"krea2_[a-z0-9_]+\.safetensors", style["filename"])
@@ -398,7 +433,9 @@ class ImageService:
             "schedulers": SCHEDULERS,
             "output_formats": ["png"],
         }
-        models = [{**capabilities, "model": {"id": "qwen-image-2.1", "name": MODEL}}]
+        models = (
+            [] if ROUTER else [{**capabilities, "model": {"id": "qwen-image-2.1", "name": MODEL}}]
+        )
         if getattr(self, "krea_runtime", None):
             for name, alias in KREA_MODELS.items():
                 models.append(
@@ -406,6 +443,14 @@ class ImageService:
                         **capabilities,
                         "model": {"id": alias, "name": name},
                         "runtime": self.krea_runtime,
+                        "defaults": {
+                            **capabilities["defaults"],
+                            "sample_params": {
+                                **capabilities["defaults"]["sample_params"],
+                                "sample_steps": 52 if alias == "krea-lusty" else 8,
+                                "guidance": {"txt_cfg": 3.5 if alias == "krea-lusty" else 1},
+                            },
+                        },
                         "limits": {**capabilities["limits"], "max_reference_images": 1},
                         "features": {
                             **capabilities["features"],
@@ -413,10 +458,11 @@ class ImageService:
                             "styles": True,
                             "reid": True,
                             "explicit_anatomy": True,
+                            "adapters": True,
                         },
                     }
                 )
-        return {**capabilities, "models": models}
+        return {**(models[0] if ROUTER and models else capabilities), "models": models}
 
     def submit(self, data):
         settings, references = normalize(data)
@@ -425,9 +471,10 @@ class ImageService:
         if is_krea and not getattr(self, "krea_runtime", None):
             raise ValueError("Krea CUDA runtime is not provisioned; no job submitted")
         if is_krea and any(
-            not (runtime / "models/loras" / filename).is_file() for filename, _ in DEFAULT_LORAS
+            not (runtime / "models/loras" / filename).is_file()
+            for filename in (adapter["filename"] for adapter in settings["adapters"])
         ):
-            raise ValueError("Krea default adapters are not installed; no job submitted")
+            raise ValueError("Krea selected adapters are not installed; no job submitted")
         if (
             settings.get("style")
             and not (runtime / "models/loras" / settings["style"]["filename"]).is_file()
@@ -640,7 +687,12 @@ def handler_for(service):
             path = self.path.split("?", 1)[0]
             if path == "/health":
                 self.respond(
-                    200, {"ok": not service.stopping, "active_job": service.active, "model": MODEL}
+                    200,
+                    {
+                        "ok": not service.stopping,
+                        "active_job": service.active,
+                        "model": next(iter(KREA_MODELS)) if ROUTER else MODEL,
+                    },
                 )
             elif path == "/sdcpp/v1/capabilities":
                 self.respond(200, service.capabilities())

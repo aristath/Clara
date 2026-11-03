@@ -26,65 +26,6 @@ it("renders the supplied how-to without repeating schema or implementation detai
 	for (const usage of ["", "   ", false, {}, []])
 		expect(() => validateRecipe("note", { ...value, usage })).toThrow("usage")
 })
-it("lists every available image style in the how-to without a catalog lookup", () => {
-	const styles = JSON.parse(readFileSync("data/playbooks/generate-clara-image/styles.json", "utf8")) as {
-		id: string
-	}[]
-	for (const name of ["image", "edit_image"]) {
-		const r = recipe(name)
-		for (const style of styles) expect(r.usage).toContain(style.id)
-		for (const model of r.props.model.valid_options!) expect(r.usage).toContain(String(model))
-		expect(r.usage).toContain('style="retroanime"')
-	}
-	const text = shortcodeInstructions(
-		["image", "edit_image", "video"].map((name) => ({ recipe: recipe(name), revision: "test" })),
-	)
-	expect(text).not.toMatch(/ComfyUI|ModelSamplingSD3|recipe\.json|ReID|mapped arguments|default=null|VAEDecode/)
-	const mediaGuidance = text.slice(text.indexOf(recipe("image").usage!))
-	for (const name of ["image", "video"])
-		expect(recipe(name).usage).toContain("The pipeline supplies my configured appearance")
-	expect(recipe("video").usage).toContain("Leave ordinary breathing and incidental motion implicit")
-	expect(mediaGuidance.length).toBeLessThan(5000)
-})
-it("executes the documented anime shortcode with the same inherited defaults", async () => {
-	const r = recipe("image"),
-		calls: ShortcodeInvocation[] = []
-	const parser = new ShortcodeParser(
-		[{ recipe: r, revision: "test" }],
-		() => undefined,
-		(call) => calls.push(call),
-	)
-	await parser.push('<image style="retroanime">Clara reading by a window</image>')
-	await parser.finish()
-	expect(calls).toHaveLength(1)
-	expect(calls[0].error).toBeUndefined()
-	expect(targetInvocation(calls[0].recipe, calls[0].props, calls[0].content)).toEqual({
-		name: "run_playbook",
-		args: {
-			playbook_id: "generate-clara-image",
-			inputs: { style: "retroanime", prompt: "Clara reading by a window" },
-		},
-	})
-})
-
-it.each([true, false])("passes explicit=%s as a boolean without changing the selected style", async (explicit) => {
-	const r = recipe("image"),
-		calls: ShortcodeInvocation[] = []
-	const parser = new ShortcodeParser(
-		[{ recipe: r, revision: "test" }],
-		() => undefined,
-		(call) => calls.push(call),
-	)
-	await parser.push(`<image explicit="${explicit}" style="retroanime">A garden</image>`)
-	await parser.finish()
-	expect(calls).toHaveLength(1)
-	expect(calls[0].error).toBeUndefined()
-	expect(targetInvocation(r, calls[0].props, calls[0].content).args).toMatchObject({
-		playbook_id: "generate-clara-image",
-		inputs: { prompt: "A garden", explicit, style: "retroanime" },
-	})
-})
-
 it.each([
 	["display", "<display/>", { mode: "face", text: "" }],
 	["display", '<display mode="media" asset_id="saved-image"/>', { mode: "media", asset_id: "saved-image", text: "" }],
@@ -130,11 +71,22 @@ it("keeps required content and invalid content declarations guarded", async () =
 	).toThrow("boolean")
 	const calls: ShortcodeInvocation[] = []
 	const parser = new ShortcodeParser(
-		[{ recipe: recipe("image"), revision: "test" }],
+		[
+			{
+				recipe: validateRecipe("note", {
+					description: "Write a note",
+					has_content: true,
+					content_required: true,
+					tool_call: "presence_write",
+					tool_call_args: { text: "$content" },
+				}),
+				revision: "test",
+			},
+		],
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	await parser.push("<image/>")
+	await parser.push("<note/>")
 	await parser.finish()
 	expect(calls[0].error).toContain("Content is missing")
 })

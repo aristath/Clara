@@ -1,11 +1,18 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import runtime from "../core/runtime-config.ts"
 import { setTimeout as delay } from "node:timers/promises"
 import { readImageDimensions } from "../chat/assets"
-import { QWEN_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
+
+export interface ImageAdapter {
+	id?: string
+	filename: string
+	strength: number
+}
 
 export interface ImageGenerationInput {
 	prompt: string
 	model: string
+	adapters?: ImageAdapter[]
 	explicit?: boolean
 	style?: { id: string; filename: string; strength: number }
 	reidStrength?: number
@@ -16,9 +23,13 @@ export interface ImageGenerationInput {
 	guidance: number
 	seed: number
 	sourceImage?: Buffer
-	transparentBackground?: boolean
 	sampler?: string
 	scheduler?: string
+}
+
+export interface ImageSubmission {
+	started: boolean
+	jobId?: string
 }
 
 const MAX_IMAGE_REQUEST_BYTES = 512 * 1024 * 1024
@@ -43,7 +54,13 @@ export class ImageOutcomeUnknownError extends Error {
 /** Use the router-managed CUDA service; never repeat an accepted submission. */
 export async function generateImage(
 	input: ImageGenerationInput,
-	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
+	options: {
+		signal?: AbortSignal
+		timeoutMs?: number
+		pollMs?: number
+		admissionRetryMs?: number
+		submission?: { get: () => ImageSubmission | null; set: (value: ImageSubmission) => void }
+	} = {},
 ): Promise<{ buffer: Buffer; jobId: string; prompt?: string; model?: string; backend?: string; seed?: number }> {
 	const baseUrl = runtime.services.imageBaseUrl.replace(/\/$/, "")
 	const timeoutMs = options.timeoutMs ?? runtime.media.imageTimeoutMs
@@ -52,9 +69,14 @@ export async function generateImage(
 	}
 	const deadline = AbortSignal.timeout(timeoutMs)
 	const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-	let jobId: string | undefined
+	const previous = options.submission?.get()
+	if (previous && typeof previous.started !== "boolean")
+		throw new ImageOutcomeUnknownError(
+			"Image submission checkpoint is damaged; repair this job before submitting again",
+		)
+	let jobId = previous?.jobId
 	let terminal = false
-	let submissionStarted = false
+	let submissionStarted = previous?.started ?? false
 
 	const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 		const response = await fetch(`${baseUrl}${path}`, {
@@ -65,8 +87,10 @@ export async function generateImage(
 			const details = (await response.text()).slice(0, 500)
 			// A definite busy rejection did not accept a job. Keep it distinct from
 			// a lost submission response, which must never trigger a duplicate.
-			if (path === "/sdcpp/v1/img_gen" && [400, 409, 413, 415, 422, 429].includes(response.status))
+			if (path === "/sdcpp/v1/img_gen" && [400, 409, 413, 415, 422, 429].includes(response.status)) {
 				submissionStarted = false
+				options.submission?.set({ started: false })
+			}
 			if (path === "/sdcpp/v1/img_gen" && response.status === 409 && details.includes("no job was submitted"))
 				throw new ImageAdmissionBusyError(details)
 			throw new Error(`Image backend HTTP ${response.status}: ${details}`)
@@ -76,6 +100,10 @@ export async function generateImage(
 
 	try {
 		signal.throwIfAborted()
+		if (submissionStarted && !jobId)
+			throw new ImageOutcomeUnknownError(
+				"Image submission was interrupted before its job ID was recorded; inspect the backend before submitting again",
+			)
 		interface Capabilities {
 			model?: { name?: string }
 			backend?: string
@@ -94,19 +122,9 @@ export async function generateImage(
 			)
 		}
 		if (
-			expectedModel === QWEN_IMAGE_MODEL &&
-			(capabilities.backend !== "CUDA ComfyUI" ||
-				capabilities.runtime?.container_image_id !== IMAGE_RUNTIME_ID ||
-				capabilities.runtime?.pipeline !== "int8-convrot-cuda" ||
-				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
-		) {
-			throw new Error("Image backend runtime mismatch: expected the RTX 3090 CUDA INT8 ComfyUI pipeline")
-		}
-		if (
-			expectedModel !== QWEN_IMAGE_MODEL &&
-			(capabilities.backend !== "CUDA ComfyUI" ||
-				capabilities.runtime?.pipeline !== "krea2-cuda" ||
-				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
+			capabilities.backend !== "CUDA ComfyUI" ||
+			capabilities.runtime?.pipeline !== "krea2-cuda" ||
+			capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA"
 		)
 			throw new Error("Image backend runtime mismatch: expected the RTX 3090 Krea CUDA pipeline")
 		if (input.sourceImage && capabilities.features?.ref_images === false)
@@ -121,13 +139,11 @@ export async function generateImage(
 			if ((min !== undefined && input[dimension] < min) || (max !== undefined && input[dimension] > max))
 				throw new Error(`${dimension} is outside the image backend's supported range`)
 		}
-		const prompt =
-			input.transparentBackground === undefined || expectedModel !== QWEN_IMAGE_MODEL
-				? input.prompt
-				: `${input.transparentBackground ? "This is an RGBA image with transparency. The image has alpha channel and the background is transparent." : "This is an RGB image with an opaque background."}\n\n${input.prompt}`
+		const prompt = input.prompt
 		const body = JSON.stringify({
 			model: expectedModel,
 			explicit: input.explicit ?? false,
+			...(input.adapters === undefined ? {} : { adapters: input.adapters }),
 			...(input.style ? { style: input.style } : {}),
 			...(input.reidStrength === undefined ? {} : { reid_strength: input.reidStrength }),
 			prompt,
@@ -149,28 +165,36 @@ export async function generateImage(
 		})
 		if (Buffer.byteLength(body) > MAX_IMAGE_REQUEST_BYTES)
 			throw new Error("Image request exceeds the gateway's 512 MiB transport limit")
-		let submitted: Job
-		for (let retry = 0; ; retry++) {
-			signal.throwIfAborted()
-			submissionStarted = true
-			try {
-				submitted = await request<Job>("/sdcpp/v1/img_gen", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body,
-				})
-				break
-			} catch (error) {
-				if (!(error instanceof ImageAdmissionBusyError)) throw error
-				await delay(Math.min(2000, (options.admissionRetryMs ?? 250) * 2 ** Math.min(retry, 3)), undefined, {
-					signal,
-				})
+		if (!jobId) {
+			let submitted: Job
+			for (let retry = 0; ; retry++) {
+				signal.throwIfAborted()
+				options.submission?.set({ started: true })
+				submissionStarted = true
+				try {
+					submitted = await request<Job>("/sdcpp/v1/img_gen", {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body,
+					})
+					break
+				} catch (error) {
+					if (!(error instanceof ImageAdmissionBusyError)) throw error
+					await delay(
+						Math.min(2000, (options.admissionRetryMs ?? 250) * 2 ** Math.min(retry, 3)),
+						undefined,
+						{
+							signal,
+						},
+					)
+				}
 			}
+			if (typeof submitted.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(submitted.id)) {
+				throw new Error("Image backend returned no valid job ID; submission will not be retried")
+			}
+			jobId = submitted.id
+			options.submission?.set({ started: true, jobId })
 		}
-		if (typeof submitted.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(submitted.id)) {
-			throw new Error("Image backend returned no valid job ID; submission will not be retried")
-		}
-		jobId = submitted.id
 		for (;;) {
 			const job = await request<Job>(`/sdcpp/v1/jobs/${jobId}`)
 			if (job.status === "completed") {
@@ -211,6 +235,7 @@ export async function generateImage(
 			await delay(options.pollMs ?? 2_000, undefined, { signal })
 		}
 	} catch (error) {
+		if (signal.reason instanceof RuntimeShutdownError) throw signal.reason
 		const message = error instanceof Error ? error.message : String(error)
 		if (!jobId) {
 			if (submissionStarted)

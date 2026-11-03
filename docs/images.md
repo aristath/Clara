@@ -2,9 +2,10 @@
 
 Clara's image tools use router-managed CUDA on the RTX 3090. The editable
 `generate-clara-image/recipe.json` supplies the default model and per-model
-sampling settings. Explicit tool arguments override it. Initial models are
-Quiho Moody Krea2 Mix v3 FP8 (`krea`, the default), with its abliterated FP8 encoder, Lusty Krea-2 Q8 (`krea-lusty`) and the
-Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
+sampling settings. Explicit tool arguments override it. The available checkpoints are Moody Krea2 v3 FP8 (`krea`, the default), original
+Krea-2 Turbo FP8 (`krea-2-turbo-original-fp8`), Lusty Q8 (`krea-lusty`), and Wild
+Turbo Q8 (`krea-wild`). Every checkpoint uses the Quiho abliterated FP8 text
+encoder and original Krea VAE. Qwen-Image-2.1 is not a tool option.
 
 ## Tools and assets
 
@@ -28,35 +29,36 @@ Background tool jobs use `tool_job_status`, `tool_job_wait` and
 
 ## Using the tools as Clara
 
-Use `run_playbook` with `generate-clara-image` for images of Clara or other
-configured text identities. Its `entities` defaults to the recipe's subjects;
-`[]` disables identity insertion. It calls `visual-identity` for each subject,
-then the image tool.
-The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
+Use `generate_image` with the scene in `prompt`. The tool calls the editable
+`generate-clara-image` playbook, which resolves the configured text identities
+through `visual-identity`, prepares the request and submits a private render job.
+Omitted `entities` uses the recipe's subjects (initially Clara); `[]` inserts no
+identity. Describe the scene, pose, clothing, lighting and framing. Appearance
+details are needed only for a deliberate change.
 
-The `<image>` guide tells Clara that the pipeline supplies her configured
-appearance. Her prompt describes the scene, pose, clothing, lighting and framing;
-appearance details are needed only for a deliberate change.
+`edit_image` enters the same playbook with one source and an instruction. The
+source establishes appearance; editing adds no automatic text identity.
 
-`visual-identity/recipe.json` contains the shared appearance descriptions. Clara
-can edit this through the existing playbook file tools; no separate profile file
-or Core modification is needed. The exact text and its recipe hash are returned
-without LLM rewriting. Other pipelines can request the same identity later.
+`visual-identity/recipe.json` contains the shared descriptions. The exact text
+and its recipe hash are saved without LLM rewriting. The video playbook uses
+the same identities and image workflow for a generated WAN starting frame.
 
-Direct image tools accept optional `identities` returned by that playbook, as an
-array of `{subject, description, recipe_sha256?}`. Omit this for general images.
-Descriptions are prepended verbatim to the scene/instructions.
+The image folder owns `tools.json` (public tool schemas and instructions),
+`recipe.json` (model filenames and defaults), `adapters.json` (content adapter mappings and strengths), `styles.json` (style mappings), and
+`playbook.js`/`files.mjs` (preparation). Effective user overrides are read for new
+calls. Core owns source bytes, backend transport, durable jobs, saved assets and
+delivery. The private render operation is unavailable as a public model tool.
 
 ## Generation options
 
-Both tools accept `explicit` (boolean, default false), `model`, `style`, `style_strength`, `identities`, `width`, `height`, `steps`, `guidance`, `seed`,
-`negative_prompt`, `sampler`, `scheduler`, `transparent_background`, `filename`
+Both tools accept `explicit` (boolean, default false), `model`, `style`, `style_strength`, `width`, `height`, `steps`, `guidance`, `seed`,
+`negative_prompt`, `sampler`, `scheduler`, `adapters`, `filename`
 and `alt`. Unknown model/style combinations fail before backend submission.
 
 Model and sampling defaults are read at request execution from the effective
 `generate-clara-image/recipe.json`, including user overrides. Initial defaults:
 1344×768, Euler/simple, random numeric seed; Krea uses 8 steps/CFG 1,
-Lusty uses 52/3.5, and Qwen uses 25/1. Editing derives dimensions from its source image, downscaled to a maximum 1024-pixel edge and rounded to multiples of 32,
+Wild and original Turbo also use 8/1; Lusty uses 52/3.5. Editing derives dimensions from its source image, downscaled to a maximum 1024-pixel edge and rounded to multiples of 32,
 unless dimensions are explicit. Dimensions support multiples of 32 from 64–4096,
 subject to advertised runtime limits and available memory.
 
@@ -65,46 +67,51 @@ The numeric `seed` controls randomness.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
 
-## Standard Krea adapter stack
+## Selectable Krea adapter stack
 
-Realism Engine and Penetration Control v4 load for every Krea generation and edit, including the
-starting images created by the video playbook. Loading is independent of the
-prompt, selected style and `explicit` flag. The editable recipe still starts
-with `explicit: false`; both generation and editing retain that flag and record
-its resolved value. Qwen requires `explicit: false`.
-The stack is `realism_engine_krea2_v3.1.safetensors` at 0.7, followed by
-`krea2_penetration_control_v4.safetensors` at 1.0, then the selected style.
-Editing inserts the identity adapter before the style. The default filenames and strengths are
-fixed in the Krea workflow; there is no arbitrary LoRA request parameter.
+In the media library, open **Create media → Generation options** to enable or
+disable each of the three content adapters. The model selector offers all four
+Krea checkpoints. These controls submit the same choices as the image tools.
 
-The `explicit` flag does not filter, rewrite or classify prompts. Sensitive-media
-classification and concealment continue to use `nsfw`, independently of adapter
-loading. Ordinary images do not become sensitive merely because the standard
-adapter chain is enabled. The backend workflow records the actual adapter chain.
+`adapters` is an exact ordered list of content-adapter IDs. Omit it to use
+`recipe.json`'s `default_adapters`: `realism-engine` followed by
+`penetration-control`. Use `[]` to disable all content adapters, or select any
+combination of `realism-engine`, `penetration-control`, and `backshots`.
+`adapters.json` maps these to Realism Engine Krea2 v3.1 at 0.7, Penetration Control
+Krea2 v4 at 1.0, and Backshots/Doggystyle Krea2 v1 at 1.0. Editing inserts ReID
+following these adapters; the selected style is independent and loads last.
 
-The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
-is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
-to the existing `krea2.safetensors`, so that verified file is reused. Lusty
-keeps its original encoder.
+For example, `model: "krea-2-turbo-original-fp8", adapters: ["realism-engine"]`
+selects the original Turbo checkpoint with Realism Engine alone. Add
+`style: "none"` to disable styling too. The adapter list, filenames and strengths
+are frozen in saved generation metadata and reused on regeneration. Changes to
+today's adapter defaults do not change a saved new image's stack.
+
+Selection is independent of `explicit`, `nsfw`, prompt text and style. The
+editable recipe retains `explicit: false`. The flag is recorded, while `nsfw`
+controls sensitive-media classification independently. No content filtering or
+automatic prompt rewriting is added.
+
+Every Krea checkpoint uses `krea2_quiho_abliterated_fp8.safetensors` and the
+original `krea2.safetensors` VAE, including Lusty. Original Turbo uses the pinned
+[Comfy-Org FP8 weights](https://huggingface.co/Comfy-Org/Krea-2/blob/1171f4dc7e325bf3734586942e737872506c73e1/diffusion_models/krea2_turbo_fp8_scaled.safetensors).
 
 ## Styles and editing
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
 LoRA, trigger, display name and default strength. The initial Krea default is
 `softwatercolor` (Soft Watercolor · Art Deco) at strength 1, with the trigger
-`Art Deco watercolor style`. Other styles remain selectable. Qwen does not
-inherit the Krea style default. Available initial IDs are darkbrush, dotmatrix,
+`Art Deco watercolor style`. Other styles remain selectable. Available initial IDs are darkbrush, dotmatrix,
 kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur and
 vintagetarot. Style selection loads the LoRA and appends its trigger at the end
 of the identity-plus-scene prompt. `style: "none"` disables styling; strength zero
-disables both adapter and trigger. Qwen does not accept Krea styles.
+disables both adapter and trigger.
 
 `edit_image` takes one source through `input_path`: an owned image asset ID or a
 local path, including `@/` and `~/`. The source must be PNG/JPEG/WebP, at most
 32 MiB. Krea editing activates ReID with vision and VAE conditioning; its optional
 `reid_strength` controls likeness preservation independently of style strength.
-Generation does not load ReID. Qwen editing also uses one source image.
-Native transparent output is supported by Qwen only. Generative editing is not
+Generation does not load ReID. Native transparent output is not supported by Krea. Generative editing is not
 pixel-exact. Masks, regional
 inpainting and an img2img `strength` control are not exposed. For exact cropping,
 resizing or pixel operations use an image-processing program and `attach_image`.
@@ -123,7 +130,6 @@ returning. See [single GPU media handoffs](single-gpu-media.md).
 
 ## Qualified runtime and persistence
 
-Qwen uses `~/clara-media-cuda/image` and its configured weights/nodes.
 Krea uses `~/clara-media-cuda/krea` with models and pinned nodes linked from the
 verified `~/models/krea2` bundle. Run
 [configure-krea-image.py](../scripts/configure-krea-image.py) to verify all weights
@@ -143,4 +149,4 @@ Source: [tools](../src/lib/server/tools/images.ts),
 [image service](../scripts/clara-image-service.py), and
 [Krea workflow](../scripts/clara_krea.py).
 
-Use `nsfw: true` (or inline `nsfw="true"`) to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).
+Use `nsfw: true` to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).

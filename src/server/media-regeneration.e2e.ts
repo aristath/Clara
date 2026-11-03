@@ -33,7 +33,8 @@ beforeAll(async () => {
 					models: [
 						"krea2_moody_v3_fp8.safetensors",
 						"lusty_krea2_q8_0.gguf",
-						"qwen-image-2.1-UC-int8_convrot.safetensors",
+						"krea2_turbo_fp8_scaled.safetensors",
+						"wild_krea2_turbo_q8_0.gguf",
 					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
 				}),
 			)
@@ -277,7 +278,7 @@ it("regenerates an edit through edit_image with the original source and retains 
 			provenance: {
 				tool: "edit_image",
 				parameters: {
-					model: "krea",
+					model_id: "krea",
 					instruction: "Make the sky blue",
 					input_path: photo.id,
 					width: 512,

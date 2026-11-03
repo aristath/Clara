@@ -344,3 +344,16 @@ func TestJobIsolationAndRepairAfterCacheLoss(t *testing.T) {
 		t.Fatal("repair did not restore resource admission")
 	}
 }
+
+func TestImageSubmissionSurvivesActionReload(t *testing.T) {
+	root := jobTestRoot(t)
+	job := obj(jobTestValue(t, root, "create", jobTestInput()))
+	id := str(job.Get("id"))
+	state := New("started", true, "jobId", "backend-image")
+	jobTestValue(t, root, "saveCheckpoint", id, New("image-submission.json", state))
+	jobTestValue(t, root, "close")
+	restored := obj(jobTestValue(t, root, "readCheckpoint", id, "image-submission.json"))
+	if string(Encode(restored)) != string(Encode(state)) {
+		t.Fatalf("Image submission was not retained: %s", Encode(restored))
+	}
+}

@@ -87,9 +87,11 @@ class ImageTests(unittest.TestCase):
         self.assertNotIn("20", graph)
         self.assertNotIn("11", graph)
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
-        self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
+        self.assertEqual(
+            graph["2"]["inputs"]["clip_name"], "krea2_quiho_abliterated_fp8.safetensors"
+        )
 
-    def test_default_stack_loads_before_identity_and_style_regardless_of_flags(self):
+    def test_default_stack_replaces_anatomy_before_identity_and_style_regardless_of_flags(self):
         for model in ("krea", "krea-lusty"):
             for flag in (None, False, True):
                 for reference in (False, True):
@@ -134,6 +136,7 @@ class ImageTests(unittest.TestCase):
                                 for node in graph.values()
                                 if node["class_type"] == "LoraLoaderModelOnly"
                             ]
+                            self.assertFalse(any("romix_anatomy" in name for name in adapters))
                             self.assertEqual(len(adapters), 2 + reference + styled)
                             if reference:
                                 self.assertEqual(graph["20"]["inputs"]["model"], last)
@@ -154,7 +157,7 @@ class ImageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Krea"):
             image.normalize({"model": "qwen-image-2.1", "prompt": "A garden.", "explicit": True})
         for filename, _ in image.DEFAULT_LORAS:
-            with self.assertRaisesRegex(ValueError, "always enabled"):
+            with self.assertRaisesRegex(ValueError, "Select content adapters"):
                 image.normalize(
                     {
                         "model": "krea",
@@ -182,7 +185,7 @@ class ImageTests(unittest.TestCase):
                 for flag in (False, True):
                     with (
                         self.subTest(missing=missing, explicit=flag),
-                        self.assertRaisesRegex(ValueError, "default adapters"),
+                        self.assertRaisesRegex(ValueError, "selected adapters"),
                     ):
                         service.submit({"model": "krea", "prompt": "A garden", "explicit": flag})
             for filename, _ in image.DEFAULT_LORAS:
@@ -261,18 +264,25 @@ class ImageTests(unittest.TestCase):
     def test_router_owns_execution_and_terminal_state_follows_restoration(self):
         with tempfile.TemporaryDirectory() as directory:
             service = self.service(Path(directory))
+            service.krea_root = Path(directory) / "krea"
+            service.krea_runtime = {"pipeline": "krea2-cuda"}
+            loras = service.krea_root / "models/loras"
+            loras.mkdir(parents=True)
+            for filename, _ in image.DEFAULT_LORAS:
+                (loras / filename).write_bytes(b"installed")
             with (
                 patch.object(image, "ROUTER", "http://router"),
                 patch.object(threading.Thread, "start"),
             ):
                 job = service.submit({"prompt": "test", "width": 1024, "height": 608})
-            output = service.root / "output" / job["id"] / "image.png"
+            output = service.krea_root / "output" / job["id"] / "image.png"
             output.parent.mkdir(parents=True)
             output.write_bytes(PNG)
 
             def execute(worker, payload, cancelled):
                 self.assertEqual(worker, "image")
-                self.assertEqual(payload["workflow"]["4"]["inputs"]["prompt"], "test")
+                self.assertEqual(payload["runtime"], "krea")
+                self.assertEqual(payload["workflow"]["4"]["inputs"]["text"], "test")
                 self.assertEqual(service.get(job["id"])["status"], "generating")
                 return {
                     "prompt_id": "comfy-id",

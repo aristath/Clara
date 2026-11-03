@@ -1,0 +1,313 @@
+{
+	"revision": "1137145fb567fdde1c64aff371eb447bee43c8af",
+	"cases": [
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "Visible 🌿"
+						}
+					]
+				}
+			},
+			"token": "1d28b9c68526f7280b1a9eb718854042f36357988c21eab439b397c35bbe3854"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<think>hidden</think>visible"
+						}
+					]
+				}
+			},
+			"token": "92a5a694cf938309cf94c9b89d71ddb649e86797b7d6a8f5e29d1c763313987a"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<THINK>public</THINK>"
+						}
+					]
+				}
+			},
+			"token": "e720874f49367d40815024227c53468136f0337a550259ca60b5f1577fdd67be"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<think>hidden</THINK>still hidden"
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<thinK>literal</thinK>"
+						}
+					]
+				}
+			},
+			"token": "23df9b008604d30222940276ca64976777948c90bd42d303a8cd5a6c895b995d"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<think>hidden</thinK>hidden"
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "`<think>literal</think>`"
+						}
+					]
+				}
+			},
+			"token": "83b063bcb8728ecda055511006d902dafc98edb18ac9583f86e56a1777114824"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "\\<think>literal</think>"
+						}
+					]
+				}
+			},
+			"token": "587c3208258be5967c73ecc62830a519ea556cd3d7758e40525b8e02a27d2264"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "~~~\n<think>example</think>\n~~~"
+						}
+					]
+				}
+			},
+			"token": "4475997b0663d3027cae24d80c88a0911fb64d471344df8536eee04d7981e7de"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<think>unclosed"
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "  "
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": " "
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "<think>hidden"
+						},
+						{
+							"type": "image",
+							"assetId": "secret",
+							"mimeType": "image/png",
+							"filename": "x",
+							"url": "/api/assets/secret",
+							"width": null,
+							"height": null,
+							"sizeBytes": null
+						},
+						{
+							"type": "text",
+							"text": "</think>visible"
+						},
+						{
+							"type": "image",
+							"assetId": "public",
+							"mimeType": "image/png",
+							"filename": "y",
+							"url": "/api/assets/public",
+							"width": null,
+							"height": null,
+							"sizeBytes": null
+						}
+					]
+				}
+			},
+			"token": "5e26b0c9ae36aa939f6ba80a5320449fb13b30ef280e45a11fe26b101e07c429"
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "final",
+				"content": {
+					"version": 2,
+					"parts": [
+						{
+							"type": "tool_call",
+							"id": "c",
+							"name": "fixture",
+							"args": {}
+						},
+						{
+							"type": "tool_result",
+							"id": "c",
+							"name": "fixture",
+							"result": "receipt"
+						},
+						{
+							"type": "text",
+							"text": "Visible"
+						}
+					]
+				}
+			},
+			"token": "92fcf33666541b7fa06ce8ae5ed72a2da341996e64c671b10a95438bdbd8225e"
+		},
+		{
+			"message": {
+				"role": "user",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "text"
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "system",
+				"state": "final",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "text"
+						}
+					]
+				}
+			},
+			"token": null
+		},
+		{
+			"message": {
+				"role": "assistant",
+				"state": "streaming",
+				"content": {
+					"version": 1,
+					"parts": [
+						{
+							"type": "text",
+							"text": "partial"
+						}
+					]
+				}
+			},
+			"token": null
+		}
+	]
+}

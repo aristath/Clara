@@ -88,7 +88,7 @@ func CompletionAvailable(input *Object) float64 {
 func normalizedMaxTokens(v any) float64 {
 	n := number(v)
 	if !finite(n) {
-		return 64000
+		return maxOutputTokens
 	}
-	return math.Max(1, math.Floor(n))
+	return math.Max(1, math.Min(maxOutputTokens, math.Floor(n)))
 }

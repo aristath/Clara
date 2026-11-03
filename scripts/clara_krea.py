@@ -3,6 +3,8 @@
 KREA_MODELS = {
     "krea2_moody_v3_fp8.safetensors": "krea",
     "lusty_krea2_q8_0.gguf": "krea-lusty",
+    "wild_krea2_turbo_q8_0.gguf": "krea-wild",
+    "krea2_turbo_fp8_scaled.safetensors": "krea-2-turbo-original-fp8",
 }
 KREA_ENCODER = "krea2_quiho_abliterated_fp8.safetensors"
 KREA_VAE = "krea2.safetensors"
@@ -23,16 +25,21 @@ def krea_workflow(settings, job_id, references):
         node(1, "UnetLoaderGGUF", unet_name=settings["model"])
     else:
         node(1, "UNETLoader", unet_name=settings["model"], weight_dtype="default")
-    encoder = (
-        "krea2_qwen3vl_4b_fp8.safetensors"
-        if settings["model"] == "lusty_krea2_q8_0.gguf"
-        else KREA_ENCODER
-    )
-    node(2, "CLIPLoader", clip_name=encoder, type="krea2", device="default")
+    node(2, "CLIPLoader", clip_name=KREA_ENCODER, type="krea2", device="default")
     node(3, "VAELoader", vae_name=KREA_VAE)
     model = ["1", 0]
-    for key, (filename, strength) in enumerate(DEFAULT_LORAS, 40):
-        node(key, "LoraLoaderModelOnly", model=model, lora_name=filename, strength_model=strength)
+    adapters = settings.get(
+        "adapters",
+        [{"filename": filename, "strength": strength} for filename, strength in DEFAULT_LORAS],
+    )
+    for key, adapter in enumerate(adapters, 40):
+        node(
+            key,
+            "LoraLoaderModelOnly",
+            model=model,
+            lora_name=adapter["filename"],
+            strength_model=adapter["strength"],
+        )
         model = [str(key), 0]
     if references:
         node(

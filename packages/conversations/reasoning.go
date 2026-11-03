@@ -5,11 +5,13 @@ import (
 	"strings"
 )
 
-var reasoningTokens = regexp.MustCompile("`+|~{3,}|(?i:</?think>)")
-var reasoningClose = regexp.MustCompile(`(?i:</think>)`)
+var reasoningTokens = regexp.MustCompile("`+|~{3,}|</?[tT][hH][iI][nN][kK]>")
+var reasoningClose = regexp.MustCompile(`</[tT][hH][iI][nN][kK]>`)
 
 // ReasoningSegments preserves Markdown examples and escaped tags as literal prose.
-func ReasoningSegments(s string) []any {
+func ReasoningSegments(s string) []any { return reasoningSegments(s, true) }
+
+func reasoningSegments(s string, caseInsensitive bool) []any {
 	segments := []any{}
 	offset, scan, inline, fenceLength := 0, 0, 0, 0
 	var fence byte
@@ -50,10 +52,15 @@ func ReasoningSegments(s string) []any {
 			}
 			continue
 		}
-		if inline > 0 || strings.ToLower(token) != "<think>" {
+		if inline > 0 || (caseInsensitive && strings.ToLower(token) != "<think>") || (!caseInsensitive && token != "<think>") {
 			continue
 		}
-		close := reasoningClose.FindStringIndex(s[end:])
+		var close []int
+		if caseInsensitive {
+			close = reasoningClose.FindStringIndex(s[end:])
+		} else if index := strings.Index(s[end:], "</think>"); index >= 0 {
+			close = []int{index, index + len("</think>")}
+		}
 		if start > offset {
 			segments = append(segments, New("type", "MESSAGE", "body", s[offset:start]))
 		}

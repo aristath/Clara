@@ -11,6 +11,8 @@ import (
 
 var ordinaryWord = regexp.MustCompile(`^[A-Za-z]+(?:['-][A-Za-z]+)?[.,!?]?$`)
 
+const maxOutputTokens = 32768
+
 func whitespace(r rune) bool {
 	return strings.ContainsRune("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff", r)
 }
@@ -124,9 +126,9 @@ func Window(configured, discovered any) any {
 func Reserve(window float64, requested any) float64 {
 	value := number(requested)
 	if !finite(value) {
-		value = 64000
+		value = maxOutputTokens
 	}
-	return math.Max(256, math.Min(value, math.Floor(window/4)))
+	return math.Max(256, math.Min(value, math.Min(maxOutputTokens, math.Floor(window/4))))
 }
 func Breakdown(messages, tools []any) *Object {
 	instructions, requests, observations := []any{}, []any{}, []any{}
