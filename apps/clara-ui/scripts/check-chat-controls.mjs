@@ -83,7 +83,15 @@ const snapshot = {
 		temperature: 0.7,
 		messages: [
 			{ role: "system", content: "Exact system context" },
-			{ role: "user", content: [{ type: "text", text: "Exact user context" }], name: "source-user" },
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "Exact user context\nSecond line" },
+					{ type: "image_url", image_url: { url: "data:image/png;base64,fixture" } },
+					{ type: "text", text: "Rich context", language: "en" },
+				],
+				name: "source-user",
+			},
 		],
 		tools: [{ type: "function", function: { name: "example" } }],
 	},
@@ -344,7 +352,13 @@ try {
 	await page.getByRole("button", { name: "Close menu", exact: true }).click()
 	await open("Inspect context")
 	await dialog.getByText("Exact system context", { exact: true }).waitFor()
-	assert.ok((await dialog.innerText()).includes("Exact user context"))
+	assert.ok((await dialog.locator("pre").allTextContents()).includes("Exact user context\nSecond line"))
+	assert.ok(
+		(await dialog.locator("pre").allTextContents()).includes(
+			JSON.stringify({ type: "text", text: "Rich context", language: "en" }, null, 2),
+		),
+	)
+	assert.ok((await dialog.innerText()).includes("data:image/png;base64,fixture"))
 	assert.ok((await dialog.innerText()).includes("source-user"))
 	assert.ok((await dialog.innerText()).includes("abc123"))
 	await dialog.getByRole("combobox", { name: "Context source", exact: true }).selectOption("preview")

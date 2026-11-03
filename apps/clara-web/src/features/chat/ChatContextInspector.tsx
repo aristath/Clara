@@ -1,3 +1,4 @@
+import { contextMessageView } from "./context-message"
 import type { ChatContextSnapshot } from "@clara/shared"
 import { Button, Group, Modal, SegmentedControl, Stack, Text, Title } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
@@ -6,12 +7,6 @@ import { Download, RefreshCw } from "lucide-react"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane } from "@/components/DataState"
 import { formatDateTime } from "@/format"
-
-function record(value: unknown): Record<string, unknown> | null {
-	return value !== null && typeof value === "object" && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: null
-}
 
 const json = (value: unknown) => JSON.stringify(value, null, 2)
 
@@ -133,35 +128,17 @@ export function ContextSnapshotView({ snapshot }: { snapshot: ChatContextSnapsho
 				</>
 			)}
 			{snapshot.request.messages.map((value, index) => {
-				const message = record(value)
-				const other = message
-					? Object.fromEntries(Object.entries(message).filter(([key]) => key !== "role" && key !== "content"))
-					: null
+				const { role, parts, other } = contextMessageView(value)
 				return (
 					<section key={index} className="context-inspector-entry">
 						<Title order={3}>
-							{index + 1} · {typeof message?.role === "string" ? message.role : "message"}
+							{index + 1} · {role}
 						</Title>
-						{Array.isArray(message?.content) ? (
-							message.content.map((part, partIndex) => {
-								const item = record(part)
-								return (
-									<pre className="context-inspector-text" key={partIndex}>
-										{item?.type === "text" &&
-										typeof item.text === "string" &&
-										Object.keys(item).length === 2
-											? item.text
-											: json(part)}
-									</pre>
-								)
-							})
-						) : (
-							<pre className="context-inspector-text">
-								{typeof message?.content === "string"
-									? message.content
-									: json(message ? message.content : value)}
+						{parts.map((part, partIndex) => (
+							<pre className="context-inspector-text" key={partIndex}>
+								{part}
 							</pre>
-						)}
+						))}
 						{other && Object.keys(other).length > 0 && (
 							<pre className="context-inspector-text">{json(other)}</pre>
 						)}

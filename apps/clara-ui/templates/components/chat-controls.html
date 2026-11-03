@@ -434,15 +434,15 @@
 						<h3>Omitted memories</h3>
 						<pre x-text="json(snapshot.memoryOmissions)"></pre>
 					</section>
-					<template x-for="(message,index) in snapshot.request.messages" :key="index"
+					<template x-for="(message,index) in contextMessages" :key="index"
 						><section>
-							<h3 x-text="(index + 1) + ' · ' + (message.role || 'message')"></h3>
+							<h3 x-text="(index + 1) + ' · ' + message.role"></h3>
+							<template x-for="(part,partIndex) in message.parts" :key="partIndex">
+								<pre x-text="part"></pre>
+							</template>
 							<pre
-								x-text="typeof message.content === 'string' ? message.content : json(message.content)"
-							></pre>
-							<pre
-								x-show="Object.keys(message).some(key => !['role','content'].includes(key))"
-								x-text="json(Object.fromEntries(Object.entries(message).filter(([key]) => !['role','content'].includes(key))))"
+								x-show="message.other && Object.keys(message.other).length"
+								x-text="json(message.other)"
 							></pre></section
 					></template>
 					<section>
@@ -461,7 +461,12 @@
 </div>
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
-	import { createClaraClient, chatReasoningOptions, resolveChatReasoningEffort } from "/generated/client.min.js"
+	import {
+		createClaraClient,
+		chatReasoningOptions,
+		resolveChatReasoningEffort,
+		contextMessageView,
+	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("chatControls", (chat) => ({
 		chat,
@@ -479,6 +484,9 @@
 		contextLoading: false,
 		contextController: null,
 		json: (value) => JSON.stringify(value, null, 2),
+		get contextMessages() {
+			return this.snapshot?.request.messages.map(contextMessageView) || []
+		},
 		get levels() {
 			return chatReasoningOptions(this.chat.settings).levels
 		},
