@@ -1,3 +1,4 @@
+import { attachmentDetail } from "./attachment-detail"
 import type { ChatAttachmentPart } from "@clara/shared"
 import { File, X } from "lucide-react"
 import { clara } from "@/client"
@@ -47,14 +48,4 @@ export function PendingAttachments({ attachments, uploadError, onRemove }: Pendi
 			) : null}
 		</div>
 	)
-}
-
-function attachmentDetail(mimeType?: string, sizeBytes?: number | null): string {
-	return [mimeType, typeof sizeBytes === "number" ? formatBytes(sizeBytes) : ""].filter(Boolean).join(" · ")
-}
-
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }

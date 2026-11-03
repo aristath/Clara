@@ -377,7 +377,9 @@
 						><img :src="file.part.url || clara.assets.url(file.part.assetId)" :alt="file.name"
 					/></template>
 					<span x-text="file.name"></span
-					><small x-text="file.error || (file.part ? '' : ' Uploading…')"></small>
+					><small
+						x-text="file.error || (file.part ? file.part.type === 'external_context' ? attachmentDetail(file.part.mimeType, file.part.sizeBytes) : '' : ' Uploading…')"
+					></small>
 					<button
 						type="button"
 						:aria-label="'Remove ' + file.name"
@@ -511,11 +513,13 @@
 		observeReadReceipts,
 		live,
 		chatActivityLabel,
+		attachmentDetail,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("chatComposer", () => ({
 		clara,
 		displayText,
+		attachmentDetail,
 		selectedId:
 			new URLSearchParams(location.search).get("session") || localStorage.getItem("clara.activeSessionId"),
 		profile: null,

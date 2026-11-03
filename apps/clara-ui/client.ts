@@ -29,3 +29,5 @@ export { live } from "../clara-web/src/live-client"
 export { chatReasoningOptions, resolveChatReasoningEffort } from "../../packages/clara-shared/src/reasoning"
 export { chatActivityLabel } from "../clara-web/src/features/chat/activity-label"
 export { resourceValue, resourceSeverity } from "../clara-web/src/shell/resource-reading"
+
+export { attachmentDetail } from "../clara-web/src/features/chat/composer/attachment-detail"
