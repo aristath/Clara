@@ -29,7 +29,14 @@ class KreaPlaybookTests(unittest.TestCase):
         return result
 
     def test_true_false_and_absent_are_distinct(self):
-        for text, expected in [("true", True), ("false", False), (None, None)]:
+        for text, expected in [
+            ("true", True),
+            ("false", False),
+            ("yes", True),
+            ("1", True),
+            ("False", False),
+            (None, None),
+        ]:
             with self.subTest(flag=text):
                 result = self.prepare(text)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -40,7 +47,7 @@ class KreaPlaybookTests(unittest.TestCase):
                     self.assertIs(args["explicit"], expected)
 
     def test_invalid_boolean_never_becomes_an_opt_in(self):
-        for text in ("yes", "1", "False", ""):
+        for text in ("maybe", "[]", ""):
             with self.subTest(flag=text):
                 result = self.prepare(text)
                 self.assertNotEqual(result.returncode, 0)

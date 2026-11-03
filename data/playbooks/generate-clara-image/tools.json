@@ -17,22 +17,22 @@
 					},
 					"explicit": {
 						"type": "boolean",
-						"description": "Record whether this is an explicit Krea image. Defaults to false. Krea loads its standard adapters independently of this flag and style. Qwen requires false. Use nsfw for sensitive-media classification."
+						"description": "Record whether this is an explicit image; default false. Independent of adapter selection and nsfw classification."
 					},
 					"model": {
 						"type": "string",
-						"enum": ["krea", "krea-lusty", "qwen-image-2.1"],
-						"description": "Optional model override: krea (Quiho Moody Krea2 Mix v3), krea-lusty, or qwen-image-2.1. Omit to use the editable generate-clara-image/recipe.json default. Model-specific sampling defaults come from that same recipe. No automatic model fallback."
+						"enum": ["krea", "krea-2-turbo-original-fp8", "krea-lusty", "krea-wild"],
+						"description": "Optional Krea checkpoint: krea (Moody v3 FP8), krea-2-turbo-original-fp8 (original Turbo FP8), krea-lusty (Lusty Q8), or krea-wild (Wild Turbo Q8). All use Quiho abliterated FP8 text encoding and the original Krea VAE. Omit for the recipe default."
 					},
 					"style": {
 						"type": "string",
-						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style. Qwen does not accept Krea styles."
+						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style."
 					},
 					"style_strength": {
 						"type": "number",
 						"minimum": 0,
 						"maximum": 2,
-						"description": "Optional style LoRA strength 0–2; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
+						"description": "Optional style LoRA strength 0\u20132; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
 					},
 					"entities": {
 						"type": "array",
@@ -42,25 +42,21 @@
 						},
 						"description": "Subjects from visual-identity. Omit to draw Clara using the recipe defaults; use [] for an image without a saved identity."
 					},
-					"transparent_background": {
-						"type": "boolean",
-						"description": "Optional native transparency request, supported by Qwen only. Krea cannot produce native transparent output. Omit to leave the prompt unchanged."
-					},
 					"width": {
 						"type": "integer",
-						"description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+						"description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model\u2019s recipe default."
 					},
 					"height": {
 						"type": "integer",
-						"description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+						"description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model\u2019s recipe default."
 					},
 					"steps": {
 						"type": "integer",
-						"description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+						"description": "Optional positive integer denoising steps. Omit for the selected model\u2019s defaults in generate-clara-image/recipe.json."
 					},
 					"guidance": {
 						"type": "number",
-						"description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+						"description": "Optional finite nonnegative CFG scale. Omit for the selected model\u2019s defaults in the image recipe."
 					},
 					"seed": {
 						"type": "integer",
@@ -72,11 +68,11 @@
 					},
 					"sampler": {
 						"type": "string",
-						"description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+						"description": "Optional supported sampler override; otherwise the selected model\u2019s recipe setting."
 					},
 					"scheduler": {
 						"type": "string",
-						"description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+						"description": "Optional supported scheduler override; otherwise the selected model\u2019s recipe setting."
 					},
 					"filename": {
 						"type": "string",
@@ -85,6 +81,15 @@
 					"alt": {
 						"type": "string",
 						"description": "Optional short alt text or caption."
+					},
+					"adapters": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": ["realism-engine", "penetration-control", "backshots"]
+						},
+						"uniqueItems": true,
+						"description": "Exact content-adapter selection. Omit for the recipe defaults (Realism Engine + Penetration Control v4). Use [] to disable all content adapters, or list any combination of realism-engine, penetration-control, and backshots. Style and editing ReID are independent. Adapter strengths come from adapters.json."
 					}
 				},
 				"required": ["prompt"],
@@ -96,7 +101,7 @@
 		"type": "function",
 		"function": {
 			"name": "edit_image",
-			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. Krea uses ReID for the source and can stack a style LoRA. Qwen supports native transparency. Saves and attaches the result. Generative editing is not pixel-exact; no mask or img2img strength control. The saved output is automatically sent to the phone display; no display tool call is needed.",
+			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. Krea uses ReID for the source and can stack a style LoRA. Saves and attaches the result. Generative editing is not pixel-exact; no mask or img2img strength control. The saved output is automatically sent to the phone display; no display tool call is needed.",
 			"parameters": {
 				"type": "object",
 				"properties": {
@@ -112,7 +117,7 @@
 						"type": "number",
 						"minimum": 0,
 						"maximum": 2,
-						"description": "Optional Krea editing strength for preserving the source person’s likeness: 0–2, default from the image recipe. Independent of the style adapter."
+						"description": "Optional Krea editing strength for preserving the source person\u2019s likeness: 0\u20132, default from the image recipe. Independent of the style adapter."
 					},
 					"nsfw": {
 						"type": "boolean",
@@ -120,26 +125,22 @@
 					},
 					"explicit": {
 						"type": "boolean",
-						"description": "Record whether this is an explicit Krea image. Defaults to false. Krea loads its standard adapters independently of this flag and style. Qwen requires false. Use nsfw for sensitive-media classification."
+						"description": "Record whether this is an explicit image; default false. Independent of adapter selection and nsfw classification."
 					},
 					"model": {
 						"type": "string",
-						"enum": ["krea", "krea-lusty", "qwen-image-2.1"],
-						"description": "Optional model override: krea (Quiho Moody Krea2 Mix v3), krea-lusty, or qwen-image-2.1. Omit to use the editable generate-clara-image/recipe.json default. Model-specific sampling defaults come from that same recipe. No automatic model fallback."
+						"enum": ["krea", "krea-2-turbo-original-fp8", "krea-lusty", "krea-wild"],
+						"description": "Optional Krea checkpoint: krea (Moody v3 FP8), krea-2-turbo-original-fp8 (original Turbo FP8), krea-lusty (Lusty Q8), or krea-wild (Wild Turbo Q8). All use Quiho abliterated FP8 text encoding and the original Krea VAE. Omit for the recipe default."
 					},
 					"style": {
 						"type": "string",
-						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style. Qwen does not accept Krea styles."
+						"description": "Optional Krea style ID from generate-clara-image/styles.json: darkbrush, dotmatrix, kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur, vintagetarot. Loads its LoRA and appends its trigger. Omit for the recipe default; none disables style."
 					},
 					"style_strength": {
 						"type": "number",
 						"minimum": 0,
 						"maximum": 2,
-						"description": "Optional style LoRA strength 0–2; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
-					},
-					"transparent_background": {
-						"type": "boolean",
-						"description": "Optional native transparency request, supported by Qwen only. Krea cannot produce native transparent output. Omit to leave the prompt unchanged."
+						"description": "Optional style LoRA strength 0\u20132; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
 					},
 					"width": {
 						"type": "integer",
@@ -151,11 +152,11 @@
 					},
 					"steps": {
 						"type": "integer",
-						"description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+						"description": "Optional positive integer denoising steps. Omit for the selected model\u2019s defaults in generate-clara-image/recipe.json."
 					},
 					"guidance": {
 						"type": "number",
-						"description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+						"description": "Optional finite nonnegative CFG scale. Omit for the selected model\u2019s defaults in the image recipe."
 					},
 					"seed": {
 						"type": "integer",
@@ -167,11 +168,11 @@
 					},
 					"sampler": {
 						"type": "string",
-						"description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+						"description": "Optional supported sampler override; otherwise the selected model\u2019s recipe setting."
 					},
 					"scheduler": {
 						"type": "string",
-						"description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+						"description": "Optional supported scheduler override; otherwise the selected model\u2019s recipe setting."
 					},
 					"filename": {
 						"type": "string",
@@ -180,6 +181,15 @@
 					"alt": {
 						"type": "string",
 						"description": "Optional short alt text or caption."
+					},
+					"adapters": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": ["realism-engine", "penetration-control", "backshots"]
+						},
+						"uniqueItems": true,
+						"description": "Exact content-adapter selection. Omit for the recipe defaults (Realism Engine + Penetration Control v4). Use [] to disable all content adapters, or list any combination of realism-engine, penetration-control, and backshots. Style and editing ReID are independent. Adapter strengths come from adapters.json."
 					}
 				},
 				"required": ["instruction", "input_path"],

@@ -28,7 +28,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		args.input_path = p.input_path
 	}
 	const keys = image
-		? [...common, "transparent_background", "explicit"]
+		? [...common, "explicit"]
 		: [
 				...common,
 				"duration_seconds",
@@ -57,7 +57,10 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 			else if (p.reid_strength !== undefined) args.reid_strength = p.reid_strength
 		}
 		args.explicit = p.explicit ?? false
-		args.transparent_background = p.transparent_background ?? false
+		if (Array.isArray(p.adapters)) {
+			args.adapters = p.adapters.map((adapter) => object(adapter).id)
+			args.adapter_settings = p.adapters
+		}
 	} else {
 		// Video backend settings already contain the identity-expanded prompt.
 		args.identities = []

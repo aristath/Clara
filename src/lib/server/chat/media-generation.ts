@@ -32,10 +32,10 @@ const labels: Record<string, string> = {
 	guidance: "Guidance",
 	seed: "Seed",
 	negative_prompt: "Negative prompt",
+	adapters: "Content adapters",
 	style: "Style",
 	style_strength: "Style strength",
 	explicit: "Explicit image",
-	transparent_background: "Transparent background",
 	sampler: "Sampler",
 	scheduler: "Scheduler",
 	duration_seconds: "Duration (seconds)",
@@ -72,11 +72,10 @@ function definitions(kind: "image" | "video"): Record<string, Record<string, unk
 }
 function fields(kind: "image" | "video", id: string, samplers: string[], schedulers: string[]): MediaGenerationField[] {
 	const schema = definitions(kind),
-		wan = id === "wan-remix",
-		krea = kind === "image" && id !== "qwen-image-2.1"
+		wan = id === "wan-remix"
 	const keys =
 		kind === "image"
-			? [...imageKeys, ...(krea ? ["style", "style_strength", "explicit"] : ["transparent_background"])]
+			? [...imageKeys, "adapters", "style", "style_strength", "explicit"]
 			: [
 					...videoKeys,
 					...(wan
@@ -90,6 +89,10 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 		if (typeof s.minimum === "number") field.min = s.minimum
 		if (typeof s.maximum === "number") field.max = s.maximum
 		if (Array.isArray(s.enum)) field.options = s.enum as string[]
+		if (key === "adapters") {
+			field.options = (s.items as { enum: string[] }).enum
+			field.optionLabels = Object.fromEntries(readImageRecipe().adapters.map((a) => [a.id, a.name]))
+		}
 		if (key.startsWith("sampler") && samplers.length) field.options = samplers
 		if (key.startsWith("scheduler") && schedulers.length) field.options = schedulers
 		if (["width", "height"].includes(key)) {
@@ -152,25 +155,23 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 			images.status === "fulfilled"
 				? images.value.models?.find((m) => m.model?.name === info.filename)
 				: undefined
-		const krea = id !== "qwen-image-2.1"
 		const defaults = {
 			...info,
-			...(krea
-				? {
-						style: image.recipe.default_style ?? "none",
-						style_strength: image.recipe.style_strength,
-						explicit: image.recipe.explicit ?? false,
-					}
-				: { transparent_background: false }),
+			style: image.recipe.default_style ?? "none",
+			style_strength: image.recipe.style_strength,
+			explicit: image.recipe.explicit ?? false,
+			adapters: image.recipe.default_adapters,
 		}
 		models.push({
 			id,
 			name:
 				(
-					{ krea: "Krea", "krea-lusty": "Krea Lusty", "qwen-image-2.1": "Qwen Image 2.1" } as Record<
-						string,
-						string
-					>
+					{
+						krea: "Moody Krea v3 FP8",
+						"krea-2-turbo-original-fp8": "Original Krea Turbo FP8",
+						"krea-lusty": "Lusty Krea Q8",
+						"krea-wild": "Wild Krea Turbo Q8",
+					} as Record<string, string>
 				)[id] ?? id,
 			kind: "image",
 			defaults,
@@ -339,12 +340,18 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 				(field.max !== undefined && value > field.max)
 			)
 				throw new Error(`Invalid ${field.label.toLowerCase()}`)
+		} else if (field.type === "array") {
+			if (
+				!Array.isArray(value) ||
+				value.some((item) => typeof item !== "string" || !field.options?.includes(item))
+			)
+				throw new Error(`Invalid ${field.label.toLowerCase()}`)
 		} else if (typeof value !== field.type) throw new Error(`Invalid ${field.label.toLowerCase()}`)
-		if (field.options && key !== "style" && !field.options.includes(String(value)))
+		if (field.type !== "array" && field.options && key !== "style" && !field.options.includes(String(value)))
 			throw new Error(`Unsupported ${field.label.toLowerCase()}`)
 		if (["width", "height"].includes(key) && Number(value) % (field.step ?? 1))
 			throw new Error(`${field.label} must be a multiple of ${field.step}`)
-		args[key] = value
+		args[key] = Array.isArray(value) ? [...new Set(value)] : value
 	}
 	if (args.style !== undefined && args.style !== "none" && !catalog.styles.some((s) => s.id === args.style))
 		throw new Error("Unknown style")

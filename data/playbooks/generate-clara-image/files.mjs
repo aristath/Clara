@@ -44,6 +44,10 @@ switch (process.env.OPERATION) {
 		output("request.json", {
 			operation,
 			args,
+			adapter_catalog: JSON.parse(readFileSync(new URL("./adapters.json", import.meta.url), "utf8")),
+			...(process.env.adapter_settings === undefined
+				? {}
+				: { adapter_settings: JSON.parse(process.env.adapter_settings) }),
 			entities: [...new Set(entities)],
 			...(identities === undefined ? {} : { identities }),
 			recipe,
@@ -53,7 +57,9 @@ switch (process.env.OPERATION) {
 		break
 	}
 	case "compose": {
-		const { operation, args, recipe, recipe_sha256, styles } = JSON.parse(process.env.REQUEST)
+		const { operation, args, recipe, recipe_sha256, styles, adapter_catalog, adapter_settings } = JSON.parse(
+			process.env.REQUEST,
+		)
 		const identities = JSON.parse(process.env.IDENTITIES)
 		if (
 			!Array.isArray(identities) ||
@@ -70,16 +76,31 @@ switch (process.env.OPERATION) {
 		const model_id = args.model ?? recipe.default_model
 		const defaults = recipe.models[model_id]
 		if (!defaults?.filename) throw new Error(`Unknown image model: ${model_id}`)
-		const krea = model_id !== "qwen-image-2.1"
 		const explicit = args.explicit ?? recipe.explicit ?? false
-		if (!krea && explicit) throw new Error("Explicit adapters require a Krea model")
-		if (!krea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
-		if (krea && args.transparent_background === true)
-			throw new Error("Krea does not support native transparent output; select qwen-image-2.1")
-		const styleId = args.style ?? (krea ? recipe.default_style : null)
+		const selected = args.adapters ?? recipe.default_adapters
+		if (!Array.isArray(selected) || selected.some((id) => typeof id !== "string"))
+			throw new Error("adapters must be an array of adapter IDs; [] disables all content adapters")
+		const resolved =
+			adapter_settings ??
+			[...new Set(selected)].map((id) => {
+				const adapter = adapter_catalog.find((value) => value.id === id)
+				if (!adapter) throw new Error(`Unknown Krea adapter: ${id}`)
+				return adapter
+			})
+		if (!Array.isArray(resolved)) throw new Error("Saved adapter settings are unavailable")
+		const adapters = resolved
+			.map((adapter) => {
+				if (
+					typeof adapter?.id !== "string" ||
+					!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.safetensors$/.test(adapter.filename)
+				)
+					throw new Error("Invalid Krea adapter settings")
+				return { ...adapter, strength: number(adapter.strength, "adapter strength", 1, 0, 2, false) }
+			})
+			.filter((adapter) => adapter.strength > 0)
+		const styleId = args.style ?? recipe.default_style
 		const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
 		if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
-		if (style && !krea) throw new Error("Style LoRAs are supported only by Krea; use style: none with Qwen")
 		const style_strength = number(
 			args.style_strength,
 			"style_strength",
@@ -88,8 +109,9 @@ switch (process.env.OPERATION) {
 			2,
 			false,
 		)
-		const reid_strength =
-			edit && krea ? number(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false) : undefined
+		const reid_strength = edit
+			? number(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false)
+			: undefined
 		let prompt = [...identities.map((value) => value.description), edit ? args.instruction : args.prompt].join(
 			"\n\n",
 		)
@@ -117,17 +139,18 @@ switch (process.env.OPERATION) {
 			guidance: number(args.guidance, "guidance", defaults.guidance, 0, Number.MAX_VALUE, false),
 			seed: number(args.seed, "seed", defaults.seed, -1, Number.MAX_SAFE_INTEGER),
 			explicit,
+			adapters,
 			nsfw: args.nsfw ?? source?.nsfw ?? false,
 			...(style && style_strength > 0 ? { style: styleSnapshot } : {}),
 			...(reid_strength === undefined ? {} : { reid_strength }),
 			negative_prompt: args.negative_prompt,
-			transparent_background: args.transparent_background,
 			sampler: args.sampler ?? defaults.sampler,
 			scheduler: args.scheduler ?? defaults.scheduler,
 			filename,
 			alt: args.alt?.trim() || filename,
 			parameters: {
 				...args,
+				adapters,
 				explicit,
 				identities,
 				image_recipe: recipe,

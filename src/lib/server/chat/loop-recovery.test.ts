@@ -103,7 +103,7 @@ it.each(["reasoning", "content", "raw-think", "budget"])(
 				client,
 				model: "model",
 				messages: [
-					{ role: "user", content: channel === "budget" ? "word ".repeat(56_000) : "Original user message" },
+					{ role: "user", content: channel === "budget" ? "word ".repeat(68_000) : "Original user message" },
 				],
 				contextWindow: 262_144,
 				tools: [],

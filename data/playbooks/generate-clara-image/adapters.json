@@ -1,0 +1,20 @@
+[
+	{
+		"id": "realism-engine",
+		"name": "Realism Engine Krea2 v3.1",
+		"filename": "realism_engine_krea2_v3.1.safetensors",
+		"strength": 0.7
+	},
+	{
+		"id": "penetration-control",
+		"name": "Penetration Control Krea2 v4",
+		"filename": "krea2_penetration_control_v4.safetensors",
+		"strength": 1
+	},
+	{
+		"id": "backshots",
+		"name": "Backshots / Doggystyle Krea2 v1",
+		"filename": "krea2_backshots_v1.safetensors",
+		"strength": 1
+	}
+]

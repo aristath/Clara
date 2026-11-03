@@ -32,7 +32,8 @@ beforeAll(async () => {
 					models: [
 						"krea2_moody_v3_fp8.safetensors",
 						"lusty_krea2_q8_0.gguf",
-						"qwen-image-2.1-UC-int8_convrot.safetensors",
+						"krea2_turbo_fp8_scaled.safetensors",
+						"wild_krea2_turbo_q8_0.gguf",
 					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
 				}),
 			)
@@ -127,19 +128,25 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	const catalogResponse = await context.request.get("/api/media-generations?catalog=1")
 	expect(catalogResponse.status()).toBe(200)
 	const catalog = (await catalogResponse.json()) as MediaGenerationCatalog
-	expect(catalog.models.filter((m) => m.kind === "image")).toHaveLength(3)
+	expect(catalog.models.filter((m) => m.kind === "image")).toHaveLength(4)
 	expect(catalog.models.filter((m) => m.kind === "video")).toHaveLength(2)
-	expect(catalog.models.find((m) => m.id === "qwen-image-2.1")?.references.images).toBe(0)
+	expect(catalog.models.some((m) => m.id === "qwen-image-2.1")).toBe(false)
+	expect(catalog.models.find((m) => m.id === "krea")?.fields.find((f) => f.key === "adapters")).toMatchObject({
+		type: "array",
+		options: ["realism-engine", "penetration-control", "backshots"],
+	})
 	const input = {
 		requestId: randomUUID(),
 		kind: "image",
 		model: "krea",
 		prompt: "Olive tree",
-		parameters: { width: 512, height: 512, steps: 8 },
+		parameters: { width: 512, height: 512, steps: 8, adapters: [] },
 	}
 	for (const bad of [
 		{ ...input, parameters: { width: 513 } },
 		{ ...input, parameters: { include_audio: true } },
+		{ ...input, parameters: { adapters: ["missing"] } },
+		{ ...input, model: "qwen-image-2.1" },
 		{ ...input, references: { images: [photo.id] } },
 		{ ...input, references: "bad" },
 		{ ...input, kind: "video", model: "wan-remix", references: {} },
@@ -156,6 +163,7 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
 	const stored = executed.find((j) => j.id === job.id)!
 	expect(stored.owner.sessionId).toBeUndefined()
+	expect(stored.args.adapters).toEqual([])
 	const other = await browser.newContext({
 		baseURL: new URL(accepted.url()).origin,
 	})
@@ -199,9 +207,15 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	const dialog = page.getByRole("dialog")
 	expect(await dialog.getByRole("button", { name: "Reference files", exact: true }).count()).toBe(0)
+	await dialog.getByRole("combobox", { name: "Model", exact: true }).click()
+	expect(await page.getByRole("option", { name: "Qwen Image 2.1", exact: true }).count()).toBe(0)
+	await page.getByRole("option", { name: "Original Krea Turbo FP8", exact: true }).click()
 	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Misty forest from the library")
 	await dialog.getByRole("button", { name: "Generation options", exact: true }).click()
 	await dialog.getByLabel("Steps", { exact: true }).fill("8")
+	await dialog.getByRole("switch", { name: "Realism Engine Krea2 v3.1", exact: true }).uncheck()
+	await dialog.getByRole("switch", { name: "Penetration Control Krea2 v4", exact: true }).uncheck()
+	await dialog.getByRole("switch", { name: "Backshots / Doggystyle Krea2 v1", exact: true }).check()
 	expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 	await expect
 		.poll(async () =>
@@ -211,7 +225,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 			}),
 		)
 		.toBe(true)
-	await page.screenshot({ path: "/tmp/clara-create-media-mobile.png", animations: "disabled" })
+	await page.screenshot({ path: "/tmp/clara-krea-options-create-media-mobile.png", animations: "disabled" })
 	await dialog.getByRole("button", { name: "Create image", exact: true }).click()
 	await dialog.waitFor({ state: "hidden" })
 	await page.reload()
@@ -221,6 +235,8 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	).jobs
 	const job = jobs.find((j) => j.prompt === "Misty forest from the library")!
 	await expect.poll(() => releases.has(job.id)).toBe(true)
+	expect(executed.find((item) => item.id === job.id)?.args.adapters).toEqual(["backshots"])
+	expect(executed.find((item) => item.id === job.id)?.args.model).toBe("krea-2-turbo-original-fp8")
 	releases.get(job.id)!()
 	await page.getByRole("button", { name: "Preview created-image.png", exact: true }).first().waitFor()
 	await page.reload()
@@ -248,7 +264,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()
 	await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).opacity)).toBe("1")
-	await page.screenshot({ path: "/tmp/clara-create-media-desktop.png", animations: "disabled" })
+	await page.screenshot({ path: "/tmp/clara-krea-options-create-media-desktop.png", animations: "disabled" })
 })
 
 it("shows request preparation and submission failures without uncaught errors, preserving the retry receipt", async () => {

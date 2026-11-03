@@ -28,7 +28,7 @@ sampling defaults, default style and adapter strengths. Initially Krea is the
 default, with Realism Engine 0.7 followed by Penetration Control v4 at 1.0 always enabled and `softwatercolor`
 (Art Deco watercolor) as its default style at strength 1. The `explicit` flag
 is independent of adapter loading; sensitive-media hiding still
-uses `nsfw`. `model` can choose `krea`, `krea-lusty` or `qwen-image-2.1`.
+uses `nsfw`. `model` can choose `krea`, `krea-2-turbo-original-fp8`, `krea-lusty` or `krea-wild`.
 `style` chooses an adapter from `styles.json`; its trigger phrase is appended
 without rewriting the scene. `style: "none"` disables styling.
 
