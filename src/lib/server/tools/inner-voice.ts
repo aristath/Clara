@@ -49,9 +49,12 @@ export const innerVoiceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "inner_thought_start",
-				description:
-					"Put a self-contained thought aside for private reflection. Prefer <inner-thought>thought</inner-thought> in response text. The runtime records the source automatically.",
-				parameters: { type: "object", properties: { content: { type: "string" } }, required: ["content"] },
+				description: "",
+				parameters: {
+					type: "object",
+					properties: { content: { type: "string", description: "" } },
+					required: ["content"],
+				},
 			},
 		},
 		execute: (args, ctx) => {
@@ -59,7 +62,11 @@ export const innerVoiceTools: BuiltinTool[] = [
 			if (ctx?.profile && ctx.profile !== "chat")
 				throw new Error("Private thoughts start only from a foreground conversation.")
 			const sessionId = startThought(requiredStringArg(args.content, "content"), ctx ?? {})
-			return { ok: true, text: "Private thought started.", data: { status: "pending", session_id: sessionId } }
+			return {
+				ok: true,
+				text: "Thought saved for private reflection.",
+				data: { status: "pending", session_id: sessionId },
+			}
 		},
 	},
 	{

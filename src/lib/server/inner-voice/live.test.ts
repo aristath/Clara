@@ -34,18 +34,15 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
 import { thoughtState, innerObservations } from "./store"
-import { createPersistentChatRun, finishRun } from "../chat/run-state"
+import { createPersistentChatRun, finishRun, emitRunParts } from "../chat/run-state"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { executeShortcode } from "../shortcodes/runtime"
-import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
-import { validateRecipe } from "../shortcodes/recipes"
-import innerThoughtRecipe from "../../../../data/shortcodes/inner-thought.json"
+import { executeToolCalls } from "../chat/tool-execution"
 import { runInnerThoughtTick } from "./service"
 import { installInnerRecipes } from "./instructions"
 import { stopToolJobs } from "../tools/jobs/service"
 
 it.skipIf(!config.url)(
-	"real subconscious model continues its own history and hands a selected result back through the inline runtime",
+	"real subconscious model continues its own history and hands a selected result back after a native tool call",
 	async () => {
 		if (config.template && statSync(config.template).size > 0) {
 			mkdirSync(join(CLARA_DIR, "model-templates"), { recursive: true })
@@ -69,22 +66,26 @@ it.skipIf(!config.url)(
 				permissionScope: { profile: "chat", settings: {}, sessionId: run.sessionId },
 				signal: run.abort.signal,
 			})
-			let invocation: ShortcodeInvocation | undefined
-			const parser = new ShortcodeParser(
-				[{ recipe: validateRecipe("inner-thought", innerThoughtRecipe), revision: "installed" }],
-				() => undefined,
-				(value) => (invocation = value),
-			)
-			await parser.push(`<inner-thought>${text}</inner-thought>`)
-			await parser.finish()
 			try {
-				const receipt = await executeShortcode(invocation!, {
+				const receipt = await executeToolCalls({
 					run,
 					requestIndex: 0,
 					workspace: "/tmp",
 					toolExposure,
+					onParts: (parts) => emitRunParts(run, parts),
+					toolCalls: [
+						{
+							index: 0,
+							id: "native-private-thought",
+							type: "function",
+							function: {
+								name: "inner_thought_start",
+								arguments: JSON.stringify({ content: text }),
+							},
+						},
+					],
 				})
-				expect(JSON.stringify(receipt.messages)).toContain("Private thought saved.")
+				expect(JSON.stringify(receipt)).toContain("Thought saved for private reflection.")
 				return chatStore("clara")
 					.sessions()
 					.find((s) => thoughtState(s.id)?.source.sessionId === run.sessionId)!.id

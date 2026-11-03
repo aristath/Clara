@@ -1,7 +1,5 @@
 import displayRecipe from "../../../../data/shortcodes/display.json"
 import presenceRecipe from "../../../../data/shortcodes/presence.json"
-import innerThoughtRecipe from "../../../../data/shortcodes/inner-thought.json"
-import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
 import { presenceStore, PresenceStore } from "../presence/store"
 import { roomContext } from "../presence/context"
 import { runWithUserContext } from "../core/users"
@@ -90,9 +88,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			...snapshot.recipes,
 			{ recipe: validateRecipe("brand-new-element", definition), revision: "custom" },
 		]
-		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(
-			expect.arrayContaining(["inner-thought", "image", "brand-new-element"]),
-		)
+		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(expect.arrayContaining(["image", "brand-new-element"]))
 		input.toolExposure.setInlineActions!(recipes)
 		try {
 			for (const { recipe } of recipes) {
@@ -128,44 +124,6 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		} finally {
 			finishRun(input.run, "done")
 		}
-	})
-	it("starts a source-bound inner thought from streamed markup and returns it after the source file is reopened", async () => {
-		await runWithUserContext("ari", async () => {
-			const input = context()
-			let value: ShortcodeInvocation | undefined
-			const parser = new ShortcodeParser(
-				[{ recipe: validateRecipe("inner-thought", innerThoughtRecipe), revision: "installed" }],
-				() => undefined,
-				(invocation) => (value = invocation),
-			)
-			await parser.push("<inner-thought>Why does this idea feel unfinished?</inner-thought>")
-			await parser.finish()
-			try {
-				const receipt = await executeShortcode(value!, input)
-				expect(JSON.stringify(receipt.messages)).toContain("Private thought started.")
-				const source = chatStore().messages(input.run.sessionId, { includeStreaming: true })[0]
-				const call = source.content.parts.find((part) => part.type === "tool_call")!
-				expect(call.type === "tool_call" && typeof call.args).toBe("string")
-				const privateChat = chatStore("clara")
-					.sessions()
-					.find((session) => {
-						return thoughtState(session.id)?.source.sessionId === input.run.sessionId
-					})!
-				expect(thoughtState(privateChat.id)?.source.messageId).toBe(source.id)
-				finishRun(input.run, "done")
-				returnThought(privateChat.id, "A selected reflection.")
-				const reopened = new FileChatStore(chatStore().directory, "ari", false)
-				expect(innerObservations(input.run.sessionId, reopened)[0]).toMatchObject({
-					role: "system",
-					name: "clara_inner_reflection",
-					content: expect.stringContaining("A selected reflection.") as unknown,
-				})
-				await executeShortcode(value!, input)
-				expect(thoughtState(privateChat.id)?.status).toBe("returned")
-			} finally {
-				if (input.run.status === "running") finishRun(input.run, "done")
-			}
-		})
 	})
 	it("corrects a native collision without a job while the matching element executes its real backend", async () => {
 		const input = context()

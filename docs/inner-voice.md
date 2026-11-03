@@ -6,16 +6,22 @@ entire foreground conversation into another model or require a checklist of work
 
 ## Putting a thought aside
 
-In a normal conversation, Clara can write:
+In a foreground conversation, Clara can discover the tool with
+`tools_list({"group":"inner-voice"})`, then call:
 
-```xml
-<inner-thought>I keep returning to the idea of making something imperfect on purpose. I want to explore why that appeals to me.</inner-thought>
+```javascript
+inner_thought_start({
+  content:
+    "I keep returning to the idea of making something imperfect on purpose. I want to explore why that appeals to me.",
+})
 ```
 
 Only that selected, self-contained passage starts a new private conversation under
-Clara's account. The element body stays out of the visible reply. Clara can continue
-the foreground conversation. `inner-thought ✓` means the private thought was saved;
-it does not mean reflection has finished.
+Clara's account. Its content stays in the tool call rather than the visible reply.
+Clara can continue the foreground conversation. Success means the private thought
+was saved for reflection; it does not mean reflection has finished. The result
+reports `status: "pending"` and the private session ID. Do not repeat a successful
+call just to check it.
 
 The runtime records the source account, chat, message and accepted action. Clara
 never has to supply or guess those identifiers. Retrying the same accepted action

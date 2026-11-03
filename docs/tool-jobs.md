@@ -15,7 +15,7 @@ finishes. For `run_playbook`, the result means the durable playbook finished,
 including its child work, rather than merely entering a queue.
 
 Memory saves and requested inline work return their results for continuation;
-successful presence, sound, speech and inner-thought actions stay quiet. Failures
+quiet inline actions do not request another generation on success. Failures
 and unknown outcomes return for consideration. A continuation may finish silently.
 
 Internal deterministic workflows retain `_execution.depends_on` for prerequisite

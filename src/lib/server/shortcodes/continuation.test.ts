@@ -6,7 +6,7 @@ it("returns requested work and memory outcomes without adding model choices", ()
 		expect(continueAfterResult("completed", actionNeedsResult(target))).toBe(true)
 })
 it("keeps successful expression quiet, while returning failures and uncertainty", () => {
-	for (const target of ["presence_write", "inner_thought_start", "play_sfx", "generate_speech"]) {
+	for (const target of ["presence_write", "play_sfx", "generate_speech"]) {
 		expect(continueAfterResult("completed", actionNeedsResult(target))).toBe(false)
 		expect(continueAfterResult("failed", actionNeedsResult(target))).toBe(true)
 		expect(continueAfterResult("unknown", actionNeedsResult(target))).toBe(true)

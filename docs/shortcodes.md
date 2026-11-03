@@ -225,7 +225,7 @@ Original markup stays in the tool call's `shortcode` metadata. Response text
 contains the chosen visible content, with markup removed. Web and Android render
 ordinary text, tool disclosures, and asset parts; neither client interprets or
 executes shortcodes. Historical projection places action intent and receipts in separate runtime observations. Hidden expressions remain available as escaped JSON data; visible action bodies appear once as assistant text. It never reconstructs executable markup as assistant speech. The technical `shortcode_recipes` tool, `shortcodes/` directory and stored `shortcode` metadata retain their names for compatibility; Clara-facing prose calls these inline actions. Memory saves and requested work automatically continue with their actual results.
-Successful presence, sound, speech, status and inner-thought actions stay quiet;
+Quiet inline actions do not request another generation on success;
 failures and unknown outcomes return for consideration. Results produced by one
 response are processed together where possible. The continuation may finish
 silently. Existing recipes can opt quiet actions into continuation with

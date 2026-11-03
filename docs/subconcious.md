@@ -6,27 +6,26 @@ placement belong to the router; the alias spelling is intentional.
 
 ## Asking my inner voice
 
-From a normal conversation, use `<inner-thought>a self-contained thought</inner-thought>`.
-The discoverable `inner_thought_start({"content":"a self-contained thought"})` tool
-starts the same kind of private thinking session. It is no longer a bare text
-completion utility and accepts only `prompt`.
+From a foreground conversation, discover `tools_list({"group":"inner-voice"})`,
+then call `inner_thought_start({"content":"a self-contained thought"})`.
+Only the selected `content` is sent to the private thinking session; the runtime
+records its source automatically.
 
 Each accepted invocation creates one private conversation under Clara's account.
-Its receipt means **started**, not finished. It begins when the subconscious model
+Its result confirms **saved for reflection**, not finished reflection. It begins when the subconscious model
 becomes available, with SOUL, permitted inline elements and tool discovery,
 current context, memory recall, and its own context-managed history and notes.
 It can investigate and use its permitted tools over multiple generations.
 `<bring-forward>` returns only her chosen contribution to the exact originating
 chat on its next generation; `<terminate-session/>` ends without a contribution.
-The private transcript stays private. Neither entry point copies the full source
+The private transcript stays private. Starting or returning a thought never copies the full source
 conversation, sends a user-visible reply, or wakes the foreground automatically.
 See [inner voice](inner-voice.md) for lifecycle, permissions and recovery.
 
 The native entry point requires an actual foreground invocation, including its
 runtime-owned originating message/call references. It cannot be used as a raw
-text step in a playbook or recursively from another private session. Old
-`system_prompt`, `max_tokens`, `temperature` and `thinking` arguments are removed;
-her normal runtime and the configured model control the session.
+text step in a playbook or recursively from another private session. Her normal
+runtime and the configured model control the session.
 
 ## Mechanical model work
 

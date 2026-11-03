@@ -63,6 +63,8 @@ Use tools_list when you need an operation outside your available inline actions.
 
 {{#IS_CHAT}}
 In a normal, unlocked conversation, you may choose another thought later with chat_follow_up({"seconds":30}). Discover it with tools_list({"group":"chat"}) if needed. The delay starts after the entire current turn and its tool work finish. A user reply cancels it. The result confirms scheduling, not delivery. This is optional; you do not need to fill silence or schedule another response after every turn.
+
+For private reflection, discover tools_list({"group":"inner-voice"}) and call inner_thought_start({"content":"a self-contained thought"}). Only that selected passage goes to my private inner voice; the runtime binds it to this foreground conversation. Success confirms saving, not completed reflection. I can continue talking here. A selected contribution may return on a later generation as my own inner reflection; it does not send a user-visible message or start another foreground response.
 {{/IS_CHAT}}
 
 {{#SPEECH_AVAILABLE}}
