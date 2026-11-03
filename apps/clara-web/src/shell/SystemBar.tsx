@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Zap } from "lucide-react"
 import { useAuthStatus } from "@/components/auth-context"
 import { clara } from "@/client"
+import { resourceThresholds, resourceValue, resourceSeverity, type ReadingKind } from "./resource-reading"
 
 const SubconsciousInspector = lazy(() => import("@/features/subconscious/SubconsciousInspector"))
 
@@ -23,15 +24,6 @@ function memoryDetail(metric: SystemMemoryMetric) {
 	return `${(metric.usedBytes / 1024 ** 3).toFixed(1)} / ${(metric.totalBytes / 1024 ** 3).toFixed(1)} GiB`
 }
 
-type ReadingKind = "percent" | "cpu" | "gpu" | "ram"
-const thresholds: Record<ReadingKind, [number, number, number]> = {
-	percent: [50, 80, 95],
-	cpu: [60, 80, 95],
-	gpu: [60, 75, 85],
-	ram: [50, 65, 80],
-}
-const levels = ["low", "mid", "high", "critical"] as const
-
 /** Text-only measurements; severity is also available without relying on colour. */
 export function ResourceReading({
 	label,
@@ -48,14 +40,7 @@ export function ResourceReading({
 	sampledAt?: number
 	kind?: ReadingKind
 }) {
-	const current =
-		value !== null && Number.isFinite(value) && value >= 0
-			? kind === "percent"
-				? Math.min(100, value)
-				: value <= 150
-					? value
-					: null
-			: null
+	const current = resourceValue(value, kind)
 	const [lastReading, setLastReading] = useState(() => ({ value: current, detail, at: sampledAt ?? Date.now() }))
 	const receivedAt = sampledAt ?? lastReading.at
 	if (
@@ -67,9 +52,9 @@ export function ResourceReading({
 	const stale = current === null && displayed !== null
 	const status = current !== null ? "live" : stale ? "stale" : "unavailable"
 	const unit = kind === "percent" ? "%" : "°C"
-	const bands = thresholds[kind]
+	const bands = resourceThresholds[kind]
 	const rounded = displayed === null ? null : Math.round(displayed)
-	const level = rounded === null ? undefined : levels[bands.filter((threshold) => rounded >= threshold).length]
+	const level = resourceSeverity(displayed, kind)
 	const formatted = rounded === null ? "—" : `${rounded}${unit}`
 	const valueText =
 		displayed === null
