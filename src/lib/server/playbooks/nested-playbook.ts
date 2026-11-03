@@ -16,6 +16,7 @@ import type { ExecutionEvent } from "./execution-types"
 
 export async function runNestedPlaybook(request: {
 	toolPermissionScope?: ToolPermissionScope
+	toolJobId?: string
 	parentRunId: string
 	callId: string
 	playbookId: string
@@ -70,6 +71,7 @@ export async function runNestedPlaybook(request: {
 						profile: request.toolPermissionScope.profile,
 						sessionId: request.toolPermissionScope.sessionId,
 					})
+				if (request.toolJobId) app.appendPlaybookRunEvent(id, "tool_origin", { jobId: request.toolJobId })
 				app.appendPlaybookRunEvent(request.parentRunId, "child_run", {
 					runId: id,
 					playbookId: playbook.id,

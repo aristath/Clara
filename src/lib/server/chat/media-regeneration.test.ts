@@ -139,10 +139,10 @@ it("refuses missing inputs, unsupported models, thumbnails and uploads", () => {
 	expect(canRegenerateMedia("image/png", q)).toBe(false)
 })
 
-it("recognises saved checkpoint filenames without requiring metadata changes", () => {
+it("requires the saved model ID instead of guessing from a checkpoint filename", () => {
 	const p = image()
 	delete p.parameters!.model_id
 	p.parameters!.model = "qwen-image-2.1-UC-int8_convrot.safetensors"
 	p.parameters!.style = null
-	expect(mediaRegenerationInput("image/png", p).args.model).toBe("qwen-image-2.1")
+	expect(canRegenerateMedia("image/png", p)).toBe(false)
 })

@@ -1,21 +1,12 @@
-import { readdirSync, readFileSync, lstatSync } from "node:fs"
-import { join } from "node:path"
-import { isInnerProfile } from "@clara/shared"
-import { appRoot } from "../core/app-root"
+import { isInnerProfile, isToolAllowed } from "@clara/shared"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 
-// These are server implementations of media capabilities, not general shell access.
-// Only shipped executable code is trusted; editable recipes remain ordinary data.
+// These caller-owned workflows retain media tool permissions while their scripts stay editable.
 const mediaBackends: Record<string, string[]> = {
 	"visual-identity": ["generate_image"],
-	"generate-clara-image": ["generate_image"],
+	"generate-clara-image": ["generate_image", "edit_image"],
 	"generate-clara-video": ["generate_image", "generate_video"],
-}
-function executableFiles(directory: string): string[] {
-	return readdirSync(directory)
-		.filter((name) => /\.(?:[cm]?js|py|sh)$/.test(name))
-		.sort()
 }
 export function assertInnerPlaybookAllowed(playbook: PlaybookDefinition, scope?: ToolPermissionScope): void {
 	if (!scope || !isInnerProfile(scope.profile)) return
@@ -29,16 +20,8 @@ export function assertInnerPlaybookAllowed(playbook: PlaybookDefinition, scope?:
 				const capabilities = mediaBackends[playbook.id]
 				if (!capabilities || !playbook.playbookDir || step.file !== "playbook.js")
 					throw new Error("Arbitrary script playbooks are unavailable to the inner voice.")
-				for (const capability of capabilities) assertToolAllowed(scope, capability)
-				const shipped = join(appRoot(), "data", "playbooks", playbook.id)
-				const files = executableFiles(shipped)
-				if (JSON.stringify(files) !== JSON.stringify(executableFiles(playbook.playbookDir)))
-					throw new Error("Inner media backend executable files differ from the installed server version.")
-				for (const name of files) {
-					const path = join(playbook.playbookDir, name)
-					if (!lstatSync(path).isFile() || !readFileSync(path).equals(readFileSync(join(shipped, name))))
-						throw new Error("Inner media backend code differs from the installed server version.")
-				}
+				if (!capabilities.some((capability) => isToolAllowed(scope.settings, scope.profile, capability)))
+					assertToolAllowed(scope, capabilities[0])
 			}
 			if (step.type === "condition") {
 				visit(step.yes)

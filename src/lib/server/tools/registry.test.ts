@@ -1,3 +1,4 @@
+import { imageTools } from "./images"
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { filterToolsForProfile } from "./permissions"
@@ -187,4 +188,21 @@ describe("contextual tools", () => {
 		expect(names).not.toContain("enqueue_task")
 		expect(names).toContain("run_playbook")
 	})
+})
+
+it("isolates a damaged editable image schema from other tools", () => {
+	const tool = imageTools.find((t) => t.name === "generate_image")!
+	const getter = vi.spyOn(tool, "definition", "get").mockImplementation(() => {
+		throw new Error("Damaged image schema")
+	})
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		const names = getBuiltinToolDefinitions().map((t) => (t.type === "function" ? t.function.name : ""))
+		expect(names).not.toContain("generate_image")
+		expect(names).toContain("edit_image")
+		expect(names).toContain("memory_search")
+	} finally {
+		getter.mockRestore()
+		warn.mockRestore()
+	}
 })

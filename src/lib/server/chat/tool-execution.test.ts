@@ -98,7 +98,7 @@ describe("executeToolCalls", () => {
 			toolExposure.dispatch = vi.fn()
 			toolExposure.inlineActionCorrection = vi.fn(() => ({
 				ok: false,
-				text: "Nothing was executed. Use <image>your scene</image>.",
+				text: "Nothing was executed. Use <illustration>your scene</illustration>.",
 			}))
 			const call = toolCall("image")
 			call.function!.arguments = args
@@ -111,7 +111,7 @@ describe("executeToolCalls", () => {
 				toolExposure,
 				onParts,
 			})
-			expect(messages[0].content).toContain("Error: Nothing was executed. Use <image>")
+			expect(messages[0].content).toContain("Error: Nothing was executed. Use <illustration>")
 			expect(toolExposure.dispatch).not.toHaveBeenCalled()
 			expect(toolExposure.execute).not.toHaveBeenCalled()
 			expect(onParts.mock.calls.flatMap(([parts]) => parts)).toContainEqual(

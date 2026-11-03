@@ -28,28 +28,29 @@ Background tool jobs use `tool_job_status`, `tool_job_wait` and
 
 ## Using the tools as Clara
 
-Use `run_playbook` with `generate-clara-image` for images of Clara or other
-configured text identities. Its `entities` defaults to the recipe's subjects;
-`[]` disables identity insertion. It calls `visual-identity` for each subject,
-then the image tool.
-The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
+Use `generate_image` with the scene in `prompt`. The tool calls the editable
+`generate-clara-image` playbook, which resolves the configured text identities
+through `visual-identity`, prepares the request and submits a private render job.
+Omitted `entities` uses the recipe's subjects (initially Clara); `[]` inserts no
+identity. Describe the scene, pose, clothing, lighting and framing. Appearance
+details are needed only for a deliberate change.
 
-The `<image>` guide tells Clara that the pipeline supplies her configured
-appearance. Her prompt describes the scene, pose, clothing, lighting and framing;
-appearance details are needed only for a deliberate change.
+`edit_image` enters the same playbook with one source and an instruction. The
+source establishes appearance; editing adds no automatic text identity.
 
-`visual-identity/recipe.json` contains the shared appearance descriptions. Clara
-can edit this through the existing playbook file tools; no separate profile file
-or Core modification is needed. The exact text and its recipe hash are returned
-without LLM rewriting. Other pipelines can request the same identity later.
+`visual-identity/recipe.json` contains the shared descriptions. The exact text
+and its recipe hash are saved without LLM rewriting. The video playbook uses
+the same identities and image workflow for a generated WAN starting frame.
 
-Direct image tools accept optional `identities` returned by that playbook, as an
-array of `{subject, description, recipe_sha256?}`. Omit this for general images.
-Descriptions are prepended verbatim to the scene/instructions.
+The image folder owns `tools.json` (public tool schemas and instructions),
+`recipe.json` (model filenames and defaults), `styles.json` (style mappings), and
+`playbook.js`/`files.mjs` (preparation). Effective user overrides are read for new
+calls. Core owns source bytes, backend transport, durable jobs, saved assets and
+delivery. The private render operation is unavailable as a public model tool.
 
 ## Generation options
 
-Both tools accept `model`, `style`, `style_strength`, `identities`, `width`, `height`, `steps`, `guidance`, `seed`,
+Both tools accept `model`, `style`, `style_strength`, `width`, `height`, `steps`, `guidance`, `seed`,
 `negative_prompt`, `sampler`, `scheduler`, `transparent_background`, `filename`
 and `alt`. Unknown model/style combinations fail before backend submission.
 

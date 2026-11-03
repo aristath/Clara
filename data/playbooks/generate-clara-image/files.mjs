@@ -1,49 +1,141 @@
 import { readFileSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+
+const output = (file, value) => {
+	writeFileSync(file, JSON.stringify(value))
+	process.stdout.write(JSON.stringify(value))
+}
+const number = (value, field, fallback, min, max, integer = true) => {
+	const n = value === undefined ? fallback : Number(value)
+	if (!Number.isFinite(n) || n < min || n > max || (integer && !Number.isSafeInteger(n)))
+		throw new Error(`${field} must be ${integer ? "an integer" : "a number"} from ${min} to ${max}`)
+	return n
+}
 
 switch (process.env.OPERATION) {
 	case "prepare": {
-		const prompt = process.env.prompt
-		if (!prompt?.trim()) throw new Error("Image prompt must not be empty")
-		const recipe = JSON.parse(readFileSync(new URL("./recipe.json", import.meta.url), "utf8"))
-		const entities = process.env.entities === undefined ? recipe.default_subjects : JSON.parse(process.env.entities)
-		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
-			throw new Error(
-				"entities must be an array of subjects configured in visual-identity; use [] for no identity",
-			)
-		const args = { prompt }
-		for (const key of ["model", "style", "filename", "alt", "negative_prompt", "sampler", "scheduler"])
-			if (process.env[key] !== undefined) args[key] = process.env[key]
-		for (const key of ["width", "height", "steps", "guidance", "seed", "style_strength"])
-			if (process.env[key] !== undefined) {
-				const value = Number(process.env[key])
-				if (!process.env[key].trim() || !Number.isFinite(value)) throw new Error(`Invalid ${key}`)
-				args[key] = value
-			}
-		if (process.env.transparent_background !== undefined) {
-			if (!["true", "false"].includes(process.env.transparent_background))
-				throw new Error("transparent_background must be true or false")
-			args.transparent_background = process.env.transparent_background === "true"
+		const operation = process.env.operation ?? "generate"
+		if (!["generate", "edit"].includes(operation)) throw new Error("Unknown image operation")
+		const name = operation === "edit" ? "edit_image" : "generate_image"
+		const source = readFileSync(new URL("./recipe.json", import.meta.url), "utf8")
+		const recipe = JSON.parse(source)
+		const tools = JSON.parse(readFileSync(new URL("./tools.json", import.meta.url), "utf8"))
+		const args = {}
+		for (const [key, field] of Object.entries(tools[name].function.parameters.properties)) {
+			const value = process.env[key]
+			if (value === undefined) continue
+			if (field.type === "array") args[key] = JSON.parse(value)
+			else if (field.type === "boolean") {
+				const boolean = { true: true, false: false, yes: true, no: false, 1: true, 0: false }[
+					value.trim().toLowerCase()
+				]
+				if (boolean === undefined) throw new Error(`${key} must be true or false`)
+				args[key] = boolean
+			} else args[key] = ["number", "integer"].includes(field.type) ? Number(value) : value
 		}
-		const request = { entities: [...new Set(entities)], args }
-		writeFileSync("request.json", JSON.stringify(request))
-		process.stdout.write(JSON.stringify(request))
+		const scene = operation === "edit" ? args.instruction : args.prompt
+		if (!scene?.trim()) throw new Error(`${operation === "edit" ? "instruction" : "prompt"} is required`)
+		if (operation === "edit" && !args.input_path?.trim()) throw new Error("input_path is required")
+		const identities = process.env.identities === undefined ? undefined : JSON.parse(process.env.identities)
+		const entities =
+			identities === undefined && operation === "generate" ? (args.entities ?? recipe.default_subjects) : []
+		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
+			throw new Error("entities must be an array of visual-identity subjects, or []")
+		output("request.json", {
+			operation,
+			args,
+			entities: [...new Set(entities)],
+			...(identities === undefined ? {} : { identities }),
+			recipe,
+			recipe_sha256: createHash("sha256").update(source).digest("hex"),
+			styles: JSON.parse(readFileSync(new URL("./styles.json", import.meta.url), "utf8")),
+		})
 		break
 	}
 	case "compose": {
-		const request = JSON.parse(process.env.REQUEST)
+		const { operation, args, recipe, recipe_sha256, styles } = JSON.parse(process.env.REQUEST)
 		const identities = JSON.parse(process.env.IDENTITIES)
-		if (!Array.isArray(identities) || identities.length !== request.entities.length)
-			throw new Error("Identity count differs from the frozen image request")
-		const args = {
-			...request.args,
-			identities,
-			filename: request.args.filename ?? `generated-${process.env.RUN_ID}.png`,
-			alt:
-				request.args.alt ??
-				`Generated image${identities.length ? " of " + identities.map((value) => value.subject).join(" and ") : ""}`,
+		if (
+			!Array.isArray(identities) ||
+			identities.some(
+				(value) =>
+					typeof value?.subject !== "string" ||
+					typeof value.description !== "string" ||
+					!value.description.trim(),
+			)
+		)
+			throw new Error("Invalid text identity")
+		const edit = operation === "edit"
+		const source = JSON.parse(process.env.IMAGE_SOURCE ?? "null")
+		const model_id = args.model ?? recipe.default_model
+		const defaults = recipe.models[model_id]
+		if (!defaults?.filename) throw new Error(`Unknown image model: ${model_id}`)
+		const krea = model_id !== "qwen-image-2.1"
+		if (!krea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
+		if (krea && args.transparent_background === true)
+			throw new Error("Krea does not support native transparent output; select qwen-image-2.1")
+		const styleId = args.style ?? (krea ? recipe.default_style : null)
+		const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
+		if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
+		if (style && !krea) throw new Error("Style LoRAs are supported only by Krea; use style: none with Qwen")
+		const style_strength = number(
+			args.style_strength,
+			"style_strength",
+			style?.default_strength ?? recipe.style_strength,
+			0,
+			2,
+			false,
+		)
+		const reid_strength =
+			edit && krea ? number(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false) : undefined
+		let prompt = [...identities.map((value) => value.description), edit ? args.instruction : args.prompt].join(
+			"\n\n",
+		)
+		if (style && style_strength > 0 && !prompt.trimEnd().endsWith(style.trigger)) prompt += `\n\n${style.trigger}`
+		let dimensions = defaults
+		if (edit) {
+			const scale = Math.min(1, 1024 / Math.max(source.width, source.height))
+			const round = (value) => Math.max(64, Math.round((value * scale) / 32) * 32)
+			dimensions = { width: round(source.width), height: round(source.height) }
 		}
-		writeFileSync("generation-request.json", JSON.stringify(args))
-		process.stdout.write(JSON.stringify(args))
+		const width = number(args.width, "width", dimensions.width, 64, 4096)
+		const height = number(args.height, "height", dimensions.height, 64, 4096)
+		if (width % 32 || height % 32) throw new Error("Dimensions must be multiples of 32")
+		const styleSnapshot = style ? { ...style, strength: style_strength } : null
+		const filename = args.filename?.trim() || (edit ? "edited.png" : `generated-${process.env.RUN_ID}.png`)
+		output("generation-request.json", {
+			operation,
+			prompt,
+			model: defaults.filename,
+			model_id,
+			...(edit ? { input_path: source.path } : {}),
+			width,
+			height,
+			steps: number(args.steps, "steps", defaults.steps, 1, 2147483647),
+			guidance: number(args.guidance, "guidance", defaults.guidance, 0, Number.MAX_VALUE, false),
+			seed: number(args.seed, "seed", defaults.seed, -1, Number.MAX_SAFE_INTEGER),
+			...(style && style_strength > 0 ? { style: styleSnapshot } : {}),
+			...(reid_strength === undefined ? {} : { reid_strength }),
+			negative_prompt: args.negative_prompt,
+			transparent_background: args.transparent_background,
+			sampler: args.sampler ?? defaults.sampler,
+			scheduler: args.scheduler ?? defaults.scheduler,
+			filename,
+			alt: args.alt?.trim() || filename,
+			parameters: {
+				...args,
+				identities,
+				image_recipe: recipe,
+				image_recipe_sha256: recipe_sha256,
+				style: styleSnapshot,
+				reid:
+					reid_strength === undefined
+						? null
+						: { filename: "krea2_reid_rank32.safetensors", strength: reid_strength },
+				sampler: args.sampler ?? defaults.sampler,
+				scheduler: args.scheduler ?? defaults.scheduler,
+			},
+		})
 		break
 	}
 	default:

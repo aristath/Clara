@@ -7,7 +7,6 @@ import type {
 	MediaGenerationRequest,
 	MediaGenerationJob,
 } from "@clara/shared"
-import { IMAGE_MODELS } from "../integrations/image-config"
 import { VIDEO_MODELS, WAN_NUMBERS, WAN_STRINGS, readVideoRecipe } from "../integrations/video-config"
 import { readImageRecipe } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
@@ -147,12 +146,14 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 	if (images.status === "rejected") warnings.push("Image service availability could not be checked.")
 	if (videos.status === "rejected") warnings.push("Video service availability could not be checked.")
 	const models: MediaGenerationModel[] = []
-	for (const [id, info] of Object.entries(IMAGE_MODELS)) {
+	for (const [id, info] of Object.entries(image.recipe.models)) {
 		const live =
-			images.status === "fulfilled" ? images.value.models?.find((m) => m.model?.name === info.name) : undefined
+			images.status === "fulfilled"
+				? images.value.models?.find((m) => m.model?.name === info.filename)
+				: undefined
 		const krea = id !== "qwen-image-2.1"
 		const defaults = {
-			...image.recipe.models[id as keyof typeof IMAGE_MODELS],
+			...info,
 			...(krea
 				? {
 						style: image.recipe.default_style ?? "none",
@@ -162,7 +163,13 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 		}
 		models.push({
 			id,
-			name: { krea: "Krea", krea2: "Krea-2", "qwen-image-2.1": "Qwen Image 2.1" }[id] ?? id,
+			name:
+				(
+					{ krea: "Krea", "krea2": "Krea-2", "qwen-image-2.1": "Qwen Image 2.1" } as Record<
+						string,
+						string
+					>
+				)[id] ?? id,
 			kind: "image",
 			defaults,
 			fields: fields("image", id, live?.samplers ?? [], live?.schedulers ?? []),
@@ -342,12 +349,15 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (input.identities !== undefined) {
 		if (!Array.isArray(input.identities) || input.identities.some((i) => typeof i !== "string"))
 			throw new Error("Invalid identities")
-		const all = identityCatalog()
-		args.identities = input.identities.map((subject) => {
-			const i = all.find((v) => v.subject === subject)
-			if (!i) throw new Error("Unknown identity")
-			return i
-		})
+		if (input.kind === "image") args.entities = input.identities
+		else {
+			const all = identityCatalog()
+			args.identities = input.identities.map((subject) => {
+				const identity = all.find((value) => value.subject === subject)
+				if (!identity) throw new Error("Unknown identity")
+				return identity
+			})
+		}
 	}
 	if (
 		input.references !== undefined &&

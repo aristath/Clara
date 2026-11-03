@@ -526,14 +526,14 @@ describe("chat execution", () => {
 			const { executeChatRun } = await import("./execution")
 			const snapshots: AssistantTurnInput["messages"][] = []
 			const initial = {
-				assistantContent: "<image>A garden</image>",
+				assistantContent: "<illustration>A garden</illustration>",
 				contextContent: "",
 				emittedContent: "",
 				lastUsageTokens: 0,
 				tokenSeq: 0,
 				toolCalls: [],
 				shortcodeMessages: [
-					{ role: "user", name: "shortcode_receipt", content: "<image> ✓\nAsset: saved-image" },
+					{ role: "user", name: "shortcode_receipt", content: "<illustration> ✓\nAsset: saved-image" },
 				],
 				shortcodeContinue: continueOnResult,
 			}
@@ -559,7 +559,7 @@ describe("chat execution", () => {
 			if (continueOnResult) {
 				const wire = snapshots[1]
 				expect(
-					wire.filter((m) => m.role === "assistant" && m.content === "<image>A garden</image>"),
+					wire.filter((m) => m.role === "assistant" && m.content === "<illustration>A garden</illustration>"),
 				).toHaveLength(0)
 				expect(wire.filter((m) => m.role === "user" && m.name === "shortcode_receipt")).toHaveLength(1)
 				expect(wire.filter((m) => "tool_calls" in m)).toHaveLength(0)

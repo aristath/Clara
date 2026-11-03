@@ -38,9 +38,7 @@
 	"cooking_neighbors": {},
 	"cooking_pairing_score": {},
 	"cooking_pareto_navigate": {},
-	"edit_image": {
-		"resource": "gpu"
-	},
+	"edit_image": {},
 	"event_item_add": {
 		"resource": "events"
 	},
@@ -63,9 +61,7 @@
 	"generate_speech": {
 		"resource": "speech"
 	},
-	"generate_image": {
-		"resource": "gpu"
-	},
+	"generate_image": {},
 	"generate_video": {
 		"resource": "gpu"
 	},
