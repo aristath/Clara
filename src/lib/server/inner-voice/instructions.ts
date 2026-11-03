@@ -10,5 +10,5 @@ export function loadInnerInstructions(): string {
 
 /** One-time installation preserves operator edits and deliberate deletions. */
 export function installInnerRecipes(): void {
-	installShortcodes("inner")
+	installShortcodes()
 }

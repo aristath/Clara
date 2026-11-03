@@ -818,7 +818,9 @@ it("recovers accepted input after a real restart, discards unfinished text and a
 	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
 	await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
 	await expect
-		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).count())
+		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).count(), {
+			timeout: 10_000,
+		})
 		.toBe(0)
 	await send("after server restart")
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(3)

@@ -54,7 +54,7 @@ func Run(q *Object) *Object {
 	case "complete-action":
 		value = CompleteAction(object(arg(0)), text(arg(1)), text(arg(2)), truth(arg(3)))
 	case "install":
-		err = Install(s.Directory, text(q.Get("bundled")), text(arg(0)))
+		err = Install(s.Directory, text(q.Get("bundled")))
 	case "read":
 		value, err = s.Read(text(arg(0)))
 	case "list":

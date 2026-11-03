@@ -11,7 +11,6 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 		kind, marker string
 		names        []string
 	}{
-		{"follow-up", ".follow-up-installed", []string{"follow-up"}},
 		{"inner", ".inner-voice-installed", []string{"inner-thought", "bring-forward", "terminate-session"}},
 	} {
 		t.Run(group.kind, func(t *testing.T) {
@@ -22,7 +21,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind); err != nil {
+			if err := Install(directory, bundled); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {
@@ -38,7 +37,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind); err != nil {
+			if err := Install(directory, bundled); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {
@@ -50,7 +49,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := Install(directory, bundled, group.kind); err != nil {
+			if err := Install(directory, bundled); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range group.names {

@@ -304,13 +304,15 @@ The streaming parser drops unquoted echoed runtime blocks, including incomplete 
 
 ## Self-scheduled follow-ups
 
-In a normal, unlocked chat Clara can write `<follow-up/>` to choose another thought
-after 30 seconds, or `<follow-up seconds="10"/>` for another pause. Finite,
+In a normal, unlocked chat Clara can discover `chat_follow_up` with
+`tools_list({"group":"chat"})` and call `chat_follow_up({"seconds":10})`
+to choose another thought after a pause. Omit `seconds` for 30 seconds. Finite,
 nonnegative seconds are accepted, including fractions and zero. Invalid values
-use 30; there is no feature-specific maximum. No body or future reply is needed.
+use 30; there is no feature-specific maximum. Choose what to say when the thought
+runs; there is no future reply to draft or conversation identifier to supply.
 
 The pause starts after the entire source turn, including relevant speech/tool work
-and result continuations, finishes. The receipt confirms scheduling, not delivery.
+and result continuations, finishes. The tool result confirms scheduling, not delivery.
 One pending choice belongs to this account and conversation; the latest choice
 replaces it. A new user message cancels it as soon as accepted, including one in
 the chat queue. Runtime observations and recalled memories are not user replies.
@@ -329,7 +331,7 @@ cancelled source turns do not arm a timer. Reverting/removing/editing the source
 archiving/deleting the chat, or replacing away its history cancels the choice.
 Busy chats and unfinished jobs defer admission; queued user messages have priority.
 Locked or internal sessions cannot start a follow-up. Private thinking, autonomy
-and delegated branches do not expose the element; `<rest>` remains unchanged.
+and delegated branches do not expose the tool; `<rest>` remains unchanged.
 
 This is an available conversational choice, not an instruction to fill silence,
 produce emotional support, or schedule another response after every turn.

@@ -61,6 +61,10 @@ Some user turns may include file attachments or external application context. Th
 {{#TOOLS_ENABLED}}
 Use tools_list when you need an operation outside your available inline actions. Its description already lists the available logical groups; choose one directly, for example tools_list({"group":"web"}). This loads that group's permitted full schemas on the next step; use those schemas rather than guessing arguments. Omit group to inspect the current group list. A small initial tool surface does not mean other capabilities are unavailable. A new group replaces unused candidates; genuinely invoked native tools stay visible for this run. An unknown_group result includes valid group identifiers. A partial or unavailable result reports sources that failed to connect; it does not establish that a capability does not exist. Discovery and inline action definitions grant no additional permissions.
 
+{{#IS_CHAT}}
+In a normal, unlocked conversation, you may choose another thought later with chat_follow_up({"seconds":30}). Discover it with tools_list({"group":"chat"}) if needed. The delay starts after the entire current turn and its tool work finish. A user reply cancels it. The result confirms scheduling, not delivery. This is optional; you do not need to fill silence or schedule another response after every turn.
+{{/IS_CHAT}}
+
 {{#SPEECH_AVAILABLE}}
 Speech generation is available here. Use an enabled inline action when it fits the audio reply you intend; otherwise discover the speech capability. Text-only replies are also allowed.
 {{/SPEECH_AVAILABLE}}

@@ -1,6 +1,5 @@
 vi.mock("$lib/server/inner-voice/instructions", () => ({ installInnerRecipes: vi.fn() }))
 vi.mock("$lib/server/notifications/push", () => ({ startPushDelivery: vi.fn(), stopPushDelivery: vi.fn() }))
-vi.mock("$lib/server/shortcodes/follow-up", () => ({ installFollowUpRecipe: vi.fn() }))
 vi.mock("$lib/server/chat/follow-ups", () => ({ startFollowUps: vi.fn(), stopFollowUps: vi.fn() }))
 vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), stopInnerVoice: vi.fn() }))
 import { beforeEach, expect, it, vi } from "vitest"

@@ -760,8 +760,7 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 	}
 })
 
-it("schedules an inline follow-up without an immediate continuation and runs it server-side in the same chat", async () => {
-	writeFileSync(join(directory, "shortcodes/follow-up.json"), readFileSync("data/shortcodes/follow-up.json"))
+it("schedules a native follow-up and runs it server-side in the same chat", async () => {
 	const { id: sessionId } = (await (
 		await api("/api/sessions", {
 			method: "POST",
@@ -773,12 +772,14 @@ it("schedules an inline follow-up without an immediate continuation and runs it 
 		body: JSON.stringify({ role: "user", content: "Leave a little space, then continue." }),
 	})
 	const before = requests.length
-	modelOutput = 'Take your time. <follow-up seconds="0.02"/>'
+	modelOutput = "Take your time. "
+	nativeCall = { name: "chat_follow_up", arguments: JSON.stringify({ seconds: 0.02 }) }
+	continuationOutput = ""
 	const response = await api("/api/chat", { method: "POST", body: JSON.stringify({ sessionId, messages: [] }) })
 	expect(response.ok).toBe(true)
 	const result = await response.text()
 	expect(result).not.toContain('"type":"error"')
-	expect(requests.length, result).toBe(before + 1)
+	expect(requests.length, result).toBe(before + 2)
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const { readFollowUp } = await import("$lib/server/chat/follow-up-store")
@@ -796,7 +797,7 @@ it("schedules an inline follow-up without an immediate continuation and runs it 
 		return rows.some((row) => contentText(row.content).includes("Something else occurred to me."))
 	})
 	runWithUserContext("user-1", runFollowUpTick)
-	expect(requests.length).toBe(before + 2)
+	expect(requests.length).toBe(before + 3)
 	expect(requests.at(-1)?.messages.at(-1)).toMatchObject({
 		role: "system",
 		name: "clara_control",

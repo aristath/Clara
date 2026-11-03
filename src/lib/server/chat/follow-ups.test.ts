@@ -286,10 +286,10 @@ it.each(["inner_thought", "autonomy", "worker"])("does not advertise or execute 
 	expect(followUpAvailable(id)).toBe(false)
 	expect(() => choose()).toThrow("normal")
 })
-it("requires inline provenance and returns a concise scheduling receipt, not completed delivery", () => {
-	const ctx = { sessionId: id, messageId: source.assistantMessageId, invocationId: "inline-test" }
-	expect(() => followUpTools[0].execute({}, ctx)).toThrow("<follow-up")
-	expect(followUpTools[0].execute({}, { ...ctx, inlineAction: true })).toMatchObject({
+it("accepts a native call with runtime source identity and confirms scheduling, not delivery", () => {
+	const ctx = { sessionId: id, messageId: source.assistantMessageId, invocationId: "native-test" }
+	expect(() => followUpTools[0].execute({}, {})).toThrow("source response")
+	expect(followUpTools[0].execute({}, ctx)).toMatchObject({
 		ok: true,
 		text: "Follow-up scheduled: 30s after this turn finishes.",
 		data: { seconds: 30, due_at: null },
