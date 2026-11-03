@@ -4,17 +4,12 @@ import type { ToolJob } from "./store"
 const mocks = vi.hoisted(() => ({
 	status: vi.fn(),
 	cancel: vi.fn(),
-	process: vi.fn(),
 	call: vi.fn(),
 	video: vi.fn(),
 	completeVideo: vi.fn(),
 }))
 vi.mock("../../integrations/videogen", () => ({ videoJobStatus: mocks.video, cancelVideo: mocks.cancel }))
 vi.mock("../videos", () => ({ completeVideo: mocks.completeVideo, videoTools: [] }))
-vi.mock("../../integrations/himalaya", () => ({
-	himalayaProcessStatus: mocks.process,
-	himalayaProcessCancel: mocks.cancel,
-}))
 vi.mock("../../integrations/mcp", () => ({
 	getResolvedMcpTools: () => [{ name: "mcp__sentinel__task_run_get", rawToolName: "task_run_get", handle: {} }],
 	callMCPToolByRawName: mocks.call,
@@ -100,17 +95,23 @@ it("waits for every accepted batch item and retains partial successes and failur
 	})
 })
 it("keeps an accepted action pending when observation temporarily fails", async () => {
-	mocks.process.mockImplementation(() => {
+	mocks.call.mockImplementation(() => {
 		throw new Error("database temporarily busy")
 	})
-	expect(await pollExternalJobs(job([{ kind: "himalaya", id: "command" }]), signal)).toBeNull()
+	expect(await pollExternalJobs(job([{ kind: "sentinel_run", id: "command" }]), signal)).toBeNull()
 })
 it("reports missing external handles as uncertain instead of retrying the action", async () => {
-	mocks.process.mockImplementation(() => {
-		throw new Error("unknown process")
+	mocks.call.mockImplementation(() => {
+		throw new Error("run not found")
 	})
-	expect(await pollExternalJobs(job([{ kind: "himalaya", id: "command" }]), signal)).toMatchObject({
+	expect(await pollExternalJobs(job([{ kind: "sentinel_run", id: "command" }]), signal)).toMatchObject({
 		ok: false,
 		data: { outcomeUnknown: true },
 	})
+})
+
+it("never sends saved handles from an unavailable provider to another provider", async () => {
+	const saved = job([{ kind: "unavailable_provider" as ToolJob["external"][number]["kind"], id: "saved" }])
+	expect(await pollExternalJobs(saved, signal)).toMatchObject({ ok: false, data: { outcomeUnknown: true } })
+	expect(mocks.call).not.toHaveBeenCalled()
 })

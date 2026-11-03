@@ -25,7 +25,6 @@
 		"wakeRoot": "clara-wakeword"
 	},
 	"intelMetricsPaths": ["/run/host/run/clara/gpu-metrics.json", "/run/clara/gpu-metrics.json"],
-	"himalayaBinary": "/var/home/aristath/.local/bin/himalaya",
 	"speech": {
 		"root": "~/qwen3-tts-cpu",
 		"engine": "~/qwen3-tts-cpu/engine/qwen_tts",

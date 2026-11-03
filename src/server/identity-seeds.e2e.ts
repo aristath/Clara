@@ -292,7 +292,7 @@ beforeAll(async () => {
 		}),
 	)
 	await runWithUserContext("user-1", async () => {
-		for (const person of ["Aristeidis", "Daphne", ...Array.from({ length: 9 }, (_, i) => `Dog ${i + 1}`)]) {
+		for (const person of ["John", "Mary", ...Array.from({ length: 9 }, (_, i) => `Dog ${i + 1}`)]) {
 			entityIds[person] = []
 			const count = person === "Dog 1" || person === "Dog 2" ? 3 : 2
 			for (let index = 0; index < count; index++) {
@@ -718,7 +718,7 @@ async function mediaShortcode(name: string, text: string) {
 	return calls[0]
 }
 
-it("maps the image shortcode to shared text identity and recipe defaults without retired inputs", async () => {
+it("maps the image shortcode to shared text identity and recipe defaults", async () => {
 	const target = await mediaShortcode("image", "<image>Clara reading by a window</image>")
 	expect(target).toEqual({
 		name: "run_playbook",
@@ -726,7 +726,11 @@ it("maps the image shortcode to shared text identity and recipe defaults without
 	})
 	const completed = await generateClara(target.args.inputs as Parameters<typeof generateClara>[0])
 	expect(completed.result.ok, completed.result.text).toBe(true)
-	expect(generations.at(-1)).toMatchObject({ model: "krea2_moody_v3_fp8.safetensors", steps: 8, references: [] })
+	expect(generations.at(-1)).toMatchObject({
+		model: "krea2_moody_v3_fp8.safetensors",
+		steps: 8,
+		sourceImage: undefined,
+	})
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
 	const override = await mediaShortcode(
 		"image",
@@ -741,12 +745,12 @@ it("maps the image shortcode to shared text identity and recipe defaults without
 		seed: 0,
 	})
 })
-it("maps editing shortcodes to explicit references with automatic ReID and optional styles", async () => {
+it("maps editing shortcodes to one source image with automatic ReID and optional styles", async () => {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const target = await mediaShortcode(
 		"edit_image",
-		`<edit_image reference_image="${assetPaths.best}" style="retroanime" style_strength="0.7" reid_strength="0.8" seed="0">Change the blouse to blue.</edit_image>`,
+		`<edit_image input_path="${ids.best}" style="retroanime" style_strength="0.7" reid_strength="0.8" seed="0">Change the blouse to blue.</edit_image>`,
 	)
 	expect(target.name).toBe("edit_image")
 	const result = (await runWithUserContext("user-1", () => callBuiltinTool(target.name, target.args))) as ToolResult
@@ -758,12 +762,12 @@ it("maps editing shortcodes to explicit references with automatic ReID and optio
 		seed: 0,
 		style: { id: "retroanime", strength: 0.7 },
 		reidStrength: 0.8,
-		references: [readFileSync(assetPaths.best)],
+		sourceImage: readFileSync(assetPaths.best),
 	})
 	const missing = await mediaShortcode("edit_image", "<edit_image>Change the blouse to blue.</edit_image>")
 	const before = generations.length
 	await expect(runWithUserContext("user-1", () => callBuiltinTool(missing.name, missing.args))).rejects.toThrow(
-		"requires",
+		"input_path",
 	)
 	expect(generations).toHaveLength(before)
 })
@@ -786,7 +790,7 @@ it("generates Clara from the shared text identity without querying seed or home 
 	expect(generations[before]).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: appearance + "\n\n" + scene + "\n\nArt Deco watercolor style",
-		references: [],
+		sourceImage: undefined,
 		steps: 8,
 		guidance: 1,
 	})
@@ -812,14 +816,12 @@ it("generates Clara from the shared text identity without querying seed or home 
 	})
 	runWithUserContext("user-2", () => expect(getAsset(assetId)).toBeNull())
 })
-it("forwards model and style overrides, explicit references and sampling options", async () => {
+it("forwards model and style overrides and sampling options", async () => {
 	const scene = "Keep the person, change the blouse to blue"
 	const completed = await generateClara({
 		prompt: scene,
 		style: "retroanime",
-		reference_image: assetPaths.best,
 		style_strength: 0.7,
-		reid_strength: 0.8,
 		width: 768,
 		height: 1024,
 		steps: 9,
@@ -832,9 +834,8 @@ it("forwards model and style overrides, explicit references and sampling options
 		height: 1024,
 		steps: 9,
 		seed: 123,
-		reidStrength: 0.8,
 		style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 },
-		references: [readFileSync(assetPaths.best)],
+		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
 	const qwen = await generateClara({ prompt: "An empty beach", entities: [], model: "qwen-image-2.1" })
@@ -843,7 +844,7 @@ it("forwards model and style overrides, explicit references and sampling options
 		model: "qwen-image-2.1-UC-int8_convrot.safetensors",
 		prompt: "An empty beach",
 		steps: 25,
-		references: [],
+		sourceImage: undefined,
 	})
 })
 it("uses edits to the identity and model recipes without changing Core", async () => {
@@ -888,15 +889,12 @@ it.each(["watercolor", "../../video/clara-visual-profile"])(
 		expect(requests).toHaveLength(agentBefore)
 	},
 )
-it("rejects unconfigured text identities and retired seed counts without inference", async () => {
+it("rejects unconfigured text identities without inference", async () => {
 	const before = generations.length,
 		agentBefore = requests.length
 	const missing = await generateClara({ prompt: "Someone reads", entities: ["Unconfigured"] })
 	expect(missing.result.ok).toBe(false)
 	expect(missing.result.text).toContain("text identity")
-	const count = await generateClara({ prompt: "Clara reads", count: 2 })
-	expect(count.result.ok).toBe(false)
-	expect(count.result.text).toContain("count is retired")
 	expect(generations).toHaveLength(before)
 	expect(requests).toHaveLength(agentBefore)
 })
@@ -956,7 +954,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
 		const output = event.value.output
-		expect(generations.at(-1)!.references).toEqual([])
+		expect(generations.at(-1)!.sourceImage).toBeUndefined()
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
@@ -1472,7 +1470,7 @@ it("generates images without any house or identity-image catalog", async () => {
 		const before = requests.length
 		const completed = await generateClara({ prompt: "Clara drinking coffee at the table" })
 		expect(completed.result.ok).toBe(true)
-		expect(generations.at(-1)!.references).toEqual([])
+		expect(generations.at(-1)!.sourceImage).toBeUndefined()
 		expect(requests).toHaveLength(before)
 	} finally {
 		await runWithUserContext("user-1", async () => {

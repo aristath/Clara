@@ -99,7 +99,11 @@ func runJobRequest(request *Object) (any, error) {
 	if !f.restored && !request.Has("retained") {
 		return New("restore", true), nil
 	}
-	s := &jobStore{files: f, completed: []any{}}
+	guard := obj(request.Get("guard"))
+	if guard == nil {
+		guard = New("directories", New(), "files", New())
+	}
+	s := &jobStore{files: f, completed: []any{}, queueGuard: guard}
 	var value any
 	if !f.restored {
 		err = f.restore(arr(request.Get("retained")), num(request.Get("allocation")))
@@ -109,6 +113,9 @@ func runJobRequest(request *Object) (any, error) {
 		value, err = s.run(method, arr(request.Get("args")))
 	}
 	reply := New("value", value, "completed", s.completed, "retained", f.retainedChanges, "allocation", f.allocation)
+	if method == "workflowPlan" {
+		reply.Set("guard", guard)
+	}
 	f.retainedChanges = New()
 	if err != nil {
 		reply.Set("error", err.Error())
@@ -351,6 +358,14 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return row.Get("value"), err
 	case "saveCheckpoint":
 		return nil, s.saveCheckpoint(id, obj(at(1)))
+	case "workflowStore":
+		return s.workflowStore(obj(at(0)))
+	case "workflowCancel":
+		return s.workflowCancel(id)
+	case "workflowStart":
+		return s.workflowStart(id, obj(at(1)))
+	case "workflowPlan":
+		return s.workflowPlan(obj(at(0)))
 	case "failures", "hasUnfinishedEvents", "claimFailures", "ackFailures", "dismissFailure", "recoverFailures", "releaseFailures":
 		return s.updateEvents(method, args)
 	default:

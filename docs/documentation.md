@@ -32,7 +32,7 @@ npm run docs:check
 
 [scripts/docs.mjs](../scripts/docs.mjs) statically reads exported HTTP handlers,
 registry imports/categories, native tool declarations, contextual definitions,
-Himalaya’s manifest and model-facing description keys. It generates [api-routes.md](api-routes.md) and [tool-catalog.md](tool-catalog.md).
+and model-facing description keys. It generates [api-routes.md](api-routes.md) and [tool-catalog.md](tool-catalog.md).
 It does not initialize Clara, open databases, connect MCPs, or call inference.
 
 The checker verifies generated inventory parity, local Markdown links/anchors,

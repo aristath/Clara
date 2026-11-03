@@ -1,0 +1,237 @@
+{
+	"results": [
+		{
+			"name": "publish old",
+			"value": {
+				"messageId": 1
+			}
+		},
+		{
+			"name": "register",
+			"value": {
+				"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+				"fid": "firebase_fixture_1234",
+				"platform": "web",
+				"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+				"expiresAt": 1700086400000,
+				"afterId": 1,
+				"failures": 0,
+				"retryAt": 0
+			}
+		},
+		{
+			"name": "registered bytes",
+			"value": "[{\"id\":\"aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330\",\"fid\":\"firebase_fixture_1234\",\"platform\":\"web\",\"binding\":\"d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90\",\"expiresAt\":1700086400000,\"afterId\":1,\"failures\":0,\"retryAt\":0}]\n"
+		},
+		{
+			"name": "publish first",
+			"value": {
+				"messageId": 2
+			}
+		},
+		{
+			"name": "repeat publication",
+			"value": {
+				"messageId": 2
+			}
+		},
+		{
+			"name": "conflicting publication",
+			"error": "Notification idempotency conflict"
+		},
+		{
+			"name": "publish second",
+			"value": {
+				"messageId": 3
+			}
+		},
+		{
+			"name": "renew pending",
+			"value": {
+				"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+				"fid": "firebase_fixture_1234",
+				"platform": "web",
+				"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+				"expiresAt": 1700086400000,
+				"afterId": 1,
+				"failures": 0,
+				"retryAt": 0
+			}
+		},
+		{
+			"name": "deliver partially",
+			"value": null
+		},
+		{
+			"name": "partial registry",
+			"value": [
+				{
+					"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+					"fid": "firebase_fixture_1234",
+					"platform": "web",
+					"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+					"expiresAt": 1700086400000,
+					"afterId": 2,
+					"failures": 1,
+					"retryAt": 1700000016000,
+					"lastError": "messaging/server-unavailable"
+				}
+			]
+		},
+		{
+			"name": "partial bytes",
+			"value": "[{\"id\":\"aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330\",\"fid\":\"firebase_fixture_1234\",\"platform\":\"web\",\"binding\":\"d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90\",\"expiresAt\":1700086400000,\"afterId\":2,\"failures\":1,\"retryAt\":1700000016000,\"lastError\":\"messaging/server-unavailable\"}]\n"
+		},
+		{
+			"name": "before retry",
+			"value": null
+		},
+		{
+			"name": "retry",
+			"value": null
+		},
+		{
+			"name": "accepted registry",
+			"value": [
+				{
+					"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+					"fid": "firebase_fixture_1234",
+					"platform": "web",
+					"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+					"expiresAt": 1700086400000,
+					"afterId": 3,
+					"failures": 0,
+					"retryAt": 0
+				}
+			]
+		},
+		{
+			"name": "accepted bytes",
+			"value": "[{\"id\":\"aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330\",\"fid\":\"firebase_fixture_1234\",\"platform\":\"web\",\"binding\":\"d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90\",\"expiresAt\":1700086400000,\"afterId\":3,\"failures\":0,\"retryAt\":0}]\n"
+		},
+		{
+			"name": "android payload",
+			"value": {
+				"fid": "firebase_fixture_1234",
+				"data": {
+					"title": "Clara",
+					"body": "You have a new notification in Clara.",
+					"messageId": "3",
+					"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+					"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+					"url": "/app/chat?session=system_notifications",
+					"tag": "clara-3"
+				},
+				"android": {
+					"priority": "high",
+					"ttl": 86400000
+				}
+			}
+		},
+		{
+			"name": "web payload",
+			"value": {
+				"fid": "firebase_fixture_1234",
+				"data": {
+					"title": "Clara",
+					"body": "You have a new notification in Clara.",
+					"messageId": "3",
+					"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+					"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+					"url": "/app/chat?session=system_notifications",
+					"tag": "clara-3"
+				},
+				"webpush": {
+					"headers": {
+						"TTL": "86400",
+						"Urgency": "high"
+					}
+				}
+			}
+		},
+		{
+			"name": "unrelated unsubscribe",
+			"value": null
+		},
+		{
+			"name": "still registered",
+			"value": [
+				{
+					"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+					"fid": "firebase_fixture_1234",
+					"platform": "web",
+					"binding": "d49a60c121931662f3c48653647be0047f538a67842027e9f7fc498fd90e8d90",
+					"expiresAt": 1700086400000,
+					"afterId": 3,
+					"failures": 0,
+					"retryAt": 0
+				}
+			]
+		},
+		{
+			"name": "transfer",
+			"value": {
+				"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+				"fid": "firebase_fixture_1234",
+				"platform": "web",
+				"binding": "eb88204d6d23eb9a7ed630b3e53a4131e9dec325bdd275b6e1efd828bfb964cf",
+				"expiresAt": 1700086400000,
+				"afterId": 0,
+				"failures": 0,
+				"retryAt": 0
+			}
+		},
+		{
+			"name": "old owner",
+			"value": []
+		},
+		{
+			"name": "transferred bytes",
+			"value": "[{\"id\":\"aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330\",\"fid\":\"firebase_fixture_1234\",\"platform\":\"web\",\"binding\":\"eb88204d6d23eb9a7ed630b3e53a4131e9dec325bdd275b6e1efd828bfb964cf\",\"expiresAt\":1700086400000,\"afterId\":0,\"failures\":0,\"retryAt\":0}]\n"
+		},
+		{
+			"name": "logout",
+			"value": null
+		},
+		{
+			"name": "new owner after logout",
+			"value": []
+		},
+		{
+			"name": "recent notes",
+			"value": [
+				{
+					"text": "Old note",
+					"createdAt": 1700000000000
+				},
+				{
+					"text": "Selected café α🐶\nreflection.",
+					"createdAt": 1700000001000
+				},
+				{
+					"text": "Second note",
+					"createdAt": 1700000001000
+				}
+			]
+		}
+	],
+	"sends": [
+		{
+			"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+			"messageId": 2
+		},
+		{
+			"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+			"messageId": 3
+		},
+		{
+			"id": "aeeafe31f4a2b2696f00bc13b0a9233d6be8d25268e61eee8626e55ede7f2330",
+			"messageId": 3
+		}
+	],
+	"canonical": {
+		"notice-one/push.json": "[]\n",
+		"notice-two/push.json": "[]\n",
+		"notice-one/system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:21Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4\":1,\"a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e\":2,\"16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4\":3}},\"revision\":5}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"1\",\"token\":\"3e1676f003abbc729762e177e5a8b7802d8dd57cf1cae8dd93fb7d3edbe9fa74\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"4f985730239a04b82bf0a7c3f826c168183c82b58812276d082ca5cd4b4bbade\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"3\",\"token\":\"6db5d803ead7ba2c52ed93e023e33f32ad08739c60574a84d761acbce0dd52be\"}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nOld note\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:21Z\",\"finalized_at\":1700000001000}\nSelected café α🐶\nreflection.\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:21Z\",\"finalized_at\":1700000001000}\nSecond note\n<!-- clara:end-message -->\n"
+	}
+}

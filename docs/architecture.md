@@ -44,7 +44,7 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
   streaming interpretation and invocation planning through the shared storage package.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
-  recognition, host audio, breathing, and Himalaya adapters.
+  recognition, host audio, and breathing adapters.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
@@ -138,7 +138,7 @@ extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls i
 The inference service owns chat models; the shared [embeddings client](../src/lib/server/embeddings.ts)
 serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),
-[voice](voice.md), [breathing](breathing.md), and [Himalaya](himalaya.md).
+[voice](voice.md) and [breathing](breathing.md).
 
 [Storage](storage.md) is the current persistence map. Older proposals and audits
 are indexed separately as history, not current runtime specifications.

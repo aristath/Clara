@@ -1,7 +1,6 @@
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
 import { readJsonObjectBody } from "$lib/server/http"
-import { pushBinding, registerPush, removePush, activePushSubscription } from "$lib/server/notifications/push"
-import { pushStore } from "$lib/server/notifications/push-store"
+import { pushBinding, registerPush, removePush, pushSubscriptionActive } from "$lib/server/notifications/push"
 
 export const GET: RequestHandler = ({ locals, cookies, url }) => {
 	const { binding } = pushBinding(cookies)
@@ -9,15 +8,7 @@ export const GET: RequestHandler = ({ locals, cookies, url }) => {
 	const expectedBinding = url.searchParams.get("binding")
 	return json(
 		{
-			active: pushStore(locals.userId)
-				.read()
-				.some(
-					(row) =>
-						row.id === id &&
-						row.binding === binding &&
-						(!expectedBinding || row.binding === expectedBinding) &&
-						activePushSubscription(row, locals.userId),
-				),
+			active: pushSubscriptionActive(locals.userId, id, binding, expectedBinding),
 		},
 		{ headers: { "Cache-Control": "no-store" } },
 	)

@@ -22,12 +22,6 @@
 			"omit_if_default": true,
 			"description": "Choose retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit to use the recipe default, initially Art Deco watercolor; choose none for realism."
 		},
-		"reference_image": {
-			"type": "string",
-			"default": null,
-			"omit_if_default": true,
-			"description": "Image asset ID or local path to use as the appearance reference."
-		},
 		"style_strength": {
 			"type": "number",
 			"default": null,
@@ -75,17 +69,22 @@
 			"default": null,
 			"omit_if_default": true,
 			"description": "Describe what to leave out of the image."
+		},
+		"input_path": {
+			"type": "string",
+			"default": null,
+			"omit_if_default": true,
+			"description": "Required source image: owned image asset ID or local path."
 		}
 	},
 	"tool_call": "edit_image",
 	"examples": [
-		"<edit_image reference_image=\"OWNED_ASSET_ID\">Keep the person and composition. Change the blouse to blue.</edit_image>",
-		"<edit_image reference_image=\"/absolute/path/image.png\" style=\"retroanime\" style_strength=\"0.7\">Keep the person and short bob, add warm evening light.</edit_image>"
+		"<edit_image input_path=\"OWNED_ASSET_ID\">Keep the person and composition. Change the blouse to blue.</edit_image>",
+		"<edit_image input_path=\"/absolute/path/image.png\" style=\"retroanime\" style_strength=\"0.7\">Keep the person and short bob, add warm evening light.</edit_image>"
 	],
 	"tool_call_args": {
 		"model": "$props.model",
 		"style": "$props.style",
-		"reference_image": "$props.reference_image",
 		"style_strength": "$props.style_strength",
 		"reid_strength": "$props.reid_strength",
 		"seed": "$props.seed",
@@ -94,7 +93,8 @@
 		"steps": "$props.steps",
 		"guidance": "$props.guidance",
 		"negative_prompt": "$props.negative_prompt",
-		"instruction": "$content"
+		"instruction": "$content",
+		"input_path": "$props.input_path"
 	},
-	"usage": "Use <edit_image reference_image=\"ASSET_ID\">Keep the person; change the blouse to blue.</edit_image> to edit and attach an existing image. Use an image asset ID or local path. Describe what to change and what to keep.\nFor anime: <edit_image reference_image=\"ASSET_ID\" style=\"retroanime\">Keep the person and pose.</edit_image>.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (Art Deco watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit style for the recipe default, initially Art Deco watercolor; use style=\"none\" to omit the style adapter. For Krea, style_strength=0.7 softens the style; reid_strength=1 keeps normal likeness (both 0–2).\nOptional: width, height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Models: krea (default), krea2, qwen-image-2.1; use style=\"none\" with Qwen."
+	"usage": "Use <edit_image input_path=\"ASSET_ID\">Keep the person; change the blouse to blue.</edit_image> to edit and attach an existing image. Use an image asset ID or local path. Describe what to change and what to keep.\nFor anime: <edit_image input_path=\"ASSET_ID\" style=\"retroanime\">Keep the person and pose.</edit_image>.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (Art Deco watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit style for the recipe default, initially Art Deco watercolor; use style=\"none\" to omit the style adapter. For Krea, style_strength=0.7 softens the style; reid_strength=1 keeps normal likeness (both 0–2).\nOptional: width, height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Models: krea (default), krea2, qwen-image-2.1; use style=\"none\" with Qwen."
 }

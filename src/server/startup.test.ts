@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
 	stopBreathing: vi.fn(),
 	stopLighting: vi.fn(),
 	stopMobile: vi.fn(),
-	stopMail: vi.fn(),
 	stopMcp: vi.fn(),
 	stopPlayback: vi.fn(),
 	stopInput: vi.fn(),
@@ -72,7 +71,6 @@ vi.mock("$lib/server/integrations/breathing", () => ({
 	shutdownBreathing: mocks.stopBreathing,
 }))
 vi.mock("$lib/server/mobile", () => ({ startMobileAccess: vi.fn(), stopMobileAccess: mocks.stopMobile }))
-vi.mock("$lib/server/integrations/himalaya", () => ({ shutdownHimalaya: mocks.stopMail }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(), shutdownPool: mocks.stopMcp }))
 vi.mock("$lib/server/integrations/playback-meter", () => ({ shutdownPlaybackMeter: mocks.stopPlayback }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ shutdownAudioPlayback: mocks.stopSpeech }))
@@ -92,7 +90,7 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 				drain = resolve
 			}),
 	)
-	mocks.stopMail.mockRejectedValue(new Error("mail failure"))
+	mocks.stopMobile.mockRejectedValue(new Error("mobile failure"))
 	const close = stopBackgroundServices()
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")
 	expect(mocks.stopMcp).not.toHaveBeenCalled()

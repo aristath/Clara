@@ -43,9 +43,10 @@ prompt. The dialog uses the same image/video tools, editable recipe defaults and
 shared generation queue as Clara. Available image models are Krea, Krea-2 and
 Qwen Image 2.1; video models are WAN Remix and MiniMax H3.
 
-Add saved visual identities under **People**, and select library files or upload
-references under **Reference files**. Image cards also offer **Create from this
-image**. WAN requires a starting image and supports an optional ending image;
+Add saved visual identities under **People**. Image generation uses text inputs
+only. For videos, select library files or upload them under **Reference files**.
+Image cards offer **Create video from this image**. WAN requires a starting image
+and supports an optional ending image;
 MiniMax supports image, video and audio references. Each model's reference limits
 and supported controls are reflected in the dialog. **Generation options** contains
 sampling, quality and other model-specific settings.
@@ -72,8 +73,9 @@ silently generating a duplicate.
 
 Generated images and videos with complete saved settings offer **Regenerate with
 new seed** on their card and in the preview. This queues a new asset using the
-saved model, prompt, identity/style settings, dimensions, sampling controls and
-reference inputs, with a fresh random seed. It does not replace the original or
+saved model, prompt, identity/style settings, dimensions and sampling controls,
+with a fresh random seed. Image edits reuse their one original source through
+`edit_image`; videos retain their frame/reference inputs. It does not replace the original or
 create a chat. Follow progress, cancel, and open the new result under **Creations**.
 A retry after an uncertain response reuses the same request ID.
 
@@ -165,7 +167,7 @@ Workspace files remain available through Clara Files.
   `middle`, and `last`. Each result in `data.frames` has `frame`, `asset_id`,
   `url`, `path`, and dimensions. The images are also attached to the
   result; inspect one with `view_image({"asset_id":"FRAME_ID"})`, or pass its
-  ID to an image/video generator as a reference. Extraction runs on the CPU,
+  ID to `edit_image` as its source or to a video generator as a frame/reference. Extraction runs on the CPU,
   and reuses saved frames on repeat calls.
   It neither regenerates the video nor loads a model. For both ends, use
   `media_extract_frames({"id":"VIDEO_ID"})`; for only the ending image, use

@@ -8,8 +8,6 @@ switch (process.env.OPERATION) {
 		const entities = process.env.entities === undefined ? recipe.default_subjects : JSON.parse(process.env.entities)
 		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
 			throw new Error("entities must be an array of visual-identity subjects, or []")
-		if (process.env.count !== undefined)
-			throw new Error("count is retired: visual-identity returns text, not seed images")
 		const args = { prompt }
 		for (const key of [
 			"model",

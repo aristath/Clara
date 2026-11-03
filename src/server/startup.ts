@@ -7,7 +7,6 @@ import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
-import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 import { lightingController } from "$lib/server/lighting/engine"
@@ -112,7 +111,6 @@ export async function stopBackgroundServices(): Promise<void> {
 		shutdownBreathing,
 		() => lightingController.shutdown(),
 		stopMobileAccess,
-		shutdownHimalaya,
 	].map(attempt)
 	const results = await Promise.allSettled([...quiescing, ...workers])
 	const integrations = await Promise.allSettled(

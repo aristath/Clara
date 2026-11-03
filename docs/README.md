@@ -110,7 +110,6 @@ current feature guide and inspect the actual operation's result.
 - [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
 - [Media metadata](media-metadata.md): file sidecars, recovery.
 - [Breathing](breathing.md) — generated audio, presets, and playback.
-- [Himalaya](himalaya.md) — focused email operations, folders and Gmail tags.
 - [Cooking](cooking.md) — local Epicure vector models.
 - [URL summarizer](../apps/url-summarizer/README.md) — Rust service, caching, HTML/PDF extraction.
 

@@ -100,8 +100,7 @@ For example:
 ```json
 {
   "innerLiveUrl": "http://127.0.0.1:8080/v1",
-  "compactionLive": "1",
-  "himalayaTestBin": "/absolute/path/to/himalaya"
+  "compactionLive": "1"
 }
 ```
 

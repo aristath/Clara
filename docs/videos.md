@@ -103,8 +103,7 @@ and Qwen3-VL encoder. It uses fixed 24 fps and accepts `duration_seconds` from
 `negative_prompt`, `sampler`, `scheduler` and `include_audio`.
 
 Ordered `reference_images` supports nine images, `reference_videos` three clips,
-`reference_audios` three clips, and all types together twelve files. Single
-`reference_image` is prepended to the image array. These are appearance, motion
+`reference_audios` three clips, and all types together twelve files. These are appearance, motion
 and sound references; this checkpoint does not anchor endpoints. `start_frame`,
 `end_frame` and WAN-specific settings are rejected for MiniMax.
 

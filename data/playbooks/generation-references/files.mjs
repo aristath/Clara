@@ -80,8 +80,6 @@ switch (process.env.OPERATION) {
 	case "prepare": {
 		const prompt = process.env.prompt
 		if (!prompt?.trim()) throw new Error("Reference planning requires a nonempty inputs.prompt")
-		const medium = process.env.medium
-		if (!["image", "video"].includes(medium)) throw new Error("Reference medium must be image or video")
 		const style = process.env.style?.trim() || "clara-anime"
 		if (!/^[a-z][a-z0-9-]*$/.test(style)) throw new Error(`Unknown image style preset: ${style}`)
 		let preset
@@ -94,11 +92,10 @@ switch (process.env.OPERATION) {
 		if (preset.id !== style || typeof preset.instructions !== "string" || !preset.instructions.trim())
 			throw new Error("Invalid image style preset")
 		const count = Number(process.env.count?.trim() || 2)
-		if (!Number.isSafeInteger(count) || count < 1 || count > 10)
-			throw new Error("Reference count must be an integer from 1 to 10")
+		if (!Number.isSafeInteger(count) || count < 1 || count > 9)
+			throw new Error("Reference count must be an integer from 1 to 9")
 		output("request.json", {
 			prompt,
-			medium,
 			style,
 			instructions: preset.instructions,
 			entities: resolveEntities(process.env.entities).map((entity) => ({
@@ -106,7 +103,7 @@ switch (process.env.OPERATION) {
 				minimumReferences: count,
 				preferredReferences: count,
 			})),
-			capacity: medium === "image" ? 10 : 9,
+			capacity: 9,
 		})
 		break
 	}
@@ -135,7 +132,7 @@ switch (process.env.OPERATION) {
 		let remaining = request.capacity - setting.length - entities.reduce((total, entity) => total + entity.count, 0)
 		if (remaining < 0)
 			throw new Error(
-				`Reference capacity exceeded: ${request.medium} allows ${request.capacity} images; all requested entities and the selected home setting cannot fit. No entity was dropped.`,
+				`Reference capacity exceeded: MiniMax allows ${request.capacity} images; all requested entities and the selected home setting cannot fit. No entity was dropped.`,
 			)
 		for (;;) {
 			let added = false
@@ -171,12 +168,9 @@ switch (process.env.OPERATION) {
 		if (references.length > request.capacity) throw new Error("Selected references exceed generation capacity")
 		const label = (id) => {
 			const index = references.findIndex((image) => image.id === id) + 1
-			return request.medium === "image" ? `<image${index}>` : `<Picture ${index}>`
+			return `<Picture ${index}>`
 		}
-		const sections = [
-			request.medium === "image" ? request.prompt : `Action and setting: ${request.prompt}`,
-			`Style instructions:\n${request.instructions}`,
-		]
+		const sections = [`Action and setting: ${request.prompt}`, `Style instructions:\n${request.instructions}`]
 		for (const entity of subjects) {
 			const labels = entity.images.map((image) => label(image.id)).join(", ")
 			const requested = [...new Set(entity.requestedNames)].map((name) => JSON.stringify(name)).join(", ")
@@ -197,13 +191,11 @@ switch (process.env.OPERATION) {
 			sections.push(
 				`${label(setting[0].id)}: Environment reference for the household's home. Use the relevant room or garden, furnishings, materials and spatial arrangement. Place the requested subjects naturally in this environment, following the scene's action and camera framing. This establishes the setting, not a subject's identity; do not add people or animals from a reference or turn references into collage panels. It does not prescribe the camera composition or a mandatory opening frame.`,
 			)
-		if (request.medium === "video")
-			sections.push(
-				"Choose a medium or wider shot that establishes the requested setting and clearly shows the action. Keep relevant hands, paws and held or interacted-with objects visible when the action requires them. Animate continuously with coherent temporal motion and subtle natural secondary movement. Preserve each requested subject's identity, appropriate anatomy, illustration style, clothing or coat, and environment consistently throughout the clip. Do not use a reference as a mandatory opening frame.",
-			)
+		sections.push(
+			"Choose a medium or wider shot that establishes the requested setting and clearly shows the action. Keep relevant hands, paws and held or interacted-with objects visible when the action requires them. Animate continuously with coherent temporal motion and subtle natural secondary movement. Preserve each requested subject's identity, appropriate anatomy, illustration style, clothing or coat, and environment consistently throughout the clip. Do not use a reference as a mandatory opening frame.",
+		)
 		const prompt = sections.join("\n\n")
-		if (request.medium === "video" && prompt.length > 16000)
-			throw new Error("Combined prompt must be at most 16000 characters")
+		if (prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		const names = subjects.map((entity) => entity.name)
 		output("result.json", {
 			entities: subjects,
@@ -211,8 +203,8 @@ switch (process.env.OPERATION) {
 			reference_ids: references.map((image) => image.id),
 			prompt,
 			style: request.style,
-			alt: `Generated ${request.medium}${names.length ? " of " + names.join(" and ") : ""}`,
-			filename_prefix: subjects.length === 1 ? subjects[0].id : request.medium,
+			alt: `Generated video${names.length ? " of " + names.join(" and ") : ""}`,
+			filename_prefix: subjects.length === 1 ? subjects[0].id : "video",
 		})
 		break
 	}

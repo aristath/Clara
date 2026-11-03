@@ -41,7 +41,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 						const raw = override
 							? await override(signal)
 							: await (await import("./backend")).executeDetachedTool(job, signal)
-						return normalizeOutcome(job.name, raw)
+						return normalizeOutcome(raw)
 					} finally {
 						overrides.delete(job.id)
 					}

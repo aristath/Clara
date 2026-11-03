@@ -1,10 +1,11 @@
+import { persistConversationState } from "$lib/server/chat/state-engine"
 import { loadDeviceSettings } from "../core/settings"
 import { getChatRun } from "../chat/run-state"
 import { startPersistentChatRun } from "../chat/runner"
 import { runWithUserContext } from "../core/users"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { updateThought, thoughtCandidates, prepareThought, completeThought, persistThought } from "./store"
+import { updateThought, thoughtCandidates, prepareThought, completeThought } from "./store"
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let running: Promise<boolean> | undefined
@@ -37,10 +38,10 @@ export async function runInnerThoughtTick(signal?: AbortSignal): Promise<boolean
 				signal?.addEventListener("abort", abort, { once: true })
 				if (signal?.aborted) abort()
 				try {
-					await persistThought(() => updateThought(id, { lastRunId: run.id }), signal)
+					await persistConversationState(() => updateThought(id, { lastRunId: run.id }), signal)
 					await completion
 					if (signal?.aborted) return true
-					await persistThought(() => completeThought(id, previous, run), signal)
+					await persistConversationState(() => completeThought(id, previous, run), signal)
 				} finally {
 					signal?.removeEventListener("abort", abort)
 				}

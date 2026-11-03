@@ -75,7 +75,7 @@ class ImageTests(unittest.TestCase):
         )
         self.assertEqual(settings["prompt"], request["prompt"])
         self.assertEqual(len(refs), 1)
-        self.assertEqual(graph["20"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(graph["20"]["inputs"]["model"], ["40", 0])
         self.assertEqual(graph["30"]["inputs"]["model"], ["20", 0])
         self.assertEqual(graph["21"]["inputs"]["model"], ["30", 0])
         self.assertEqual(graph["20"]["inputs"]["strength_model"], 0.8)
@@ -88,6 +88,93 @@ class ImageTests(unittest.TestCase):
         self.assertNotIn("11", graph)
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
         self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
+
+    def test_default_stack_loads_before_identity_and_style(self):
+        for model in ("krea", "krea2"):
+            for reference in (False, True):
+                for styled in (False, True):
+                    with self.subTest(
+                        model=model, reference=reference, style=styled
+                    ):
+                        request = {
+                            "model": model,
+                            "prompt": "A woman walks beside a dog in the countryside.",
+                        }
+                        if styled:
+                            request["style"] = {
+                                "filename": "krea2_retroanime.safetensors",
+                                "strength": 0.7,
+                            }
+                        settings, _ = image.normalize(request)
+                        graph = image.workflow(
+                            settings, "job", ["source.png"] if reference else []
+                        )
+                        last = ["1", 0]
+                        expected = (
+                            ("realism_engine_krea2_v3.1.safetensors", 0.7),
+                        )
+                        for key, (filename, strength) in enumerate(expected, 40):
+                            self.assertEqual(
+                                graph[str(key)]["inputs"],
+                                {
+                                    "model": last,
+                                    "lora_name": filename,
+                                    "strength_model": strength,
+                                },
+                            )
+                            last = [str(key), 0]
+                        adapters = [
+                            node["inputs"]["lora_name"]
+                            for node in graph.values()
+                            if node["class_type"] == "LoraLoaderModelOnly"
+                        ]
+                        self.assertEqual(len(adapters), 1 + reference + styled)
+                        if reference:
+                            self.assertEqual(graph["20"]["inputs"]["model"], last)
+                            last = ["20", 0]
+                        if styled:
+                            self.assertEqual(graph["30"]["inputs"]["model"], last)
+                            last = ["30", 0]
+                        if reference:
+                            self.assertEqual(graph["21"]["inputs"]["model"], last)
+                            last = ["21", 0]
+                        self.assertEqual(graph["16"]["inputs"]["model"], last)
+                        self.assertEqual(graph["18"]["inputs"]["model"], last)
+
+    def test_default_adapter_cannot_be_loaded_twice_as_a_style(self):
+        for filename, _ in image.DEFAULT_LORAS:
+            with self.assertRaisesRegex(ValueError, "always enabled"):
+                image.normalize(
+                    {
+                        "model": "krea",
+                        "prompt": "A garden.",
+                        "style": {"filename": filename, "strength": 1},
+                    }
+                )
+
+    def test_missing_default_adapter_rejects_before_submission_and_recovers_when_installed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = image.ImageService.__new__(image.ImageService)
+            service.root = Path(tmp) / "qwen"
+            service.krea_root = Path(tmp) / "krea"
+            service.krea_runtime = {"backend": "CUDA"}
+            loras = service.krea_root / "models/loras"
+            loras.mkdir(parents=True)
+            for missing, _ in image.DEFAULT_LORAS:
+                for filename, _ in image.DEFAULT_LORAS:
+                    path = loras / filename
+                    if filename == missing:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_bytes(b"installed")
+                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "default adapters"):
+                    service.submit({"model": "krea", "prompt": "A garden"})
+            for filename, _ in image.DEFAULT_LORAS:
+                (loras / filename).write_bytes(b"installed")
+            service.lock = threading.RLock()
+            service.active = "existing-job"
+            with self.assertRaisesRegex(BlockingIOError, "busy"):
+                service.submit({"model": "krea", "prompt": "A garden"})
 
     def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
         for change in [

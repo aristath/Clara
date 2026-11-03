@@ -4,10 +4,10 @@ description: Generate images and semantic edits with recipe-selected Krea or Qwe
 ---
 
 Use `run_playbook` with `generate-clara-image` to draw Clara. Supply `inputs.prompt`
-with the scene. The playbook gets her exact appearance from `visual-identity`;
-it no longer selects identity or home seed images. `entities: []` generates a
+with the scene. The playbook gets her exact appearance from `visual-identity`.
+`entities: []` generates a
 scene without inserting an identity. Other subjects require descriptions in
-the visual-identity recipe. Animations still use their existing reference flow.
+the visual-identity recipe.
 
 Clara can edit `visual-identity/recipe.json` through the playbook file tools to
 evolve her appearance. Edit `generate-clara-image/recipe.json` for the default
@@ -16,14 +16,14 @@ and triggers. User overrides are used without changing Core or restarting it.
 
 Discover the Images capability to use `generate_image`, `edit_image`, `view_image`
 and `attach_image`. Direct generation requires a prompt. Editing requires an
-instruction and an explicit image. Optional `identities` is an array of the text
+instruction and one source image in `input_path` (owned asset ID or local path). Optional `identities` is an array of the text
 identity objects returned by `visual-identity`. Omit it for general images.
 
-`model` is optional: `krea` (Wild Turbo), `krea2`, or `qwen-image-2.1`.
-Omission uses the recipe. Krea accepts one explicit `reference_image` or local
-reference path and automatically loads ReID. Qwen supports ten ordered references.
-A reference is not the numeric random seed. Krea supports the catalog's style
-LoRAs, with separate style and ReID strengths. Selecting a style appends its
+`model` is optional: `krea` (Quiho Moody Krea2 Mix v3), `krea2`, or `qwen-image-2.1`.
+Omission uses the recipe. Generation uses text inputs only. Editing uses one
+source image; Krea automatically loads ReID and exposes `reid_strength` to control
+likeness preservation. Krea supports the catalog's style LoRAs with a separate
+style strength. Selecting a style appends its
 trigger; `style: "none"` disables it. Qwen does not accept Krea styles.
 
 Sampling defaults come from the selected model's recipe entry. Width, height,

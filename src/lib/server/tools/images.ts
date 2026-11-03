@@ -1,11 +1,11 @@
 import { invocationFingerprint } from "./jobs/invocation"
 import { displayGeneratedMedia } from "../display/generated-media"
 import { readFile, stat } from "node:fs/promises"
-import { isAbsolute } from "node:path"
+import { resolve } from "node:path"
 import { expandPath } from "../core/workspace"
 import {
 	getAsset,
-	getAssetLocalPath,
+	getAssetPath,
 	readImageDimensions,
 	reuseOrSaveImage,
 	saveAssetBuffer,
@@ -26,13 +26,10 @@ import {
 	type ToolResult,
 } from "./types"
 
-const MAX_IMAGE_REFERENCES = 10
 const generationProperties = {
 	model: { type: "string", enum: Object.keys(IMAGE_MODELS), description: "" },
 	style: { type: "string", description: "" },
 	style_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
-	reid_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
-	reference_image: { type: "string", description: "" },
 	identities: {
 		type: "array",
 		description: "",
@@ -46,12 +43,6 @@ const generationProperties = {
 				recipe_sha256: { type: "string" },
 			},
 		},
-	},
-	reference_paths: {
-		type: "array",
-		items: { type: "string", minLength: 1 },
-		maxItems: MAX_IMAGE_REFERENCES,
-		description: "",
 	},
 	transparent_background: { type: "boolean", description: "" },
 	width: { type: "integer", description: "" },
@@ -94,7 +85,7 @@ async function createImage(
 	const modelDefaults = recipe.models[modelId as ImageModelId]
 	if (!modelDefaults) throw new Error(`Image recipe has no defaults for ${modelId}`)
 	const isKrea = modelId !== "qwen-image-2.1"
-	if (!isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
+	if (edit && !isKrea && args.reid_strength !== undefined) throw new Error("ReID is supported only by Krea")
 	const styleId = optionalStringArg(args.style, "style") ?? (isKrea ? recipe.default_style : null)
 	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
 	if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
@@ -107,7 +98,10 @@ async function createImage(
 		2,
 		false,
 	)
-	const reidStrength = boundedNumber(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false)
+	const reidStrength =
+		edit && isKrea
+			? boundedNumber(args.reid_strength, "reid_strength", recipe.reid_strength, 0, 2, false)
+			: undefined
 	const rawIdentities = args.identities ?? []
 	if (!Array.isArray(rawIdentities)) throw new Error("identities must be an array from visual-identity")
 	const identities = rawIdentities.map((value: unknown) => {
@@ -124,43 +118,23 @@ async function createImage(
 	const transparent = optionalBooleanArg(args.transparent_background, "transparent_background")
 	if (isKrea && transparent === true)
 		throw new Error("Krea does not support native transparent output; select qwen-image-2.1")
-	if (args.strength !== undefined)
-		throw new Error(
-			"Reference editing has no img2img strength parameter. Describe how much to change in instruction.",
-		)
-	const supplied = args.reference_paths === undefined ? [] : args.reference_paths
-	if (!Array.isArray(supplied) || supplied.some((path) => typeof path !== "string" || !path.trim()))
-		throw new Error("reference_paths must be an ordered list of image paths")
-	const paths = [...(supplied as string[])]
-	const referenceImage = optionalStringArg(args.reference_image, "reference_image")
-	if (referenceImage) {
-		const expanded = expandPath(referenceImage)
-		paths.unshift(isAbsolute(expanded) ? expanded : getAssetLocalPath(referenceImage))
-	}
-	const inputPath = optionalStringArg(args.input_path, "input_path")
-	if (inputPath !== undefined) paths.unshift(requiredStringArg(inputPath, "input_path"))
-	if (paths.length > model.references)
-		throw new Error(`${modelId} supports at most ${model.references} reference images`)
-	if (edit && !paths.length) throw new Error("edit_image requires input_path or reference_paths")
-	const references: Buffer[] = []
+	const inputPath = edit ? requiredStringArg(args.input_path, "input_path") : undefined
+	const sourcePath = inputPath ? (getAssetPath(inputPath) ?? resolve(expandPath(inputPath))) : undefined
+	let sourceImage: Buffer | undefined
 	let defaults = { width: modelDefaults.width, height: modelDefaults.height }
-	for (const suppliedPath of paths) {
-		const path = expandPath(suppliedPath)
-		const info = await stat(path)
+	if (sourcePath) {
+		const info = await stat(sourcePath)
 		if (!info.isFile() || info.size > 32 * 1024 * 1024)
-			throw new Error("Reference must be an image file at most 32 MiB")
-		const reference = await readFile(path)
-		const mime = sniffMime(reference)
+			throw new Error("Source must be an image file at most 32 MiB")
+		sourceImage = await readFile(sourcePath)
+		const mime = sniffMime(sourceImage)
 		if (!mime || !["image/png", "image/jpeg", "image/webp"].includes(mime))
-			throw new Error("Reference image must be PNG, JPEG, or WebP")
-		const dims = readImageDimensions(reference, mime)
-		if (!dims.width || !dims.height) throw new Error("Cannot read reference image dimensions")
-		if (edit && !references.length) {
-			const scale = Math.min(1, 1024 / Math.max(dims.width, dims.height))
-			const round = (v: number) => Math.max(64, Math.round((v * scale) / 32) * 32)
-			defaults = { width: round(dims.width), height: round(dims.height) }
-		}
-		references.push(reference)
+			throw new Error("Source image must be PNG, JPEG, or WebP")
+		const dims = readImageDimensions(sourceImage, mime)
+		if (!dims.width || !dims.height) throw new Error("Cannot read source image dimensions")
+		const scale = Math.min(1, 1024 / Math.max(dims.width, dims.height))
+		const round = (v: number) => Math.max(64, Math.round((v * scale) / 32) * 32)
+		defaults = { width: round(dims.width), height: round(dims.height) }
 	}
 	const width = boundedNumber(args.width, "width", defaults.width, 64, 4096)
 	const height = boundedNumber(args.height, "height", defaults.height, 64, 4096)
@@ -180,14 +154,14 @@ async function createImage(
 				...(style && styleStrength > 0
 					? { style: { id: style.id, filename: style.filename, strength: styleStrength } }
 					: {}),
-				...(isKrea && references.length ? { reidStrength } : {}),
+				...(reidStrength === undefined ? {} : { reidStrength }),
 				negativePrompt,
 				width,
 				height,
 				steps,
 				guidance,
 				seed,
-				references,
+				sourceImage,
 				transparentBackground: transparent,
 				sampler: optionalStringArg(args.sampler, "sampler") ?? modelDefaults.sampler,
 				scheduler: optionalStringArg(args.scheduler, "scheduler") ?? modelDefaults.scheduler,
@@ -229,7 +203,7 @@ async function createImage(
 					image_recipe_sha256: recipeSha256,
 					style: style ? { ...style, strength: styleStrength } : null,
 					reid:
-						isKrea && references.length > 0
+						reidStrength !== undefined
 							? { filename: "krea2_reid_rank32.safetensors", strength: reidStrength }
 							: null,
 					sampler: args.sampler ?? modelDefaults.sampler,
@@ -342,15 +316,11 @@ export const imageTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						input_path: { type: "string", description: "" },
+						reid_strength: { type: "number", description: "", minimum: 0, maximum: 2 },
 						instruction: { type: "string", description: "" },
 						...generationProperties,
 					},
-					required: ["instruction"],
-					anyOf: [
-						{ required: ["input_path"] },
-						{ required: ["reference_paths"] },
-						{ required: ["reference_image"] },
-					],
+					required: ["instruction", "input_path"],
 					additionalProperties: false,
 				},
 			},

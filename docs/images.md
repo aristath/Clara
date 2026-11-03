@@ -4,13 +4,12 @@ Clara's image tools use router-managed CUDA on the RTX 3090. The editable
 `generate-clara-image/recipe.json` supplies the default model and per-model
 sampling settings. Explicit tool arguments override it. Initial models are
 Quiho Moody Krea2 Mix v3 FP8 (`krea`, the default), with its abliterated FP8 encoder, Krea-2 Q8 (`krea2`) and the
-existing Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
+Qwen-Image-2.1 UC INT8 ConvRot (`qwen-image-2.1`).
 
 ## Tools and assets
 
-- `generate_image` requires `prompt`; images are optional explicit references.
-- `edit_image` requires `instruction` and at least one image through `input_path`,
-  `reference_image` or `reference_paths`. The base `input_path` comes first.
+- `generate_image` requires `prompt` and uses text inputs only.
+- `edit_image` requires `instruction` and one source image through `input_path`.
 - `view_image` loads existing image pixels for Clara to inspect. Supply exactly
   one local `path` or owned `asset_id`. It does not invoke the image generator.
 - `attach_image` attaches an existing local image or base64 data URL without
@@ -32,7 +31,7 @@ Background tool jobs use `tool_job_status`, `tool_job_wait` and
 Use `run_playbook` with `generate-clara-image` for images of Clara or other
 configured text identities. Its `entities` defaults to the recipe's subjects;
 `[]` disables identity insertion. It calls `visual-identity` for each subject,
-then the image tool. No identity or home images are selected automatically.
+then the image tool.
 The video playbook uses the same text identity and can generate a Krea starting frame for WAN.
 
 The `<image>` guide tells Clara that the pipeline supplies her configured
@@ -50,30 +49,33 @@ Descriptions are prepended verbatim to the scene/instructions.
 
 ## Generation options
 
-Both tools accept `model`, `style`, `style_strength`, `reid_strength`, `identities`,
-`reference_image`, `reference_paths`, `width`, `height`, `steps`, `guidance`, `seed`,
+Both tools accept `model`, `style`, `style_strength`, `identities`, `width`, `height`, `steps`, `guidance`, `seed`,
 `negative_prompt`, `sampler`, `scheduler`, `transparent_background`, `filename`
 and `alt`. Unknown model/style combinations fail before backend submission.
 
 Model and sampling defaults are read at request execution from the effective
 `generate-clara-image/recipe.json`, including user overrides. Initial defaults:
-1024×1024, Euler/simple, random numeric seed; Krea Turbo uses 8 steps/CFG 1,
-Krea-2 uses 52/3.5, and Qwen uses 25/1. Editing derives dimensions from the first
-reference, downscaled to a maximum 1024-pixel edge and rounded to multiples of 32,
+1344×768, Euler/simple, random numeric seed; Krea uses 8 steps/CFG 1,
+Krea-2 uses 52/3.5, and Qwen uses 25/1. Editing derives dimensions from its source image, downscaled to a maximum 1024-pixel edge and rounded to multiples of 32,
 unless dimensions are explicit. Dimensions support multiples of 32 from 64–4096,
 subject to advertised runtime limits and available memory.
 
-The numeric `seed` controls randomness; it is distinct from a reference image.
+The numeric `seed` controls randomness.
 `-1` requests a new seed. The actual backend seed is saved with the result.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
+
+## Standard Krea adapter stack
+
+Realism Engine (`realism_engine_krea2_v3.1.safetensors`) loads at 0.7 for Krea generation and editing, before the selected style.
+Editing inserts the identity adapter before the style.
 
 The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
 is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
 to the existing `krea2.safetensors`, so that verified file is reused. Krea-2
 keeps its original encoder.
 
-## Styles and references
+## Styles and editing
 
 The editable `generate-clara-image/styles.json` maps each Krea style ID to its
 LoRA, trigger, display name and default strength. The initial Krea default is
@@ -85,17 +87,13 @@ vintagetarot. Style selection loads the LoRA and appends its trigger at the end
 of the identity-plus-scene prompt. `style: "none"` disables styling; strength zero
 disables both adapter and trigger. Qwen does not accept Krea styles.
 
-Krea accepts one explicit image and automatically activates ReID with vision and
-VAE reference conditioning. The selected style adapter loads after ReID, with separate
-strengths. No reference means no ReID and ordinary text-to-image generation.
-Qwen retains up to ten ordered references, addressed as `<image1>`, `<image2>`,
-etc. Do not apply Qwen's numbered-reference instructions to the Krea workflow.
-
-`reference_image` accepts an owned image asset ID or local absolute path.
-`reference_paths` and `input_path` take local paths, including `@/` and `~/`.
-PNG/JPEG/WebP images must each be at most 32 MiB. All reference inputs count toward
-the selected model's limit. Native transparent output is supported by Qwen only.
-Reference editing regenerates the image and is not pixel-exact. Masks, regional
+`edit_image` takes one source through `input_path`: an owned image asset ID or a
+local path, including `@/` and `~/`. The source must be PNG/JPEG/WebP, at most
+32 MiB. Krea editing activates ReID with vision and VAE conditioning; its optional
+`reid_strength` controls likeness preservation independently of style strength.
+Generation does not load ReID. Qwen editing also uses one source image.
+Native transparent output is supported by Qwen only. Generative editing is not
+pixel-exact. Masks, regional
 inpainting and an img2img `strength` control are not exposed. For exact cropping,
 resizing or pixel operations use an image-processing program and `attach_image`.
 
@@ -113,7 +111,7 @@ returning. See [single GPU media handoffs](single-gpu-media.md).
 
 ## Qualified runtime and persistence
 
-Qwen continues using `~/clara-media-cuda/image` and its existing weights/nodes.
+Qwen uses `~/clara-media-cuda/image` and its configured weights/nodes.
 Krea uses `~/clara-media-cuda/krea` with models and pinned nodes linked from the
 verified `~/models/krea2` bundle. Run
 [configure-krea-image.py](../scripts/configure-krea-image.py) to verify all weights
@@ -121,7 +119,7 @@ and provision those links; it neither starts models nor restarts services.
 Krea workers pin the RTX 3090 UUID from their runtime manifest. Video dispatch
 and its models remain unchanged.
 
-The shared image service retains job settings, reference hashes, workflow,
+The shared image service retains job settings, source-image hashes, workflow,
 ComfyUI history and CUDA device report under `image/jobs/<id>`. Outputs live
 under the selected runtime. Restarts fail interrupted jobs without replaying
 them. Assets retain the assembled prompt, frozen identities, recipe snapshot/hash,

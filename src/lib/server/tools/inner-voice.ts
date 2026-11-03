@@ -1,3 +1,4 @@
+import { persistConversationState } from "$lib/server/chat/state-engine"
 import {
 	startThought,
 	thoughtState,
@@ -6,7 +7,6 @@ import {
 	resumeThought,
 	terminateThought,
 	thoughtSourceContext,
-	persistThought,
 } from "../inner-voice/store"
 import { currentUserId } from "../core/users"
 import { requiredStringArg, type BuiltinTool, type ToolContext } from "./types"
@@ -33,7 +33,7 @@ export const innerVoiceTools: BuiltinTool[] = [
 				throw new Error("Available only during self-directed time.")
 			const id = args.session_id === undefined ? undefined : requiredStringArg(args.session_id, "session_id")
 			if (id !== undefined) await resumeThought(id)
-			const sessions = await persistThought(() => thoughtSessions())
+			const sessions = await persistConversationState(() => thoughtSessions())
 			return { ok: true, text: JSON.stringify(sessions) }
 		},
 	},
@@ -56,7 +56,9 @@ export const innerVoiceTools: BuiltinTool[] = [
 			if (ctx?.profile && ctx.profile !== "chat")
 				throw new Error("Private thoughts start only from a foreground conversation.")
 			const content = requiredStringArg(args.content, "content")
-			const sessionId = await persistThought((recovering) => startThought(content, ctx ?? {}, recovering))
+			const sessionId = await persistConversationState((recovering) =>
+				startThought(content, ctx ?? {}, recovering),
+			)
 			return {
 				ok: true,
 				text: "Thought saved for private reflection.",
@@ -80,7 +82,7 @@ export const innerVoiceTools: BuiltinTool[] = [
 		},
 		execute: async (args, ctx) => {
 			const text = requiredStringArg(args.content, "content")
-			await persistThought(() => returnThought(privateSession(ctx), text))
+			await persistConversationState(() => returnThought(privateSession(ctx), text))
 			return { ok: true, text: "Reflection saved for the originating conversation; private session archived." }
 		},
 	},
@@ -96,7 +98,7 @@ export const innerVoiceTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (_args, ctx) => {
-			await persistThought(() => terminateThought(privateSession(ctx)))
+			await persistConversationState(() => terminateThought(privateSession(ctx)))
 			return { ok: true, text: "Private thought session archived." }
 		},
 	},

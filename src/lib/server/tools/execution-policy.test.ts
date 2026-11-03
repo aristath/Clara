@@ -15,9 +15,6 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 	})
 	for (const d of definitions)
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)
-	expect(toolExecutionPolicy("himalaya_message_tags_update").resource).toBe("mail")
-	expect(toolExecutionPolicy("himalaya_message_tags_search").resource).toBe("mail")
-	expect(policies).not.toHaveProperty("himalaya_configure")
 	expect(toolExecutionPolicy("mcp__new_server__unknown")).toEqual({})
 })
 
@@ -27,10 +24,10 @@ it.each(["wait", "async", "later"])("rejects the removed execution mode %s", (mo
 
 it("coerces documented representations without any argument-sensitive execution mode", () => {
 	const definition = getBuiltinToolDefinitions().find(
-		(d) => d.type === "function" && d.function.name === "himalaya_message_compose",
+		(d) => d.type === "function" && d.function.name === "write_file",
 	)!
-	const args = normalizedExecutionArguments(definition, { send: "True" })
-	expect(args.send).toBe(true)
+	const args = normalizedExecutionArguments(definition, { path: "/tmp/file", content: "text", append: "True" })
+	expect(args.append).toBe(true)
 })
 
 it.each(["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])(
@@ -75,16 +72,12 @@ it("keeps execution controls separate from provider business arguments and permi
 	expect(() => splitExecutionArguments({ _execution: { retry: true } })).toThrow(/Unknown/)
 })
 
-it("serializes host resources across users while retaining independent account resources", () => {
-	expect(executionResources("generate_speech", {}, "user-1")).not.toEqual(
-		executionResources("generate_image", {}, "user-1"),
+it("serializes host resources across users while retaining independent profile resources", () => {
+	expect(executionResources("generate_speech", "user-1")).not.toEqual(executionResources("generate_image", "user-1"))
+	expect(executionResources("mcp__firefox__click_by_uid", "user-1")).toEqual(
+		executionResources("mcp__firefox__navigate_page", "other"),
 	)
-	expect(executionResources("mcp__firefox__click_by_uid", {}, "user-1")).toEqual(
-		executionResources("mcp__firefox__navigate_page", {}, "other"),
-	)
-	expect(executionResources("himalaya_message_send", { account: "one" }, "user-1")).not.toEqual(
-		executionResources("himalaya_message_send", { account: "two" }, "user-1"),
-	)
+	expect(executionResources("write_file", "user-1")).not.toEqual(executionResources("write_file", "other"))
 })
 
 it("keeps scheduling controls out of every ordinary builtin schema", () => {
@@ -95,7 +88,7 @@ it("keeps scheduling controls out of every ordinary builtin schema", () => {
 })
 
 it("serializes file transcription across profiles without reserving the media GPU", () => {
-	expect(executionResources("transcribe_audio", {}, "user-1")).toEqual(["host:asr-files"])
-	expect(executionResources("transcribe_audio", {}, "other")).toEqual(["host:asr-files"])
-	expect(executionResources("listen_to_speech", {}, "user-1")).toEqual([])
+	expect(executionResources("transcribe_audio", "user-1")).toEqual(["host:asr-files"])
+	expect(executionResources("transcribe_audio", "other")).toEqual(["host:asr-files"])
+	expect(executionResources("listen_to_speech", "user-1")).toEqual([])
 })
