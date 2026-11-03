@@ -334,6 +334,10 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	nextMetadata.Set("revision", nextRevision)
 	next.Set("metadata", nextMetadata)
 	beforePolicy := next
+	next, e = invalidateQueue(next, obj(previous.Get("chat")))
+	if e != nil {
+		return nil, e
+	}
 	next = invalidateFollowUp(next, obj(previous.Get("chat")))
 	text, e := Serialize(next)
 	if e != nil {
@@ -495,6 +499,18 @@ func runStore(r *Object) (any, error) {
 		path, e := Path(directory, id)
 		if e != nil {
 			return nil, e
+		}
+		document, err := Read(directory, id)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := queueRows(obj(document.Get("chat")))
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			_, err = Write(directory, queueDeletedChat(obj(document.Get("chat"))), false, "", str(document.Get("fingerprint")))
+			return nil, err
 		}
 		return nil, storage.RemoveRegular(path, storage.Remove, (*os.File).Sync)
 	case "next-id", "seed-ids":

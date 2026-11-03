@@ -7,6 +7,19 @@ The server returns acknowledgement only after the conversation and its queue rec
 The browser labels requests **Sending** until the server acknowledges them, and
 loads acknowledged **Queued** messages from the server.
 
+Go owns receipt operations, deduplication, FIFO admission, dispatch claims, retries,
+and completion/recovery decisions through the existing conversations worker. The
+canonical writer applies history cutoffs and queue invalidation atomically.
+TypeScript retains live observations, timers, steering delivery, and the normal
+persistent chat runner. The existing files, identifiers, API shapes, and job
+recovery remain authoritative; no additional queue service or execution ledger exists.
+
+An unregistered dispatch claim keeps its run ID after a lost reply or worker restart.
+Already registered attempts use normal chat and job recovery. Completion applies
+only to its own current claim, so an old callback cannot finish a newer retry.
+Damaged or unavailable state defers its own work without replacing accepted input;
+readable conversations continue independently.
+
 The composer shows processing activity as soon as the server queue marks a message
 running, even before the browser connects to its response stream or receives text.
 The queue exposes the run's current `phase`: `preparing` or `responding`
@@ -28,7 +41,10 @@ Retry reuse an already persisted user message instead of appending it again. Sta
 recovers interrupted queue entries from files; completed runs are recognized without
 rerunning them. Failed entries remain available with **Retry** and hold later messages
 behind them. Stopping a current response cancels it and permits the next queued message.
-Clearing or deleting a conversation also removes its pending queue entries.
+Clearing or deleting a conversation discards pending work while retaining compact
+send receipts. A retry of a discarded request cannot recreate its message or chat.
+Deleted chats use the existing hidden deleted-conversation representation; their
+message content and queue options are removed.
 
 `POST /api/chat/queue` accepts `requestId`, `content`, an optional `sessionId` (omitting
 it creates a conversation), and optional `temperature`, `agentId`, and `skillId`.

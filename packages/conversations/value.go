@@ -104,3 +104,15 @@ func appendRune(b []byte, r rune) []byte { return jsonvalue.AppendRune(b, r) }
 func codeUnits(s string) []uint16 { return jsonvalue.CodeUnits(s) }
 
 func fromUnits(u []uint16) string { return jsonvalue.FromUnits(u) }
+
+func messageByID(chat *Object, id any) *Object {
+	if id == nil {
+		return nil
+	}
+	for _, message := range arr(chat.Get("messages")) {
+		if strictEqual(obj(message).Get("id"), id) {
+			return obj(message)
+		}
+	}
+	return nil
+}

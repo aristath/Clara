@@ -1,7 +1,8 @@
 import { testJobStore, patchJob } from "../tools/jobs/test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage } from "./file-test-support"
-import { createQueueRecord } from "./queue-store"
+
+import { fixtureQueueRecord } from "./file-test-support"
 import { readCheckpointRecord, removeCheckpointRecord } from "./runtime-records"
 import { createHash } from "node:crypto"
 
@@ -92,7 +93,7 @@ describe("durable bounded tool context", () => {
 		expect(page.jobs.length).toBeLessThan(ids.length)
 		removeCheckpointRecord(id, "chat", chatStore().directory)
 		expect(() => acknowledgeToolCheckpoints(store, "chat", [message])).toThrow("not available")
-		createQueueRecord({
+		fixtureQueueRecord({
 			request_id: "checkpoint-recovery",
 			session_id: "chat",
 			content: JSON.stringify({ version: 2, parts: [{ type: "text", text: "Continue" }] }),

@@ -28,7 +28,8 @@ import {
 } from "./follow-ups"
 import { cancelFollowUp, readFollowUp } from "./follow-up-store"
 import { queueChatMessage } from "./message-queue"
-import { createQueueRecord, updateQueueRecord } from "./queue-store"
+import { updateQueueRecord } from "./queue-store"
+import { fixtureQueueRecord } from "./file-test-support"
 import { followUpTools } from "../tools/follow-up"
 
 let sequence = 0,
@@ -188,7 +189,7 @@ it("accepts a queued reply while preserving damaged follow-up state for repair",
 	}
 })
 it("keeps a choice while the queue is still processing the input that started its source turn", () => {
-	const input = createQueueRecord({
+	const input = fixtureQueueRecord({
 		request_id: `source-${id}`,
 		session_id: id,
 		content: JSON.stringify(normalizeContent("Give me a moment.")),

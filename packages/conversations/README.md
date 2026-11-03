@@ -18,6 +18,13 @@ The same owner implements autonomy schedule transitions, due ordering and fairne
 rest deduplication, completion decisions, session selection/rotation, and private
 Markdown topic operations. Foreground follow-up validation, deduplication,
 completion/deadline decisions, claims and cancellation use this same worker.
+The durable chat queue uses this owner for receipt lookup/normalization, acceptance,
+FIFO admission, transcript linkage, claims, retries and guarded completion.
+Every canonical write applies history cutoffs and protects discarded/completed send
+receipts from stale restoration. Deleted chats with send receipts reuse the existing
+hidden tombstone representation, retaining hashes/identities without message content
+or queue options. No separate receipt ledger or persisted format is introduced.
+
 Every canonical write invalidates a follow-up whose source changed. Completion
 checks share the existing action ledger and include retired receipts when their
 timestamps anchor a follow-up's pause. It uses storage's durable regular-file operations and
@@ -93,3 +100,11 @@ failed. Its captured queue case retains the original bytes; comparison explicitl
 accounts for the single removed revision increment and checks everything else.
 The source turn's own running input receipt is distinguished from a later reply,
 so choosing a pause during that turn does not cancel the choice itself.
+
+`testdata/queue-predecessor.json` captures twelve actual TypeScript scenarios before
+replacement, including decisions, errors, requests, IDs and canonical bytes/modes.
+The differential test accounts explicitly for each removed publication revision;
+all other captured values and bytes must remain identical. Real-process tests kill
+the worker before/after acceptance, claim, retry and both run-registration writes.
+The original TS source also reproduces cleared/deleted sends being recreated after
+a lost acknowledgement; native regressions retain compact receipts to prevent it.

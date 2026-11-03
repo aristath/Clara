@@ -213,7 +213,7 @@ func Blocks(text string) ([]any, error) {
 		n := strings.IndexByte(rest, '\n')
 		var info any
 		var e error
-		if n >= 0 && strings.HasSuffix(rest, "\n") {
+		if n >= 0 && n < len(rest)-1 && strings.HasSuffix(rest, "\n") {
 			info, e = Decode([]byte(rest[:n]))
 		} else {
 			e = fmt.Errorf("incomplete")

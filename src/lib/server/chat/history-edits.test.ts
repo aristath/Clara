@@ -11,7 +11,8 @@ import {
 	subscribeChatRun,
 	type ChatRun,
 } from "./run-state"
-import { createQueueRecord, queuedRecords, updateQueueRecord } from "./queue-store"
+import { queuedRecords, updateQueueRecord } from "./queue-store"
+import { fixtureQueueRecord } from "./file-test-support"
 import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
@@ -115,7 +116,7 @@ it("invalidates pending sends while preserving unrelated metadata, retry receipt
 	runWithUserContext("history-queue", () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "First")
-		const row = createQueueRecord({
+		const row = fixtureQueueRecord({
 			request_id: "old-send",
 			session_id: session.id,
 			content: '"Old next step"',

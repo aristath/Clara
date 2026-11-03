@@ -113,7 +113,7 @@ export function dispatchToolFailures(): void {
 		if (hasRunningChatRun(sessionId)) continue
 		const session = getChatSession(sessionId)
 		if (!session || session.archived_at || chatSessionIsLocked(sessionId)) continue
-		const waitingUser = queuedRecords().some(
+		const waitingUser = queuedRecords(sessionId).some(
 			(row) => row.session_id === sessionId && ["queued", "running"].includes(row.status),
 		)
 		if (waitingUser) continue // The ordinary queued message will consume the event.

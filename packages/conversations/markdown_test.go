@@ -152,3 +152,11 @@ func TestQueuedContentCompletion(t *testing.T) {
 		t.Fatalf("changed part validation order: %v", err)
 	}
 }
+
+func TestIncompleteBlockMetadataReturnsErrorWithoutPanicking(t *testing.T) {
+	for _, text := range []string{"<!-- clara:chat -->\n{}\n", "<!-- clara:queued -->\n{\"id\":1}\n"} {
+		if _, err := Blocks(text); err == nil {
+			t.Fatal("incomplete block was accepted")
+		}
+	}
+}

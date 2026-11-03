@@ -16,7 +16,7 @@ import {
 import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
-const runs: { text: string; sessionId: string; run: ChatRun; finish: () => void }[] = []
+const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "done" | "error") => void }[] = []
 let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
 let stopping = false
 function installStubRunner() {
@@ -26,8 +26,8 @@ function installStubRunner() {
 		const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
 		return {
 			...actual,
-			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0]) => {
-				const run = actual.createPersistentChatRun(input.sessionId)
+			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0], runId?: string) => {
+				const run = actual.createPersistentChatRun(input.sessionId, runId)
 				// This stub exercises durable queue fallback rather than consuming steers.
 				run.acceptingSteers = false
 				const userId = currentUserId(),
@@ -38,12 +38,16 @@ function installStubRunner() {
 						text,
 						sessionId: input.sessionId,
 						run,
-						finish: () =>
+						finish: (status = "done") =>
 							runWithUserContext(userId, () => {
 								if (finished) return
 								finished = true
-								if (!stopping) emitRunText(run, `Reply to ${text}`)
-								finishRun(run, stopping ? "cancelled" : "done")
+								if (!stopping && status === "done") emitRunText(run, `Reply to ${text}`)
+								finishRun(
+									run,
+									stopping ? "cancelled" : status,
+									status === "error" ? "Temporary failure" : undefined,
+								)
 								resolve()
 							}),
 					})
@@ -418,16 +422,10 @@ it("deduplicates retries after the server saved a request but its acknowledgemen
 it("keeps a failed server-owned head retryable and never overwrites newer composer text", async () => {
 	const sessionId = await freshSession()
 	await send("retryable")
-	const { queuedRecords, updateQueueRecord } = await import("$lib/server/chat/queue-store"),
-		{ runWithUserContext } = await import("$lib/server/core/users")
 	await expect.poll(() => runs.some((run) => run.sessionId === sessionId && run.text === "retryable")).toBe(true)
 	const latest = runs.find((run) => run.sessionId === sessionId && run.text === "retryable")!
-	latest.finish()
-	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
-	runWithUserContext("ari", () => {
-		for (const row of queuedRecords().filter((row) => row.session_id === sessionId))
-			updateQueueRecord(row.id, { status: "failed", error: "Temporary failure" })
-	})
+	latest.finish("error")
+	await expect.poll(async () => (await queued(sessionId)).messages[0]?.status).toBe("failed")
 	await page.reload()
 	await page.getByLabel("Queued sends").getByRole("button", { name: "Retry", exact: true }).waitFor()
 	await page.getByLabel("Message", { exact: true }).fill("newer typing")

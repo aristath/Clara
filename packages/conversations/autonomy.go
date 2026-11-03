@@ -82,6 +82,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "queue":
+		return a.queue()
 	case "follow-up":
 		return a.followUp()
 	case "scope":

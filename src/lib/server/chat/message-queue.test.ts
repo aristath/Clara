@@ -55,9 +55,9 @@ beforeEach(async () => {
 	mocks.locked.clear()
 	runs.length = 0
 	for (const id of ["a", "b"]) fixtureSession(chatStore(), id, id, 1, 1, null)
-	mocks.start.mockImplementation((input: { sessionId: string }) => {
+	mocks.start.mockImplementation((input: { sessionId: string }, runId?: string) => {
 		const run = {
-			id: `run-${runs.length}`,
+			id: runId ?? `run-${runs.length}`,
 			sessionId: input.sessionId,
 			status: "running",
 			phase: "preparing",
@@ -533,5 +533,20 @@ it("keeps private continuations queued while disabled while foreground chat cont
 		expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "b" }), expect.anything())
 	} finally {
 		saveDeviceSettings(previous)
+	}
+})
+
+it("notifies existing finalized-message subscribers after native transcript publication", async () => {
+	const { onChatMessageFinalized } = await import("./file-store")
+	const finalized = vi.fn()
+	const unsubscribe = onChatMessageFinalized(finalized)
+	try {
+		enqueue("Native append")
+		expect(finalized).not.toHaveBeenCalled()
+		await queue.processChatMessageQueue()
+		expect(finalized).toHaveBeenCalledOnce()
+		expect(finalized.mock.calls[0][1]).toBe("a")
+	} finally {
+		unsubscribe()
 	}
 })

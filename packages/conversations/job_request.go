@@ -85,6 +85,16 @@ func runJobRequest(request *Object) (any, error) {
 			return New("value", result), err
 		}
 	}
+	if method == "queuePlan" {
+		facts := arr(request.Get("args"))
+		if len(facts) == 0 {
+			return nil, errors.New("Queue observations are required")
+		}
+		ready, result, err := queueStep(f.chats, obj(facts[0]), nil)
+		if err != nil || !ready {
+			return New("value", result), err
+		}
+	}
 	f.now = num(request.Get("now"))
 	if !f.restored && !request.Has("retained") {
 		return New("restore", true), nil
@@ -191,6 +201,11 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return s.result(id)
 	case "listMetadata":
 		return s.listMetadata(at(0))
+	case "queuePlan":
+		_, result, err := queueStep(f.chats, obj(at(0)), s)
+		return result, err
+	case "queueRetry":
+		return s.queueRetry(obj(at(0)))
 	case "followUpPlan":
 		_, result, err := followUpStep(f.chats, obj(at(0)), s)
 		return result, err

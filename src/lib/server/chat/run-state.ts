@@ -57,6 +57,7 @@ export interface ChatRun {
 	// Steer messages queued while the run is active; the execution loop drains them at
 	// the top of each iteration so the next LLM call sees them.
 	steeringQueue: SteeredMessage[]
+	steeringMessageIds?: Set<number>
 	// False once the run has produced its terminal answer and is only doing final
 	// async bookkeeping. The stream can still be replayed, but new steers must fall
 	// back to a fresh turn instead of being accepted and left unanswered.
@@ -140,6 +141,9 @@ export async function stopChatRuns(): Promise<void> {
 
 /** Queue a persisted user message for delivery to a running turn (see drainSteeringQueue). */
 export function enqueueSteer(run: ChatRun, message: SteeredMessage): void {
+	const accepted = (run.steeringMessageIds ??= new Set<number>())
+	if (accepted.has(message.messageId)) return
+	accepted.add(message.messageId)
 	run.steeringQueue.push(message)
 }
 

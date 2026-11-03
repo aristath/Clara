@@ -1,7 +1,8 @@
 import { corruptJobPayloads } from "./test-support"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureRunRecord } from "../../chat/file-test-support"
-import { createQueueRecord } from "../../chat/queue-store"
+
+import { fixtureQueueRecord } from "../../chat/file-test-support"
 import { fixtureAllRows } from "../../chat/file-test-support"
 import { chatStore } from "../../chat/file-store"
 import { fixtureSession, fixtureMessage } from "../../chat/file-test-support"
@@ -315,7 +316,7 @@ it("does not enqueue a second resume when queue recovery already supplied the wa
 	const executor = service.getToolJobExecutor()
 	const job = executor.store.list()[0]
 	fixtureRunRecord(chatStore(), owner.runId, "Original", "chat", "interrupted", 1, 1)
-	createQueueRecord({
+	fixtureQueueRecord({
 		request_id: "request",
 		session_id: "chat",
 		content: "{}",

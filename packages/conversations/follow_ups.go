@@ -59,14 +59,6 @@ func followUpHash(message *Object) string {
 	}
 	return autonomyHash(string(Encode(text)))
 }
-func followUpMessage(chat *Object, id any) *Object {
-	for _, v := range arr(chat.Get("messages")) {
-		if obj(v).Get("id") == id {
-			return obj(v)
-		}
-	}
-	return nil
-}
 
 // Every writer applies invalidation to the same canonical document. Damaged
 // follow-up state stays intact while unrelated conversation edits remain usable.
@@ -88,8 +80,8 @@ func invalidateFollowUp(chat, previous *Object) *Object {
 		}
 	}
 	metadata := obj(chat.Get("metadata"))
-	source := followUpMessage(chat, row.Get("sourceMessageId"))
-	old := followUpMessage(previous, row.Get("sourceMessageId"))
+	source := messageByID(chat, row.Get("sourceMessageId"))
+	old := messageByID(previous, row.Get("sourceMessageId"))
 	pendingInput, _ := pendingChatInput(chat, num(row.Get("lastUserId")))
 	cancelled := cleared || pendingInput || metadata.Get("archived_at") != nil ||
 		truth(obj(metadata.Get("meta")).Get("system")) || source == nil || source.Get("role") != "assistant" ||
