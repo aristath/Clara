@@ -65,7 +65,7 @@ describe("Qwen image job client", () => {
 			negative_prompt: "",
 		})
 	})
-	it("does not silently replace an unavailable Krea model with the legacy Qwen backend", async () => {
+	it("does not silently replace an unavailable Krea model with Qwen", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(capabilities))
 		vi.stubGlobal("fetch", fetch)
 		await expect(generateImage({ ...input, model: "krea2_moody_v3_fp8.safetensors" })).rejects.toThrow(
@@ -73,7 +73,7 @@ describe("Qwen image job client", () => {
 		)
 		expect(fetch).toHaveBeenCalledOnce()
 	})
-	it("submits one reference job, polls the queue, and decodes the PNG", async () => {
+	it("submits one image edit job, polls the queue, and decodes the PNG", async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(json(capabilities))
@@ -82,7 +82,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ status: "generating" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		const result = await generateImage({ ...input, references: [png] }, { pollMs: 1 })
+		const result = await generateImage({ ...input, sourceImage: png }, { pollMs: 1 })
 		expect(result).toEqual({
 			buffer: png,
 			jobId: "job_1",
@@ -121,8 +121,7 @@ describe("Qwen image job client", () => {
 			expect(fetch).toHaveBeenCalledOnce()
 		}
 	})
-	it("preserves reference ordering and forwards native transparency and sampler settings", async () => {
-		const second = Buffer.concat([png, Buffer.from("second")])
+	it("forwards one source image and native transparency and sampler settings", async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(json({ ...capabilities, samplers: ["heun"], schedulers: ["karras"] }))
@@ -131,13 +130,13 @@ describe("Qwen image job client", () => {
 		vi.stubGlobal("fetch", fetch)
 		const result = await generateImage({
 			...input,
-			references: [png, second],
+			sourceImage: png,
 			transparentBackground: true,
 			sampler: "heun",
 			scheduler: "karras",
 		})
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
-		expect(request.ref_images).toEqual([png.toString("base64"), second.toString("base64")])
+		expect(request.ref_images).toEqual([png.toString("base64")])
 		expect(request.prompt).toContain("RGBA image with transparency")
 		expect(result.prompt).toBe(request.prompt)
 		expect(request.sample_params).toMatchObject({ sample_method: "heun", scheduler: "karras" })

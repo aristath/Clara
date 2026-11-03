@@ -2,7 +2,7 @@ import * as fs from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { MediaRecord } from "./media-records"
+import { requestedMediaPrompt, type MediaRecord } from "./media-records"
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
 import { writeAtomicFile } from "../files/atomic"
 const state = vi.hoisted(() => ({ root: "" }))
@@ -153,4 +153,14 @@ it("rejects path traversal, symlinked records and cross-directory storage keys",
 	fs.symlinkSync(join(directory, "outside.json"), path("image"))
 	expect(catalog.get("image")).toBeNull()
 	expect(catalog.get("outside")).toBeNull()
+})
+
+it("uses the original edit instruction instead of the expanded image prompt", () => {
+	expect(
+		requestedMediaPrompt({
+			tool: "edit_image",
+			prompt: "Make the sky blue\n\nArt Deco watercolor style",
+			parameters: { instruction: "Make the sky blue" },
+		}),
+	).toBe("Make the sky blue")
 })

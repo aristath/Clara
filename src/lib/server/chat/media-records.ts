@@ -13,7 +13,9 @@ export interface MediaProvenance {
 
 /** Original creative input, before a generator adds identity/style or expands a story. */
 export function requestedMediaPrompt(provenance: MediaProvenance | null | undefined): string | null {
-	if (typeof provenance?.parameters?.prompt === "string") return provenance.parameters.prompt
+	const input =
+		provenance?.tool === "edit_image" ? provenance.parameters?.instruction : provenance?.parameters?.prompt
+	if (typeof input === "string") return input
 	return typeof provenance?.prompt === "string" ? provenance.prompt : null
 }
 

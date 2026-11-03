@@ -66,7 +66,9 @@ beforeAll(async () => {
 						job_id: job.id,
 						invocation_id: `${job.owner.runId}:${job.callId}`,
 						request_sha256: invocationFingerprint(job.args),
-						prompt: String(job.args.prompt),
+						prompt:
+							String(job.args.prompt ?? job.args.instruction) +
+							(job.args.style === "softwatercolor" ? "\n\nArt Deco watercolor style" : ""),
 						parameters: {
 							...job.args,
 							model_id: job.args.model,
@@ -120,7 +122,6 @@ beforeAll(async () => {
 					steps: 8,
 					guidance: 1,
 					seed: 42,
-					reference_image: photo.id,
 					identities: [{ subject: "Clara", description: "Saved identity" }],
 					style: null,
 					sampler: "euler",
@@ -218,7 +219,6 @@ it("regenerates saved images and videos idempotently while preserving originals 
 		prompt: "Saved olive tree prompt",
 		seed: -1,
 		nsfw: true,
-		reference_image: photo.id,
 		identities: [{ subject: "Clara", description: "Saved identity" }],
 		width: 512,
 		height: 512,
@@ -265,6 +265,61 @@ it("regenerates saved images and videos idempotently while preserving originals 
 		include_audio: false,
 	})
 	await context.request.delete(`/api/media-generations/${video.id}`)
+})
+it("regenerates an edit through edit_image with the original source and retains its receipt", async () => {
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const edited = await runWithUserContext("ari", () =>
+		saveAssetBuffer(Buffer.from("edited"), {
+			filename: "edited.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "edit_image",
+				parameters: {
+					model: "krea",
+					instruction: "Make the sky blue",
+					input_path: photo.id,
+					width: 512,
+					height: 512,
+					steps: 8,
+					guidance: 1,
+					style: { id: "softwatercolor", strength: 1 },
+				},
+			},
+		}),
+	)
+	const requestId = randomUUID(),
+		path = `/api/media/${edited.id}/regenerate`
+	const response = await context.request.post(path, { data: { requestId } })
+	expect(response.status()).toBe(202)
+	const job = (await response.json()) as MediaGenerationJob
+	expect(job).toMatchObject({ kind: "image", prompt: "Make the sky blue" })
+	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
+	expect(executed.find((j) => j.id === job.id)).toMatchObject({
+		name: "edit_image",
+		args: { instruction: "Make the sky blue", input_path: photo.id, seed: -1 },
+	})
+	expect(executed.find((j) => j.id === job.id)!.args).not.toHaveProperty("prompt")
+	const pending = (await (await context.request.get("/api/media-generations")).json()) as {
+		jobs: MediaGenerationJob[]
+	}
+	expect(pending.jobs.find(({ id }) => id === job.id)).toMatchObject({ kind: "image" })
+	releases.get(job.id)!()
+	await expect
+		.poll(
+			async () =>
+				((await (await context.request.get(`/api/media-generations/${job.id}`)).json()) as MediaGenerationJob)
+					.status,
+		)
+		.toBe("succeeded")
+	expect(await (await context.request.post(path, { data: { requestId } })).json()).toMatchObject({
+		id: job.id,
+		kind: "image",
+		status: "succeeded",
+		prompt: "Make the sky blue",
+	})
+	expect(executed.filter((j) => j.id === job.id)).toHaveLength(1)
 })
 it("offers regeneration on media cards and previews and tracks the new result", async () => {
 	await page.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }))

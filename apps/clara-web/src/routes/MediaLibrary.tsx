@@ -63,6 +63,7 @@ export function MediaLibrary() {
 	const [page, setPage] = useState(1)
 	const [selection, setSelection] = useState<MediaSelection | null>(null)
 	const [createOpen, setCreateOpen] = useState(false)
+	const [createDialogKey, setCreateDialogKey] = useState(0)
 	const [createReference, setCreateReference] = useState<Asset | undefined>()
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const options = {
@@ -314,12 +315,13 @@ export function MediaLibrary() {
 										<Group gap={2} wrap="nowrap">
 											<RegenerateMediaButton asset={asset} compact />
 											{asset.mimeType.startsWith("image/") && (
-												<Tooltip label="Create from this image">
+												<Tooltip label="Create video from this image">
 													<ActionIcon
 														variant="subtle"
-														aria-label={`Create from ${asset.filename}`}
+														aria-label={`Create video from ${asset.filename}`}
 														onClick={() => {
 															setCreateReference(asset)
+															setCreateDialogKey((key) => key + 1)
 															setCreateOpen(true)
 														}}
 													>
@@ -388,7 +390,7 @@ export function MediaLibrary() {
 				</>
 			)}
 			<MediaCreateDialog
-				key={createReference?.id ?? "new"}
+				key={`${createReference?.id ?? "new"}:${createDialogKey}`}
 				opened={createOpen}
 				reference={createReference}
 				onClose={() => setCreateOpen(false)}

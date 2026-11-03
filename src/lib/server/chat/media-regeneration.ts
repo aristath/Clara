@@ -25,9 +25,14 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		if (typeof p[key] !== "number" || !Number.isFinite(p[key])) throw new Error(`Saved ${key} is unavailable`)
 	const prompt = image && provenance.tool === "edit_image" ? p.instruction : p.prompt
 	if (typeof prompt !== "string" || !prompt.trim()) throw new Error("The original generation prompt is unavailable")
-	const args: Record<string, unknown> = { model, prompt, seed: -1 }
+	const edit = image && provenance.tool === "edit_image"
+	const args: Record<string, unknown> = { model, [edit ? "instruction" : "prompt"]: prompt, seed: -1 }
+	if (edit) {
+		if (typeof p.input_path !== "string" || !p.input_path.trim()) throw new Error("The source image is unavailable")
+		args.input_path = p.input_path
+	}
 	const keys = image
-		? [...common, "transparent_background", "explicit", "reference_paths", "reference_image", "input_path"]
+		? [...common, "transparent_background", "explicit"]
 		: [
 				...common,
 				"duration_seconds",
@@ -50,9 +55,11 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		args.style = typeof p.style === "string" ? p.style : (style.id ?? "none")
 		if (style.strength !== undefined) args.style_strength = style.strength
 		else if (p.style_strength !== undefined) args.style_strength = p.style_strength
-		const reid = object(p.reid)
-		if (reid.strength !== undefined) args.reid_strength = reid.strength
-		else if (p.reid_strength !== undefined) args.reid_strength = p.reid_strength
+		if (edit) {
+			const reid = object(p.reid)
+			if (reid.strength !== undefined) args.reid_strength = reid.strength
+			else if (p.reid_strength !== undefined) args.reid_strength = p.reid_strength
+		}
 		args.explicit = p.explicit ?? false
 		args.transparent_background = p.transparent_background ?? false
 	} else {
@@ -70,7 +77,10 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		if (Array.isArray(p.references) && p.references.length !== count)
 			throw new Error("The original reference inputs are unavailable")
 	}
-	return { name: image ? ("generate_image" as const) : ("generate_video" as const), args }
+	return {
+		name: edit ? ("edit_image" as const) : image ? ("generate_image" as const) : ("generate_video" as const),
+		args,
+	}
 }
 
 export function canRegenerateMedia(mime: string, provenance: MediaProvenance | null): boolean {

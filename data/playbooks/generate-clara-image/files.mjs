@@ -10,27 +10,15 @@ switch (process.env.OPERATION) {
 			throw new Error(
 				"entities must be an array of subjects configured in visual-identity; use [] for no identity",
 			)
-		if (process.env.count !== undefined)
-			throw new Error("count is retired for images: visual-identity returns text, not seed images")
 		const args = { prompt }
-		for (const key of [
-			"model",
-			"style",
-			"reference_image",
-			"filename",
-			"alt",
-			"negative_prompt",
-			"sampler",
-			"scheduler",
-		])
+		for (const key of ["model", "style", "filename", "alt", "negative_prompt", "sampler", "scheduler"])
 			if (process.env[key] !== undefined) args[key] = process.env[key]
-		for (const key of ["width", "height", "steps", "guidance", "seed", "style_strength", "reid_strength"])
+		for (const key of ["width", "height", "steps", "guidance", "seed", "style_strength"])
 			if (process.env[key] !== undefined) {
 				const value = Number(process.env[key])
 				if (!process.env[key].trim() || !Number.isFinite(value)) throw new Error(`Invalid ${key}`)
 				args[key] = value
 			}
-		if (process.env.reference_paths !== undefined) args.reference_paths = JSON.parse(process.env.reference_paths)
 		for (const key of ["transparent_background", "explicit", "nsfw"])
 			if (process.env[key] !== undefined) {
 				if (!["true", "false"].includes(process.env[key])) throw new Error(`${key} must be true or false`)
