@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	unregister: vi.fn(),
 	off: vi.fn(),
 	show: vi.fn(),
+	workerRegister: vi.fn(),
 }))
 vi.mock("firebase/app", () => ({ initializeApp: () => ({}), getApps: () => [{ name: "clara-push" }] }))
 vi.mock("firebase/messaging", () => ({
@@ -25,11 +26,18 @@ vi.mock("firebase/messaging", () => ({
 	unregister: mocks.unregister,
 }))
 vi.mock("../client", () => ({ apiUrl: (path: string) => path }))
-import { browserPushEnabled, enableBrowserPush, disableBrowserPush, syncBrowserPush } from "./browser"
+import {
+	browserPushEnabled,
+	enableBrowserPush,
+	disableBrowserPush,
+	syncBrowserPush,
+	configureBrowserPushWorker,
+} from "./browser"
 
 let requestPermission: ReturnType<typeof vi.fn>
 let fetcher: ReturnType<typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>>
 beforeEach(() => {
+	configureBrowserPushWorker("/app/firebase-messaging-sw.js", "/app/")
 	vi.clearAllMocks()
 	localStorage.clear()
 	requestPermission = vi.fn().mockResolvedValue("granted")
@@ -38,7 +46,7 @@ beforeEach(() => {
 	Object.defineProperty(navigator, "serviceWorker", {
 		configurable: true,
 		value: {
-			register: vi.fn().mockResolvedValue({ showNotification: mocks.show }),
+			register: mocks.workerRegister.mockResolvedValue({ showNotification: mocks.show }),
 			ready: Promise.resolve({}),
 		},
 	})
@@ -63,6 +71,15 @@ beforeEach(() => {
 	})
 	mocks.unregister.mockResolvedValue(undefined)
 	mocks.show.mockResolvedValue(undefined)
+})
+it("registers the native UI worker with the scope that controls /chat", async () => {
+	configureBrowserPushWorker("/generated/firebase-messaging-sw.min.js", "/")
+	await enableBrowserPush("one")
+	expect(mocks.workerRegister).toHaveBeenCalledWith("/generated/firebase-messaging-sw.min.js", {
+		scope: "/",
+		type: "module",
+	})
+	expect(browserPushEnabled("one")).toBe(true)
 })
 afterEach(() => vi.unstubAllGlobals())
 

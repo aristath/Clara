@@ -16,6 +16,8 @@ To start a separate replyable conversation, `create_chat` takes `title` and `mes
 
 In **Connect**, enable **Notifications on this device** and allow the operating system or browser permission. Android requires the current APK and Google Play services. Browsers require HTTPS (or localhost), service workers, and the Push API. Each device opts in independently; disabling notifications affects that installation. A force-stopped Android app resumes delivery after it is opened again.
 
+In the native chat UI, the same controls are under **⋮ → Chat settings → Notifications on this device**. It uses the existing Android bridge when available, otherwise the shared browser registration and binding checks. The native worker controls `/chat` and notification taps open its saved Notifications conversation. Existing Android `/app/chat` links redirect to the native chat while preserving the selected conversation.
+
 Firebase Cloud Messaging transports a generic alert, “You have a new notification in Clara.” Message text remains on Core. Tapping the alert opens the saved Notifications conversation. This covers `notify_user` and automation notices; ordinary chat replies and Core activity events do not generate push alerts.
 
 Core stores installation IDs and delivery cursors in each profile's private `push.json`. New subscriptions start at the current history. Existing subscriptions resume pending messages after a restart or network failure; transient failures retry with backoff. Invalid Firebase registrations are removed. A successful Firebase send means acceptance by FCM, not confirmation that the device displayed or read the alert. Stable notification tags replace duplicate alerts after an ambiguous send or interrupted cursor write.

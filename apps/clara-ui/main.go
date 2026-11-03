@@ -39,6 +39,20 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 	files := http.FileServerFS(assets)
 	mux.Handle("/vendor/", files)
 	mux.Handle("/generated/", files)
+	mux.Handle("/favicon.svg", files)
+	mux.HandleFunc("/generated/firebase-messaging-sw.min.js", func(w http.ResponseWriter, r *http.Request) {
+		// The native UI lives at /chat, outside the generated asset directory.
+		w.Header().Set("Service-Worker-Allowed", "/")
+		files.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("/app/chat", func(w http.ResponseWriter, r *http.Request) {
+		// Existing Android notification links keep reaching the saved conversation.
+		target := "/chat"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			http.Redirect(w, r, "/chat", http.StatusFound)

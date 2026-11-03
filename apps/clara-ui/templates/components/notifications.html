@@ -1,0 +1,150 @@
+{{define "notifications"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.store("deviceNotifications", {
+		profile: null,
+		state: "disabled",
+		error: "",
+		busy: false,
+		timer: null,
+		bridgeTimer: null,
+		generation: 0,
+		get label() {
+			if (this.state === "enabled") return "Notifications enabled on this device."
+			if (this.state === "pending") return "Waiting to connect. Registration retries automatically."
+			if (!window.ClaraNotifications && typeof Notification === "undefined")
+				return "This browser does not support notifications."
+			if (!window.ClaraNotifications && Notification.permission === "denied")
+				return "Blocked by this browser. Allow notifications in this site's settings to enable them."
+			return "Get an alert when Clara posts to your Notifications conversation. Message contents stay in Clara."
+		},
+		init() {
+			this.wake = () => {
+				this.readState()
+				if (document.visibilityState === "visible") void this.sync()
+			}
+			window.addEventListener("clara-authenticated", () => void this.authenticate())
+			for (const name of [
+				"focus",
+				"online",
+				"clara-notifications-changed",
+				"clara-push-preferences-changed",
+				"clara-push-status-changed",
+			])
+				window.addEventListener(name, this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			window.addEventListener("pageshow", this.wake)
+			this.bridgeTimer = setInterval(() => {
+				if (window.ClaraNotifications && document.visibilityState === "visible") this.readState()
+			}, 2000)
+			void this.authenticate()
+		},
+		async authenticate() {
+			try {
+				const auth = await clara.auth.status(),
+					profile = auth.authenticated ? auth.activeUserId : null
+				if (this.profile !== profile) {
+					this.generation++
+					this.error = ""
+					clearTimeout(this.timer)
+				}
+				this.profile = profile
+				this.readState()
+				void this.sync()
+			} catch {
+				/* A later sign-in or focus will retry without discarding an existing registration. */
+			}
+		},
+		readState() {
+			if (!this.profile) {
+				this.state = "disabled"
+				return
+			}
+			if (window.ClaraNotifications) {
+				this.state = window.ClaraNotifications.status()
+				return
+			}
+			try {
+				this.state =
+					typeof Notification !== "undefined" && Notification.permission === "granted"
+						? localStorage.getItem("clara.push.enabled." + this.profile) === "true"
+							? "enabled"
+							: localStorage.getItem("clara.push.pending." + this.profile) === "true"
+								? "pending"
+								: "disabled"
+						: "disabled"
+			} catch {
+				this.state = "disabled"
+			}
+		},
+		retry() {
+			clearTimeout(this.timer)
+			if (this.profile) this.timer = setTimeout(() => void this.sync(), 30000)
+		},
+		async sync() {
+			this.readState()
+			if (
+				this.busy ||
+				!this.profile ||
+				window.ClaraNotifications ||
+				this.state === "disabled" ||
+				document.visibilityState === "hidden"
+			)
+				return
+			this.busy = true
+			const generation = this.generation,
+				profile = this.profile
+			try {
+				const browser = await import("/generated/notifications.min.js")
+				await browser.syncBrowserPush(profile)
+				if (generation === this.generation) this.error = ""
+			} catch (error) {
+				if (generation === this.generation) {
+					this.error = error.message
+					this.retry()
+				}
+			} finally {
+				this.busy = false
+				this.readState()
+				if (generation !== this.generation) void this.sync()
+			}
+		},
+		async change() {
+			if (this.busy || !this.profile) return
+			this.readState()
+			const disabling = this.state !== "disabled",
+				profile = this.profile,
+				generation = this.generation
+			this.busy = true
+			this.error = ""
+			clearTimeout(this.timer)
+			try {
+				if (window.ClaraNotifications) {
+					if (disabling) window.ClaraNotifications.disable()
+					else window.ClaraNotifications.enable()
+				} else {
+					if (!disabling && (typeof Notification === "undefined" || !window.isSecureContext))
+						throw new Error("Open Clara over HTTPS to enable browser notifications.")
+					// Ask during the click, before loading Firebase or making a network request.
+					const permission = disabling ? undefined : await Notification.requestPermission()
+					if (permission === "granted") localStorage.setItem("clara.push.pending." + profile, "true")
+					const browser = await import("/generated/notifications.min.js")
+					if (disabling) await browser.disableBrowserPush(profile)
+					else await browser.enableBrowserPush(profile, Promise.resolve(permission))
+				}
+			} catch (error) {
+				if (generation === this.generation) {
+					this.error = error.message
+					this.retry()
+				}
+			} finally {
+				this.busy = false
+				this.readState()
+				if (generation !== this.generation) void this.sync()
+			}
+		},
+	})
+</script>
+{{end}}

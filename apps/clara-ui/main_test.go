@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -38,6 +39,21 @@ func TestPagesWithoutCore(t *testing.T) {
 		if response.Code != want {
 			t.Errorf("%s: got %d, want %d", path, response.Code, want)
 		}
+	}
+}
+
+func TestNotificationWorkerAndExistingConversationLinks(t *testing.T) {
+	assets := fstest.MapFS{"generated/firebase-messaging-sw.min.js": {Data: []byte("self.workerReady = true")}}
+	handler := newHandler(coreURL("http://127.0.0.1:1"), assets, os.DirFS("templates"))
+	worker := httptest.NewRecorder()
+	handler.ServeHTTP(worker, httptest.NewRequest("GET", "/generated/firebase-messaging-sw.min.js", nil))
+	if worker.Code != 200 || worker.Header().Get("Service-Worker-Allowed") != "/" || worker.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("worker scope or response unavailable: %d %v", worker.Code, worker.Header())
+	}
+	link := httptest.NewRecorder()
+	handler.ServeHTTP(link, httptest.NewRequest("GET", "/app/chat?session=system_notifications", nil))
+	if link.Code != http.StatusFound || link.Header().Get("Location") != "/chat?session=system_notifications" {
+		t.Fatalf("notification conversation link lost: %d %v", link.Code, link.Header())
 	}
 }
 

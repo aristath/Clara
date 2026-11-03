@@ -5,6 +5,14 @@ import { apiUrl } from "../client"
 const enabledKey = (userId: string) => `clara.push.enabled.${userId}`
 const pendingKey = (userId: string) => `clara.push.pending.${userId}`
 const changed = () => window.dispatchEvent(new Event("clara-push-status-changed"))
+let workerUrl = "/app/firebase-messaging-sw.js"
+let workerScope = "/app/"
+
+/** Each UI supplies the worker it serves, while sharing registration and privacy policy. */
+export function configureBrowserPushWorker(url: string, scope: string) {
+	workerUrl = url
+	workerScope = scope
+}
 export const browserPushEnabled = (userId: string) => localStorage.getItem(enabledKey(userId)) === "true"
 function installationId(): string {
 	let id = localStorage.getItem("clara.push.id")
@@ -44,8 +52,8 @@ export function syncBrowserPush(userId: string): Promise<void> {
 		const settings = await config()
 		const app = getApps().find((app) => app.name === "clara-push") ?? initializeApp(settings.web, "clara-push")
 		const messaging = getMessaging(app)
-		const serviceWorkerRegistration = await navigator.serviceWorker.register("/app/firebase-messaging-sw.js", {
-			scope: "/app/",
+		const serviceWorkerRegistration = await navigator.serviceWorker.register(workerUrl, {
+			scope: workerScope,
 			type: "module",
 		})
 		await navigator.serviceWorker.ready

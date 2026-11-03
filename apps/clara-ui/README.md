@@ -19,7 +19,9 @@ failed-send retry, and New thought. Voice controls and meters are omitted.
 One floating top-right options button opens a bottom sheet on phones and a
 compact popover on desktop. Its actions include archive/unarchive, new chat, rename/delete/clear, private
 chat protection and unlocking. The settings dialog has per-chat reasoning and
-advanced tools, temperature, model selection, context usage, and browser notification permission. The context inspector shows last-sent/current-preview requests and
+advanced tools, temperature, model selection, context usage, and device notifications. Browser push reuses the existing registration
+and background worker; Android uses the existing native bridge. Registration
+retries after connection failures and can be disabled on this device. The context inspector shows last-sent/current-preview requests and
 exports JSON. The sidebar offers the same session actions and unread indicators.
 
 The transcript follows the existing chat presentation: right-aligned user

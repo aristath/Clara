@@ -109,6 +109,16 @@ try {
 			}
 		}
 	})
+	await page.route("**/generated/notifications.min.js", (route) =>
+		route.fulfill({
+			contentType: "application/javascript",
+			body: `
+		export async function enableBrowserPush(user, permission) { if(await permission !== 'granted') throw new Error('Permission denied'); localStorage.setItem('clara.push.enabled.'+user,'true') }
+		export async function syncBrowserPush() {}
+		export async function disableBrowserPush(user) { localStorage.removeItem('clara.push.enabled.'+user) }
+	`,
+		}),
+	)
 	await page.routeWebSocket("**/api/live/ws", (socket) => {
 		socket.send(JSON.stringify({ type: "hello", instance: "controls-instance" }))
 		socket.onMessage((data) => {
@@ -300,7 +310,7 @@ try {
 	await dialog.getByRole("slider", { name: "Temperature", exact: true }).fill("1.25")
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.chatTemperature.v2")), "1.25")
 	assert.equal(await page.evaluate(() => window.notificationPermissions), 0)
-	await dialog.getByRole("button", { name: "Enable browser notifications", exact: true }).click()
+	await dialog.getByRole("button", { name: "Enable notifications", exact: true }).click()
 	assert.equal(await page.evaluate(() => window.notificationPermissions), 1)
 	await dialog.getByRole("combobox", { name: "Reasoning level", exact: true }).selectOption("low")
 	await page.waitForFunction(() => document.querySelector('[aria-label="Reasoning level"]').value === "low")
