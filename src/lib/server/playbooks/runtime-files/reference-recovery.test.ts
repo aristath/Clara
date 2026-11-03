@@ -102,8 +102,11 @@ it("blocks duplicate admission after worker death until a missing known queue it
 	} finally {
 		renameSync(parked, source)
 	}
+	// The worker retries after three seconds, outside caller transactions. Repeated
+	// admission probes can otherwise occupy that boundary and defer the retry.
+	await new Promise((resolve) => setTimeout(resolve, 3500))
 	await vi.waitFor(() => expect(store.enqueueWorkItem({ ...input, id: "duplicate" }, 5).id).toBe("original"), {
-		timeout: 5000,
+		timeout: 1500,
 		interval: 50,
 	})
 	expect(store.listWorkItems().map((item) => item.id)).toEqual(["original", "healthy"])
