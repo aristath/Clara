@@ -25,16 +25,27 @@
 			"scheduler": "simple",
 			"filename": "lusty_krea2_q8_0.gguf"
 		},
-		"qwen-image-2.1": {
+		"krea-2-turbo-original-fp8": {
 			"width": 1344,
 			"height": 768,
-			"steps": 25,
+			"steps": 8,
 			"guidance": 1,
 			"seed": -1,
 			"sampler": "euler",
 			"scheduler": "simple",
-			"filename": "qwen-image-2.1-UC-int8_convrot.safetensors"
+			"filename": "krea2_turbo_fp8_scaled.safetensors"
+		},
+		"krea-wild": {
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": -1,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"filename": "wild_krea2_turbo_q8_0.gguf"
 		}
 	},
-	"default_subjects": ["Clara"]
+	"default_subjects": ["Clara"],
+	"default_adapters": ["realism-engine", "penetration-control"]
 }

@@ -1,6 +1,6 @@
 {
 	"name": "Generate an image",
-	"description": "Editable workflow behind generate_image and edit_image. tools.json owns their public schemas and instructions; recipe.json owns model and sampling defaults; styles.json owns style adapters and triggers. Generation resolves saved text identities (Clara by default, entities: [] for general images). Editing takes one source image and preserves its NSFW marking unless overridden. Scripts prepare the prompt and render request; Core handles durable execution, image bytes, storage and phone display. Returns one saved attachment or the recorded failure outcome.",
+	"description": "Editable workflow behind generate_image and edit_image. tools.json owns their public schemas and instructions; recipe.json owns model and sampling defaults; adapters.json owns selectable content adapters; styles.json owns style adapters and triggers. Generation resolves saved text identities (Clara by default, entities: [] for general images). Editing takes one source image and preserves its NSFW marking unless overridden. Scripts prepare the prompt and render request; Core handles durable execution, image bytes, storage and phone display. Returns one saved attachment or the recorded failure outcome.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}",
@@ -12,7 +12,6 @@
 		"style",
 		"style_strength",
 		"entities",
-		"transparent_background",
 		"width",
 		"height",
 		"steps",
@@ -27,6 +26,8 @@
 		"input_path",
 		"reid_strength",
 		"operation",
-		"identities"
+		"identities",
+		"adapters",
+		"adapter_settings"
 	]
 }

@@ -2,18 +2,19 @@ export type MediaGenerationKind = "image" | "video"
 export interface MediaGenerationField {
 	key: string
 	label: string
-	type: "string" | "number" | "integer" | "boolean"
+	type: "string" | "number" | "integer" | "boolean" | "array"
 	min?: number
 	max?: number
 	step?: number
 	options?: string[]
+	optionLabels?: Record<string, string>
 	description?: string
 }
 export interface MediaGenerationModel {
 	id: string
 	name: string
 	kind: MediaGenerationKind
-	defaults: Record<string, string | number | boolean>
+	defaults: Record<string, string | number | boolean | string[]>
 	fields: MediaGenerationField[]
 	references: {
 		images: number

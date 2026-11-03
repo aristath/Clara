@@ -729,7 +729,7 @@ it("sends only named Markdown instructions and the literal prompt to an isolated
 	])
 	expect(request.tools).toBeUndefined()
 	expect(request).not.toHaveProperty("chat_template_overrides")
-	expect(request.max_tokens).toBe(64000)
+	expect(request.max_tokens).toBe(32768)
 	expect(request.stream).toBe(false)
 	expect(
 		chatStore()
@@ -767,7 +767,7 @@ it("runs all four MAGI model requests in sequence with isolated inputs and full 
 		const request = mocks.create.mock.calls[i][0] as Request
 		expect(request.messages).toHaveLength(2)
 		expect(request.tools).toBeUndefined()
-		expect(request.max_tokens).toBe(64000)
+		expect(request.max_tokens).toBe(32768)
 		expect(request.reasoning_effort).toBe("xhigh")
 		if (i < 3) {
 			expect(request.messages[1].content).toBe(prompt)
