@@ -1,10 +1,8 @@
 import { runtimeJson } from "@clara/shared"
 import type OpenAI from "openai"
-import { setTimeout as sleep } from "node:timers/promises"
 import { chatStore } from "../chat/file-store"
 import type { FileChatMessage } from "../chat/markdown"
-import { conversationStateQuery } from "../chat/state-engine.ts"
-import { GoTransportError } from "../core/go-engine"
+import { conversationStateQuery, persistConversationState } from "../chat/state-engine.ts"
 import { tagMessageReference } from "../chat/message-projection"
 import type { ToolContext } from "../tools/types"
 import { currentUserId } from "../core/users"
@@ -90,8 +88,8 @@ export function thoughtSessions(): { id: string; status: InnerThought["status"];
 	return query("list")
 }
 export async function resumeThought(id: string): Promise<void> {
-	const fields = await persistThought(() => bound(id))
-	await persistThought((recovering) =>
+	const fields = await persistConversationState(() => bound(id))
+	await persistConversationState((recovering) =>
 		query("resume", {
 			...fields,
 			recovering,
@@ -130,24 +128,6 @@ export function completeThought(
 		text: run.assistantContent,
 		hasTools: !!run.toolParts.length,
 	})
-}
-/** Accepted tools wait for recoverable storage without blocking unrelated Core work. */
-export async function persistThought<T>(work: (recovering: boolean) => T, signal?: AbortSignal): Promise<T> {
-	let reported = false
-	for (;;) {
-		try {
-			return work(reported)
-		} catch (error) {
-			if (
-				!(error instanceof GoTransportError && error.recoverable) &&
-				!(error instanceof Error && (error as Error & { storage?: boolean }).storage)
-			)
-				throw error
-			if (!reported) console.warn("Private thought work retained; waiting for storage recovery.", error)
-			reported = true
-			await sleep(250, undefined, { signal })
-		}
-	}
 }
 /** Native selection remains request-only; Core retains the existing presentation/reference tags. */
 export function innerObservations(sessionId: string, files = chatStore()): OpenAI.Chat.ChatCompletionMessageParam[] {

@@ -1,0 +1,81 @@
+package conversations
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNotificationRegistrySelectionAndBinding(t *testing.T) {
+	c := autonomyClient{t: t}
+	root := t.TempDir()
+	history := filepath.Join(root, "chats")
+	post := New("command", "post", "directory", history, "message", " A note ", "key", "one", "now", "1700000000000", "readToken", "receipt")
+	receipt := obj(c.ok("notification", post))
+	id := receipt.Get("messageId")
+	document, err := Read(history, notificationsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := obj(clone(document.Get("chat")))
+	chat.Set("messages", append(arr(chat.Get("messages")), New("id", 100, "session_id", notificationsID, "role", "user", "content", New("version", 1, "parts", []any{New("type", "text", "text", "Reply")}), "created_at", 1700000000000., "state", "final", "finalized_at", 1700000000000.)))
+	if _, err = Write(history, chat, false, "", str(document.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
+	registration := New("command", "register", "directory", root, "chatDirectory", history, "userId", "ari", "cookie", "ari.1800000000000.test", "profiles", []any{root}, "input", New("id", "fixture_installation_1234", "fid", "fixture_firebase_installation", "platform", "web", "userId", "ari"))
+	subscription := obj(c.ok("notification", registration))
+	if num(subscription.Get("afterId")) != 100 {
+		t.Fatalf("registration ignored user replies: %s", Encode(subscription))
+	}
+	info, err := os.Stat(filepath.Join(root, "push.json"))
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("private registry: %v %v", info, err)
+	}
+	if !pushActive(subscription, New("now", 1700000000000.)) {
+		t.Fatal("browser prematurely expired")
+	}
+	if pushActive(subscription, New("now", 1800000000000.)) {
+		t.Fatal("expired browser active")
+	}
+	device := New("id", 1, "user", "ari", "secret", "original", "revoked", false)
+	bound := subscription.Copy().Without("expiresAt").Merge(New("deviceId", 1, "binding", autonomyHash("original")))
+	context := New("userId", "ari", "now", 1700000000000., "devices", []any{device})
+	if !pushActive(bound, context) {
+		t.Fatal("valid device inactive")
+	}
+	device.Set("secret", "rotated")
+	if pushActive(bound, context) {
+		t.Fatal("rotated credential active")
+	}
+	device.Set("secret", "original")
+	device.Set("revoked", true)
+	if pushActive(bound, context) {
+		t.Fatal("revoked device active")
+	}
+	if len(arr(c.ok("notification", New("command", "recent", "directory", history)))) != 1 || num(id) != 1 {
+		t.Fatal("recent included user replies")
+	}
+}
+func TestNotificationDisplayTextRetainsReasoningAndMediaLabels(t *testing.T) {
+	content := New("parts", []any{New("type", "text", "text", "<think>literal</think>\nAnswer"), New("type", "tool_call"), New("type", "external_context"), New("type", "image", "alt", "A cat", "filename", "cat.png"), New("type", "audio", "filename", "note.wav"), New("type", "video", "filename", "clip.mp4")})
+	if got := notificationText(content); got != "<think>literal</think>\nAnswer\n[Image: A cat]\n[Audio: note.wav]\n[Video: clip.mp4]" {
+		t.Fatal(got)
+	}
+}
+func TestNotificationDamagedNumericFieldsAreNotGuessed(t *testing.T) {
+	base := New("id", "one", "fid", "firebase", "binding", "session", "platform", "web", "afterId", 0, "failures", 0, "retryAt", 0)
+	for _, bad := range []any{nil, false, New(), []any{}, "", "unknown", -1, 1.5} {
+		row := base.Copy()
+		row.Set("afterId", bad)
+		if pushSubscription(row) != nil {
+			t.Fatalf("ambiguous cursor accepted: %s", Encode(row))
+		}
+	}
+	row := base.Copy()
+	row.Set("afterId", "3")
+	row.Set("extra", "retained")
+	normalized := pushSubscription(row)
+	if num(normalized.Get("afterId")) != 3 || normalized.Get("extra") != "retained" || row.Get("afterId") != "3" {
+		t.Fatal("normalization damaged source")
+	}
+}

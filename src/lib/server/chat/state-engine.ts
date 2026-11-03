@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises"
 import { encodeGoValues, decodeGoValues, type SpecialNumber } from "../core/go-values.ts"
 import { getSystemErrorName } from "node:util"
 import { GoTransportError } from "../core/go-engine.ts"
@@ -52,4 +53,23 @@ export function conversationStateQuery<T>(
 			code: reply.errno === undefined ? undefined : getSystemErrorName(reply.errno),
 		})
 	return decodeGoValues(reply).value
+}
+
+/** Retain accepted local work while its native owner or storage recovers. */
+export async function persistConversationState<T>(work: (recovering: boolean) => T, signal?: AbortSignal): Promise<T> {
+	let recovering = false
+	for (;;) {
+		try {
+			return work(recovering)
+		} catch (error) {
+			if (
+				!(error instanceof GoTransportError && error.recoverable) &&
+				!(error instanceof Error && (error as Error & { storage?: boolean }).storage)
+			)
+				throw error
+			if (!recovering) console.warn("Conversation work retained; waiting for storage recovery.", error)
+			recovering = true
+			await sleep(250, undefined, { signal })
+		}
+	}
 }

@@ -1,14 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createRequestCookies } from "../../../server/cookies"
 import { setAuthCookies } from "../core/auth"
 import { ensureUserDir, saveProfiles } from "../core/users"
 import { getAppHandle } from "../core/app-store"
 import { FileChatStore, chatStore } from "../chat/file-store"
+import { resetTestChatFiles } from "../chat/file-test-support"
 import { postUserNotification } from "./system-channel"
 import { PushStore, pushStore, type PushSubscription } from "./push-store"
-import { activePushSubscription, deliverPush, registerPush, removeBrowserPushOnLogout, removePush } from "./push"
+import { pushSubscriptionActive, deliverPush, registerPush, removeBrowserPushOnLogout, removePush } from "./push"
 import { pushMessage } from "./firebase"
 import { POST, GET } from "../../../server/routes/api/push/subscriptions/route"
 import type { RequestEvent } from "../http-kit"
@@ -31,8 +32,9 @@ const row = (changes: Partial<PushSubscription> = {}): PushSubscription => ({
 })
 beforeEach(async () => {
 	for (const user of ["push-one", "push-two"]) {
-		rmSync(dirname(pushStore(user).path), { recursive: true, force: true })
 		ensureUserDir(user)
+		writeFileSync(pushStore(user).path, "[]\n")
+		resetTestChatFiles(chatStore(user))
 	}
 	await saveProfiles([
 		{ id: "push-one", label: "One" },
@@ -42,61 +44,50 @@ beforeEach(async () => {
 it("resumes failed delivery after reopening storage, without resending accepted messages or duplicating saved notices", async () => {
 	const store = pushStore("push-one"),
 		files = chatStore("push-one")
-	store.update(() => [row()])
+	writeFileSync(store.path, JSON.stringify([row()]) + "\n")
 	const first = postUserNotification({ message: "One", dedupeKey: "one" }, files)
 	const second = postUserNotification({ message: "Two", dedupeKey: "two" }, files)
 	const send = vi
 		.fn()
 		.mockResolvedValueOnce(undefined)
 		.mockRejectedValueOnce({ code: "messaging/server-unavailable" })
-	await deliverPush(store, files, send, () => true, 1000)
+	await deliverPush(store, files, send, 1000)
 	expect(store.read()[0]).toMatchObject({ afterId: first.messageId, retryAt: 16_000, failures: 1 })
 	expect(postUserNotification({ message: "Two", dedupeKey: "two" }, files)).toEqual(second)
 	const retry = vi.fn().mockResolvedValue(undefined)
-	await deliverPush(
-		new PushStore(dirname(store.path)),
-		new FileChatStore(files.directory, "push-one"),
-		retry,
-		() => true,
-		15_999,
-	)
+	await deliverPush(new PushStore(dirname(store.path)), new FileChatStore(files.directory, "push-one"), retry, 15_999)
 	expect(retry).not.toHaveBeenCalled()
-	await deliverPush(store, files, retry, () => true, 16_000)
+	await deliverPush(store, files, retry, 16_000)
 	expect(retry).toHaveBeenCalledExactlyOnceWith(expect.anything(), second.messageId)
 	expect(store.read()[0]).toMatchObject({ afterId: second.messageId, failures: 0 })
 })
 it("isolates an invalid registration while delivering to another endpoint", async () => {
 	const store = pushStore("push-one"),
 		files = chatStore("push-one")
-	store.update(() => [row(), row({ id: "healthy", fid: "healthy_fid" })])
+	writeFileSync(store.path, JSON.stringify([row(), row({ id: "healthy", fid: "healthy_fid" })]) + "\n")
 	const notice = postUserNotification({ message: "Saved" }, files)
 	const send = vi
 		.fn()
 		.mockRejectedValueOnce({ code: "messaging/registration-token-not-registered" })
 		.mockResolvedValueOnce(undefined)
-	await deliverPush(store, files, send, () => true)
+	await deliverPush(store, files, send)
 	expect(store.read()).toEqual([expect.objectContaining({ id: "healthy", afterId: notice.messageId })])
 })
 it("does not resurrect a subscription removed while a send is in flight", async () => {
 	const store = pushStore("push-one"),
 		files = chatStore("push-one")
-	store.update(() => [row()])
+	writeFileSync(store.path, JSON.stringify([row()]) + "\n")
 	postUserNotification({ message: "Saved" }, files)
-	await deliverPush(
-		store,
-		files,
-		() => {
-			store.update(() => [])
-			return Promise.resolve()
-		},
-		() => true,
-	)
+	await deliverPush(store, files, () => {
+		writeFileSync(store.path, "[]\n")
+		return Promise.resolve()
+	})
 	expect(store.read()).toEqual([])
 })
 it("preserves a damaged registry and keeps notification history usable", () => {
 	const store = pushStore("push-one")
 	writeFileSync(store.path, "damaged")
-	expect(() => store.update(() => [])).toThrow()
+	expect(() => store.read()).toThrow()
 	expect(readFileSync(store.path, "utf8")).toBe("damaged")
 	expect(postUserNotification({ message: "Still saved" }, chatStore("push-one")).messageId).toBeGreaterThan(0)
 })
@@ -150,13 +141,17 @@ it("rejects Android registration through a desktop session and suppresses revoke
 		deviceId: id,
 		binding: createHash("sha256").update(devices.deviceSessionSecret(id)!).digest("hex"),
 	})
-	expect(activePushSubscription(subscription, "push-one")).toBe(true)
-	expect(activePushSubscription(subscription, "push-two")).toBe(false)
+	writeFileSync(pushStore("push-one").path, JSON.stringify([subscription]))
+	const active = (userId = "push-one") => pushSubscriptionActive(userId, subscription.id, subscription.binding, null)
+	expect(active()).toBe(true)
+	expect(active("push-two")).toBe(false)
 	devices.revokeDevice(id)
-	expect(activePushSubscription(subscription, "push-one")).toBe(false)
+	expect(active()).toBe(false)
 	devices.repairDevice("notification-test-key", "Phone", "push-one")
-	expect(activePushSubscription(subscription, "push-one")).toBe(false)
-	expect(activePushSubscription(row({ expiresAt: 100 }), "push-one", 101)).toBe(false)
+	expect(active()).toBe(false)
+	const expired = row({ expiresAt: 100 })
+	writeFileSync(pushStore("push-one").path, JSON.stringify([expired]))
+	expect(pushSubscriptionActive("push-one", expired.id, expired.binding, null)).toBe(false)
 })
 it("sends only a generic alert through Firebase with a stable replacement tag", () => {
 	expect(pushMessage(row(), 123)).toMatchObject({
