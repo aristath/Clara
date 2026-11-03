@@ -35,7 +35,7 @@ The body is the public caption. The element defaults to `face`; available modes 
 
 Media mode requires an accessible saved image/video ID from generation or `media_list`; never invent an ID or supply a file path/URL. Images cover the screen without changing aspect ratio; videos always loop. There is no loop property or option to play once. A successful receipt confirms rendering, not that anyone looked. Unsupported media or rendering failures are reported; inspect `display_status` before repeating an uncertain action.
 
-`brightness="0.35"` sets brightness between 0 and 1. Omitting it preserves the setting. Rest turns the display dark; a tap, a new display choice, speech, or attention outside Quiet can wake it. This is only screen rest, independent of my autonomy scheduling and `<rest>` element.
+`brightness="0.35"` sets brightness between 0 and 1. Omitting it preserves the setting. Rest turns the display dark; a tap, a new display choice, speech, or attention outside Quiet can wake it. This is only screen rest, independent of my autonomy scheduling and `autonomy_rest` tool.
 
 ## Reach out deliberately
 

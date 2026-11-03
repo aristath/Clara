@@ -55,9 +55,11 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
 		const root = exposure(s)
 		const rootSnapshot = loadShortcodeSnapshot(root.availableDefinitions!(), recipes, s)
-		expect(rootSnapshot.recipes.map((r) => r.recipe.name)).toContain(
-			profile === "inner_thought" ? "bring-forward" : "rest",
-		)
+		if (profile === "inner_thought")
+			expect(rootSnapshot.recipes.map((r) => r.recipe.name)).toContain("bring-forward")
+		expect(
+			root.availableDefinitions!().some((d) => d.type === "function" && d.function.name === "autonomy_rest"),
+		).toBe(profile === "inner_autonomy")
 		const id = `controls-worker-${profile}`
 		fixtureSession(chatStore(), id)
 		chatStore().update(id, (chat) => {
@@ -127,7 +129,7 @@ it("permits images only in self-directed time and never shows disallowed element
 		expect(names).not.toContain("speak")
 		expect(names).not.toContain("inner-thought")
 		expect(names.includes("image")).toBe(profile === "inner_autonomy")
-		expect(names.includes("rest")).toBe(profile === "inner_autonomy")
+		expect(names).not.toContain("rest")
 		expect(names.includes("bring-forward")).toBe(profile === "inner_thought")
 		tools.setInlineActions!(snapshot.recipes)
 		expect(tools.inlineActionCorrection!("speak")).toBeUndefined()

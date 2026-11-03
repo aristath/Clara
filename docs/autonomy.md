@@ -66,7 +66,7 @@ carry a summary or conversation note into the fresh chat. General autonomy keeps
 its separate long-rest rotation; user-reminder chats do not rotate by age.
 
 Normal compaction still applies. Each topic has an independent persisted schedule and can choose
-its next rest with the usual `<rest>` action. New topics are due immediately;
+its next rest with `autonomy_rest`. New topics are due immediately;
 subsequent turns wait at least the configured generic autonomy interval; longer rest
 choices extend it. Topic turns share the existing serial autonomy scheduler and inner-model execution.
 Disabling generic autonomy also disables topic turns.
@@ -216,26 +216,27 @@ does not send a message to the user.
 
 ## Choosing my next rest
 
-During an autonomous cycle, I can write one of these in my response:
+During an autonomous cycle, I can discover the tool with
+`tools_list({"group":"autonomy"})`, then call:
 
-```html
-<rest />
-<rest minutes="0" />
-<rest minutes="30" />
-<rest minutes="480" />
+```javascript
+autonomy_rest({})
+autonomy_rest({ minutes: 0 })
+autonomy_rest({ minutes: 30 })
+autonomy_rest({ minutes: 480 })
 ```
 
-`<rest/>` requests **5 minutes**. The configured minimum interval still applies
-to shorter choices, including `0` and `30`. `480` requests eight hours. Numeric values
-outside 0–480 are clamped to the nearest bound.
-Missing or unusable values use 5. Fractional minutes are allowed.
+Omitting minutes requests **5 minutes**. The configured minimum interval still
+applies to shorter choices, including `0` and `30`. `480` requests eight hours.
+Finite numeric values outside 0–480 are clamped to the nearest bound. Missing
+or unusable values use 5. Fractional minutes are allowed.
 
 The rest clock starts **after this entire cycle finishes**, including tool work
-and any result continuations. It does not start when I write the element.
-`<rest> ✓` confirms that my choice was saved; it does not mean I have finished
-working, started resting, or already have an exact wake time. The receipt reports
-the requested minutes. An exact deadline is calculated and saved at completion.
-The receipt does not force another model generation just to acknowledge rest.
+and any result continuations. It does not start when I call the tool. Success
+confirms that my choice was saved; it does not mean I have finished working,
+started resting, or already have an exact wake time. The result reports the
+requested minutes. An exact deadline is calculated and saved at completion.
+I finish my current work rather than calling again to verify the saved choice.
 
 The last successfully saved choice in the cycle wins. It applies to the next
 wake only. If I make no choice in the next cycle, that session's configured lane
@@ -244,15 +245,11 @@ rest, and the previous wake deadline. A rest request never changes the settings 
 
 Scope is automatic: a request in my generic session affects only my generic
 autonomy; a request in a user's autonomy affects only that user's session. I do
-not supply IDs or lane names. Foreground chats and worker sessions cannot change
-autonomy cadence. User messages, calendar deadlines, and scheduled automations
-remain responsive while autonomy rests.
-
-The backing tool is `autonomy_rest({"minutes":30})`; emitting the shortcode is
-the usual path. Its recipe is my editable `@/shortcodes/rest.json`, outside Core.
-The supplied definition is [data/shortcodes/rest.json](../data/shortcodes/rest.json).
-Normal shortcode quoting, code-example protection, permissions, recovery, and
-receipts apply; see [Shortcodes](shortcodes.md).
+not supply IDs or lane names. The tool is available only in an unarchived autonomy
+session owned by the current profile and requires its current active scheduled
+cycle. Foreground chats, thought-specific sessions and delegated workers cannot
+change autonomy cadence. User messages, calendar deadlines, and scheduled
+automations remain responsive while autonomy rests.
 
 Developer notes: `autonomy/scheduler.ts` uses one one-shot timer for the existing
 serialized autonomy lane. `autonomy/schedule.ts` stores one atomic record at

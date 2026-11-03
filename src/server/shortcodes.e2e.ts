@@ -635,7 +635,6 @@ it("renders all inline actions and tool receipts inside one shared Markdown flow
 		"edit_image",
 		"video",
 		"inner-thought",
-		"rest",
 		"bring-forward",
 		"terminate-session",
 		"custom-action",
