@@ -120,7 +120,7 @@ func followUpStep(root string, q *Object, store *jobStore) (bool, any, error) {
 		completedAt = math.Max(completedAt, num(obj(v).Get("updatedAt")))
 	}
 	if value.Get("dueAt") == nil {
-		sourceMessage := followUpMessage(chat, value.Get("sourceMessageId"))
+		sourceMessage := messageByID(chat, value.Get("sourceMessageId"))
 		if sourceMessage.Get("state") != "final" {
 			return false, result, nil
 		}

@@ -55,8 +55,8 @@ beforeAll(async () => {
 		const state = await import("$lib/server/chat/run-state")
 		return {
 			...actual,
-			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0]) => {
-				const run = actual.createPersistentChatRun(input.sessionId)
+			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0], runId?: string) => {
+				const run = actual.createPersistentChatRun(input.sessionId, runId)
 				const completion = new Promise<void>((resolve) => {
 					setTimeout(() => {
 						state.emitRunText(run, "Local fixture reply")

@@ -27,17 +27,24 @@ import { fixtureSession } from "../chat/file-test-support"
 import { emitRunParts } from "../chat/run-state"
 import { requestFollowUp, runFollowUpTick } from "../chat/follow-ups"
 import { readFollowUp, cancelFollowUp } from "../chat/follow-up-store"
-import { queueChatMessage } from "../chat/message-queue"
-import { queuedRecords, queueReceipt } from "../chat/queue-store"
+import { queueChatMessage, processChatMessageQueue, retryQueuedChatMessage } from "../chat/message-queue"
+import { queuedRecords, queueReceipt, clearQueueRecords, queueQuery } from "../chat/queue-store"
 
-const followUpRunner = vi.hoisted(() => ({ calls: [] as string[] }))
+const followUpRunner = vi.hoisted(() => ({
+	calls: [] as string[],
+	registration: null as { phase: string; skip: number } | null,
+}))
 vi.mock("../chat/runner", async () => {
 	const state = await import("../chat/run-state")
 	return {
 		...state,
 		startPersistentChatRun: (body: { sessionId: string }, runId: string) => {
-			followUpRunner.calls.push(runId)
+			if (followUpRunner.registration) {
+				fault("write", "", followUpRunner.registration.phase, undefined, followUpRunner.registration.skip)
+				followUpRunner.registration = null
+			}
 			const run = state.createPersistentChatRun(body.sessionId, runId)
+			followUpRunner.calls.push(runId)
 			state.emitRunParts(run, [{ type: "text", text: "One later thought" }])
 			state.finishRun(run, "done")
 			return { run, completion: Promise.resolve() }
@@ -69,6 +76,7 @@ function die(){child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')}
 createInterface({input:process.stdin}).on('line',line=>{
  const q=JSON.parse(line);let f;try{f=JSON.parse(fs.readFileSync(${JSON.stringify(native.fault)},'utf8'))}catch{}
  if(f&&((q.op==='autonomy'&&q.action===f.action&&q.command===f.command)||(q.op==='job'&&f.action==='job'&&q.method===f.command)||(q.op===f.action&&f.command===''))){
+  if(f.skip>0){f.skip--;fs.writeFileSync(${JSON.stringify(native.fault)},JSON.stringify(f));child.stdin.write(line+'\\n');return}
   fs.unlinkSync(${JSON.stringify(native.fault)});
   if(f.phase==='before')return die();
   withheld=f;
@@ -86,8 +94,8 @@ child.on('exit',code=>process.exit(code??1));
 	chmodSync(native.executable, 0o755)
 })
 afterAll(() => rmSync(native.root, { recursive: true, force: true }))
-function fault(action: string, command: string, phase: string, change?: string) {
-	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change }))
+function fault(action: string, command: string, phase: string, change?: string, skip = 0) {
+	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change, skip }))
 }
 it.each(["queued reply", "source edit"])("does not replay a lost claim after a concurrent %s", (change) => {
 	runWithUserContext(`follow-up-concurrent-${change.replaceAll(" ", "-")}`, () => {
@@ -128,14 +136,10 @@ for (const phase of ["before", "after"]) {
 			requestFollowUp("chat", run.assistantMessageId, "choice", 30)
 			finishRun(run, "done")
 			const input = { sessionId: "chat", requestId: "reply", content: normalizeContent("I am back") }
-			fault("write", "", phase)
-			expect(() => queueChatMessage(input)).toThrow()
-			expect(queueReceipt("reply") !== null).toBe(phase === "after")
-			if (phase === "after") {
-				fault("confirm-publication", "", phase)
-				expect(() => queueChatMessage(input)).toThrow()
-			}
+			fault("queue", "accept", phase)
 			const accepted = queueChatMessage(input)
+			fault("queue", "accept", phase)
+			expect(queueChatMessage(input).id).toBe(accepted.id)
 			const before = readFileSync(chatStore().path("chat"))
 			expect(queueChatMessage(input).id).toBe(accepted.id)
 			expect(readFileSync(chatStore().path("chat"))).toEqual(before)
@@ -306,3 +310,115 @@ for (const phase of ["before", "after"]) {
 		}
 	})
 }
+
+for (const phase of ["before", "after"]) {
+	it(`recovers a queue claim ${phase} its reply without another run after registration`, async () => {
+		await runWithUserContext(`queue-claim-${phase}`, async () => {
+			fixtureSession(chatStore(), "chat")
+			const row = queueChatMessage({
+				sessionId: "chat",
+				requestId: "once",
+				content: normalizeContent("One request"),
+			})
+			getToolJobStore().files.ensure()
+			followUpRunner.calls = []
+			const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+			try {
+				fault("job", "queuePlan", phase)
+				await processChatMessageQueue()
+				expect(followUpRunner.calls).toHaveLength(0)
+				const interrupted = queueReceipt("once")!
+				expect(interrupted.status).toBe(phase === "after" ? "running" : "queued")
+				await processChatMessageQueue()
+				await new Promise<void>((resolve) => setImmediate(resolve))
+				expect(followUpRunner.calls).toHaveLength(1)
+				if (phase === "after") expect(followUpRunner.calls[0]).toBe(interrupted.run_id)
+				fault("queue", "read", "before")
+				expect(queueReceipt("once")?.status).toBe("done")
+				await processChatMessageQueue()
+				expect(followUpRunner.calls).toHaveLength(1)
+				expect(
+					chatStore()
+						.messages("chat")
+						.filter((message) => message.role === "user"),
+				).toHaveLength(1)
+				expect(queueReceipt("once")?.id).toBe(row.id)
+				expect(existsSync(native.fault)).toBe(false)
+			} finally {
+				log.mockRestore()
+			}
+		})
+	})
+	it(`recovers a retry ${phase} its reply and preserves the accepted action`, () => {
+		runWithUserContext(`queue-retry-${phase}`, () => {
+			fixtureSession(chatStore(), "chat")
+			const row = queueChatMessage({
+				sessionId: "chat",
+				requestId: "once",
+				content: normalizeContent("One request"),
+			})
+			const jobs = getToolJobStore()
+			const job = jobs.create({
+				name: "write_file",
+				args: {},
+				callId: "accepted",
+				owner: { userId: chatStore().userId, sessionId: "chat", runId: "old", workspace: "/tmp" },
+				resources: [],
+				dependencies: [],
+			})
+			queueQuery("update", { id: row.id, changes: { status: "failed", run_id: "old", error: "Disconnected" } })
+			jobs.files.ensure()
+			fault("job", "queueRetry", phase)
+			expect(retryQueuedChatMessage(row.id, "chat")).toBe(true)
+			expect(JSON.parse(queueReceipt("once")!.options)).toMatchObject({ resumeJobIds: [job.id] })
+			expect(jobs.getMetadata(job.id)?.status).toBe("queued")
+			expect(existsSync(native.fault)).toBe(false)
+		})
+	})
+	for (const write of [1, 2])
+		it(`recovers a partial run registration ${phase} write ${write} without a duplicate user or execution`, async () => {
+			await runWithUserContext(`queue-registration-${phase}-${write}`, async () => {
+				fixtureSession(chatStore(), "chat")
+				queueChatMessage({ sessionId: "chat", requestId: "once", content: normalizeContent("One request") })
+				getToolJobStore().files.ensure()
+				followUpRunner.calls = []
+				const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+				try {
+					followUpRunner.registration = { phase, skip: write - 1 }
+					await processChatMessageQueue()
+					expect(followUpRunner.calls).toHaveLength(0)
+					expect(queueReceipt("once")?.status).toBe("running")
+					// Normal startup recovery owns an already registered interrupted attempt.
+					const { recoverFileChats } = await import("../chat/recovery")
+					recoverFileChats(chatStore())
+					await processChatMessageQueue()
+					await new Promise<void>((resolve) => setImmediate(resolve))
+					expect(followUpRunner.calls).toHaveLength(1)
+					expect(queueReceipt("once")?.status).toBe("done")
+					expect(
+						chatStore()
+							.messages("chat")
+							.filter((message) => message.role === "user"),
+					).toHaveLength(1)
+					expect(existsSync(native.fault)).toBe(false)
+				} finally {
+					followUpRunner.registration = null
+					log.mockRestore()
+				}
+			})
+		})
+}
+it("keeps send receipts after clear/delete so lost acknowledgements cannot resurrect input", () => {
+	runWithUserContext("queue-discarded-replays", () => {
+		fixtureSession(chatStore(), "chat")
+		const input = { sessionId: "chat", requestId: "cleared", content: normalizeContent("Do this once") }
+		const row = queueChatMessage(input)
+		clearQueueRecords("chat")
+		expect(queueChatMessage(input)).toMatchObject({ id: row.id, status: "done" })
+		const firstInput = { requestId: "first-send", content: normalizeContent("One new chat") }
+		const first = queueChatMessage(firstInput)
+		expect(chatStore().delete(first.sessionId)).toBe(true)
+		expect(chatStore().session(first.sessionId)).toBeNull()
+		expect(queueChatMessage(firstInput)).toMatchObject({ id: first.id, sessionId: first.sessionId, status: "done" })
+	})
+})

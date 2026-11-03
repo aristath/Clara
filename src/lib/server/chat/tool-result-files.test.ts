@@ -2,7 +2,10 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { closeJobFiles } from "../tools/jobs/files"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
-import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSync } from "node:fs"
+import { queueChatMessage } from "./message-queue"
+import { clearQueueRecords } from "./queue-store"
+import { textContent } from "@clara/shared"
+import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -17,7 +20,13 @@ import {
 const roots: string[] = []
 afterEach(() => {
 	closeJobFiles()
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+	for (const root of roots.splice(0)) {
+		// Keep runtime directory identities stable while removing fixture files.
+		if (root === chatStore().directory) {
+			for (const entry of readdirSync(root, { recursive: true, withFileTypes: true }))
+				if (!entry.isDirectory()) rmSync(join(entry.parentPath, entry.name), { force: true })
+		} else rmSync(root, { recursive: true, force: true })
+	}
 })
 function fixture() {
 	const root = chatStore().directory
@@ -57,6 +66,9 @@ describe("file-owned tool results", () => {
 		chatStore().update("s1", (chat) => {
 			chat.metadata.archived_at = 1
 		})
+		queueChatMessage({ sessionId: "s1", requestId: "waiting", content: textContent("Still needed") })
+		expect(cleanupExpiredToolResults(root, undefined, now)).toBe(0)
+		clearQueueRecords("s1")
 		{
 			const store = getToolJobStore()
 			const job = store.create({

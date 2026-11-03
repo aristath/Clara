@@ -373,7 +373,7 @@ func (f *jobFiles) read(id, relative string) (*Object, error) {
 		if err != nil {
 			return nil, err
 		}
-		message = jobMessage(chat, obj(row.Get("owner")).Get("messageId"))
+		message = messageByID(chat, obj(row.Get("owner")).Get("messageId"))
 	}
 	inputRef, resultRef := obj(row.Get("input_ref")), obj(row.Get("result_ref"))
 	if relative == "args.json" && inputRef != nil {
@@ -417,17 +417,6 @@ func (f *jobFiles) read(id, relative string) (*Object, error) {
 }
 func jobHash(text string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(jsonvalue.UTF8(text))))
-}
-func jobMessage(chat *Object, id any) *Object {
-	if id == nil {
-		return nil
-	}
-	for _, message := range arr(chat.Get("messages")) {
-		if strictEqual(obj(message).Get("id"), id) {
-			return obj(message)
-		}
-	}
-	return nil
 }
 func jobPart(message *Object, kind, id string) *Object {
 	for _, v := range arr(obj(message.Get("content")).Get("parts")) {
@@ -491,7 +480,7 @@ func (f *jobFiles) publish(id, owner string, action *Object, messageID any, obse
 			items.Del(id)
 		}
 		target := chat
-		if message := jobMessage(chat, messageID); message != nil {
+		if message := messageByID(chat, messageID); message != nil {
 			target = message
 		}
 		target.Ensure("actions").Set(id, action)
@@ -558,7 +547,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 	chat := obj(snapshot.Get("chat"))
 	messageID := obj(row.Get("owner")).Get("messageId")
 	deleted := truth(obj(obj(chat.Get("metadata")).Get("meta")).Get("deleted"))
-	if chat != nil && (deleted || (truth(messageID) && jobMessage(chat, messageID) == nil)) {
+	if chat != nil && (deleted || (truth(messageID) && messageByID(chat, messageID) == nil)) {
 		chat = obj(clone(chat))
 		for _, items := range actionMaps(chat) {
 			items.Del(id)
@@ -588,7 +577,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 			payloads.Del(path)
 		}
 	}
-	message := jobMessage(chat, messageID)
+	message := messageByID(chat, messageID)
 	call := jobPart(message, "tool_call", str(row.Get("callId")))
 	input := obj(payloads.Get("args.json"))
 	if input != nil && call != nil && string(Encode(input.Get("value"))) == string(Encode(call.Get("args"))) {

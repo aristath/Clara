@@ -141,7 +141,7 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 function queueOrphanedWaitContinuation(job: ToolJobMetadata): void {
 	if (!job.owner.sessionId || job.status === "cancelled") return
 	// Queue recovery already supplied this result directly to its resumed run.
-	const resumed = queuedRecords().some(
+	const resumed = queuedRecords(job.owner.sessionId).some(
 		(row) =>
 			row.session_id === job.owner.sessionId &&
 			row.run_id !== job.owner.runId &&

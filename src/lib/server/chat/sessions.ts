@@ -1,7 +1,7 @@
 import { pendingReadTokens, publicReplyToken } from "./read-state"
 import { resolveChatBrain, type ChatBrain } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { clearQueueRecords, discardQueuedHistory, queuedRecords } from "./queue-store"
+import { clearQueueRecords, queueQuery } from "./queue-store"
 import { error } from "../http-kit"
 import { hasRunningChatRun } from "./run-state"
 import { chatStore } from "./file-store"
@@ -268,16 +268,13 @@ export function replaceChatMessages(
 			finalized_at: now,
 		}
 	})
-	const queueCutoff = queuedRecords()
-		.filter((row) => row.session_id === sessionId)
-		.reduce((max, row) => Math.max(max, row.id), 0)
+	const queueCutoff = queueQuery<number>("cutoff", { sessionId })
 	store.update(sessionId, (chat) => {
 		chat.messages = replacement
 		// Commit invalidation with the transcript, including recovery after a crash before receipt cleanup.
 		chat.metadata.meta.history_queue_cutoff = queueCutoff
 		chat.metadata.updated_at = now
 	})
-	discardQueuedHistory(sessionId, queueCutoff)
 	const firstUser = messages.find((message) => message.role === "user")
 	if (firstUser) assignFallbackChatTitle(store, sessionId, firstUser.content)
 	return true

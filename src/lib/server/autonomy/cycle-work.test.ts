@@ -3,7 +3,8 @@ import { runWithUserContext } from "../core/users"
 import { chatStore } from "../chat/file-store"
 import { fixtureRunRecord } from "../chat/file-test-support"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
-import { createQueueRecord, updateQueueRecord } from "../chat/queue-store"
+import { updateQueueRecord } from "../chat/queue-store"
+import { fixtureQueueRecord } from "../chat/file-test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { ensureAutonomySession } from "./sessions"
 import { cycleCompletedAt } from "./cycle-work"
@@ -34,7 +35,7 @@ it("waits for live chat, async tool work, result delivery, and ordinary continua
 		expect(cycleCompletedAt(scope, cycle)).toBeNull()
 		jobs.markDelivered(job.id)
 		expect(cycleCompletedAt(scope, cycle)).toBe(120000)
-		const queued = createQueueRecord({
+		const queued = fixtureQueueRecord({
 			request_id: "resume-check",
 			session_id: sessionId,
 			content: "",

@@ -139,8 +139,7 @@ export function workflowCoordinator(store: ToolJobStore): WorkflowCoordinator {
 		startAgent,
 		agentResult: (job, iteration) => agentResult(job, iteration, store),
 		acknowledgeAgent: (iteration) => {
-			if (iteration.queueId && queueRecord(iteration.queueId)?.status === "failed")
-				updateQueueRecord(iteration.queueId, { status: "done" })
+			if (iteration.queueId) updateQueueRecord(iteration.queueId, { status: "done" }, "failed")
 		},
 	})
 }
@@ -149,8 +148,7 @@ export async function cancelWorkflow(job: ToolJob): Promise<void> {
 		if (!row.sessionId) continue
 		const active = getChatRun(null, row.sessionId)
 		if (active) abortChatRun(active)
-		if (row.queueId && queueRecord(row.queueId)?.status === "queued")
-			updateQueueRecord(row.queueId, { status: "failed", error: "cancelled" })
+		if (row.queueId) updateQueueRecord(row.queueId, { status: "failed", error: "cancelled" }, "queued")
 	}
 	const { getToolJobExecutor } = await import("../jobs/service")
 	const executor = getToolJobExecutor()

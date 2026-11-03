@@ -1,4 +1,6 @@
-import { updateDocument, saveChatState } from "./document"
+import { updateDocument, saveChatState, documentSnapshot } from "./document"
+import { queueQuery, updateQueueRecord, type QueueRow } from "./queue-store"
+import { conversationStateQuery } from "./state-engine.ts"
 import type { FollowUp } from "./follow-up-store"
 import { afterEach } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -18,6 +20,18 @@ export function testChatFiles(): FileChatStore {
 	directories.push(directory)
 	return new FileChatStore(directory)
 }
+export function fixtureQueueRecord(input: Omit<QueueRow, "id">): QueueRow {
+	const row = queueQuery<QueueRow>("accept", {
+		sessionId: input.session_id,
+		requestId: input.request_id,
+		content: input.content,
+		options: input.options,
+		now: input.created_at,
+	})
+	if (input.status !== "queued" || input.message_id !== null || input.run_id !== null || input.error !== null)
+		updateQueueRecord(row.id, input)
+	return { ...input, id: row.id }
+}
 export function fixtureFollowUp(files: FileChatStore, value: FollowUp): void {
 	saveChatState(files.directory, value.sessionId, "followUp", value)
 }
@@ -29,6 +43,11 @@ export function fixtureSession(
 	updated = created,
 	agent: string | null = null,
 ): void {
+	// Test fixtures deliberately reuse names; production keeps compact deleted receipts.
+	if (documentSnapshot(files.directory, id)?.metadata.meta.deleted) {
+		conversationStateQuery("queue", { command: "clear", directory: files.directory, sessionId: id })
+		rmSync(files.path(id))
+	}
 	files.create({
 		format: 2,
 		id,

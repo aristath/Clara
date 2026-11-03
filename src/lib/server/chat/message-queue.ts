@@ -1,26 +1,15 @@
 import { loadDeviceSettings } from "../core/settings"
-import { isInternalSessionMetadata } from "./internal-sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
-import { confirmDocumentPublication } from "./document.ts"
-import { getChatRunRecord } from "../observability/chat-run-history"
-import {
-	queuedRecords,
-	queueRecord,
-	queueReceipt,
-	updateQueueRecord,
-	createQueueRecord,
-	queueContentMatches,
-	type QueueRow,
-} from "./queue-store"
+import { queueQuery, type QueueRow } from "./queue-store"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
-import { chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
+import { chatSessionIsLocked } from "./sessions"
 import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
-import { terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
-import { parseSessionMetadata } from "./privacy"
+import { EMPTY_CHAT_TITLE } from "./titles"
+import { JobStorageError } from "../tools/jobs/records.ts"
 
 export interface QueuedChatMessage {
 	id: number
@@ -65,39 +54,30 @@ function view(row: QueueRow): QueuedChatMessage {
 	}
 }
 
-export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
-	const existing = queueReceipt(input.requestId)
-	if (existing) {
-		if (
-			(input.sessionId != null && existing.session_id !== input.sessionId) ||
-			!queueContentMatches(existing, serializeContent(input.content))
-		)
-			throw new QueueConflictError("requestId was already used for a different message")
-		confirmDocumentPublication(chatStore().directory, existing.session_id)
-		users.add(currentUserId())
-		return view(existing)
+function queueRequest<T>(command: string, input: QueueChatInput, fields: Record<string, unknown> = {}): T {
+	try {
+		return queueQuery(command, {
+			requestId: input.requestId,
+			sessionId: input.sessionId,
+			content: serializeContent(input.content),
+			options: JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
+			title: EMPTY_CHAT_TITLE,
+			now: Date.now(),
+			...fields,
+		})
+	} catch (error) {
+		if (error instanceof Error && error.message === "requestId was already used for a different message")
+			throw new QueueConflictError(error.message)
+		throw error
 	}
-	const sessionId = input.sessionId ?? createChatSession(undefined).id
-	if (!chatStore().session(sessionId)) throw new Error("Conversation is unavailable")
-	const row = createQueueRecord({
-		request_id: input.requestId,
-		session_id: sessionId,
-		content: serializeContent(input.content),
-		options: JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
-		status: "queued",
-		message_id: null,
-		run_id: null,
-		error: null,
-		created_at: Date.now(),
-	})
+}
+export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
+	const row = queueRequest<QueueRow>("accept", input)
 	users.add(currentUserId())
 	return view(row)
 }
 export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
-	const cutoff = historyQueueCutoff(chatStore().session(sessionId)?.meta)
-	return queuedRecords()
-		.filter((row) => row.session_id === sessionId && row.id > cutoff && row.status !== "done")
-		.map(view)
+	return queueQuery<QueueRow[]>("visible", { sessionId }).map(view)
 }
 
 /** Current run and queued user messages, independent of the browser connection. */
@@ -106,14 +86,7 @@ export function getChatQueueState(sessionId: string) {
 	const active = run?.status === "running" ? run : null
 	const pending = new Set(active?.steeringQueue.map((row) => row.messageId) ?? [])
 	if (active) {
-		const receipts = queuedRecords().filter(
-			(row) =>
-				row.session_id === sessionId &&
-				row.run_id === active.id &&
-				row.status === "done" &&
-				row.message_id !== null,
-		)
-		for (const row of receipts) pending.add(row.message_id!)
+		for (const id of queueQuery<number[]>("steers", { sessionId, runId: active.id })) pending.add(id)
 		for (const event of active.streamEvents)
 			if (event.type === "steer") for (const id of event.deliveredIds) pending.delete(id)
 	}
@@ -127,29 +100,25 @@ export function getChatQueueState(sessionId: string) {
 
 /** Reuse the durable send receipt for retry-safe delivery into an active run. */
 export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
-	const existing = queueReceipt(input.requestId)
-	if (existing) {
-		if (existing.session_id !== input.sessionId || !queueContentMatches(existing, serializeContent(input.content)))
-			throw new QueueConflictError("requestId was already used for a different message")
-		if (existing.message_id !== null) return existing.message_id
-	}
 	const run = getSteerableChatRun(input.sessionId)
-	if (!run) return null
-	const receipt = queueChatMessage(input)
-	const message = chatStore().appendMessage(input.sessionId, "user", input.content, { requestId: input.requestId })
-	if (!message) throw new Error("Conversation is unavailable")
-	updateQueueRecord(receipt.id, { status: "done", message_id: message.id, run_id: run.id })
-	enqueueSteer(run, { messageId: message.id, createdAt: message.created_at, content: input.content })
-	return message.id
+	const result = queueRequest<{ receipt: QueueRow | null; message?: { id: number; createdAt: number } }>(
+		"steer",
+		input,
+		{ runId: run?.id ?? null },
+	)
+	if (run && result.message)
+		enqueueSteer(run, { messageId: result.message.id, createdAt: result.message.createdAt, content: input.content })
+	if (result.receipt) users.add(currentUserId())
+	return result.receipt?.message_id ?? null
 }
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
-	const row = queueRecord(id)
-	if (row?.session_id !== sessionId || row.status !== "failed") return false
-	const options = JSON.parse(row.options) as { resumeJobIds?: string[] }
-	const accepted = row.run_id ? getToolJobStore().recoveryJobs(row.run_id, sessionId) : []
-	const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
-	if (ids.length) options.resumeJobIds = ids
-	return updateQueueRecord(id, { status: "queued", error: null, run_id: null, options: JSON.stringify(options) })
+	const files = getToolJobStore().files
+	try {
+		return files.request("queueRetry", { id, sessionId })
+	} catch (error) {
+		if (!(error instanceof JobStorageError)) throw error
+		return files.request("queueRetry", { id, sessionId, recovering: true })
+	}
 }
 
 /** Browser-independent dispatch. Only the head of each conversation may claim a run. */
@@ -159,128 +128,56 @@ export async function processChatMessageQueue(): Promise<void> {
 	if (stopping) return
 	const userId = currentUserId()
 	users.add(userId)
-	const rows = queuedRecords()
-		.filter((row) => row.status !== "done")
-		.sort((a, b) => a.id - b.id)
-	const seen = new Set<string>()
-	const sessions = new Map(
-		chatStore()
-			.sessions()
-			.map((session) => [session.id, session]),
-	)
-	for (const row of rows) {
-		const savedSession = sessions.get(row.session_id)
-		if (savedSession?.history_error) continue
-		const cutoff = historyQueueCutoff(savedSession?.meta)
-		if (row.id <= cutoff) {
-			updateQueueRecord(row.id, { status: "done", error: "Conversation history was edited" })
-			continue
-		}
-		if (seen.has(row.session_id)) continue
-		seen.add(row.session_id)
-		const key = `${userId}:${row.session_id}`
-		if (workers.has(key) || hasRunningChatRun(row.session_id)) continue
-		if (row.status === "failed") continue
-		const session = getChatSession(row.session_id)
-		if (!session || session.archived_at || chatSessionIsLocked(row.session_id)) continue
-		if (isInternalSessionMetadata(session.meta) && loadDeviceSettings().subconsciousEnabled === false) continue
-		workers.add(key)
+	const candidates = queueQuery<{ ids: string[]; errors: { id: string; error: string }[] }>("candidates")
+	for (const failure of candidates.errors) console.error("Message queue deferred", failure.id, failure.error)
+	for (const sessionId of candidates.ids) {
+		const key = `${userId}:${sessionId}`
+		if (workers.has(key)) continue
 		try {
-			const db = getToolJobStore()
-			let options = JSON.parse(row.options) as Omit<NonNullable<JobOwner["continuation"]>, "agentId"> & {
-				agentId?: string | null
-				resumeJobIds?: string[]
-			}
-			if (row.status === "running" && row.run_id) {
-				const run = getChatRunRecord(row.run_id, true)
-				if (run?.status === "done" || run?.status === "cancelled") {
-					updateQueueRecord(row.id, { status: "done", error: null })
-					workers.delete(key)
-					continue
-				}
-				if (run?.status === "error") {
-					updateQueueRecord(row.id, { status: "failed", error: run.error ?? run.status })
-					workers.delete(key)
-					continue
-				}
-				const store = db
-				const accepted = store.recoveryJobs(row.run_id, row.session_id)
-				options = { ...accepted[0]?.owner.continuation, ...options }
-				const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
-				if (ids.length) {
-					options.resumeJobIds = ids
-					updateQueueRecord(row.id, { options: JSON.stringify(options) })
-				}
-			}
-			if (options.resumeJobIds?.length) {
-				const store = db
-				const jobs = options.resumeJobIds.map((id) => store.recoveryStatus(id))
-				if (jobs.some((job) => !job))
-					throw new Error(
-						"An accepted recovery job is unavailable; inspect the saved conversation before retrying",
-					)
-				if (jobs.some((job) => !terminalJobStatuses.includes(job!.status))) {
-					workers.delete(key)
-					continue
-				}
-			}
-			// The request identity makes transcript append replay-safe across a crash before receipt linkage.
-			const messageId =
-				row.message_id ??
-				chatStore().appendMessage(row.session_id, "user", JSON.parse(row.content), {
-					requestId: row.request_id,
-				})?.id
-			if (!messageId) throw new Error("Conversation is unavailable")
-			updateQueueRecord(row.id, { status: "running", message_id: messageId, error: null })
-			const runId = crypto.randomUUID()
-			updateQueueRecord(row.id, { run_id: runId })
-			const { run, completion } = startPersistentChatRun(
-				{
-					...options,
-					agentId: options.agentId ?? undefined,
-					sessionId: row.session_id,
-					messages: options.resumeJobIds?.length
-						? []
-						: [{ id: messageId, role: "user", content: JSON.parse(row.content) as MessageContent }],
-				},
-				runId,
-			)
-			updateQueueRecord(row.id, { run_id: run.id })
+			const plan = getToolJobStore().files.request<{
+				notifyMessage?: boolean
+				run?: { body: Parameters<typeof startPersistentChatRun>[0]; runId: string; queueId: number }
+			}>("queuePlan", {
+				sessionId,
+				running: hasRunningChatRun(sessionId),
+				locked: chatSessionIsLocked(sessionId),
+				privateEnabled: loadDeviceSettings().subconsciousEnabled !== false,
+			})
+			if (!plan.run) continue
+			const claim = plan.run
+			workers.add(key)
+			chatStore().notifyNativeSessionChange(plan.notifyMessage ? sessionId : undefined)
+			const { run, completion } = startPersistentChatRun(claim.body, claim.runId)
 			void completion
 				.then(
-					() => finishQueuedMessage(userId, row.id, run),
-					(error: unknown) => {
+					() => finishQueuedMessage(userId, claim.queueId, run),
+					(error: unknown) =>
 						runWithUserContext(userId, () =>
-							updateQueueRecord(row.id, { status: "failed", error: String(error) }),
-						)
-					},
+							queueQuery("finish", {
+								id: claim.queueId,
+								runId: run.id,
+								status: "error",
+								error: String(error),
+							}),
+						),
 				)
+				.catch((error: unknown) => console.error("Message queue completion deferred", sessionId, error))
 				.finally(() => {
 					workers.delete(key)
 					if (!stopping)
-						void runWithUserContext(userId, () => processChatMessageQueue()).catch((error: unknown) =>
+						void runWithUserContext(userId, processChatMessageQueue).catch((error: unknown) =>
 							console.error("Message queue dispatch failed:", error),
 						)
 				})
 		} catch (error) {
-			updateQueueRecord(row.id, {
-				status: "failed",
-				error: error instanceof Error ? error.message : String(error),
-			})
 			workers.delete(key)
+			console.error("Message queue deferred", sessionId, error)
 		}
 	}
 }
 
 function finishQueuedMessage(userId: string, id: number, run: ChatRun) {
-	runWithUserContext(userId, () => {
-		const row = queueRecord(id)
-		if (!row) return // The conversation may have been deleted while the run was active.
-		updateQueueRecord(id, {
-			status: run.status === "done" || run.status === "cancelled" ? "done" : "failed",
-			error: run.status === "done" || run.status === "cancelled" ? null : (run.error ?? run.status),
-		})
-	})
+	runWithUserContext(userId, () => queueQuery("finish", { id, runId: run.id, status: run.status, error: run.error }))
 }
 
 export function startChatMessageQueue(): void {
@@ -293,7 +190,6 @@ export function startChatMessageQueue(): void {
 				console.error("Message queue dispatch failed:", error),
 			)
 	}
-	users.add(currentUserId())
 	void loadProfiles()
 		.then((profiles) => {
 			for (const profile of profiles) users.add(profile.id)
@@ -309,9 +205,4 @@ export function stopChatMessageQueue(): void {
 	stopping = true
 	if (timer) clearInterval(timer)
 	timer = null
-}
-
-function historyQueueCutoff(meta: string | undefined): number {
-	const cutoff = parseSessionMetadata(meta).history_queue_cutoff
-	return typeof cutoff === "number" && Number.isSafeInteger(cutoff) && cutoff >= 0 ? cutoff : 0
 }
