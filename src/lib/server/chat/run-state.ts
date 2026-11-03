@@ -101,6 +101,14 @@ export function getActiveOrRecentChatRun(sessionId: string): ChatRun | null {
 	return row ? (runsById.get(row.id) ?? null) : null
 }
 
+/** Trusted live observations for native admission; durable run records stay in Go. */
+export function runningChatSessionIds(): string[] {
+	const user = currentUserId()
+	return [...runsById.values()]
+		.filter((run) => run.userId === user && run.status === "running")
+		.map((run) => run.sessionId)
+}
+
 export function hasRunningChatRun(sessionId: string): boolean {
 	return activeRunBySession.get(sessionRunKey(sessionId))?.status === "running"
 }

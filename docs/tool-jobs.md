@@ -147,7 +147,10 @@ These are model-facing tools with their own JSON format. Folder playbooks use
 JavaScript/helper calls described in [playbooks](playbooks.md); do not interchange their loop options or templates.
 
 `spawn_clara_agent`, `consult_magi`, `foreach`, and `repeat` are persisted coordinators. They do not
-occupy ordinary tool-worker slots while awaiting their children. Iteration
+occupy ordinary tool-worker slots while awaiting their children. The existing Go
+conversation owner parses specifications, admits and links iterations, reconciles
+saved outcomes, and decides progress, stopping, and cancellation. Core supplies
+live execution observations and runs the existing tool and chat queues. Iteration
 checkpoints live with the parent job under `iterations/`; tool children have
 separate job directories linked by their existing IDs.
 Agent bodies use worker conversations and the existing durable chat-message
@@ -158,6 +161,9 @@ optional named Markdown instructions enter its full model context. It creates no
 chat session. An interrupted request can be retried because it cannot execute
 external actions. `consult_magi` retains three sequential isolated reviewer jobs
 and one isolated aggregator job, reusing saved responses after restart.
+Missing or damaged checkpoints, worker receipts, or completion records defer the
+affected workflow until repaired; they never authorize another accepted action
+or become a successful empty result. Other healthy workflows continue.
 
 `foreach` processes a JSON array. Its default concurrency is 1; `concurrency`
 accepts 1–64. An empty array completes without work. Each agent item gets a

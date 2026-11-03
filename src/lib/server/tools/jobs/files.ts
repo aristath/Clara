@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from "node:path"
 import { getSystemErrorName } from "node:util"
+import { conversationGuardedQuery } from "../../chat/state-engine.ts"
 import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { JobStorageError } from "./records.ts"
 import type { Payload } from "./records.ts"
@@ -15,6 +16,7 @@ interface JobGuard {
 	owner: Pick<JobOwner, "sessionId" | "runId" | "parentJobId">
 }
 interface JobReply<T> {
+	guard?: unknown
 	value: T
 	completed?: ToolJob[]
 	error?: string
@@ -66,9 +68,10 @@ export class JobFiles {
 		let reply: JobReply<T>
 		try {
 			const request = { op: "job", root: this.root, method, args, now: Date.now() }
-			reply = conversationQuery<JobReply<T>>(request)
+			const query = method === "workflowPlan" ? conversationGuardedQuery : conversationQuery
+			reply = query<JobReply<T>>(request)
 			if (reply.restore)
-				reply = conversationQuery<JobReply<T>>({
+				reply = query<JobReply<T>>({
 					...request,
 					retained: [...this.retained.values()],
 					allocation: this.allocation,
