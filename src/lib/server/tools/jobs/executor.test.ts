@@ -279,7 +279,7 @@ it("tracks eventual device failure rather than treating successful enqueue as co
 	const poll = vi.fn(() => Promise.resolve({ ok: false, text: "phone command expired" }))
 	const { store, executor } = setup({
 		execute: () => Promise.resolve({ ok: true, text: "queued" }),
-		track: () => [{ kind: "himalaya", id: "command-1" }],
+		track: () => [{ kind: "sentinel_run", id: "command-1" }],
 		poll,
 	})
 	const job = create(store)
@@ -307,7 +307,7 @@ it("preserves an action that completed externally before cancellation could stop
 	})
 	const job = create(store)
 	store.claim(job.id)
-	store.pending(job.id, [{ kind: "himalaya", id: "command" }], { ok: true, text: "queued" })
+	store.pending(job.id, [{ kind: "sentinel_run", id: "command" }], { ok: true, text: "queued" })
 	expect((await executor.cancel(job.id)).status).toBe("succeeded")
 })
 
@@ -356,7 +356,7 @@ it("preserves a genuine failure racing with a cancellation request", async () =>
 	})
 	const job = create(store)
 	store.claim(job.id)
-	store.pending(job.id, [{ kind: "himalaya", id: "external" }], { ok: true, text: "Accepted" })
+	store.pending(job.id, [{ kind: "sentinel_run", id: "external" }], { ok: true, text: "Accepted" })
 	expect((await executor.cancel(job.id)).status).toBe("failed")
 	expect(store.failures()).toHaveLength(1)
 })
@@ -368,7 +368,7 @@ it("restores cancellation intent after reopening the job ledger", async () => {
 	const first = setup({ execute: () => Promise.resolve({ ok: true, text: "Unused" }) }, path)
 	const job = create(first.store)
 	first.store.claim(job.id)
-	first.store.pending(job.id, [{ kind: "himalaya", id: "external" }], { ok: true, text: "Pending" })
+	first.store.pending(job.id, [{ kind: "sentinel_run", id: "external" }], { ok: true, text: "Pending" })
 	first.store.requestCancellation(job.id)
 	closeJobFiles(first.store.root)
 	expect(readJobStoreInFreshProcess(first.store.root).jobs).toContainEqual(

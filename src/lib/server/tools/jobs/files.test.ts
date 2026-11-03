@@ -344,7 +344,10 @@ it.each(["conversation", "standalone"] as const)(
 				: { ...input("ongoing"), owner: { userId: "ari", runId: "run", workspace: "/tmp" } }
 		const job = damaged.create(request)
 		damaged.claim(job.id)
-		damaged.pending(job.id, [{ kind: "himalaya", id: "already-running" }], { ok: true, text: "Accepted remotely" })
+		damaged.pending(job.id, [{ kind: "sentinel_run", id: "already-running" }], {
+			ok: true,
+			text: "Accepted remotely",
+		})
 		const path = kind === "conversation" ? join(damaged.files.chats, "chat.md") : join(damaged.root, job.id + ".md")
 		const original = readFileSync(path, "utf8")
 		if (kind === "conversation")
@@ -369,7 +372,7 @@ it.each(["conversation", "standalone"] as const)(
 			expect(damaged.get(job.id)).toMatchObject({
 				id: job.id,
 				status: "pending",
-				external: [{ kind: "himalaya", id: "already-running" }],
+				external: [{ kind: "sentinel_run", id: "already-running" }],
 			})
 			expect(damaged.create(request).id).toBe(job.id)
 			await executor.wait(shared.id)

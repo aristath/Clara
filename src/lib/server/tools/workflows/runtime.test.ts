@@ -1,3 +1,4 @@
+import { fixtureIteration } from "./test-support"
 import { isRuntimeObservation } from "@clara/shared"
 import { getToolJobStore } from "../jobs/runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
@@ -337,11 +338,8 @@ it("bounds job controls and loop pages while keeping canonical results available
 		.execute({ job_id: job.id })) as ToolResult
 	expect(directWait.data).toEqual(result.data)
 	expect(directWait.attachments).toEqual(result.attachments)
-	const { WorkflowStore } = await import("./store")
-	const iterations = new WorkflowStore(store)
 	for (let i = 0; i < 100; i++) {
-		iterations.ensure(job.id, i)
-		iterations.finish(job.id, i, "succeeded", { ok: true, text: "Saved", data: { large: "x".repeat(20000) } })
+		fixtureIteration(store, job.id, i, "succeeded", { ok: true, text: "Saved", data: { large: "x".repeat(20000) } })
 	}
 	const { loopTools } = await import("../loops")
 	const output = (await loopTools
@@ -487,7 +485,6 @@ it("resumes an accepted worker after executor restart without running the model 
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 }, 15000)
 it("recovers a queued worker whose admission completed before its checkpoint was linked", async () => {
-	const { WorkflowStore } = await import("./store")
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "spawn_clara_agent",
@@ -505,16 +502,25 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 	})
 	store.claim(job.id)
 	store.pending(job.id, [{ kind: "workflow", id: job.id }], { ok: true, text: "accepted" })
-	const controller = new AbortController()
-	const link = vi.spyOn(WorkflowStore.prototype, "link").mockImplementationOnce(() => {
-		controller.abort()
-		throw new DOMException("interrupted after worker admission", "AbortError")
-	})
+	const wake = vi.spyOn(queue, "startChatMessageQueue").mockImplementation(() => undefined)
 	const first = runtime.workflowCoordinator(store)
-	await expect(first.poll(store.get(job.id)!, controller.signal)).rejects.toThrow(
-		"interrupted after worker admission",
-	)
-	link.mockRestore()
+	await first.poll(store.get(job.id)!, new AbortController().signal)
+	wake.mockRestore()
+	// Recreate the canonical state left between worker acceptance and the parent
+	// checkpoint publication. The accepted receipt remains authoritative.
+	store.saveCheckpoint(job.id, {
+		"iterations/0/meta.json": {
+			index: 0,
+			status: "queued",
+			childId: null,
+			sessionId: null,
+			queueId: null,
+			hasResult: false,
+			resultPreview: null,
+			updatedAt: Date.now(),
+		},
+	})
+	queue.startChatMessageQueue()
 	expect(first.iterations.list(job.id)[0].status).toBe("queued")
 	await vi.waitFor(() =>
 		expect(

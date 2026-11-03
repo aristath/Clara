@@ -24,6 +24,18 @@ Core stores installation IDs and delivery cursors in each profile's private `pus
 
 Android registration uses the existing signed pairing flow and durable WorkManager retries, without a persistent connection to Clara. Logout, unpairing, revocation, and re-pairing invalidate its server binding. Browser registrations renew on open, focus, and reconnection after permission has already been granted. Browser workers verify their current authenticated session before displaying a push, so expired sessions and profile changes cannot display another session's alerts.
 
+The existing Go conversations owner publishes notifications and their deduplication
+keys together, and owns subscription registration, authorization decisions,
+delivery selection, acknowledgements, and retry bookkeeping. It uses shared
+storage for `push.json`. Core supplies authenticated profile/device facts and
+retains HTTP/cookie integration, the Firebase SDK, and delivery timers.
+
+An accepted provider result waits for local cursor publication to recover without
+repeating the send. Profiles deliver independently, so one profile waiting for
+repair does not stop healthy profiles. Damaged subscription entries are preserved
+and skipped while healthy entries continue. Missing previously observed storage
+requires restoration; it is never treated as an empty registry.
+
 Public Firebase app configuration and the web push public key live in `data/firebase.json`; Android uses `apps/clara-app/app/google-services.json`. The FCM sending credential lives outside Git at `~/.config/clara/firebase-service-account.json`, on each Core host, with private file permissions. Its project must match the public configuration. No Analytics SDK or database is required.
 
 Source: [notification channel](../src/lib/server/notifications/system-channel.ts), [push delivery](../src/lib/server/notifications/push.ts), [tool](../src/lib/server/tools/notifications.ts), and [conversation creation](../src/lib/server/chat/start-conversation.ts). Firebase setup follows the official [Android](https://firebase.google.com/docs/cloud-messaging/android/get-started) and [web](https://firebase.google.com/docs/cloud-messaging/web/get-started) guides.

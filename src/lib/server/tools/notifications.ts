@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+import { persistConversationState } from "../chat/state-engine"
 import { postUserNotification } from "../notifications/system-channel"
 import { llmString } from "../llm/strings"
 import { requiredStringArg, type BuiltinTool } from "./types"
@@ -19,11 +21,10 @@ export const notificationTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: ({ message }) => {
+		execute: async ({ message }, ctx) => {
 			const text = requiredStringArg(message, "message").trim()
-			const result = postUserNotification({
-				message: text,
-			})
+			const input = { message: text, dedupeKey: ctx?.invocationId ?? randomUUID(), now: Date.now() }
+			const result = await persistConversationState(() => postUserNotification(input), ctx?.signal)
 			return {
 				ok: true,
 				text: llmString("tool_results.notification.sent"),

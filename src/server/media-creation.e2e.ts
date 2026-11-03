@@ -129,19 +129,18 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	const catalog = (await catalogResponse.json()) as MediaGenerationCatalog
 	expect(catalog.models.filter((m) => m.kind === "image")).toHaveLength(3)
 	expect(catalog.models.filter((m) => m.kind === "video")).toHaveLength(2)
-	expect(catalog.models.find((m) => m.id === "qwen-image-2.1")?.references.images).toBe(10)
+	expect(catalog.models.find((m) => m.id === "qwen-image-2.1")?.references.images).toBe(0)
 	const input = {
 		requestId: randomUUID(),
 		kind: "image",
 		model: "krea",
 		prompt: "Olive tree",
 		parameters: { width: 512, height: 512, steps: 8 },
-		references: { images: [photo.id] },
 	}
 	for (const bad of [
 		{ ...input, parameters: { width: 513 } },
 		{ ...input, parameters: { include_audio: true } },
-		{ ...input, references: { images: ["/etc/passwd"] } },
+		{ ...input, references: { images: [photo.id] } },
 		{ ...input, references: "bad" },
 		{ ...input, kind: "video", model: "wan-remix", references: {} },
 	])
@@ -157,7 +156,6 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
 	const stored = executed.find((j) => j.id === job.id)!
 	expect(stored.owner.sessionId).toBeUndefined()
-	expect(stored.args.reference_paths).toEqual([expect.stringContaining(photo.id)])
 	const other = await browser.newContext({
 		baseURL: new URL(accepted.url()).origin,
 	})
@@ -200,6 +198,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await page.goto("/app/media")
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	const dialog = page.getByRole("dialog")
+	expect(await dialog.getByRole("button", { name: "Reference files", exact: true }).count()).toBe(0)
 	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Misty forest from the library")
 	await dialog.getByRole("button", { name: "Generation options", exact: true }).click()
 	await dialog.getByLabel("Steps", { exact: true }).fill("8")
@@ -297,4 +296,23 @@ it("shows request preparation and submission failures without uncaught errors, p
 		await page.unrouteAll({ behavior: "wait" })
 		page.off("pageerror", onError)
 	}
+})
+
+it("starts a fresh video request each time an image card action is opened", async () => {
+	await page.goto("/app/media")
+	const action = page.getByRole("button", { name: "Create video from reference.png", exact: true })
+	await action.click()
+	const dialog = page.getByRole("dialog")
+	await dialog.getByRole("button", { name: "Create video", exact: true }).waitFor()
+	await dialog.locator(".mantine-SegmentedControl-label").filter({ hasText: "Image" }).click()
+	await dialog.getByRole("button", { name: "Create image", exact: true }).waitFor()
+	await page.keyboard.press("Escape")
+	await dialog.waitFor({ state: "hidden" })
+	await action.click()
+	await dialog.getByRole("button", { name: "Create video", exact: true }).waitFor()
+	await dialog.getByRole("combobox", { name: "Starting image", exact: true }).waitFor()
+	await dialog.locator(".mantine-Pill-label").filter({ hasText: "reference.png" }).waitFor()
+	await dialog.getByRole("textbox", { name: "Prompt", exact: true }).fill("Animate this source")
+	await expect.poll(() => dialog.getByRole("button", { name: "Create video", exact: true }).isEnabled()).toBe(true)
+	await page.keyboard.press("Escape")
 })

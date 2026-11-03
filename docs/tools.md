@@ -88,8 +88,9 @@ reason; opening it retries connection without disturbing healthy servers.
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).
 - Models: `inner_thought_start` to start a full private thought from a foreground conversation. Mechanical identity-image selection uses `select_identity_references`. See [subconscious model](subconcious.md).
-- Email: the focused Himalaya command set and reply/tag helpers.
-  See [Himalaya](himalaya.md).
+- Email: the configured Evolution MCP provides account/folder discovery, search,
+  reading, sending, message organization, and attachments. Discover its current
+  tools and their schemas through `tools_list`.
 - Notifications/status/identity: messages in the web Notifications conversation, visible assistant status, and
   reviewed identity proposals. See [notifications](notifications.md) and [identity](identity.md).
 

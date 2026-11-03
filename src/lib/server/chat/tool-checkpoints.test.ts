@@ -7,6 +7,7 @@ import { readCheckpointRecord, removeCheckpointRecord } from "./runtime-records"
 import { createHash } from "node:crypto"
 
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { fixtureIteration } from "../tools/workflows/test-support"
 import { WorkflowStore } from "../tools/workflows/store"
 import { boundedResultText, projectToolResult, resultContextBudget } from "../tools/result-context"
 import { readStoredToolResult, materializeToolResult } from "./tool-result-files"
@@ -260,8 +261,7 @@ describe("durable bounded tool context", () => {
 			data: { output: "😀α漢".repeat(2_000) },
 			attachments: [{ assetId: "asset", alt: "saved" }],
 		}
-		workflows.ensure(job.id, 0)
-		workflows.finish(job.id, 0, "succeeded", result)
+		fixtureIteration(store, job.id, 0, "succeeded", result)
 		const rows = workflows.contextPage(job.id, 0, 100)
 		expect(rows[0].result?.ok).toBe(true)
 		expect(Buffer.byteLength(JSON.stringify(rows))).toBeLessThan(1_024)

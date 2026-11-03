@@ -10,8 +10,9 @@ import (
 )
 
 type jobStore struct {
-	files     *jobFiles
-	completed []any
+	queueGuard *Object
+	files      *jobFiles
+	completed  []any
 }
 
 func jobUUID() (string, error) {

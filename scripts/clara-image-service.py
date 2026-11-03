@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from clara_gpu_router import ROUTER, run_media
-from clara_krea import ANATOMY_LORAS, KREA_MODELS, krea_workflow
+from clara_krea import DEFAULT_LORAS, KREA_MODELS, krea_workflow
 from clara_media_cleanup import remove_render_files, render_input_pattern
 
 MODEL = "qwen-image-2.1-UC-int8_convrot.safetensors"
@@ -110,6 +110,10 @@ def normalize(data):
     if style:
         if model not in KREA_MODELS or not isinstance(style, dict):
             raise ValueError("Style LoRAs require a Krea model")
+        if style.get("filename") in tuple(filename for filename, _ in DEFAULT_LORAS):
+            raise ValueError(
+                "Default adapters are always enabled for Krea; choose a separate style adapter"
+            )
         import re
 
         if (
@@ -120,10 +124,6 @@ def normalize(data):
             or not 0 <= style["strength"] <= 2
         ):
             raise ValueError("Invalid Krea style adapter")
-        if style["filename"] in {filename for filename, _ in ANATOMY_LORAS}:
-            raise ValueError(
-                "Anatomy adapters are always enabled for Krea; choose a separate style adapter"
-            )
         result["style"] = style if style["strength"] > 0 else None
     reid = data.get("reid_strength", 1)
     if type(reid) not in (float, int) or not math.isfinite(reid) or not 0 <= reid <= 2:
@@ -425,9 +425,9 @@ class ImageService:
         if is_krea and not getattr(self, "krea_runtime", None):
             raise ValueError("Krea CUDA runtime is not provisioned; no job submitted")
         if is_krea and any(
-            not (runtime / "models/loras" / filename).is_file() for filename, _ in ANATOMY_LORAS
+            not (runtime / "models/loras" / filename).is_file() for filename, _ in DEFAULT_LORAS
         ):
-            raise ValueError("Krea anatomy adapters are not installed; no job submitted")
+            raise ValueError("Krea default adapters are not installed; no job submitted")
         if (
             settings.get("style")
             and not (runtime / "models/loras" / settings["style"]["filename"]).is_file()

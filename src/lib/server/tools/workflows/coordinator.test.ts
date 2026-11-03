@@ -1,25 +1,44 @@
+import { fixtureIteration } from "./test-support"
 import { closeJobFiles } from "../jobs/files"
 import { testJobStore, readJobStoreInFreshProcess } from "../jobs/test-support"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import { ToolJobStore } from "../jobs/store"
-import { WorkflowCoordinator, type WorkflowBackend } from "./coordinator"
-import { parseWorkflow, renderPrompt, substitute } from "./spec"
+import { WorkflowCoordinator } from "./coordinator"
+import { FileChatStore } from "../../chat/file-store"
+import { fixtureRunRecord } from "../../chat/file-test-support"
+import { conversationStateQuery } from "../../chat/state-engine"
+import { textContent } from "@clara/shared"
+import type { Iteration } from "./store"
+import { parseWorkflow } from "./spec"
+import { workflowCall } from "./engine"
+const substitute = (value: unknown, context: Record<string, unknown>) => workflowCall("substitute", { value, context })
+const renderPrompt = (prompt: string, context: Record<string, unknown>) => workflowCall("render", { prompt, context })
 
 const dirs: string[] = []
 const signal = new AbortController().signal
-function setup(
-	path = ":memory:",
-	backend: WorkflowBackend = {
-		startAgent: () => Promise.resolve({ sessionId: "worker", queueId: 1 }),
-		agentResult: () => Promise.resolve(null),
-	},
-) {
+function setup(path = ":memory:") {
 	const jobs = testJobStore(path)
-	const workflow = new WorkflowCoordinator(jobs, backend)
+	const workflow = new WorkflowCoordinator(jobs)
 	return { jobs, workflow }
+}
+function completeWorker(jobs: ToolJobStore, row: Iteration, text = "done") {
+	const files = new FileChatStore(jobs.files.chats, "ari")
+	const claim = jobs.files.request<{ run: { runId: string } }>("queuePlan", {
+		sessionId: row.sessionId,
+		privateEnabled: true,
+	}).run
+	files.appendMessage(row.sessionId!, "assistant", textContent(text), { requestId: "run:" + claim.runId })
+	fixtureRunRecord(files, claim.runId, "Worker", row.sessionId, "done")
+	conversationStateQuery("queue", {
+		command: "finish",
+		directory: jobs.files.chats,
+		id: row.queueId,
+		runId: claim.runId,
+		status: "done",
+	})
 }
 function root(jobs: ToolJobStore, name: string, args: Record<string, unknown>, callId = "root") {
 	const job = jobs.create({
@@ -183,22 +202,18 @@ it.each([
 	const path = join(dir, "jobs")
 	const first = setup(path)
 	const job = root(first.jobs, name, args)
-	first.workflow.iterations.ensure(job.id, 0)
+	fixtureIteration(first.jobs, job.id, 0)
 	closeJobFiles(first.jobs.root)
 	const saved = readJobStoreInFreshProcess(first.jobs.root).checkpoints[job.id]
 	expect(saved).toHaveLength(1)
 	expect(saved[0].meta).toMatchObject({ index: 0, status: "queued", childId: null, sessionId: null })
 	expect(saved[0].result).toBeNull()
-	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 1 }))
-	const next = setup(path, {
-		startAgent,
-		agentResult: () => Promise.resolve({ status: "succeeded", result: { ok: true, text: "done" } }),
-	})
+	const next = setup(path)
 	expect(await next.workflow.poll(next.jobs.get(job.id)!, signal)).toBeNull()
 	const row = next.workflow.iterations.list(job.id)[0]
 	expect(row.status).toBe("running")
 	if (row.childId) succeed(next.jobs, row.childId)
-	else expect(startAgent).toHaveBeenCalledOnce()
+	else completeWorker(next.jobs, row)
 	expect(await next.workflow.poll(next.jobs.get(job.id)!, signal)).toMatchObject({ ok: true })
 	expect(next.workflow.iterations.list(job.id)[0].status).toBe("succeeded")
 })
@@ -211,8 +226,8 @@ it.each(["foreach", "repeat"])("starts the queued final slot of %s without repla
 	await workflow.poll(job, signal)
 	const firstChild = workflow.iterations.list(job.id)[0].childId!
 	succeed(jobs, firstChild)
-	workflow.iterations.finish(job.id, 0, "succeeded", jobs.get(firstChild)!.result!)
-	workflow.iterations.ensure(job.id, 1)
+	fixtureIteration(jobs, job.id, 0, "succeeded", jobs.get(firstChild)!.result)
+	fixtureIteration(jobs, job.id, 1)
 	expect(await workflow.poll(job, signal)).toBeNull()
 	const secondChild = workflow.iterations.list(job.id)[1].childId!
 	expect(jobs.get(secondChild)?.args).toEqual({ index: 1 })
@@ -223,7 +238,7 @@ it.each(["foreach", "repeat"])("starts the queued final slot of %s without repla
 it("does not start a recovered queued checkpoint after cancellation", async () => {
 	const { jobs, workflow } = setup()
 	const job = root(jobs, "repeat", { count: 1, body: { tool: "some_tool" } })
-	workflow.iterations.ensure(job.id, 0)
+	fixtureIteration(jobs, job.id, 0)
 	jobs.requestCancellation(job.id)
 	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: false, data: { cancelled: true } })
 	expect(jobs.list()).toHaveLength(1)
@@ -279,18 +294,14 @@ it("persists the repeat delay relative to completed work rather than sleeping in
 	expect(workflow.iterations.list(job.id)).toHaveLength(2)
 })
 it("waits for a tool-capable agent result and checkpoints its queue link once", async () => {
-	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 9 }))
-	const agentResult = vi.fn<WorkflowBackend["agentResult"]>(() => Promise.resolve(null))
-	const { jobs, workflow } = setup(":memory:", { startAgent, agentResult })
+	const { jobs, workflow } = setup()
 	const job = root(jobs, "spawn_clara_agent", { prompt: "use tools", system_prompt: "custom instructions" })
 	await workflow.poll(job, signal)
+	const first = workflow.iterations.list(job.id)[0]
 	await workflow.poll(job, signal)
-	expect(startAgent).toHaveBeenCalledOnce()
-	expect(workflow.iterations.list(job.id)[0]).toMatchObject({ sessionId: "worker", queueId: 9 })
-	agentResult.mockResolvedValue({
-		status: "succeeded",
-		result: { ok: true, text: "actual result", data: { session_id: "worker" } },
-	})
+	expect(workflow.iterations.list(job.id)).toEqual([first])
+	expect(first).toMatchObject({ sessionId: "system_worker_" + job.id + "_0", status: "running" })
+	completeWorker(jobs, first, "actual result")
 	expect(await workflow.poll(job, signal)).toMatchObject({ ok: true, text: "actual result" })
 })
 it("cancels without admitting new iterations and waits for in-flight outcomes", async () => {
@@ -307,6 +318,7 @@ it("rejects ancestor dependencies instead of leaving an iteration permanently qu
 	const { jobs, workflow } = setup()
 	const job = root(jobs, "repeat", { count: 1, body: { tool: "some_tool" } })
 	job.args.body = { tool: "some_tool", args: { _execution: { depends_on: [job.id] } } }
+	jobs.saveCheckpoint(job.id, { "args.json": job.args })
 	await workflow.poll(job, signal)
 	expect(await workflow.poll(job, signal)).toMatchObject({ ok: false })
 	expect(workflow.iterations.list(job.id)[0].result?.text).toContain("ancestor")
@@ -356,7 +368,7 @@ it("preserves reasoning choices in spawn_clara_agent and prompt loop specificati
 it("relinks an admitted child after interruption without creating another execution", async () => {
 	const { jobs, workflow } = setup()
 	const job = root(jobs, "foreach", { items: [1], body: { tool: "mutation" } })
-	workflow.iterations.ensure(job.id, 0)
+	fixtureIteration(jobs, job.id, 0)
 	const child = jobs.create({
 		name: "mutation",
 		args: {},
@@ -400,7 +412,7 @@ it("runs independent MAGI reviews sequentially, then sends their complete respon
 			text: index < 3 ? responses[index] : "CONSENSUS: approve\nTALLY: 2/3\nDISSENT: A source detail was lost.",
 		})
 	}
-	const resumed = new WorkflowCoordinator(jobs, { startAgent: vi.fn(), agentResult: vi.fn() })
+	const resumed = new WorkflowCoordinator(jobs)
 	expect(await resumed.poll(job, signal)).toMatchObject({ ok: true, data: { decision: "approve" } })
 	expect(jobs.children(job.id)).toHaveLength(4)
 })
@@ -446,7 +458,7 @@ it("resumes MAGI after an intermediate checkpoint without rerunning completed re
 		ok: true,
 		text: "VOTE: APPROVE\r\nREASONING: Original details retained.",
 	})
-	const resumed = new WorkflowCoordinator(jobs, { startAgent: vi.fn(), agentResult: vi.fn() })
+	const resumed = new WorkflowCoordinator(jobs)
 	await resumed.poll(job, signal)
 	const rows = resumed.iterations.list(job.id)
 	expect(rows).toHaveLength(2)
@@ -473,4 +485,72 @@ it("preserves a failed MAGI reviewer without interpreting the failure as a vote"
 	expect(outcome).toMatchObject({ ok: false, data: { decision: "error" } })
 	expect(outcome?.text).toContain("Model temporarily unavailable")
 	expect(workflow.iterations.list(job.id)).toHaveLength(3)
+})
+
+it("preserves a missing worker completion record and resumes after repair without another admission", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "spawn_clara_agent", { prompt: "Saved worker" })
+	await workflow.poll(job, signal)
+	const row = workflow.iterations.list(job.id)[0]
+	completeWorker(jobs, row, "Saved response")
+	const files = new FileChatStore(jobs.files.chats, "ari")
+	let saved: unknown
+	files.update(row.sessionId!, (chat) => {
+		saved = chat.state!.runs
+		chat.state!.runs = {}
+	})
+	const before = files.read(row.sessionId!)
+	await expect(workflow.poll(jobs.get(job.id)!, signal)).rejects.toThrow("completion record is unavailable")
+	expect(files.read(row.sessionId!)).toEqual(before)
+	expect(workflow.iterations.list(job.id)[0].status).toBe("running")
+	files.update(row.sessionId!, (chat) => {
+		chat.state!.runs = saved as NonNullable<typeof chat.state>["runs"]
+	})
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: true, text: "Saved response" })
+	expect(workflow.iterations.list(job.id)).toHaveLength(1)
+})
+it.each([{ value: [1, true] }, { value: "A😀" }, { value: 3 }, { value: false }])(
+	"preserves object-rest arguments after typed root substitution $value",
+	async ({ value }) => {
+		const { jobs, workflow } = setup()
+		const job = root(jobs, "foreach", { items: [value], body: { tool: "fixture", args: { $loop: "item" } } })
+		await workflow.poll(job, signal)
+		expect(jobs.children(job.id)[0].args).toEqual({ ...Object(value) })
+	},
+)
+
+it("defers a missing accepted worker at the unlinked checkpoint and relinks only the saved receipt after repair", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "spawn_clara_agent", { prompt: "Accepted once" })
+	await workflow.poll(job, signal)
+	const row = workflow.iterations.list(job.id)[0]
+	const files = new FileChatStore(jobs.files.chats, "ari")
+	const path = files.path(row.sessionId!)
+	const source = readFileSync(path)
+	jobs.saveCheckpoint(job.id, {
+		"iterations/0/meta.json": {
+			index: 0,
+			status: "queued",
+			childId: null,
+			sessionId: null,
+			queueId: null,
+			hasResult: false,
+			resultPreview: null,
+			updatedAt: Date.now(),
+		},
+	})
+	rmSync(path)
+	await expect(workflow.poll(jobs.get(job.id)!, signal)).rejects.toThrow(
+		"Accepted worker conversation is unavailable",
+	)
+	expect(files.read(row.sessionId!)).toBeNull()
+	writeFileSync(path, source)
+	await workflow.poll(jobs.get(job.id)!, signal)
+	expect(workflow.iterations.list(job.id)[0]).toMatchObject({
+		sessionId: row.sessionId,
+		queueId: row.queueId,
+		status: "running",
+	})
+	completeWorker(jobs, row, "Only once")
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: true, text: "Only once" })
 })

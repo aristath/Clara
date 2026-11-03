@@ -18,23 +18,11 @@
 			"omit_if_default": true,
 			"description": "Choose retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration), or none for realism. Omit to use the recipe default, initially Art Deco watercolor; choose none for realism."
 		},
-		"reference_image": {
-			"type": "string",
-			"default": null,
-			"omit_if_default": true,
-			"description": "Image asset ID or local path to use as the appearance reference."
-		},
 		"style_strength": {
 			"type": "number",
 			"default": null,
 			"omit_if_default": true,
 			"description": "How strongly to apply the style: 0–2; 1 is normal, 0.7 is softer."
-		},
-		"reid_strength": {
-			"type": "number",
-			"default": null,
-			"omit_if_default": true,
-			"description": "How strongly to keep the reference person’s likeness: 0–2; 1 is normal."
 		},
 		"seed": {
 			"type": "integer",
@@ -82,13 +70,13 @@
 			"type": "boolean",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Record whether this is an explicit Krea image. Both anatomy adapters are always enabled, independently of this flag. Use nsfw to control sensitive-media classification."
+			"description": "Record whether this is an explicit Krea image. The standard Krea adapters load independently of this flag. Use nsfw for sensitive-media classification."
 		},
 		"nsfw": {
 			"type": "boolean",
 			"default": null,
 			"omit_if_default": true,
-			"description": "Mark intimate or sexually explicit media as NSFW. Independent of generation settings. Omit to inherit a marked source, otherwise false; use false to deliberately clear the marker."
+			"description": "Mark intimate or sexually explicit output as NSFW. Independent of generation settings. Defaults to false."
 		}
 	},
 	"playbook": "generate-clara-image",
@@ -100,9 +88,7 @@
 	"tool_call_args": {
 		"model": "$props.model",
 		"style": "$props.style",
-		"reference_image": "$props.reference_image",
 		"style_strength": "$props.style_strength",
-		"reid_strength": "$props.reid_strength",
 		"seed": "$props.seed",
 		"width": "$props.width",
 		"height": "$props.height",
@@ -114,5 +100,5 @@
 		"explicit": "$props.explicit",
 		"nsfw": "$props.nsfw"
 	},
-	"usage": "Use <image>Clara reading by a window</image> to draw and attach an image of me. For anime: <image style=\"retroanime\">Clara reading by a window</image>. Omit style for the recipe default, initially Art Deco watercolor; use style=\"none\" for realism.\nThe pipeline supplies my configured appearance; I do not repeat my face, hair, body or other identity details. I describe the scene, pose, clothing, lighting and framing I want, adding appearance details only for a deliberate change.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (Art Deco watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration). style=\"none\" also gives realism.\nUse entities='[]' for scenes without my identity. reference_image=\"ASSET_ID\" uses an existing image as an appearance reference.\nOptional: width and height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Krea also accepts style_strength and reid_strength (0–2; 1=normal). Omit these for normal settings. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen.\nKeep explicit=\"true\" for an explicit Krea image. Both anatomy adapters are always loaded, independently of explicit and style. The default explicit flag remains false.\nnsfw=\"true\" marks intimate/sexual media; false clears it. Omit to inherit a source’s NSFW marker. Classification only."
+	"usage": "Use <image>Clara reading by a window</image> to draw and attach an image of me. For anime: <image style=\"retroanime\">Clara reading by a window</image>. Omit style for the recipe default, initially Art Deco watercolor; use style=\"none\" for realism.\nThe pipeline supplies my configured appearance; I do not repeat my face, hair, body or other identity details. I describe the scene, pose, clothing, lighting and framing I want, adding appearance details only for a deliberate change.\nStyles: retroanime (retro anime), darkbrush (ink wash), dotmatrix (stipple dots), kidsdrawing (sketch), neondrip (abstract), rainywindow (rainy glass), softwatercolor (Art Deco watercolor), sunsetblur (soft blur), vintagetarot (tarot illustration). style=\"none\" also gives realism.\nUse entities='[]' for scenes without my identity.\nOptional: width and height (64–4096, multiples of 32), seed (-1=random), steps, guidance, negative_prompt. Krea also accepts style_strength (0–2; 1=normal). Omit these for normal settings. Models: krea (default), krea-lusty, qwen-image-2.1; use style=\"none\" with Qwen.\nUse explicit=\"true\" for an explicit Krea image. The standard Krea adapters are always loaded, independently of explicit and style. The default explicit flag remains false.\nnsfw=\"true\" marks intimate/sexual media; false clears it. Omit for the default classification. Classification only."
 }

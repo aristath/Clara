@@ -6,6 +6,8 @@ import "fmt"
 // storage interfaces. No format conversion or new storage artifacts are needed.
 func Run(request *Object) (any, error) {
 	switch str(request.Get("op")) {
+	case "workflow":
+		return workflowRequest(request), nil
 	case "autonomy":
 		return autonomy(request), nil
 	case "job":

@@ -15,13 +15,12 @@ export interface ImageGenerationInput {
 	steps: number
 	guidance: number
 	seed: number
-	references?: Buffer[]
+	sourceImage?: Buffer
 	transparentBackground?: boolean
 	sampler?: string
 	scheduler?: string
 }
 
-export const MAX_IMAGE_REFERENCES = 10
 const MAX_IMAGE_REQUEST_BYTES = 512 * 1024 * 1024
 
 interface Job {
@@ -77,8 +76,6 @@ export async function generateImage(
 
 	try {
 		signal.throwIfAborted()
-		if ((input.references?.length ?? 0) > MAX_IMAGE_REFERENCES)
-			throw new Error("Qwen-Image-2.1 supports at most 10 references")
 		interface Capabilities {
 			model?: { name?: string }
 			backend?: string
@@ -112,8 +109,8 @@ export async function generateImage(
 				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
 		)
 			throw new Error("Image backend runtime mismatch: expected the RTX 3090 Krea CUDA pipeline")
-		if (input.references?.length && capabilities.features?.ref_images === false)
-			throw new Error("Image backend does not support reference images")
+		if (input.sourceImage && capabilities.features?.ref_images === false)
+			throw new Error("Image backend does not support image editing")
 		if (input.sampler && !capabilities.samplers?.includes(input.sampler))
 			throw new Error("Unsupported image sampler")
 		if (input.scheduler && !capabilities.schedulers?.includes(input.scheduler))
@@ -140,7 +137,7 @@ export async function generateImage(
 			seed: input.seed,
 			batch_count: 1,
 			output_format: "png",
-			ref_images: (input.references ?? []).map((reference) => reference.toString("base64")),
+			ref_images: input.sourceImage ? [input.sourceImage.toString("base64")] : [],
 			strength: 1,
 			sample_params: {
 				sample_method: input.sampler ?? "euler",

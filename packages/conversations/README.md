@@ -13,7 +13,11 @@ format. Atomic publication uses temporary files that are removed after writing.
 
 The package owns the Markdown codec, action encoding, document access and
 publication, archive placement, revisions, message ID allocation and lexical search. It also owns the tool-job ledger, call deduplication, dependency admission,
-interrupted-job recovery decisions, workflow checkpoints and failure/resume acknowledgements.
+interrupted-job recovery decisions, workflow coordination and failure/resume acknowledgements.
+Workflow parsing, typed substitution, iteration admission/linkage, worker outcomes,
+stopping, cancellation, aggregation and MAGI decisions use the same job/queue
+owner and canonical conversation files. Core retains execution and live signals;
+no additional service or durable format is introduced.
 The same owner implements autonomy schedule transitions, due ordering and fairness,
 rest deduplication, completion decisions, session selection/rotation, and private
 Markdown topic operations. Foreground follow-up validation, deduplication,
@@ -38,6 +42,14 @@ continuation bookkeeping. Core supplies fingerprint-bound live content for
 streaming source messages and presents selected contributions as runtime
 observations. Interrupted creation and delivery reuse the existing conversation
 records, with no companion transcript or delivery ledger.
+
+Notifications share this owner: message publication/deduplication/recent selection,
+subscription registration and profile transfers, binding checks, ordered delivery
+selection, retry decisions and guarded acknowledgement. The existing Notifications
+Markdown chat and per-profile `push.json` remain authoritative. Core supplies
+current authenticated facts, public reply tokens, timers and Firebase SDK calls.
+Provider results are retained through local publication recovery. No new executable,
+message history or delivery ledger is introduced.
 
 Core retains native directory observations through worker replacement. Topic
 mutations retain a native fingerprint until publication is acknowledged, so a
@@ -108,3 +120,18 @@ all other captured values and bytes must remain identical. Real-process tests ki
 the worker before/after acceptance, claim, retry and both run-registration writes.
 The original TS source also reproduces cleared/deleted sends being recreated after
 a lost acknowledgement; native regressions retain compact receipts to prevent it.
+
+`testdata/workflow-predecessor.json` captures twenty actual TypeScript workflow
+scenarios at `429f9d5c`, before replacement, including direct children, worker
+conversations, queue/run linkage, and canonical bytes/modes. The boundary fixture
+`workflow-values-predecessor.json` was captured from the same original sources.
+The original captures remain unchanged. Regressions intentionally correct late
+polling admitting children after completion, missing run/checkpoint outcomes
+becoming successful results, and lost admission replies failing to activate the
+saved worker. Missing state defers recovery instead of repeating accepted work.
+
+`testdata/notifications-predecessor.json` covers notification results, canonical
+Markdown/registry bytes, registration renewal/transfer, retry timing and Firebase
+payloads. Application recovery checks interrupt the actual worker around publication,
+registration, unsubscribe and settlement, and repair unavailable acknowledgement
+storage without repeating provider sends.

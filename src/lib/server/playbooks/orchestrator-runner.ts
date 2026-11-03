@@ -446,7 +446,7 @@ export async function* runOrchestrator(
 									sessionId: toolPermissionScope.sessionId,
 									workspace,
 								},
-								resources: executionResources(name, args, currentUserId()),
+								resources: executionResources(name, currentUserId()),
 								dependencies: [],
 								signal,
 							}),

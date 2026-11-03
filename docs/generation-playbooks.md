@@ -18,24 +18,22 @@ Each generation recipe defines `default_subjects`. Omitted `entities` inherits
 that list; explicit `[]` adds no identity text. When text identity is needed,
 unknown subjects fail rather than
 borrowing Clara's identity. Images and videos save the actual identity description
-and recipe hash used. There is no automatic identity/home image selection and no
-fixed anime style. The old seed-image `count` input is retired for both pipelines.
+and recipe hash used.
 
 ## Images
 
 The editable `generate-clara-image/recipe.json` defines the default model, model
 sampling defaults, default style and adapter strengths. Initially Krea is the
-default, with both anatomy adapters always enabled and `softwatercolor`
+default, with Realism Engine 0.7 followed by Penetration Control v4 at 1.0 always enabled and `softwatercolor`
 (Art Deco watercolor) as its default style at strength 1. The `explicit` flag
-remains available independently of adapter loading; sensitive-media hiding still
+is independent of adapter loading; sensitive-media hiding still
 uses `nsfw`. `model` can choose `krea`, `krea-lusty` or `qwen-image-2.1`.
 `style` chooses an adapter from `styles.json`; its trigger phrase is appended
-without rewriting the scene. `style: "none"` disables styling. Krea loads ReID
-when an explicit reference is supplied; references are optional for generation.
+without rewriting the scene. `style: "none"` disables styling.
 
-Use `reference_image` as an owned asset ID or local path, or ordered
-`reference_paths` for explicit references. Width, height, steps, guidance, seed,
-sampler/scheduler, negative prompt, style_strength and reid_strength can override
+Generation uses text inputs only. To edit an image, use `edit_image` with one
+required `input_path` and an instruction. Width, height, steps, guidance, seed,
+sampler/scheduler, negative prompt and style_strength can override
 the recipe. Seed `-1` means random. See [image generation](images.md).
 
 ```json
@@ -69,22 +67,17 @@ and tiled VAE decoding controls. MiniMax retains generated audio, fixed 24 fps
 and ordered image/video/audio reference controls. Its Ref2VA checkpoint does not
 anchor endpoints. See [video generation](videos.md) for every option and examples.
 
-`<image>`, `<edit-image>` and `<video>` pass only explicit overrides, so omitted
+`<image>`, `<edit_image>` and `<video>` pass only explicit overrides, so omitted
 values continue to follow editable playbook defaults.
 
-Existing installations with user playbook copies also need their saved image
-recipe's `default_style` set to `softwatercolor` and the video playbook's identity
-selection/composition updated. Preserve other saved settings (including output
-sizes, identity text, prompt guidance and sensitive-media flags). Changes to core
-files alone do not replace those user overrides. The image service and Clara
-application code must also be released for unconditional adapters and the raw
-animation-tool guard to take effect.
+User playbook files override bundled files. Edit the effective files when changing
+defaults or workflows, preserving unrelated customizations.
 
 ## Explicit reference selectors
 
-The independent `identity-seeds` and `generation-references` playbooks remain
-available to callers that deliberately want media-library references. They are
-not called automatically by the image/video pipelines.
+The `identity-seeds` playbook selects owned library images.
+`generation-references` plans visual references for MiniMax video generation.
+Call these explicitly when needed.
 
 `identity-seeds` searches the caller's owned `identity-seed` image catalog for a
 specified `person` (default Clara), then uses the subconscious model to select `count` distinct
@@ -95,7 +88,7 @@ caller’s ordering preserved. It never borrows another user’s assets.
 
 `generation-references` resolves explicit reference entities configured in
 [data/reference-entities.json](../data/reference-entities.json) and caller-owned
-overrides, plans image slots, optionally selects a home reference, and returns
+overrides, plans up to nine image slots for a video, optionally selects a home reference, and returns
 ordered reference IDs and prompt roles. These explicit reference contracts are
 separate from `visual-identity` text recipes.
 

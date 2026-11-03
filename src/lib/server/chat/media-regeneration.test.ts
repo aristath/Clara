@@ -18,8 +18,6 @@ const image = (): MediaProvenance => ({
 		scheduler: "simple",
 		identities: [{ subject: "Clara", description: "Saved identity" }],
 		style: { id: "anime", strength: 0.7 },
-		reid: { strength: 0.4 },
-		reference_paths: ["/saved/reference.png"],
 		explicit: true,
 	},
 })
@@ -37,23 +35,27 @@ it("replays saved image inputs with a random seed without mutating the original"
 			steps: 8,
 			style: "anime",
 			style_strength: 0.7,
-			reid_strength: 0.4,
-			reference_paths: ["/saved/reference.png"],
 			identities: [{ subject: "Clara", description: "Saved identity" }],
 			explicit: true,
 		},
 	})
 	expect(p).toEqual(before)
 })
-it("keeps image edits' instructions and references instead of editing the output itself", () => {
+it("keeps image edits' instruction and source instead of editing the output itself", () => {
 	const p = image()
 	p.tool = "edit_image"
 	p.parameters!.instruction = "Make the sky blue"
 	p.parameters!.input_path = "/original.png"
-	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({
-		prompt: "Make the sky blue",
-		input_path: "/original.png",
+	expect(mediaRegenerationInput("image/png", p)).toMatchObject({
+		name: "edit_image",
+		args: { instruction: "Make the sky blue", input_path: "/original.png" },
 	})
+})
+it("cannot regenerate an edit without its saved source", () => {
+	const p = image()
+	p.tool = "edit_image"
+	p.parameters!.instruction = "Make the sky blue"
+	expect(canRegenerateMedia("image/png", p)).toBe(false)
 })
 it("does not adopt today's style or anatomy defaults for an unstyled image", () => {
 	const p = image()
