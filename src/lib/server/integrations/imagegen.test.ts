@@ -1,5 +1,6 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { generateImage } from "./imagegen"
+import { generateImage, type ImageSubmission } from "./imagegen"
 
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
@@ -242,4 +243,92 @@ describe("Qwen image job client", () => {
 		await expect(generateImage(input, { signal: AbortSignal.abort() })).rejects.toThrow()
 		expect(fetch).not.toHaveBeenCalled()
 	})
+})
+
+it("records submission before POST and the accepted job before polling", async () => {
+	let state: ImageSubmission | null = null
+	const writes: ImageSubmission[] = []
+	const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((url, init) => {
+		if ((url instanceof Request ? url.url : url.toString()).endsWith("/capabilities"))
+			return Promise.resolve(json(capabilities))
+		if (init?.method === "POST") {
+			expect(state).toEqual({ started: true })
+			return Promise.resolve(json({ id: "job_1" }))
+		}
+		expect(state).toEqual({ started: true, jobId: "job_1" })
+		return Promise.resolve(json(completed))
+	})
+	vi.stubGlobal("fetch", fetch)
+	await generateImage(input, {
+		submission: {
+			get: () => state,
+			set: (value) => {
+				state = value
+				writes.push(value)
+			},
+		},
+	})
+	expect(writes).toEqual([{ started: true }, { started: true, jobId: "job_1" }])
+})
+it("resumes an accepted image job without another POST", async () => {
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(json(capabilities))
+		.mockResolvedValueOnce(json(completed))
+	vi.stubGlobal("fetch", fetch)
+	const set = vi.fn<(value: ImageSubmission) => void>()
+	expect(
+		(await generateImage(input, { submission: { get: () => ({ started: true, jobId: "job_1" }), set } })).jobId,
+	).toBe("job_1")
+	expect(fetch.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true)
+	expect(set).not.toHaveBeenCalled()
+})
+it("preserves an interrupted submission without an ID instead of sending it twice", async () => {
+	const fetch = vi.fn()
+	vi.stubGlobal("fetch", fetch)
+	await expect(
+		generateImage(input, { submission: { get: () => ({ started: true }), set: vi.fn() } }),
+	).rejects.toThrow("Submission may have been accepted")
+	expect(fetch).not.toHaveBeenCalled()
+})
+it("clears the submission marker after a definite admission rejection", async () => {
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(json(capabilities))
+		.mockResolvedValueOnce(json({ error: "bad dimensions" }, 422))
+	vi.stubGlobal("fetch", fetch)
+	const set = vi.fn<(value: ImageSubmission) => void>()
+	await expect(generateImage(input, { submission: { get: () => null, set } })).rejects.toThrow("422")
+	expect(set.mock.calls.map(([value]) => value)).toEqual([{ started: true }, { started: false }])
+})
+
+it("leaves an accepted backend job intact during service shutdown", async () => {
+	const abort = new AbortController()
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(json(capabilities))
+		.mockResolvedValueOnce(json({ id: "job_1" }))
+		.mockImplementationOnce(() => {
+			const shutdown = new RuntimeShutdownError()
+			abort.abort(shutdown)
+			throw shutdown
+		})
+	vi.stubGlobal("fetch", fetch)
+	const set = vi.fn<(value: ImageSubmission) => void>()
+	await expect(
+		generateImage(input, { signal: abort.signal, submission: { get: () => null, set } }),
+	).rejects.toBeInstanceOf(RuntimeShutdownError)
+	expect(set).toHaveBeenLastCalledWith({ started: true, jobId: "job_1" })
+	expect(
+		fetch.mock.calls.some(([url]) => (url instanceof Request ? url.url : url.toString()).includes("/cancel")),
+	).toBe(false)
+})
+
+it("preserves a damaged submission marker instead of treating it as unsubmitted", async () => {
+	const fetch = vi.fn()
+	vi.stubGlobal("fetch", fetch)
+	await expect(
+		generateImage(input, { submission: { get: () => ({}) as ImageSubmission, set: vi.fn() } }),
+	).rejects.toThrow("checkpoint is damaged")
+	expect(fetch).not.toHaveBeenCalled()
 })

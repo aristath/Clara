@@ -307,7 +307,7 @@ mechanisms are described under recovery below.
 
 `playbook.js` is the body of an async function. Top-level `await` is supported.
 The runtime injects `prompt`, `run`, `tool`, `toolResult`, `runPlaybook`, `finish`,
-`magi`, `playbook`, `process`, and `console`, as well as CommonJS `require`,
+`imageSource`, `renderImage`, `magi`, `playbook`, `process`, and `console`, as well as CommonJS `require`,
 `module`, `exports`, `__filename`, and `__dirname`. Write the async function body
 directly, without wrapping it in an exported function. Use `require` for
 libraries in that body; static ESM `import` declarations belong in `.mjs`
@@ -485,16 +485,31 @@ With `{ durable: true }`, it executes through Clara's existing tool-job ledger
 in wait mode. The call identity is stable across recovery: completed jobs return
 their saved result, and started jobs with uncertain external outcomes are not
 submitted again. Existing tool permissions and host resource reservations
-apply. An uncertain image job fails the image playbook and preserves the
+apply. An uncertain image job returns a negative structured result and preserves the
 available receipt for inspection; it does not trigger another generation.
 
 Call `await finish(result)` as the final helper to preserve its structured data
-and attachments in the durable output. Failed results cannot finish successfully.
-The result shape is `{ ok: true, text: "...", data?: {...}, attachments?: [...],
+and attachments in the durable output. A negative result retains `ok: false` and
+its recovery details, even though the script completed.
+The result shape is `{ ok: boolean, text: "...", data?: {...}, attachments?: [...],
 artifacts?: [...] }`; passing through a successful `toolResult` preserves its
 existing attachments. `finish` records output but does not stop JavaScript:
 later helpers can still replace the final output. Use `return` after it if
 there is no further work.
+
+### Image workflow helpers
+
+`imageSource(input_path)` resolves one owned asset or local image and returns its
+path and dimensions. The image playbook uses this
+to choose edit dimensions. Source bytes remain in Core.
+
+`renderImage(request)` is private to `generate-clara-image`. The playbook passes
+a fully prepared model filename, prompt, sampling settings, optional style and
+one edit source. Core dispatches a durable render job, reserves the host GPU,
+saves the PNG and returns its structured tool result. It records submission
+state before POST and the backend job ID before polling. Recovery observes that
+job or reuses its already saved asset; it never submits an uncertain action again.
+Both helpers checkpoint their results and enforce the caller's image permissions.
 
 ### `magi(file, options)`
 

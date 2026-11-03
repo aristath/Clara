@@ -18,7 +18,12 @@ it.skipIf(!testConfig.shortcodeModel_URL)(
 				id: "sc-image",
 				name: "run_playbook",
 				args: { playbook_id: "generate-clara-image" },
-				shortcode: { name: "image", raw: "<image>The kitchen at dusk</image>", revision: "v1", notes: [] },
+				shortcode: {
+					name: "illustration",
+					raw: "<illustration>The kitchen at dusk</illustration>",
+					revision: "v1",
+					notes: [],
+				},
 			},
 			{
 				type: "tool_result",
@@ -30,7 +35,7 @@ it.skipIf(!testConfig.shortcodeModel_URL)(
 		const instruction = shortcodeInstructions([
 			{
 				revision: "v1",
-				recipe: validateRecipe("image", {
+				recipe: validateRecipe("illustration", {
 					description: "Generate an image",
 					has_content: true,
 					playbook: "generate-clara-image",

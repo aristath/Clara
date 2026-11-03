@@ -76,8 +76,10 @@ vi.mock("../../integrations/mcp-pool", () => ({
 		}),
 }))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
-vi.mock("../../integrations/imagegen", () => ({
-	generateImage: () => Promise.resolve({ buffer: Buffer.from("fake-image"), jobId: "image-job" }),
+vi.mock("../playbooks", async (original) => ({
+	...(await original<typeof import("../playbooks")>()),
+	executeToolPlaybook: () =>
+		Promise.resolve({ ok: true, text: "Generated image", attachments: [{ assetId: "worker-image" }] }),
 }))
 vi.mock("../../chat/assets", async (original) => ({
 	...(await original<typeof import("../../chat/assets")>()),

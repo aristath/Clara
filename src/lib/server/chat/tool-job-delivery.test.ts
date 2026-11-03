@@ -107,7 +107,7 @@ it.each([false, true])(
 						args: {},
 						shortcode: {
 							name: "image",
-							raw: "<image>Test</image>",
+							raw: "<illustration>Test</illustration>",
 							revision: "v1",
 							notes: [],
 							continue_on_result: continueOnResult,

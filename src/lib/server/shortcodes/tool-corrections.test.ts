@@ -4,7 +4,7 @@ import { recipeName, validateRecipe } from "./recipes"
 import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
 
 it("generates complete correction syntax from recipe properties even with a custom usage guide", async () => {
-	const recipe = validateRecipe("image", {
+	const recipe = validateRecipe("illustration", {
 		description: "Make an image",
 		usage: "Choose the scene you want to make.",
 		has_content: true,
@@ -23,9 +23,9 @@ it("generates complete correction syntax from recipe properties even with a cust
 	})
 	const result = inlineActionToolCorrection(recipe)
 	expect(result.ok).toBe(false)
-	expect(result.data).toEqual({ inline_element: "image", executed: false })
+	expect(result.data).toEqual({ inline_element: "illustration", executed: false })
 	expect(result.text).toContain("Nothing was executed")
-	expect(result.text).toContain("Minimal: <image>your content</image>")
+	expect(result.text).toContain("Minimal: <illustration>your content</illustration>")
 	expect(result.text).toContain('allowed=["warm","calm"]')
 	expect(result.text).toContain("width: number; default=null; omit to inherit")
 	expect(result.text).toContain(recipe.usage)
@@ -41,7 +41,7 @@ it("generates complete correction syntax from recipe properties even with a cust
 		() => undefined,
 		(call) => calls.push(call),
 	)
-	await parser.push(`<image ${attributes}>A garden</image>`)
+	await parser.push(`<illustration ${attributes}>A garden</illustration>`)
 	await parser.finish()
 	expect(calls).toHaveLength(1)
 	expect(calls[0].error).toBeUndefined()
@@ -100,7 +100,7 @@ it("escapes attribute data and refuses to repeat unrelated extra actions", () =>
 	)
 	expect(value.text).toContain('caption="A &quot;quote&quot; &amp; &lt;image/&gt;"')
 	expect(value.text).toContain(`settings='{"name":"O&apos;Brien"}'`)
-	const extra = inlineActionToolCorrection(recipe, "<notice/><image>unrelated action</image>")
+	const extra = inlineActionToolCorrection(recipe, "<notice/><illustration>unrelated action</illustration>")
 	expect(extra.text).not.toContain("unrelated action")
 	expect(extra.text).toContain("Minimal:")
 })

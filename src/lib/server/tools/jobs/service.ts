@@ -27,9 +27,10 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	if (!executor) {
 		executor = new ToolJobExecutor(getToolJobStore(), {
 			canStart: (job) => !initializing || !job.resources.length,
-			isCoordinator: (job) => isCoordinatorTool(job.name) || job.name === "run_playbook",
+			isCoordinator: (job) =>
+				isCoordinatorTool(job.name) || ["run_playbook", "generate_image", "edit_image"].includes(job.name),
 			canResume: (job) =>
-				job.name === "run_playbook" ||
+				["run_playbook", "generate_image", "edit_image", "image_render"].includes(job.name) ||
 				workflowNames.has(job.name) ||
 				job.name === "spawn_agent" ||
 				["generate_video", "generate_clara_animation"].includes(job.name),
@@ -91,7 +92,11 @@ export async function dispatchToolJob(input: ToolJobRequest): Promise<ToolResult
 	const job = enqueueToolJob(input)
 	const executor = getToolJobExecutor()
 	const abort = () => {
-		if (input.name === "run_playbook" && input.signal?.reason instanceof RuntimeShutdownError) return
+		if (
+			["run_playbook", "generate_image", "edit_image", "image_render"].includes(input.name) &&
+			input.signal?.reason instanceof RuntimeShutdownError
+		)
+			return
 		void executor
 			.cancel(job.id)
 			.catch((error: unknown) => console.error("Tool cancellation failed:", errorMessage(error)))
