@@ -20,15 +20,20 @@ let nativeCall: { name: string; arguments: string } | undefined
 const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
 const soundPlayback = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn(), wait: vi.fn().mockResolvedValue(undefined) }))
 const pulse = {
-	description: "Set a test status",
+	description: "Save a test presence",
 	has_content: false,
 	show_content: false,
-	props: { text: { type: "string", default: "Shortcode initial status" } },
-	tool_call: "set_status",
+	props: { text: { type: "string", default: "Shortcode initial presence" } },
+	tool_call: "presence_write",
 	tool_call_args: { text: "$props.text" },
 }
 async function api(path: string, init?: RequestInit) {
 	return fetch(baseURL + path, { ...init, headers: { cookie, "content-type": "application/json", ...init?.headers } })
+}
+async function latestPresenceText() {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { presenceStore } = await import("$lib/server/presence/store")
+	return runWithUserContext("ari", () => presenceStore().list(1).entries[0]?.text ?? "")
 }
 async function waitFor(check: () => Promise<boolean>) {
 	const deadline = Date.now() + 15000
@@ -181,7 +186,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(requests[0].tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 	const system = requests[0].messages[0].content as string
 	expect(system).toContain("Minimal: <pulse/>")
-	expect(system).toContain('default="Shortcode initial status"')
+	expect(system).toContain('default="Shortcode initial presence"')
 	expect(system).toContain("To create or change an inline element, use shortcode_recipes.")
 	expect(system).toContain('tools_list({"group":"shortcodes"}) if needed.')
 	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
@@ -194,9 +199,7 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(assistant.content.parts.find((p) => p.type === "tool_call")).toMatchObject({
 		shortcode: { name: "pulse", raw: "<pulse/>" },
 	})
-	await waitFor(async () =>
-		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode initial status"),
-	)
+	await waitFor(async () => (await latestPresenceText()) === "Shortcode initial presence")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
 	const jobsBefore = runWithUserContext("ari", () => getToolJobExecutor().store.list().length)
@@ -212,20 +215,18 @@ it("executes arbitrary JSON recipes, renders their projection in the browser, re
 	expect(runWithUserContext("ari", () => getToolJobExecutor().store.list().length)).toBe(jobsBefore)
 	writeFileSync(
 		join(directory, "shortcodes/pulse.json"),
-		JSON.stringify({ ...pulse, props: { text: { type: "string", default: "Shortcode updated status" } } }),
+		JSON.stringify({ ...pulse, props: { text: { type: "string", default: "Shortcode updated presence" } } }),
 	)
 	modelOutput = "<pulse"
 	const next = await send()
 	expect(await next.text()).not.toContain('"type":"error"')
 	expect(requests).toHaveLength(3)
-	expect(requests[2].messages[0].content).toContain('default="Shortcode updated status"')
+	expect(requests[2].messages[0].content).toContain('default="Shortcode updated presence"')
 	expect(requests[2].messages.some((message) => "tool_calls" in message)).toBe(false)
 	expect(requests[2].messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain(
 		'"kind":"inline_action_result","name":"pulse"',
 	)
-	await waitFor(async () =>
-		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode updated status"),
-	)
+	await waitFor(async () => (await latestPresenceText()) === "Shortcode updated presence")
 	await page.close()
 })
 
@@ -312,7 +313,7 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 	expect(actual).toHaveLength(2)
 	for (const request of actual) {
 		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
-		expect(request.messages[0].content).not.toContain('"set_status"')
+		expect(request.messages[0].content).not.toContain('"presence_write"')
 		expect(request.tools?.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
 		expect(request.tools?.some((t) => t.type === "function" && t.function.name === "tools_list")).toBe(true)
 	}
@@ -321,9 +322,9 @@ it("keeps harness backends hidden in an actual inline-action continuation reques
 		snapshot: { request: OpenAI.Chat.ChatCompletionCreateParams }
 	}
 	expect(preview.snapshot.request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
-	expect(preview.snapshot.request.tools?.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(
-		false,
-	)
+	expect(
+		preview.snapshot.request.tools?.some((t) => t.type === "function" && t.function.name === "presence_write"),
+	).toBe(false)
 })
 
 it.each(["pulse", 'pulse text="Recovered inline action"/'])(
@@ -368,9 +369,7 @@ it.each(["pulse", 'pulse text="Recovered inline action"/'])(
 		expect(correction?.content).toContain("Nothing was executed. The <pulse> inline element is available")
 		if (name === "pulse") expect(correction?.content).toContain("All properties are optional and have defaults")
 		else expect(correction?.content).toContain('Write: <pulse text="Recovered inline action"/>')
-		await waitFor(async () =>
-			JSON.stringify(await (await api("/api/status")).json()).includes("Recovered inline action"),
-		)
+		await waitFor(async () => (await latestPresenceText()) === "Recovered inline action")
 		await expect.poll(() => jobCount(sessionId)).toBe(0)
 		const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
 			role: string
@@ -821,7 +820,7 @@ it("manages recipe revisions through ordinary chat tools and uses the restored a
 		description: "Browser-managed action",
 		has_content: false,
 		show_content: false,
-		tool_call: "set_status",
+		tool_call: "presence_write",
 		tool_call_args: { text: "Managed browser action" },
 	}
 	const page = await context.newPage()
@@ -881,9 +880,7 @@ it("manages recipe revisions through ordinary chat tools and uses the restored a
 		await page.reload()
 		await page.getByText("Browser management works.", { exact: false }).waitFor()
 		await page.getByText("<managed-browser> ✓", { exact: true }).waitFor()
-		await waitFor(async () =>
-			JSON.stringify(await (await api("/api/status")).json()).includes("Managed browser action"),
-		)
+		await waitFor(async () => (await latestPresenceText()) === "Managed browser action")
 	} finally {
 		await page.close()
 	}

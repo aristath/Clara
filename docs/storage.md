@@ -16,7 +16,6 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 
 - `playbook-runtime/`: device-wide work requests, runs, step checkpoints, outputs and execution events. [Playbook storage](playbook-runtime-storage.md).
 - `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing in canonical records. [Authentication storage](authentication-storage.md).
-- `shared/status.json`: shared status text and timestamp. [Status storage](status.md).
 - `shared/settings.json`: device-wide settings. [Device settings](device-settings.md).
 - `shared/events/`: complete per-event/series JSON records, ID-range folders, allocation state, recovery operations and calendar automation delivery records. [Event storage](event-storage.md).
 - `shared/todos/`: per-task JSON, archive years, bounded allocation state, short-lived recovery operations, and todo automation delivery records. [Todo storage](todo-storage.md).

@@ -313,8 +313,7 @@ export function createRunToolExposure(input: {
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					(!workflowNames.has(name) && name !== "run_playbook" && name !== "propose_identity_edit") ||
-					name === "set_status"
+					!workflowNames.has(name) && name !== "run_playbook" && name !== "propose_identity_edit"
 						? (signal) =>
 								binding.execute(
 									normalized,

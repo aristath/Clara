@@ -418,7 +418,7 @@ function assistantWireMessages(
 	for (let index = 0; index < content.parts.length; index += 1) {
 		const part = content.parts[index]
 		if (part.type === "text") {
-			pendingText += part.text.trim()
+			pendingText += part.text
 			continue
 		}
 		if (part.type === "audio") {

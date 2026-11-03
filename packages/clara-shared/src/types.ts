@@ -164,10 +164,6 @@ export interface MediaLibraryPage {
 	total: number
 	sizeBytes: number
 }
-export interface ClaraStatus {
-	text: string
-	updatedAt: number
-}
 export type VoiceListeningMode = "disabled" | "wake" | "always-on"
 /** Ephemeral microphone state, separate from chat messages and saved drafts. */
 export interface VoiceListenerStatus {

@@ -3,7 +3,6 @@ import type { ReactNode, PointerEvent } from "react"
 import { lazy, Suspense, useRef, useState } from "react"
 import { SetHeaderActionsProvider } from "./header-actions"
 import { NavDrawer } from "./NavDrawer"
-import { ClaraPresence } from "./ClaraPresence"
 import { TopBar } from "./TopBar"
 import { SystemBar } from "./SystemBar"
 import "./shell.css"
@@ -58,12 +57,7 @@ export function AppShell({
 		<div className={`app-frame${terminalOpen ? " terminal-open" : ""}`}>
 			<TopBar
 				title={title}
-				presence={
-					<>
-						<ClaraPresence />
-						<LiveConnectionStatus />
-					</>
-				}
+				connection={<LiveConnectionStatus />}
 				dark={dark}
 				onOpenNav={() => setNavOpen(true)}
 				onToggleTheme={onToggleTheme}

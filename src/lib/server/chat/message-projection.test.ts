@@ -33,7 +33,7 @@ describe("model-facing source observations", () => {
 				role,
 				created_at: "2026-10-30T04:15:00Z",
 			})
-			expect(wire[1]).toEqual({ role, content: role === "assistant" ? content.trim() : content })
+			expect(wire[1]).toEqual({ role, content })
 			expect(messageReference(wire[0])).toEqual(messageReference(wire[1]))
 			expect(withoutMessageReference(wire[1])).toBe(wire[1])
 			expect(source.content).toBe(content)

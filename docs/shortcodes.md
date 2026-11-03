@@ -74,7 +74,7 @@ For example, `@/shortcodes/note.json`:
 
 ```json
 {
-  "description": "Set my current status while I write.",
+  "description": "Save a private inner state.",
   "enabled": true,
   "has_content": true,
   "show_content": false,
@@ -85,7 +85,7 @@ For example, `@/shortcodes/note.json`:
       "description": "Optional framing for another argument."
     }
   },
-  "tool_call": "set_status",
+  "tool_call": "presence_write",
   "tool_call_args": {
     "text": "$content"
   },

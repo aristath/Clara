@@ -19,7 +19,6 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { ToolJobExecutor } from "../tools/jobs/executor"
 import { testJobStore } from "../tools/jobs/test-support"
 import { normalizeContent, contentText, parseChatStreamLine, appendChatMessagePart, textContent } from "@clara/shared"
-import { readClaraStatus } from "../status/store"
 import { loadShortcodeSnapshot } from "./snapshot"
 import { ShortcodeStore } from "./store"
 import { callBuiltinTool } from "../tools/registry"
@@ -37,14 +36,14 @@ const lease = {
 	release: () => Promise.resolve(),
 }
 const definition = {
-	description: "Set a status",
+	description: "Save a private state",
 	has_content: true,
 	show_content: false,
 	props: {},
-	tool_call: "set_status",
+	tool_call: "presence_write",
 	tool_call_args: { text: "$content" },
 }
-async function invocation(text = "Shortcode integration status"): Promise<ShortcodeInvocation> {
+async function invocation(text = "Shortcode integration presence"): Promise<ShortcodeInvocation> {
 	let invocation: ShortcodeInvocation | undefined
 	const parser = new ShortcodeParser(
 		[{ recipe: validateRecipe("signal", definition), revision: "version" }],
@@ -67,7 +66,7 @@ function context(denied = false) {
 		permissionScope: {
 			profile: "chat",
 			settings: denied
-				? { toolPermissions: { profiles: { chat: { default: "allow", tools: { set_status: "deny" } } } } }
+				? { toolPermissions: { profiles: { chat: { default: "allow", tools: { presence_write: "deny" } } } } }
 				: {},
 			sessionId: id,
 		},
@@ -170,7 +169,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 	})
 	it("corrects a native collision without a job while the matching element executes its real backend", async () => {
 		const input = context()
-		const recipe = validateRecipe("set_status", definition)
+		const recipe = validateRecipe("presence_write", definition)
 		const snapshot = { recipe, revision: "collision" }
 		input.toolExposure.setInlineActions!([snapshot])
 		const native = await executeToolCalls({
@@ -181,7 +180,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 					id: "native-status",
 					type: "function",
 					function: {
-						name: "set_status",
+						name: "presence_write",
 						arguments: '{"text":"do not execute","_execution":{"mode":"async"}}',
 					},
 				},
@@ -193,10 +192,10 @@ describe("shortcode execution through real tools and persisted chat", () => {
 				.store.list()
 				.filter((j) => j.owner.runId === input.run.id),
 		).toHaveLength(0)
-		input.toolExposure.completeStep!(["set_status"])
+		input.toolExposure.completeStep!(["presence_write"])
 		const visible = input.toolExposure
 			.visibleTools()
-			.filter((t) => t.type === "function" && t.function.name === "set_status")
+			.filter((t) => t.type === "function" && t.function.name === "presence_write")
 		expect(visible).toHaveLength(0)
 		let call: ShortcodeInvocation | undefined
 		const parser = new ShortcodeParser(
@@ -206,24 +205,30 @@ describe("shortcode execution through real tools and persisted chat", () => {
 				call = c
 			},
 		)
-		await parser.push("<set_status>Real inline status</set_status>")
+		await parser.push("<presence_write>Real inline presence</presence_write>")
 		await parser.finish()
 		const created = vi.spyOn(getToolJobExecutor().store, "create")
 		await executeShortcode(call!, input)
 		expect(created).toHaveBeenCalledTimes(1)
-		expect(created.mock.calls[0][0]).toMatchObject({ name: "set_status", args: { text: "Real inline status" } })
+		expect(created.mock.calls[0][0]).toMatchObject({
+			name: "presence_write",
+			args: { text: "Real inline presence" },
+		})
 		expect(input.run.streamEvents.findLast((event) => event.type === "tool_result")).toMatchObject({
 			shortcode: { status: "completed" },
 		})
-		expect(readClaraStatus().text).toBe("Real inline status")
+		expect(presenceStore().list(1).entries[0]?.text).toBe("Real inline presence")
 		finishRun(input.run, "done")
 	})
 	it("gives new retry actions a distinct identity even at the same source offset", async () => {
 		const input = context()
 		const created = vi.spyOn(getToolJobExecutor().store, "create")
 		try {
-			await executeShortcode(await invocation("First accepted status"), input)
-			await executeShortcode(await invocation("Different status after retry"), { ...input, generationAttempt: 1 })
+			await executeShortcode(await invocation("First accepted presence"), input)
+			await executeShortcode(await invocation("Different presence after retry"), {
+				...input,
+				generationAttempt: 1,
+			})
 			// Delivered jobs may already be pruned while the asynchronous parser
 			// accepts the next action. Inspect admissions and retained receipts.
 			expect(created).toHaveBeenCalledTimes(2)
@@ -235,7 +240,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 					.filter((event) => event.type === "tool_result")
 					.map((event) => event.shortcode?.status),
 			).toEqual(["completed", "completed"])
-			expect(readClaraStatus().text).toBe("Different status after retry")
+			expect(presenceStore().list(1).entries[0]?.text).toBe("Different presence after retry")
 		} finally {
 			created.mockRestore()
 			finishRun(input.run, "done")
@@ -246,19 +251,19 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			value = await invocation()
 		expect(
 			input.toolExposure.availableDefinitions!().some(
-				(t) => t.type === "function" && t.function.name === "set_status",
+				(t) => t.type === "function" && t.function.name === "presence_write",
 			),
 		).toBe(true)
 		const visible = input.toolExposure.visibleTools()
-		expect(visible.some((t) => t.type === "function" && t.function.name === "set_status")).toBe(false)
+		expect(visible.some((t) => t.type === "function" && t.function.name === "presence_write")).toBe(false)
 		const store = getToolJobExecutor().store
 		const created = vi.spyOn(store, "create"),
 			finished = vi.spyOn(store, "finish")
 		const messages = await executeShortcode(value, input)
 		expect(created).toHaveBeenCalledTimes(1)
-		expect(created.mock.calls[0][0]).toMatchObject({ name: "set_status", args: { text: value.content } })
+		expect(created.mock.calls[0][0]).toMatchObject({ name: "presence_write", args: { text: value.content } })
 		expect(finished.mock.results.find((result) => result.type === "return")?.value).toMatchObject({
-			name: "set_status",
+			name: "presence_write",
 			status: "succeeded",
 		})
 		expect(
@@ -266,15 +271,17 @@ describe("shortcode execution through real tools and persisted chat", () => {
 				(m) => m.role === "system" && typeof m.content === "string" && m.content.includes("completed"),
 			),
 		).toBe(true)
-		expect(readClaraStatus().text).toBe(value.content)
+		expect(presenceStore().list(1).entries[0]?.text).toBe(value.content)
 		expect(input.toolExposure.visibleTools()).toEqual(visible)
 		// Generic execute is also used by harnesses without durable dispatch.
-		await input.toolExposure.execute("set_status", { text: "Immediate harness status" })
+		await input.toolExposure.execute("presence_write", { text: "Immediate harness presence" })
 		expect(input.toolExposure.visibleTools()).toEqual(visible)
 		// A model-authored native call, unlike a harness call, retains its schema.
-		input.toolExposure.completeStep!(["set_status"])
+		input.toolExposure.completeStep!(["presence_write"])
 		expect(
-			input.toolExposure.visibleTools().some((t) => t.type === "function" && t.function.name === "set_status"),
+			input.toolExposure
+				.visibleTools()
+				.some((t) => t.type === "function" && t.function.name === "presence_write"),
 		).toBe(true)
 		// Admission uses the same ordinary job identity after a retry.
 		await executeShortcode(value, input)
@@ -419,7 +426,7 @@ describe("shortcode execution through real tools and persisted chat", () => {
 	it("recovers interrupted non-resumable actions as unknown without repeating a side effect", async () => {
 		const store = testJobStore()
 		const row = store.create({
-			name: "set_status",
+			name: "presence_write",
 			args: { text: "uncertain" },
 			callId: "sc-stable",
 			owner: { userId: currentUserId(), runId: "interrupted", workspace: "/tmp" },

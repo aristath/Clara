@@ -14,7 +14,6 @@ import type {
 	CalendarEntry,
 	CalendarAnchor,
 	EventDateParts,
-	ClaraStatus,
 	DefinitionLintResult,
 	DiagnosticsResponse,
 	SystemMetrics,
@@ -834,12 +833,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				if (!response.ok) throw await errorFromResponse(response)
 				return (await response.json()) as ChatAttachmentPart
 			},
-		},
-
-		status: {
-			get: () => request<{ status: ClaraStatus }>("/api/status"),
-			set: (text: string) =>
-				request<{ ok: true; status: ClaraStatus }>("/api/status", jsonInit("POST", { text })),
 		},
 
 		files: {

@@ -60,15 +60,15 @@ describe("inline action attribution in model history", () => {
 	it("keeps a genuinely separate native call paired with its result", () => {
 		const parts: MessagePart[] = [
 			...imageParts.slice(0, 2),
-			{ type: "tool_call", id: "native", name: "set_status", args: { text: "Busy" } },
+			{ type: "tool_call", id: "native", name: "presence_write", args: { text: "Busy" } },
 			...imageParts.slice(2),
-			{ type: "tool_result", id: "native", name: "set_status", result: "Updated" },
+			{ type: "tool_result", id: "native", name: "presence_write", result: "Updated" },
 		]
 		const wire = toPlanningWireMessages({ role: "assistant", content: { parts } })
 		const index = wire.findIndex((m) => "tool_calls" in m)
 		expect(wire[index]).toMatchObject({
 			role: "assistant",
-			tool_calls: [{ id: "native", function: { name: "set_status" } }],
+			tool_calls: [{ id: "native", function: { name: "presence_write" } }],
 		})
 		expect(wire[index + 1]).toMatchObject({ role: "tool", tool_call_id: "native" })
 		expect(wire.filter((m) => m.role === "tool")).toHaveLength(1)

@@ -325,13 +325,12 @@ describe("streamAssistantTurn", () => {
 		})
 
 		expect(result.emittedContent).toBe("<think>ponder</think>answer")
-		expect(result.hasVisibleContent).toBe(true)
 		expect(mocks.emitRunText.mock.calls.map((call: unknown[]) => call[1] as string).join("")).toBe(
 			"<think>ponder</think>answer",
 		)
 	})
 
-	it("does not count reasoning as visible assistant content", async () => {
+	it("preserves reasoning-only output", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([{ choices: [{ index: 0, delta: { reasoning: "still planning" } }] }]),
 		)
@@ -349,7 +348,6 @@ describe("streamAssistantTurn", () => {
 		})
 
 		expect(result.emittedContent).toBe("<think>still planning</think>")
-		expect(result.hasVisibleContent).toBe(false)
 	})
 	it.each(["<think>ponder</think>answer", "<think>unfinished thought", "Use `<think>` in a code example."])(
 		"preserves successful raw thinking and literal Markdown: %s",
@@ -568,7 +566,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 			has_content: true,
 			show_content: true,
 			props: {},
-			tool_call: "set_status",
+			tool_call: "presence_write",
 			tool_call_args: { text: "$content" },
 		})
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
@@ -601,7 +599,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 			0,
 			expect.objectContaining({
 				type: "tool_call",
-				name: "set_status",
+				name: "presence_write",
 				id: expect.stringMatching(/^sc_[a-f0-9]{32}$/) as unknown,
 				args: { text: "Hello" },
 				shortcode: expect.objectContaining({
@@ -624,7 +622,7 @@ describe("inline shortcodes in the actual assistant stream", () => {
 			description: "Note",
 			has_content: true,
 			props: {},
-			tool_call: "set_status",
+			tool_call: "presence_write",
 			tool_call_args: { text: "$content" },
 		})
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue({
@@ -756,7 +754,7 @@ it.each([false, true])(
 			has_content: true,
 			show_content: true,
 			props: {},
-			tool_call: "set_status",
+			tool_call: "presence_write",
 			tool_call_args: { text: "$content" },
 		})
 		const onShortcode = vi.fn((invocation: import("../shortcodes/parser").ShortcodeInvocation) =>

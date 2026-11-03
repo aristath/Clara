@@ -11,7 +11,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -37,7 +37,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -50,7 +50,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "d14fa7bbbb7b6b381eb39cd8ca9885435ab661d351a233f7a18205026bee33c4"
+				"continuationKey": "fd1170ea7149fcc1d62645d5c89e161b8cca436d2b148288c3a69679b13779b0"
 			}
 		},
 		{
@@ -63,7 +63,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -89,7 +89,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -102,7 +102,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "d14fa7bbbb7b6b381eb39cd8ca9885435ab661d351a233f7a18205026bee33c4"
+				"continuationKey": "fd1170ea7149fcc1d62645d5c89e161b8cca436d2b148288c3a69679b13779b0"
 			}
 		},
 		{
@@ -115,7 +115,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -141,7 +141,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -154,7 +154,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "44f8b5afe8759221503e9ec9b0177b77bb57e4eedf46744c60bc1f1e5bcf7a56"
+				"continuationKey": "1be3f3868cfa39fcb35cc4f05848e36767ecbe950fed1ca357581a1e233a6185"
 			}
 		},
 		{
@@ -167,7 +167,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -193,7 +193,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -206,7 +206,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "44f8b5afe8759221503e9ec9b0177b77bb57e4eedf46744c60bc1f1e5bcf7a56"
+				"continuationKey": "1be3f3868cfa39fcb35cc4f05848e36767ecbe950fed1ca357581a1e233a6185"
 			}
 		},
 		{
@@ -219,7 +219,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -245,7 +245,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -258,7 +258,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f79b74e39345dabcee5581a6b6c170f3388cf6e902ac0feec3f739edf495dbb8"
+				"continuationKey": "226f017427951a7798fda0abd8915d087d795c775a3e238dff41a00e72a89505"
 			}
 		},
 		{
@@ -271,7 +271,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -297,7 +297,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -310,7 +310,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f79b74e39345dabcee5581a6b6c170f3388cf6e902ac0feec3f739edf495dbb8"
+				"continuationKey": "226f017427951a7798fda0abd8915d087d795c775a3e238dff41a00e72a89505"
 			}
 		},
 		{
@@ -323,7 +323,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -349,7 +349,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -362,7 +362,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f9113372744796c64cb9aa0d36c9a17b6c5d48166256cf6a87bf45cb8f6ab456"
+				"continuationKey": "abb509db5bfb504c0bf69e5e8ce69495f13c43dbda451e2143829fddf7f2e2d5"
 			}
 		},
 		{
@@ -375,7 +375,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -401,7 +401,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -414,7 +414,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f9113372744796c64cb9aa0d36c9a17b6c5d48166256cf6a87bf45cb8f6ab456"
+				"continuationKey": "abb509db5bfb504c0bf69e5e8ce69495f13c43dbda451e2143829fddf7f2e2d5"
 			}
 		},
 		{
@@ -427,7 +427,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -453,7 +453,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -466,7 +466,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "d7df8557a6136164e6ff69bb9eff7dc08ae561e5f7361db176bd31c6dbf67f63"
+				"continuationKey": "c9c8da345fd3feeeb426b744285c4b86adf420cf9536e133774f504b925e6181"
 			}
 		},
 		{
@@ -479,7 +479,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -505,7 +505,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -518,7 +518,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "d7df8557a6136164e6ff69bb9eff7dc08ae561e5f7361db176bd31c6dbf67f63"
+				"continuationKey": "c9c8da345fd3feeeb426b744285c4b86adf420cf9536e133774f504b925e6181"
 			}
 		},
 		{
@@ -531,7 +531,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -557,7 +557,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -570,7 +570,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "01f5a3f6dc7a86c4dbd9d58271c54c2b1ded1e5d3e972337da4a24a2762c64bb"
+				"continuationKey": "f3e2ddce2a20f3e643565d070a2e10928330a09e5c9969393ac1586490157189"
 			}
 		},
 		{
@@ -583,7 +583,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -609,7 +609,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -622,7 +622,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "01f5a3f6dc7a86c4dbd9d58271c54c2b1ded1e5d3e972337da4a24a2762c64bb"
+				"continuationKey": "f3e2ddce2a20f3e643565d070a2e10928330a09e5c9969393ac1586490157189"
 			}
 		},
 		{
@@ -635,7 +635,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -661,7 +661,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -674,7 +674,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "c8fc76bdb52a6a380990ef13bdb637df3e41a840aced0471f4d7f7d5d15307f9"
+				"continuationKey": "88697798aa47cee51e8297dbc43c74a7db2fe09d63e7fe94b72a1bc68b646574"
 			}
 		},
 		{
@@ -687,7 +687,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -713,7 +713,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -726,7 +726,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "c8fc76bdb52a6a380990ef13bdb637df3e41a840aced0471f4d7f7d5d15307f9"
+				"continuationKey": "88697798aa47cee51e8297dbc43c74a7db2fe09d63e7fe94b72a1bc68b646574"
 			}
 		},
 		{
@@ -739,7 +739,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -765,7 +765,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -778,7 +778,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "ef563a09acef1857bc77a63c672a2b2bcb3fcb20742376289d4c9c3226f6a43a"
+				"continuationKey": "3cd695b1af03829c2990a1356b70a70c17e8dc8d5af00dd4c04e0e4dd77a495f"
 			}
 		},
 		{
@@ -791,7 +791,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -817,7 +817,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -830,7 +830,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "ef563a09acef1857bc77a63c672a2b2bcb3fcb20742376289d4c9c3226f6a43a"
+				"continuationKey": "3cd695b1af03829c2990a1356b70a70c17e8dc8d5af00dd4c04e0e4dd77a495f"
 			}
 		},
 		{
@@ -843,7 +843,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -869,7 +869,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -882,7 +882,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "d184df479b7433d1f630beb2fc28d2cccca0dd39330c297f01b5304e1542281f"
+				"continuationKey": "1a686a1c63e9922cd097398e44d8f3580aaf8a0e5b2184e8fcdc149b7e970623"
 			}
 		},
 		{
@@ -895,7 +895,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -921,7 +921,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -934,7 +934,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "d184df479b7433d1f630beb2fc28d2cccca0dd39330c297f01b5304e1542281f"
+				"continuationKey": "1a686a1c63e9922cd097398e44d8f3580aaf8a0e5b2184e8fcdc149b7e970623"
 			}
 		},
 		{
@@ -947,7 +947,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -973,7 +973,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -986,7 +986,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "267f7cefd19c4180848d54c32c5605d465454229be273651bfefaaa5d1957ace"
+				"continuationKey": "73a0dcc8a960978e26297ce65734a68b0c4da3f888582baa91a041c698a7a59b"
 			}
 		},
 		{
@@ -999,7 +999,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1025,7 +1025,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1038,7 +1038,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "267f7cefd19c4180848d54c32c5605d465454229be273651bfefaaa5d1957ace"
+				"continuationKey": "73a0dcc8a960978e26297ce65734a68b0c4da3f888582baa91a041c698a7a59b"
 			}
 		},
 		{
@@ -1051,7 +1051,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1077,7 +1077,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1090,7 +1090,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "deba9c5cddfca95bcb36c4a03dc36972d1441e3a030853082edc04e1779f7b65"
+				"continuationKey": "1bea267fdd55f8006a2a3564bf1fc121a3d5bdbfdad625ef1344832462ea8f9a"
 			}
 		},
 		{
@@ -1103,7 +1103,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1129,7 +1129,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1142,7 +1142,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "deba9c5cddfca95bcb36c4a03dc36972d1441e3a030853082edc04e1779f7b65"
+				"continuationKey": "1bea267fdd55f8006a2a3564bf1fc121a3d5bdbfdad625ef1344832462ea8f9a"
 			}
 		},
 		{
@@ -1155,7 +1155,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1181,7 +1181,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1194,7 +1194,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "9b340307923f93fee86ac4dc46bf5dabaa23f1db00d502c3fa31565d30af6b26"
+				"continuationKey": "8e3c30f4f8083f24490692e6851d10f56eb321fcfa612b3d7afef5c6b1914765"
 			}
 		},
 		{
@@ -1207,7 +1207,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1233,7 +1233,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1246,7 +1246,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "9b340307923f93fee86ac4dc46bf5dabaa23f1db00d502c3fa31565d30af6b26"
+				"continuationKey": "8e3c30f4f8083f24490692e6851d10f56eb321fcfa612b3d7afef5c6b1914765"
 			}
 		},
 		{
@@ -1259,7 +1259,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1285,7 +1285,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1298,7 +1298,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "09383a94804590a68772c7ece9073a222c6fb357c42d0c30dedfe858e9e6274d"
+				"continuationKey": "d5049bed12a1f0dd71c5ce6aaf33fcc27edd16428085b96f47026f2319f27c2c"
 			}
 		},
 		{
@@ -1311,7 +1311,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1337,7 +1337,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1350,7 +1350,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "09383a94804590a68772c7ece9073a222c6fb357c42d0c30dedfe858e9e6274d"
+				"continuationKey": "d5049bed12a1f0dd71c5ce6aaf33fcc27edd16428085b96f47026f2319f27c2c"
 			}
 		},
 		{
@@ -1363,7 +1363,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1389,7 +1389,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1402,7 +1402,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "c280c36888b8823ff2d8271ba58da16d13a1079d6840cc1a69e3f19c248a58e0"
+				"continuationKey": "2f829534dcd4b3633f6003a74c9c37c503a8ad780d86692a6798855a91797c69"
 			}
 		},
 		{
@@ -1415,7 +1415,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1441,7 +1441,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1454,7 +1454,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "c280c36888b8823ff2d8271ba58da16d13a1079d6840cc1a69e3f19c248a58e0"
+				"continuationKey": "2f829534dcd4b3633f6003a74c9c37c503a8ad780d86692a6798855a91797c69"
 			}
 		},
 		{
@@ -1467,7 +1467,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1493,7 +1493,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1506,7 +1506,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "e46e5eb46c6535f2b76498311c3ca0e374ff87a3463cb787fcef21814157a6a7"
+				"continuationKey": "a8fc67377461fe2ee78ccff29a2be74cc91eccbe30fca7b2af523c8888d773e8"
 			}
 		},
 		{
@@ -1519,7 +1519,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1545,7 +1545,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1558,7 +1558,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "e46e5eb46c6535f2b76498311c3ca0e374ff87a3463cb787fcef21814157a6a7"
+				"continuationKey": "a8fc67377461fe2ee78ccff29a2be74cc91eccbe30fca7b2af523c8888d773e8"
 			}
 		},
 		{
@@ -1571,7 +1571,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1597,7 +1597,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1610,7 +1610,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "99fcf2928833635483dbdf69b315fc6690d9e918769d15d6f380dab66866f148"
+				"continuationKey": "304f9feecb313f3f0fcad9a841da472933db307a923543cc0e5ed507559c94c5"
 			}
 		},
 		{
@@ -1623,7 +1623,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1649,7 +1649,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1662,7 +1662,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "99fcf2928833635483dbdf69b315fc6690d9e918769d15d6f380dab66866f148"
+				"continuationKey": "304f9feecb313f3f0fcad9a841da472933db307a923543cc0e5ed507559c94c5"
 			}
 		},
 		{
@@ -1675,7 +1675,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1701,7 +1701,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1714,7 +1714,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "f24617246ebdf57bf366d9f850f4d279887c675e96e76d0b4be96a7e4f9c3c7b"
+				"continuationKey": "6ecb5a552f8547f2634dbd5cadaf18d64a57e66dc81c5902b7a1cc29fa298df0"
 			}
 		},
 		{
@@ -1727,7 +1727,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1753,7 +1753,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1766,7 +1766,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "f24617246ebdf57bf366d9f850f4d279887c675e96e76d0b4be96a7e4f9c3c7b"
+				"continuationKey": "6ecb5a552f8547f2634dbd5cadaf18d64a57e66dc81c5902b7a1cc29fa298df0"
 			}
 		},
 		{
@@ -1779,7 +1779,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1805,7 +1805,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1818,7 +1818,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "e1161c4c387464e5ca907c27f4ccc445ba0e6b1c9b5df33a5783340d6339b2de"
+				"continuationKey": "9ba739ce85b86aa180cab9e7f562a44491b4b2b667ac10adbb8e7e3aa23f5cc8"
 			}
 		},
 		{
@@ -1831,7 +1831,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1857,7 +1857,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1870,7 +1870,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "e1161c4c387464e5ca907c27f4ccc445ba0e6b1c9b5df33a5783340d6339b2de"
+				"continuationKey": "9ba739ce85b86aa180cab9e7f562a44491b4b2b667ac10adbb8e7e3aa23f5cc8"
 			}
 		},
 		{
@@ -1883,7 +1883,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1909,7 +1909,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1922,7 +1922,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "d7e8d2309e0ab82b5a068fa5e07e942ae372e8e254f4d52c5ef24216c8ccd26e"
+				"continuationKey": "667b2d7ca586fbe129867cef398f3428fd02f5ab9506483cee63057d60a50f83"
 			}
 		},
 		{
@@ -1935,7 +1935,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -1961,7 +1961,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -1974,7 +1974,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "d7e8d2309e0ab82b5a068fa5e07e942ae372e8e254f4d52c5ef24216c8ccd26e"
+				"continuationKey": "667b2d7ca586fbe129867cef398f3428fd02f5ab9506483cee63057d60a50f83"
 			}
 		},
 		{
@@ -1987,7 +1987,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2013,7 +2013,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2026,7 +2026,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "4f156bf1eb06837224327dd5a2fdc2c0f07d543068734de1430949a0b20578b9"
+				"continuationKey": "8e676db00859f794b541b00eb0bc1ad95ecf0cf324378d1c6d5defd57c54bb26"
 			}
 		},
 		{
@@ -2039,7 +2039,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2065,7 +2065,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2078,7 +2078,7 @@
 					}
 				},
 				"continue": true,
-				"continuationKey": "4f156bf1eb06837224327dd5a2fdc2c0f07d543068734de1430949a0b20578b9"
+				"continuationKey": "8e676db00859f794b541b00eb0bc1ad95ecf0cf324378d1c6d5defd57c54bb26"
 			}
 		},
 		{
@@ -2091,7 +2091,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2117,7 +2117,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2130,7 +2130,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "63409f4cb8f3f524c4578085139238362fc85dae8653dae512331aaf5bb334d0"
+				"continuationKey": "053920c296516ecd6d6f367b5d1efbc05c7ae9ddc8a60298f9fe6bfd43d8acb8"
 			}
 		},
 		{
@@ -2143,7 +2143,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2169,7 +2169,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2182,7 +2182,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "63409f4cb8f3f524c4578085139238362fc85dae8653dae512331aaf5bb334d0"
+				"continuationKey": "053920c296516ecd6d6f367b5d1efbc05c7ae9ddc8a60298f9fe6bfd43d8acb8"
 			}
 		},
 		{
@@ -2195,7 +2195,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2221,7 +2221,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2234,7 +2234,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "91c597ae5e543d79de1c795b0e20a7cd39e4458a80f1bef257638f691671aa10"
+				"continuationKey": "ac8d5e0bcfe16dc370a26c9ab318b02471ee18796ac199ca0d5d44ee506484bd"
 			}
 		},
 		{
@@ -2247,7 +2247,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2273,7 +2273,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2286,7 +2286,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "91c597ae5e543d79de1c795b0e20a7cd39e4458a80f1bef257638f691671aa10"
+				"continuationKey": "ac8d5e0bcfe16dc370a26c9ab318b02471ee18796ac199ca0d5d44ee506484bd"
 			}
 		},
 		{
@@ -2299,7 +2299,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2325,7 +2325,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2338,7 +2338,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "b55ab4bdfe594a439f781f76e1ee239ac3818ccac93023629ee51620bb62ef74"
+				"continuationKey": "3d01e66e080530a23446d028e17a819a104f0b2161243fd87ae2e1e546dedb5c"
 			}
 		},
 		{
@@ -2351,7 +2351,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2377,7 +2377,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2390,7 +2390,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "b55ab4bdfe594a439f781f76e1ee239ac3818ccac93023629ee51620bb62ef74"
+				"continuationKey": "3d01e66e080530a23446d028e17a819a104f0b2161243fd87ae2e1e546dedb5c"
 			}
 		},
 		{
@@ -2403,7 +2403,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2429,7 +2429,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2442,7 +2442,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "942da5f51898aedfaa03f83b9e4c1e559acd11bb3179c3bf31242a6405f99418"
+				"continuationKey": "79fb5c3bdd1ee4194d3979a84f63d60ca24df7ced9fc84f30c1ccf8a99630876"
 			}
 		},
 		{
@@ -2455,7 +2455,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2481,7 +2481,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2494,7 +2494,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "942da5f51898aedfaa03f83b9e4c1e559acd11bb3179c3bf31242a6405f99418"
+				"continuationKey": "79fb5c3bdd1ee4194d3979a84f63d60ca24df7ced9fc84f30c1ccf8a99630876"
 			}
 		},
 		{
@@ -2507,7 +2507,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2533,7 +2533,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_e01c89722f02d3e59501eead0ceee708",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2546,7 +2546,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f9e823c9b5db48778fc1c469bd0f6ff22ca44ecf62fbb9076cf70b38792e362a"
+				"continuationKey": "b280a870220e18eee82c6ced917ffca850d41618a6acdaca07753c0d1865e5bd"
 			}
 		},
 		{
@@ -2559,7 +2559,7 @@
 					"show_content": false,
 					"continue_on_result": false,
 					"props": {},
-					"tool_call": "set_status",
+					"tool_call": "presence_write",
 					"tool_call_args": {
 						"text": "$content"
 					},
@@ -2585,7 +2585,7 @@
 				"call": {
 					"type": "tool_call",
 					"id": "sc_271b6e2c17b21b662c21e90ad23ef390",
-					"name": "set_status",
+					"name": "presence_write",
 					"args": {
 						"text": "body"
 					},
@@ -2598,7 +2598,7 @@
 					}
 				},
 				"continue": false,
-				"continuationKey": "f9e823c9b5db48778fc1c469bd0f6ff22ca44ecf62fbb9076cf70b38792e362a"
+				"continuationKey": "b280a870220e18eee82c6ced917ffca850d41618a6acdaca07753c0d1865e5bd"
 			}
 		},
 		{

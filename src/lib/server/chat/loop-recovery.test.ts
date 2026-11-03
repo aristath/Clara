@@ -94,7 +94,7 @@ it.each(["reasoning", "content", "raw-think", "budget"])(
 			has_content: true,
 			show_content: false,
 			props: {},
-			tool_call: "set_status",
+			tool_call: "presence_write",
 			tool_call_args: { text: "$content" },
 		})
 		try {

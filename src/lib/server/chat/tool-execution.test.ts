@@ -345,15 +345,15 @@ describe("executeToolCalls", () => {
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
-			toolCalls: [toolCall("set_status")],
+			toolCalls: [toolCall("presence_write")],
 			workspace: "/tmp",
 			toolExposure: exposure(),
 			onParts,
 		})
 
-		expect(onParts.mock.calls[0][0]).toMatchObject([{ type: "tool_call", name: "set_status" }])
-		expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", name: "set_status" }])
-		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-set_status", content: "ok" }])
+		expect(onParts.mock.calls[0][0]).toMatchObject([{ type: "tool_call", name: "presence_write" }])
+		expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", name: "presence_write" }])
+		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-presence_write", content: "ok" }])
 	})
 
 	it("executes discovery tools without falling through to the operational registries", async () => {

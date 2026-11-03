@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
+import { normalizeContent } from "@clara/shared"
 import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 
@@ -15,6 +16,25 @@ function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 }
 
 describe("toWireMessages", () => {
+	it("preserves words and spacing when a receipt separates streamed text fragments", async () => {
+		const wire = await toWireMessages({
+			role: "assistant",
+			content: normalizeContent({
+				parts: [
+					{ type: "text", text: "The " },
+					{ type: "tool_result", id: "saved", name: "presence_write", result: "Presence saved." },
+					{ type: "text", text: "garden has changed." },
+				],
+			}),
+		})
+		expect(
+			wire
+				.filter((message) => message.role === "assistant")
+				.map((message) => (typeof message.content === "string" ? message.content : ""))
+				.join(""),
+		).toBe("The garden has changed.")
+	})
+
 	it("replays tool images as vision observations after their completed tool result", async () => {
 		getAssetDataUrlMock.mockResolvedValueOnce("data:image/png;base64,pixels")
 		const input = assistant([
