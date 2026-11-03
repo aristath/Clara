@@ -1,3 +1,4 @@
+import { reconnectChatStream, waitForChatReconnect } from "./stream-reconnect"
 import { live } from "@/live-client"
 import {
 	ClaraApiError,
@@ -1379,6 +1380,7 @@ export function ChatScreen() {
 				await waitForChatReconnect(reconnectDelay, controller.signal)
 				reconnectDelay = Math.min(5_000, reconnectDelay * 2)
 				const resumed = await reconnectChatStream(
+					clara,
 					sessionId,
 					currentRun.runId,
 					lastEventIndex,
@@ -1419,41 +1421,6 @@ export function ChatScreen() {
 			}
 		}
 		return result
-	}
-
-	async function reconnectChatStream(
-		sessionId: string,
-		runId: string | null,
-		afterEventIndex: number,
-		signal: AbortSignal,
-		allowRecent = false,
-	): Promise<ChatRunStream | null> {
-		for (;;) {
-			if (signal.aborted) return null
-			try {
-				return await clara.chat.reconnect(sessionId, signal, {
-					runId,
-					afterEventIndex: afterEventIndex >= 0 ? afterEventIndex : undefined,
-					allowRecent,
-				})
-			} catch (error) {
-				if (signal.aborted || isAbortError(error)) return null
-				await waitForChatReconnect(1_000, signal)
-			}
-		}
-	}
-
-	function waitForChatReconnect(delayMs: number, signal: AbortSignal): Promise<void> {
-		return new Promise((resolve) => {
-			if (signal.aborted) return resolve()
-			const timer = window.setTimeout(done, delayMs)
-			function done() {
-				window.clearTimeout(timer)
-				signal.removeEventListener("abort", done)
-				resolve()
-			}
-			signal.addEventListener("abort", done, { once: true })
-		})
 	}
 
 	function applyAssistantSplit(
