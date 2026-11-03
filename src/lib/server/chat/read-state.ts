@@ -11,7 +11,7 @@ interface ReadState {
 }
 
 /** Public output only: changes to thoughts and tool receipts do not create unread replies. */
-export function publicReplyToken(message: FileChatMessage): string | null {
+export function publicReplyToken(message: Pick<FileChatMessage, "role" | "state" | "content">): string | null {
 	if (message.role !== "assistant" || message.state !== "final") return null
 	let thinking = false
 	const parts = normalizeContent(message.content).parts.flatMap<MessagePart>((part) => {

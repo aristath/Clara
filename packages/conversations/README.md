@@ -43,6 +43,14 @@ streaming source messages and presents selected contributions as runtime
 observations. Interrupted creation and delivery reuse the existing conversation
 records, with no companion transcript or delivery ledger.
 
+Notifications share this owner: message publication/deduplication/recent selection,
+subscription registration and profile transfers, binding checks, ordered delivery
+selection, retry decisions and guarded acknowledgement. The existing Notifications
+Markdown chat and per-profile `push.json` remain authoritative. Core supplies
+current authenticated facts, public reply tokens, timers and Firebase SDK calls.
+Provider results are retained through local publication recovery. No new executable,
+message history or delivery ledger is introduced.
+
 Core retains native directory observations through worker replacement. Topic
 mutations retain a native fingerprint until publication is acknowledged, so a
 lost reply can be reconciled without overwriting a concurrent edit. Schedule
@@ -121,3 +129,9 @@ The original captures remain unchanged. Regressions intentionally correct late
 polling admitting children after completion, missing run/checkpoint outcomes
 becoming successful results, and lost admission replies failing to activate the
 saved worker. Missing state defers recovery instead of repeating accepted work.
+
+`testdata/notifications-predecessor.json` covers notification results, canonical
+Markdown/registry bytes, registration renewal/transfer, retry timing and Firebase
+payloads. Application recovery checks interrupt the actual worker around publication,
+registration, unsubscribe and settlement, and repair unavailable acknowledgement
+storage without repeating provider sends.

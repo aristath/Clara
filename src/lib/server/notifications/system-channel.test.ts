@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest"
-import { FileChatStore, chatStore } from "../chat/file-store"
+import { FileChatStore, chatStore, onChatMessageFinalized } from "../chat/file-store"
 import { resetTestChatFiles } from "../chat/file-test-support"
 import { listChatSessions, getChatSession } from "../chat/sessions"
 import { displayText, textContent } from "$lib/types/chat"
@@ -63,4 +63,20 @@ it("does not mix another profile's notification history", () => {
 	postUserNotification({ message: "Other note", now: 1000 }, other)
 	expect(loadRecentNotifications().map((item) => item.text)).toEqual(["User 1's note"])
 	expect(loadRecentNotifications(other).map((item) => item.text)).toEqual(["Other note"])
+})
+
+it("publishes finalized-message subscriptions once for a new notice and not for an ordinary duplicate", () => {
+	const files = chatStore(),
+		events: string[] = []
+	const stop = onChatMessageFinalized((store, id) => {
+		if (store === files) events.push(id)
+	})
+	try {
+		const input = { message: "One notice", dedupeKey: "subscription-check", now: 1000 }
+		postUserNotification(input, files)
+		postUserNotification(input, files)
+		expect(events).toEqual([SYSTEM_NOTIFICATIONS_SESSION_ID])
+	} finally {
+		stop()
+	}
 })

@@ -41,8 +41,8 @@ func autonomy(r *Object) any {
 	reply := New("value", value, "guard", guard, "changed", a.changed, "retry", a.retry)
 	if err != nil {
 		reply.Set("error", err.Error())
-		var thoughtError *thoughtStorageError
-		if errors.As(err, &thoughtError) {
+		var stateError *stateStorageError
+		if errors.As(err, &stateError) {
 			reply.Set("storage", true)
 		}
 		var errno syscall.Errno
@@ -82,6 +82,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "notification":
+		return a.notification()
 	case "queue":
 		return a.queue()
 	case "follow-up":

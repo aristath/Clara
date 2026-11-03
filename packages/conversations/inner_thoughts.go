@@ -12,17 +12,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-type thoughtStorageError struct{ error }
-
-func (e *thoughtStorageError) Unwrap() error { return e.error }
-
-func thoughtStorage(err error) error {
-	if err == nil {
-		return nil
-	}
-	return &thoughtStorageError{err}
-}
-
 func thoughtMetadata(meta *Object) bool {
 	system := obj(meta.Get("system"))
 	return system.Get("kind") == "inner_thought" && system.Get("ownerUserId") == "clara"
@@ -50,20 +39,6 @@ func thoughtNumber(value any) float64 {
 	return n
 }
 
-func (a *autonomyRequest) thoughtRead(directory, id string) (*Object, error) {
-	if !idPattern.MatchString(id) {
-		return nil, errors.New("Invalid conversation ID")
-	}
-	if err := a.directory(directory); err != nil {
-		return nil, thoughtStorage(err)
-	}
-	row, err := Read(directory, id)
-	if err == nil && truth(obj(obj(obj(row.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
-		return nil, nil
-	}
-	return row, thoughtStorage(err)
-}
-
 // Only Core's live content supplements streaming messages; canonical metadata,
 // identities and finalized messages always come from the conversation owner.
 func thoughtView(row, live *Object) (*Object, error) {
@@ -72,7 +47,7 @@ func thoughtView(row, live *Object) (*Object, error) {
 		return chat, nil
 	}
 	if !strictEqual(row.Get("fingerprint"), live.Get("fingerprint")) {
-		return nil, thoughtStorage(errConversationChanged)
+		return nil, stateStorage(errConversationChanged)
 	}
 	messages := append([]any{}, arr(chat.Get("messages"))...)
 	for index, value := range messages {
@@ -128,7 +103,7 @@ func thoughtPrompt(chat, source *Object) any {
 }
 
 func (a *autonomyRequest) thoughtSource(directory string, source, live *Object) (*Object, any, error) {
-	row, err := a.thoughtRead(directory, str(source.Get("sessionId")))
+	row, err := a.stateRead(directory, str(source.Get("sessionId")))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -136,41 +111,13 @@ func (a *autonomyRequest) thoughtSource(directory string, source, live *Object) 
 		// A missing transcript in a healthy directory is a removed source. A
 		// missing storage directory cannot authorize archiving accepted work.
 		_, err = storage.SnapshotDirectory(directory)
-		return nil, nil, thoughtStorage(err)
+		return nil, nil, stateStorage(err)
 	}
 	view, err := thoughtView(row, live)
 	if err != nil {
 		return nil, nil, err
 	}
 	return row, thoughtPrompt(view, source), nil
-}
-
-func (a *autonomyRequest) thoughtSave(directory string, row, chat *Object) error {
-	if err := a.directory(directory); err != nil {
-		return thoughtStorage(err)
-	}
-	obj(obj(chat.Get("metadata")).Get("meta")).Del("related_memories")
-	a.changed, a.retry = true, true
-	_, err := Write(directory, chat, row == nil, "", str(row.Get("fingerprint")))
-	if err == nil {
-		err = a.directory(directory)
-	}
-	return thoughtStorage(err)
-}
-
-func (a *autonomyRequest) thoughtConfirm(directory string, row *Object) error {
-	if row == nil {
-		return nil
-	}
-	if err := a.directory(directory); err != nil {
-		return thoughtStorage(err)
-	}
-	metadata := obj(obj(row.Get("chat")).Get("metadata"))
-	err := ConfirmPublication(directory, str(metadata.Get("id")))
-	if err == nil {
-		err = Place(directory, metadata)
-	}
-	return thoughtStorage(err)
 }
 
 func (a *autonomyRequest) thoughtUpdate(directory string, row, patch *Object, unset []any) error {
@@ -193,24 +140,24 @@ func (a *autonomyRequest) thoughtUpdate(directory string, row, patch *Object, un
 	}
 	meta.Set("updated_at", math.Floor(num(a.q.Get("now"))/1000)*1000)
 	if j.DeepEqual(meta, obj(obj(row.Get("chat")).Get("metadata"))) {
-		return a.thoughtConfirm(directory, row)
+		return a.stateConfirm(directory, row)
 	}
-	return a.thoughtSave(directory, row, chat)
+	return a.stateSave(directory, row, chat)
 }
 
 func (a *autonomyRequest) thoughtAppend(directory string, row *Object, prompt string) error {
 	chat := obj(clone(row.Get("chat")))
 	if len(arr(chat.Get("messages"))) != 0 {
-		return a.thoughtConfirm(directory, row)
+		return a.stateConfirm(directory, row)
 	}
 	id, err := runStore(New("op", "next-id", "directory", directory))
 	if err != nil {
-		return thoughtStorage(err)
+		return stateStorage(err)
 	}
 	now := a.q.Get("now")
 	chat.Set("messages", []any{New("id", id, "session_id", obj(chat.Get("metadata")).Get("id"), "role", "user", "content", New("version", float64(1), "parts", []any{New("type", "text", "text", prompt)}), "created_at", now, "state", "final", "finalized_at", now)})
 	obj(chat.Get("metadata")).Set("updated_at", now)
-	return a.thoughtSave(directory, row, chat)
+	return a.stateSave(directory, row, chat)
 }
 
 func (a *autonomyRequest) thoughtStart() (any, error) {
@@ -223,7 +170,7 @@ func (a *autonomyRequest) thoughtStart() (any, error) {
 	source.Set("callId", invocation[strings.LastIndex(invocation, ":")+1:])
 	id := "inner_" + autonomyHash(str(source.Get("userId")) + ":" + invocation)[:40]
 	if a.q.Get("recovering") == true {
-		accepted, err := a.thoughtRead(directory, id)
+		accepted, err := a.stateRead(directory, id)
 		if err != nil {
 			return nil, err
 		}
@@ -232,18 +179,18 @@ func (a *autonomyRequest) thoughtStart() (any, error) {
 				return nil, errors.New("Private thought invocation belongs to a different source; the existing conversation was preserved")
 			}
 			if a.q.Get("command") == "prepare-start" {
-				return nil, a.thoughtConfirm(directory, accepted)
+				return nil, a.stateConfirm(directory, accepted)
 			}
 			return id, a.thoughtAppend(directory, accepted, str(a.q.Get("content")))
 		}
 	}
-	row, err := a.thoughtRead(sourceDirectory, str(source.Get("sessionId")))
+	row, err := a.stateRead(sourceDirectory, str(source.Get("sessionId")))
 	if err != nil {
 		return nil, err
 	}
 	if row == nil {
 		if _, err = storage.SnapshotDirectory(sourceDirectory); err != nil {
-			return nil, thoughtStorage(err)
+			return nil, stateStorage(err)
 		}
 	}
 	meta := obj(obj(row.Get("chat")).Get("metadata"))
@@ -260,24 +207,24 @@ func (a *autonomyRequest) thoughtStart() (any, error) {
 	}
 	if a.q.Get("command") == "prepare-start" {
 		if err = a.directory(directory); err != nil {
-			return nil, thoughtStorage(err)
+			return nil, stateStorage(err)
 		}
 		if err = storage.MkdirAllDurable(directory, 0700, (*os.File).Sync); err != nil {
-			return nil, thoughtStorage(err)
+			return nil, stateStorage(err)
 		}
-		return nil, thoughtStorage(a.directory(directory))
+		return nil, stateStorage(a.directory(directory))
 	}
-	private, err := a.thoughtRead(directory, id)
+	private, err := a.stateRead(directory, id)
 	if err != nil {
 		return nil, err
 	}
 	if private == nil {
 		now := a.q.Get("now")
 		metadata := New("format", float64(2), "id", id, "name", "Private thought", "name_source", "manual", "created_at", now, "updated_at", now, "agent_id", nil, "archived_at", nil, "meta", New("system", New("kind", "inner_thought", "ownerUserId", "clara"), "innerThought", New("source", source, "status", "active")))
-		if err = a.thoughtSave(directory, nil, New("metadata", metadata, "messages", []any{})); err != nil {
+		if err = a.stateSave(directory, nil, New("metadata", metadata, "messages", []any{})); err != nil {
 			return nil, err
 		}
-		private, err = a.thoughtRead(directory, id)
+		private, err = a.stateRead(directory, id)
 		if err != nil {
 			return nil, err
 		}
@@ -303,17 +250,17 @@ func (a *autonomyRequest) thought() (any, error) {
 	}
 	if command == "list" || command == "candidates" {
 		if err := a.directory(directory); err != nil {
-			return nil, thoughtStorage(err)
+			return nil, stateStorage(err)
 		}
 		// Each canonical read rejects its own damaged or ambiguous identity;
 		// unrelated private sessions can still be scheduled.
 		files, err := scanFiles(directory)
 		if err != nil {
-			return nil, thoughtStorage(err)
+			return nil, stateStorage(err)
 		}
 		rows := []*Object{}
 		for _, file := range files {
-			row, e := a.thoughtRead(directory, str(obj(file).Get("id")))
+			row, e := a.stateRead(directory, str(obj(file).Get("id")))
 			if e != nil {
 				fmt.Fprintf(os.Stderr, "Private thought %s deferred; its conversation was preserved: %v\n", str(obj(file).Get("id")), e)
 				continue
@@ -352,7 +299,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		}
 		return out, nil
 	}
-	row, err := a.thoughtRead(directory, id)
+	row, err := a.stateRead(directory, id)
 	if err != nil {
 		return nil, err
 	}
@@ -403,26 +350,26 @@ func (a *autonomyRequest) thought() (any, error) {
 	source := obj(state.Get("source"))
 	sourceDirectory := str(a.q.Get("sourceDirectory"))
 	if a.q.Has("observedSource") && !j.DeepEqual(source, a.q.Get("observedSource")) {
-		return nil, thoughtStorage(errConversationChanged)
+		return nil, stateStorage(errConversationChanged)
 	}
 	switch command {
 	case "terminate":
 		if state.Get("status") == "active" {
 			err = a.thoughtUpdate(directory, row, New("status", "terminated"), nil)
 		} else {
-			err = a.thoughtConfirm(directory, row)
+			err = a.stateConfirm(directory, row)
 		}
 		return nil, err
 	case "completion":
 		if state.Get("status") != "active" || state.Get("lastRunId") != a.q.Get("runId") {
-			return nil, a.thoughtConfirm(directory, row)
+			return nil, a.stateConfirm(directory, row)
 		}
 		previous := obj(a.q.Get("previous"))
 		// A replay must preserve counters reset by a later resume.
 		if thoughtNumber(state.Get("failures")) != thoughtNumber(previous.Get("failures")) ||
 			thoughtNumber(state.Get("repetitions")) != thoughtNumber(previous.Get("repetitions")) ||
 			!j.DeepEqual(state.Get("lastOutputHash"), previous.Get("lastOutputHash")) {
-			return nil, a.thoughtConfirm(directory, row)
+			return nil, a.stateConfirm(directory, row)
 		}
 		failures := float64(0)
 		if a.q.Get("status") != "done" {
@@ -445,9 +392,9 @@ func (a *autonomyRequest) thought() (any, error) {
 		return nil, a.thoughtUpdate(directory, row, patch, nil)
 	case "return":
 		if state.Get("status") == "returned" {
-			return nil, a.thoughtConfirm(directory, row)
+			return nil, a.stateConfirm(directory, row)
 		}
-		origin, e := a.thoughtRead(sourceDirectory, str(source.Get("sessionId")))
+		origin, e := a.stateRead(sourceDirectory, str(source.Get("sessionId")))
 		if e != nil {
 			return nil, e
 		}
@@ -455,7 +402,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		// subsequently edited before the private archive could be acknowledged.
 		for _, value := range arr(obj(obj(obj(origin.Get("chat")).Get("metadata")).Get("meta")).Get("innerContributions")) {
 			if obj(value).Get("id") == id {
-				if err = a.thoughtConfirm(sourceDirectory, origin); err != nil {
+				if err = a.stateConfirm(sourceDirectory, origin); err != nil {
 					return nil, err
 				}
 				return nil, a.thoughtUpdate(directory, row, New("status", "returned"), nil)
@@ -483,13 +430,13 @@ func (a *autonomyRequest) thought() (any, error) {
 			anchor = obj(messages[len(messages)-1]).Get("id")
 		}
 		obj(obj(updated.Get("metadata")).Get("meta")).Set("innerContributions", append(entries, New("id", id, "source", source, "anchorId", anchor, "text", a.q.Get("text"), "createdAt", a.q.Get("now"))))
-		if err = a.thoughtSave(sourceDirectory, origin, updated); err != nil {
+		if err = a.stateSave(sourceDirectory, origin, updated); err != nil {
 			return nil, err
 		}
 		return nil, a.thoughtUpdate(directory, row, New("status", "returned"), nil)
 	case "resume", "prepare", "source-context":
 		if command == "resume" && a.q.Get("recovering") == true && (state.Get("status") != "paused" || !strictEqual(state.Get("lastRunId"), a.q.Get("observedRunId"))) {
-			return nil, a.thoughtConfirm(directory, row)
+			return nil, a.stateConfirm(directory, row)
 		}
 		if command == "resume" && state.Get("status") != "paused" {
 			return nil, errors.New("Only a technically paused thought can be resumed.")
@@ -539,7 +486,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		if err = a.thoughtAppend(directory, row, str(prompt)); err != nil {
 			return nil, err
 		}
-		row, err = a.thoughtRead(directory, id)
+		row, err = a.stateRead(directory, id)
 		if err != nil {
 			return nil, err
 		}

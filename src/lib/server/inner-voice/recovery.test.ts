@@ -1,3 +1,4 @@
+import { persistConversationState } from "$lib/server/chat/state-engine"
 import { execFileSync } from "node:child_process"
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -12,7 +13,6 @@ import { GoTransportError } from "../core/go-engine"
 import { callBuiltinTool } from "../tools/registry"
 import {
 	innerObservations,
-	persistThought,
 	returnThought,
 	sourcePrompt,
 	startThought,
@@ -240,7 +240,7 @@ it("reconciles repeated lost create replies and a real worker restart without du
 			throw new GoTransportError("Completed thought reply lost")
 		return reply
 	})
-	const id = await persistThought(input.start)
+	const id = await persistConversationState(input.start)
 	expect(chatStore("clara").messages(id)).toHaveLength(1)
 	const [pid] = execFileSync("pgrep", ["-P", String(process.pid), "-x", "conversations"], { encoding: "utf8" })
 		.trim()
@@ -260,7 +260,7 @@ it("reconciles repeated lost create replies and a real worker restart without du
 		}
 		expect(pids).not.toContain(pid)
 	})
-	expect(await persistThought(input.start)).toBe(id)
+	expect(await persistConversationState(input.start)).toBe(id)
 	expect(chatStore("clara").messages(id)).toHaveLength(1)
 })
 
@@ -359,7 +359,7 @@ it("preserves a foreign private directory and resumes accepted creation only in 
 	mkdirSync(directory)
 	writeFileSync(join(directory, "foreign.txt"), "Unrelated storage")
 	let settled = false
-	const pending = persistThought(input.start).then((value) => {
+	const pending = persistConversationState(input.start).then((value) => {
 		settled = true
 		return value
 	})
