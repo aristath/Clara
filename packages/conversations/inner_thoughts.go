@@ -398,7 +398,7 @@ func (a *autonomyRequest) thought() (any, error) {
 		if command == "resume" {
 			return nil, errors.New("Only a technically paused thought can be resumed.")
 		}
-		return nil, errors.New("Bring-forward is available only inside a thought-specific private session.")
+		return nil, errors.New("Returning a reflection is available only inside a thought-specific private session.")
 	}
 	source := obj(state.Get("source"))
 	sourceDirectory := str(a.q.Get("sourceDirectory"))

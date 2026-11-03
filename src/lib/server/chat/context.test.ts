@@ -692,7 +692,7 @@ it.each(["thought", "self-directed", "delegated"])(
 			expect(prepared.systemMessages[0].content).not.toContain("PRIVATE_USER_MARKER")
 		}
 		if (kind === "thought") {
-			expect(prepared.systemMessages[0].content).toContain("<bring-forward>")
+			expect(prepared.systemMessages[0].content).toContain("inner_thought_return")
 			expect(prepared.systemMessages[0].content).toContain("<terminate-session/>")
 		}
 	},

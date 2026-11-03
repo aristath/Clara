@@ -16,7 +16,7 @@ Its result confirms **saved for reflection**, not finished reflection. It begins
 becomes available, with SOUL, permitted inline elements and tool discovery,
 current context, memory recall, and its own context-managed history and notes.
 It can investigate and use its permitted tools over multiple generations.
-`<bring-forward>` returns only her chosen contribution to the exact originating
+`inner_thought_return({"content":"the selected reflection"})` returns only her chosen contribution to the exact originating
 chat on its next generation; `<terminate-session/>` ends without a contribution.
 The private transcript stays private. Starting or returning a thought never copies the full source
 conversation, sends a user-visible reply, or wakes the foreground automatically.

@@ -11,7 +11,7 @@ func TestInstallPreservesRawBytesEditsAndDeletion(t *testing.T) {
 		kind, marker string
 		names        []string
 	}{
-		{"inner", ".inner-voice-installed", []string{"bring-forward", "terminate-session"}},
+		{"inner", ".inner-voice-installed", []string{"terminate-session"}},
 	} {
 		t.Run(group.kind, func(t *testing.T) {
 			directory, bundled := filepath.Join(t.TempDir(), "recipes"), t.TempDir()

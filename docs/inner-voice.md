@@ -44,8 +44,11 @@ receipts, continuations, recall and compaction use the ordinary chat implementat
 
 Clara can end this session in either of two ways:
 
-```xml
-<bring-forward>The attraction seems to be permission to discover something, rather than needing to know the result before I begin.</bring-forward>
+```javascript
+inner_thought_return({
+  content:
+    "The attraction seems to be permission to discover something, rather than needing to know the result before I begin.",
+})
 ```
 
 This durably makes only the selected passage available to the exact source chat at
