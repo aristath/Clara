@@ -97,6 +97,7 @@ await page.route("**/api/**", async (route) => {
 				uri: "@/assets/file.txt",
 				label: decodeURIComponent(request.headers()["x-clara-filename"]),
 				mimeType: "text/plain",
+				sizeBytes: 2048,
 				text: "Attached file",
 			},
 			201,
@@ -236,9 +237,10 @@ try {
 	await page.getByText("Camera", { exact: true }).waitFor()
 	await page
 		.locator("#chat-files")
-		.setInputFiles({ name: "example.txt", mimeType: "text/plain", buffer: Buffer.from("fixture") })
+		.setInputFiles({ name: "example.txt", mimeType: "text/plain", buffer: Buffer.alloc(2048, 120) })
 	await page.getByText("example.txt", { exact: true }).waitFor()
 	await page.getByText("Uploading…", { exact: false }).waitFor({ state: "hidden" })
+	await page.getByText("text/plain · 2.0 KiB", { exact: true }).waitFor()
 	assert.equal(uploads, 1)
 	await page.getByRole("button", { name: "Remove example.txt" }).click()
 	await page.getByText("example.txt", { exact: true }).waitFor({ state: "hidden" })
