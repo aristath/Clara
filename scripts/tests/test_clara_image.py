@@ -89,7 +89,7 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(graph["1"]["inputs"]["unet_name"], "lusty_krea2_q8_0.gguf")
         self.assertEqual(graph["2"]["inputs"]["clip_name"], "krea2_qwen3vl_4b_fp8.safetensors")
 
-    def test_both_anatomy_adapters_always_load_before_identity_and_style_preserving_explicit(self):
+    def test_default_stack_loads_before_identity_and_style_regardless_of_flags(self):
         for model in ("krea", "krea-lusty"):
             for flag in (None, False, True):
                 for reference in (False, True):
@@ -100,6 +100,7 @@ class ImageTests(unittest.TestCase):
                             request = {
                                 "model": model,
                                 "prompt": "A woman walks beside a dog in the countryside.",
+                                "nsfw": flag,
                             }
                             if flag is not None:
                                 request["explicit"] = flag
@@ -114,7 +115,11 @@ class ImageTests(unittest.TestCase):
                             )
                             self.assertIs(settings["explicit"], flag is True)
                             last = ["1", 0]
-                            for key, (filename, strength) in enumerate(image.ANATOMY_LORAS, 40):
+                            expected = (
+                                ("realism_engine_krea2_v3.1.safetensors", 0.7),
+                                ("krea2_penetration_control_v4.safetensors", 1.0),
+                            )
+                            for key, (filename, strength) in enumerate(expected, 40):
                                 self.assertEqual(
                                     graph[str(key)]["inputs"],
                                     {
@@ -124,6 +129,12 @@ class ImageTests(unittest.TestCase):
                                     },
                                 )
                                 last = [str(key), 0]
+                            adapters = [
+                                node["inputs"]["lora_name"]
+                                for node in graph.values()
+                                if node["class_type"] == "LoraLoaderModelOnly"
+                            ]
+                            self.assertEqual(len(adapters), 2 + reference + styled)
                             if reference:
                                 self.assertEqual(graph["20"]["inputs"]["model"], last)
                                 last = ["20", 0]
@@ -142,7 +153,7 @@ class ImageTests(unittest.TestCase):
                 image.normalize({"model": "krea", "prompt": "A garden.", "explicit": flag})
         with self.assertRaisesRegex(ValueError, "Krea"):
             image.normalize({"model": "qwen-image-2.1", "prompt": "A garden.", "explicit": True})
-        for filename, _ in image.ANATOMY_LORAS:
+        for filename, _ in image.DEFAULT_LORAS:
             with self.assertRaisesRegex(ValueError, "always enabled"):
                 image.normalize(
                     {
@@ -153,18 +164,33 @@ class ImageTests(unittest.TestCase):
                     }
                 )
 
-    def test_missing_anatomy_adapter_rejects_every_krea_job_before_submission(self):
+    def test_missing_default_adapter_rejects_before_submission_and_recovers_when_installed(self):
         with tempfile.TemporaryDirectory() as tmp:
             service = image.ImageService.__new__(image.ImageService)
             service.root = Path(tmp) / "qwen"
             service.krea_root = Path(tmp) / "krea"
             service.krea_runtime = {"backend": "CUDA"}
-            for flag in (False, True):
-                with (
-                    self.subTest(explicit=flag),
-                    self.assertRaisesRegex(ValueError, "anatomy adapters"),
-                ):
-                    service.submit({"model": "krea", "prompt": "A garden", "explicit": flag})
+            loras = service.krea_root / "models/loras"
+            loras.mkdir(parents=True)
+            for missing, _ in image.DEFAULT_LORAS:
+                for filename, _ in image.DEFAULT_LORAS:
+                    path = loras / filename
+                    if filename == missing:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_bytes(b"installed")
+                for flag in (False, True):
+                    with (
+                        self.subTest(missing=missing, explicit=flag),
+                        self.assertRaisesRegex(ValueError, "default adapters"),
+                    ):
+                        service.submit({"model": "krea", "prompt": "A garden", "explicit": flag})
+            for filename, _ in image.DEFAULT_LORAS:
+                (loras / filename).write_bytes(b"installed")
+            service.lock = threading.RLock()
+            service.active = "existing-job"
+            with self.assertRaisesRegex(BlockingIOError, "busy"):
+                service.submit({"model": "krea", "prompt": "A garden", "explicit": False})
 
     def test_krea_rejects_extra_references_and_invalid_adapter_requests(self):
         for change in [

@@ -369,8 +369,9 @@ Clara can create marked outputs using `<image nsfw="true">…</image>`,
 `<video nsfw="true">…</video>`. Native image, editing, video and animation tools
 accept the same boolean, as do the image/video playbooks. Use true for intimate
 or sexually explicit media. This records her classification; it does not enable
-adapters or alter the generation prompt. Krea always loads both anatomy adapters before its selected style, independently
-of both `explicit` and `nsfw`.
+adapters or alter the generation prompt. Krea always loads Realism Engine and
+Penetration Control v4 before its selected style, independently of both `explicit`
+and `nsfw`.
 
 Omitting nsfw inherits a marked source when editing or animating saved media;
 otherwise it defaults to false. Pass false to deliberately override inheritance.

@@ -24,7 +24,7 @@ and recipe hash used.
 
 The editable `generate-clara-image/recipe.json` defines the default model, model
 sampling defaults, default style and adapter strengths. Initially Krea is the
-default, with both anatomy adapters always enabled and `softwatercolor`
+default, with Realism Engine 0.7 followed by Penetration Control v4 at 1.0 always enabled and `softwatercolor`
 (Art Deco watercolor) as its default style at strength 1. The `explicit` flag
 is independent of adapter loading; sensitive-media hiding still
 uses `nsfw`. `model` can choose `krea`, `krea-lusty` or `qwen-image-2.1`.

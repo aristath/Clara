@@ -67,13 +67,13 @@ negative prompt, or content filtering is added by this pipeline.
 
 ## Standard Krea adapter stack
 
-Both anatomy adapters load for every Krea generation and edit, including the
+Realism Engine and Penetration Control v4 load for every Krea generation and edit, including the
 starting images created by the video playbook. Loading is independent of the
 prompt, selected style and `explicit` flag. The editable recipe still starts
 with `explicit: false`; both generation and editing retain that flag and record
 its resolved value. Qwen requires `explicit: false`.
-The two adapters are `krea2_romix_anatomy_both.safetensors` at 1.0 and
-`krea2_romix_anatomy.safetensors` at 0.3. They load before the selected style.
+The stack is `realism_engine_krea2_v3.1.safetensors` at 0.7, followed by
+`krea2_penetration_control_v4.safetensors` at 1.0, then the selected style.
 Editing inserts the identity adapter before the style. The default filenames and strengths are
 fixed in the Krea workflow; there is no arbitrary LoRA request parameter.
 
