@@ -66,11 +66,19 @@ export function writeDocument(
 	chat: MarkdownChat,
 	createOnly = false,
 	expectedSha256?: string,
+	updateReadState = false,
 ): MarkdownChat {
 	const source = documentPath(directory, chat.metadata.id)
 	const input = JSON.parse(JSON.stringify(chat)) as MarkdownChat
 	const saved = observed.get(chat)
-	const request = { op: "write", directory, create: createOnly, expectedSha256, observed: saved?.fingerprint }
+	const request = {
+		op: "write",
+		directory,
+		create: createOnly,
+		expectedSha256,
+		observed: saved?.fingerprint,
+		updateReadState,
+	}
 	interface WriteResult {
 		revision: number
 		fingerprint: string

@@ -26,5 +26,6 @@ export interface StartedChatRun {
 export function startPersistentChatRun(body: ChatRequestBody & { sessionId: string }, runId?: string): StartedChatRun {
 	cleanupRecentChatRuns()
 	const run = createPersistentChatRun(body.sessionId, runId)
-	return { run, completion: executeChatRun(run, body) }
+	run.completion ??= run.status === "running" ? executeChatRun(run, body) : Promise.resolve()
+	return { run, completion: run.completion }
 }

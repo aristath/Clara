@@ -63,7 +63,7 @@ function finish(index: number, status: "done" | "error" | "cancelled" = "done") 
 	const entry = harness.runs[index]
 	runWithUserContext(entry.run.userId, () => {
 		emitRunParts(entry.run, [{ type: "text", text: "A saved reply 🌿" }])
-		finishRun(entry.run, status, status === "error" ? "Model unavailable" : undefined)
+		void finishRun(entry.run, status, status === "error" ? "Model unavailable" : undefined)
 	})
 	entry.resolve()
 }
@@ -262,6 +262,20 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			history: { "a.md": 4 },
 			"private-disabled": { "a.md": 3, "b.md": 3 },
 		}
+		// Each migrated run adds one durable flush but combines registration and
+		// completion: exactly one further publication removed per executed run.
+		const lifecycle: Record<string, Record<string, number>> = {
+			fifo: { "a.md": 2, "b.md": 1 },
+			failed: { "a.md": 3 },
+			cancelled: { "a.md": 2 },
+			eligibility: { "a.md": 1 },
+			steering: { "a.md": 1 },
+			"recovery-interrupted": { "a.md": 1 },
+			"accepted-job": { "a.md": 2 },
+			history: { "a.md": 1 },
+			"private-disabled": { "a.md": 1, "b.md": 1 },
+		}
+
 		const normalized = structuredClone(cases) as Snapshot[]
 		for (const [index, actual] of normalized.entries()) {
 			const expected = predecessor[index]
@@ -270,7 +284,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 				const before = (JSON.parse(expected.files[file].text.split("\n")[1]) as { revision: number }).revision
 				const after = (JSON.parse(value.text.split("\n")[1]) as { revision: number }).revision
 				expect(before - after, `${actual.name}/${file} removed publications`).toBe(
-					removed[actual.name]?.[file] ?? 0,
+					(removed[actual.name]?.[file] ?? 0) + (lifecycle[actual.name]?.[file] ?? 0),
 				)
 				value.text = value.text.replace(/"revision":\d+/, `"revision":${before}`)
 			}

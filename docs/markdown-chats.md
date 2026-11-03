@@ -172,12 +172,17 @@ error, never an invitation to overwrite one copy. The archive timestamp is
 committed before the file moves; startup finishes a move interrupted between
 those two steps without changing message content.
 
-User input is durable when accepted. Streamed assistant text and ordinary tool
-progress stay in memory and are saved when generation finishes or is deliberately
-stopped. A crash may lose unfinished text. It cannot erase already committed
-messages or the durable acceptance/outcome of an action. Startup marks unfinished
-runs interrupted and removes empty text placeholders; an action-bearing
-placeholder retains its recovery information.
+User input is durable when accepted. Go publishes bounded batches of assistant
+text and tool/media parts to the canonical conversation before Core broadcasts
+them. A failed publication retains its pending batch for recovery. Run creation,
+assistant-row splitting, and completion each combine their related durable
+changes in one publication. Lost replies reconcile the existing run and message
+identities without appending output twice.
+
+Startup finalizes saved partial output, marks unfinished runs interrupted, and
+removes empty placeholders. Action-bearing placeholders retain their recovery
+information. Replacing the native worker leaves runs still executing in Core
+active. Ephemeral runs keep their content and replay state in memory.
 
 Accepted actions are committed before execution and outcomes are committed after
 completion. Pending external operations retain their handles. Interrupted actions

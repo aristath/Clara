@@ -103,6 +103,8 @@ func (a *autonomyRequest) run() (any, error) {
 		return a.settle()
 	case "session":
 		return a.session()
+	case "chatRun":
+		return a.chatRun()
 	case "thought":
 		return a.thought()
 	case "rest":

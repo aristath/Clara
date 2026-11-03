@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
+import { parseMarkdownChat, serializeMarkdownChat } from "./markdown"
 import { normalizeContent } from "@clara/shared"
 import type { ChatRequestBody } from "./execution"
 const harness = vi.hoisted(() => ({ calls: [] as unknown[] }))
@@ -12,7 +13,7 @@ vi.mock("./runner", async () => {
 			harness.calls.push({ body, runId, at: Date.now() })
 			const run = state.createPersistentChatRun(body.sessionId, runId)
 			state.emitRunParts(run, [{ type: "text", text: "A later thought 🌿" }])
-			state.finishRun(run, "done")
+			void state.finishRun(run, "done")
 			return { run, completion: Promise.resolve() }
 		},
 	}
@@ -110,7 +111,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			record(() => requestFollowUp("chat", run.assistantMessageId, "latest", 0))
 			record(() => requestFollowUp("chat", run.assistantMessageId, "first", 500))
 			record(read)
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			record(runFollowUpTick)
 			record(runFollowUpTick)
 			record(read)
@@ -121,7 +122,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			vi.setSystemTime(20000)
 			record(runFollowUpTick)
 			record(read)
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			const jobs = getToolJobStore(),
 				job = jobs.create({
 					name: "read_doc",
@@ -161,7 +162,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 				vi.setSystemTime(10000)
 				const run = source()
 				requestFollowUp("chat", run.assistantMessageId, "choice", 1)
-				finishRun(run, change === "failed" ? "error" : change === "cancelled" ? "cancelled" : "done")
+				void finishRun(run, change === "failed" ? "error" : change === "cancelled" ? "cancelled" : "done")
 				record(runFollowUpTick)
 				if (change === "reply") chatStore().appendMessage("chat", "user", normalizeContent("I am back"))
 				if (change === "queued")
@@ -203,7 +204,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			vi.setSystemTime(10000)
 			const run = source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", 0)
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			fixtureFollowUp(chatStore(), { ...read()!, status: "claimed", runId: "retained-run" })
 			record(runFollowUpTick)
 			record(runFollowUpTick)
@@ -217,7 +218,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			vi.setSystemTime(10000)
 			const run = source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", Number.MAX_VALUE)
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			record(runFollowUpTick)
 			record(read)
 		})
@@ -226,7 +227,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			const run = source()
 			record(() => followUpAvailable("chat"))
 			record(() => requestFollowUp("chat", run.assistantMessageId + 1, "bad", 0))
-			finishRun(run, "done")
+			void finishRun(run, "done")
 			record(() => requestFollowUp("chat", run.assistantMessageId, "bad", 0))
 			record(() => followUpSourceHash(chatStore().messages("chat")[1]))
 		})
@@ -239,35 +240,67 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 		}
 		const predecessor = (JSON.parse(readFileSync(fixture, "utf8")) as { cases: Snapshot[] }).cases
 		const actual = cases as Snapshot[]
-		expect(actual.filter((c) => !["completion", "queued"].includes(c.name))).toEqual(
-			predecessor.filter((c) => !["completion", "queued"].includes(c.name)),
-		)
-		// Queue acceptance and cancellation now publish atomically, removing one write.
-		// Keep every captured result and byte identical apart from that one revision.
-		const queued = structuredClone(actual.find((c) => c.name === "queued")!)
-		const oldQueued = predecessor.find((c) => c.name === "queued")!
-		const queuedPath = "chats/chat.md"
-		const revision = (value: Snapshot): number => {
-			const metadata = JSON.parse(value.files[queuedPath].text.split("\n")[1]) as { revision: number }
-			return metadata.revision
+		// Preserve the capture. Assert every changed publication count, then
+		// compare every remaining result, request, source byte and mode.
+		const reductions: Record<string, number> = {
+			normalization: 0,
+			deduplication: 2,
+			completion: 3,
+			reply: 1,
+			queued: 2,
+			edit: 1,
+			receipt: 2,
+			archive: 1,
+			remove: 1,
+			metadata: 1,
+			failed: 1,
+			cancelled: 1,
+			claimed: 2,
+			huge: 1,
+			provenance: 1,
 		}
-		expect(revision(queued)).toBe(revision(oldQueued) - 1)
-		queued.files[queuedPath].text = queued.files[queuedPath].text.replace(
-			/"revision":\d+/,
-			`"revision":${revision(oldQueued)}`,
-		)
-		expect(queued).toEqual(oldQueued)
-		// Old sessionJobs dropped retired receipts: at25000 it incorrectly claimed a20500 deadline.
-		expect(predecessor.find((c) => c.name === "completion")!.results[7].value).toMatchObject({
-			dueAt: 20500,
-			status: "claimed",
-		})
-		const fixed = actual.find((c) => c.name === "completion")!
-		expect(fixed.results[6].value).toBe(500)
-		expect(fixed.results[7].value).toMatchObject({ dueAt: 25500, status: "pending" })
-		expect(fixed.results[8].value).toBe(1)
-		expect(fixed.calls).toHaveLength(1)
-		expect(fixed.calls[0].at).toBe(25500)
+		const expected = structuredClone(predecessor)
+		for (const [index, row] of expected.entries()) {
+			for (const [file, value] of Object.entries(row.files)) {
+				if (!file.endsWith(".md")) continue
+				const chat = parseMarkdownChat(value.text),
+					current = parseMarkdownChat(actual[index].files[file].text)
+				expect(serializeMarkdownChat(chat)).toBe(value.text)
+				expect(Number(chat.metadata.revision) - Number(current.metadata.revision), row.name).toBe(
+					reductions[row.name],
+				)
+				chat.metadata.revision = current.metadata.revision
+				if (row.name === "normalization") {
+					expect(chat.messages[1].content.parts).toEqual([])
+					chat.messages[1].content = normalizeContent("Take your time. Ελληνικά 🌿")
+				}
+				if (row.name === "completion") {
+					const follow = chat.state!.followUp as Record<string, unknown>
+					expect(follow).toMatchObject({ dueAt: 20500, status: "finished" })
+					Object.assign(follow, { dueAt: 25500, status: "claimed" })
+					const run = chat.state!.runs!.uuid1 as Record<string, unknown>
+					expect(run).toMatchObject({ createdAt: 25000, updatedAt: 25000 })
+					Object.assign(run, { createdAt: 25500, updatedAt: 25500 })
+				}
+				value.text = serializeMarkdownChat(chat)
+			}
+			if (row.name === "completion") {
+				// The earlier job-ledger migration repaired a predecessor defect:
+				// follow-up time starts after accepted work completes, not before.
+				expect(row.results[7].value).toMatchObject({ dueAt: 20500, status: "claimed" })
+				row.results[6].value = 500
+				const pending = row.results[7].value as Record<string, unknown>
+				Object.assign(pending, { dueAt: 25500, status: "pending" })
+				delete pending.runId
+				row.results[8].value = 1
+				Object.assign(row.results[10].value as object, { dueAt: 25500, status: "claimed" })
+				expect(row.calls).toHaveLength(1)
+				expect(row.calls[0].at).toBe(25000)
+				row.calls[0].at = 25500
+			}
+		}
+		expect(actual).toEqual(expected)
+
 		expect(cases).toHaveLength(15)
 	} finally {
 		vi.useRealTimers()

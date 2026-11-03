@@ -43,12 +43,11 @@ function installStubRunner() {
 								if (finished) return
 								finished = true
 								if (!stopping && status === "done") emitRunText(run, `Reply to ${text}`)
-								finishRun(
+								void finishRun(
 									run,
 									stopping ? "cancelled" : status,
 									status === "error" ? "Temporary failure" : undefined,
-								)
-								resolve()
+								).then(resolve)
 							}),
 					})
 				})
@@ -782,7 +781,7 @@ it("recovers browser connectivity and replays saved run events without restartin
 	}
 })
 
-it("recovers accepted input after a real restart, discards unfinished text and accepts the next send", async () => {
+it("recovers accepted input and published partial text after a restart, then accepts the next send", async () => {
 	const sessionId = await freshSession(),
 		before = runs.length
 	await send("restart interruption")
@@ -790,10 +789,12 @@ it("recovers accepted input after a real restart, discards unfinished text and a
 	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
 		{ runWithUserContext } = await import("$lib/server/core/users")
 	runWithUserContext("user-1", () => {
-		emitRunText(runs[before].run, "Uncommitted before restart")
+		emitRunText(runs[before].run, "Published before restart")
 		emitRunParts(runs[before].run, [])
 	})
-	await page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).waitFor()
+	await page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).waitFor()
+	const originalMessageId = runs[before].run.assistantMessageId,
+		originalRunId = runs[before].run.id
 	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	const port = Number(new URL(baseURL).port)
 	;(await import("./test-server")).closeTestSockets(server)
@@ -816,10 +817,10 @@ it("recovers accepted input after a real restart, discards unfinished text and a
 	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
 	await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
 	await expect
-		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Uncommitted before restart" }).count(), {
+		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).count(), {
 			timeout: 10_000,
 		})
-		.toBe(0)
+		.toBe(1)
 	await send("after server restart")
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(3)
 	runs.filter((entry) => entry.sessionId === sessionId)
@@ -827,9 +828,12 @@ it("recovers accepted input after a real restart, discards unfinished text and a
 		.finish()
 	await page.getByText("Reply to after server restart", { exact: true }).waitFor()
 	const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
-	expect(saved.some((row) => displayText(normalizeContent(row.content)).includes("Uncommitted before restart"))).toBe(
-		false,
-	)
+	const partial = saved.filter((row) => displayText(normalizeContent(row.content)) === "Published before restart")
+	expect(partial).toHaveLength(1)
+	expect(partial[0].id).toBe(originalMessageId)
+	const { getChatRunRecord } = await import("$lib/server/observability/chat-run-history")
+	const { runWithUserContext: withUser } = await import("$lib/server/core/users")
+	expect(withUser("user-1", () => getChatRunRecord(originalRunId, true))).toMatchObject({ status: "interrupted" })
 })
 
 it("reloads authoritative history when the activity replay window expires", async () => {

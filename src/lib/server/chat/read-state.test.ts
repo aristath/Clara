@@ -184,3 +184,11 @@ describe("chat read state", () => {
 		expect(files.read("chat")?.state?.read).toEqual({ version: 99 })
 	})
 })
+
+it("preserves public reply tokens captured from the actual TS predecessor", () => {
+	const fixture = JSON.parse(
+		readFileSync("packages/conversations/testdata/chat-reply-token-predecessor.json", "utf8"),
+	) as { cases: { message: FileChatMessage; token: string | null }[] }
+	expect(fixture.cases).toHaveLength(17)
+	for (const row of fixture.cases) expect(publicReplyToken(row.message), JSON.stringify(row.message)).toBe(row.token)
+})

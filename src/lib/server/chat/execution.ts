@@ -227,7 +227,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
 			if (signal.aborted) {
 				emitChatActivity(run, "chat.cancelled")
-				finishRun(run, "cancelled")
+				await finishRun(run, "cancelled")
 				return
 			}
 			if (iterations++ >= MAX_TOOL_ITERATIONS) {
@@ -620,12 +620,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 
 		if (terminalError) {
 			emitChatActivity(run, "chat.failed", { error: terminalError })
-			finishRun(run, "error", terminalError)
+			await finishRun(run, "error", terminalError)
 			return
 		}
 
 		emitChatActivity(run, "chat.finished", { status: "done" })
-		finishRun(run, "done")
+		await finishRun(run, "done")
 		if (run.sessionId) {
 			// The transcript stream is already complete. Generate the title as
 			// post-response bookkeeping so naming never delays Clara's answer.
@@ -639,14 +639,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 	} catch (err: unknown) {
 		if (isAbortError(err) || signal.aborted) {
 			emitChatActivity(run, "chat.cancelled")
-			finishRun(run, "cancelled")
+			await finishRun(run, "cancelled")
 			return
 		}
 		const message = errorMessage(err)
 
 		emitRunError(run, message)
 		emitChatActivity(run, "chat.failed", { error: message })
-		finishRun(run, "error", message)
+		await finishRun(run, "error", message)
 	} finally {
 		releaseToolJobFailures(run.id)
 		try {

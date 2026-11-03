@@ -85,8 +85,9 @@ structured conversation projection and tool schemas remain outside Markdown.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
 opens operational schema groups. Execution uses its exact selected binding.
 
-[run-state.ts](../src/lib/server/chat/run-state.ts) persists structured assistant
-parts and indexed stream events;
+The Go conversation package owns durable chat-run transitions and assistant
+content publication. [run-state.ts](../src/lib/server/chat/run-state.ts) retains
+live run objects, batching triggers, and indexed stream events;
 [run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
 HTTP NDJSON. Disconnecting a client detaches its stream;
 explicit cancellation stops the run. [Per-message compaction](chat-compaction.md)

@@ -1,6 +1,5 @@
-import { isInternalSessionMetadata } from "./internal-sessions.ts"
 import { cancelFollowUp } from "./follow-up-store.ts"
-import { recordReplyChanges } from "./read-state.ts"
+import { emitActivity } from "../observability/activity.ts"
 import { clearMessageEmbeddings, pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
 import { conversationQuery } from "./conversation-engine.ts"
@@ -58,20 +57,34 @@ export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
 }
 
 /** All mutations are synchronous: no await can interleave two read-modify-write operations. */
-const liveMessages = new Map<string, Map<number, FileChatMessage>>()
 
 export class FileChatStore {
 	readonly directory: string
 	readonly userId: string
-	private readonly liveEnabled: boolean
+	private readonly notificationsEnabled: boolean
+	private recovery: { now: number; ids?: string[] } | null = { now: Date.now() }
 	private readonly cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
 	private readonly summaries = new Map<string, { fingerprint: string; session: FileSessionRecord }>()
 	private readonly failures = new Map<string, { fingerprint: string; error: ChatFileError }>()
 
-	constructor(directory = chatsDirectory(), userId = currentUserId(), liveEnabled = true) {
+	constructor(directory = chatsDirectory(), userId = currentUserId(), notificationsEnabled = true) {
 		this.directory = directory
 		this.userId = userId
-		this.liveEnabled = liveEnabled
+		this.notificationsEnabled = notificationsEnabled
+	}
+
+	/** Retry only deferred startup work on later access; live runs remain with Core. */
+	recoverPending(): void {
+		const work = this.recovery
+		if (!work) return
+		this.recovery = null // Recovery notifications may read the store recursively.
+		try {
+			const ids = recoverFileChats(this, work.now, work.ids)
+			if (ids.length) this.recovery = { now: work.now, ids }
+		} catch (error) {
+			this.recovery = work
+			throw error
+		}
 	}
 
 	private root(create = false): boolean {
@@ -82,27 +95,11 @@ export class FileChatStore {
 		return documentPath(this.directory, id)
 	}
 
-	private liveKey(id: string): string {
-		return join(this.directory, `${id}.md`)
-	}
-
-	/** Trusted live content for native decisions while the canonical row is streaming. */
-	streamingSnapshot(id: string): { fingerprint: string | null; messages: FileChatMessage[] } | undefined {
-		const messages = this.liveEnabled ? liveMessages.get(this.liveKey(id)) : undefined
-		if (!messages?.size) return undefined
-		return { fingerprint: this.historyRevision(id), messages: structuredClone([...messages.values()]) }
-	}
-
 	read(id: string): MarkdownChat | null {
 		const chat = this.readCached(id)
 		if (!chat || chat.metadata.meta.deleted) return null
 		const snapshot = observeDocument(structuredClone(chat), this.historyRevision(id)!, chat)
-		const live = liveMessages.get(this.liveKey(id))
-		if (this.liveEnabled && live)
-			for (const message of snapshot.messages) {
-				const partial = live.get(message.id)
-				if (partial && message.state === "streaming") message.content = structuredClone(partial.content)
-			}
+
 		if (this.failures.get(id)?.fingerprint === "") this.failures.delete(id)
 		return snapshot
 	}
@@ -204,7 +201,7 @@ export class FileChatStore {
 		delete chat.metadata.meta.related_memories
 		let previousMessages: FileChatMessage[] | undefined
 		try {
-			previousMessages = this.liveEnabled ? (this.readCached(chat.metadata.id)?.messages ?? []) : []
+			previousMessages = this.notificationsEnabled ? (this.readCached(chat.metadata.id)?.messages ?? []) : []
 		} catch {
 			/* Explicit archive repair must work even when the previous file is unreadable. */
 		}
@@ -238,29 +235,10 @@ export class FileChatStore {
 		const sources = compactSources(compacted)
 		for (const [index, message] of compacted.entries())
 			if (message.compact!.source !== sources[index]) delete message.compact
-		if (
-			previousMessages !== undefined &&
-			this.liveEnabled &&
-			!isInternalSessionMetadata(JSON.stringify(chat.metadata.meta))
-		) {
-			try {
-				recordReplyChanges(
-					this.directory,
-					chat.metadata.id,
-					previousMessages ?? [],
-					chat.messages,
-					this.userId,
-					chat,
-				)
-			} catch {
-				console.warn("Could not update chat read state; its existing value has been preserved")
-			}
-		}
 		const durable = structuredClone(chat)
-		for (const message of durable.messages)
-			if (message.state === "streaming") message.content = { version: message.content.version, parts: [] }
 		inheritDocumentRevision(chat, durable)
-		const canonical = writeDocument(this.directory, durable, createOnly, expectedSha256)
+		const canonical = writeDocument(this.directory, durable, createOnly, expectedSha256, this.notificationsEnabled)
+		const readChanged = JSON.stringify(chat.state?.read) !== JSON.stringify(canonical.state?.read)
 		if (canonical.state) chat.state = structuredClone(canonical.state)
 		else delete chat.state
 		Object.assign(chat.metadata, {
@@ -284,7 +262,9 @@ export class FileChatStore {
 		this.cache.delete(chat.metadata.id)
 		this.summaries.delete(chat.metadata.id)
 		this.failures.delete(chat.metadata.id)
-		if (this.liveEnabled) {
+		if (this.notificationsEnabled) {
+			if (readChanged)
+				emitActivity({ type: "chat.read-state.updated", userId: this.userId, sessionId: chat.metadata.id })
 			// Derived copies must not retain deleted or edited conversation content.
 			try {
 				if (previousMessages)
@@ -305,7 +285,7 @@ export class FileChatStore {
 
 	/** Native metadata edits are observed through existing fingerprints and subscriptions. */
 	notifyNativeSessionChange(finalizedSessionId?: string): void {
-		if (this.liveEnabled) {
+		if (this.notificationsEnabled) {
 			if (finalizedSessionId) publishMessageFinalized(this, finalizedSessionId)
 			publishSessionChange()
 		}
@@ -381,11 +361,6 @@ export class FileChatStore {
 		chat.messages.push(message)
 		chat.metadata.updated_at = now
 		this.write(chat)
-		if (state === "streaming" && this.liveEnabled) {
-			let live = liveMessages.get(this.liveKey(sessionId))
-			if (!live) liveMessages.set(this.liveKey(sessionId), (live = new Map<number, FileChatMessage>()))
-			live.set(message.id, structuredClone(message))
-		}
 		return message
 	}
 
@@ -398,19 +373,10 @@ export class FileChatStore {
 		const chat = this.read(sessionId)
 		const message = chat?.messages.find((message) => message.id === id)
 		if (!chat || !message) return null
-		const previousState = message.state
 		operation(message)
 		if (message.id !== id || message.session_id !== sessionId) throw new Error("Cannot change a message's identity")
-		if (this.liveEnabled && message.state === "streaming") {
-			if (previousState !== "streaming") this.write(chat)
-			let live = liveMessages.get(this.liveKey(sessionId))
-			if (!live) liveMessages.set(this.liveKey(sessionId), (live = new Map<number, FileChatMessage>()))
-			live.set(id, structuredClone(message))
-			return message
-		}
 		chat.metadata.updated_at = now
 		this.write(chat)
-		liveMessages.get(this.liveKey(sessionId))?.delete(id)
 		return message
 	}
 
@@ -420,7 +386,6 @@ export class FileChatStore {
 		chat.messages = chat.messages.filter((message) => message.id !== id)
 		chat.metadata.updated_at = now
 		this.write(chat)
-		liveMessages.get(this.liveKey(sessionId))?.delete(id)
 		return true
 	}
 
@@ -464,8 +429,7 @@ export class FileChatStore {
 		this.cache.delete(id)
 		this.summaries.delete(id)
 		this.failures.delete(id)
-		if (this.liveEnabled) {
-			liveMessages.delete(this.liveKey(id))
+		if (this.notificationsEnabled) {
 			publishSessionChange()
 		}
 		return true
@@ -510,12 +474,13 @@ export function chatStore(userId = currentUserId()): FileChatStore {
 	if (!store) {
 		store = new FileChatStore(directory, userId)
 		stores.set(directory, store)
-		try {
-			recoverFileChats(store)
-		} catch (error) {
-			stores.delete(directory)
-			throw error
-		}
 	}
+	try {
+		store.recoverPending()
+	} catch (error) {
+		stores.delete(directory)
+		throw error
+	}
+
 	return store
 }

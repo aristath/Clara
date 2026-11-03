@@ -3,7 +3,6 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureRunRecord } from ".//file-test-support"
 import { updateQueueRecord } from ".//queue-store"
-import { finishChatRunRecord } from ".//../observability/chat-run-history"
 import { recoverFileChats } from ".//recovery"
 import { fixtureAllRows } from ".//file-test-support"
 import { queuedRecords } from ".//queue-store"
@@ -181,8 +180,7 @@ it("recovers interrupted work using the same transcript row instead of appending
 })
 it("recognizes a completed run after a crash between run completion and queue bookkeeping", async () => {
 	const item = enqueue("already done")
-	fixtureRunRecord(chatStore(), "finished", "title", "a", "running", 1, 1)
-	finishChatRunRecord("finished", "done", "a")
+	fixtureRunRecord(chatStore(), "finished", "title", "a", "done", 1, 1)
 	updateQueueRecord(item.id, { status: "running", run_id: "finished" })
 	await queue.processChatMessageQueue()
 	expect(mocks.start).not.toHaveBeenCalled()
