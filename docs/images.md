@@ -65,6 +65,11 @@ The numeric `seed` controls randomness.
 `negative_prompt` defaults to empty text. No safety classifier, automatic safety
 negative prompt, or content filtering is added by this pipeline.
 
+## Standard Krea adapter stack
+
+Realism Engine (`realism_engine_krea2_v3.1.safetensors`) loads at 0.7 for Krea generation and editing, before the selected style.
+Editing inserts the identity adapter before the style.
+
 The default Krea checkpoint is `krea2_moody_v3_fp8.safetensors` and its encoder
 is `krea2_quiho_abliterated_fp8.safetensors`. The Quiho VAE is byte-identical
 to the existing `krea2.safetensors`, so that verified file is reused. Krea-2

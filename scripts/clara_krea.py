@@ -7,6 +7,9 @@ KREA_MODELS = {
 KREA_ENCODER = "krea2_quiho_abliterated_fp8.safetensors"
 KREA_VAE = "krea2.safetensors"
 REID = "krea2_reid_rank32.safetensors"
+DEFAULT_LORAS = (
+    ("realism_engine_krea2_v3.1.safetensors", 0.7),
+)
 
 
 def krea_workflow(settings, job_id, references):
@@ -27,6 +30,9 @@ def krea_workflow(settings, job_id, references):
     node(2, "CLIPLoader", clip_name=encoder, type="krea2", device="default")
     node(3, "VAELoader", vae_name=KREA_VAE)
     model = ["1", 0]
+    for key, (filename, strength) in enumerate(DEFAULT_LORAS, 40):
+        node(key, "LoraLoaderModelOnly", model=model, lora_name=filename, strength_model=strength)
+        model = [str(key), 0]
     if references:
         node(
             20,
