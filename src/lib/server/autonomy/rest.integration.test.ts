@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import restRecipe from "../../../../data/shortcodes/rest.json"
 import { ensureAutonomySession } from "./sessions"
 import { autonomySchedules } from "./schedule"
 import { runWithUserContext } from "../core/users"
@@ -9,11 +8,7 @@ import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { callBuiltinTool } from "../tools/registry"
 import { stopToolJobs } from "../tools/jobs/service"
-import { executeShortcode } from "../shortcodes/runtime"
-import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
-import { validateRecipe } from "../shortcodes/recipes"
 import { ShortcodeStore } from "../shortcodes/store"
-import { shortcodeInstructions } from "../shortcodes/instructions"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { appRoot } from "../core/app-root"
 import { join } from "node:path"
@@ -23,7 +18,7 @@ afterEach(async () => {
 	await stopToolJobs()
 	vi.useRealTimers()
 })
-describe("rest through the existing recipe and real tool pipeline", () => {
+describe("rest through native discovery and the real tool pipeline", () => {
 	it.each(["foreground", "inner_thought", "worker", "archived"] as const)(
 		"omits rest from %s instructions, discovery, corrections and available backends",
 		async (kind) => {
@@ -72,73 +67,79 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 			})
 		},
 	)
-	it.each(["generic", "user"] as const)(
-		"infers %s scope and returns a saved-choice receipt without continuing the model",
-		async (kind) => {
-			const userId = kind === "generic" ? "clara" : "ari"
-			await runWithUserContext(userId, async () => {
-				const scope = { kind, userId }
-				const sessionId = ensureAutonomySession(kind, userId)
-				const run = createPersistentChatRun(sessionId)
-				autonomySchedules.begin(scope, run.id, run.createdAt)
-				const exposure = createRunToolExposure({
-					mcpLease: {
-						handles: () => [],
-						states: () => [],
-						ensureConnected: () => Promise.resolve(null),
-						release: () => Promise.resolve(),
-					},
-					mcpServers: [],
-					toolContext: { sessionId },
-					permissionScope: { profile: "chat", settings: {}, sessionId },
-					signal: run.abort.signal,
-				})
-				const snapshot = await new ShortcodeStore().save("rest", restRecipe)
-				const available = loadShortcodeSnapshot(exposure.availableDefinitions!())
-				expect(available.recipes.map(({ recipe }) => recipe.name)).toContain("rest")
-				exposure.setInlineActions!(available.recipes)
-				expect(exposure.inlineActionCorrection!("rest")?.text).toContain("Minimal: <rest/>")
-				expect(shortcodeInstructions([snapshot])).toContain("Minimal: <rest/>")
-				let requestIndex = 0
-				try {
-					for (const [raw, minutes] of [
-						["<rest/>", 5],
-						['<rest minutes="0"/>', 0],
-						['<rest minutes="30"/>', 30],
-						['<rest minutes="480"/>', 480],
-						['<rest minutes="900"/>', 480],
-						['<rest minutes="-2"/>', 0],
-						['<rest minutes="confused"/>', 5],
-					] as const) {
-						let invocation: ShortcodeInvocation | undefined
-						const parser = new ShortcodeParser(
-							[snapshot],
-							() => undefined,
-							(value) => {
-								invocation = value
-							},
-						)
-						await parser.push(raw)
-						await parser.finish()
-						const execution = await executeShortcode(invocation!, {
-							run,
-							requestIndex: requestIndex++,
-							workspace: "/tmp",
-							toolExposure: exposure,
-						})
-						expect(execution.continue).toBe(false)
-						expect(JSON.stringify(execution.messages)).toContain("inline_action_result")
-						expect(autonomySchedules.read(scope)?.cycle?.requests.at(-1)?.minutes).toBe(minutes)
-						expect(autonomySchedules.read(scope)?.nextWakeAt).toBeNull()
-					}
-					const result = autonomySchedules.complete(scope, 1000, run.createdAt + 60000)
-					expect(result.nextWakeAt).toBe(run.createdAt + 60000 + 5 * 60000)
-				} finally {
-					finishRun(run, "done")
-				}
+	it.each(["generic", "user"] as const)("discovers and uses native rest in %s autonomy", async (kind) => {
+		const userId = kind === "generic" ? "clara" : "ari"
+		await runWithUserContext(userId, async () => {
+			const scope = { kind, userId }
+			const sessionId = ensureAutonomySession(kind, userId)
+			const run = createPersistentChatRun(sessionId)
+			autonomySchedules.begin(scope, run.id, run.createdAt)
+			const exposure = createRunToolExposure({
+				mcpLease: {
+					handles: () => [],
+					states: () => [],
+					ensureConnected: () => Promise.resolve(null),
+					release: () => Promise.resolve(),
+				},
+				mcpServers: [],
+				toolContext: { sessionId },
+				permissionScope: {
+					profile: kind === "generic" ? "inner_autonomy" : "chat",
+					settings: {},
+					sessionId,
+				},
+				signal: run.abort.signal,
 			})
-		},
-	)
+			const available = loadShortcodeSnapshot(
+				exposure.availableDefinitions!(),
+				new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
+			)
+			expect(available.recipes.map(({ recipe }) => recipe.name)).not.toContain("rest")
+			exposure.setInlineActions!(available.recipes)
+			expect(exposure.inlineActionCorrection!("rest")).toBeUndefined()
+			expect(JSON.stringify(await exposure.execute("tools_list", { group: "autonomy" }))).toContain(
+				"autonomy_rest",
+			)
+			expect(
+				exposure
+					.visibleTools()
+					.some((tool) => tool.type === "function" && tool.function.name === "autonomy_rest"),
+			).toBe(true)
+			let requestIndex = 0
+			try {
+				for (const [args, minutes] of [
+					[{}, 5],
+					[{ minutes: 0 }, 0],
+					[{ minutes: 0.5 }, 0.5],
+					[{ minutes: 30 }, 30],
+					[{ minutes: 480 }, 480],
+					[{ minutes: 900 }, 480],
+					[{ minutes: -2 }, 0],
+					[{ minutes: "confused" }, 5],
+				] as const) {
+					const result = await exposure.dispatch!("autonomy_rest", args, `native-rest-${requestIndex++}`, {
+						runId: run.id,
+						sessionId,
+						workspace: "/tmp",
+					})
+					expect(result).toMatchObject({ ok: true, data: { minutes, next_wake_at: null } })
+					expect(autonomySchedules.read(scope)?.cycle?.requests.at(-1)?.minutes).toBe(minutes)
+					expect(autonomySchedules.read(scope)?.nextWakeAt).toBeNull()
+				}
+				exposure.completeStep!(["autonomy_rest"])
+				await exposure.execute("tools_list", { group: "chat" })
+				expect(
+					exposure
+						.visibleTools()
+						.some((tool) => tool.type === "function" && tool.function.name === "autonomy_rest"),
+				).toBe(true)
+				const result = autonomySchedules.complete(scope, 1000, run.createdAt + 60000)
+				expect(result.nextWakeAt).toBe(run.createdAt + 60000 + 5 * 60000)
+			} finally {
+				finishRun(run, "done")
+			}
+		})
+	})
 	it("clearly rejects foreground and forged scopes without changing an autonomy schedule", async () => {
 		await runWithUserContext("ari", async () => {
 			fixtureSession(chatStore(), "foreground-rest")
@@ -159,12 +160,6 @@ describe("rest through the existing recipe and real tool pipeline", () => {
 			).rejects.toThrow("Foreground chats")
 			expect(autonomySchedules.read({ kind: "generic", userId: "clara" })).toEqual(before)
 		})
-	})
-	it("keeps the shipped recipe declarative with a valid default for every prop", () => {
-		const recipe = validateRecipe("rest", restRecipe)
-		expect(recipe.props.minutes.default).toBe(5)
-		expect(recipe.tool_call).toBe("autonomy_rest")
-		expect(recipe.continue_on_result).toBe(false)
 	})
 	it("saves rest in the new active conversation and rejects the archived one", async () => {
 		await runWithUserContext("clara", async () => {

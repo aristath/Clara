@@ -1096,51 +1096,6 @@
 		{
 			"name": "validateRecipe",
 			"args": [
-				"rest",
-				{
-					"description": "Choose rest before this autonomy lane's next cycle. Its configured minimum interval always applies after its current work finishes.",
-					"has_content": false,
-					"show_content": false,
-					"continue_on_result": false,
-					"props": {
-						"minutes": {
-							"type": "number",
-							"default": 5,
-							"description": "Delay in minutes, 0–480 inclusive. Finite values outside the range are clamped."
-						}
-					},
-					"tool_call": "autonomy_rest",
-					"tool_call_args": {
-						"minutes": "$props.minutes"
-					}
-				}
-			],
-			"expected": {
-				"value": {
-					"name": "rest",
-					"description": "Choose rest before this autonomy lane's next cycle. Its configured minimum interval always applies after its current work finishes.",
-					"enabled": true,
-					"has_content": false,
-					"show_content": false,
-					"continue_on_result": false,
-					"props": {
-						"minutes": {
-							"type": "number",
-							"default": 5,
-							"description": "Delay in minutes, 0–480 inclusive. Finite values outside the range are clamped."
-						}
-					},
-					"tool_call": "autonomy_rest",
-					"tool_call_args": {
-						"minutes": "$props.minutes"
-					},
-					"examples": []
-				}
-			}
-		},
-		{
-			"name": "validateRecipe",
-			"args": [
 				"terminate-session",
 				{
 					"description": "End and archive this private thought session without returning anything. I do not owe a conclusion or explanation. Available only in thought-specific inner sessions.",

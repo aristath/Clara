@@ -57,11 +57,6 @@ backend through the ordinary permission checks and dispatcher. Hidden correction
 never replace that internal registry. Tool/playbook prompts have no correction
 functions because they cannot execute response elements.
 
-`<rest>` is available only in an unarchived autonomy session owned by the current
-profile. Normal chats, thought-specific sessions and delegated workers receive
-neither its inline instructions nor a native correction handler. Its backend still
-requires the current active scheduled cycle before saving a rest choice.
-
 ## Recipe format
 
 For example, `@/shortcodes/note.json`:

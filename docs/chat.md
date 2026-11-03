@@ -331,7 +331,7 @@ cancelled source turns do not arm a timer. Reverting/removing/editing the source
 archiving/deleting the chat, or replacing away its history cancels the choice.
 Busy chats and unfinished jobs defer admission; queued user messages have priority.
 Locked or internal sessions cannot start a follow-up. Private thinking, autonomy
-and delegated branches do not expose the tool; `<rest>` remains unchanged.
+and delegated branches do not expose the tool.
 
 This is an available conversational choice, not an instruction to fill silence,
 produce emotional support, or schedule another response after every turn.

@@ -63,7 +63,7 @@ The original assets remain Clara-owned. Her private thinking transcript, uploade
 references and unrelated internal files are not included. Both private-context
 templates explain this distinction to her.
 
-Thought-specific sessions have no `<rest>` element. They continue until returned or
+Thought-specific sessions cannot use `autonomy_rest`. They continue until returned or
 terminated. If the source is deleted, archived, or reverted/edited so its originating
 action is gone, the private session archives without delivering elsewhere. Reverting
 past a delivered contribution's anchor also removes it from subsequent context.

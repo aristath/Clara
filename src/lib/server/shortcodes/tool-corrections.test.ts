@@ -51,13 +51,13 @@ it("generates complete correction syntax from recipe properties even with a cust
 })
 
 it("explains bodyless elements and reserves the discovery entry point", () => {
-	const recipe = validateRecipe("rest", {
+	const recipe = validateRecipe("pause", {
 		description: "Pause",
 		has_content: false,
-		tool_call: "autonomy_rest",
+		tool_call: "presence_write",
 		props: { minutes: { type: "number", default: 5 } },
 	})
-	expect(inlineActionToolCorrection(recipe).text).toContain("Minimal: <rest/>")
+	expect(inlineActionToolCorrection(recipe).text).toContain("Minimal: <pause/>")
 	expect(inlineActionToolCorrection(recipe).text).toContain("This element has no body")
 	expect(() => validateRecipe("tools_list", recipe)).toThrow("reserved")
 	expect(recipeName("a".repeat(64))).toHaveLength(64)

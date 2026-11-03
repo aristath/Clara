@@ -1,6 +1,6 @@
 package shortcodes
 
-var quiet = []string{"presence_write", "inner_thought_start", "inner_thought_return", "inner_thought_terminate", "generate_speech", "play_sfx", "stop_sfx", "autonomy_rest"}
+var quiet = []string{"presence_write", "inner_thought_start", "inner_thought_return", "inner_thought_terminate", "generate_speech", "play_sfx", "stop_sfx"}
 
 func ActionNeedsResult(target string, explicit bool) bool {
 	return explicit || !contains(quiet, target)
