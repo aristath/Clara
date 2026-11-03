@@ -13,11 +13,8 @@ export function resultJobStatus(
 export function object(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
-function failedMap(value: unknown): boolean {
-	return !!object(value) && Object.keys(value as object).length > 0
-}
 /** Preserve exact data and partial success; never replace a provider result with an error prefix. */
-export function normalizeOutcome(name: string, raw: string | ToolResult): ToolResult {
+export function normalizeOutcome(raw: string | ToolResult): ToolResult {
 	let result: ToolResult
 	if (typeof raw === "string") {
 		let data: Record<string, unknown> | null = null
@@ -29,28 +26,12 @@ export function normalizeOutcome(name: string, raw: string | ToolResult): ToolRe
 		result = { ok: !raw.startsWith("Error:"), text: raw, ...(data ? { data } : {}) }
 	} else result = raw
 	if (!result.ok) return result
-	const payload = name.startsWith("himalaya_") ? object(result.data?.output) : result.data
+	const payload = result.data
 	if (payload) {
-		const methodResponses = payload.methodResponses
-		const failedMethods =
-			Array.isArray(methodResponses) &&
-			methodResponses.some(
-				(r) =>
-					Array.isArray(r) &&
-					(r[0] === "error" ||
-						["notCreated", "notUpdated", "notDestroyed"].some((key) => failedMap(object(r[1])?.[key]))),
-			)
 		const failedItems =
 			Array.isArray(payload.results) &&
 			payload.results.some((r) => object(r)?.success === false || object(r)?.ok === false)
-		if (
-			payload.ok === false ||
-			payload.success === false ||
-			typeof payload.error === "string" ||
-			failedMethods ||
-			failedItems ||
-			["notCreated", "notUpdated", "notDestroyed"].some((key) => failedMap(payload[key]))
-		) {
+		if (payload.ok === false || payload.success === false || typeof payload.error === "string" || failedItems) {
 			return { ...result, ok: false, text: result.text, data: { ...result.data, partialOutcome: true } }
 		}
 	}
@@ -62,8 +43,6 @@ export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 	if (["generate_video", "generate_clara_animation"].includes(job.name) && typeof data?.video_job_id === "string")
 		return [{ kind: "video", id: data.video_job_id }]
 	if (workflowNames.has(job.name) && data?.workflow_id === job.id) return [{ kind: "workflow", id: job.id }]
-	if (job.name.startsWith("himalaya_") && data?.running === true && typeof data.processId === "string")
-		return [{ kind: "himalaya", id: data.processId }]
 	if (job.name === "mcp__sentinel__ai_research_run" && typeof data?.request_id === "string")
 		return [{ kind: "sentinel_run", id: data.request_id }]
 	if (job.name === "mcp__sentinel__task_runs_enqueue") {

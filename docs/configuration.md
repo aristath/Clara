@@ -141,7 +141,6 @@ shared `.clara` root, independently of `workspace`.
 - [Voice](voice.md): speech settings, host devices, and wake detection; recognition uses [`data/audio.json`](../data/audio.json).
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
 - [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
-- [Himalaya](himalaya.md): runtime executable path and provider configuration.
 - [Android web access](android-replacement.md): the existing Cloudflare origin, loopback proxy, QR pairing and device cookies.
 
 These are external runtime dependencies; enabling a setting is not evidence that

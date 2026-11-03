@@ -19,7 +19,7 @@ export interface JobOwner {
 	continuation?: { agentId?: string; skillId?: string; temperature?: number; maxTokens?: number }
 }
 export interface ExternalJob {
-	kind: "himalaya" | "sentinel_run" | "sentinel_research" | "workflow" | "video"
+	kind: "sentinel_run" | "sentinel_research" | "workflow" | "video"
 	id: string
 	metadata?: Record<string, unknown>
 }

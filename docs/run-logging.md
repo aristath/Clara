@@ -42,7 +42,7 @@ The bounded in-memory activity buffer resets on restart; it is not an audit data
 ## Other inspection data
 
 Other useful inspection data includes transient context-recovery activity and full
-overflow result sections in canonical chats with expiry metadata, Himalaya result files, and
+overflow result sections in canonical chats with expiry metadata and
 `edge/tls-events.log`. See [storage](storage.md) for owners.
 
 ## Operator checks

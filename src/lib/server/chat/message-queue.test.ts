@@ -330,7 +330,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
 	const store = getToolJobStore()
 	const job = store.create({
-		name: "himalaya_message_send",
+		name: "mcp__sentinel__task_runs_enqueue",
 		args: { recipient: "example" },
 		callId: "send",
 		owner: { userId: currentUserId(), sessionId: "a", runId: "origin", workspace: "/tmp" },
@@ -338,7 +338,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 		dependencies: [],
 	})
 	store.claim(job.id)
-	store.pending(job.id, [{ kind: "himalaya", id: "process" }], { ok: true, text: "Running" })
+	store.pending(job.id, [{ kind: "sentinel_run", id: "process" }], { ok: true, text: "Running" })
 	await queue.processChatMessageQueue()
 	expect(mocks.start).not.toHaveBeenCalled()
 	expect(queue.listQueuedChatMessages("a")[0].status).toBe("running")
@@ -392,7 +392,7 @@ it("observes a pending external action across a disk restart without submitting 
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
 	const firstStore = getToolJobStore()
 	const job = firstStore.create({
-		name: "himalaya_message_send",
+		name: "mcp__sentinel__task_runs_enqueue",
 		args: {},
 		callId: "send",
 		owner: {
@@ -407,7 +407,7 @@ it("observes a pending external action across a disk restart without submitting 
 	})
 	const first = new ToolJobExecutor(firstStore, {
 		execute,
-		track: () => [{ kind: "himalaya", id: "remote-process" }],
+		track: () => [{ kind: "sentinel_run", id: "remote-process" }],
 		poll: () => Promise.resolve(null),
 	})
 	await first.tick()

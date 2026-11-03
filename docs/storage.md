@@ -64,8 +64,8 @@ retain their own metadata. Neither path uses a separate job ledger. See [action 
 
 User notices are ordinary messages in the Notifications conversation, with deduplication metadata saved atomically in that chat. See [notifications](notifications.md).
 
-Other user files are `settings.json`, `assets/`, `breathing-presets/`,
-`himalaya/results/`, and other feature-owned data. Context diagnostics use the transient activity stream. Conversation recall reads Markdown directly. Assets are
+Other user files include `settings.json`, `assets/`, `breathing-presets/`,
+and other feature-owned data. Context diagnostics use the transient activity stream. Conversation recall reads Markdown directly. Assets are
 described by private `<asset-id>.meta.json` sidecars alongside their bytes. Historical asset archives remain untouched. Images/speech are ordinary assets; breathing WAVs
 have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published

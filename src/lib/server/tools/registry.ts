@@ -24,7 +24,6 @@ import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { soundTools } from "./sounds"
-import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
 import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
@@ -80,7 +79,6 @@ const tools: BuiltinTool[] = [
 	...mediaTools,
 	...speechTools,
 	...soundTools,
-	...himalayaTools,
 	...recognitionTools,
 ]
 
@@ -238,9 +236,7 @@ export function getBuiltinToolCatalog(ctx?: ToolContext): ToolCatalogItem[] {
 		.map((tool) => ({
 			name: tool.function.name,
 			description: tool.function.description ?? "",
-			category: tool.function.name.startsWith("himalaya_")
-				? himalayaCategory(tool.function.name)
-				: (toolCategories[tool.function.name] ?? "Other"),
+			category: toolCategories[tool.function.name] ?? "Other",
 			source: "builtin" as const,
 		}))
 		.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))

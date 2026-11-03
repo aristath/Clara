@@ -7,9 +7,8 @@ import { callBuiltinTool } from "../registry"
 import { assertToolAllowed } from "../permissions"
 import { listSkills } from "../../instructions/skills"
 import { runSubAgent } from "../../chat/context"
-import { himalayaProcessStatus, himalayaProcessCancel } from "../../integrations/himalaya"
 
-import { object, normalizeOutcome } from "./outcome"
+import { object } from "./outcome"
 import type { ToolJob } from "./store"
 import { toolResultToText, type ToolResult } from "../types"
 import { errorMessage, reasoningOptions } from "@clara/shared"
@@ -115,12 +114,12 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 	let unknown = false
 	for (const external of job.external) {
 		signal.throwIfAborted()
+		if (external.kind !== "sentinel_run" && external.kind !== "sentinel_research") {
+			unknown = true
+			outcomes.push({ id: external.id, status: "unknown", error: "External job provider is unavailable." })
+			continue
+		}
 		try {
-			if (external.kind === "himalaya") {
-				const result = normalizeOutcome(job.name, himalayaProcessStatus(external.id))
-				if (result.data?.running === true) return null
-				return result
-			}
 			const status = object(
 				JSON.parse(
 					toolResultToText(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
@@ -181,7 +180,6 @@ export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 	for (const external of job.external) {
 		if (external.kind === "video") await cancelVideo(external.id)
 		else if (external.kind === "workflow") await cancelWorkflow(job)
-		else if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
 		else if (external.kind === "sentinel_run")
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
 	}

@@ -306,7 +306,7 @@ export function createRunToolExposure(input: {
 					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
 					parentIteration: input.toolContext?.parentIteration ?? owner.parentIteration,
 				},
-				resources: executionResources(name, normalized, userId),
+				resources: executionResources(name, userId),
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:

@@ -426,7 +426,7 @@ async function dispatchMediaGeneration(
 			runId: PREFIX + requestId,
 			workspace: expandSettings(settings).workspace,
 		},
-		resources: executionResources(name, args, currentUserId()),
+		resources: executionResources(name, currentUserId()),
 		dependencies: [],
 	})
 	return creationView(job)
