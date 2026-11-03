@@ -30,7 +30,6 @@ function prepare(entities: string[], count?: string | number) {
 				CLARA_DATA_DIR: root,
 				CLARA_USER_ID: "test",
 				prompt: "  Original scene\nunchanged  ",
-				medium: "image",
 				entities: JSON.stringify(entities),
 				...(count === undefined ? {} : { count: String(count) }),
 			},
@@ -64,8 +63,8 @@ it.each([1, 3, 4])("uses explicit count %s for every subject instead of registry
 	])
 })
 
-it.each([0, 11, 1.5, "not-a-number"])("rejects invalid count %s before selecting references", (count) => {
-	expect(() => prepare(["Clara"], count)).toThrow("Reference count must be an integer from 1 to 10")
+it.each([0, 10, 1.5, "not-a-number"])("rejects invalid count %s before selecting references", (count) => {
+	expect(() => prepare(["Clara"], count)).toThrow("Reference count must be an integer from 1 to 9")
 })
 
 it("adds a dog from caller metadata and resolves Unicode aliases in first occurrence order", () => {
@@ -118,7 +117,7 @@ it("freezes registry and style in the prepared request rather than looking them 
 				CLARA_APP_ROOT: isolatedApp,
 				CLARA_DATA_DIR: root,
 				CLARA_USER_ID: "test",
-				REQUEST: JSON.stringify({ ...request, medium: "image", capacity: 10 }),
+				REQUEST: JSON.stringify(request),
 				SUBJECT_REFERENCES: JSON.stringify([subject]),
 				SETTING_REFERENCES: "[]",
 			},
@@ -129,5 +128,7 @@ it("freezes registry and style in the prepared request rather than looking them 
 	expect(result.prompt).not.toContain("Changed")
 	expect(result.prompt).toContain(request.instructions)
 	expect(result.reference_ids).toEqual(["owned-image"])
+	expect(result.prompt).toContain("<Picture 1>")
+	expect(result.prompt).toContain("Action and setting: " + request.prompt)
 	expect(JSON.parse(readFileSync(join(cwd, "result.json"), "utf8"))).toEqual(result)
 })

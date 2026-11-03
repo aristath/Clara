@@ -240,14 +240,13 @@ The supplied [image recipe](../data/shortcodes/image.json) calls
 `<image>Clara reading by a window</image>` inherits the image playbook's subjects,
 model, style and sampling defaults. `entities='[]'` requests a general image
 without text identity. Other subject names must exist in the visual identity
-recipe; they no longer select photographs. The old `count` property is retired.
+recipe.
 
 The supplied [editing recipe](../data/shortcodes/edit_image.json) calls
 `edit_image`. For example,
-`<edit_image reference_image="OWNED_ASSET_ID">Change the blouse to blue.</edit_image>`.
-Supply an owned asset ID or absolute local image path. This shortcut uses the
-reference for identity and does not insert Clara's text appearance. Omitting the
-reference fails before generation. Krea loads ReID automatically; a style such
+`<edit_image input_path="OWNED_ASSET_ID">Change the blouse to blue.</edit_image>`.
+Supply an owned asset ID or local image path, including relative paths. The
+source image establishes appearance. A source image is required. Krea loads ReID automatically; a style such
 as `style="retroanime"` stacks its LoRA and appends its trigger. Both recipes
 expose model/style overrides, adapter strengths and sampling controls. An
 omitted control inherits its target's defaults, without copying those defaults

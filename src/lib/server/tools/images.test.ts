@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { imageTools } from "./images"
 import { readImageRecipe } from "../integrations/image-recipes"
 import { readFile } from "node:fs/promises"
+import { resolve } from "node:path"
 import { generateImage } from "../integrations/imagegen"
-import { saveAssetBuffer, getAsset, reuseOrSaveImage } from "../chat/assets"
+import { saveAssetBuffer, getAsset, getAssetPath, reuseOrSaveImage } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { displayGeneratedMedia } from "../display/generated-media"
 
@@ -31,6 +32,7 @@ vi.mock("../chat/assets", async (original) => ({
 	saveAssetBuffer: vi.fn(),
 	reuseOrSaveImage: vi.fn(),
 	getAsset: vi.fn(),
+	getAssetPath: vi.fn(() => null),
 }))
 vi.mock("node:fs/promises", async (original) => ({
 	...(await original<typeof import("node:fs/promises")>()),
@@ -169,7 +171,7 @@ describe("image tools", () => {
 				steps: 25,
 				guidance: 1,
 				seed: -1,
-				references: [],
+				sourceImage: undefined,
 				transparentBackground: undefined,
 				sampler: "euler",
 				scheduler: "simple",
@@ -206,7 +208,7 @@ describe("image tools", () => {
 			}),
 		)
 	})
-	it("uses the uploaded image as a reference, with derived dimensions", async () => {
+	it("uses the uploaded image as its source, with derived dimensions", async () => {
 		vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "job_1" })
 		vi.mocked(saveAssetBuffer).mockResolvedValue({
 			id: "asset_1",
@@ -215,11 +217,31 @@ describe("image tools", () => {
 		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const result = await tool("edit_image").execute({ input_path: "/tmp/a.png", instruction: "make it blue" })
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_1", alt: "edited.png" }] })
-		expect(Buffer.isBuffer(vi.mocked(generateImage).mock.calls[0][0].references?.[0])).toBe(true)
+		expect(Buffer.isBuffer(vi.mocked(generateImage).mock.calls[0][0].sourceImage)).toBe(true)
 		expect(generateImage).toHaveBeenCalledWith(
 			expect.objectContaining({ prompt: "make it blue", width: 64, height: 64 }),
 			expect.any(Object),
 		)
+	})
+	it.each(["./source.png", "source.png", "../source.png"])("edits the local source at %s", async (path) => {
+		vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "edit-job" })
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "edit", url: "/api/assets/edit" } as Awaited<
+			ReturnType<typeof saveAssetBuffer>
+		>)
+		await tool("edit_image").execute({ input_path: path, instruction: "Make it blue" })
+		expect(readFile).toHaveBeenCalledWith(resolve(path))
+		expect(Buffer.isBuffer(vi.mocked(generateImage).mock.calls[0][0].sourceImage)).toBe(true)
+	})
+	it("edits a visible source asset by ID", async () => {
+		vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "edit-job" })
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "edit", url: "/api/assets/edit" } as Awaited<
+			ReturnType<typeof saveAssetBuffer>
+		>)
+		vi.mocked(getAssetPath).mockReturnValueOnce("/tmp/owned-source.png")
+		await tool("edit_image").execute({ input_path: "owned-source", instruction: "Make it blue" })
+		expect(getAssetPath).toHaveBeenCalledWith("owned-source")
+		expect(readFile).toHaveBeenCalledWith("/tmp/owned-source.png")
+		expect(Buffer.isBuffer(vi.mocked(generateImage).mock.calls[0][0].sourceImage)).toBe(true)
 	})
 	it("attaches an existing image with the same structured metadata", async () => {
 		vi.mocked(reuseOrSaveImage).mockResolvedValue({
@@ -231,25 +253,9 @@ describe("image tools", () => {
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_2", alt: "Existing picture" }] })
 		expect(generateImage).not.toHaveBeenCalled()
 	})
-	it.each(["generate_image", "edit_image"])(
-		"passes multiple ordered references to %s without mutating caller arguments",
-		async (name) => {
-			const paths = ["/tmp/first.png", "/tmp/second.png"]
-			const first = Buffer.from(
-				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
-				"base64",
-			)
-			const second = Buffer.concat([first, Buffer.from("second")])
-			vi.mocked(readFile).mockResolvedValueOnce(first).mockResolvedValueOnce(second)
-			await tool(name).execute({ prompt: "compose", instruction: "compose", reference_paths: paths })
-			expect(vi.mocked(generateImage).mock.calls[0][0].references).toEqual([first, second])
-			expect(paths).toEqual(["/tmp/first.png", "/tmp/second.png"])
-		},
-	)
-	it("supports ten references, native 2K dimensions, transparency and sampling controls", async () => {
+	it("supports native 2K dimensions, transparency and sampling controls", async () => {
 		await tool("generate_image").execute({
 			prompt: "scene",
-			reference_paths: Array.from({ length: 10 }, (_, i) => `/tmp/${i}.png`),
 			width: 2048,
 			height: 2048,
 			steps: 80,
@@ -267,34 +273,11 @@ describe("image tools", () => {
 			sampler: "heun",
 			scheduler: "karras",
 		})
-		expect(vi.mocked(generateImage).mock.calls[0][0].references).toHaveLength(10)
+		expect(vi.mocked(generateImage).mock.calls[0][0].sourceImage).toBeUndefined()
 	})
-	it("prepends the base edit image before extra references", async () => {
-		await tool("edit_image").execute({
-			input_path: "/tmp/base.png",
-			reference_paths: ["/tmp/style.png"],
-			instruction: "restyle",
-		})
-		expect(vi.mocked(readFile).mock.calls.map(([path]) => path)).toEqual(["/tmp/base.png", "/tmp/style.png"])
-	})
-	it.each([null, "one.png", [1], [""], Array(11).fill("/tmp/a.png")])(
-		"rejects malformed or excessive reference lists: %j",
-		async (reference_paths) => {
-			await expect(tool("generate_image").execute({ prompt: "scene", reference_paths })).rejects.toThrow()
-			expect(generateImage).not.toHaveBeenCalled()
-		},
-	)
-	it("requires an edit reference and counts the legacy base image toward the model limit", async () => {
-		await expect(tool("edit_image").execute({ instruction: "edit", reference_paths: [] })).rejects.toThrow(
-			"requires",
-		)
-		await expect(
-			tool("edit_image").execute({
-				instruction: "edit",
-				input_path: "/tmp/base.png",
-				reference_paths: Array(10).fill("/tmp/a.png"),
-			}),
-		).rejects.toThrow("at most 10")
+	it("requires a source image before submitting an edit", async () => {
+		await expect(tool("edit_image").execute({ instruction: "edit" })).rejects.toThrow("input_path")
+		expect(generateImage).not.toHaveBeenCalled()
 	})
 	it.each([
 		{ width: 1000 },
@@ -308,12 +291,6 @@ describe("image tools", () => {
 		await expect(tool("generate_image").execute({ prompt: "a cat", ...args })).rejects.toThrow()
 		expect(generateImage).not.toHaveBeenCalled()
 		expect(saveAssetBuffer).not.toHaveBeenCalled()
-	})
-	it("rejects old strength semantics explicitly", async () => {
-		await expect(
-			tool("edit_image").execute({ input_path: "/tmp/a.png", instruction: "blue", strength: 0.6 }),
-		).rejects.toThrow("no img2img strength")
-		expect(generateImage).not.toHaveBeenCalled()
 	})
 })
 
@@ -345,7 +322,7 @@ it("resolves editable defaults, composes verbatim identities and appends a selec
 			steps: 8,
 			guidance: 1,
 			prompt: identities[0].description + "\n\nScene unchanged\n\nPurple retro anime style",
-			references: [],
+			sourceImage: undefined,
 			style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 1 },
 		}),
 		expect.any(Object),
@@ -357,7 +334,7 @@ it("resolves editable defaults, composes verbatim identities and appends a selec
 		reid: null,
 	})
 })
-it("enables ReID for an explicitly supplied Krea reference, independently of a style", async () => {
+it("enables ReID for the Krea editing source, independently of a style", async () => {
 	await tool("edit_image").execute({
 		model: "krea",
 		input_path: "/tmp/source.png",
@@ -368,7 +345,7 @@ it("enables ReID for an explicitly supplied Krea reference, independently of a s
 		expect.objectContaining({
 			model: "krea2_moody_v3_fp8.safetensors",
 			reidStrength: 0.7,
-			references: [expect.any(Buffer)],
+			sourceImage: expect.any(Buffer) as unknown,
 		}),
 		expect.any(Object),
 	)
@@ -378,7 +355,6 @@ it("rejects unsupported Krea/Qwen combinations before accepting a backend job", 
 		{ model: "missing" },
 		{ model: "krea", style: "missing" },
 		{ model: "qwen-image-2.1", style: "retroanime" },
-		{ model: "krea", reference_paths: ["/tmp/a.png", "/tmp/b.png"] },
 		{ model: "krea", transparent_background: true },
 		{ model: "krea", style_strength: NaN },
 		{ identities: [{ subject: "Clara", description: "" }] },

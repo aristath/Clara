@@ -46,7 +46,7 @@ export function MediaCreateDialog({
 }) {
 	const phone = useMediaQuery("(max-width:48em)")
 	const [height, setHeight] = useState<number | undefined>(),
-		[kind, setKind] = useState<MediaGenerationKind>("image"),
+		[kind, setKind] = useState<MediaGenerationKind>(reference ? "video" : "image"),
 		[modelId, setModelId] = useState("")
 	const [prompt, setPrompt] = useState(""),
 		[parameters, setParameters] = useState<Record<string, string | number | boolean>>({}),
@@ -193,17 +193,16 @@ export function MediaCreateDialog({
 	}
 	const basic = model?.fields.filter((f) => ["width", "height", "duration_seconds", "fps"].includes(f.key)) ?? [],
 		advanced = model?.fields.filter((f) => !basic.includes(f)) ?? []
-	const refCount = kind === "image" ? images.length : images.length + videos.length + audios.length
+	const refCount = images.length + videos.length + audios.length
 	const refError =
+		kind === "video" &&
 		model &&
 		(model.references.startFrame
 			? !start.length
-			: kind === "image"
-				? images.length > model.references.images
-				: images.length > model.references.images ||
-					videos.length > model.references.videos ||
-					audios.length > model.references.audios ||
-					refCount > model.references.total)
+			: images.length > model.references.images ||
+				videos.length > model.references.videos ||
+				audios.length > model.references.audios ||
+				refCount > model.references.total)
 	return (
 		<Modal
 			opened={opened}
@@ -231,7 +230,7 @@ export function MediaCreateDialog({
 						identities,
 						references:
 							kind === "image"
-								? { images }
+								? undefined
 								: model.references.startFrame
 									? { startFrame: start[0], endFrame: end[0] }
 									: { images, videos, audios },
@@ -340,78 +339,80 @@ export function MediaCreateDialog({
 								<SimpleGrid cols={{ base: 2, sm: 2 }}>{basic.map(fieldControl)}</SimpleGrid>
 								{model && (
 									<Accordion multiple value={sections} onChange={setSections}>
-										<Accordion.Item value="references">
-											<Accordion.Control>
-												Reference files
-												{reference || refCount
-													? ` (${model.references.startFrame ? start.length + end.length : refCount})`
-													: ""}
-											</Accordion.Control>
-											<Accordion.Panel>
-												<Stack gap="md">
-													{model.references.startFrame ? (
-														<>
-															<GenerationReferences
-																label="Starting image"
-																kind="image"
-																max={1}
-																values={start}
-																onChange={setStart}
-																opened={opened}
-															/>
-															<GenerationReferences
-																label="Ending image (optional)"
-																kind="image"
-																max={1}
-																values={end}
-																onChange={setEnd}
-																opened={opened}
-															/>
-														</>
-													) : (
-														<>
-															{model.references.images > 0 && (
+										{kind === "video" && (
+											<Accordion.Item value="references">
+												<Accordion.Control>
+													Reference files
+													{reference || refCount
+														? ` (${model.references.startFrame ? start.length + end.length : refCount})`
+														: ""}
+												</Accordion.Control>
+												<Accordion.Panel>
+													<Stack gap="md">
+														{model.references.startFrame ? (
+															<>
 																<GenerationReferences
-																	label="Reference images"
+																	label="Starting image"
 																	kind="image"
-																	max={model.references.images}
-																	values={images}
-																	onChange={setImages}
+																	max={1}
+																	values={start}
+																	onChange={setStart}
 																	opened={opened}
 																/>
-															)}
-															{model.references.videos > 0 && (
 																<GenerationReferences
-																	label="Reference videos"
-																	kind="video"
-																	max={model.references.videos}
-																	values={videos}
-																	onChange={setVideos}
+																	label="Ending image (optional)"
+																	kind="image"
+																	max={1}
+																	values={end}
+																	onChange={setEnd}
 																	opened={opened}
 																/>
-															)}
-															{model.references.audios > 0 && (
-																<GenerationReferences
-																	label="Reference audio"
-																	kind="audio"
-																	max={model.references.audios}
-																	values={audios}
-																	onChange={setAudios}
-																	opened={opened}
-																/>
-															)}
-														</>
-													)}
-													{refError && (
-														<Text size="sm" c="red">
-															{model.references.startFrame
-																? "Choose a starting image."
-																: `Adjust your selection to fit this model’s reference limits (${model.references.total} total).`}
-														</Text>
-													)}
-												</Stack>
-											</Accordion.Panel>
-										</Accordion.Item>
+															</>
+														) : (
+															<>
+																{model.references.images > 0 && (
+																	<GenerationReferences
+																		label="Reference images"
+																		kind="image"
+																		max={model.references.images}
+																		values={images}
+																		onChange={setImages}
+																		opened={opened}
+																	/>
+																)}
+																{model.references.videos > 0 && (
+																	<GenerationReferences
+																		label="Reference videos"
+																		kind="video"
+																		max={model.references.videos}
+																		values={videos}
+																		onChange={setVideos}
+																		opened={opened}
+																	/>
+																)}
+																{model.references.audios > 0 && (
+																	<GenerationReferences
+																		label="Reference audio"
+																		kind="audio"
+																		max={model.references.audios}
+																		values={audios}
+																		onChange={setAudios}
+																		opened={opened}
+																	/>
+																)}
+															</>
+														)}
+														{refError && (
+															<Text size="sm" c="red">
+																{model.references.startFrame
+																	? "Choose a starting image."
+																	: `Adjust your selection to fit this model’s reference limits (${model.references.total} total).`}
+															</Text>
+														)}
+													</Stack>
+												</Accordion.Panel>
+											</Accordion.Item>
+										)}
 										<Accordion.Item value="advanced">
 											<Accordion.Control>Generation options</Accordion.Control>
 											<Accordion.Panel>

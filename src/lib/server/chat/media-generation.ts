@@ -23,7 +23,7 @@ import { mediaRegenerationInput } from "./media-regeneration"
 import { invocationFingerprint } from "../tools/jobs/invocation"
 import { requestedMediaPrompt } from "./media-records"
 import { visibleMediaRecord, visibleMediaRecords } from "./media-catalog"
-import { getAsset, getAssetLocalPath } from "./assets"
+import { getAsset } from "./assets"
 
 const PREFIX = "media-library:"
 const labels: Record<string, string> = {
@@ -35,7 +35,6 @@ const labels: Record<string, string> = {
 	negative_prompt: "Negative prompt",
 	style: "Style",
 	style_strength: "Style strength",
-	reid_strength: "Identity reference strength",
 	transparent_background: "Transparent background",
 	sampler: "Sampler",
 	scheduler: "Scheduler",
@@ -77,10 +76,7 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 		krea = kind === "image" && id !== "qwen-image-2.1"
 	const keys =
 		kind === "image"
-			? [
-					...imageKeys,
-					...(krea ? ["style", "style_strength", "reid_strength"] : ["transparent_background"]),
-				]
+			? [...imageKeys, ...(krea ? ["style", "style_strength"] : ["transparent_background"])]
 			: [
 					...videoKeys,
 					...(wan
@@ -106,7 +102,7 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 			field.max = Number.MAX_SAFE_INTEGER
 		}
 		if (key === "steps") field.min = wan ? 2 : 1
-		if (["style_strength", "reid_strength"].includes(key)) {
+		if (key === "style_strength") {
 			field.min = 0
 			field.max = 2
 			field.step = 0.05
@@ -161,7 +157,6 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 				? {
 						style: image.recipe.default_style ?? "none",
 						style_strength: image.recipe.style_strength,
-						reid_strength: image.recipe.reid_strength,
 					}
 				: { transparent_background: false }),
 		}
@@ -171,7 +166,7 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 			kind: "image",
 			defaults,
 			fields: fields("image", id, live?.samplers ?? [], live?.schedulers ?? []),
-			references: { images: info.references, videos: 0, audios: 0, total: info.references },
+			references: { images: 0, videos: 0, audios: 0, total: 0 },
 			available: images.status === "fulfilled" ? Boolean(live && live.ready !== false) : null,
 		})
 	}
@@ -232,7 +227,7 @@ function libraryJob(id: string) {
 		job?.owner.userId !== currentUserId() ||
 		job.owner.sessionId ||
 		!job.owner.runId.startsWith(PREFIX) ||
-		!["generate_image", "generate_video"].includes(job.name)
+		!["generate_image", "edit_image", "generate_video"].includes(job.name)
 	)
 		throw new Error("Creation not found")
 	return job
@@ -247,7 +242,8 @@ function generatedOutput(
 			record.provenance &&
 			typeof record.provenance.invocation_id === "string" &&
 			record.provenance.invocation_id.startsWith(PREFIX) &&
-			((record.provenance.tool === "generate_image" && record.mimeType.startsWith("image/")) ||
+			((["generate_image", "edit_image"].includes(record.provenance.tool) &&
+				record.mimeType.startsWith("image/")) ||
 				(record.provenance.tool === "generate_video" && record.mimeType.startsWith("video/"))) &&
 			match(record.provenance),
 	)
@@ -278,9 +274,9 @@ export function mediaGenerationJob(id: string): MediaGenerationJob {
 function creationView(job: import("../tools/jobs/store").ToolJob): MediaGenerationJob {
 	return {
 		id: job.id,
-		kind: job.name === "generate_image" ? "image" : "video",
+		kind: job.name === "generate_video" ? "video" : "image",
 		model: typeof job.args.model === "string" ? job.args.model : "",
-		prompt: typeof job.args.prompt === "string" ? job.args.prompt : "",
+		prompt: requestedMediaPrompt({ tool: job.name, parameters: job.args }) ?? "",
 		status: job.status,
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
@@ -296,7 +292,7 @@ export function mediaGenerationJobs(): MediaGenerationJob[] {
 				j.owner.userId === currentUserId() &&
 				!j.owner.sessionId &&
 				j.owner.runId.startsWith(PREFIX) &&
-				["generate_image", "generate_video"].includes(j.name),
+				["generate_image", "edit_image", "generate_video"].includes(j.name),
 		)
 		.sort((a, b) => b.createdAt - a.createdAt)
 		.map((j) => mediaGenerationJob(j.id))
@@ -380,8 +376,7 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (images.length + videos.length + audios.length > model.references.total)
 		throw new Error(`Choose at most ${model.references.total} reference files`)
 	if (input.kind === "image") {
-		if (refs.startFrame || refs.endFrame) throw new Error("Images use reference files instead of start/end frames")
-		if (images.length) args.reference_paths = images.map(getAssetLocalPath)
+		if (refs.startFrame || refs.endFrame) throw new Error("Image generation uses text inputs only")
 	} else if (model.references.startFrame) {
 		const start = owned(refs.startFrame ? [refs.startFrame] : [], "image", 1)[0]
 		if (!start) throw new Error("WAN Remix needs a starting image")
@@ -398,7 +393,7 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 }
 
 async function dispatchMediaGeneration(
-	name: "generate_image" | "generate_video",
+	name: "generate_image" | "edit_image" | "generate_video",
 	args: Record<string, unknown>,
 	requestId: string,
 ): Promise<MediaGenerationJob> {
