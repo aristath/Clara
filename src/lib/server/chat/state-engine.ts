@@ -14,6 +14,12 @@ interface Reply<T> {
 	numbers?: SpecialNumber[]
 }
 let guard: unknown
+/** Job-owned admissions share the queue owner's retained observations. */
+export function conversationGuardedQuery<T extends { guard?: unknown }>(request: Record<string, unknown>): T {
+	const reply = conversationQuery<T>({ ...request, guard })
+	if (reply.guard !== undefined) guard = reply.guard
+	return reply
+}
 /** The conversation owner authors and validates its own retained observations. */
 export function conversationStateQuery<T>(
 	action: string,
@@ -21,25 +27,22 @@ export function conversationStateQuery<T>(
 	changed?: () => void,
 ): T {
 	const filesystem = fields.directory !== undefined || ["observe", "plan", "settle"].includes(action)
-	const request = { op: "autonomy", action, ...fields, ...(filesystem ? { guard } : {}) }
+	const request = { op: "autonomy", action, ...fields }
+	const query = filesystem ? conversationGuardedQuery : conversationQuery
 	let reply: Reply<T>
 	let reconnected = false
 	try {
-		reply = conversationQuery<Reply<T>>(encodeGoValues(request))
+		reply = query<Reply<T>>(encodeGoValues(request))
 	} catch (error) {
 		if (!(error instanceof GoTransportError && error.recoverable)) throw error
 		// One reconnect only. Native transitions reconcile the same intent; repeated
 		// outages return to the scheduler/tool recovery rather than blocking Core.
 		reconnected = true
-		reply = conversationQuery<Reply<T>>(encodeGoValues({ ...request, recovering: true }))
+		reply = query<Reply<T>>(encodeGoValues({ ...request, recovering: true }))
 	}
-	if (filesystem) guard = reply.guard
 	if (reply.error !== undefined && reply.retry) {
 		if (reply.changed) changed?.()
-		reply = conversationQuery<Reply<T>>(
-			encodeGoValues({ ...request, ...(filesystem ? { guard } : {}), recovering: true }),
-		)
-		if (filesystem) guard = reply.guard
+		reply = query<Reply<T>>(encodeGoValues({ ...request, recovering: true }))
 	}
 	if (reply.changed || reconnected) changed?.()
 	if (reply.error !== undefined)

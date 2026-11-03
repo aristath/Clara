@@ -16,7 +16,10 @@ import { AutonomyScheduleStore } from "./schedule"
 import { deleteTopic, readTopic, writeTopic } from "./topics"
 import { ensureAutonomySession } from "./sessions"
 import { FileChatStore } from "../chat/file-store"
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, currentUserId } from "../core/users"
+import { parseWorkflow } from "../tools/workflows/spec"
+import { parseMagiVote } from "../instructions/magi"
+import { WorkflowCoordinator } from "../tools/workflows/coordinator"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { cycleCompletedAt } from "./cycle-work"
@@ -422,3 +425,143 @@ it("keeps send receipts after clear/delete so lost acknowledgements cannot resur
 		expect(queueChatMessage(firstInput)).toMatchObject({ id: first.id, sessionId: first.sessionId, status: "done" })
 	})
 })
+
+for (const phase of ["before", "after"]) {
+	it(`recovers native workflow admission ${phase} a lost reply and activates its accepted worker once`, async () => {
+		await runWithUserContext(`workflow-admission-${phase}`, async () => {
+			fixtureSession(chatStore(), "chat")
+			const jobs = getToolJobStore()
+			const wake = vi.fn()
+			const workflow = new WorkflowCoordinator(jobs, wake)
+			const job = jobs.create({
+				name: "spawn_clara_agent",
+				args: { prompt: "One accepted worker" },
+				callId: "root",
+				owner: {
+					userId: currentUserId(),
+					sessionId: "chat",
+					runId: "parent",
+					profile: "chat",
+					workspace: "/fixture",
+				},
+				resources: [],
+				dependencies: [],
+			})
+			jobs.claim(job.id)
+			jobs.pending(job.id, [{ kind: "workflow", id: job.id }], workflow.start(job))
+			followUpRunner.calls = []
+			fault("job", "workflowPlan", phase)
+			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+			expect(followUpRunner.calls).toHaveLength(0)
+			await workflow.poll(jobs.get(job.id)!, new AbortController().signal)
+			expect(wake).toHaveBeenCalledOnce()
+			expect(workflow.iterations.list(job.id)).toHaveLength(1)
+			await processChatMessageQueue()
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			expect(followUpRunner.calls).toHaveLength(1)
+			fault("job", "workflowPlan", "before")
+			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+			expect(await workflow.poll(jobs.get(job.id)!, new AbortController().signal)).toMatchObject({
+				ok: true,
+				text: "One later thought",
+			})
+			expect(followUpRunner.calls).toHaveLength(1)
+			expect(queuedRecords()).toHaveLength(1)
+			expect(
+				chatStore()
+					.messages(workflow.iterations.list(job.id)[0].sessionId!)
+					.filter((message) => message.role === "user"),
+			).toHaveLength(1)
+			expect(existsSync(native.fault)).toBe(false)
+		})
+	})
+}
+
+for (const phase of ["before", "after"]) {
+	it(`repeats only the pure workflow calculation ${phase} native-worker replacement`, () => {
+		fault("workflow", "", phase)
+		expect(parseWorkflow("foreach", { items: [1], body: { tool: "fixture" } })).toMatchObject({
+			kind: "foreach",
+			limit: 1,
+		})
+		fault("workflow", "", phase)
+		expect(parseMagiVote("VOTE: approve\nREASONING: Kept.")).toEqual({ vote: "approve", reasoning: "Kept." })
+		expect(existsSync(native.fault)).toBe(false)
+	})
+}
+
+for (const phase of ["before", "after"]) {
+	it(`recovers direct iteration admission and result publication ${phase} native reply loss without another child`, async () => {
+		await runWithUserContext(`workflow-direct-${phase}`, async () => {
+			fixtureSession(chatStore(), "chat")
+			const jobs = getToolJobStore()
+			const workflow = new WorkflowCoordinator(jobs)
+			const job = jobs.create({
+				name: "repeat",
+				args: {
+					count: 1,
+					body: { tool: "write_file", args: { path: "/fixture/never-executed", content: "Saved" } },
+				},
+				callId: "root",
+				owner: { userId: currentUserId(), sessionId: "chat", runId: "parent", workspace: "/fixture" },
+				resources: [],
+				dependencies: [],
+			})
+			jobs.claim(job.id)
+			jobs.pending(job.id, [{ kind: "workflow", id: job.id }], workflow.start(job))
+			fault("job", "workflowPlan", phase)
+			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+			await workflow.poll(jobs.get(job.id)!, new AbortController().signal)
+			const child = jobs.children(job.id)[0]
+			expect(jobs.children(job.id)).toHaveLength(1)
+			jobs.finish(child.id, "succeeded", { ok: true, text: "Saved outcome" })
+			fault("job", "workflowPlan", phase)
+			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+			expect(await workflow.poll(jobs.get(job.id)!, new AbortController().signal)).toMatchObject({
+				ok: true,
+				data: { completed: 1, results: [{ result: { text: "Saved outcome" } }] },
+			})
+			expect(jobs.children(job.id).map((value) => value.id)).toEqual([child.id])
+			expect(existsSync(native.fault)).toBe(false)
+		})
+	})
+}
+
+for (const phase of ["before", "after"]) {
+	it(`recovers cancellation ${phase} a lost native reply without starting the accepted worker`, async () => {
+		await runWithUserContext(`workflow-cancellation-${phase}`, async () => {
+			fixtureSession(chatStore(), "chat")
+			const jobs = getToolJobStore()
+			const workflow = new WorkflowCoordinator(jobs)
+			const parent = jobs.create({
+				name: "repeat",
+				args: { count: 2, body: { prompt: "Never execute after cancellation" } },
+				callId: "root",
+				owner: { userId: currentUserId(), sessionId: "chat", runId: "parent", workspace: "/fixture" },
+				resources: [],
+				dependencies: [],
+			})
+			jobs.claim(parent.id)
+			jobs.pending(parent.id, [{ kind: "workflow", id: parent.id }], workflow.start(parent))
+			await workflow.poll(jobs.get(parent.id)!, new AbortController().signal)
+			const row = workflow.iterations.list(parent.id)[0]
+			jobs.requestCancellation(parent.id)
+			followUpRunner.calls = []
+			fault("job", "workflowCancel", phase)
+			expect(() => jobs.files.request("workflowCancel", parent.id)).toThrow()
+			expect(jobs.files.request("workflowCancel", parent.id)).toMatchObject({
+				sessions: [row.sessionId],
+				children: [],
+			})
+			await processChatMessageQueue()
+			expect(await workflow.poll(jobs.get(parent.id)!, new AbortController().signal)).toMatchObject({
+				ok: false,
+				data: { cancelled: true },
+			})
+			expect(followUpRunner.calls).toHaveLength(0)
+			expect(workflow.iterations.list(parent.id)).toHaveLength(1)
+			expect(queuedRecords()).toHaveLength(1)
+			expect(existsSync(native.fault)).toBe(false)
+		})
+	})
+}
