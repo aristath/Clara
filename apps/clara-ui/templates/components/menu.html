@@ -1,0 +1,396 @@
+{{define "menu"}}
+<style>
+	.chat-menu-toggle {
+		position: fixed;
+		top: 1rem;
+		left: 1rem;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: #eee;
+		cursor: pointer;
+	}
+	.chat-menu {
+		position: fixed;
+		inset: 0 auto 0 0;
+		z-index: 1;
+		box-sizing: border-box;
+		width: min(18rem, 100vw);
+		padding: 5rem 1rem 1rem;
+		border-right: 1px solid #222;
+		background: #0c0c0c;
+		color: #eee;
+		font-size: 13px;
+	}
+	.chat-menu-content {
+		height: 100%;
+		overflow-y: auto;
+	}
+	.chat-menu section + section {
+		margin-top: 2rem;
+	}
+	.chat-menu h2 {
+		margin: 0 0 0.75rem;
+		color: #999;
+		font-size: inherit;
+		font-weight: normal;
+	}
+	.chat-menu a {
+		display: block;
+		padding: 0.6rem 0.4rem;
+		color: inherit;
+		text-decoration: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chat-menu a:hover,
+	.chat-menu a[aria-current="page"] {
+		background: #1b1b1b;
+	}
+	.chat-menu-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+	.chat-menu-row > a {
+		flex: 1;
+		min-width: 0;
+	}
+	.chat-menu-row small {
+		display: block;
+		color: #888;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 0.75rem;
+	}
+	.chat-session-options {
+		position: relative;
+		flex: none;
+	}
+	.chat-session-options > summary {
+		cursor: pointer;
+		list-style: none;
+		padding: 0.6rem 0.4rem;
+	}
+	.chat-session-options > div {
+		position: absolute;
+		right: 0;
+		z-index: 6;
+		width: 11rem;
+		padding: 0.25rem;
+		background: #181818;
+		border: 1px solid #444;
+		border-radius: 6px;
+	}
+	.chat-session-options button {
+		display: block;
+		width: 100%;
+		border: 0;
+		text-align: left;
+	}
+	.chat-menu p {
+		color: #999;
+		line-height: 1.5;
+	}
+	.chat-menu label {
+		display: block;
+		margin: 1rem 0;
+	}
+	.chat-menu input,
+	.chat-menu select,
+	.chat-menu button {
+		font: inherit;
+		color: inherit;
+		background: #161616;
+		border: 1px solid #444;
+		padding: 0.5rem;
+	}
+	.chat-menu input,
+	.chat-menu select {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		margin-top: 0.4rem;
+	}
+	.chat-menu button {
+		cursor: pointer;
+	}
+	.chat-menu a:focus-visible,
+	.chat-menu-toggle:focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 2px;
+	}
+</style>
+<div
+	@open-chat-menu.window="menuOpen = true; loadChats()"
+	@chat-sessions-changed.window="if (menuOpen) loadChats()"
+	@chat-read.window="if (menuOpen) loadChats()"
+	@chat-access-revoked.window="hideLocked($event.detail.id)"
+	x-data="chatMenu"
+	@keydown.escape.window="if (menuOpen) { menuOpen = false; $refs.menuButton.focus() }"
+>
+	<button
+		x-ref="menuButton"
+		class="chat-menu-toggle"
+		type="button"
+		aria-label="Open menu"
+		:aria-label="menuOpen ? 'Close menu' : 'Open menu'"
+		aria-controls="chat-menu"
+		:aria-expanded="menuOpen"
+		@click="menuOpen = !menuOpen; if (menuOpen) loadChats()"
+	>
+		<svg
+			width="24"
+			height="24"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linecap="round"
+			aria-hidden="true"
+		>
+			<path d="M4 6h16M4 12h16M4 18h16" />
+		</svg>
+	</button>
+	<nav id="chat-menu" class="chat-menu" aria-label="Chats" x-show="menuOpen" style="display: none">
+		<div class="chat-menu-content" :aria-busy="loading">
+			<p x-show="loading" role="status">Loading chats…</p>
+			<p x-show="error" x-text="error" role="alert"></p>
+			<button type="button" x-show="error" @click="loadChats()" :disabled="loading">Retry</button>
+			<form x-show="needsLogin" @submit.prevent="signIn()">
+				<p>Sign in to see your chats.</p>
+				<label
+					>Profile<select x-model="userId" required>
+						<template x-for="user in users" :key="user.id"
+							><option :value="user.id" x-text="user.label"></option
+						></template></select
+				></label>
+				<label
+					>PIN<input
+						type="password"
+						x-model="pin"
+						inputmode="numeric"
+						pattern="[0-9]{4}"
+						minlength="4"
+						maxlength="4"
+						autocomplete="current-password"
+						required
+				/></label>
+				<button type="submit" :disabled="signingIn" x-text="signingIn ? 'Signing in…' : 'Sign in'"></button>
+			</form>
+			<div x-show="!needsLogin">
+				<button type="button" @click="$dispatch('manage-chat', {action:'new'})">＋ New chat</button>
+				<template x-for="group in groups" :key="group.label">
+					<section :aria-label="group.label">
+						<h2 x-text="group.label"></h2>
+						<p x-show="group.error" x-text="group.error" role="alert"></p>
+						<button type="button" x-show="group.error" @click="loadChats()" :disabled="loading">
+							Retry
+						</button>
+						<p x-show="group.loaded && !group.chats.length && !group.error" x-text="group.empty"></p>
+						<template x-for="chat in group.chats" :key="chat.id">
+							<div class="chat-menu-row">
+								<a
+									:href="'/chat?session=' + encodeURIComponent(chat.id)"
+									:title="chat.name"
+									:aria-current="chat.id === selectedId ? 'page' : null"
+									@click="if (chat.locked) { $event.preventDefault(); $dispatch('manage-chat', {action:'unlock',session:chat,openAfter:true}) } else { localStorage.setItem('clara.activeSessionId',chat.id) }"
+								>
+									<span x-text="chat.name"></span
+									><span x-show="chat.unread" role="img" aria-label="Unread replies"> ●</span
+									><small x-show="chat.latest_message" x-text="chat.latest_message"></small>
+								</a>
+								<details class="chat-session-options">
+									<summary :aria-label="'Actions for ' + chat.name">⋮</summary>
+									<div>
+										<button
+											type="button"
+											:disabled="chat.locked"
+											@click="manage($event,'rename',chat)"
+										>
+											Rename
+										</button>
+										<button
+											type="button"
+											@click="manage($event,'archive',chat)"
+											x-text="chat.archived_at ? 'Unarchive' : 'Archive'"
+										></button>
+										<button
+											type="button"
+											@click="manage($event,chat.private ? chat.locked ? 'unlock' : 'lock' : 'protect',chat)"
+											x-text="chat.private ? chat.locked ? 'Unlock' : 'Lock' : 'Make private'"
+										></button>
+										<button
+											type="button"
+											x-show="chat.private && !chat.locked"
+											@click="manage($event,'public',chat)"
+										>
+											Remove privacy
+										</button>
+										<button type="button" @click="manage($event,'delete',chat)">Delete chat</button>
+									</div>
+								</details>
+							</div>
+						</template>
+						<button
+							type="button"
+							x-show="group.hasMore && !group.showAll"
+							:disabled="group.loading"
+							@click="loadGroup(group, true)"
+							x-text="group.loading ? 'Loading…' : 'Show all'"
+						></button>
+					</section>
+				</template>
+			</div>
+		</div>
+	</nav>
+</div>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	Alpine.data("chatMenu", () => ({
+		menuOpen: false,
+		selectedId: new URLSearchParams(location.search).get("session"),
+		groups: [
+			{
+				label: "Active chats",
+				url: "/api/sessions",
+				empty: "No active chats.",
+				chats: [],
+				loaded: false,
+				refreshPending: false,
+				loading: false,
+				showAll: false,
+				hasMore: false,
+				error: "",
+			},
+			{
+				label: "Archived chats",
+				url: "/api/sessions?archived=1",
+				empty: "No archived chats.",
+				chats: [],
+				loaded: false,
+				refreshPending: false,
+				loading: false,
+				showAll: false,
+				hasMore: false,
+				error: "",
+			},
+		],
+		loading: false,
+		reloadPending: false,
+		error: "",
+		needsLogin: false,
+		users: [],
+		userId: "",
+		pin: "",
+		signingIn: false,
+		hideLocked(id) {
+			for (const group of this.groups)
+				group.chats = group.chats.map((chat) =>
+					chat.id === id
+						? { ...chat, name: "Private chat", latest_message: null, locked: true, private: true }
+						: chat,
+				)
+			if (this.menuOpen) void this.loadChats()
+		},
+		manage(event, action, session) {
+			event.target.closest("details").open = false
+			this.$dispatch("manage-chat", { action, session })
+		},
+		async loadGroup(group, showAll = group.showAll) {
+			if (group.loading) {
+				group.refreshPending = true
+				return
+			}
+			group.loading = true
+			group.error = ""
+			try {
+				const url = new URL(group.url, location.origin)
+				if (!showAll) url.searchParams.set("limit", "10")
+				const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
+				if (!response.ok) {
+					if (response.status === 401) this.needsLogin = true
+					throw new Error("Could not load these chats. Please try again.")
+				}
+				const chats = await response.json()
+				group.chats = chats
+				group.hasMore = response.headers.get("X-Clara-Has-More") === "true"
+				group.showAll = showAll
+				group.loaded = true
+			} catch (error) {
+				group.error = error.message
+			} finally {
+				group.loading = false
+				if (group.refreshPending) {
+					group.refreshPending = false
+					void this.loadGroup(group)
+				}
+			}
+		},
+		async loadChats() {
+			if (this.loading) {
+				this.reloadPending = true
+				return
+			}
+			this.loading = true
+			this.selectedId =
+				new URLSearchParams(location.search).get("session") || localStorage.getItem("clara.activeSessionId")
+			this.error = ""
+			try {
+				const response = await fetch("/api/auth/status", { signal: AbortSignal.timeout(15000) })
+				if (!response.ok) throw new Error("Could not load chats. Please try again.")
+				const auth = await response.json()
+				this.users = auth.users
+				this.userId ||= auth.users[0]?.id ?? ""
+				this.needsLogin = !auth.authenticated
+				if (this.needsLogin) return
+				await Promise.all(this.groups.map((group) => this.loadGroup(group)))
+			} catch {
+				this.error = "Could not load chats. Please try again."
+			} finally {
+				this.loading = false
+				if (this.reloadPending) {
+					this.reloadPending = false
+					void this.loadChats()
+				}
+			}
+		},
+		async signIn() {
+			if (this.signingIn) return
+			this.signingIn = true
+			this.error = ""
+			try {
+				const response = await fetch("/api/auth/login", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ userId: this.userId, pin: this.pin }),
+					signal: AbortSignal.timeout(15000),
+				})
+				const result = await response.json()
+				if (!response.ok) {
+					this.error =
+						result.status === "locked"
+							? "Sign-in is locked until " + new Date(result.lockedUntil).toLocaleTimeString() + "."
+							: result.status === "invalid"
+								? "Incorrect PIN. Attempts remaining: " + result.remainingAttempts + "."
+								: "Could not sign in. Please try again."
+					return
+				}
+				await this.loadChats()
+				this.$dispatch("clara-authenticated")
+			} catch {
+				this.error = "Could not sign in. Please try again."
+			} finally {
+				this.pin = ""
+				this.signingIn = false
+			}
+		},
+	}))
+</script>
+{{end}}

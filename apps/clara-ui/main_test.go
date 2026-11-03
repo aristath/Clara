@@ -1,0 +1,126 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func coreURL(raw string) *url.URL { u, _ := url.Parse(raw); return u }
+
+func TestPagesWithoutCore(t *testing.T) {
+	backend := httptest.NewServer(http.NotFoundHandler())
+	backend.Close()
+	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"))
+	for _, path := range []string{"/chat", "/vendor/alpine.min.js"} {
+		t.Run(path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+			if response.Code != 200 {
+				t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())
+			}
+			if response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("development files must not be cached")
+			}
+		})
+	}
+	for path, want := range map[string]int{"/": 302, "/unknown": 404, "/config.json": 404, "/api/auth/status": 503} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+		if response.Code != want {
+			t.Errorf("%s: got %d, want %d", path, response.Code, want)
+		}
+	}
+}
+
+func TestTemplateEditsAndRecovery(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "pages"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("layout.html", `<main>{{template "content" .}}</main>`)
+	if err := os.Mkdir(filepath.Join(dir, "components"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("components/composer.html", `{{define "composer"}}{{end}}`)
+	write("pages/chat.html", `{{define "content"}}First{{end}}`)
+	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS(dir))
+	check := func(want string, code int) {
+		t.Helper()
+		r := httptest.NewRecorder()
+		handler.ServeHTTP(r, httptest.NewRequest("GET", "/chat", nil))
+		if r.Code != code || !strings.Contains(r.Body.String(), want) {
+			t.Fatalf("got %d %s", r.Code, r.Body.String())
+		}
+	}
+	check("First", 200)
+	write("pages/chat.html", `{{define "content"}}Changed{{end}}`)
+	check("Changed", 200)
+	write("pages/chat.html", `{{define`)
+	check("could not be loaded", 503)
+	write("pages/chat.html", `{{define "content"}}Recovered{{end}}`)
+	check("Recovered", 200)
+}
+
+func TestProxyPreservesRequestAndResponse(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Host != "localhost:3001" || r.Header.Get("Origin") != "http://localhost:3001" || r.Header.Get("Cookie") != "session=example" || string(body) != "payload" || r.URL.RequestURI() != "/api/test?q=yes" || r.Method != "POST" {
+			t.Errorf("request changed: %s %s host=%s origin=%s body=%s", r.Method, r.URL, r.Host, r.Header.Get("Origin"), body)
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "renewed", Path: "/"})
+		w.WriteHeader(201)
+		_, _ = io.WriteString(w, "saved")
+	}))
+	defer backend.Close()
+	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"))
+	request := httptest.NewRequest("POST", "http://localhost:3001/api/test?q=yes", strings.NewReader("payload"))
+	request.Header.Set("Origin", "http://localhost:3001")
+	request.Header.Set("Cookie", "session=example")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != 201 || response.Body.String() != "saved" || !strings.Contains(response.Header().Get("Set-Cookie"), "session=renewed") {
+		t.Fatalf("response changed: %v %s", response.Result(), response.Body.String())
+	}
+}
+
+func TestProxyStreams(t *testing.T) {
+	release := make(chan struct{})
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data: ready\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer backend.Close()
+	defer close(release)
+	front := httptest.NewServer(newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates")))
+	defer front.Close()
+	client := &http.Client{Timeout: 2 * time.Second}
+	response, err := client.Get(front.URL + "/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	line, err := bufio.NewReader(response.Body).ReadString('\n')
+	if err != nil || line != "data: ready\n" {
+		t.Fatalf("stream not flushed: %q %v", line, err)
+	}
+}

@@ -10,6 +10,7 @@ checkGoFilesystem()
 const root = fileURLToPath(new URL("../", import.meta.url))
 const modules = [
 	"tools",
+	"apps/clara-ui",
 	...readdirSync(join(root, "packages"))
 		.sort()
 		.map((name) => join("packages", name)),

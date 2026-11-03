@@ -1,0 +1,419 @@
+{{define "media"}}
+<style>
+	.chat-media-dialog {
+		box-sizing: border-box;
+		width: min(54rem, calc(100vw - 2rem));
+		max-width: calc(100vw - 2rem);
+		max-height: 90dvh;
+		overflow: auto;
+		background: #111;
+		color: #ccc;
+		border: 1px solid #444;
+		border-radius: 12px;
+		padding: 1rem;
+		font:
+			14px/1.5 "IBM Plex Mono",
+			ui-monospace,
+			monospace;
+	}
+	.chat-media-dialog::backdrop {
+		background: #000b;
+	}
+	.chat-media-dialog .media-head,
+	.chat-media-dialog .media-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.chat-media-dialog h2 {
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+	.chat-media-dialog img,
+	.chat-media-dialog video {
+		display: block;
+		max-width: 100%;
+		max-height: 60dvh;
+		object-fit: contain;
+		margin: auto;
+	}
+	.chat-media-dialog audio {
+		width: 100%;
+	}
+	.chat-media-dialog button,
+	.chat-media-dialog a.download {
+		display: inline-block;
+		font: inherit;
+		padding: 0.4rem 0.65rem;
+		color: inherit;
+		background: #202020;
+		border: 1px solid #444;
+		border-radius: 5px;
+		cursor: pointer;
+		text-decoration: none;
+	}
+	.chat-media-dialog button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.chat-media-dialog label {
+		display: block;
+		margin: 0.75rem 0;
+	}
+	.chat-media-dialog input:not([type="checkbox"]),
+	.chat-media-dialog textarea {
+		box-sizing: border-box;
+		width: 100%;
+		background: #181818;
+		border: 1px solid #555;
+		color: inherit;
+		font: inherit;
+		padding: 0.5rem;
+		border-radius: 5px;
+	}
+	.chat-media-dialog pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font: inherit;
+		max-height: 22rem;
+		overflow: auto;
+	}
+	.chat-media-dialog .media-meta {
+		color: #999;
+		font-size: 0.8rem;
+	}
+	.chat-media-dialog .media-tags {
+		display: flex;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+	}
+	.chat-media-dialog .media-tags span {
+		border: 1px solid #444;
+		border-radius: 1rem;
+		padding: 0.1rem 0.5rem;
+	}
+	.chat-media-dialog .danger {
+		color: #ffb4b4;
+	}
+</style>
+<div
+	x-data="chatMediaViewer"
+	@preview-chat-media.window="open($event.detail)"
+	@chat-access-revoked.window="close(true)"
+>
+	<dialog
+		x-ref="dialog"
+		class="chat-media-dialog"
+		aria-label="Media preview"
+		aria-modal="true"
+		@cancel.prevent="close()"
+		@click="if ($event.target === $refs.dialog) close()"
+	>
+		<div class="media-head">
+			<h2
+				x-text="mode === 'edit' ? 'Edit file details' : mode === 'delete' ? 'Delete file?' : asset?.filename || 'Media preview'"
+			></h2>
+			<button type="button" aria-label="Close media preview" :disabled="busy" @click="close()">Close</button>
+		</div>
+		<p role="status" x-show="loading">Loading media details…</p>
+		<p role="alert" class="danger" x-show="error" x-text="error"></p>
+		<button type="button" x-show="error && !asset && !loading" @click="load()">Retry media</button>
+		<template x-if="asset"
+			><div>
+				<div x-show="mode === 'preview'">
+					<p
+						class="media-meta"
+						x-text="asset.origin === 'clara-subconscious' ? 'Clara · subconscious' : asset.source === 'tool' ? 'Tool output' : asset.source || 'File'"
+					></p>
+					<template x-if="kind === 'image'"
+						><img :src="asset.url" :alt="asset.filename"
+					/></template>
+					<template x-if="kind === 'video'"
+						><video :src="asset.url" controls playsinline preload="metadata"></video
+					></template>
+					<template x-if="kind === 'audio' && asset.mimeType !== speechMime"
+						><audio :src="asset.url" controls preload="metadata"></audio
+					></template>
+					<template x-if="kind === 'audio' && asset.mimeType === speechMime"
+						><clara-speech :asset-id="asset.id"></clara-speech
+					></template>
+					<template x-if="kind === 'other'"
+						><div>
+							<pre x-show="isText" x-text="previewText"></pre>
+							<p x-show="truncated">Showing the first 64 KB. Download for the complete file.</p>
+							<p x-show="!isText">Download this file to open it in a compatible app.</p>
+							<button type="button" x-show="previewError" @click="loadText()">Retry file preview</button>
+						</div></template
+					>
+					<p
+						class="media-meta"
+						x-text="asset.mimeType + ' · ' + formatBytes(asset.sizeBytes) + (asset.createdAt ? ' · ' + new Date(asset.createdAt).toLocaleString() : '')"
+					></p>
+					<p style="white-space: pre-wrap" x-show="asset.description" x-text="asset.description"></p>
+					<div class="media-tags" x-show="asset.people?.length">
+						<strong>People</strong
+						><template x-for="person in asset.people || []" :key="person"
+							><span x-text="person"></span
+						></template>
+					</div>
+					<div class="media-tags" x-show="asset.tags?.length">
+						<strong>Tags</strong
+						><template x-for="tag in asset.tags || []" :key="tag"><span x-text="tag"></span></template>
+					</div>
+					<section x-show="asset.requestedPrompt || asset.generationPrompt">
+						<h3>Clara’s prompt</h3>
+						<pre x-text="asset.requestedPrompt || asset.generationPrompt"></pre>
+						<details
+							x-show="asset.requestedPrompt && asset.generationPrompt && asset.requestedPrompt !== asset.generationPrompt"
+						>
+							<summary>Prompt sent to generator</summary>
+							<pre x-text="asset.generationPrompt"></pre>
+						</details>
+					</section>
+					<p role="status" x-show="notice" x-text="notice"></p>
+					<div class="media-actions">
+						<button type="button" x-show="asset.canRegenerate" :disabled="busy" @click="regenerate()">
+							Regenerate with new seed
+						</button>
+						<a class="download" :href="downloadUrl" :download="asset.filename"
+							>Download</a
+						>
+						<button
+							type="button"
+							x-show="kind === 'image' || kind === 'video'"
+							:disabled="busy"
+							@click="showOnDisplay()"
+						>
+							Show on display
+						</button>
+						<button type="button" :disabled="busy" @click="edit()">Edit details</button>
+						<button type="button" :disabled="busy" @click="mode = 'delete'; error = ''">Delete</button>
+					</div>
+				</div>
+				<form x-show="mode === 'edit'" @submit.prevent="save()">
+					<label>Filename<input aria-label="Filename" x-model="filename" required :disabled="busy" /></label>
+					<label
+						>Description<textarea
+							aria-label="Description"
+							x-model="description"
+							rows="4"
+							:disabled="busy"
+						></textarea>
+					</label>
+					<label
+						>People · one name per line<textarea
+							aria-label="People"
+							x-model="people"
+							rows="2"
+							:disabled="busy"
+						></textarea>
+					</label>
+					<label
+						>Tags · one tag per line<textarea
+							aria-label="Tags"
+							x-model="tags"
+							rows="3"
+							:disabled="busy"
+						></textarea>
+					</label>
+					<div class="media-actions">
+						<button type="button" :disabled="busy" @click="mode = 'preview'; error = ''">Cancel</button
+						><button type="submit" :disabled="busy || !filename.trim()">Save details</button>
+					</div>
+				</form>
+				<div x-show="mode === 'delete'">
+					<p>
+						Delete <strong x-text="asset.filename"></strong>? This removes the saved file. Existing chat
+						links will no longer work.
+					</p>
+					<p x-show="asset.source === 'breathing'">
+						This also removes its breathing preset and clears it if selected as the default.
+					</p>
+					<div class="media-actions">
+						<button type="button" :disabled="busy" @click="mode = 'preview'; error = ''">Cancel</button
+						><button type="button" :disabled="busy" @click="remove()">Delete file</button>
+					</div>
+				</div>
+			</div></template
+		>
+	</dialog>
+</div>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient, SPEECH_RECIPE_MIME } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("chatMediaViewer", () => ({
+		asset: null,
+		id: null,
+		mode: "preview",
+		busy: false,
+		loading: false,
+		error: "",
+		notice: "",
+		controller: null,
+		generation: 0,
+		filename: "",
+		description: "",
+		people: "",
+		tags: "",
+		previewText: "",
+		previewError: false,
+		truncated: false,
+		regenerationIds: {},
+		speechMime: SPEECH_RECIPE_MIME,
+		formatBytes(value) {
+			if (typeof value !== "number") return "unknown size"
+			return value < 1024
+				? value + " B"
+				: value < 1024 * 1024
+					? (value / 1024).toFixed(1) + " KiB"
+					: (value / (1024 * 1024)).toFixed(1) + " MiB"
+		},
+		get kind() {
+			return this.asset?.mimeType?.split("/")[0] === "image"
+				? "image"
+				: this.asset?.mimeType?.split("/")[0] === "video"
+					? "video"
+					: this.asset?.mimeType?.split("/")[0] === "audio"
+						? "audio"
+						: "other"
+		},
+		get isText() {
+			return /^(text\/|application\/(?:json|[^;]*\+json|xml|[^;]*\+xml))/i.test(this.asset?.mimeType || "")
+		},
+		get downloadUrl() {
+			if (!this.asset) return null
+			const url = new URL(this.asset.url, location.origin)
+			url.searchParams.set("download", "1")
+			return url.href
+		},
+		open({ id }) {
+			if (this.busy) return
+			this.generation++
+			this.controller?.abort()
+			this.id = id
+			this.asset = null
+			this.mode = "preview"
+			this.error = ""
+			this.notice = ""
+			this.previewText = ""
+			this.previewError = false
+			this.$refs.dialog.showModal()
+			void this.load()
+		},
+		close(force = false) {
+			if (this.busy && !force) return
+			this.generation++
+			this.controller?.abort()
+			this.$refs.dialog.close()
+			this.asset = null
+			this.error = ""
+			this.previewText = ""
+		},
+		async load() {
+			const generation = this.generation
+			this.loading = true
+			this.error = ""
+			try {
+				const asset = await clara.media.details(this.id)
+				if (generation !== this.generation) return
+				this.asset = asset
+				if (this.isText) void this.loadText()
+			} catch (error) {
+				if (generation === this.generation) this.error = error.message
+			} finally {
+				if (generation === this.generation) this.loading = false
+			}
+		},
+		async loadText() {
+			const generation = this.generation
+			this.previewError = false
+			this.error = ""
+			try {
+				const result = await clara.media.preview(this.id)
+				if (generation !== this.generation) return
+				this.previewText = result.text
+				this.truncated = result.truncated
+			} catch (error) {
+				if (generation === this.generation) {
+					this.error = error.message
+					this.previewError = true
+				}
+			}
+		},
+		edit() {
+			this.mode = "edit"
+			this.error = ""
+			this.filename = this.asset.filename
+			this.description = this.asset.description || ""
+			this.people = (this.asset.people || []).join("\n")
+			this.tags = (this.asset.tags || []).join("\n")
+		},
+		async operation(action) {
+			if (this.busy) return
+			this.busy = true
+			this.error = ""
+			const generation = this.generation
+			try {
+				await action(generation)
+			} catch (error) {
+				if (generation === this.generation) this.error = error.message
+			} finally {
+				this.busy = false
+			}
+		},
+		async save() {
+			await this.operation(async (generation) => {
+				const lines = (value) => [
+					...new Set(
+						value
+							.split("\n")
+							.map((v) => v.trim())
+							.filter(Boolean),
+					),
+				]
+				const updated = await clara.media.update(this.id, {
+					filename: this.filename.trim(),
+					description: this.description,
+					people: lines(this.people),
+					tags: lines(this.tags),
+				})
+				if (generation === this.generation) {
+					this.asset = { ...this.asset, ...updated }
+					this.mode = "preview"
+					this.$dispatch("chat-media-updated", { id: this.id })
+				}
+			})
+		},
+		async regenerate() {
+			await this.operation(async (generation) => {
+				const id = this.id
+				this.regenerationIds[id] ||= crypto.randomUUID()
+				await clara.media.regenerate(id, this.regenerationIds[id])
+				delete this.regenerationIds[id]
+				if (generation === this.generation) this.notice = "Regeneration queued. The original is unchanged."
+			})
+		},
+		async showOnDisplay() {
+			await this.operation(async (generation) => {
+				await clara.media.showOnDisplay(this.id)
+				if (generation === this.generation) this.notice = "Shown on display."
+			})
+		},
+		async remove() {
+			await this.operation(async (generation) => {
+				await clara.media.delete(this.id)
+				if (generation === this.generation) {
+					this.$dispatch("chat-media-updated", { id: this.id })
+					this.close(true)
+				}
+			})
+		},
+		destroy() {
+			this.controller?.abort()
+		},
+	}))
+</script>
+{{end}}

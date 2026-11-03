@@ -1,7 +1,7 @@
 # UI direction: self-contained HTML and Web Components
 
-This records the agreed direction for Clara's future UI. It is a design guide,
-not a description of the current frontend or authorization to begin the rewrite.
+This records the agreed direction for Clara's replacement UI. Its initial
+skeleton is in `apps/clara-ui`, served locally on port 3001.
 The visual design and page organization can change substantially; the existing
 UI is not the blueprint.
 
@@ -36,6 +36,15 @@ simple structure and controls.
 
 ## Pages and styles
 
+Start with a blank black chat page. Do not add menus, headers, footers,
+placeholder content, or other pages without discussing them first. Build the
+interface from scratch as directed. The font stack is `'IBM Plex Mono',
+ui-monospace, SFMono-Regular, Consolas, monospace`.
+
+Use separate HTML files for individual pages and components. Each file owns its
+markup, styling, and local behavior. Go composes the shared layout with the
+requested page; navigation uses ordinary links rather than a JavaScript router.
+
 Page HTML expresses layout directly through inline `style` attributes. There
 are no separate application CSS files, companion stylesheets, or CSS-module
 files in this design.
@@ -64,11 +73,9 @@ forms, visibility, menus, conditions, and repeated content. Small expressions
 belong in the markup. More involved component behavior stays inside the
 component definition.
 
-The page loads Alpine, the component registration entry point, and an optional
-component helper such as Lit. Avoid additional page-controller scripts,
-per-feature script tags, or a parallel UI framework. The entry point can include
-the necessary backend communication code; it does not need a separately loaded
-transport script.
+The shared entry point loads Alpine and shared backend communication. Page
+behavior belongs in its own HTML file, using Alpine bindings or inline scripts
+where needed. Avoid companion controller files or a parallel UI framework.
 
 Use Alpine where it simplifies the page. A custom component that already owns
 an interaction does not also need Alpine to manage that same interaction.
@@ -89,8 +96,10 @@ Organize backend communication so the same UI can initially use an explicit
 mock implementation and later connect to Go. Exact API contracts remain to be
 designed.
 
-Go can serve the frontend assets. A separate production Node server is not part
-of this direction. Whether development uses a small build step remains open;
+Go serves the frontend assets. A separate production Node server is not part
+of this direction. The shared TypeScript client and composer helpers are bundled
+with `npm run ui:assets`; HTML components are served directly from disk. Further
+build tooling remains open;
 self-contained source and a single component entry point do not depend on that
 choice.
 
