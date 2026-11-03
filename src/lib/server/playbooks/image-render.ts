@@ -7,7 +7,12 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { invocationFingerprint } from "../tools/jobs/invocation"
 import { assertToolAllowed } from "../tools/permissions"
 import { loadSettings } from "../core/settings"
-import { generateImage, ImageOutcomeUnknownError, type ImageSubmission } from "../integrations/imagegen"
+import {
+	generateImage,
+	ImageOutcomeUnknownError,
+	type ImageSubmission,
+	type ImageAdapter,
+} from "../integrations/imagegen"
 import { displayGeneratedMedia } from "../display/generated-media"
 import {
 	getAsset,
@@ -50,10 +55,10 @@ export interface ImageRenderRequest {
 	steps: number
 	guidance: number
 	seed: number
+	adapters?: ImageAdapter[]
 	style?: { id: string; filename: string; strength: number; trigger?: string }
 	reid_strength?: number
 	negative_prompt?: string
-	transparent_background?: boolean
 	sampler: string
 	scheduler: string
 	filename: string
@@ -101,6 +106,7 @@ export async function renderImage(job: ToolJob, signal: AbortSignal): Promise<To
 			{
 				prompt,
 				model: requiredStringArg(args.model, "model"),
+				adapters: args.adapters,
 				style: args.style,
 				reidStrength: args.reid_strength,
 				sourceImage: source?.buffer,
@@ -110,7 +116,6 @@ export async function renderImage(job: ToolJob, signal: AbortSignal): Promise<To
 				guidance: args.guidance,
 				seed: args.seed,
 				negativePrompt: args.negative_prompt,
-				transparentBackground: args.transparent_background,
 				sampler: args.sampler,
 				scheduler: args.scheduler,
 			},

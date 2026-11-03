@@ -2,11 +2,17 @@ import { RuntimeShutdownError } from "../core/shutdown"
 import runtime from "../core/runtime-config.ts"
 import { setTimeout as delay } from "node:timers/promises"
 import { readImageDimensions } from "../chat/assets"
-import { QWEN_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
+
+export interface ImageAdapter {
+	id?: string
+	filename: string
+	strength: number
+}
 
 export interface ImageGenerationInput {
 	prompt: string
 	model: string
+	adapters?: ImageAdapter[]
 	style?: { id: string; filename: string; strength: number }
 	reidStrength?: number
 	negativePrompt?: string
@@ -16,7 +22,6 @@ export interface ImageGenerationInput {
 	guidance: number
 	seed: number
 	sourceImage?: Buffer
-	transparentBackground?: boolean
 	sampler?: string
 	scheduler?: string
 }
@@ -116,19 +121,9 @@ export async function generateImage(
 			)
 		}
 		if (
-			expectedModel === QWEN_IMAGE_MODEL &&
-			(capabilities.backend !== "CUDA ComfyUI" ||
-				capabilities.runtime?.container_image_id !== IMAGE_RUNTIME_ID ||
-				capabilities.runtime?.pipeline !== "int8-convrot-cuda" ||
-				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
-		) {
-			throw new Error("Image backend runtime mismatch: expected the RTX 3090 CUDA INT8 ComfyUI pipeline")
-		}
-		if (
-			expectedModel !== QWEN_IMAGE_MODEL &&
-			(capabilities.backend !== "CUDA ComfyUI" ||
-				capabilities.runtime?.pipeline !== "krea2-cuda" ||
-				capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA")
+			capabilities.backend !== "CUDA ComfyUI" ||
+			capabilities.runtime?.pipeline !== "krea2-cuda" ||
+			capabilities.runtime?.device !== "NVIDIA RTX 3090 CUDA"
 		)
 			throw new Error("Image backend runtime mismatch: expected the RTX 3090 Krea CUDA pipeline")
 		if (input.sourceImage && capabilities.features?.ref_images === false)
@@ -143,12 +138,10 @@ export async function generateImage(
 			if ((min !== undefined && input[dimension] < min) || (max !== undefined && input[dimension] > max))
 				throw new Error(`${dimension} is outside the image backend's supported range`)
 		}
-		const prompt =
-			input.transparentBackground === undefined || expectedModel !== QWEN_IMAGE_MODEL
-				? input.prompt
-				: `${input.transparentBackground ? "This is an RGBA image with transparency. The image has alpha channel and the background is transparent." : "This is an RGB image with an opaque background."}\n\n${input.prompt}`
+		const prompt = input.prompt
 		const body = JSON.stringify({
 			model: expectedModel,
+			...(input.adapters === undefined ? {} : { adapters: input.adapters }),
 			...(input.style ? { style: input.style } : {}),
 			...(input.reidStrength === undefined ? {} : { reid_strength: input.reidStrength }),
 			prompt,

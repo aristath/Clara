@@ -52,6 +52,7 @@ const request: ImageRenderRequest = {
 	prompt: "Frozen identity. Scene. Style.",
 	model: "krea2_moody_v3_fp8.safetensors",
 	model_id: "krea",
+	adapters: [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.4 }],
 	width: 1344,
 	height: 768,
 	steps: 8,
@@ -112,6 +113,7 @@ it("saves the resolved request under the original native invocation and displays
 		ok: true,
 		attachments: [{ assetId: "saved" }],
 	})
+	expect(vi.mocked(generateImage).mock.calls[0][0].adapters).toEqual(request.adapters)
 	expect(vi.mocked(saveAssetBuffer).mock.calls[0][1].provenance).toMatchObject({
 		tool: "generate_image",
 		invocation_id: "media-library:request:native-call",

@@ -23,10 +23,17 @@ export function readImageRecipe() {
 		default_model: string
 		default_style: string | null
 		default_subjects: string[]
+		default_adapters: string[]
 		style_strength: number
 		reid_strength: number
 		models: Record<string, ImageDefaults>
 	}
 	const styles = JSON.parse(readFolderPlaybookFile("generate-clara-image", "styles.json").content) as ImageStyle[]
-	return { recipe, styles }
+	const adapters = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
+		id: string
+		name: string
+		filename: string
+		strength: number
+	}[]
+	return { recipe, styles, adapters }
 }

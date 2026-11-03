@@ -7,7 +7,7 @@ const png = Buffer.from(
 	"base64",
 )
 const input = {
-	model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+	model: "krea2_moody_v3_fp8.safetensors",
 	prompt: "a teapot",
 	width: 1,
 	height: 1,
@@ -16,11 +16,11 @@ const input = {
 	seed: 42,
 }
 const capabilities = {
-	model: { name: "qwen-image-2.1-UC-int8_convrot.safetensors" },
+	model: { name: "krea2_moody_v3_fp8.safetensors" },
 	backend: "CUDA ComfyUI",
 	runtime: {
 		container_image_id: "29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2",
-		pipeline: "int8-convrot-cuda",
+		pipeline: "krea2-cuda",
 		device: "NVIDIA RTX 3090 CUDA",
 	},
 }
@@ -35,7 +35,7 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
-describe("Qwen image job client", () => {
+describe("Krea image job client", () => {
 	it("selects a Krea capability without falling back and forwards resolved adapters and effective seed", async () => {
 		const krea = {
 			model: { name: "krea2_moody_v3_fp8.safetensors" },
@@ -48,26 +48,29 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ id: "job_1" }))
 			.mockResolvedValueOnce(json({ ...completed, result: { ...completed.result, seed: 1234 } }))
 		vi.stubGlobal("fetch", fetch)
+		const adapters = [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 1 }]
 		const style = { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 }
 		const result = await generateImage({
 			...input,
 			model: krea.model.name,
 			style,
+			adapters,
 			reidStrength: 0.8,
 		})
 		expect(result).toMatchObject({ model: krea.model.name, seed: 1234 })
 		expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toMatchObject({
 			model: krea.model.name,
 			style,
+			adapters,
 			reid_strength: 0.8,
 			prompt: input.prompt,
 			negative_prompt: "",
 		})
 	})
-	it("does not silently replace an unavailable Krea model with Qwen", async () => {
+	it("does not silently replace an unavailable Krea model with another checkpoint", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(capabilities))
 		vi.stubGlobal("fetch", fetch)
-		await expect(generateImage({ ...input, model: "krea2_moody_v3_fp8.safetensors" })).rejects.toThrow(
+		await expect(generateImage({ ...input, model: "krea2_turbo_fp8_scaled.safetensors" })).rejects.toThrow(
 			"model mismatch",
 		)
 		expect(fetch).toHaveBeenCalledOnce()
@@ -105,12 +108,11 @@ describe("Qwen image job client", () => {
 		await expect(generateImage(input)).rejects.toThrow("model mismatch")
 		expect(fetch).toHaveBeenCalledTimes(1)
 	})
-	it("refuses the INT8 weights served by an unqualified runtime before submission", async () => {
+	it("refuses Krea weights served by an unqualified runtime before submission", async () => {
 		for (const override of [
 			{ backend: "Intel OmniXPU ComfyUI" },
 			{ backend: "stock ComfyUI" },
 			{ runtime: { ...capabilities.runtime, pipeline: "int8-convrot-v1" } },
-			{ runtime: { ...capabilities.runtime, container_image_id: "other" } },
 			{ runtime: { ...capabilities.runtime, device: "Intel Arc Pro B60" } },
 			{ runtime: undefined },
 		]) {
@@ -120,7 +122,7 @@ describe("Qwen image job client", () => {
 			expect(fetch).toHaveBeenCalledOnce()
 		}
 	})
-	it("forwards one source image and native transparency and sampler settings", async () => {
+	it("forwards one source image and sampler settings without rewriting the prompt", async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(json({ ...capabilities, samplers: ["heun"], schedulers: ["karras"] }))
@@ -130,13 +132,12 @@ describe("Qwen image job client", () => {
 		const result = await generateImage({
 			...input,
 			sourceImage: png,
-			transparentBackground: true,
 			sampler: "heun",
 			scheduler: "karras",
 		})
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
 		expect(request.ref_images).toEqual([png.toString("base64")])
-		expect(request.prompt).toContain("RGBA image with transparency")
+		expect(request.prompt).toBe(input.prompt)
 		expect(result.prompt).toBe(request.prompt)
 		expect(request.sample_params).toMatchObject({ sample_method: "heun", scheduler: "karras" })
 	})
