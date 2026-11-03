@@ -7,7 +7,7 @@ mandatory model-issued read. Successful writes return their confirmed records.
 ## What the harness keeps
 
 Memory saves and requested work return results for another reasoning step.
-Successful presence, sound, speech, status and inner-thought actions stay quiet;
+Quiet inline actions do not request another generation on success;
 failures and unknown outcomes return. Results from one generation are collected
 together. Continuing does not require another visible reply. An identical action result already
 delivered in the same continuation chain does not trigger another generation. Cancelled work does

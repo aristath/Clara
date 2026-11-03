@@ -69,7 +69,7 @@ export function startThought(content: string, ctx: ToolContext): string {
 	const session = ctx.sessionId ? sourceFiles.session(ctx.sessionId) : null
 	if (!session || isInternalSessionMetadata(session.meta) || !ctx.messageId || !ctx.invocationId)
 		throw new Error(
-			"Put an inner thought aside from a foreground conversation using <inner-thought>your thought</inner-thought>.",
+			"Private thoughts require a foreground conversation and the runtime identity of their source response.",
 		)
 	const source: ThoughtSource = {
 		userId: currentUserId(),

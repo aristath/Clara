@@ -58,19 +58,14 @@ it("keeps the exact memory reference across compaction without depending on near
 it("does not turn a claim or a successful inner thought into proof of a memory save", () => {
 	expect(markers([{ type: "text", text: "I saved your memory." }])).toEqual([])
 	const thought = call("thought", "inner_thought_start", {})
-	thought.shortcode = {
-		name: "inner-thought",
-		revision: "v1",
-		raw: "<inner-thought>Think about a memory.</inner-thought>",
-		notes: [],
-	}
+
 	expect(
 		markers([
 			thought,
-			result("thought", "inner_thought_start", "Thought started."),
+			result("thought", "inner_thought_start", "Thought saved for private reflection."),
 			{ type: "text", text: "Memory saved." },
 		]),
-	).toMatchObject([{ name: "inner-thought", status: "completed" }])
+	).toMatchObject([{ name: "inner_thought_start", status: "completed" }])
 	const wrong = markers([
 		call("wrong", "memory_save", { text: "shirt" }),
 		result("wrong", "memory_save", "Error: Unknown or unavailable tool memory_save", true),
