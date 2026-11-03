@@ -628,16 +628,7 @@ it("plays native SFX once and recreates it from an amber chat button without mod
 })
 
 it("renders all inline actions and tool receipts inside one shared Markdown flow", async () => {
-	const names = [
-		"presence",
-		"remember",
-		"image",
-		"edit_image",
-		"video",
-		"bring-forward",
-		"terminate-session",
-		"custom-action",
-	]
+	const names = ["presence", "remember", "image", "edit_image", "video", "terminate-session", "custom-action"]
 	const parts: MessageContent["parts"] = []
 	for (const [index, name] of names.entries()) {
 		const id = `display-action-${index}`

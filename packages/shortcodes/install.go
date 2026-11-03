@@ -11,7 +11,7 @@ import (
 // retried installation confirms earlier publications without replacing edits.
 func Install(directory, bundled string) error {
 	marker := ".inner-voice-installed"
-	names := []string{"bring-forward", "terminate-session"}
+	names := []string{"terminate-session"}
 	if err := storage.MkdirAll(directory, 0700); err != nil {
 		return err
 	}

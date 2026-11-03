@@ -5,13 +5,28 @@ import { appRoot } from "../core/app-root"
 import { runWithUserContext } from "../core/users"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
-import { createPersistentChatRun, emitRunParts, finishRun } from "../chat/run-state"
+import { createPersistentChatRun, emitRunParts, finishRun, type ChatRun } from "../chat/run-state"
 import { executeToolCalls } from "../chat/tool-execution"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
+import { innerObservations, thoughtState } from "../inner-voice/store"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { ShortcodeStore } from "../shortcodes/store"
 import { stopToolJobs } from "./jobs/service"
+
+function toolsFor(run: ChatRun, profile: "chat" | "inner_thought") {
+	return createRunToolExposure({
+		mcpServers: [],
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+		toolContext: { sessionId: run.sessionId },
+		permissionScope: { profile, settings: {}, sessionId: run.sessionId },
+		signal: run.abort.signal,
+	})
+}
 
 afterEach(stopToolJobs)
 
@@ -22,18 +37,7 @@ it("discovers and saves a native private thought once, preserving its source and
 		fixtureSession(files, sessionId)
 		files.appendMessage(sessionId, "user", normalizeContent("Surrounding conversation stays here."))
 		const run = createPersistentChatRun(sessionId)
-		const exposure = createRunToolExposure({
-			mcpServers: [],
-			mcpLease: {
-				handles: () => [],
-				states: () => [],
-				ensureConnected: () => Promise.resolve(null),
-				release: () => Promise.resolve(),
-			},
-			toolContext: { sessionId },
-			permissionScope: { profile: "chat", settings: {}, sessionId },
-			signal: run.abort.signal,
-		})
+		const exposure = toolsFor(run, "chat")
 		const snapshot = loadShortcodeSnapshot(
 			exposure.availableDefinitions!(),
 			new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
@@ -90,7 +94,46 @@ it("discovers and saves a native private thought once, preserving its source and
 				exposure.visibleTools().some((d) => d.type === "function" && d.function.name === "inner_thought_start"),
 			).toBe(true)
 			finishRun(run, "done")
-			returnThought(id, "A selected reflection.")
+			await runWithUserContext("clara", async () => {
+				const privateRun = createPersistentChatRun(id)
+				const returning = toolsFor(privateRun, "inner_thought")
+				const snapshot = loadShortcodeSnapshot(
+					returning.availableDefinitions!(),
+					new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
+				)
+				expect(snapshot.recipes.map((r) => r.recipe.name)).not.toContain("bring-forward")
+				returning.setInlineActions!(snapshot.recipes)
+				expect(returning.inlineActionCorrection!("bring-forward")).toBeUndefined()
+				expect(JSON.stringify(await returning.execute("tools_list", { group: "inner-voice" }))).toContain(
+					"inner_thought_return",
+				)
+				try {
+					const result = await executeToolCalls({
+						run: privateRun,
+						requestIndex: 0,
+						workspace: "/tmp",
+						toolExposure: returning,
+						onParts: (parts) => emitRunParts(privateRun, parts),
+						toolCalls: [
+							{
+								index: 0,
+								id: "native-return",
+								type: "function",
+								function: {
+									name: "inner_thought_return",
+									arguments: JSON.stringify({ content: "A selected reflection." }),
+								},
+							},
+						],
+					})
+					expect(result[0].content).toContain(
+						"Reflection saved for the originating conversation; private session archived.",
+					)
+					expect(chatStore().session(id)?.archived_at).toBeTypeOf("number")
+				} finally {
+					finishRun(privateRun, "done")
+				}
+			})
 			const reopened = new FileChatStore(files.directory, "user-1", false)
 			const observations = innerObservations(sessionId, reopened)
 			expect(observations).toHaveLength(1)

@@ -395,44 +395,6 @@
     {
       "name": "validateRecipe",
       "args": [
-        "bring-forward",
-        {
-          "description": "Bring only this selected reflection back to the originating conversation at its next generation, then archive this private thought session. It is my own reflection, not a message sent to the user. Available only in thought-specific inner sessions.",
-          "has_content": true,
-          "show_content": false,
-          "continue_on_result": false,
-          "props": {},
-          "tool_call": "inner_thought_return",
-          "tool_call_args": {
-            "content": "$content"
-          },
-          "examples": [
-            "<bring-forward>I think the common thread is curiosity rather than obligation.</bring-forward>"
-          ]
-        }
-      ],
-      "expected": {
-        "value": {
-          "name": "bring-forward",
-          "description": "Bring only this selected reflection back to the originating conversation at its next generation, then archive this private thought session. It is my own reflection, not a message sent to the user. Available only in thought-specific inner sessions.",
-          "enabled": true,
-          "has_content": true,
-          "show_content": false,
-          "continue_on_result": false,
-          "props": {},
-          "tool_call": "inner_thought_return",
-          "tool_call_args": {
-            "content": "$content"
-          },
-          "examples": [
-            "<bring-forward>I think the common thread is curiosity rather than obligation.</bring-forward>"
-          ]
-        }
-      }
-    },
-    {
-      "name": "validateRecipe",
-      "args": [
         "display",
         {
           "description": "Choose my outward expression on my dedicated phone screen: a face, chosen image/video, words or rest. This is an expression for someone nearby, not my private presence log.",

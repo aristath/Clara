@@ -70,15 +70,18 @@ export const innerVoiceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "inner_thought_return",
-				description:
-					"Use <bring-forward>selected reflection</bring-forward> to return to the exact originating chat and archive this private session.",
-				parameters: { type: "object", properties: { content: { type: "string" } }, required: ["content"] },
+				description: "",
+				parameters: {
+					type: "object",
+					properties: { content: { type: "string", description: "" } },
+					required: ["content"],
+				},
 			},
 		},
 		execute: async (args, ctx) => {
 			const text = requiredStringArg(args.content, "content")
 			await persistThought(() => returnThought(privateSession(ctx), text))
-			return { ok: true, text: "Thought handed back; private session archived." }
+			return { ok: true, text: "Reflection saved for the originating conversation; private session archived." }
 		},
 	},
 	{

@@ -50,7 +50,7 @@ it.skipIf(!config.url)(
 		}
 		installInnerRecipes()
 		const text =
-			"Synthetic two-generation test: in your FIRST generation write just FIRST_STEP, without any inline element or tool, then finish. When the controller starts your NEXT generation, use <bring-forward>SECOND_STEP</bring-forward> to return the selected result and end this session. Do not simulate both generations in one response. This tests transport, not personal reflection."
+			"Synthetic two-generation test: in your FIRST generation write just FIRST_STEP, without any inline element or tool, then finish. When the controller starts your NEXT generation, call inner_thought_return with content SECOND_STEP to return the selected result and end this session. Do not simulate both generations in one response. This tests transport, not personal reflection."
 		const id = await runWithUserContext("user-1", async () => {
 			fixtureSession(chatStore(), "synthetic-source")
 			const run = createPersistentChatRun("synthetic-source")

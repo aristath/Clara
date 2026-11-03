@@ -55,8 +55,12 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
 		const root = exposure(s)
 		const rootSnapshot = loadShortcodeSnapshot(root.availableDefinitions!(), recipes, s)
-		if (profile === "inner_thought")
-			expect(rootSnapshot.recipes.map((r) => r.recipe.name)).toContain("bring-forward")
+		expect(rootSnapshot.recipes.map((r) => r.recipe.name)).not.toContain("bring-forward")
+		expect(
+			root.availableDefinitions!().some(
+				(d) => d.type === "function" && d.function.name === "inner_thought_return",
+			),
+		).toBe(profile === "inner_thought")
 		expect(
 			root.availableDefinitions!().some((d) => d.type === "function" && d.function.name === "autonomy_rest"),
 		).toBe(profile === "inner_autonomy")
@@ -130,7 +134,7 @@ it("permits images only in self-directed time and never shows disallowed element
 		expect(names).not.toContain("inner-thought")
 		expect(names.includes("image")).toBe(profile === "inner_autonomy")
 		expect(names).not.toContain("rest")
-		expect(names.includes("bring-forward")).toBe(profile === "inner_thought")
+		expect(names).not.toContain("bring-forward")
 		tools.setInlineActions!(snapshot.recipes)
 		expect(tools.inlineActionCorrection!("speak")).toBeUndefined()
 	}
