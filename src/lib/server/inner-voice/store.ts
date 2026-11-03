@@ -36,7 +36,6 @@ function bound(id: string, files = chatStore("clara")) {
 		observedSource: state?.source,
 		observedRunId: state?.lastRunId ?? null,
 		sourceDirectory: origin?.directory,
-		live: origin?.streamingSnapshot(state!.source.sessionId),
 	}
 }
 export function thoughtState(id: string, files = chatStore("clara")): InnerThought | null {
@@ -56,7 +55,7 @@ export function updateThought(id: string, patch: Partial<InnerThought>, files = 
 	)
 }
 export function sourcePrompt(source: ThoughtSource, files = chatStore(source.userId)): string | null {
-	return query("source", { source, live: files.streamingSnapshot(source.sessionId) }, files)
+	return query("source", { source }, files)
 }
 export function startThought(content: string, ctx: ToolContext, recovering = false): string {
 	const origin = chatStore(),
@@ -69,7 +68,6 @@ export function startThought(content: string, ctx: ToolContext, recovering = fal
 		invocationId: ctx.invocationId,
 		userId: currentUserId(),
 		sourceDirectory: origin.directory,
-		live: ctx.sessionId ? origin.streamingSnapshot(ctx.sessionId) : undefined,
 		now: Date.now(),
 	}
 	query("prepare-start", fields, files)
@@ -93,9 +91,6 @@ export async function resumeThought(id: string): Promise<void> {
 		query("resume", {
 			...fields,
 			recovering,
-			live: fields.observedSource
-				? chatStore(fields.observedSource.userId).streamingSnapshot(fields.observedSource.sessionId)
-				: undefined,
 		}),
 	)
 }
@@ -131,11 +126,7 @@ export function completeThought(
 }
 /** Native selection remains request-only; Core retains the existing presentation/reference tags. */
 export function innerObservations(sessionId: string, files = chatStore()): OpenAI.Chat.ChatCompletionMessageParam[] {
-	const entries = query<{ id: string; text: string; anchorId: number }[]>(
-		"observations",
-		{ id: sessionId, live: files.streamingSnapshot(sessionId) },
-		files,
-	)
+	const entries = query<{ id: string; text: string; anchorId: number }[]>("observations", { id: sessionId }, files)
 	return entries.map((entry) =>
 		tagMessageReference(
 			{

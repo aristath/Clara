@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto"
-import { normalizeContent, reasoningSegments, type MessagePart } from "@clara/shared"
+import { conversationStateQuery } from "./state-engine.ts"
 import { emitActivity } from "../observability/activity.ts"
 import { readChatState, saveChatState } from "./document.ts"
-import type { FileChatMessage, MarkdownChat } from "./markdown.ts"
+import type { FileChatMessage } from "./markdown.ts"
 
 interface ReadState {
 	version: 1
@@ -12,21 +11,7 @@ interface ReadState {
 
 /** Public output only: changes to thoughts and tool receipts do not create unread replies. */
 export function publicReplyToken(message: Pick<FileChatMessage, "role" | "state" | "content">): string | null {
-	if (message.role !== "assistant" || message.state !== "final") return null
-	let thinking = false
-	const parts = normalizeContent(message.content).parts.flatMap<MessagePart>((part) => {
-		if (part.type === "text") {
-			const segments = reasoningSegments((thinking ? "<think>" : "") + part.text)
-			thinking = segments.at(-1)?.unclosed === true
-			const text = segments
-				.filter((segment) => segment.type === "MESSAGE")
-				.map((segment) => segment.body)
-				.join("")
-			return text.trim() ? [{ type: "text", text }] : []
-		}
-		return !thinking && (part.type === "image" || part.type === "audio" || part.type === "video") ? [part] : []
-	})
-	return parts.length ? createHash("sha256").update(JSON.stringify(parts)).digest("hex") : null
+	return conversationStateQuery("chatRun", { command: "reply-token", message })
 }
 
 function readState(directory: string, sessionId: string): ReadState | null {
@@ -53,32 +38,6 @@ function readState(directory: string, sessionId: string): ReadState | null {
 
 export function pendingReadTokens(directory: string, sessionId: string): Record<string, string> {
 	return readState(directory, sessionId)?.pending ?? {}
-}
-
-/** Called only after canonical publication. Existing transcripts acquire no historical unread backlog. */
-export function recordReplyChanges(
-	directory: string,
-	sessionId: string,
-	previous: FileChatMessage[],
-	messages: FileChatMessage[],
-	userId: string,
-	target?: MarkdownChat,
-): void {
-	const prior = new Map(previous.map((message) => [String(message.id), publicReplyToken(message)]))
-	const current = new Map(
-		messages.flatMap((message) => {
-			const token = publicReplyToken(message)
-			return token ? [[String(message.id), token] as const] : []
-		}),
-	)
-	const saved = target ? (target.state?.read as ReadState | undefined) : readState(directory, sessionId)
-	const state = saved ?? { version: 1 as const, throughId: 0, pending: {} }
-	const pending = Object.fromEntries(Object.entries(state.pending).filter(([id]) => current.has(id)))
-	for (const [id, token] of current) if (prior.get(id) !== token) pending[id] = token
-	if (JSON.stringify(pending) === JSON.stringify(state.pending)) return
-	if (target) (target.state ??= {}).read = { ...state, pending }
-	else saveChatState(directory, sessionId, "read", { ...state, pending })
-	emitActivity({ type: "chat.read-state.updated", userId, sessionId })
 }
 
 /** Each version is acknowledged separately, so stale tabs cannot clear newer output or offscreen replies. */

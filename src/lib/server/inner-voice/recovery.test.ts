@@ -219,15 +219,15 @@ it("does not let an old resume receipt reset a newer generation's technical paus
 	})
 })
 
-it("validates the actual live source without persisting its streaming transcript", async () => {
+it("validates the canonical streaming source and retains its published transcript", async () => {
 	const input = action("ari", true)
 	const canonical = readFileSync(input.files.path(input.ctx.sessionId), "utf8")
-	expect(canonical).not.toContain(input.text)
+	expect(canonical).toContain(input.text)
 	const id = input.start()
 	expect(sourcePrompt(thoughtState(id)!.source)).toBe(input.text)
 	await invokeReturn(id)
 	expect(innerObservations(input.ctx.sessionId, input.files)).toHaveLength(1)
-	expect(readFileSync(input.files.path(input.ctx.sessionId), "utf8")).not.toContain(input.text)
+	expect(readFileSync(input.files.path(input.ctx.sessionId), "utf8")).toContain(input.text)
 })
 
 it("reconciles repeated lost create replies and a real worker restart without duplicate prompts", async () => {

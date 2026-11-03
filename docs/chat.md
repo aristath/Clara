@@ -5,6 +5,8 @@ The application retains model connections, raw streaming buffers, cancellation,
 and action execution. Existing chat formats, model settings, and response interfaces remain unchanged.
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
+The Go conversation package owns durable chat-run lifecycle and restart recovery.
+Core retains live run objects, model/tool execution, stream replay, and event delivery.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.

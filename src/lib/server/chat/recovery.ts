@@ -1,37 +1,28 @@
-import { messageHasContent } from "@clara/shared"
+import { emitActivity } from "../observability/activity.ts"
 import { chatStore, type FileChatStore } from "./file-store.ts"
-import { updateDocument, placeDocument } from "./document.ts"
-import { allChatRunRecords } from "../observability/chat-run-history.ts"
+import { conversationStateQuery } from "./state-engine.ts"
+import { runningChatRunIds } from "./run-registry.ts"
 
-/** One startup pass preserves durable partial output and removes only empty placeholders. */
-export function recoverFileChats(files: FileChatStore = chatStore(), now = Date.now()): void {
-	for (const chat of files.list()) {
-		placeDocument(files.directory, chat.metadata)
-		for (const message of chat.messages) {
-			if (message.state !== "streaming") continue
-			if (messageHasContent(message.content) || Object.keys(message.actions ?? {}).length)
-				files.updateMessage(
-					chat.metadata.id,
-					message.id,
-					(m) => {
-						m.state = "final"
-						m.finalized_at = now
-					},
-					chat.metadata.updated_at,
-				)
-			else files.deleteMessage(chat.metadata.id, message.id, chat.metadata.updated_at)
-		}
+export function recoverFileChats(
+	files: FileChatStore = chatStore(),
+	now = Date.now(),
+	sessionIds?: string[],
+): string[] {
+	const result = conversationStateQuery<{
+		changed: { id: string; finalized: boolean; readUpdated: boolean }[]
+		diagnostics: { id: string; error: string }[]
+	}>("chatRun", {
+		command: "recover",
+		directory: files.directory,
+		now,
+		liveRunIds: runningChatRunIds(files.userId),
+		sessionIds,
+		recovering: sessionIds !== undefined,
+	})
+	for (const row of result.changed) {
+		files.notifyNativeSessionChange(row.finalized ? row.id : undefined)
+		if (row.readUpdated) emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: row.id })
 	}
-	for (const run of allChatRunRecords(files.directory)) {
-		if (run.status !== "running") continue
-		if (run.refId)
-			updateDocument(files.directory, run.refId, (chat) => {
-				chat.state!.runs![run.id] = {
-					...run,
-					status: "interrupted",
-					error: run.error ?? "Process restarted before this run finished",
-					updatedAt: now,
-				}
-			})
-	}
+	for (const row of result.diagnostics) console.warn(`Chat ${row.id}.md recovery deferred: ${row.error}`)
+	return result.diagnostics.map((row) => row.id)
 }

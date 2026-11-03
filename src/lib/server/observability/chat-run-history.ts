@@ -1,7 +1,7 @@
 import { sessionIsLocked } from "../chat/privacy.ts"
 import { isInternalSessionMetadata } from "../chat/internal-sessions.ts"
 import { chatStore, chatsDirectory } from "../chat/file-store.ts"
-import { documentIndex, updateDocument } from "../chat/document.ts"
+import { documentIndex } from "../chat/document.ts"
 import { currentUserId } from "../core/users.ts"
 import type { RunViewEvent, RunViewRecord, RunViewStatus } from "./runs-view"
 import { recentActivity } from "./activity.ts"
@@ -11,33 +11,26 @@ export interface FileRunRecord extends RunViewRecord {
 }
 const transientRuns = new Map<string, FileRunRecord>()
 const transientKey = (id: string, user = currentUserId()) => `${user}/${id}`
-export function createChatRunRecord(input: { id: string; title: string; refId?: string | null }): RunViewRecord {
+export function createChatRunRecord(input: { id: string; title: string }): RunViewRecord {
 	const now = Date.now()
 	const record: FileRunRecord = {
 		id: input.id,
 		kind: "chat",
 		title: input.title,
-		refId: input.refId ?? null,
+		refId: null,
 		status: "running",
 		summary: null,
 		error: null,
 		createdAt: now,
 		updatedAt: now,
-		sequenceId: input.refId ? chatStore().nextMessageId() : Date.now(),
+		sequenceId: now,
 	}
-	if (!input.refId) {
-		transientRuns.set(transientKey(input.id), record)
-		return record
-	}
-	updateDocument(chatsDirectory(), input.refId, (chat) => {
-		;((chat.state ??= {}).runs ??= {})[record.id] = record
-	})
+	transientRuns.set(transientKey(input.id), record)
 	return record
 }
 export function finishChatRunRecord(
 	id: string,
 	status: RunViewStatus,
-	sessionId: string,
 	error?: string | null,
 	userId = currentUserId(),
 ): void {
@@ -51,10 +44,6 @@ export function finishChatRunRecord(
 		})
 		return
 	}
-	updateDocument(chatsDirectory(userId), sessionId, (chat) => {
-		const record = chat.state?.runs?.[id] as FileRunRecord | undefined
-		if (record) chat.state!.runs![id] = { ...record, status, error: error ?? null, updatedAt: Date.now() }
-	})
 }
 export function allChatRunRecords(chatsRoot = chatsDirectory()): FileRunRecord[] {
 	return documentIndex(chatsRoot)

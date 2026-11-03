@@ -272,7 +272,7 @@ func Place(directory string, m *Object) error {
 
 var errConversationChanged = errors.New("Conversation changed concurrently; read it again before editing")
 
-func Write(directory string, chat *Object, create bool, expectedSha, observed string) (*Object, error) {
+func Write(directory string, chat *Object, create bool, expectedSha, observed string, updateReadState ...bool) (*Object, error) {
 	m := obj(chat.Get("metadata"))
 	id := str(m.Get("id"))
 	path, e := Path(directory, id)
@@ -339,6 +339,10 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 		return nil, e
 	}
 	next = invalidateFollowUp(next, obj(previous.Get("chat")))
+	if len(updateReadState) > 0 && updateReadState[0] {
+		next = obj(clone(next))
+		chatRunReadChanges(obj(previous.Get("chat")), next)
+	}
 	text, e := Serialize(next)
 	if e != nil {
 		return nil, e
@@ -470,7 +474,7 @@ func runStore(r *Object) (any, error) {
 				obj(chat.Get("metadata")).Del("revision")
 			}
 		}
-		return Write(directory, chat, truth(r.Get("create")), str(r.Get("expectedSha256")), str(r.Get("observed")))
+		return Write(directory, chat, truth(r.Get("create")), str(r.Get("expectedSha256")), str(r.Get("observed")), truth(r.Get("updateReadState")))
 	case "place":
 		return nil, Place(directory, obj(r.Get("metadata")))
 	case "fingerprint":

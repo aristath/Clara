@@ -1,8 +1,11 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import * as nativeState from "./state-engine"
 import { textContent } from "@clara/shared"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { runWithUserContext } from "../core/users"
+import { recentActivity } from "../observability/activity"
+import { pendingReadTokens, publicReplyToken } from "./read-state"
 import { getChatRunRecord } from "../observability/chat-run-history"
 import {
 	createPersistentChatRun,
@@ -28,7 +31,7 @@ beforeEach(() => {
 	fixtureSession(chatStore(), "chat")
 })
 afterEach(() => {
-	if (run?.status === "running") finishRun(run, "cancelled")
+	if (run?.status === "running") void finishRun(run, "cancelled")
 	vi.useRealTimers()
 	vi.restoreAllMocks()
 })
@@ -58,7 +61,7 @@ it("rolls back failed attempt text durably and on replay while preserving prior 
 	subscribeChatRun(run, replay, checkpoint - 1)
 	expect(JSON.stringify(replay.mock.calls)).not.toContain("FAILED")
 	emitRunText(run, "Recovered response.")
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(JSON.stringify(chatStore().messages("chat"))).not.toContain("FAILED")
 	expect(
 		chatStore()
@@ -76,7 +79,7 @@ it("commits tool results and attachments before broadcasting and retains them on
 	})
 	subscribeChatRun(run, listener)
 	emitRunParts(run, [result, image])
-	finishRun(run, "cancelled")
+	void finishRun(run, "cancelled")
 	expect(chatStore().messages("chat")[0].content.parts).toEqual([result, image])
 	expect(getChatRunRecord(run.id)?.status).toBe("cancelled")
 	expect(listener).toHaveBeenLastCalledWith(null, undefined)
@@ -90,12 +93,12 @@ it("retains accepted actions when a later rollback cannot save its replacement c
 	emitRunParts(run, [call, receipt])
 	retryRunAttempt(run, checkpoint, 1)
 	emitRunText(run, "SECOND FAILED ATTEMPT")
-	const update = vi.spyOn(chatStore(), "updateMessage").mockImplementationOnce(() => {
+	const update = vi.spyOn(nativeState, "conversationStateQuery").mockImplementationOnce(() => {
 		throw new Error("disk write failed")
 	})
 	expect(() => retryRunAttempt(run!, checkpoint, 2)).toThrow("disk write failed")
 	update.mockRestore()
-	finishRun(run, "error", "disk write failed")
+	void finishRun(run, "error", "disk write failed")
 	expect(chatStore().messages("chat")[0].content.parts).toEqual([call, receipt])
 	expect(JSON.stringify(run.streamEvents)).not.toContain("FAILED")
 })
@@ -113,13 +116,13 @@ it("batches text until a timer or lifecycle boundary, then replays exactly commi
 	subscribeChatRun(run, listener, -1)
 	expect(listener).toHaveBeenCalledWith({ type: "text", text: "onetwo" }, 0)
 	emitRunText(run, "three")
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(chatStore().messages("chat")[0].content.parts).toEqual([{ type: "text", text: "onetwothree" }])
 	expect(run.listeners.size).toBe(0)
 })
 it("does not publish an event when its file write fails, and retries pending text", () => {
 	run = createPersistentChatRun("chat")
-	const update = vi.spyOn(chatStore(), "updateMessage").mockImplementationOnce(() => {
+	const update = vi.spyOn(nativeState, "conversationStateQuery").mockImplementationOnce(() => {
 		throw new Error("disk write failed")
 	})
 	const listener = vi.fn()
@@ -131,7 +134,7 @@ it("does not publish an event when its file write fails, and retries pending tex
 	expect(run.streamEvents).toEqual([])
 	update.mockRestore()
 	emitRunText(run, "retained text")
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(chatStore().messages("chat")[0].content.parts).toEqual([
 		{ type: "tool_result", id: "c", name: "inspect", result: "Saved" },
 		{ type: "text", text: "retained text" },
@@ -139,7 +142,7 @@ it("does not publish an event when its file write fails, and retries pending tex
 })
 it("removes an empty assistant placeholder while recording the terminal error", () => {
 	run = createPersistentChatRun("chat")
-	finishRun(run, "error", "Provider unavailable")
+	void finishRun(run, "error", "Provider unavailable")
 	expect(chatStore().messages("chat", { includeStreaming: true })).toEqual([])
 	expect(getChatRunRecord(run.id)).toMatchObject({ status: "error", error: "Provider unavailable" })
 })
@@ -164,7 +167,7 @@ it("splits assistant chronology around an incoming steer without losing the earl
 	).toBe(run.assistantMessageCreatedAt)
 	expect(next).toBeGreaterThan(incoming.id)
 	emitRunText(run, "second response")
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(
 		chatStore()
 			.messages("chat")
@@ -176,14 +179,14 @@ it("isolates active runs by user and closes steering after completion", () => {
 	run = createPersistentChatRun("chat")
 	expect(getSteerableChatRun("chat")).toBe(run)
 	expect(runWithUserContext("other", () => getChatRun(run!.id, "chat"))).toBeNull()
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(getSteerableChatRun("chat")).toBeNull()
 })
 it("supports ephemeral event replay without creating a conversation file", () => {
 	const before = chatStore().list().length
 	run = createEphemeralChatRun()
 	emitRunText(run, "ephemeral response")
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	const listener = vi.fn()
 	subscribeChatRun(run, listener)
 	expect(listener).toHaveBeenCalledWith({ type: "text", text: "ephemeral response" }, 0)
@@ -199,10 +202,51 @@ it("does not broadcast unsaved content or leave an active guard when its destina
 	emitRunText(run, "Unsaved reply")
 	expect(() => emitRunParts(run!, [])).toThrow(/destination/)
 	expect(listener).not.toHaveBeenCalled()
-	finishRun(run, "done")
+	void finishRun(run, "done")
 	expect(run.status).toBe("error")
 	expect(getChatRun(null, "chat")).toBeNull()
 	expect(listener.mock.calls.some(([event]) => (event as { type: string } | null)?.type === "text")).toBe(false)
 	expect(listener).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }), expect.any(Number))
 	expect(listener).toHaveBeenLastCalledWith(null, undefined)
+})
+
+it("returns the same live run and preserves its registration when an accepted run ID is retried", () => {
+	run = createPersistentChatRun("chat", "stable-run")
+	const before = chatStore().read("chat")
+	expect(createPersistentChatRun("chat", "stable-run")).toBe(run)
+	expect(chatStore().read("chat")).toEqual(before)
+})
+it("isolates identical run IDs across accounts", () => {
+	const first = runWithUserContext("run-identity-a", () => {
+		fixtureSession(chatStore(), "chat")
+		return createPersistentChatRun("chat", "same")
+	})
+	const second = runWithUserContext("run-identity-b", () => {
+		fixtureSession(chatStore(), "chat")
+		return createPersistentChatRun("chat", "same")
+	})
+	expect(runWithUserContext("run-identity-a", () => getChatRun("same", null))).toBe(first)
+	expect(runWithUserContext("run-identity-b", () => getChatRun("same", null))).toBe(second)
+	void runWithUserContext("run-identity-a", () => finishRun(first, "done"))
+	expect(runWithUserContext("run-identity-b", () => getSteerableChatRun("chat"))).toBe(second)
+	void runWithUserContext("run-identity-b", () => finishRun(second, "done"))
+})
+it("does not release the newer active run when an older completion arrives", () => {
+	const older = createPersistentChatRun("chat", "older")
+	run = createPersistentChatRun("chat", "newer")
+	void finishRun(older, "done")
+	expect(getSteerableChatRun("chat")).toBe(run)
+	void finishRun(run, "done")
+})
+
+it("publishes one unread refresh after native finalization and suppresses late completions", async () => {
+	run = createPersistentChatRun("chat")
+	const since = recentActivity().at(-1)?.seq ?? 0
+	emitRunText(run, "Public reply")
+	expect(pendingReadTokens(chatStore().directory, "chat")).toEqual({})
+	await finishRun(run, "done")
+	const message = chatStore().messages("chat")[0]
+	expect(pendingReadTokens(chatStore().directory, "chat")).toEqual({ [message.id]: publicReplyToken(message) })
+	await finishRun(run, "error", "Late error")
+	expect(recentActivity(since).filter((event) => event.type === "chat.read-state.updated")).toHaveLength(1)
 })
