@@ -77,12 +77,11 @@ export async function shortcodeMutation<T>(
 
 /** Healthy startup stays synchronous; interrupted installation recovers without
  * preventing unrelated background services from starting. */
-export function installShortcodes(kind: string): void {
+export function installShortcodes(): void {
 	const request = {
 		op: "install",
 		directory: join(CLARA_DIR, "shortcodes"),
 		bundled: join(appRoot(), "data", "shortcodes"),
-		args: [kind],
 	}
 	try {
 		result(decodeGoValues(shortcodeQuery<Reply<unknown>>(encodeGoValues(request))))

@@ -17,8 +17,6 @@ export const followUpTools: BuiltinTool[] = [
 			},
 		},
 		execute: (args, ctx) => {
-			if (!ctx?.inlineAction)
-				throw new Error('Write <follow-up seconds="30"/> directly in response text to schedule a follow-up.')
 			if (!ctx?.sessionId || !ctx.messageId || !ctx.invocationId)
 				throw new Error("Follow-up requires its source response and runtime invocation identity")
 			const seconds = requestFollowUp(ctx.sessionId, ctx.messageId, ctx.invocationId, args.seconds)

@@ -1,7 +1,6 @@
 package shortcodes
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -10,17 +9,9 @@ import (
 
 // Installation keeps the existing one-time markers and raw bundled bytes. A
 // retried installation confirms earlier publications without replacing edits.
-func Install(directory, bundled, kind string) error {
-	var marker string
-	var names []string
-	switch kind {
-	case "follow-up":
-		marker, names = ".follow-up-installed", []string{"follow-up"}
-	case "inner":
-		marker, names = ".inner-voice-installed", []string{"inner-thought", "bring-forward", "terminate-session"}
-	default:
-		return fmt.Errorf("Unknown recipe installation %s", kind)
-	}
+func Install(directory, bundled string) error {
+	marker := ".inner-voice-installed"
+	names := []string{"inner-thought", "bring-forward", "terminate-session"}
 	if err := storage.MkdirAll(directory, 0700); err != nil {
 		return err
 	}

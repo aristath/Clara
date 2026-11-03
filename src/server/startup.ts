@@ -15,7 +15,6 @@ import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
 import { startFollowUps, stopFollowUps } from "$lib/server/chat/follow-ups"
-import { installFollowUpRecipe } from "$lib/server/shortcodes/follow-up"
 import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
@@ -40,7 +39,6 @@ let started = false
 export function startBackgroundServices(corePort = runtime.server.port): void {
 	if (started) return
 	installInnerRecipes()
-	installFollowUpRecipe()
 	started = true
 	startPushDelivery()
 	startToolJobs()

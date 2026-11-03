@@ -142,9 +142,7 @@ export function createRunToolExposure(input: {
 			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
 		})
 	const catalogue = (): ToolCatalogItem[] =>
-		[...bindings.values()]
-			.filter((binding) => !inlineActions.has(binding.name) && binding.name !== "chat_follow_up")
-			.map((binding) => binding.catalog)
+		[...bindings.values()].filter((binding) => !inlineActions.has(binding.name)).map((binding) => binding.catalog)
 	const groups = (): ToolGroup[] => {
 		const result = new Map<string, ToolGroup>()
 		for (const tool of catalogue()) {
@@ -218,7 +216,6 @@ export function createRunToolExposure(input: {
 					.filter(
 						(binding) =>
 							!inlineActions.has(binding.name) &&
-							binding.name !== "chat_follow_up" &&
 							(discoveredTools.has(binding.name) || usedTools.has(binding.name)),
 					)
 					.map((binding) => binding.definition),

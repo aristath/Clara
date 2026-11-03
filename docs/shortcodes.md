@@ -4,12 +4,6 @@ Inline actions let Clara request actions while writing a response. One shared
 interpreter maps editable JSON recipes to existing tools or playbooks. Adding a
 name never requires changing a parser switch, UI component, or prompt template.
 
-In a normal conversation, `<follow-up/>` schedules another thought after a
-30-second pause; `<follow-up seconds="10"/>` chooses a different pause. The delay
-begins after the full turn and its jobs finish, a user reply cancels it, and the
-latest choice replaces the pending one. The receipt confirms scheduling, not
-delivery. See [chat.md](chat.md#self-scheduled-follow-ups) for lifecycle rules.
-
 The [Go engine](../packages/shortcodes) owns recipe records and interpretation.
 Core supplies live permissions, dispatches existing tools/playbooks and renders
 instructions and receipts. Native-worker recovery retains pending input and
