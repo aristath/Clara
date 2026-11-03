@@ -9,7 +9,12 @@ const imageParts: MessagePart[] = [
 		id: "sc-image",
 		name: "run_playbook",
 		args: { playbook_id: "generate-clara-image" },
-		shortcode: { name: "image", revision: "v1", raw: "<image>The kitchen at dusk</image>", notes: [] },
+		shortcode: {
+			name: "illustration",
+			revision: "v1",
+			raw: "<illustration>The kitchen at dusk</illustration>",
+			notes: [],
+		},
 	},
 	{ type: "tool_result", id: "sc-image", name: "run_playbook", result: "Playbook succeeded. Asset ID: image-asset" },
 ]
@@ -20,7 +25,7 @@ describe("inline action attribution in model history", () => {
 			...(imageParts[1] as ToolCallPart),
 			shortcode: {
 				...(imageParts[1] as ToolCallPart).shortcode!,
-				raw: `<image prompt=${quote}a > b${quote}>The kitchen at dusk</image>`,
+				raw: `<illustration prompt=${quote}a > b${quote}>The kitchen at dusk</illustration>`,
 			},
 		}
 		const parts: MessagePart[] = [
@@ -44,14 +49,14 @@ describe("inline action attribution in model history", () => {
 		expect(wire[0].content).toBe("Here is the kitchen.")
 		expect(observation(messageParamText(wire[1]))).toMatchObject({
 			kind: "inline_action",
-			name: "image",
+			name: "illustration",
 			call_id: "sc-image",
-			expression: "<image>The kitchen at dusk</image>",
+			expression: "<illustration>The kitchen at dusk</illustration>",
 		})
-		expect(messageParamText(wire[1])).not.toContain("<image>")
+		expect(messageParamText(wire[1])).not.toContain("<illustration>")
 		expect(observation(messageParamText(wire[2]))).toMatchObject({
 			kind: "inline_action_result",
-			name: "image",
+			name: "illustration",
 			status: "completed",
 		})
 		expect(JSON.stringify(wire)).toContain("image-asset")
@@ -99,11 +104,11 @@ describe("inline action attribution in model history", () => {
 		expect(observations).toMatchObject([
 			{
 				kind: "inline_action_result",
-				name: "image",
+				name: "illustration",
 				status: "completed",
-				expression: "<image>The kitchen at dusk</image>",
+				expression: "<illustration>The kitchen at dusk</illustration>",
 			},
 		])
-		expect(segments.map((s) => s.text).join("\n")).not.toContain("<image>")
+		expect(segments.map((s) => s.text).join("\n")).not.toContain("<illustration>")
 	})
 })

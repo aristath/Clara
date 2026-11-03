@@ -45,6 +45,7 @@ export interface ToolContext {
 	profile?: ToolPermissionProfileId
 	/** Folder-task identity for the original direct-tool contracts. */
 	playbookId?: string
+	playbookRunId?: string
 	/** Reduce observations only at the model boundary; direct workflow bodies retain typed data. */
 	modelFacing?: boolean
 	/** Runtime-owned observation budget, including the paging envelope. */

@@ -40,6 +40,8 @@ export class ManualPlaybookRunError extends Error {
 
 export interface ManualPlaybookRunRequest {
 	playbookId: string
+	/** Capability calls queue behind current work instead of rejecting it. */
+	queue?: boolean
 	/** Stable identity from the accepted tool job, for restart-safe attachment. */
 	runId?: string
 	triggeringUserId?: string
@@ -97,9 +99,9 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 		return { playbookRunId: existing.id }
 	}
 	const activeRun = getActivePlaybookRun(playbookId)
-	if (activeRun) throw new ManualPlaybookRunError(409, playbookAlreadyRunningMessage(activeRun))
+	if (activeRun && !request.queue) throw new ManualPlaybookRunError(409, playbookAlreadyRunningMessage(activeRun))
 	const activeWork = app.getActiveWorkItemForPlaybook(playbookId)
-	if (activeWork) {
+	if (activeWork && !request.queue) {
 		throw new ManualPlaybookRunError(
 			409,
 			`Playbook "${playbookId}" already has active work item "${activeWork.id}" (${activeWork.status})`,
@@ -159,13 +161,17 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 }
 
 export function cancelManualPlaybookRun(playbookId: string, expectedRunId?: string): boolean {
-	const streamId = activeStreamIdForPlaybook(playbookId)
-	if (expectedRunId && streamId !== expectedRunId) return false
-	const entry = streamId ? getLiveRunStream(streamId) : undefined
-	const abortedActive = abortActivePlaybookRun(playbookId)
-	const abortedLive = Boolean(entry?.status === "running")
 	const app = getAppHandle()
-	const activeWork = app.getActiveWorkItemForPlaybook(playbookId)
+	if (expectedRunId && app.getPlaybookRun(expectedRunId)?.playbookId !== playbookId) return false
+	const streamId = expectedRunId ?? activeStreamIdForPlaybook(playbookId)
+	const entry = streamId ? getLiveRunStream(streamId) : undefined
+	const abortedActive =
+		(!expectedRunId || getActivePlaybookRun(playbookId)?.runId === expectedRunId) &&
+		abortActivePlaybookRun(playbookId)
+	const abortedLive = Boolean(entry?.status === "running")
+	const activeWork = expectedRunId
+		? app.listWorkItems().find((item) => item.id === expectedRunId)
+		: app.getActiveWorkItemForPlaybook(playbookId)
 	const cancelledQueued = app.withPlaybookTransaction(() => {
 		if (activeWork?.status !== "queued") return false
 		const cancelled = Boolean(app.finishWorkItem(activeWork.id, "cancelled", QUEUED_CANCEL_REASON))

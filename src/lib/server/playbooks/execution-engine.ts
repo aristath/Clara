@@ -145,6 +145,7 @@ async function* executeSteps(
 		mcpHandles,
 		workspace,
 		playbookId,
+		playbookRunId: runId,
 		playbookCwd,
 		playbookCwdResolver,
 		reasoningEffort,
@@ -413,7 +414,12 @@ async function* executeSteps(
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
 				let output = await stepControl.wait(
-					runPreparedToolStep(toolStep, mcpHandles, toolContext, toolPermissionScope),
+					runPreparedToolStep(
+						toolStep,
+						mcpHandles,
+						{ ...toolContext, invocationId: `${runId}:${loopPath}:${step.id}` },
+						toolPermissionScope,
+					),
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
 				output = normalizeOutputForStep(step, output)

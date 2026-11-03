@@ -277,7 +277,7 @@ it("regenerates an edit through edit_image with the original source and retains 
 			provenance: {
 				tool: "edit_image",
 				parameters: {
-					model: "krea",
+					model_id: "krea",
 					instruction: "Make the sky blue",
 					input_path: photo.id,
 					width: 512,

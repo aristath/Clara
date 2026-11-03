@@ -1,8 +1,32 @@
 {
 	"name": "Generate an image",
-	"description": "Generate an image from inputs.prompt, with optional entities (default subjects from recipe.json; [] means no identity text). Gets each subject’s verbatim description from visual-identity. Model, sampling and optional style defaults belong to recipe.json; explicit inputs override them. Generation uses text inputs only; use edit_image with one source image for editing. Returns a saved attachment. Realism Engine at 0.7 followed by Penetration Control v4 at 1.0 are always loaded for Krea; the selected style follows them. The explicit flag defaults to false and is independent of adapter loading. The default style is softwatercolor (Art Deco watercolor); style=none disables styling. Optional nsfw=true labels intimate or sexually explicit outputs in the media library without changing generation settings; omit for the default classification, or use false to clear it.",
+	"description": "Editable workflow behind generate_image and edit_image. tools.json owns their public schemas and instructions; recipe.json owns model and sampling defaults; styles.json owns style adapters and triggers. Generation resolves saved text identities (Clara by default, entities: [] for general images). Editing takes one source image and preserves its NSFW marking unless overridden. Scripts prepare the prompt and render request; Core handles durable execution, image bytes, storage and phone display. Returns one saved attachment or the recorded failure outcome.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}",
-	"verbatimInputs": ["prompt", "entities"]
+	"verbatimInputs": [
+		"prompt",
+		"nsfw",
+		"explicit",
+		"model",
+		"style",
+		"style_strength",
+		"entities",
+		"transparent_background",
+		"width",
+		"height",
+		"steps",
+		"guidance",
+		"seed",
+		"negative_prompt",
+		"sampler",
+		"scheduler",
+		"filename",
+		"alt",
+		"instruction",
+		"input_path",
+		"reid_strength",
+		"operation",
+		"identities"
+	]
 }
