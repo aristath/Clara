@@ -458,6 +458,8 @@
 		readPcm,
 		bufferedPcm,
 		SPEECH_RECIPE_MIME,
+		registerPlaybackAudio,
+		registerStreamingAudio,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	const element = (tag, text) => {
@@ -558,7 +560,8 @@
 				for (const attr of [...wanted.attributes])
 					if (attr.name !== "open" && current.getAttribute(attr.name) !== attr.value)
 						current.setAttribute(attr.name, attr.value)
-				if (!["CLARA-SPEECH", "CLARA-SFX", "CLARA-HOST-AUDIO"].includes(current.tagName)) patch(current, wanted)
+				if (!["CLARA-SPEECH", "CLARA-SFX", "CLARA-HOST-AUDIO", "CLARA-AUDIO"].includes(current.tagName))
+					patch(current, wanted)
 			}
 			current = current.nextSibling
 		}
@@ -960,11 +963,9 @@
 			if (part.type === "audio") {
 				const container = element("div")
 				container.className = "chat-message-audio"
-				const audio = element("audio")
-				audio.controls = true
-				audio.preload = "metadata"
-				audio.src = mediaURL(part)
-				audio.setAttribute("aria-label", "Play " + part.filename)
+				const audio = element("clara-audio")
+				audio.setAttribute("src", mediaURL(part))
+				audio.setAttribute("filename", part.filename)
 				if (part.mimeType === SPEECH_RECIPE_MIME) {
 					const speech = element("clara-speech")
 					speech.setAttribute("asset-id", part.assetId)
@@ -1253,6 +1254,36 @@
 		}
 	}
 	customElements.define("clara-sfx", ClaraSfx)
+	class ClaraAudio extends HTMLElement {
+		static get observedAttributes() {
+			return ["src", "filename"]
+		}
+		attributeChangedCallback(name, _previous, value) {
+			if (!this.player) return
+			if (name === "src") this.player.src = value || ""
+			if (name === "filename") this.player.setAttribute("aria-label", "Play " + (value || "audio"))
+		}
+		connectedCallback() {
+			if (!this.player) {
+				this.player = element("audio")
+				this.player.controls = true
+				this.player.preload = "metadata"
+				this.player.src = this.getAttribute("src")
+				this.player.setAttribute("aria-label", "Play " + this.getAttribute("filename"))
+				this.append(this.player)
+			}
+			this.stopLevel ||= registerPlaybackAudio(this.player)
+		}
+		disconnectedCallback() {
+			queueMicrotask(() => {
+				if (!this.isConnected) {
+					this.stopLevel?.()
+					this.stopLevel = null
+				}
+			})
+		}
+	}
+	customElements.define("clara-audio", ClaraAudio)
 	class ClaraHostAudio extends HTMLElement {
 		connectedCallback() {
 			if (this.button) return
@@ -1320,12 +1351,16 @@
 			this.controller = controller
 			this.playButton.textContent = "Stop on this device"
 			this.errorOutput.textContent = ""
-			let context
+			let context, stopLevel
 			try {
 				context = new AudioContext({ sampleRate: 24000 })
 				this.gain = context.createGain()
 				this.gain.gain.value = Number(this.volume.value)
-				this.gain.connect(context.destination)
+				const analyser = context.createAnalyser()
+				analyser.fftSize = 1024
+				this.gain.connect(analyser)
+				analyser.connect(context.destination)
+				stopLevel = registerStreamingAudio(analyser)
 				await context.resume()
 				const sessionId = this.getAttribute("session-id")
 				const response = await fetch("/api/audio/speech/" + encodeURIComponent(this.getAttribute("asset-id")), {
@@ -1360,6 +1395,7 @@
 				if (!controller.signal.aborted) this.errorOutput.textContent = error.message
 			} finally {
 				controller.abort()
+				stopLevel?.()
 				await context?.close()
 				this.controller = null
 				this.gain = null

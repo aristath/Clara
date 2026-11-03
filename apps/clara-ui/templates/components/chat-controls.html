@@ -238,6 +238,7 @@
 		>
 			Rename
 		</button>
+		{{template "voice-options" .}}
 		<button type="button" :disabled="busy" @click="openAction('settings')">Chat settings</button>
 		<button type="button" :disabled="!chat.session || chat.session?.locked || busy" @click="openAction('context')">
 			Inspect context
@@ -322,6 +323,7 @@
 			</div>
 		</form>
 		<div x-show="mode === 'settings'">
+			{{template "voice-settings" .}}
 			<section x-show="levels.length">
 				<label for="chat-reasoning">Reasoning</label>
 				<select

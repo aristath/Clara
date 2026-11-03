@@ -15,7 +15,11 @@ component keeps its markup, inline styles, and behavior together.
 The composer includes multiline input, Enter to send and Shift+Enter for a new
 line, camera/photos/file attachments (also paste/drop), removable previews,
 emoji completion, slash commands and enabled skills, Send/Stop, queued sending,
-failed-send retry, and New thought. Voice controls and meters are omitted.
+failed-send retry, and New thought. Listening can be enabled for a chat from the options menu, with wake-word and
+always-on modes in Chat settings. The composer shows owned microphone status,
+pause/resume, live transcripts, and microphone/playback meters while audio is active.
+The selected listening chat keeps its foreground lease while browsing other chats;
+hidden pages release it.
 One floating top-right options button opens a bottom sheet on phones and a
 compact popover on desktop. Its actions include archive/unarchive, new chat, rename/delete/clear, private
 chat protection and unlocking. The settings dialog has per-chat reasoning and

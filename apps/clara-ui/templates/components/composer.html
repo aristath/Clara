@@ -429,20 +429,23 @@
 					@change="addFiles([...$event.target.files]); $event.target.value = ''"
 				/>
 			</div>
-			<textarea
-				x-ref="input"
-				x-model="draft"
-				aria-label="Message"
-				:placeholder="session?.archived_at ? 'Unarchive this chat to continue' : session?.locked ? 'Unlock this chat to continue' : running ? 'Write another message — it will be queued' : 'Message Clara…'"
-				rows="1"
-				:disabled="blocked"
-				@input="inputChanged()"
-				@click="updateEmoji()"
-				@select="updateEmoji()"
-				@keydown="keyDown($event)"
-				:aria-controls="emojiMatches.length ? 'emoji-suggestions' : null"
-				:aria-activedescendant="emojiMatches.length ? 'emoji-' + emojiIndex : null"
-			></textarea>
+			<div class="chat-input">
+				{{template "voice-composer" .}}
+				<textarea
+					x-ref="input"
+					x-model="draft"
+					aria-label="Message"
+					:placeholder="session?.archived_at ? 'Unarchive this chat to continue' : session?.locked ? 'Unlock this chat to continue' : running ? 'Write another message — it will be queued' : 'Message Clara…'"
+					rows="1"
+					:disabled="blocked"
+					@input="inputChanged()"
+					@click="updateEmoji()"
+					@select="updateEmoji()"
+					@keydown="keyDown($event)"
+					:aria-controls="emojiMatches.length ? 'emoji-suggestions' : null"
+					:aria-activedescendant="emojiMatches.length ? 'emoji-' + emojiIndex : null"
+				></textarea>
+			</div>
 			<button
 				type="button"
 				aria-label="New thought"
@@ -906,6 +909,7 @@
 		async init() {
 			this.inputElement = this.$refs.input
 			this.historyElement = this.$refs.history
+			this.$watch("session", (session) => this.$store.voice.observe(session, this.profile))
 			this.$watch("draft", () => this.persist())
 			this.$watch("attachments", () => this.persist())
 			this.$watch("temperature", (value) => localStorage.setItem("clara.chatTemperature.v2", String(value)))
