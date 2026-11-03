@@ -62,6 +62,9 @@ it("displays the full ordered request verbatim, including media, tool calls and 
 		"Request controls",
 	])
 	expect(document.querySelector(".context-inspector-text")!.textContent).toBe(original)
+	expect([...document.querySelectorAll(".context-inspector-text")].map((node) => node.textContent)).toContain(
+		"[COMPACTED]\n[clara_source]",
+	)
 	expect(text).toContain("[COMPACTED]")
 	expect(text).toContain("data:image/png;base64,complete")
 	expect(text).toContain('"tool_calls"')

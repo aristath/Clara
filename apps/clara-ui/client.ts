@@ -31,3 +31,5 @@ export { chatActivityLabel } from "../clara-web/src/features/chat/activity-label
 export { resourceValue, resourceSeverity } from "../clara-web/src/shell/resource-reading"
 
 export { attachmentDetail } from "../clara-web/src/features/chat/composer/attachment-detail"
+
+export { contextMessageView } from "../clara-web/src/features/chat/context-message"
