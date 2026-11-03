@@ -3,12 +3,26 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { appRoot } from "../core/app-root.ts"
-import { createGoQuery, decodeGoReply } from "../core/go-engine.ts"
+import { createGoQuery, decodeGoReply, GoTransportError } from "../core/go-engine.ts"
 
 export const mediaQuery = createGoQuery(
 	() => join(appRoot(), ".bin", "media"),
 	() => join(appRoot(), "scripts", "go-engine-worker.mjs"),
 )
+
+/** Facts are pure; a replaced worker can safely calculate them again. */
+export function mediaFacts(
+	data: string,
+	mimeType?: string,
+): { mimeType: string | null; dimensions: { width: number | null; height: number | null } } {
+	const request = { op: "facts", data, mimeType }
+	try {
+		return mediaQuery(request)
+	} catch (error) {
+		if (!(error instanceof GoTransportError && error.recoverable)) throw error
+		return mediaQuery(request)
+	}
+}
 
 /** Open the destination before requesting bytes; only an explicit completion publishes. */
 export async function mediaUpload<T>(
@@ -78,6 +92,7 @@ export async function mediaUpload<T>(
 		child.on("close", (code) => {
 			try {
 				if (sourceError !== undefined) throw sourceError
+				if (code === null) throw new GoTransportError("Media upload was interrupted")
 				if (code !== 0) throw new Error(diagnostic.trim() || `Media upload exited (${code})`)
 				resolve(decodeGoReply<T>(output))
 			} catch (error) {

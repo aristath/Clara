@@ -19,7 +19,7 @@ import { createRunToolExposure } from "../../chat/tool-exposure"
 const mocks = vi.hoisted(() => ({
 	dir: "",
 	create: vi.fn(),
-	call: vi.fn(),
+	call: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 	denied: [] as string[],
 	reasoningLevels: ["low", "medium", "xhigh"] as string[],
 	defaultReasoningEffort: "xhigh",
@@ -75,6 +75,10 @@ vi.mock("../../integrations/mcp-pool", () => ({
 			release: () => Promise.resolve(),
 		}),
 }))
+vi.mock("../../integrations/mcp-engine", () => ({
+	mcpQueryAsync: (_op: string, fields: { name: string; args: unknown }) =>
+		mocks.call({ name: fields.name, arguments: fields.args }),
+}))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
 vi.mock("../playbooks", async (original) => ({
 	...(await original<typeof import("../playbooks")>()),
@@ -99,7 +103,7 @@ function testAsset() {
 function testHandle(): MCPClientHandle {
 	return {
 		name: "test",
-		client: { callTool: mocks.call } as unknown as MCPClientHandle["client"],
+		generation: "test",
 		tools: [
 			{
 				name: "counter",
@@ -132,7 +136,7 @@ beforeEach(async () => {
 	service = await import("../jobs/service")
 	queue = await import("../../chat/message-queue")
 	runtime = await import("./runtime")
-	mocks.call.mockResolvedValue({ content: [{ type: "text", text: '{"value":7}' }] })
+	mocks.call.mockResolvedValue({ text: '{"value":7}', isError: false, images: [] })
 	mocks.create.mockImplementation((request: Request) => {
 		requests.push(structuredClone(request))
 		return Promise.resolve(response(request))
@@ -463,7 +467,7 @@ it("keeps a worker waiting until its tool has actually finished", async () => {
 	const waiting = dispatch("spawn_clara_agent", { prompt: "waiting-child" })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce(), { timeout: 5000 })
 	expect(requests).toHaveLength(2)
-	finish({ content: [{ type: "text", text: "completed" }] })
+	finish({ text: "completed", isError: false, images: [] })
 	expect((await waiting).ok).toBe(true)
 	expect(requests).toHaveLength(3)
 }, 15000)
@@ -624,7 +628,7 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 	const waiting = dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
 	expect(requests).toHaveLength(2)
-	finish({ isError: true, content: [{ type: "text", text: "test action failed" }] })
+	finish({ isError: true, text: "test action failed", images: [] })
 	const store = service.getToolJobExecutor().store
 	const completed = await waiting
 	expect(completed.ok).toBe(true)
@@ -647,7 +651,7 @@ it("carries direct loop outputs back to the caller without invoking a model", as
 	expect(mocks.create).not.toHaveBeenCalled()
 }, 15000)
 it("returns a child failure in the worker context without an extra failure continuation", async () => {
-	mocks.call.mockResolvedValue({ isError: true, content: [{ type: "text", text: "test action failed" }] })
+	mocks.call.mockResolvedValue({ isError: true, text: "test action failed", images: [] })
 	const result = await dispatch("spawn_clara_agent", { prompt: "waiting-child" })
 	expect(result.ok).toBe(true)
 	const rows = service

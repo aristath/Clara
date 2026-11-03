@@ -516,7 +516,7 @@ function bindingForMcp(
 				lease.handles().find((candidate) => candidate.name === serverName) ??
 				(await lease.ensureConnected(serverName, { wait: true, signal: executionSignal ?? signal }))
 			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
-			return callMCPToolByRawName(handle, rawToolName, args, name)
+			return callMCPToolByRawName(handle, rawToolName, args, name, executionSignal ?? signal)
 		},
 	}
 }

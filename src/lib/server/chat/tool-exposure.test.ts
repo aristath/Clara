@@ -1,5 +1,5 @@
 import { toolResultToText, type ToolResult } from "../tools/types"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -7,6 +7,7 @@ import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
 import { createRunToolExposure } from "./tool-exposure"
+afterEach(() => vi.restoreAllMocks())
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
@@ -307,9 +308,7 @@ describe("run-scoped tool exposure", () => {
 
 	it("replaces unused group schemas while retaining invoked tools, including failures", async () => {
 		const handle = searchHandle()
-		handle.client = {
-			callTool: vi.fn().mockRejectedValue(new Error("temporary failure")),
-		} as unknown as MCPClientHandle["client"]
+		vi.spyOn(mcp, "callMCPToolByRawName").mockRejectedValue(new Error("temporary failure"))
 		const exposure = createRunToolExposure({ mcpLease: lease({ handles: [handle] }), mcpServers: [searchServer] })
 		await exposure.execute("tools_list", { group: "events" })
 		await exposure.execute("tools_list", { group: "web" })
@@ -389,9 +388,8 @@ describe("run-scoped tool exposure", () => {
 	})
 
 	it("returns local tools and source failure with the real connection pool", async () => {
-		const connect = vi.spyOn(mcp, "connectMCPServer").mockRejectedValue(new Error("connection refused"))
 		try {
-			const servers = [searchServer]
+			const servers = [{ ...searchServer, transport: "http-adapter" as const, url: "http://127.0.0.1:0" }]
 			const pool = await acquireMcpPool(servers)
 			const exposure = createRunToolExposure({ mcpLease: pool, mcpServers: servers })
 			expect(result(await exposure.execute("tools_list", { group: "web" }))).toMatchObject({
@@ -402,7 +400,6 @@ describe("run-scoped tool exposure", () => {
 			await pool.release()
 		} finally {
 			await shutdownPool()
-			connect.mockRestore()
 		}
 	})
 
@@ -502,13 +499,12 @@ describe("run-scoped tool exposure", () => {
 		},
 	)
 	it("routes colliding MCP names through their exact resolved binding", async () => {
-		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "mcp file" }] }))
+		const callTool = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("mcp file")
 		const exposure = createRunToolExposure({
 			mcpLease: lease({
 				handles: [
 					{
 						name: "files",
-						client: { callTool } as unknown as MCPClientHandle["client"],
 						transport: "stdio",
 						tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }],
 					},
@@ -519,7 +515,13 @@ describe("run-scoped tool exposure", () => {
 		})
 
 		await expect(exposure.execute("mcp__files__read_file", {})).resolves.toBe("mcp file")
-		expect(callTool).toHaveBeenCalledWith({ name: "read_file", arguments: {} })
+		expect(callTool).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "files" }),
+			"read_file",
+			{},
+			"mcp__files__read_file",
+			undefined,
+		)
 		await expect(exposure.execute("read_file", {})).rejects.not.toThrow(/MCP/)
 	})
 

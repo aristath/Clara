@@ -15,7 +15,8 @@ export type { MediaProvenance } from "./media-records.ts"
 import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
-import { mediaQuery, mediaUpload } from "./media-engine"
+import { mediaQuery, mediaUpload, mediaFacts } from "./media-engine"
+import { GoTransportError } from "../core/go-engine"
 
 const execFileAsync = promisify(execFile)
 
@@ -65,6 +66,7 @@ export async function saveAssetBuffer(
 		provenance?: MediaProvenance
 		nsfw?: boolean
 		ownedAssetIds?: string[]
+		recover?: boolean
 	},
 ): Promise<Asset> {
 	return publish(() =>
@@ -73,6 +75,37 @@ export async function saveAssetBuffer(
 			[buffer],
 		),
 	)
+}
+
+/** Retain produced bytes through local storage repair, without repeating their producer. */
+export async function saveProducedAssetBuffer(
+	buffer: Buffer,
+	opts: Parameters<typeof saveAssetBuffer>[1],
+): Promise<Asset> {
+	const prepared = { ...opts, id: opts.id ?? randomUUID(), recover: true }
+	let reported = false
+	for (;;) {
+		try {
+			return await saveAssetBuffer(buffer, prepared)
+		} catch (error) {
+			if (
+				!(error instanceof MediaPublishedError) &&
+				!(error instanceof GoTransportError && error.recoverable) &&
+				typeof (error as NodeJS.ErrnoException)?.errno !== "number"
+			)
+				throw new Error(
+					`Media publication ${prepared.id} needs repair: ${error instanceof Error ? error.message : String(error)}. The producing action has finished; do not repeat it to fix saving.`,
+					{ cause: error },
+				)
+			if (!reported) {
+				console.warn(
+					`Media publication ${prepared.id} is pending; retaining produced bytes for local recovery.`,
+				)
+				reported = true
+			}
+			await new Promise((resolve) => setTimeout(resolve, 250))
+		}
+	}
 }
 
 /** Store an upload incrementally; incomplete transfers cannot publish metadata. */
@@ -277,8 +310,7 @@ function extensionForMime(mimeType: string): string | null {
 }
 
 export function sniffMime(buffer: Buffer): string | null {
-	return mediaQuery<{ mimeType: string | null }>({ op: "facts", data: buffer.subarray(0, 64).toString("base64") })
-		.mimeType
+	return mediaFacts(buffer.subarray(0, 64).toString("base64")).mimeType
 }
 
 async function normalizeImageForModel(
@@ -359,11 +391,7 @@ function replaceExtension(filename: string, ext: string): string {
 }
 
 export function readImageDimensions(buffer: Buffer, mimeType: string): { width: number | null; height: number | null } {
-	return mediaQuery<{ dimensions: { width: number | null; height: number | null } }>({
-		op: "facts",
-		data: buffer.toString("base64"),
-		mimeType,
-	}).dimensions
+	return mediaFacts(buffer.toString("base64"), mimeType).dimensions
 }
 
 /** A saved source classification follows derived media unless deliberately overridden. */

@@ -174,7 +174,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
+	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	if (root) rmSync(root, { recursive: true, force: true })
 	for (const name of [
 		"$lib/server/core/paths",
