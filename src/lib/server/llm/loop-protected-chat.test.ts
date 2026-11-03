@@ -191,7 +191,11 @@ describe("streamLoopProtectedChatCompletion", () => {
 				role: "assistant",
 				content: null,
 				tool_calls: [
-					{ id: "after", type: "function", function: { name: "set_status", arguments: '{"status":"Done"}' } },
+					{
+						id: "after",
+						type: "function",
+						function: { name: "presence_write", arguments: '{"status":"Done"}' },
+					},
 				],
 			},
 			{ role: "tool", tool_call_id: "after", content: "Status updated" },

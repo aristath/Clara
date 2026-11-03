@@ -19,7 +19,6 @@
 				"contextContent": "Hello α🐶",
 				"assistantContent": "Hello α🐶",
 				"emittedContent": "Hello α🐶",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 1
@@ -187,7 +186,6 @@
 				"contextContent": "<think>abc</think>Answer",
 				"assistantContent": "<think>abc</think>Answer",
 				"emittedContent": "<think>abc</think>Answer",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 2
@@ -721,7 +719,6 @@
 				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 14
@@ -1661,7 +1658,6 @@
 				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 8
@@ -2193,7 +2189,6 @@
 				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 3
@@ -2445,7 +2440,6 @@
 				"contextContent": "Answer",
 				"assistantContent": "Answer",
 				"emittedContent": "Answer",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 1
@@ -2639,7 +2633,6 @@
 				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "",
-				"hasVisibleContent": false,
 				"toolCalls": [
 					{
 						"index": 0,
@@ -2810,7 +2803,6 @@
 				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "<tool_call><function=read>{\"x\":3}</function></tool_call>",
-				"hasVisibleContent": false,
 				"toolCalls": [
 					{
 						"index": 0,
@@ -2976,7 +2968,6 @@
 				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>",
-				"hasVisibleContent": false,
 				"toolCalls": [
 					{
 						"index": 0,
@@ -3142,7 +3133,6 @@
 				"contextContent": "An incomplete thought <think>hidden",
 				"assistantContent": "An incomplete thought <think>hidden",
 				"emittedContent": "An incomplete thought <think>hidden",
-				"hasVisibleContent": true,
 				"toolCalls": [],
 				"lastUsageTokens": 0,
 				"tokenSeq": 2

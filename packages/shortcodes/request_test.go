@@ -6,7 +6,7 @@ import (
 )
 
 func TestParserAcknowledgmentAndRestart(t *testing.T) {
-	recipe, err := ValidateRecipe("note", j.New("description", "status", "has_content", true, "show_content", false, "tool_call", "set_status", "tool_call_args", j.New("text", "$content")))
+	recipe, err := ValidateRecipe("note", j.New("description", "status", "has_content", true, "show_content", false, "tool_call", "presence_write", "tool_call_args", j.New("text", "$content")))
 	if err != nil {
 		t.Fatal(err)
 	}

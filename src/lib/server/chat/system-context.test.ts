@@ -26,9 +26,9 @@ afterEach(() => rmSync(override, { force: true }))
 it("refreshes hidden corrections with enabled, permitted recipes on each generation", async () => {
 	const store = new ShortcodeStore()
 	const definition = {
-		description: "Set a status",
+		description: "Save a private state",
 		has_content: true,
-		tool_call: "set_status",
+		tool_call: "presence_write",
 		tool_call_args: { text: "$content" },
 		props: { mood: { type: "string", default: "calm" } },
 	}
@@ -82,7 +82,7 @@ it("refreshes hidden corrections with enabled, permitted recipes on each generat
 			permissionScope: {
 				profile: "chat",
 				settings: {
-					toolPermissions: { profiles: { chat: { default: "allow", tools: { set_status: "deny" } } } },
+					toolPermissions: { profiles: { chat: { default: "allow", tools: { presence_write: "deny" } } } },
 				},
 			},
 		})

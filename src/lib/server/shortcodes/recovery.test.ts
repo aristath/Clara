@@ -92,7 +92,7 @@ const definition = {
 	description: "status",
 	has_content: true,
 	show_content: false,
-	tool_call: "set_status",
+	tool_call: "presence_write",
 	tool_call_args: { text: "$content" },
 }
 for (const phase of ["before", "after"]) {
@@ -251,5 +251,5 @@ it("publishes native invocation plans before following text in the same parser c
 		run.streamEvents
 			.filter((event) => event.type !== "tool_result")
 			.map((event) => (event.type === "text" ? event.text : event.name)),
-	).toEqual(["before", "set_status", "between", "set_status", "after"])
+	).toEqual(["before", "presence_write", "between", "presence_write", "after"])
 })

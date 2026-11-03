@@ -35,7 +35,6 @@ current feature guide and inspect the actual operation's result.
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
-- [Shared status](status.md) — status file, recovery.
 - [Device settings](device-settings.md) — file storage, recovery.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
 - [Phone display](phone-display.md) — chosen outward expression, media, speech and attention on the dedicated Linux phone.

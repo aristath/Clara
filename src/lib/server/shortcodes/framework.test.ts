@@ -10,7 +10,7 @@ import { validateRecipeTarget } from "./capabilities"
 import type OpenAI from "openai"
 
 const definition = {
-	description: "Write a status",
+	description: "Save a private state",
 	has_content: true,
 	show_content: false,
 	props: {
@@ -18,7 +18,7 @@ const definition = {
 		count: { type: "integer", default: 1 },
 		enabled: { type: "boolean", default: true },
 	},
-	tool_call: "set_status",
+	tool_call: "presence_write",
 	tool_call_args: { text: "$content" },
 }
 const snapshot = (): RecipeSnapshot => ({ recipe: validateRecipe("note", definition), revision: "revision-1" })
@@ -37,7 +37,7 @@ async function parse(text: string, chunks = [text], normal = true) {
 const target: OpenAI.Chat.ChatCompletionTool = {
 	type: "function",
 	function: {
-		name: "set_status",
+		name: "presence_write",
 		parameters: {
 			type: "object",
 			properties: { text: { type: "string" } },
@@ -346,7 +346,7 @@ describe("Clara-owned JSON source of truth", () => {
 		writeFileSync(join(store.directory, "broken.json"), "{")
 		const next = loadShortcodeSnapshot([target], store)
 		expect(next.recipes[0].revision).not.toBe(first.recipes[0].revision)
-		expect(first.recipes[0].recipe.description).toBe("Write a status")
+		expect(first.recipes[0].recipe.description).toBe("Save a private state")
 		expect(next.errors.join("\n")).toContain("broken.json")
 		expect(loadShortcodeSnapshot([], store).recipes).toEqual([])
 	})

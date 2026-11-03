@@ -255,7 +255,6 @@ describe("chat execution", () => {
 			mocks.streamAssistantTurn.mockResolvedValueOnce({
 				assistantContent: content,
 				emittedContent: content,
-				hasVisibleContent: false,
 				tokenSeq: 1,
 				toolCalls: [],
 			})
@@ -291,7 +290,6 @@ describe("chat execution", () => {
 		mocks.streamAssistantTurn.mockResolvedValue({
 			assistantContent: "<think>Still thinking.</think>",
 			emittedContent: "<think>Still thinking.</think>",
-			hasVisibleContent: false,
 			tokenSeq: 1,
 			toolCalls: [],
 		})
@@ -335,7 +333,7 @@ describe("chat execution", () => {
 				tokenSeq: 1,
 				toolCalls:
 					kind === "visible-answer"
-						? [{ id: "status", function: { name: "set_status", arguments: "{}" } }]
+						? [{ id: "presence", function: { name: "presence_write", arguments: "{}" } }]
 						: [],
 				...(kind === "inline-action"
 					? {
@@ -345,7 +343,9 @@ describe("chat execution", () => {
 					: {}),
 			})
 			.mockResolvedValueOnce({ assistantContent: "", emittedContent: "", tokenSeq: 1, toolCalls: [] })
-		mocks.executeToolCalls.mockResolvedValueOnce([{ role: "tool", tool_call_id: "status", content: "Status set" }])
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "presence", content: "Presence saved" },
+		])
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(run, "chat.response.recovery", expect.anything())
@@ -373,7 +373,6 @@ describe("chat execution", () => {
 			mocks.streamAssistantTurn.mockResolvedValueOnce({
 				assistantContent: "<think>A private thought.</think>",
 				emittedContent: "<think>A private thought.</think>",
-				hasVisibleContent: false,
 				tokenSeq: 1,
 				toolCalls: [],
 			})
@@ -530,7 +529,6 @@ describe("chat execution", () => {
 				assistantContent: "<image>A garden</image>",
 				contextContent: "",
 				emittedContent: "",
-				hasVisibleContent: false,
 				lastUsageTokens: 0,
 				tokenSeq: 0,
 				toolCalls: [],
@@ -686,9 +684,8 @@ describe("chat execution", () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
-			emittedContent: "I'll generate the image, then update the status.",
-			assistantContent: "I'll generate the image, then update the status.",
-			hasVisibleContent: true,
+			emittedContent: "I'll generate the image, then save my presence.",
+			assistantContent: "I'll generate the image, then save my presence.",
 			lastUsageTokens: 0,
 			tokenSeq: 0,
 			toolCalls: [{ id: "image-1", function: { name: "generate_image", arguments: "{}" } }],
@@ -811,97 +808,91 @@ describe("chat execution", () => {
 			),
 		).toEqual(["tool_call", "tool_result"])
 	})
-	it("lets the model finish normally after setting status, without treating status as terminal", async () => {
+	it("lets the model finish normally after saving presence, without treating the tool call as terminal", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
-		const statusCall = {
-			id: "status-1",
-			function: { name: "set_status", arguments: '{"text":"Ready"}' },
+		const presenceCall = {
+			id: "presence-1",
+			function: { name: "presence_write", arguments: '{"text":"Ready"}' },
 		}
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
 			emittedContent: "Here is my answer.",
 			assistantContent: "Here is my answer.",
-			hasVisibleContent: true,
 			lastUsageTokens: 0,
 			tokenSeq: 0,
-			toolCalls: [statusCall],
+			toolCalls: [presenceCall],
 		})
 		mocks.executeToolCalls.mockResolvedValueOnce([
-			{ role: "tool", tool_call_id: "status-1", content: "Status set" },
+			{ role: "tool", tool_call_id: "presence-1", content: "Presence saved" },
 		])
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
-	it("continues after a failed wait status call even when a visible reply preceded it", async () => {
+	it("continues after a failed presence call even when a visible reply preceded it", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		mocks.streamAssistantTurn.mockResolvedValueOnce({
 			emittedContent: "Ready.",
 			assistantContent: "Ready.",
-			hasVisibleContent: true,
 			lastUsageTokens: 0,
 			tokenSeq: 0,
-			toolCalls: [{ id: "status-failed", function: { name: "set_status", arguments: "{}" } }],
+			toolCalls: [{ id: "presence-failed", function: { name: "presence_write", arguments: "{}" } }],
 		})
 		mocks.executeToolCalls.mockResolvedValueOnce([
-			{ role: "tool", tool_call_id: "status-failed", content: "Error: status write failed" },
+			{ role: "tool", tool_call_id: "presence-failed", content: "Error: presence write failed" },
 		])
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 	})
-	it("continues after a status call when Clara has only been thinking", async () => {
+	it("continues after a presence call when Clara has only been thinking", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
-		const statusCall = {
-			id: "status-1",
-			function: { name: "set_status", arguments: '{"text":"Working"}' },
+		const presenceCall = {
+			id: "presence-1",
+			function: { name: "presence_write", arguments: '{"text":"Working"}' },
 		}
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
 				emittedContent: "<think>planning</think>",
 				assistantContent: "planning",
-				hasVisibleContent: false,
 				lastUsageTokens: 0,
 				tokenSeq: 0,
-				toolCalls: [statusCall],
+				toolCalls: [presenceCall],
 			})
 			.mockResolvedValueOnce({
 				emittedContent: "Here is my answer.",
 				assistantContent: "Here is my answer.",
-				hasVisibleContent: true,
 				lastUsageTokens: 0,
 				tokenSeq: 0,
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockResolvedValueOnce([
-			{ role: "tool", tool_call_id: "status-1", content: "Status set" },
+			{ role: "tool", tool_call_id: "presence-1", content: "Presence saved" },
 		])
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
-	it("continues after a completed status turn when a real steer is waiting", async () => {
+	it("continues after a completed tool turn when a real steer is waiting", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = { ...fakeRun(), sessionId: "session-1", assistantMessageId: 5, rootAssistantMessageId: 5 }
-		const statusCall = {
-			id: "status-1",
-			function: { name: "set_status", arguments: '{"text":"Ready"}' },
+		const presenceCall = {
+			id: "presence-1",
+			function: { name: "presence_write", arguments: '{"text":"Ready"}' },
 		}
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
 				emittedContent: "Here is my answer.",
 				assistantContent: "Here is my answer.",
-				hasVisibleContent: true,
 				lastUsageTokens: 0,
 				tokenSeq: 0,
-				toolCalls: [statusCall],
+				toolCalls: [presenceCall],
 			})
 			.mockResolvedValueOnce({
 				emittedContent: "Reply to the steer.",
 				assistantContent: "Reply to the steer.",
-				hasVisibleContent: true,
 				lastUsageTokens: 0,
 				tokenSeq: 0,
 				toolCalls: [],
@@ -912,7 +903,7 @@ describe("chat execution", () => {
 				createdAt: 1000,
 				content: { version: 1, parts: [{ type: "text", text: "one more thing" }] },
 			})
-			return Promise.resolve([{ role: "tool", tool_call_id: "status-1", content: "Status set" }])
+			return Promise.resolve([{ role: "tool", tool_call_id: "presence-1", content: "Presence saved" }])
 		})
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)

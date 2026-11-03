@@ -31,7 +31,6 @@ import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
 import { shellTools } from "./shell"
-import { statusTools } from "./status"
 import { playbookTools } from "./playbooks"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
@@ -70,7 +69,6 @@ const tools: BuiltinTool[] = [
 	...automationTools,
 	...eventTools,
 	...todoTools,
-	...statusTools,
 	...notificationTools,
 	...markdownMemoryTools,
 	...memoryTools,
@@ -142,7 +140,6 @@ const toolCategories: Record<string, string> = {
 	todo_remove: "Todos",
 	todo_show: "Todos",
 	todo_query: "Todos",
-	set_status: "Status",
 	notify_user: "Notifications",
 	memory_vocabulary: "Memory details",
 	memory_graph: "Memory details",

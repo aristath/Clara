@@ -17,6 +17,23 @@ it("preserves the TypeScript identity results and complete revision files", asyn
 		operations: { name: string; args: unknown[]; user: string; expected: unknown }[]
 		files: { path: string; data?: string; link?: string; mode?: number }[]
 	}
+	// Freeze the seed input with the captured replay; the product seed evolves separately.
+	const seeded = fixture.operations.find((op) => op.name === "saveIdentity" && op.args[3] === "new-person")!
+	const seededResult = seeded.expected as { value: { soulDefinition: { modules: Record<string, string> } } }
+	const seedRoot = mkdtempSync(join(tmpdir(), "clara-identity-captured-seed-"))
+	const seedPath = join(seedRoot, "soul-seed.md")
+	writeFileSync(seedPath, seededResult.value.soulDefinition.modules["SOUL-CORE-SUBCONSCIOUS.md"])
+	vi.doMock("./identity-engine.ts", async (original) => {
+		const actual = await original<typeof import("./identity-engine.ts")>()
+		return {
+			...actual,
+			identityMutation: (...args: Parameters<typeof actual.identityMutation>) => {
+				if (args[0] === "seed") args[1] = { ...args[1], seedPath }
+				return actual.identityMutation(...args)
+			},
+		}
+	})
+
 	const root = mkdtempSync(join(tmpdir(), "clara-identity-parity-"))
 	vi.spyOn(Date, "now").mockReturnValue(1720000000000)
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
@@ -80,7 +97,9 @@ it("preserves the TypeScript identity results and complete revision files", asyn
 	} finally {
 		vi.restoreAllMocks()
 		vi.doUnmock("./paths.ts")
+		vi.doUnmock("./identity-engine.ts")
 		vi.resetModules()
 		rmSync(root, { recursive: true, force: true })
+		rmSync(seedRoot, { recursive: true, force: true })
 	}
 })

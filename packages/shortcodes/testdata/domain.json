@@ -22,7 +22,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$props.style"
           },
@@ -64,7 +64,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$props.style"
           },
@@ -104,7 +104,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$props.style"
           },
@@ -144,7 +144,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$props.style"
           },
@@ -184,7 +184,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$props.style"
           },
@@ -1887,7 +1887,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -1924,7 +1924,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -1961,7 +1961,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           }
@@ -1997,7 +1997,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           }
@@ -2033,7 +2033,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -2070,7 +2070,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -2094,7 +2094,7 @@
               "type": "integer"
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           }
@@ -2121,7 +2121,7 @@
               ]
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           }
@@ -2157,7 +2157,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "bad": "$props.missing"
           }
@@ -2193,7 +2193,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "bad": "$contentxxx"
           }
@@ -2229,7 +2229,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -2268,7 +2268,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -2316,7 +2316,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2386,7 +2386,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2463,7 +2463,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2492,7 +2492,7 @@
       ],
       "expected": {
         "value": {
-          "name": "set_status",
+          "name": "presence_write",
           "args": {
             "nested": {
               "literal": null
@@ -2543,7 +2543,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2619,7 +2619,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2701,7 +2701,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2730,7 +2730,7 @@
       ],
       "expected": {
         "value": {
-          "name": "set_status",
+          "name": "presence_write",
           "args": {
             "steps": 0,
             "flag": false,
@@ -2786,7 +2786,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2862,7 +2862,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2939,7 +2939,7 @@
               "omit_if_default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "steps": "$props.steps",
             "flag": "$props.flag",
@@ -2968,7 +2968,7 @@
       ],
       "expected": {
         "value": {
-          "name": "set_status",
+          "name": "presence_write",
           "args": {
             "nested": {
               "literal": null
@@ -3010,7 +3010,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3063,7 +3063,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3113,7 +3113,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3167,7 +3167,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3222,7 +3222,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3284,7 +3284,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3340,7 +3340,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3396,7 +3396,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3452,7 +3452,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },
@@ -3508,7 +3508,7 @@
               "default": true
             }
           },
-          "tool_call": "set_status",
+          "tool_call": "presence_write",
           "tool_call_args": {
             "text": "$content"
           },

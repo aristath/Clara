@@ -99,7 +99,7 @@ it("keeps required content and invalid content declarations guarded", async () =
 			description: "test",
 			has_content: false,
 			content_required: true,
-			tool_call: "set_status",
+			tool_call: "presence_write",
 		}),
 	).toThrow("has_content")
 	expect(() =>
@@ -107,7 +107,7 @@ it("keeps required content and invalid content declarations guarded", async () =
 			description: "test",
 			has_content: true,
 			content_required: "false",
-			tool_call: "set_status",
+			tool_call: "presence_write",
 		}),
 	).toThrow("boolean")
 	const calls: ShortcodeInvocation[] = []

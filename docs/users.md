@@ -19,7 +19,6 @@ Device settings live in `shared/settings.json`; see [device settings](device-set
 Versioned `SOUL`/`USER` contents live in each profile's `identity/` directory;
 see [identity](identity.md). Authentication and pairing use `shared/auth.json` and
 `shared/paired-devices.json`; see [authentication storage](authentication-storage.md).
-Shared status uses `shared/status.json`.
 Events/todos are shared. Semantic memory defaults to the shared `clara` backend
 scope. See [storage](storage.md).
 

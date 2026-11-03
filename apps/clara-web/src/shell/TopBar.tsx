@@ -11,7 +11,7 @@ export interface TopBarProps {
 	terminalOpen?: boolean
 	/** Screen-specific actions, rendered left of the theme toggle. */
 	actions?: ReactNode
-	presence?: ReactNode
+	connection?: ReactNode
 }
 
 /**
@@ -26,7 +26,7 @@ export function TopBar({
 	onToggleTerminal,
 	terminalOpen,
 	actions,
-	presence,
+	connection,
 }: TopBarProps) {
 	return (
 		<header className="app-topbar">
@@ -36,7 +36,7 @@ export function TopBar({
 				</IconButton>
 				<div className="app-topbar-titles">
 					{title ? <Heading level={1}>{title}</Heading> : null}
-					{presence}
+					{connection}
 				</div>
 			</div>
 			<div className="app-topbar-actions">

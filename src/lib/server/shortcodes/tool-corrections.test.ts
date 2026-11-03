@@ -8,7 +8,7 @@ it("generates complete correction syntax from recipe properties even with a cust
 		description: "Make an image",
 		usage: "Choose the scene you want to make.",
 		has_content: true,
-		tool_call: "set_status",
+		tool_call: "presence_write",
 		tool_call_args: { text: "$content" },
 		props: {
 			style: { type: "string", default: 'A "quote" & O\'Brien <leaf>' },
@@ -29,7 +29,7 @@ it("generates complete correction syntax from recipe properties even with a cust
 	expect(result.text).toContain('allowed=["warm","calm"]')
 	expect(result.text).toContain("width: number; default=null; omit to inherit")
 	expect(result.text).toContain(recipe.usage)
-	expect(result.text).not.toContain("set_status")
+	expect(result.text).not.toContain("presence_write")
 	const attributes = result.text
 		.split("\n")
 		.filter((line) => line.startsWith("Attribute syntax: "))
@@ -91,7 +91,7 @@ it("escapes attribute data and refuses to repeat unrelated extra actions", () =>
 		description: "Choose a notice",
 		has_content: true,
 		content_required: false,
-		tool_call: "set_status",
+		tool_call: "presence_write",
 		props: { caption: { type: "string", default: "" }, settings: { type: "object", default: {} } },
 	})
 	const value = inlineActionToolCorrection(

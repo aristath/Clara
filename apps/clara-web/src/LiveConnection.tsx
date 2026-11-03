@@ -28,7 +28,7 @@ export function LiveConnectionStatus() {
 	const status = useSyncExternalStore(live.subscribeStatus, live.getStatus)
 	return status === "live" ? null : (
 		<span
-			className="clara-presence"
+			className="live-connection-status"
 			role="status"
 			aria-label="Live connection"
 			title="Live updates disconnected; reconnecting automatically"

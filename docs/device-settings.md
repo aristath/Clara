@@ -12,7 +12,7 @@ settings loader. Device settings use the shared JSON record, owned by the
 handling, request context and live-service reconciliation.
 
 User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);
-Clara's expression uses [shared status](status.md). No source database record or table is removed or updated.
+No source database record or table is removed or updated.
 
 ## Saving and validation
 

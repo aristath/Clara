@@ -15,7 +15,6 @@ import {
 	type ChatRun,
 } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
-import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { responseCall } from "../llm/response-engine.ts"
 import { reasoningDelta } from "../llm/chat-deltas"
@@ -76,7 +75,6 @@ export interface AssistantTurnResult {
 	contextContent?: string
 	assistantContent: string
 	emittedContent: string
-	hasVisibleContent: boolean
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
 	lastUsageTokens: number
 	tokenSeq: number
@@ -366,7 +364,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			contextContent: shortcodeMessages.length ? emittedContent : assistantContent,
 			assistantContent,
 			emittedContent,
-			hasVisibleContent: visibleAssistantContent(emittedContent).length > 0,
 			toolCalls,
 			lastUsageTokens: lastUsage?.totalTokens ?? 0,
 			tokenSeq,

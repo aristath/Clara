@@ -15,7 +15,7 @@ it("waits for each tool result before making the next model request", async () =
 					finishImage = resolve
 				}),
 		)
-		.mockResolvedValueOnce({ ok: true, text: "Status saved." })
+		.mockResolvedValueOnce({ ok: true, text: "Presence saved." })
 	let count = 0
 	const create = vi.fn(() =>
 		Promise.resolve({
@@ -26,7 +26,7 @@ it("waits for each tool result before making the next model request", async () =
 						choices: [
 							{
 								delta: {
-									content: "I'll generate the image, then update the status.",
+									content: "I'll generate the image, then save my presence.",
 									tool_calls: [
 										{
 											index: 0,
@@ -49,7 +49,7 @@ it("waits for each tool result before making the next model request", async () =
 											index: 0,
 											id: "status",
 											type: "function",
-											function: { name: "set_status", arguments: "{}" },
+											function: { name: "presence_write", arguments: "{}" },
 										},
 									],
 								},
@@ -63,7 +63,7 @@ it("waits for each tool result before making the next model request", async () =
 	const client = { chat: { completions: { create } } } as unknown as OpenAI
 	const chunks: ToolLoopChunk[] = []
 	const completion = (async () => {
-		for await (const chunk of streamWithTools(client, "model", "Generate an image and update your status", {
+		for await (const chunk of streamWithTools(client, "model", "Generate an image and save your presence", {
 			handles: () => [],
 			states: () => [],
 			ensureConnected: () => Promise.resolve(null),
@@ -75,7 +75,7 @@ it("waits for each tool result before making the next model request", async () =
 	expect(create).toHaveBeenCalledOnce()
 	finishImage({ ok: true, text: "Saved image: exact-image-id" })
 	await completion
-	expect(mocks.dispatch.mock.calls.map((call) => call[0] as string)).toEqual(["generate_image", "set_status"])
+	expect(mocks.dispatch.mock.calls.map((call) => call[0] as string)).toEqual(["generate_image", "presence_write"])
 	expect(create).toHaveBeenCalledTimes(3)
 	expect(chunks.at(-1)).toEqual({ kind: "done", result: "Both actions completed." })
 })
