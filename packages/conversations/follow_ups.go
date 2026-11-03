@@ -109,8 +109,7 @@ func invalidateFollowUp(chat, previous *Object) *Object {
 func followUpAvailable(chat *Object, locked bool) bool {
 	metadata := obj(chat.Get("metadata"))
 	meta := obj(metadata.Get("meta"))
-	system := obj(meta.Get("system"))
-	internal := parseAutonomyMetadata(string(Encode(meta))) != nil || worker(meta) || (system.Get("kind") == "inner_thought" && system.Get("ownerUserId") == "clara")
+	internal := parseAutonomyMetadata(string(Encode(meta))) != nil || worker(meta) || thoughtMetadata(meta)
 	return chat != nil && !locked && metadata.Get("archived_at") == nil && !truth(meta.Get("deleted")) && !internal
 }
 func withFollowUp(chat, row *Object) *Object {

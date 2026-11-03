@@ -128,6 +128,18 @@ Declarative playbook tool and shell steps remain subject to the inner tool polic
 
 ## Recovery and guidance
 
+The existing Go conversations worker owns private-thought lifecycle decisions,
+source validation, contribution receipts, and continuation bookkeeping. Core
+retains timers, live streaming content, model execution, permissions and context
+presentation. Both use the existing conversation files and shared storage;
+there is no separate thought service or transport log.
+
+Recoverable writes remain pending until storage is repaired. Replayed creation,
+resume and return operations reconcile their existing effects. A temporarily
+unavailable source is preserved for retry; a removed originating action in healthy
+storage still archives the private session. If a reflection was already delivered,
+recovery completes its private archive without delivering it again.
+
 Private conversations and lifecycle state are durable. Restarting Core resumes
 active thoughts from their existing history after pending accepted work is handled.
 Three consecutive execution failures, or repeated identical/empty generations,

@@ -128,33 +128,44 @@ it("keeps the repetition tail bounded while a log-only stream continues", () => 
 
 it("keeps an existing inner-thought source available when the response interpreter is unavailable", async () => {
 	const { sourcePrompt } = await import("../inner-voice/store")
+	const { FileChatStore } = await import("../chat/file-store")
+	const { mkdtempSync, rmSync } = await import("node:fs")
+	const { tmpdir } = await import("node:os")
+	const { join } = await import("node:path")
 	const { createHash } = await import("node:crypto")
 	const content = "Keep considering this question."
+	const directory = mkdtempSync(join(tmpdir(), "clara-thought-source-outage-"))
+	const files = new FileChatStore(directory, "user-1", false)
+	files.create({
+		format: 2,
+		id: "source",
+		name: "Source",
+		name_source: "manual",
+		created_at: 1000,
+		updated_at: 1000,
+		agent_id: null,
+		archived_at: null,
+		meta: {},
+	})
+	const message = files.appendMessage("source", "assistant", {
+		version: 1,
+		parts: [{ type: "tool_call", id: "c", name: "inner_thought_start", args: JSON.stringify({ content }) }],
+	})!
 	const source = {
 		userId: "user-1",
 		sessionId: "source",
-		messageId: 1,
+		messageId: message.id,
 		callId: "c",
 		promptHash: createHash("sha256").update(content).digest("hex"),
 	}
-	const files = {
-		session: () => ({ archived_at: null }),
-		messages: () => [
-			{
-				id: 1,
-				content: {
-					parts: [
-						{ type: "tool_call", id: "c", name: "inner_thought_start", args: JSON.stringify({ content }) },
-					],
-				},
-			},
-		],
-	}
 	loss.fatal = true
 	try {
-		expect(sourcePrompt(source, files as never)).toBe(content)
+		const calls = loss.calls
+		expect(sourcePrompt(source, files)).toBe(content)
+		expect(loss.calls).toBe(calls)
 	} finally {
 		loss.fatal = false
+		rmSync(directory, { recursive: true, force: true })
 	}
 })
 

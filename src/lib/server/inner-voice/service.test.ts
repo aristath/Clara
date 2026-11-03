@@ -1,5 +1,6 @@
 import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
 import { beforeEach, expect, it, vi } from "vitest"
+import { chmodSync, renameSync } from "node:fs"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn<
 		(body: import("../chat/execution").ChatRequestBody & { sessionId: string }) => {
@@ -15,14 +16,16 @@ vi.mock("../chat/queue-store", () => ({ queuedRecords: () => [] }))
 vi.mock("../tools/jobs/runtime-store", () => ({
 	getToolJobStore: () => ({
 		sessionJobs: () => (mocks.pending ? [{ status: "running", mode: "wait" }] : []),
-		files: { get: () => null },
+		files: { get: () => null, request: () => mocks.pending },
 	}),
 }))
 import { runInnerThoughtTick } from "./service"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { normalizeContent } from "@clara/shared"
-import { startThought, thoughtState, returnThought } from "./store"
+import { startThought, thoughtState, returnThought, resumeThought } from "./store"
+import * as bridge from "../chat/conversation-engine"
+import { GoTransportError } from "../core/go-engine"
 import { runWithUserContext } from "../core/users"
 import { beginAgentWork } from "../core/agent-busy"
 let id: string
@@ -119,6 +122,38 @@ it("archives a missing source without running a model", async () => {
 	expect(mocks.start).not.toHaveBeenCalled()
 })
 
+it("keeps a resume accepted while the scheduler awaits a lost completion reply", async () => {
+	for (let i = 0; i < 2; i++) {
+		generation("", "error")
+		await runInnerThoughtTick()
+	}
+	let losses = 2,
+		resumed: Promise<void> | undefined
+	const original = bridge.conversationQuery
+	const loss = vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
+		const reply = original(request)
+		if (request.action === "thought" && request.command === "completion" && losses > 0) {
+			if (--losses === 1) {
+				resumed = runWithUserContext("clara", () => resumeThought(id))
+				void resumed.catch(() => undefined)
+			}
+			throw new GoTransportError("Completion accepted; reply lost")
+		}
+		return reply
+	})
+	try {
+		generation("", "error")
+		expect(await runInnerThoughtTick()).toBe(true)
+		expect(resumed).toBeDefined()
+		await resumed
+		expect(losses).toBe(0)
+		expect(thoughtState(id)).toMatchObject({ status: "active", failures: 0, repetitions: 0 })
+		expect(thoughtState(id)?.pauseReason).toBeUndefined()
+	} finally {
+		loss.mockRestore()
+	}
+})
+
 it("holds a disabled private thought intact and resumes when re-enabled", async () => {
 	const previous = thoughtState(id)
 	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: false })
@@ -130,3 +165,68 @@ it("holds a disabled private thought intact and resumes when re-enabled", async 
 	expect(await runInnerThoughtTick()).toBe(true)
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
+
+it("defers an unavailable source while continuing another healthy private session", async () => {
+	const source = chatStore("other")
+	fixtureSession(source, "healthy-source")
+	const message = source.appendMessage("healthy-source", "assistant", {
+		version: 1,
+		parts: [
+			{
+				type: "tool_call",
+				id: "healthy_call",
+				name: "inner_thought_start",
+				args: { content: "Healthy thought" },
+			},
+		],
+	})!
+	const healthy = runWithUserContext("other", () =>
+		startThought("Healthy thought", {
+			sessionId: "healthy-source",
+			messageId: message.id,
+			invocationId: "run:healthy_call",
+		}),
+	)
+	chatStore("clara").update(id, (chat) => {
+		chat.metadata.updated_at = 1000
+	})
+	const directory = chatStore("user-1").directory
+	renameSync(directory, directory + ".held")
+	try {
+		generation("Healthy session continued")
+		expect(await runInnerThoughtTick()).toBe(true)
+		expect(mocks.start).toHaveBeenCalledOnce()
+		expect(mocks.start.mock.calls[0][0].sessionId).toBe(healthy)
+		expect(thoughtState(id)?.status).toBe("active")
+	} finally {
+		renameSync(directory + ".held", directory)
+	}
+})
+
+it.skipIf(process.getuid?.() === 0)(
+	"handles a rejected generation while its last-run metadata awaits storage repair",
+	async () => {
+		const directory = chatStore("clara").directory
+		mocks.start.mockImplementationOnce(() => {
+			chmodSync(directory, 0o500)
+			return {
+				run: {
+					id: "rejected-run",
+					abort: new AbortController(),
+					status: "error",
+					assistantContent: "",
+					toolParts: [],
+				},
+				completion: Promise.reject(new Error("Generation unavailable")),
+			}
+		})
+		const tick = runInnerThoughtTick()
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 30))
+		} finally {
+			chmodSync(directory, 0o700)
+		}
+		expect(await tick).toBe(false)
+		expect(thoughtState(id)?.status).toBe("active")
+	},
+)

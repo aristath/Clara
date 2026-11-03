@@ -155,6 +155,46 @@ it("evicts old returned thoughts with their source group rather than pinning the
 	expect(request.messages.at(-1)?.content).toBe("Current user turn")
 })
 
+it("keeps a returned reflection anchored when the foreground responses contain only completed tool actions", async () => {
+	const files = chatStore("user-1"),
+		sessionId = "tool-only-source"
+	fixtureSession(files, sessionId)
+	const first = files.appendMessage(sessionId, "assistant", {
+		version: 1,
+		parts: [
+			{
+				type: "tool_call",
+				id: "first_private",
+				name: "inner_thought_start",
+				args: { content: "First selected thought" },
+			},
+			{ type: "tool_result", id: "first_private", name: "inner_thought_start", result: "Private thought saved" },
+		],
+	})!
+	const thought = runWithUserContext("user-1", () =>
+		startThought("First selected thought", { sessionId, messageId: first.id, invocationId: "run:first_private" }),
+	)
+	returnThought(thought, "TOOL_ONLY_SELECTED_REFLECTION")
+	files.appendMessage(sessionId, "assistant", {
+		version: 1,
+		parts: [
+			{
+				type: "tool_call",
+				id: "later_private",
+				name: "inner_thought_start",
+				args: { content: "LATER_SOURCE_ACTION_MARKER" },
+			},
+			{ type: "tool_result", id: "later_private", name: "inner_thought_start", result: "Later thought saved" },
+		],
+	})
+	const { previewChatContext } = await import("../chat/context-preview")
+	const snapshot = await runWithUserContext("user-1", () => previewChatContext(sessionId, new AbortController().signal))
+	const wire = JSON.stringify(snapshot.request.messages)
+	expect(wire).toContain("TOOL_ONLY_SELECTED_REFLECTION")
+	expect(wire).toContain("later_private")
+	expect(wire.indexOf("TOOL_ONLY_SELECTED_REFLECTION")).toBeLessThan(wire.indexOf("later_private"))
+})
+
 it("reloads only the current conversation's notes on initial context, tool continuation and fresh assembly", async () => {
 	const { writeWorkingMemory } = await import("../chat/working-memory")
 	for (const user of ["user-1", "clara"]) {

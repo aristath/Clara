@@ -41,6 +41,10 @@ func autonomy(r *Object) any {
 	reply := New("value", value, "guard", guard, "changed", a.changed, "retry", a.retry)
 	if err != nil {
 		reply.Set("error", err.Error())
+		var thoughtError *thoughtStorageError
+		if errors.As(err, &thoughtError) {
+			reply.Set("storage", true)
+		}
 		var errno syscall.Errno
 		if errors.As(err, &errno) {
 			reply.Set("errno", -int(errno))
@@ -95,6 +99,8 @@ func (a *autonomyRequest) run() (any, error) {
 		return a.settle()
 	case "session":
 		return a.session()
+	case "thought":
+		return a.thought()
 	case "rest":
 		return autonomyRest(a.q.Get("value")), nil
 	case "topic":
