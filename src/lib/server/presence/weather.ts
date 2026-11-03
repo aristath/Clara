@@ -1,4 +1,4 @@
-import type { MCPClientHandle } from "../integrations/mcp"
+import { callMCPResult, type MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 
 interface WeatherObservation {
@@ -65,23 +65,20 @@ const caches = new WeakMap<MCPClientHandle, RoomWeather>()
 export async function currentRoomWeather(lease?: MCPPoolLease): Promise<string | undefined> {
 	const handle = lease
 		?.handles?.()
-		.find(
-			(item) =>
-				item.name === "weather" && item.client && item.tools.some((t) => t.name === "get_weather_details"),
-		)
-	if (!handle?.client) return undefined
+		.find((item) => item.name === "weather" && item.tools.some((t) => t.name === "get_weather_details"))
+	if (!handle) return undefined
 	let cache = caches.get(handle)
 	if (!cache) {
 		cache = new RoomWeather(async (signal) => {
-			const result = await handle.client!.callTool(
-				{ name: "get_weather_details", arguments: { city: "Corinth", include_forecast: false } },
-				undefined,
-				{ signal, timeout: 2_000 },
+			const result = await callMCPResult(
+				handle,
+				"get_weather_details",
+				{ city: "Corinth", include_forecast: false },
+				signal,
 			)
-			if (result.isError || !Array.isArray(result.content)) return undefined
-			for (const block of result.content as { type?: unknown; text?: unknown }[]) {
-				if (block?.type !== "text" || typeof block.text !== "string") continue
-				const data = JSON.parse(block.text) as Record<string, unknown> | null
+			if (result.isError) return undefined
+			for (const text of result.textParts ?? []) {
+				const data = JSON.parse(text) as Record<string, unknown> | null
 				if (
 					!data ||
 					data.error ||

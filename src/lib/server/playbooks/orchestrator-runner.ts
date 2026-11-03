@@ -362,7 +362,9 @@ export async function* runOrchestrator(
 		const matches = tools.filter((tool) => tool.name === name || tool.rawToolName === name)
 		if (matches.length !== 1) throw new Error(`Tool "${name}" ${matches.length ? "is ambiguous" : "not found"}`)
 		assertToolAllowed(toolPermissionScope, matches[0].name)
-		return toolResultToText(await withTimeout(callMCPTool(mcpHandles, matches[0].name, args ?? {})))
+		return toolResultToText(
+			await withTimeout(callMCPTool(mcpHandles, matches[0].name, args ?? {}, toolContext.signal ?? signal)),
+		)
 	}
 
 	async function executeMagi(

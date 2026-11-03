@@ -3,6 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 const loss = vi.hoisted(() => ({ before: 0, after: 0, calls: 0 }))
+const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))
+vi.mock("../integrations/mcp-engine", async (original) => {
+	const actual = await original<typeof import("../integrations/mcp-engine")>()
+	return {
+		...actual,
+		mcpQueryAsync: (op: string, fields?: Record<string, unknown>, signal?: AbortSignal) =>
+			op === "call" ? callTool() : actual.mcpQueryAsync(op, fields, signal),
+	}
+})
 vi.mock("./runtime-files/engine.ts", async (original) => {
 	const actual = await original<typeof import("./runtime-files/engine.ts")>()
 	const { GoTransportError } = await import("../core/go-engine.ts")
@@ -28,6 +37,7 @@ import type { MCPClientHandle } from "../integrations/mcp.ts"
 import type { PlaybookDefinition, Settings } from "@clara/shared"
 let root: string, files: PlaybookFiles, store: ReturnType<typeof buildPlaybookFileStore>
 beforeEach(() => {
+	callTool.mockClear()
 	root = mkdtempSync(join(tmpdir(), "clara-playbook-interpretation-"))
 	files = new PlaybookFiles(join(root, "records"))
 	store = buildPlaybookFileStore(files)
@@ -63,11 +73,10 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
 	},
 )
 it("repeats only the calculation when its reply is lost, and executes the tool once", async () => {
-	const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "found" }] }))
 	const handles: MCPClientHandle[] = [
 		{
 			name: "search",
-			client: { callTool } as never,
+			generation: "search",
 			tools: [{ name: "find_items", inputSchema: { type: "object" } }],
 		},
 	]

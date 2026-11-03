@@ -1,0 +1,834 @@
+{
+	"records": [
+		{
+			"name": "names",
+			"value": [
+				"mcp__search__web_search",
+				"mcp__Search_service__find_current_pages__00c0dd71",
+				"mcp__a__b__c__01b8a75b",
+				"mcp__a__b__c__a92700ce",
+				"mcp__longlonglonglonglonglonglonglonglonglonglonglongl__4589b29c",
+				"mcp__caf_______a_b__801a529e"
+			]
+		},
+		{
+			"name": "model tools",
+			"value": [
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__echo",
+						"description": "External MCP tool echo from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {
+								"limit": {
+									"type": "integer"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								},
+								"extra": {
+									"type": "object"
+								}
+							}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__shot",
+						"description": "External MCP tool shot from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__structured",
+						"description": "External MCP tool structured from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__error",
+						"description": "External MCP tool error from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__empty",
+						"description": "External MCP tool empty from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__blocks",
+						"description": "External MCP tool blocks from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__searxng_web_search",
+						"description": "External MCP tool searxng_web_search from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__fixture__delay",
+						"description": "External MCP tool delay from fixture.",
+						"parameters": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "catalog",
+			"value": [
+				{
+					"name": "mcp__fixture__echo",
+					"description": "External echo description",
+					"descriptionSource": "mcp",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__shot",
+					"description": "External MCP tool shot from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__structured",
+					"description": "External MCP tool structured from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__error",
+					"description": "External MCP tool error from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__empty",
+					"description": "External MCP tool empty from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__blocks",
+					"description": "External MCP tool blocks from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__searxng_web_search",
+					"description": "External MCP tool searxng_web_search from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				},
+				{
+					"name": "mcp__fixture__delay",
+					"description": "External MCP tool delay from fixture.",
+					"descriptionSource": "fallback",
+					"category": "MCP",
+					"source": "mcp",
+					"serverName": "fixture"
+				}
+			]
+		},
+		{
+			"name": "collisions",
+			"value": [
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__a__b__c__01b8a75b",
+						"description": "External MCP tool b__c from a.",
+						"parameters": {}
+					}
+				},
+				{
+					"type": "function",
+					"function": {
+						"name": "mcp__a__b__c__a92700ce",
+						"description": "External MCP tool c from a__b.",
+						"parameters": {}
+					}
+				}
+			]
+		},
+		{
+			"name": "stdio descriptor",
+			"value": {
+				"name": "fixture",
+				"transport": "stdio",
+				"tools": [
+					{
+						"name": "echo",
+						"description": "External echo description",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"limit": {
+									"type": "integer",
+									"description": "External limit"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								},
+								"extra": {
+									"type": "object"
+								}
+							},
+							"description": "External schema description"
+						}
+					},
+					{
+						"name": "shot",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "structured",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "error",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "empty",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "blocks",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "searxng_web_search",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "delay",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "stdio echo",
+			"value": "{\"limit\":3,\"enabled\":false,\"items\":[1,2],\"extra\":{\"id\":\"007\"}}"
+		},
+		{
+			"name": "stdio shot",
+			"value": {
+				"ok": true,
+				"text": "Screenshot captured",
+				"attachments": [
+					{
+						"assetId": "fixture-image",
+						"alt": "Image from mcp__fixture__shot"
+					}
+				]
+			}
+		},
+		{
+			"name": "stdio structured",
+			"value": "{\n  \"selected\": \"café α🐶\",\n  \"count\": 3\n}"
+		},
+		{
+			"name": "stdio error",
+			"error": "Controlled tool error"
+		},
+		{
+			"name": "stdio empty",
+			"value": ""
+		},
+		{
+			"name": "stdio blocks",
+			"value": "[\n  {\n    \"type\": \"resource\",\n    \"resource\": {\n      \"uri\": \"fixture://resource\",\n      \"mimeType\": \"text/plain\",\n      \"text\": \"Resource content\"\n    }\n  }\n]"
+		},
+		{
+			"name": "stdio searxng_web_search",
+			"value": "Browser search result"
+		},
+		{
+			"name": "stdio missing",
+			"value": "Tool \"mcp__fixture__missing\" not found in any connected MCP server"
+		},
+		{
+			"name": "http descriptor",
+			"value": {
+				"name": "fixture",
+				"transport": "http",
+				"tools": [
+					{
+						"name": "echo",
+						"description": "External echo description",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"limit": {
+									"type": "integer",
+									"description": "External limit"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								},
+								"extra": {
+									"type": "object"
+								}
+							},
+							"description": "External schema description"
+						}
+					},
+					{
+						"name": "shot",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "structured",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "error",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "empty",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "blocks",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "searxng_web_search",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "delay",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "http echo",
+			"value": "{\"limit\":3,\"enabled\":false,\"items\":[1,2],\"extra\":{\"id\":\"007\"}}"
+		},
+		{
+			"name": "http shot",
+			"value": {
+				"ok": true,
+				"text": "Screenshot captured",
+				"attachments": [
+					{
+						"assetId": "fixture-image",
+						"alt": "Image from mcp__fixture__shot"
+					}
+				]
+			}
+		},
+		{
+			"name": "http structured",
+			"value": "{\n  \"selected\": \"café α🐶\",\n  \"count\": 3\n}"
+		},
+		{
+			"name": "http error",
+			"error": "Controlled tool error"
+		},
+		{
+			"name": "http empty",
+			"value": ""
+		},
+		{
+			"name": "http blocks",
+			"value": "[\n  {\n    \"type\": \"resource\",\n    \"resource\": {\n      \"uri\": \"fixture://resource\",\n      \"mimeType\": \"text/plain\",\n      \"text\": \"Resource content\"\n    }\n  }\n]"
+		},
+		{
+			"name": "http searxng_web_search",
+			"value": "Browser search result"
+		},
+		{
+			"name": "http missing",
+			"value": "Tool \"mcp__fixture__missing\" not found in any connected MCP server"
+		},
+		{
+			"name": "http-adapter descriptor",
+			"value": {
+				"name": "fixture",
+				"transport": "http-adapter",
+				"tools": [
+					{
+						"name": "echo",
+						"description": "External echo description",
+						"inputSchema": {
+							"type": "object",
+							"description": "External schema description",
+							"properties": {
+								"limit": {
+									"type": "integer",
+									"description": "External limit"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								},
+								"extra": {
+									"type": "object"
+								}
+							}
+						}
+					},
+					{
+						"name": "shot",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "structured",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "error",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "empty",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "blocks",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "searxng_web_search",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					},
+					{
+						"name": "delay",
+						"inputSchema": {
+							"type": "object",
+							"properties": {}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "http-adapter echo",
+			"value": "{\"limit\":3,\"enabled\":false,\"items\":[1,2],\"extra\":{\"id\":\"007\"}}"
+		},
+		{
+			"name": "http-adapter shot",
+			"value": {
+				"ok": true,
+				"text": "Screenshot captured",
+				"attachments": [
+					{
+						"assetId": "fixture-image",
+						"alt": "Image from mcp__fixture__shot"
+					}
+				]
+			}
+		},
+		{
+			"name": "http-adapter structured",
+			"value": "{\n  \"selected\": \"café α🐶\",\n  \"count\": 3\n}"
+		},
+		{
+			"name": "http-adapter error",
+			"error": "Controlled tool error"
+		},
+		{
+			"name": "http-adapter empty",
+			"value": ""
+		},
+		{
+			"name": "http-adapter blocks",
+			"value": "[\n  {\n    \"type\": \"resource\",\n    \"resource\": {\n      \"uri\": \"fixture://resource\",\n      \"mimeType\": \"text/plain\",\n      \"text\": \"Resource content\"\n    }\n  }\n]"
+		},
+		{
+			"name": "http-adapter searxng_web_search",
+			"value": "Browser search result"
+		},
+		{
+			"name": "http-adapter missing",
+			"value": "Tool \"mcp__fixture__missing\" not found in any connected MCP server"
+		},
+		{
+			"name": "HTTP adapter fallback",
+			"value": {
+				"transport": "http-adapter",
+				"value": "{\"limit\":2}"
+			}
+		},
+		{
+			"name": "headers prevent adapter fallback",
+			"error": "Streamable HTTP error: Error POSTing to endpoint: {}"
+		},
+		{
+			"name": "image publications",
+			"value": [
+				{
+					"bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+					"options": {
+						"filename": "mcp__fixture__shot-1.png",
+						"mimeType": "image/png",
+						"source": "tool",
+						"provenance": {
+							"tool": "mcp__fixture__shot"
+						}
+					}
+				},
+				{
+					"bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+					"options": {
+						"filename": "mcp__fixture__shot-1.png",
+						"mimeType": "image/png",
+						"source": "tool",
+						"provenance": {
+							"tool": "mcp__fixture__shot"
+						}
+					}
+				},
+				{
+					"bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+					"options": {
+						"filename": "mcp__fixture__shot-1.png",
+						"mimeType": "image/png",
+						"source": "tool",
+						"provenance": {
+							"tool": "mcp__fixture__shot"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "fallbacks",
+			"value": [
+				{
+					"query": "blocked",
+					"limit": 3
+				},
+				{
+					"query": "blocked",
+					"limit": 3
+				},
+				{
+					"query": "blocked",
+					"limit": 3
+				}
+			]
+		},
+		{
+			"name": "shared pool",
+			"value": {
+				"same": true,
+				"titles": ["Original"],
+				"states": [
+					{
+						"name": "pool",
+						"status": "available"
+					}
+				]
+			}
+		},
+		{
+			"name": "configuration replacement retains leases",
+			"value": {
+				"oldStillAvailable": 1,
+				"newConnection": true,
+				"title": "Replacement"
+			}
+		},
+		{
+			"name": "retired generation retained by remaining lease",
+			"value": [
+				{
+					"name": "pool",
+					"transport": "http-adapter",
+					"title": "Original"
+				}
+			]
+		},
+		{
+			"name": "retired generation released",
+			"value": 0
+		}
+	],
+	"calls": [
+		{
+			"transport": "stdio",
+			"name": "echo",
+			"args": {
+				"limit": 3,
+				"enabled": false,
+				"items": [1, 2],
+				"extra": {
+					"id": "007"
+				}
+			}
+		},
+		{
+			"transport": "stdio",
+			"name": "shot",
+			"args": {}
+		},
+		{
+			"transport": "stdio",
+			"name": "structured",
+			"args": {}
+		},
+		{
+			"transport": "stdio",
+			"name": "error",
+			"args": {}
+		},
+		{
+			"transport": "stdio",
+			"name": "empty",
+			"args": {}
+		},
+		{
+			"transport": "stdio",
+			"name": "blocks",
+			"args": {}
+		},
+		{
+			"transport": "stdio",
+			"name": "searxng_web_search",
+			"args": {
+				"query": "blocked",
+				"limit": "3"
+			}
+		},
+		{
+			"transport": "http",
+			"name": "echo",
+			"args": {
+				"limit": 3,
+				"enabled": false,
+				"items": [1, 2],
+				"extra": {
+					"id": "007"
+				}
+			}
+		},
+		{
+			"transport": "http",
+			"name": "shot",
+			"args": {}
+		},
+		{
+			"transport": "http",
+			"name": "structured",
+			"args": {}
+		},
+		{
+			"transport": "http",
+			"name": "error",
+			"args": {}
+		},
+		{
+			"transport": "http",
+			"name": "empty",
+			"args": {}
+		},
+		{
+			"transport": "http",
+			"name": "blocks",
+			"args": {}
+		},
+		{
+			"transport": "http",
+			"name": "searxng_web_search",
+			"args": {
+				"query": "blocked",
+				"limit": "3"
+			}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "echo",
+			"args": {
+				"limit": 3,
+				"enabled": false,
+				"items": [1, 2],
+				"extra": {
+					"id": "007"
+				}
+			}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "shot",
+			"args": {}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "structured",
+			"args": {}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "error",
+			"args": {}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "empty",
+			"args": {}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "blocks",
+			"args": {}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "searxng_web_search",
+			"args": {
+				"query": "blocked",
+				"limit": "3"
+			}
+		},
+		{
+			"transport": "http-adapter",
+			"name": "echo",
+			"args": {
+				"limit": 2
+			}
+		}
+	]
+}

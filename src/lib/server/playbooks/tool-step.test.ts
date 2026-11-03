@@ -2,14 +2,18 @@ import { describe, expect, it, vi } from "vitest"
 import { prepareToolStep, runPreparedToolStep } from "./tool-step"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ExecutionStep } from "./execution-types"
+const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))
+vi.mock("../integrations/mcp-engine", async (original) => ({
+	...(await original<typeof import("../integrations/mcp-engine")>()),
+	mcpQueryAsync: callTool,
+}))
 
 describe("prepareToolStep", () => {
 	it("keeps historical MCP child names compatible with canonical tools and checks canonical permissions", async () => {
-		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "found" }] }))
 		const handles: MCPClientHandle[] = [
 			{
 				name: "search",
-				client: { callTool } as never,
+				generation: "search",
 				tools: [{ name: "find_items", description: "Find items", inputSchema: { type: "object" } }],
 			},
 		]

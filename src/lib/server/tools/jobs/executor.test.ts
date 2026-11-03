@@ -34,6 +34,40 @@ function deferred<T>() {
 	return { promise, resolve }
 }
 
+it("retains an uncertain MCP failure as unknown without executing it again", async () => {
+	const execute = vi.fn(() =>
+		Promise.reject(
+			Object.assign(new Error("MCP reply was lost; check the external outcome."), { outcomeUnknown: true }),
+		),
+	)
+	const { store, executor } = setup({ execute })
+	const job = create(store)
+	await executor.tick()
+	const result = await executor.wait(job.id, undefined, 2000)
+	expect(result.status).toBe("unknown")
+	expect(result.result).toMatchObject({ ok: false, data: { outcomeUnknown: true } })
+	await executor.recover()
+	await executor.tick()
+	await settle()
+	expect(execute).toHaveBeenCalledOnce()
+})
+
+it("keeps a thrown caller cancellation cancelled rather than failed", async () => {
+	const execute = vi.fn(
+		(_job: ToolJob, signal: AbortSignal) =>
+			new Promise<{ ok: boolean; text: string }>((_, reject) =>
+				signal.addEventListener("abort", () => reject(new Error("Caller cancelled")), { once: true }),
+			),
+	)
+	const { store, executor } = setup({ execute })
+	const job = create(store)
+	await executor.tick()
+	await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+	const cancelled = await executor.cancel(job.id)
+	expect(cancelled.status).toBe("cancelled")
+	expect(cancelled.result?.data).toEqual({ cancelled: true })
+})
+
 it("retains a remote video's GPU reservation between polls and releases it on completion", async () => {
 	let done = false
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "accepted" }))

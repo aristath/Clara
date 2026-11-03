@@ -76,7 +76,7 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 		}
 		if (!resolved) throw new Error(`MCP tool ${name} is unavailable`)
 		signal.throwIfAborted()
-		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name)
+		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal)
 	} finally {
 		await lease.release()
 	}

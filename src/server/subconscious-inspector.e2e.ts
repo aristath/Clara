@@ -237,7 +237,7 @@ afterAll(async () => {
 	await other?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
+	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	;(await import("$lib/server/tools/jobs/files")).closeJobFiles()
 	if (root) rmSync(root, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/runtime-config")

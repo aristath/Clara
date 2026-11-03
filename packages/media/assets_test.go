@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -70,5 +71,71 @@ func TestReusePreservesIdentityAndSkipsMissingBytes(t *testing.T) {
 	fresh, err := c.Reuse([]byte("same"), opts, "", 3)
 	if err != nil || text(fresh["id"]) != "new" {
 		t.Fatal(fresh, err)
+	}
+}
+
+func TestBufferedPublicationRecoversWithoutReplacingBytesOrMetadataEdits(t *testing.T) {
+	restoreIO(t)
+	c := NewCatalog(t.TempDir())
+	opts := Record{"id": "retained", "filename": "result.txt", "mimeType": "text/plain", "source": "tool", "buffer": true, "recover": true, "provenance": Record{"tool": "fixture"}}
+	syncFile = failDirectorySync
+	_, err := c.Publish(bytes.NewBufferString("Produced once"), opts, 123)
+	var published *PublishedError
+	if !errors.As(err, &published) {
+		t.Fatal(err)
+	}
+	syncFile = (*os.File).Sync
+	if _, err = c.Update("retained", Record{"description": "Keep this edit", "filename": "renamed.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(c.Directory, "retained.txt")
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := NewCatalog(c.Directory).Publish(bytes.NewBufferString("Produced once"), opts, 999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered["description"] != "Keep this edit" || recovered["filename"] != "renamed.txt" || number(recovered["createdAt"]) != 123 {
+		t.Fatal(recovered)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("Retained asset bytes were rewritten", err)
+	}
+	entries, err := os.ReadDir(c.Directory)
+	if err != nil || len(entries) != 2 {
+		t.Fatal("Duplicate publication", entries, err)
+	}
+	if _, err = c.Publish(bytes.NewBufferString("Different result"), opts, 1000); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("Conflicting bytes were accepted: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "Produced once" {
+		t.Fatal("Original bytes were damaged", err)
+	}
+}
+
+func TestBufferedRecoveryCompletesMetadataAfterAReceivedUpload(t *testing.T) {
+	c := NewCatalog(t.TempDir())
+	opts := Record{"id": "retained", "filename": "result.txt", "mimeType": "text/plain", "source": "tool", "buffer": true, "recover": true}
+	path := filepath.Join(c.Directory, "retained.txt")
+	if err := os.WriteFile(path, []byte("Produced once"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := c.Publish(bytes.NewBufferString("Produced once"), opts, 123)
+	if err != nil || recovered["id"] != "retained" {
+		t.Fatal(recovered, err)
+	}
+	if err := os.WriteFile(filepath.Join(c.Directory, "retained.meta.json"), []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Publish(bytes.NewBufferString("Produced once"), opts, 123); err == nil {
+		t.Fatal("Damaged metadata was treated as absent")
+	}
+	data, err := os.ReadFile(filepath.Join(c.Directory, "retained.meta.json"))
+	if err != nil || string(data) != "damaged" {
+		t.Fatal("Damaged metadata was overwritten", err)
 	}
 }

@@ -161,7 +161,7 @@ export function runCalendarSync(): Promise<CalendarSyncStatus> {
 						)
 				}
 				async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
-					const result = await callMCPToolByRawName(handle!, name, args)
+					const result = await callMCPToolByRawName(handle!, name, args, undefined, controller?.signal)
 					if (typeof result !== "string") throw new Error("Unexpected Evolution response")
 					return JSON.parse(result) as T
 				}
