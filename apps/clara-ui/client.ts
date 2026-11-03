@@ -1,0 +1,31 @@
+export { createClaraClient } from "../../packages/clara-shared/src/client"
+export { displayText, normalizeContent } from "../../packages/clara-shared/src/types"
+export { messageContentFromTextAndAttachments, setTextPart } from "../../packages/clara-shared/src/chat-content"
+export { SLASH_COMMANDS, parseSlashCommand } from "../../packages/clara-shared/src/slash-commands"
+export { deviceSettingsFromSettings } from "../../packages/clara-shared/src/settings-form"
+export { emojiQuery, findEmojis } from "../clara-web/src/features/chat/composer/emoji"
+
+export { reasoningSegments, shortcodeReceipt, shortcodeLabel } from "../../packages/clara-shared/src/index"
+export { renderMarkdown } from "../clara-web/src/features/chat/markdown"
+export {
+	messageFromRow,
+	mergeStreamContent,
+	mergeTranscript,
+	hasMessageBody,
+	steerSplitRows,
+	isMessageStreaming,
+} from "../clara-web/src/features/chat/message-utils"
+export { groupMessageActivities } from "../clara-web/src/features/chat/messages/activity-groups"
+export { toolCallStatus } from "../clara-web/src/features/chat/messages/tool-status"
+
+export { reconnectChatStream, waitForChatReconnect } from "../clara-web/src/features/chat/stream-reconnect"
+export { observeReadReceipts } from "../clara-web/src/features/chat/read-receipts"
+export { readPcm } from "../clara-web/src/features/chat/messages/read-pcm"
+export { bufferedPcm, SPEECH_RECIPE_MIME } from "../../packages/clara-shared/src/speech"
+
+export { sfxSource } from "../clara-web/src/features/chat/messages/sfx-source"
+
+export { live } from "../clara-web/src/live-client"
+export { chatReasoningOptions, resolveChatReasoningEffort } from "../../packages/clara-shared/src/reasoning"
+export { chatActivityLabel } from "../clara-web/src/features/chat/activity-label"
+export { resourceValue, resourceSeverity } from "../clara-web/src/shell/resource-reading"

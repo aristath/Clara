@@ -48,6 +48,18 @@ describe("sessions list route", () => {
 		}[]
 		expect(rows.map((row) => row.id)).toEqual(["archived-1", "system_notifications"])
 	})
+	it.each([
+		["?limit=1", ["system_notifications"], "true"],
+		["?archived=1&limit=1", ["archived-1"], "false"],
+		["?limit=10", ["system_notifications", "active-1"], "false"],
+		["?limit=1.9", ["system_notifications"], "true"],
+		["?limit=invalid", ["system_notifications", "active-1"], "false"],
+	])("limits session results and reports remaining chats for %s", async (query, ids, hasMore) => {
+		const response = await GET(makeEvent("http://test/api/sessions" + query))
+		const rows = (await response.json()) as { id: string }[]
+		expect(rows.map((row) => row.id)).toEqual(ids)
+		expect(response.headers.get("X-Clara-Has-More")).toBe(hasMore)
+	})
 	it("creates an unnamed session ready to be titled from its opening conversation", async () => {
 		const res = await POST(makeCreateEvent({}))
 		const session = (await res.json()) as {

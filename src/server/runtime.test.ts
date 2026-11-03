@@ -27,6 +27,7 @@ describe("Clara server runtime", () => {
 
 	it("closes HTTP admission before draining services", async () => {
 		const handle = startClaraServer({ port: 3210, log: false })
+		expect(mocks.startBackgroundServices).toHaveBeenCalledWith(3210)
 
 		await handle.close()
 
@@ -43,6 +44,13 @@ describe("Clara server runtime", () => {
 		await Promise.all([handle.close(), handle.close()])
 
 		expect(mocks.stopBackgroundServices).toHaveBeenCalledOnce()
+		expect(mocks.closeHttp).toHaveBeenCalledOnce()
+	})
+
+	it("serves the development API without starting background services", async () => {
+		const handle = startClaraServer({ port: 3000, log: false, backgroundServices: false })
+		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
+		await handle.close()
 		expect(mocks.closeHttp).toHaveBeenCalledOnce()
 	})
 

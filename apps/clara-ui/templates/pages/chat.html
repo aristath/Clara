@@ -1,0 +1,7 @@
+{{define "content"}} {{template "menu" .}} {{template "messages" .}} {{template "composer" .}} {{template "media" .}}
+{{template "system-bar" .}} {{template "subconscious" .}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	Alpine.start()
+</script>
+{{end}}

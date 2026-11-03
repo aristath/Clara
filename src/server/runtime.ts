@@ -22,6 +22,7 @@ export interface StartClaraServerOptions {
 	port?: number
 	hostname?: string
 	log?: boolean
+	backgroundServices?: boolean
 }
 
 export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
@@ -52,7 +53,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		},
 	)
 	const closeSockets = attachAppWebSockets(server)
-	startBackgroundServices(port)
+	if (options.backgroundServices !== false) startBackgroundServices(port)
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {

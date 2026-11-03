@@ -1,0 +1,669 @@
+{{define "subconscious"}}
+<style>
+	.subconscious-native {
+		inset: 1rem;
+		margin: auto;
+		width: calc(100vw - 2rem);
+		height: calc(100dvh - 2rem);
+		max-height: none;
+		border: 1px solid #444;
+		border-radius: 12px;
+	}
+	.subconscious-native .inspector-layout {
+		display: grid;
+		grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.subconscious-native nav {
+		max-height: 65dvh;
+		overflow: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.subconscious-native nav > * {
+		flex: none;
+	}
+	.subconscious-native input[type="search"],
+	.subconscious-native select {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 44px;
+		padding: 0.5rem;
+		background: #181818;
+		border: 1px solid #444;
+		border-radius: 6px;
+		color: inherit;
+		font: inherit;
+	}
+	.subconscious-native .private-session {
+		text-align: left;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		overflow-wrap: anywhere;
+	}
+	.subconscious-native button[aria-pressed="true"] {
+		color: inherit;
+		border-color: #aaa;
+		background: #202020;
+	}
+	.subconscious-native .private-content {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.subconscious-native pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		max-width: 100%;
+		font: inherit;
+		font-size: 13px;
+	}
+	.subconscious-native summary {
+		padding: 0.5rem 0;
+		cursor: pointer;
+	}
+	.subconscious-native .private-entry {
+		border-top: 1px solid #333;
+		padding: 1rem 0;
+	}
+	.subconscious-native .inspector-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+	.subconscious-native a {
+		color: #ccc;
+	}
+	.subconscious-native :focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 2px;
+	}
+	@media (max-width: 640px) {
+		.subconscious-native {
+			inset: 0;
+			width: 100%;
+			height: 100dvh;
+			max-height: 100dvh;
+			border-radius: 0;
+			padding-top: max(1rem, env(safe-area-inset-top));
+		}
+		.subconscious-native .inspector-layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.subconscious-native nav {
+			max-height: 30dvh;
+		}
+	}
+</style>
+<div
+	x-data="subconsciousInspector"
+	@open-subconscious-inspector.window="open()"
+	@system-auth-changed.window="if (!$event.detail.canInspect) close()"
+>
+	<dialog
+		class="system-sheet subconscious-native"
+		x-ref="dialog"
+		aria-label="Subconscious inspector"
+		aria-modal="true"
+		@cancel.prevent="close()"
+	>
+		<div class="sheet-head">
+			<h2>Subconscious inspector</h2>
+			<button type="button" aria-label="Close subconscious inspector" @click="close()">Close</button>
+		</div>
+		<p
+			x-text="'Subconscious & autonomy: ' + (control == null ? 'unavailable' : control.enabled ? 'enabled' : 'disabled')"
+		></p>
+		<button
+			type="button"
+			:disabled="!controlAvailable || toggling"
+			:aria-pressed="!!control?.enabled"
+			@click="toggleControl()"
+			x-text="toggling ? 'Saving…' : control?.enabled ? 'Disable subconscious & autonomy' : 'Enable subconscious & autonomy'"
+		></button>
+		<p class="muted">
+			Disabling stops new private thoughts and autonomy runs. Work already in progress can finish.
+		</p>
+		<p class="error" role="alert" x-show="controlError || toggleError" x-text="toggleError || controlError"></p>
+		<div class="system-actions">
+			<label><input type="checkbox" x-model="liveRefresh" @change="schedule()" /> Live refresh</label
+			><button type="button" :disabled="refreshing" @click="refresh()">Refresh sessions</button>
+		</div>
+		<p class="error" role="alert" x-show="error" x-text="error"></p>
+		<template x-for="(warning,index) in warnings" :key="index"><p class="error" x-text="warning"></p></template>
+		<div class="inspector-layout">
+			<nav aria-label="Private sessions">
+				<input
+					type="search"
+					aria-label="Find private session"
+					placeholder="Find a session"
+					x-model="search"
+					@input="$nextTick(() => chooseFirst())"
+				/>
+				<select aria-label="Session filter" x-model="filter" @change="chooseFirst()">
+					<option value="all">All</option>
+					<option value="thought">Thoughts</option>
+					<option value="autonomy">Own time</option>
+					<option value="worker">Delegated work</option>
+					<option value="archived">Archived</option>
+				</select>
+				<p x-show="!loaded">Loading private sessions…</p>
+				<p x-show="loaded && !rows.length && !error">No private sessions match this view.</p>
+				<template x-for="session in rows" :key="session.id"
+					><button
+						type="button"
+						class="private-session"
+						:aria-pressed="selectedId === session.id"
+						@click="select(session.id)"
+					>
+						<strong x-text="session.name"></strong
+						><span
+							x-text="labels[session.kind] + ' · ' + session.status + (session.archivedAt != null ? ' · Archived' : '')"
+						></span
+						><small x-text="'Updated ' + time(session.updatedAt)"></small
+						><small x-text="session.id"></small></button
+				></template>
+			</nav>
+			<section class="private-content" aria-label="Selected private session">
+				<p x-show="detailBusy && !detail">Loading private session…</p>
+				<p class="error" role="alert" x-show="detailError" x-text="detailError"></p>
+				<button type="button" x-show="detailError" @click="loadDetail()">Retry private session</button>
+				<template x-if="detail"
+					><div>
+						<h2 x-text="detail.session.name"></h2>
+						<p x-text="labels[detail.session.kind] + ' · ' + detail.session.status"></p>
+						<p
+							class="muted"
+							x-text="'Started ' + time(detail.session.createdAt) + ' · Updated ' + time(detail.session.updatedAt) + (detail.session.archivedAt != null ? ' · Archived ' + time(detail.session.archivedAt) : '')"
+						></p>
+						<p x-show="detail.session.pauseReason" x-text="'Paused: ' + detail.session.pauseReason"></p>
+						<template x-if="detail.session.source?.status === 'available'"
+							><a
+								:href="'/chat?session=' + encodeURIComponent(detail.session.source.id)"
+								x-text="'Open source: ' + detail.session.source.name"
+							></a
+						></template>
+						<p
+							x-show="detail.session.source && detail.session.source.status !== 'available'"
+							x-text="'Source conversation ' + (detail.session.source?.status === 'missing' ? 'no longer exists.' : 'is inaccessible.')"
+						></p>
+						<template x-for="(warning,index) in detail.warnings" :key="index"
+							><p class="error" x-text="warning"></p
+						></template>
+						<div class="inspector-tabs" role="group" aria-label="Private session views">
+							<template x-for="item in ['Thinking','Execution','Saved request']" :key="item"
+								><button
+									type="button"
+									:aria-pressed="tab === item"
+									@click="tab = item; if (item === 'Saved request') loadContext()"
+									x-text="item"
+								></button
+							></template>
+						</div>
+						<div x-show="tab === 'Thinking'">
+							<p x-show="!detail.messages.length">No recorded messages.</p>
+							<template x-for="message in detail.messages" :key="message.id"
+								><article class="private-entry" :data-message-id="message.id">
+									<h3 x-text="message.role === 'assistant' ? 'Subconscious' : 'Saved input'"></h3>
+									<p
+										class="muted"
+										x-text="time(message.created_at) + ' · #' + message.id + ' · ' + message.state"
+									></p>
+									<div class="markdown-content" x-html="markdown(displayText(message.content))"></div>
+									<details>
+										<summary>Stored message parts</summary>
+										<pre x-text="json(message.content)"></pre>
+									</details></article
+							></template>
+							<template x-if="detail.contribution"
+								><section class="private-entry">
+									<h3>Returned to source conversation</h3>
+									<p x-text="time(detail.contribution.createdAt)"></p>
+									<pre x-text="detail.contribution.text"></pre></section
+							></template>
+						</div>
+						<div x-show="tab === 'Execution'">
+							<p class="muted">Saved observations. Missing timing and activity are not reconstructed.</p>
+							<template x-if="detail.schedule"
+								><section class="private-entry">
+									<h3>Self-directed schedule</h3>
+									<pre x-text="json(detail.schedule)"></pre></section
+							></template>
+							<template x-if="detail.queue.length"
+								><section class="private-entry">
+									<h3>Queue</h3>
+									<pre x-text="json(detail.queue)"></pre></section
+							></template>
+							<h3>Run records</h3>
+							<p x-show="!detail.runs.length">No saved run records.</p>
+							<template x-for="run in detail.runs" :key="run.id"
+								><details class="private-entry">
+									<summary
+										x-text="run.id + ' · ' + run.status + (run.phase ? ' · ' + run.phase : '')"
+									></summary>
+									<pre x-text="json(run)"></pre></details
+							></template>
+							<h3>Tool jobs</h3>
+							<p x-show="!detail.jobs.length">No recorded tool jobs.</p>
+							<template x-for="job in detail.jobs" :key="job.id"
+								><section class="private-entry">
+									<h3 x-text="job.name + ' · ' + job.status"></h3>
+									<p x-text="job.id + ' · ' + time(job.createdAt) + ' to ' + time(job.updatedAt)"></p>
+									<p
+										x-text="'Result delivered: ' + (job.deliveredAt == null ? 'Not delivered' : time(job.deliveredAt)) + (job.eventStatus ? ' · Continuation: ' + job.eventStatus : '')"
+									></p>
+									<pre x-show="job.outcome" x-text="job.outcome"></pre>
+									<details @toggle="extraToggle($event,'job',job.id)">
+										<summary>Saved arguments and result</summary>
+										<p
+											class="error"
+											role="alert"
+											x-show="extraErrors['job:'+job.id]"
+											x-text="extraErrors['job:'+job.id]"
+										></p>
+										<button
+											type="button"
+											x-show="extraErrors['job:'+job.id]"
+											@click="loadExtra('job',job.id)"
+										>
+											Retry saved job
+										</button>
+										<pre
+											x-text="extras['job:'+job.id] ? json(extras['job:'+job.id]) : 'Loading saved job…'"
+										></pre>
+									</details></section
+							></template>
+							<h3 x-show="detail.children.length">Delegated work</h3>
+							<template x-for="child in detail.children" :key="child.id"
+								><button
+									type="button"
+									@click="select(child.id)"
+									x-text="child.name + ' · ' + child.status"
+								></button
+							></template>
+							<h3 x-show="detail.results.length">Saved tool results</h3>
+							<template x-for="result in detail.results" :key="result.id"
+								><details @toggle="extraToggle($event,'result',result.id)">
+									<summary x-text="'Result ' + result.id"></summary>
+									<p
+										class="error"
+										role="alert"
+										x-show="extraErrors['result:'+result.id]"
+										x-text="extraErrors['result:'+result.id]"
+									></p>
+									<button
+										type="button"
+										x-show="extraErrors['result:'+result.id]"
+										@click="loadExtra('result',result.id)"
+									>
+										Retry saved result
+									</button>
+									<pre
+										x-text="extras['result:'+result.id]?.content ?? 'Loading saved result…'"
+									></pre></details
+							></template>
+						</div>
+						<div x-show="tab === 'Saved request'">
+							<p class="muted">
+								Only the latest actual request is retained per session. Inspection does not create a
+								request.
+							</p>
+							<p x-show="contextBusy">Loading saved request…</p>
+							<p class="error" role="alert" x-show="contextError" x-text="contextError"></p>
+							<button type="button" x-show="contextError" @click="loadContext()">
+								Retry saved request
+							</button>
+							<p x-show="contextLoaded && !context?.snapshot && !contextError">
+								No saved request is available for this session.
+							</p>
+							<template x-if="context?.snapshot"
+								><div>
+									<button type="button" @click="downloadContext()">Download JSON</button>
+									<p
+										x-text="context.snapshot.request.model + ' · ' + time(context.snapshot.capturedAt) + (context.snapshot.runId ? ' · Run ' + context.snapshot.runId : '')"
+									></p>
+									<template x-for="(message,index) in context.snapshot.request.messages" :key="index"
+										><section class="private-entry">
+											<h3 x-text="(index+1) + ' · ' + message.role"></h3>
+											<pre
+												x-text="typeof message.content === 'string' ? message.content : json(message.content)"
+											></pre>
+											<details>
+												<summary>Full message</summary>
+												<pre x-text="json(message)"></pre>
+											</details></section
+									></template>
+									<details>
+										<summary>Full request, template, tools and omitted memories</summary>
+										<pre x-text="json(context.snapshot)"></pre>
+									</details></div
+							></template>
+						</div></div
+				></template>
+			</section>
+		</div>
+	</dialog>
+</div>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient, displayText, renderMarkdown } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("subconsciousInspector", () => ({
+		opened: false,
+		opening: false,
+		generation: 0,
+		controller: null,
+		detailController: null,
+		contextController: null,
+		timer: null,
+		refreshing: false,
+		detailBusy: false,
+		contextBusy: false,
+		control: null,
+		controlAvailable: false,
+		controlError: "",
+		toggleError: "",
+		controlRevision: 0,
+		toggling: false,
+		error: "",
+		detailError: "",
+		contextError: "",
+		sessions: [],
+		warnings: [],
+		loaded: false,
+		selectedId: null,
+		detail: null,
+		context: null,
+		contextLoaded: false,
+		extras: {},
+		extraErrors: {},
+		extraBusy: {},
+		extraOpen: {},
+		liveRefresh: true,
+		filter: "all",
+		search: "",
+		tab: "Thinking",
+		labels: { thought: "Private thought", autonomy: "Self-directed time", worker: "Delegated work" },
+		displayText,
+		markdown: renderMarkdown,
+		json: (value) => JSON.stringify(value, null, 2),
+		time: (value) => (value == null ? "Unavailable" : new Date(value).toLocaleString()),
+		get rows() {
+			return this.sessions.filter(
+				(s) =>
+					(this.filter === "all" ||
+						(this.filter === "archived" && s.archivedAt != null) ||
+						s.kind === this.filter) &&
+					`${s.name} ${s.id} ${s.source?.name || ""}`.toLowerCase().includes(this.search.toLowerCase()),
+			)
+		},
+		init() {
+			this.wake = () => {
+				if (this.opened && this.liveRefresh && document.visibilityState === "visible") void this.refresh()
+			}
+			document.addEventListener("visibilitychange", this.wake)
+		},
+		async open() {
+			if (this.opened || this.opening) return
+			this.opening = true
+			const generation = ++this.generation
+			try {
+				const auth = await clara.auth.status()
+				if (generation !== this.generation || !auth.canInspectSubconscious) return
+				this.opened = true
+				this.controller = new AbortController()
+				this.$refs.dialog.showModal()
+				void this.refresh()
+			} catch (error) {
+				if (generation === this.generation) this.$dispatch("system-inspector-error", error.message)
+			} finally {
+				this.opening = false
+			}
+		},
+		close() {
+			this.generation++
+			this.opened = false
+			this.opening = false
+			this.controller?.abort()
+			this.detailController?.abort()
+			this.contextController?.abort()
+			clearTimeout(this.timer)
+			this.$refs.dialog.close()
+			this.sessions = []
+			this.detail = null
+			this.context = null
+			this.extras = {}
+			this.extraErrors = {}
+			this.extraBusy = {}
+			this.extraOpen = {}
+			this.selectedId = null
+			this.control = null
+			this.controlAvailable = false
+			this.warnings = []
+			this.error = ""
+			this.detailError = ""
+			this.contextError = ""
+			this.controlError = ""
+			this.toggleError = ""
+			this.search = ""
+			this.filter = "all"
+			this.tab = "Thinking"
+			this.loaded = false
+			this.refreshing = false
+			this.detailBusy = false
+			this.contextBusy = false
+			this.contextLoaded = false
+			window.dispatchEvent(new Event("system-sheet-closed"))
+		},
+		revoked(error) {
+			if ([401, 403, 423].includes(error.status)) {
+				this.close()
+				return true
+			}
+			return false
+		},
+		schedule() {
+			clearTimeout(this.timer)
+			if (this.opened && this.liveRefresh) this.timer = setTimeout(() => void this.refresh(), 3000)
+		},
+		async refresh() {
+			if (!this.opened || this.refreshing || document.visibilityState === "hidden") return
+			clearTimeout(this.timer)
+			this.refreshing = true
+			const generation = this.generation,
+				signal = this.controller.signal
+			try {
+				await Promise.allSettled([
+					this.readControl(),
+					(async () => {
+						try {
+							const list = await clara.subconscious.sessions(signal)
+							if (generation !== this.generation) return
+							this.sessions = list.sessions
+							this.warnings = list.warnings
+							this.loaded = true
+							this.error = ""
+							if (!this.selectedId) this.chooseFirst()
+						} catch (error) {
+							if (generation === this.generation && !signal.aborted && !this.revoked(error))
+								this.error = error.message
+						}
+					})(),
+				])
+				if (generation !== this.generation) return
+				await this.loadDetail()
+				if (this.tab === "Saved request") void this.loadContext()
+				for (const key of Object.keys(this.extraOpen)) {
+					const [kind, ...id] = key.split(":")
+					if (kind === "job") void this.loadExtra(kind, id.join(":"))
+				}
+			} finally {
+				if (generation === this.generation) {
+					this.refreshing = false
+					this.schedule()
+				}
+			}
+		},
+		async readControl() {
+			const generation = this.generation,
+				revision = this.controlRevision
+			try {
+				const state = await clara.subconscious.control(this.controller.signal)
+				if (generation === this.generation && revision === this.controlRevision && revision % 2 === 0) {
+					this.control = state
+					this.controlAvailable = true
+					this.controlError = ""
+				}
+			} catch (error) {
+				if (generation === this.generation && !this.controller.signal.aborted && !this.revoked(error)) {
+					this.controlAvailable = false
+					this.controlError = error.message
+				}
+			}
+		},
+		async toggleControl() {
+			if (!this.controlAvailable || this.toggling) return
+			this.toggling = true
+			this.controlRevision++
+			this.toggleError = ""
+			const generation = this.generation
+			try {
+				const state = await clara.subconscious.setEnabled(!this.control.enabled)
+				if (generation === this.generation) this.control = state
+			} catch (error) {
+				if (generation === this.generation && !this.revoked(error)) {
+					this.controlAvailable = false
+					this.toggleError = error.message
+				}
+			} finally {
+				this.controlRevision++
+				this.toggling = false
+				if (generation === this.generation && !this.controlAvailable) void this.readControl()
+			}
+		},
+		chooseFirst() {
+			this.select(this.rows[0]?.id ?? null)
+		},
+		select(id) {
+			if (this.selectedId === id) return
+			this.detailController?.abort()
+			this.contextController?.abort()
+			this.selectedId = id
+			this.detail = null
+			this.context = null
+			this.contextLoaded = false
+			this.detailBusy = false
+			this.contextBusy = false
+			this.detailError = ""
+			this.contextError = ""
+			this.extras = {}
+			this.extraErrors = {}
+			this.extraOpen = {}
+			this.extraBusy = {}
+			this.tab = "Thinking"
+			if (id) void this.loadDetail()
+		},
+		async loadDetail() {
+			if (!this.opened || !this.selectedId || this.detailBusy) return
+			const id = this.selectedId,
+				generation = this.generation,
+				controller = new AbortController()
+			this.detailController = controller
+			this.detailBusy = true
+			try {
+				const value = await clara.subconscious.detail(id, controller.signal)
+				if (!controller.signal.aborted && generation === this.generation && id === this.selectedId) {
+					this.detail = value
+					this.detailError = ""
+				}
+			} catch (error) {
+				if (
+					!controller.signal.aborted &&
+					generation === this.generation &&
+					id === this.selectedId &&
+					!this.revoked(error)
+				) {
+					if (error.status === 404) this.detail = null
+					this.detailError = error.message
+				}
+			} finally {
+				if (this.detailController === controller) this.detailBusy = false
+			}
+		},
+		async loadContext() {
+			if (!this.opened || !this.selectedId || this.contextBusy) return
+			const id = this.selectedId,
+				generation = this.generation,
+				controller = new AbortController()
+			this.contextController = controller
+			this.contextBusy = true
+			try {
+				const value = await clara.subconscious.context(id, controller.signal)
+				if (!controller.signal.aborted && generation === this.generation && id === this.selectedId) {
+					this.context = value
+					this.contextLoaded = true
+					this.contextError = ""
+				}
+			} catch (error) {
+				if (
+					!controller.signal.aborted &&
+					generation === this.generation &&
+					id === this.selectedId &&
+					!this.revoked(error)
+				)
+					this.contextError = error.message
+			} finally {
+				if (this.contextController === controller) this.contextBusy = false
+			}
+		},
+		extraToggle(event, kind, id) {
+			const key = kind + ":" + id
+			if (event.target.open) {
+				this.extraOpen[key] = true
+				void this.loadExtra(kind, id)
+			} else delete this.extraOpen[key]
+		},
+		async loadExtra(kind, id) {
+			const key = kind + ":" + id
+			if (!this.opened || !this.selectedId || this.extraBusy[key]) return
+			const selected = this.selectedId,
+				generation = this.generation
+			this.extraBusy[key] = true
+			try {
+				const value = await clara.subconscious[kind](selected, id, this.controller.signal)
+				if (generation === this.generation && selected === this.selectedId) {
+					this.extras[key] = value
+					delete this.extraErrors[key]
+				}
+			} catch (error) {
+				if (
+					generation === this.generation &&
+					selected === this.selectedId &&
+					!this.controller.signal.aborted &&
+					!this.revoked(error)
+				)
+					this.extraErrors[key] = error.message
+			} finally {
+				if (generation === this.generation && selected === this.selectedId) delete this.extraBusy[key]
+			}
+		},
+		downloadContext() {
+			if (!this.context?.snapshot) return
+			const url = URL.createObjectURL(
+				new Blob([this.json(this.context.snapshot.request)], { type: "application/json" }),
+			)
+			const link = document.createElement("a")
+			link.href = url
+			link.download = "clara-private-context-" + this.selectedId + ".json"
+			link.click()
+			setTimeout(() => URL.revokeObjectURL(url), 0)
+		},
+		destroy() {
+			this.close()
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+	}))
+</script>
+{{end}}
