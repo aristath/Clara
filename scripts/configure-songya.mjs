@@ -11,7 +11,7 @@ const servers = (settings.mcpServers ??= [])
 const existing = servers.find((server) => server.name === "songya")
 const storeIndex = existing?.args?.indexOf("--store") ?? -1
 const store = resolve(
-	process.argv[2] ?? (storeIndex >= 0 ? existing.args[storeIndex + 1] : undefined) ?? join(CLARA_DIR, "songya"),
+	process.argv[2] ?? (storeIndex >= 0 ? existing.args[storeIndex + 1] : undefined) ?? join(CLARA_DIR, "memory"),
 )
 const server = {
 	...existing,
