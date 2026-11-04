@@ -1,4 +1,5 @@
 import { modelTestClient } from "$lib/server/llm/http-test-support"
+import { orchestratorCheckpointName } from "$lib/server/playbooks/orchestrator-runner"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -445,7 +446,13 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(existsSync(workspaces.at(-1)!)).toBe(false)
 	expect(existsSync(assetPaths.best)).toBe(true)
 	expect(
-		existsSync(join(root, "playbooks/artifacts/identity-seeds/.work", `orchestrator.${completed.runId}.json`)),
+		existsSync(
+			join(
+				root,
+				"playbooks/artifacts/identity-seeds/.work",
+				orchestratorCheckpointName(completed.runId, "orchestrator", ""),
+			),
+		),
 	).toBe(false)
 	const next = await invoke()
 	expect(next.runId).not.toBe(completed.runId)
@@ -620,7 +627,11 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Pipeline did not complete")
 		const output = event.value.output
-		const checkpoint = join(root, "playbooks/artifacts/identity-seeds/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/identity-seeds/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		expect(JSON.parse(output)).toHaveLength(2)
 		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
 		expect(existsSync(checkpoint)).toBe(true)
@@ -1053,7 +1064,11 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		const output = event.value.output
 		expect(generations.at(-1)!.input_path).toBeUndefined()
 		await first.return(undefined)
-		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-image/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1393,7 +1408,11 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 		const output = event.value.output
 		expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
 		await first.return(undefined)
-		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-video/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")

@@ -1,3 +1,4 @@
+import { orchestratorCheckpointName } from "./orchestrator-runner"
 import { afterAll, describe, expect, it } from "vitest"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -60,7 +61,7 @@ console.log('{"images":["seed"]}');
 			executeExecutionTarget(target, settings, undefined, undefined, "medium", undefined, {
 				runId: "stable-run",
 			})
-		const checkpoint = join(cwd, ".work/orchestrator.stable-run.json")
+		const checkpoint = join(cwd, ".work", orchestratorCheckpointName("stable-run", "orchestrator", ""))
 		const first = invoke()
 		let event = await first.next()
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
@@ -207,4 +208,78 @@ console.log('{"images":["seed"]}');
 		)
 		expect(events.some((event) => event.type === "node:start" && event.id === "no-branch")).toBe(false)
 	})
+})
+
+it("does not replay commands when an interrupted orchestrator checkpoint is unavailable", async () => {
+	const root = mkdtempSync(join(tmpdir(), "clara-missing-orchestrator-")),
+		marker = join(root, "effect")
+	try {
+		writeFileSync(join(root, "playbook.js"), `await run("effect.sh")`)
+		writeFileSync(join(root, "effect.sh"), `touch '${marker}'`)
+		const target: ExecutionTarget = {
+			id: "missing-checkpoint",
+			name: "Missing checkpoint",
+			cwd: root,
+			playbookDir: root,
+			steps: [{ id: "work", label: "Work", type: "orchestrator", config: { file: "playbook.js" } }],
+		}
+		const events = []
+		for await (const event of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			{ completedOutputs: new Map(), interruptedSteps: new Set(["work"]) },
+			{ runId: "interrupted-run" },
+		))
+			events.push(event)
+		expect(events.some((event) => event.type === "node:error" && event.id === "work")).toBe(true)
+		expect(existsSync(marker)).toBe(false)
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
+})
+it("keeps different orchestrator steps' saved outputs independent on resume", async () => {
+	const root = mkdtempSync(join(tmpdir(), "clara-orchestrator-scopes-"))
+	try {
+		writeFileSync(join(root, "first.js"), `await run("first.sh")`)
+		writeFileSync(join(root, "second.js"), `await run("second.sh")`)
+		writeFileSync(join(root, "first.sh"), `printf first >> counter; printf first`)
+		writeFileSync(join(root, "second.sh"), `printf second >> counter; printf second`)
+		const target: ExecutionTarget = {
+			id: "scoped-checkpoints",
+			name: "Scoped checkpoints",
+			cwd: root,
+			playbookDir: root,
+			steps: [
+				{ id: "first", label: "First", type: "orchestrator", config: { file: "first.js" } },
+				{ id: "second", label: "Second", type: "orchestrator", config: { file: "second.js" } },
+			],
+		}
+		const first = executeExecutionTarget(target, settings, undefined, undefined, undefined, undefined, {
+			runId: "scope-run",
+		})
+		let event = await first.next()
+		while (!event.done && event.value.type !== "node:complete") event = await first.next()
+		expect(event.value).toMatchObject({ id: "first", type: "node:complete", output: "first" })
+		await first.return(undefined)
+		const events = []
+		for await (const item of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			{ completedOutputs: new Map([["first", "first"]]) },
+			{ runId: "scope-run" },
+		))
+			events.push(item)
+		expect(events).toContainEqual(
+			expect.objectContaining({ type: "node:complete", id: "second", output: "second" }),
+		)
+		expect(readFileSync(join(root, "counter"), "utf8")).toBe("firstsecond")
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
 })
