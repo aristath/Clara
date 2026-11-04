@@ -139,7 +139,11 @@ let warnings = false,
 	holdPreviews = false,
 	previewFailure = false,
 	previewCaptured,
-	normalizeUnavailable = false
+	normalizeUnavailable = false,
+	syncLabel = "Main calendar",
+	holdEvents = false,
+	releaseEvents,
+	eventsCaptured
 function projection() {
 	const rows = [structuredClone(todo), structuredClone(blocked)]
 	const source = stored.get(7)
@@ -168,15 +172,17 @@ try {
 		locale: "en-GB",
 	})
 	const page = await context.newPage(),
+		sockets = [],
 		errors = []
 	page.on("pageerror", (error) => {
 		errors.push(error.message)
 		console.error("UI error:", error.message)
 	})
 	await page.clock.setFixedTime(new Date("2026-11-04T12:00:00Z"))
-	await page.routeWebSocket("**/api/live/ws", (socket) =>
-		socket.send(JSON.stringify({ type: "hello", instance: "calendar-fixture" })),
-	)
+	await page.routeWebSocket("**/api/live/ws", (socket) => {
+		sockets.push(socket)
+		socket.send(JSON.stringify({ type: "hello", instance: "calendar-fixture" }))
+	})
 	await page.route("**/api/**", async (route) => {
 		const request = route.request(),
 			url = new URL(request.url()),
@@ -199,7 +205,7 @@ try {
 				lastSuccessAt: method === "POST" ? Date.now() : null,
 				errors: method === "POST" ? [] : ["Provider needs a sync"],
 				calendars: [
-					{ uid: "main", name: "Main calendar" },
+					{ uid: "main", name: syncLabel },
 					{ uid: "work", name: "Work calendar" },
 				],
 			})
@@ -248,13 +254,21 @@ try {
 			return json(body)
 		}
 		if (path === "/api/events") {
-			if (method === "GET")
-				return eventsUnavailable
-					? json({ message: "Events temporarily unavailable" }, 503)
-					: json({
-							events: [...stored.values()].map((event) => engine({ operation: "normalizeEvent", event })),
-							warnings: [],
-						})
+			if (method === "GET") {
+				if (eventsUnavailable) return json({ message: "Events temporarily unavailable" }, 503)
+				const body = {
+					events: [...stored.values()].map((event) => engine({ operation: "normalizeEvent", event })),
+					warnings: [],
+				}
+				if (holdEvents) {
+					holdEvents = false
+					await new Promise((resolve) => {
+						releaseEvents = resolve
+						eventsCaptured?.()
+					})
+				}
+				return json(body)
+			}
 			const input = request.postDataJSON()
 			creates.push(structuredClone(input))
 			if (createFailure) return json({ message: "Event write interrupted" }, 503)
@@ -315,6 +329,16 @@ try {
 			const { default: Alpine } = await import("/vendor/alpine.min.js")
 			await Alpine.$data(document.querySelector(".calendar-page")).loadCalendar()
 		})
+	const resetLive = () =>
+		sockets.at(-1).send(
+			JSON.stringify({
+				type: "reset",
+				id: "activity",
+				instance: "calendar-fixture",
+				cursor: 0,
+				reason: "restart",
+			}),
+		)
 	const agenda = page.locator(".calendar-agenda").first()
 	await page.goto("http://" + listen + "/calendar")
 	await agenda.getByText("Renew passport", { exact: true }).waitFor()
@@ -336,7 +360,7 @@ try {
 	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
 	warnings = false
 	readFailure = true
-	await refresh()
+	resetLive()
 	await page.getByRole("alert").filter({ hasText: "Calendar read interrupted" }).waitFor()
 	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
 	readFailure = false
@@ -349,6 +373,62 @@ try {
 	await sheet.getByText("Synced", { exact: false }).waitFor()
 	assert.equal(syncs.length, 2)
 	await close()
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("Keep draft through reconnect")
+	stored.get(7).title = "Updated while disconnected"
+	syncLabel = "Recovered calendar"
+	resetLive()
+	await agenda.getByText("Updated while disconnected", { exact: true }).waitFor()
+	await sheet
+		.getByLabel("Calendar", { exact: true })
+		.locator("option")
+		.filter({ hasText: "Recovered calendar" })
+		.waitFor({ state: "attached" })
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Keep draft through reconnect")
+	assert.equal(await sheet.getByRole("button", { name: "Add", exact: true }).isEnabled(), true)
+	await sheet.getByRole("button", { name: "Discard draft", exact: true }).click()
+	await options("Manage events")
+	await sheet.getByRole("button", { name: "Hidden series", exact: true }).waitFor()
+	eventsUnavailable = true
+	resetLive()
+	await sheet.getByText("Events temporarily unavailable", { exact: true }).waitFor()
+	await sheet.getByRole("button", { name: "Hidden series", exact: true }).waitFor()
+	eventsUnavailable = false
+	holdEvents = true
+	const oldEventsCaptured = new Promise((resolve) => {
+		eventsCaptured = resolve
+	})
+	const oldEventsRead = page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		await Alpine.$data(document.querySelector(".calendar-page")).loadStoredEvents()
+	})
+	await oldEventsCaptured
+	stored.get(10).title = "Hidden series refreshed"
+	resetLive()
+	await sheet.getByRole("button", { name: "Hidden series refreshed", exact: true }).waitFor()
+	releaseEvents()
+	await oldEventsRead
+	await sheet.getByRole("button", { name: "Hidden series refreshed", exact: true }).waitFor()
+	assert.equal(await sheet.getByRole("heading", { name: "Manage events", exact: true }).count(), 1)
+	await close()
+	const previousSockets = sockets.length
+	stored.get(7).title = "Updated on socket reconnect"
+	sockets.at(-1).close({ code: 1001, reason: "Calendar reconnect test" })
+	const reconnectDeadline = Date.now() + 5000
+	while (sockets.length === previousSockets && Date.now() < reconnectDeadline) await page.waitForTimeout(10)
+	assert.ok(sockets.length > previousSockets, "calendar owns a reconnecting live subscription")
+	await agenda.getByText("Updated on socket reconnect", { exact: true }).waitFor()
+	stored.get(7).title = series.title
+	stored.get(10).title = dormant.title
+	syncLabel = "Main calendar"
+	resetLive()
+	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
+	assert.equal(syncs.length, 2, "live recovery only reads sync status")
+	assert.equal(
+		creates.length + patches.length + deletes.length + todoWrites.length,
+		1,
+		"live recovery must not dispatch event writes",
+	)
 	await agenda.getByText("Weekly planning", { exact: true }).click()
 	await page.getByRole("dialog", { name: "Edit series", exact: true }).waitFor()
 	assert.equal(await sheet.getByLabel("Starts", { exact: true }).inputValue(), "2026-11-05T10:00")
@@ -715,7 +795,7 @@ try {
 		const retained = JSON.parse(await page.evaluate(() => sessionStorage.getItem("clara-ui-calendar:fixture")))
 		assert.ok(retained.pendingWrite)
 		normalizeUnavailable = false
-		await page.reload()
+		resetLive()
 		await page.getByText("Saved.", { exact: true }).waitFor()
 		await page.getByRole("button", { name: "Continue event draft", exact: true }).waitFor({ state: "hidden" })
 		assert.equal(creates.length, beforeCreate + 1, "legacy recovery must not POST again")
@@ -776,7 +856,7 @@ try {
 	const inflight = refresh()
 	await captured
 	profile = "other"
-	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-authenticated")))
+	resetLive()
 	await page.getByText("Your calendar is clear", { exact: true }).waitFor()
 	holdPreviews = false
 	releaseProfilePreview()
@@ -803,9 +883,27 @@ try {
 	await close()
 	await page.setViewportSize({ width: 1280, height: 1000 })
 	await page.screenshot({ path: "/tmp/clara-calendar/desktop-agenda.png" })
+	await page.evaluate(async () => {
+		const { live } = await import("/generated/client.min.js")
+		window.calendarResetSeen = 0
+		window.stopCalendarTestActivity = live.subscribeActivity(() => {})
+		window.stopCalendarTestReset = live.subscribeReset(() => window.calendarResetSeen++)
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		document.querySelector(".calendar-page").remove()
+		await Alpine.nextTick()
+	})
+	const readsAfterDestroy = reads.length
+	resetLive()
+	await page.waitForFunction(() => window.calendarResetSeen > 0)
+	await page.waitForTimeout(50)
+	assert.equal(reads.length, readsAfterDestroy, "destroyed calendar must unsubscribe from resets")
+	await page.evaluate(() => {
+		window.stopCalendarTestReset()
+		window.stopCalendarTestActivity()
+	})
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; canonical lost-response and legacy journal recovery; normalization outages retain drafts; field-removal confirmation; concurrent and failed occurrence previews with reload recovery; profile isolation and mobile layout.",
+		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; canonical lost-response and legacy journal recovery; normalization outages retain drafts; field-removal confirmation; concurrent and failed occurrence previews with reload recovery; live reset/reconnect refreshes agenda and open Manage events without losing drafts or replaying writes; profile isolation, subscription cleanup and mobile layout.",
 	)
 } finally {
 	await browser.close()

@@ -3,6 +3,7 @@
 	import Alpine from "/vendor/alpine.min.js"
 	import {
 		createClaraClient,
+		live,
 		calendarWindow,
 		eventMetadataPayload,
 		pad,
@@ -97,6 +98,9 @@
 		syncError: "",
 		storedEvents: [],
 		manageLoading: false,
+		manageVersion: 0,
+		stopLiveReset: null,
+		stopLiveActivity: null,
 		manageError: "",
 		actionEntry: null,
 		deleteTarget: null,
@@ -249,12 +253,19 @@
 			void this.authenticate()
 		},
 		destroy() {
+			this.stopLive()
 			clearInterval(this.timer)
 			this.readController?.abort()
 			this.editorVersion++
 			this.authVersion++
 			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
 			document.removeEventListener("visibilitychange", this.wake)
+		},
+		stopLive() {
+			this.stopLiveReset?.()
+			this.stopLiveActivity?.()
+			this.stopLiveReset = null
+			this.stopLiveActivity = null
 		},
 		async authenticate() {
 			const version = ++this.authVersion
@@ -263,6 +274,7 @@
 				if (version !== this.authVersion) return
 				const profile = auth.authenticated ? auth.activeUserId : null
 				if (profile !== this.profile) {
+					this.stopLive()
 					this.persist()
 					this.generation++
 					this.editorVersion++
@@ -306,7 +318,14 @@
 					}
 				}
 				if (profile) {
-					await Promise.all([this.loadCalendar(), this.loadSync()])
+					this.stopLiveReset ||= live.subscribeReset(() => void this.authenticate())
+					// Own an activity subscription so the shared connection delivers resets.
+					this.stopLiveActivity ||= live.subscribeActivity(() => {})
+					await Promise.all([
+						this.loadCalendar(),
+						this.loadSync(),
+						...(this.panel === "manage" ? [this.loadStoredEvents()] : []),
+					])
 					if (this.pendingWrite && !this.busy) void this.checkSave(false)
 				} else this.$dispatch("open-chat-menu")
 			} catch (error) {
@@ -830,15 +849,20 @@
 				if (explicit && generation === this.generation) this.busy = false
 			}
 		},
-		async openManage() {
+		openManage() {
 			this.openPanel("manage")
+			return this.loadStoredEvents()
+		},
+		async loadStoredEvents() {
+			if (!this.profile) return
 			this.manageLoading = true
 			this.manageError = ""
 			const generation = this.generation,
-				version = this.editorVersion
+				version = ++this.manageVersion
+			const current = () => generation === this.generation && version === this.manageVersion
 			try {
 				const snapshot = await clara.events.list()
-				if (generation !== this.generation || version !== this.editorVersion) return
+				if (!current()) return
 				this.storedEvents = snapshot.warnings?.length
 					? [
 							...new Map(
@@ -849,9 +873,9 @@
 				if (snapshot.warnings?.length)
 					this.manageError = "Some events are unavailable. Existing events are preserved; retry to refresh."
 			} catch (error) {
-				if (generation === this.generation) this.manageError = error.message
+				if (current()) this.manageError = error.message
 			} finally {
-				if (generation === this.generation) this.manageLoading = false
+				if (current()) this.manageLoading = false
 			}
 		},
 		askDelete(entry) {
