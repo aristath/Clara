@@ -98,6 +98,7 @@ func TestImageConverterFallbacks(t *testing.T) {
 		name, ffmpeg, magick, convert, order string
 		fails                                bool
 	}{
+		{"configured converter", "copy", "", "", "ffmpeg", false},
 		{"missing first converter", "", "copy", "", "magick", false},
 		{"failed converters", "exit 1", "exit 1", "copy", "ffmpegmagickconvert", false},
 		{"successful exit without output", "exit 0", "copy", "", "ffmpegmagick", false},
@@ -117,7 +118,11 @@ func TestImageConverterFallbacks(t *testing.T) {
 				if body == "copy" {
 					body = "for output in \"$@\"; do :; done\n/bin/cp '" + input + "' \"$output\""
 				}
-				if err := os.WriteFile(filepath.Join(root, name), []byte("#!/bin/sh\nprintf '"+name+"' >> '"+log+"'\n"+body+"\n"), 0700); err != nil {
+				file := name
+				if name == "ffmpeg" {
+					file = "selected-ffmpeg"
+				}
+				if err := os.WriteFile(filepath.Join(root, file), []byte("#!/bin/sh\nprintf '"+name+"' >> '"+log+"'\n"+body+"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -126,7 +131,7 @@ func TestImageConverterFallbacks(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			workspace := filepath.Join(root, "processing")
-			p := &processor{ctx: ctx, q: Record{"workspace": workspace}, controls: controls, emit: func(event process.Event) bool {
+			p := &processor{ctx: ctx, q: Record{"workspace": workspace, "ffmpeg": filepath.Join(root, "selected-ffmpeg")}, controls: controls, emit: func(event process.Event) bool {
 				if event.Type == "started" {
 					controls <- process.Control{Type: "admit"}
 				}
