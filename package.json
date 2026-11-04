@@ -43,7 +43,7 @@
 		"pretest:coverage": "npm run tools:build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-runtime ./cmd/audio-runtime",
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
-		"tools:build": "npm run memory:build && npm run songya:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run instructions:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build && npm run settings:build && npm run sounds:build && npm run context:build && npm run lighting:build && npm run responses:build && npm run mcp:build && npm run telemetry:build",
+		"tools:build": "npm run memory:build && npm run songya:build && npm run audio:build && npm run cooking:build && npm run calendar:build && npm run conversations:build && npm run identity:build && npm run instructions:build && npm run workspace-files:build && npm run media:build && npm run playbooks:build && npm run auth:build && npm run settings:build && npm run sounds:build && npm run context:build && npm run lighting:build && npm run responses:build && npm run mcp:build && npm run telemetry:build && npm run process:build",
 		"cooking:build": "cd packages/epicure && go build -trimpath -o ../../.bin/epicure ./cmd/epicure",
 		"cooking:check": "cd packages/epicure && go test -race ./... && go vet ./...",
 		"calendar:build": "cd packages/calendar && go build -trimpath -o ../../.bin/calendar ./cmd/calendar && cd ../agenda && go build -trimpath -o ../../.bin/agenda ./cmd/agenda",
@@ -77,6 +77,8 @@
 		"responses:check": "cd packages/llm-response && go test -race ./... && go vet ./...",
 		"mcp:build": "cd packages/mcp-client && go build -trimpath -o ../../.bin/mcp-client ./cmd/mcp-client",
 		"mcp:check": "cd packages/mcp-client && go test -race ./... && go vet ./...",
+		"process:build": "cd packages/process-runtime && go build -trimpath -o ../../.bin/process-runtime ./cmd/process-runtime",
+		"process:check": "cd packages/process-runtime && go test -race ./... && go vet ./...",
 		"telemetry:build": "cd packages/system-telemetry && go build -trimpath -o ../../.bin/system-telemetry ./cmd/system-telemetry",
 		"telemetry:check": "cd packages/system-telemetry && go test -race ./... && go vet ./..."
 	},
@@ -104,7 +106,6 @@
 		"firebase-admin": "^14.5.0",
 		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
-		"node-pty": "^1.1.0",
 		"playwright-core": "^1.60.0",
 		"ws": "^8.21.3"
 	},
@@ -112,8 +113,5 @@
 		"axios": "^1.16.0",
 		"cookie": "^0.7.2",
 		"fast-uri": "^3.1.2"
-	},
-	"allowScripts": {
-		"node-pty@1.1.0": true
 	}
 }

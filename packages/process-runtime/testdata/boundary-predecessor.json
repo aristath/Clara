@@ -1,0 +1,5 @@
+{
+	"revision": "005302c295d66763c7e77b23dc6bcb6747c18163",
+	"environment": { "stdout": "unset|3|null", "stderr": "", "exitCode": 0, "timedOut": false, "signal": null },
+	"invalidCwd": { "stdout": "", "stderr": "spawn /bin/sh ENOENT", "exitCode": -2, "timedOut": false, "signal": null }
+}

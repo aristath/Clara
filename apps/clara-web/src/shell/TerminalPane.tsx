@@ -157,8 +157,12 @@ function TerminalSession({ id, dark, active }: { id: number; dark: boolean; acti
 		}
 		const input = terminal.onData((data) => {
 			// Keep large clipboard pastes within the WebSocket message limit.
-			for (let offset = 0; offset < data.length; offset += 8192)
-				send({ type: "input", data: data.slice(offset, offset + 8192) })
+			for (let offset = 0; offset < data.length; ) {
+				let end = Math.min(offset + 8192, data.length)
+				if (/[\uD800-\uDBFF]/.test(data.charAt(end - 1)) && /[\uDC00-\uDFFF]/.test(data.charAt(end))) end--
+				send({ type: "input", data: data.slice(offset, end) })
+				offset = end
+			}
 		})
 		const resize = terminal.onResize(({ cols, rows }) => send({ type: "resize", cols, rows }))
 		const observer = new ResizeObserver(() => {

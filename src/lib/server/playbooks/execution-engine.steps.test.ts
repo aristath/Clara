@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from "vitest"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { afterAll, describe, expect, it, vi } from "vitest"
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { executeExecutionTarget, type ExecutionEvent, type ExecutionTarget } from "./execution-engine"
@@ -321,4 +321,54 @@ describe("execution engine — step types", () => {
 		expect(events.some((event) => event.type === "node:complete" && event.id === "fail")).toBe(false)
 		expect(events.at(-1)).toEqual({ type: "done" })
 	})
+})
+
+it("cancels actual playbook shell work before completing the run", async () => {
+	const root = mkdtempSync(join(tmpdir(), "clara-playbook-shell-cancel-")),
+		ready = join(root, "ready"),
+		late = join(root, "late"),
+		controller = new AbortController()
+	const target: ExecutionTarget = {
+		id: "cancel-shell",
+		name: "Cancel shell",
+		cwd: root,
+		steps: [
+			{
+				type: "shell",
+				id: "work",
+				label: "Work",
+				config: {
+					command: `python3 -c 'import signal,time;from pathlib import Path;signal.signal(signal.SIGTERM,signal.SIG_IGN);Path("${ready}").touch();time.sleep(1);Path("${late}").touch()'`,
+				},
+			},
+		],
+	}
+	const events: ExecutionEvent[] = []
+	const work = (async () => {
+		for await (const event of executeExecutionTarget(target, settings, controller.signal)) events.push(event)
+	})()
+	try {
+		await vi.waitFor(() => expect(existsSync(ready)).toBe(true))
+		controller.abort(new Error("Stop this playbook"))
+		await work
+		await new Promise((resolve) => setTimeout(resolve, 1100))
+		expect(existsSync(late)).toBe(false)
+		expect(events.some((event) => event.type === "node:complete" && event.id === "work")).toBe(false)
+	} finally {
+		controller.abort()
+		await work
+		rmSync(root, { recursive: true, force: true })
+	}
+}, 10000)
+
+it("does not mark a signal-terminated shell step complete", async () => {
+	const target: ExecutionTarget = {
+		id: "signal-shell",
+		name: "Signal shell",
+		steps: [{ type: "shell", id: "work", label: "Work", config: { command: "kill -TERM $$" } }],
+	}
+	const events: ExecutionEvent[] = []
+	for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+	expect(events.some((event) => event.type === "node:error" && event.id === "work")).toBe(true)
+	expect(events.some((event) => event.type === "node:complete" && event.id === "work")).toBe(false)
 })

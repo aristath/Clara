@@ -323,7 +323,11 @@ async function* executeSteps(
 					playbookCwdResolver,
 				)
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
-				const result = await stepControl.wait(runPreparedShellStep(shellStep))
+				const running = runPreparedShellStep(shellStep, stepSignal)
+				const result = await stepControl.wait(running).catch(async (error) => {
+					await running.catch(() => undefined)
+					throw error
+				})
 				let output = result.output
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
 				assertShellStepSucceeded(result)
@@ -338,7 +342,8 @@ async function* executeSteps(
 					if (!definition) throw new Error("Inner playbook definition is missing")
 					assertInnerPlaybookAllowed(definition, toolPermissionScope)
 				}
-				const { runOrchestrator, pruneOrchestratorCheckpoints } = await import("./orchestrator-runner")
+				const { runOrchestrator, pruneOrchestratorCheckpoints, orchestratorCheckpointName } =
+					await import("./orchestrator-runner")
 				const orchestratorConfig = step.config
 				// Orchestrator scripts and their step files live in the playbook definition
 				// directory (playbookDir), while playbookCwd is the runtime working/artifacts dir.
@@ -346,19 +351,30 @@ async function* executeSteps(
 				const orchestratorPath = orchestratorConfig.file.startsWith("/")
 					? orchestratorConfig.file
 					: join(definitionDir, orchestratorConfig.file)
-				// Per-run checkpoint: keyed by runId so a fresh run never replays a prior
-				// run's cached calls — only a genuine resume of the same run does. Cleared
-				// on success; left in place on failure so the resumed run can replay.
+				// Scope cached outputs to this run and step instance. Clear after success;
+				// retain failed/interrupted calls so resuming cannot repeat uncertain effects.
 				let checkpointStore: DurableRunState | undefined
 				let checkpoint:
-					| { get: (k: string) => string | undefined; set: (k: string, v: string) => Promise<void> }
+					| {
+							get: (k: string) => string | undefined
+							set: (k: string, v: string) => Promise<void>
+							delete: (k: string) => Promise<void>
+					  }
 					| undefined
 				if (runId) {
 					const workDir = join(playbookCwd, ".work")
 					pruneOrchestratorCheckpoints(workDir, runId) // sweep checkpoints from crashed, never-resumed runs
-					const store = await DurableRunState.open(join(workDir, `orchestrator.${runId}.json`))
+					const store = await DurableRunState.open(
+						join(workDir, orchestratorCheckpointName(runId, step.id, loopPath)),
+						resume?.interruptedSteps?.has(stepInstanceKey(step.id, loopPath)),
+					)
+					await store.flush()
 					checkpointStore = store
-					checkpoint = { get: (k) => store.get(k), set: (k, v) => store.set(k, v) }
+					checkpoint = {
+						get: (k) => store.get(k),
+						set: (k, v) => store.set(k, v),
+						delete: (k) => store.delete(k),
+					}
 				}
 				// Run through consumeAgentTokens so the orchestrator waits for the agent to
 				// be idle before doing LLM work, like every other LLM-bearing step type.

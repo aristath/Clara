@@ -6,9 +6,8 @@ Rust have their own build systems.
 
 ## Requirements
 
-Use Node.js 24 LTS with npm. Node's major version must match native dependencies
-such as `node-pty`; after changing Node versions, rerun `npm ci` and rebuild
-native modules rather than reusing an incompatible `node_modules` tree.
+Use Node.js 24 LTS with npm. Install locked dependencies with `npm ci`.
+
 No Node engine pin is currently declared in `package.json`.
 
 Go 1.27+ builds the independently versioned Markdown memory engine pinned in
@@ -22,6 +21,10 @@ The TypeScript build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
 recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature guide
 before running a provisioner.
+
+Shell commands and interactive terminals use the [native process runtime](../packages/process-runtime/README.md).
+`npm run tools:build` includes its binary; the deployed runtime needs `.bin/process-runtime`
+alongside the checkout.
 
 ## Development loop
 

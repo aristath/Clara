@@ -2,7 +2,7 @@ import { modelTestClient } from "../llm/http-test-support"
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
 	pruneOrchestratorCheckpoints,
 	runOrchestrator,
@@ -21,6 +21,10 @@ function memCheckpoint(cache = new Map<string, string>()): OrchestratorCheckpoin
 	return {
 		cache,
 		get: (k) => cache.get(k),
+		delete: (k) => {
+			cache.delete(k)
+			return Promise.resolve()
+		},
 		set: (k, v) => {
 			cache.set(k, v)
 			return Promise.resolve()
@@ -289,4 +293,43 @@ it("provides the playbook identity", async () => {
 	)
 	expect(await drive(playbookDir, workDir, logs)).toBe("done")
 	expect(logs.join("\n")).toContain(`probe-playbook ${playbookDir} ${workDir} probe-run`)
+})
+
+it("does not repeat an uncertain run call after reopening its existing checkpoint", async () => {
+	const { DurableRunState } = await import("./durable-run-state")
+	const { playbookDir, workDir } = setup('await run("effect.sh")', {
+		"effect.sh": 'echo effect >> "$WORK/counter"; printf done',
+	})
+	const file = join(workDir, "orchestrator.probe-run.json")
+	const state = await DurableRunState.open(file)
+	await state.set("call:0:run", "started")
+	writeFileSync(join(workDir, "counter"), "effect\n")
+	const reopened = await DurableRunState.open(file)
+	await expect(driveEnv(playbookDir, workDir, reopened, { WORK: workDir })).rejects.toThrow(
+		/uncertain result.*not repeated/,
+	)
+	expect(readFileSync(join(workDir, "counter"), "utf8")).toBe("effect\n")
+})
+it("does not admit a shell call until its checkpoint start is saved", async () => {
+	const { playbookDir, workDir } = setup('await run("effect.sh")', { "effect.sh": 'echo effect >> "$WORK/counter"' })
+	const cp = memCheckpoint()
+	cp.set = () => Promise.reject(new Error("Checkpoint unavailable"))
+	await expect(driveEnv(playbookDir, workDir, cp, { WORK: workDir })).rejects.toThrow("Checkpoint unavailable")
+	expect(existsSync(join(workDir, "counter"))).toBe(false)
+})
+it("retains completed shell output when removing its start marker needs repair", async () => {
+	const { playbookDir, workDir } = setup('await run("effect.sh")', {
+		"effect.sh": 'echo effect >> "$WORK/counter"; printf accepted',
+	})
+	const cp = memCheckpoint()
+	cp.delete = () => Promise.reject(new Error("Checkpoint cleanup unavailable"))
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		expect(await driveEnv(playbookDir, workDir, cp, { WORK: workDir })).toBe("accepted")
+		expect(await driveEnv(playbookDir, workDir, cp, { WORK: workDir })).toBe("accepted")
+		expect(readFileSync(join(workDir, "counter"), "utf8")).toBe("effect\n")
+		expect(warning).toHaveBeenCalled()
+	} finally {
+		warning.mockRestore()
+	}
 })

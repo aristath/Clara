@@ -7,9 +7,8 @@ interface provides chat and administration; the Kotlin Android shell displays th
 
 ## Start locally
 
-Use Node.js 24 LTS and npm, with a C++ toolchain for native dependencies
-such as `node-pty` if their prebuilt binaries are unavailable. Builds and development
-also require Go 1.27+ for the memory engine and saved-audio transcription.
+Use Node.js 24 LTS and npm. Builds and development also require Go 1.27+
+for Clara’s native packages, including command execution and interactive terminals.
 Run commands from the repository root.
 
 ```sh

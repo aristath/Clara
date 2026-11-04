@@ -81,22 +81,22 @@ function assertInterruptedStepsCanResume(app: AppHandle, runId: string, metadata
 	for (const step of app.listPlaybookRunSteps(runId)) {
 		if (step.status !== "interrupted") continue
 		const policy = metadata.get(baseStepId(step.stepId))?.resumePolicy ?? step.resumePolicy
-		if (policy === "non_resumable") {
+		if (
+			policy === "non_resumable" ||
+			((metadata.get(baseStepId(step.stepId))?.stepType ?? step.stepType) === "shell" && policy !== "idempotent")
+		) {
 			throw new Error(
-				`Cannot resume playbook run ${runId}: interrupted step "${step.stepId}" is marked non_resumable`,
+				`Cannot resume playbook run ${runId}: interrupted step "${step.stepId}" ${policy === "non_resumable" ? "is marked non_resumable" : "has no confirmed result and is not explicitly idempotent; inspect its outcome before resuming"}`,
 			)
 		}
 	}
 }
 
 function collectResumeOutputs(app: AppHandle, runId: string): PlaybookExecutionResumeState | undefined {
-	const completedStepIds = new Set(
-		app
-			.listPlaybookRunSteps(runId)
-			.filter((step) => step.status === "succeeded")
-			.map((step) => step.stepId),
-	)
-	if (completedStepIds.size === 0) return undefined
+	const steps = app.listPlaybookRunSteps(runId)
+	const interruptedSteps = new Set(steps.filter((step) => step.status === "interrupted").map((step) => step.stepId))
+	const completedStepIds = new Set(steps.filter((step) => step.status === "succeeded").map((step) => step.stepId))
+	if (completedStepIds.size === 0 && interruptedSteps.size === 0) return undefined
 
 	const completedOutputs = new Map<string, string>()
 	const missingOutputStepIds = new Set(completedStepIds)
@@ -113,7 +113,7 @@ function collectResumeOutputs(app: AppHandle, runId: string): PlaybookExecutionR
 		throw new Error(`Cannot resume playbook run ${runId}: completed step "${stepId}" has no durable output event`)
 	}
 
-	return completedOutputs.size > 0 ? { completedOutputs } : undefined
+	return { completedOutputs, interruptedSteps }
 }
 
 export async function pumpRun(
