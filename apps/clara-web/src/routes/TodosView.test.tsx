@@ -184,6 +184,17 @@ describe("todo behavior", () => {
 	})
 })
 
+it("keeps healthy todos visible when damaged records contain a dependency cycle", () => {
+	const items = [
+		todo(1, "First", 1, { dependencyIds: [2] }),
+		todo(2, "Second", 2, { dependencyIds: [1] }),
+		todo(3, "Healthy", 3),
+	]
+	const rows = todoOverviewRows(items, new Map(items.map((item) => [item.id, item])))
+	expect(new Set(rows.map((row) => row.todo.id))).toEqual(new Set([1, 2, 3]))
+	expect(rows.find((row) => row.todo.id === 3)?.graph.depth).toBe(0)
+})
+
 describe("TodosView", () => {
 	let view: RenderResult | null = null
 

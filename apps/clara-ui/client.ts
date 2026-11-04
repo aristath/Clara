@@ -50,3 +50,7 @@ export * from "../clara-web/src/features/calendar/date-input"
 export * from "../clara-web/src/features/calendar/calendar-utils"
 export { recurrenceListValues, frequencies, days, filters } from "../clara-web/src/features/calendar/recurrence-fields"
 export { REMINDER_OPTIONS } from "../clara-web/src/routes/schedule"
+
+export * from "../clara-web/src/features/todos/todo-utils"
+export { todoTagColors } from "../clara-web/src/routes/todo-tag-colors"
+export { clientUuid } from "../../packages/clara-shared/src/client-id"
