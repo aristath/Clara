@@ -127,6 +127,7 @@ let warnings = false,
 	readFailure = false,
 	createFailure = false,
 	loseCreate = false,
+	loseCreateRead = false,
 	losePatch = false,
 	eventsUnavailable = false,
 	failSync = true,
@@ -238,6 +239,7 @@ try {
 				stored.set(id, event)
 				if (loseCreate) {
 					loseCreate = false
+					eventsUnavailable = loseCreateRead
 					return json({ message: "Response lost after saving" }, 503)
 				}
 				return json(event, 201)
@@ -342,10 +344,17 @@ try {
 	assert.equal(exceptions[1].originalStart, originalStart)
 	assert.equal(exceptions[1].replacement.at.day, 16)
 	assert.equal(Object.hasOwn(exceptions[1].replacement, "recurrence"), false)
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("Keep this unrelated draft")
+	await close()
+	losePatch = true
 	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
 	await sheet.getByRole("button", { name: "Restore original occurrence", exact: true }).click()
 	await sheet.waitFor({ state: "hidden" })
 	assert.deepEqual(patches.at(-1).input.exceptions, [{ originalStart: 1 }])
+	await page.getByRole("button", { name: "Continue event draft", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Keep this unrelated draft")
+	await sheet.getByRole("button", { name: "Discard draft", exact: true }).click()
 	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
 	await sheet.getByRole("button", { name: "Cancel this occurrence", exact: true }).click()
 	await sheet.waitFor({ state: "hidden" })
@@ -403,11 +412,20 @@ try {
 	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "DST boundary")
 	createFailure = false
 	loseCreate = true
+	loseCreateRead = true
 	await sheet.getByRole("button", { name: "Add", exact: true }).click()
-	await sheet.waitFor({ state: "hidden" })
+	await sheet.getByText("Save not confirmed. Your changes are retained.", { exact: true }).waitFor()
+	await page.reload()
+	await page.getByRole("button", { name: "Check saved changes", exact: true }).waitFor()
+	eventsUnavailable = false
+	await page.reload()
+	await page.getByText("Saved.", { exact: true }).waitFor()
+	assert.equal(await page.getByRole("button", { name: "Continue event draft", exact: true }).count(), 0)
+	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-calendar:fixture")), null)
 	assert.equal(creates.length, 2)
 	assert.equal([...stored.values()].filter((event) => event.title === "DST boundary").length, 1)
 	await options("New event")
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "")
 	await sheet.getByLabel("Title", { exact: true }).fill("Birthday")
 	await sheet.getByLabel("Birthday without a known year", { exact: true }).check()
 	await sheet.getByLabel("Birthday month", { exact: true }).fill("2")
