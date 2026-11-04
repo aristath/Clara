@@ -23,8 +23,7 @@ Core supplies current conversation/playbook/action references to the planner; th
 package does not take ownership of those other domains or create a reference DB.
 
 Core keeps authentication and profile selection, HTTP streaming/range responses,
-image conversion for model input, generation models and jobs, video processing,
-and playback. Breathing presets keep their existing files and playback lifecycle;
+generation models and jobs, and playback. Breathing presets keep their existing files and playback lifecycle;
 the catalogue merges their metadata into the same query results. Regeneration
 continues to use saved provider settings through the existing job system. These
 integrations are callers of the media package, not duplicate storage engines.
@@ -41,6 +40,21 @@ while preserving the original input or filesystem error.
 Publication marks the local catalogue dirty for the next query; a failed cache
 hint cannot turn a completed save into a failed upload. Image reuse forwards
 pending filesystem notifications before checking existing records.
+A private `--process` invocation handles video inspection, first/middle/last frame
+extraction, stitching, and AVIF/HEIC/HEIF conversion for uploads and model input.
+It uses the shared process runtime for direct arguments, binary output, admission,
+cancellation and owned-session cleanup. Catalogue queries remain independent of
+codec work. Video operations use Core's configured ffmpeg/ffprobe paths; image
+normalization tries ffmpeg, magick, then convert from the existing process PATH.
+
+Generated files publish directly through this package. Stitch dimensions publish
+with the initial metadata. Retained publication retries never rerun the codec;
+existing-byte recovery verifies content and preserves accepted metadata edits.
+Core asks the serialized catalogue owner to apply inherited classification,
+including updates to shared derived media in their actual owning catalogue.
+Core coalesces identical requests per user and removes acknowledged temporary
+workspaces after an interrupted owner. Reused assets and ordinary model reads
+create no temporary files. Original source bytes remain unchanged.
 Existing upload limits and caller cancellation remain in their existing owners.
 No environment-variable configuration, model selection or new policy caps are
 introduced by this package.
@@ -51,3 +65,8 @@ results, 8 tag-query results, 1,520 MIME/dimension cases, and filename/ID cases.
 Go tests cover file publication failures, cache behavior, caller isolation,
 exclusive IDs, reuse and interrupted uploads/deletions. The existing TypeScript
 integration and browser tests exercise the unchanged APIs and UI against Go.
+
+`testdata/processing` contains disposable media and captured TypeScript processing
+results. Tests compare frame bytes, stitched output and metadata, mixed audio,
+and normalized model images. Real-process tests cover cancellation, owner loss,
+converter fallbacks, classification, user isolation and publication recovery.

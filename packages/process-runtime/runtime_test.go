@@ -1,15 +1,67 @@
 package process
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
+
+func runDirect(ctx context.Context, q Command, started func(int)) (Output, error) {
+	controls := make(chan Control, 1)
+	return Run(ctx, q, controls, func(event Event) bool {
+		if event.Type == "started" {
+			if started != nil {
+				started(event.PID)
+			}
+			controls <- Control{Type: "admit"}
+		}
+		return true
+	})
+}
+func TestDirectArgvPreservesLiteralArgumentsAndBinaryFileOutput(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "must-not-exist")
+	literal := "a; $(touch '" + marker + "') Καλημέρα\n"
+	var written bytes.Buffer
+	out, err := runDirect(context.Background(), Command{File: "python3", Args: []string{"-c", "import sys;sys.stdout.buffer.write(bytes([0,255,128])+sys.argv[1].encode())", literal}, Stdout: &written}, nil)
+	expected := append([]byte{0, 255, 128}, []byte(literal)...)
+	if err != nil || out.ExitCode == nil || *out.ExitCode != 0 || len(out.Stdout) != 0 || !bytes.Equal(written.Bytes(), expected) {
+		t.Fatalf("Binary output changed: %#v %v %x", out, err, written.Bytes())
+	}
+	if _, err = os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("Argument was evaluated by a shell", err)
+	}
+}
+
+type failedOutput struct{}
+
+func (failedOutput) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
+func TestFileOutputFailureStopsAndReapsTheCommand(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pid := 0
+	out, err := runDirect(ctx, Command{File: "python3", Args: []string{"-c", "import os,time;os.write(1,b'x'*65536);time.sleep(30)"}, Stdout: failedOutput{}}, func(id int) { pid = id })
+	if !errors.Is(err, syscall.ENOSPC) || out.ExitCode != nil {
+		t.Fatal(out, err)
+	}
+	if pid == 0 || syscall.Kill(pid, 0) != syscall.ESRCH {
+		t.Fatal("Owned command remained", pid)
+	}
+}
+func TestStreamedOutputRetainsTheConfiguredCaptureSafeguard(t *testing.T) {
+	var written bytes.Buffer
+	out, err := runDirect(context.Background(), Command{File: "python3", Args: []string{"-c", "import os;os.write(1,b'x'*65536)"}, Stdout: &written, MaxBuffer: 1024}, nil)
+	if err != nil || written.Len() != 1024 || out.ExitCode != nil || !strings.Contains(string(out.Stderr), "exceeded") {
+		t.Fatal(written.Len(), out, err)
+	}
+}
 
 func TestCapturedPredecessor(t *testing.T) {
 	raw, err := os.ReadFile("testdata/predecessor.json")

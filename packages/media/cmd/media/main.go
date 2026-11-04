@@ -2,13 +2,18 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
 
 	"encoding/binary"
 	"encoding/json"
 	media "github.com/aristath/go-media"
+	process "github.com/aristath/go-process-runtime"
 )
 
 func run(input io.Reader, output io.Writer, stream bool) error {
@@ -50,6 +55,34 @@ func run(input io.Reader, output io.Writer, stream bool) error {
 	}
 }
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "--child" {
+		if process.Child() != nil {
+			os.Exit(127)
+		}
+		return
+	}
+	if len(os.Args) == 4 && os.Args[1] == "--cleanup" {
+		pid, _ := strconv.Atoi(os.Args[2])
+		if process.Cleanup(pid, os.Args[3]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--cleanup-workspace" {
+		if media.CleanupWorkspace(os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--process" {
+		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer cancel()
+		if err := runProcessing(ctx, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	stream := len(os.Args) == 2 && os.Args[1] == "--stream"
 	if err := run(os.Stdin, os.Stdout, stream); err != nil {
 		fmt.Fprintln(os.Stderr, err)

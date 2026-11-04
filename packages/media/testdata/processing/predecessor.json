@@ -1,0 +1,310 @@
+{
+	"revision": "451c992112ac7fa23dd93967eb4c68926cfd8a69",
+	"frames": [
+		{
+			"source": "clip-a",
+			"frame": "first",
+			"record": {
+				"description": "",
+				"filename": "video-first-frame.png",
+				"height": 64,
+				"id": "video-frame-ee25b81f7d71cd32275ea4b8cbb996f4f4ff00fa2a3789ebf0f3f0b34fb82019",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "first",
+						"source_asset_id": "clip-a"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "40721badfdf00f1510b28bdcc8f92eff25b57507b0235747249ca29fba109095",
+				"sizeBytes": 5792,
+				"source": "tool",
+				"storageKey": "video-frame-ee25b81f7d71cd32275ea4b8cbb996f4f4ff00fa2a3789ebf0f3f0b34fb82019.png",
+				"tags": [],
+				"width": 96
+			}
+		},
+		{
+			"source": "clip-a",
+			"frame": "middle",
+			"record": {
+				"description": "",
+				"filename": "video-middle-frame.png",
+				"height": 64,
+				"id": "video-frame-bdcc4d09d539a650a67b7419118824ba360a577c9dadf0883606887afe79e4ab",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "middle",
+						"source_asset_id": "clip-a"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "d3ec9ad44989ec1fdc4720fd3cee3351c219c36efa15db8ff53ed71d056ab779",
+				"sizeBytes": 7842,
+				"source": "tool",
+				"storageKey": "video-frame-bdcc4d09d539a650a67b7419118824ba360a577c9dadf0883606887afe79e4ab.png",
+				"tags": [],
+				"width": 96
+			}
+		},
+		{
+			"source": "clip-a",
+			"frame": "last",
+			"record": {
+				"description": "",
+				"filename": "video-last-frame.png",
+				"height": 64,
+				"id": "video-frame-3d70b37e4f313bb091c71cb4fefa8f026296b8400d99b9c1b3573807b80d94ac",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "last",
+						"source_asset_id": "clip-a"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "842f7cf188f60cac23417b8f14ffd357ad7a2aa1ec5f447da5233bb05341c8c4",
+				"sizeBytes": 7422,
+				"source": "tool",
+				"storageKey": "video-frame-3d70b37e4f313bb091c71cb4fefa8f026296b8400d99b9c1b3573807b80d94ac.png",
+				"tags": [],
+				"width": 96
+			}
+		},
+		{
+			"source": "clip-short",
+			"frame": "first",
+			"record": {
+				"description": "",
+				"filename": "video-first-frame.png",
+				"height": 48,
+				"id": "video-frame-80775af822b471b37497d56c2d8d2caa53f1c3275e9b2bfdbe2dddf42e2b8ba9",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "first",
+						"source_asset_id": "clip-short"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "edb318ded994f75726ea96f2fedf4ec14cd276cf15a0ddf7f9df166d3e710dd4",
+				"sizeBytes": 3030,
+				"source": "tool",
+				"storageKey": "video-frame-80775af822b471b37497d56c2d8d2caa53f1c3275e9b2bfdbe2dddf42e2b8ba9.png",
+				"tags": [],
+				"width": 64
+			}
+		},
+		{
+			"source": "clip-short",
+			"frame": "middle",
+			"record": {
+				"description": "",
+				"filename": "video-middle-frame.png",
+				"height": 48,
+				"id": "video-frame-c2160c8831333bc2a1d852c66acec2f3ac4125060c126d11f73f27f32f599321",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "middle",
+						"source_asset_id": "clip-short"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "d6641cd54c4133bc7595ccf888357af95b7aaff477b9afaab1b52c96ffbbbc85",
+				"sizeBytes": 3033,
+				"source": "tool",
+				"storageKey": "video-frame-c2160c8831333bc2a1d852c66acec2f3ac4125060c126d11f73f27f32f599321.png",
+				"tags": [],
+				"width": 64
+			}
+		},
+		{
+			"source": "clip-short",
+			"frame": "last",
+			"record": {
+				"description": "",
+				"filename": "video-last-frame.png",
+				"height": 48,
+				"id": "video-frame-8a46888c5c85cdecf47dd618d9c6a432b13a8c99e0ff4d0cccaf15a0e47c2756",
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"frame": "last",
+						"source_asset_id": "clip-short"
+					},
+					"tool": "media_extract_frames"
+				},
+				"sha256": "d6641cd54c4133bc7595ccf888357af95b7aaff477b9afaab1b52c96ffbbbc85",
+				"sizeBytes": 3033,
+				"source": "tool",
+				"storageKey": "video-frame-8a46888c5c85cdecf47dd618d9c6a432b13a8c99e0ff4d0cccaf15a0e47c2756.png",
+				"tags": [],
+				"width": 64
+			}
+		}
+	],
+	"movies": [
+		{
+			"audio": true,
+			"result": {
+				"asset_id": "stitched-video-30cbe92adfbc4c3d375c3d6166202d3d43b03473aaf76c3f99836052467e373c",
+				"duration_seconds": 3.7,
+				"width": 96,
+				"height": 64
+			},
+			"record": {
+				"description": "",
+				"filename": "movie α.mp4",
+				"height": 64,
+				"id": "stitched-video-30cbe92adfbc4c3d375c3d6166202d3d43b03473aaf76c3f99836052467e373c",
+				"mimeType": "video/mp4",
+				"nsfw": true,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"fps": 12,
+						"height": 64,
+						"ids": ["clip-a", "clip-b"],
+						"include_audio": true,
+						"width": 96
+					},
+					"tool": "media_stitch_videos"
+				},
+				"sha256": "153b2bd132a268d472e9f8defd1a4a74fb401c095d8582962986d7104f72457e",
+				"sizeBytes": 74002,
+				"source": "tool",
+				"storageKey": "stitched-video-30cbe92adfbc4c3d375c3d6166202d3d43b03473aaf76c3f99836052467e373c.mp4",
+				"tags": [],
+				"width": 96
+			},
+			"info": {
+				"programs": [],
+				"stream_groups": [],
+				"streams": [
+					{
+						"codec_type": "video",
+						"width": 96,
+						"height": 64,
+						"avg_frame_rate": "12/1"
+					},
+					{
+						"codec_type": "audio",
+						"avg_frame_rate": "0/0"
+					}
+				],
+				"format": {
+					"duration": "3.700000"
+				}
+			}
+		},
+		{
+			"audio": false,
+			"result": {
+				"asset_id": "stitched-video-f1059034b23ccf33591ff19e43a9c385db355b05991046f9dfa628990ab7f676",
+				"duration_seconds": 3.7,
+				"width": 96,
+				"height": 64
+			},
+			"record": {
+				"description": "",
+				"filename": "movie α.mp4",
+				"height": 64,
+				"id": "stitched-video-f1059034b23ccf33591ff19e43a9c385db355b05991046f9dfa628990ab7f676",
+				"mimeType": "video/mp4",
+				"nsfw": true,
+				"people": [],
+				"provenance": {
+					"parameters": {
+						"fps": 12,
+						"height": 64,
+						"ids": ["clip-a", "clip-b"],
+						"include_audio": false,
+						"width": 96
+					},
+					"tool": "media_stitch_videos"
+				},
+				"sha256": "d1703386a80b180fb50907215d9354357412638cede99c3ec2d5c1c0f535dc35",
+				"sizeBytes": 20707,
+				"source": "tool",
+				"storageKey": "stitched-video-f1059034b23ccf33591ff19e43a9c385db355b05991046f9dfa628990ab7f676.mp4",
+				"tags": [],
+				"width": 96
+			},
+			"info": {
+				"programs": [],
+				"stream_groups": [],
+				"streams": [
+					{
+						"codec_type": "video",
+						"width": 96,
+						"height": 64,
+						"avg_frame_rate": "12/1"
+					}
+				],
+				"format": {
+					"duration": "3.666016"
+				}
+			}
+		}
+	],
+	"images": [
+		{
+			"filename": "sample.AVIF",
+			"mime": "image/avif",
+			"inputSha256": "c1aa5a497164cdbe35302a1e96cc8ba0f14e1cc154dfe5d72644c28dc554a909",
+			"record": {
+				"description": "",
+				"filename": "sample.png",
+				"height": 24,
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": null,
+				"sha256": "3f3f346ad4675e33138d924f7c5b34ff68edabdb8e27ea708b755226cf9e5fc7",
+				"sizeBytes": 282,
+				"source": "upload",
+				"tags": [],
+				"width": 32
+			},
+			"dataUrlMime": "data:image/png",
+			"dataUrlSha256": "3f3f346ad4675e33138d924f7c5b34ff68edabdb8e27ea708b755226cf9e5fc7"
+		},
+		{
+			"filename": "rainbow.heic",
+			"mime": "image/heic",
+			"inputSha256": "4b2ce727f093944975f143ba2b39c4c64511b766d94552f8d51a755916e7f983",
+			"record": {
+				"description": "",
+				"filename": "rainbow.png",
+				"height": 460,
+				"mimeType": "image/png",
+				"nsfw": false,
+				"people": [],
+				"provenance": null,
+				"sha256": "4712844e7e9d5eb41380883361e6b363eff3878c63ee74ba51a4610c03d3f361",
+				"sizeBytes": 81847,
+				"source": "upload",
+				"tags": [],
+				"width": 450
+			},
+			"dataUrlMime": "data:image/png",
+			"dataUrlSha256": "4712844e7e9d5eb41380883361e6b363eff3878c63ee74ba51a4610c03d3f361"
+		}
+	],
+	"codecVersion": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers"
+}
