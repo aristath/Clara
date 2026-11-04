@@ -1,5 +1,31 @@
 # Standalone Markdown memory engine integration
 
+## sōngyā MCP
+
+Clara also builds the independent [sōngyā engine](https://github.com/aristath/songya)
+from the version pinned in `tools/go.mod`. It is a separate stdio MCP server;
+the existing memory engine, tools, recall, and background processing continue
+unchanged. This registration does not import records or define how Clara should
+use sōngyā.
+
+After building Clara, register it on the target host:
+
+```sh
+npm run songya:configure
+```
+
+This preserves other settings and MCP registrations, and adds `songya` with
+the built `.bin/songya-mcp` executable. Its new store defaults to
+`~/.clara/songya`, separate from existing memory collections. An explicit store
+can be supplied as `npm run songya:configure -- /absolute/path/to/store`;
+rerunning without a path retains the registered store. Restart Clara to load the
+registration. Its ten tools appear under the names `mcp__songya__…`.
+
+MCP results retain structured data alongside text summaries, including request
+keys, record revisions, diagnostics, and continuation offsets.
+
+## Existing memory integration
+
 This is a developer/operator reference. Clara uses the exact model-facing
 operations in [memory](memory.md), without constructing storage documents,
 managing indexes, or invoking this binary herself during normal conversation.

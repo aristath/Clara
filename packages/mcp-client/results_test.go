@@ -10,6 +10,16 @@ import (
 	"testing"
 )
 
+func TestStructuredResultsSurviveTextSummaries(t *testing.T) {
+	for _, failed := range []bool{false, true} {
+		data := json.RawMessage(fmt.Sprintf(`{"isError":%t,"content":[{"type":"text","text":"summary"}],"structuredContent":{"status":"pending","key":"capture-123","next":8}}`, failed))
+		result := project(data)
+		if result.IsError != failed || !strings.HasPrefix(result.Text, "summary\n") || !strings.Contains(result.Text, `"key": "capture-123"`) || !strings.Contains(result.Text, `"next": 8`) {
+			t.Fatalf("Structured receipt lost: %+v", result)
+		}
+	}
+}
+
 func TestSearchFallbackClassification(t *testing.T) {
 	for _, test := range []struct {
 		text          string
