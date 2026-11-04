@@ -8,15 +8,13 @@ own the contract.
 
 ## Completion and prerequisites
 
-Every native tool call and inline action waits for its actual result before the
+Every native tool call waits for its actual result before the
 next model generation. There is no execution mode and no accepted-job response
 from a tool call. Long-running provider work is polled by the harness until it
 finishes. For `run_playbook`, the result means the durable playbook finished,
 including its child work, rather than merely entering a queue.
 
-Memory saves and requested inline work return their results for continuation;
-quiet inline actions do not request another generation on success. Failures
-and unknown outcomes return for consideration. A continuation may finish silently.
+Tool results return for continuation, including failures and unknown outcomes. Private thought sessions stop when a finishing tool archives them.
 
 Internal deterministic workflows retain `_execution.depends_on` for prerequisite
 job IDs. `_execution.mode` is rejected. Prerequisites and resource reservations

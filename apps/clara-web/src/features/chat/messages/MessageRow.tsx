@@ -1,4 +1,3 @@
-import { shortcodeReceipt } from "@clara/shared"
 import {
 	displayText,
 	normalizeContent,
@@ -65,13 +64,8 @@ export function MessageRow({
 }: MessageRowProps) {
 	const content = useMemo(() => normalizeContent(message.content), [message.content])
 	const text = useMemo(() => displayText(content), [content])
-	// Receipts belong to their call, so they do not interrupt inline prose.
+	// Merge adjacent text before rendering prose.
 	const visibleParts = content.parts.reduce<MessagePart[]>((visible, part) => {
-		if (part.type === "tool_result") {
-			const receipt = shortcodeReceipt(part, content.parts)
-			if (receipt && content.parts.some((call) => call.type === "tool_call" && call.id === receipt.callId))
-				return visible
-		}
 		const previous = visible.at(-1)
 		if (previous?.type === "text" && part.type === "text")
 			visible[visible.length - 1] = { type: "text", text: previous.text + part.text }

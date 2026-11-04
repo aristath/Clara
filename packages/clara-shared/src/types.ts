@@ -1,5 +1,4 @@
 import type { ChatBrain } from "./chat-brain.ts"
-import type { ShortcodeReceipt } from "./shortcodes.ts"
 import { isSpeechSettings, type SpeechSettings } from "./speech.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
@@ -44,15 +43,6 @@ export interface VideoPart extends Omit<ImagePart, "type"> {
 	type: "video"
 }
 export interface ToolCallPart {
-	/** Original inline expression, fixed recipe version, and deterministic recovery notes. */
-	shortcode?: {
-		name: string
-		revision: string
-		raw: string
-		notes: string[]
-		visible?: boolean
-		continue_on_result?: boolean
-	}
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
 	id: string
@@ -60,8 +50,6 @@ export interface ToolCallPart {
 	args: unknown
 }
 export interface ToolResultPart {
-	/** Runtime-owned origin and outcome; not a second assistant action. */
-	shortcode?: ShortcodeReceipt
 	type: "tool_result"
 	/** Matches the id of the ToolCallPart this result answers. */
 	id: string
@@ -85,13 +73,7 @@ export interface ExternalContextPart {
 }
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
 export type MessagePart =
-	| TextPart
-	| ImagePart
-	| AudioPart
-	| VideoPart
-	| ToolCallPart
-	| ToolResultPart
-	| ExternalContextPart
+	TextPart | ImagePart | AudioPart | VideoPart | ToolCallPart | ToolResultPart | ExternalContextPart
 // version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
@@ -512,7 +494,6 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
-	shortcodes?: Record<string, ToolPermissionValue>
 }
 export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
@@ -533,10 +514,6 @@ export interface ToolCatalogItem {
 	serverName?: string
 }
 export interface ToolCatalogResponse {
-	shortcodes?: {
-		name: string
-		description: string
-	}[]
 	profiles: ToolPermissionProfileOption[]
 	tools: ToolCatalogItem[]
 	mcp?: {
@@ -717,11 +694,7 @@ export interface PlaybookUntilStep extends PlaybookStepBase {
 	body: PlaybookStep[]
 }
 export type PlaybookStep =
-	| PlaybookInlineStep
-	| PlaybookConditionStep
-	| PlaybookLoopStep
-	| PlaybookUntilStep
-	| PlaybookOrchestratorStep
+	PlaybookInlineStep | PlaybookConditionStep | PlaybookLoopStep | PlaybookUntilStep | PlaybookOrchestratorStep
 export interface PlaybookOrchestratorStep extends PlaybookStepBase {
 	type: "orchestrator"
 	file: string
@@ -1446,7 +1419,6 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				id: raw.id,
 				name: raw.name,
 				args: raw.args ?? {},
-				...(normalizeShortcode(raw.shortcode) ? { shortcode: normalizeShortcode(raw.shortcode)! } : {}),
 			})
 		}
 		if (raw.type === "tool_result" && typeof raw.id === "string" && typeof raw.name === "string") {
@@ -1457,9 +1429,6 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- coerce non-string tool results to their JS string form, consistent with text parts
 				result: typeof raw.result === "string" ? raw.result : String(raw.result ?? ""),
 				isError: raw.isError === true ? true : undefined,
-				...(normalizeShortcodeReceipt(raw.shortcode)
-					? { shortcode: normalizeShortcodeReceipt(raw.shortcode)! }
-					: {}),
 			})
 		}
 		if (raw.type === "external_context" && typeof raw.source === "string") {
@@ -1556,36 +1525,6 @@ export interface SystemMetrics {
 	gpus: SystemGpuMetric[]
 	/** Present only when the host power-control service is reachable. */
 	gpuPower?: SystemGpuPower | null
-}
-export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
-	if (!value || typeof value !== "object") return undefined
-	const raw = value as Record<string, unknown>
-	if (typeof raw.name !== "string" || typeof raw.revision !== "string" || typeof raw.raw !== "string")
-		return undefined
-	return {
-		name: raw.name,
-		revision: raw.revision,
-		raw: raw.raw,
-		notes: Array.isArray(raw.notes) ? raw.notes.filter((v): v is string => typeof v === "string") : [],
-		...(typeof raw.visible === "boolean" ? { visible: raw.visible } : {}),
-		...(raw.continue_on_result === true ? { continue_on_result: true } : {}),
-	}
-}
-export function normalizeShortcodeReceipt(value: unknown): ShortcodeReceipt | undefined {
-	if (!value || typeof value !== "object") return undefined
-	const raw = value as Record<string, unknown>
-	if (
-		typeof raw.name !== "string" ||
-		typeof raw.callId !== "string" ||
-		!["pending", "completed", "failed", "unknown", "cancelled"].includes(String(raw.status))
-	)
-		return undefined
-	return {
-		name: raw.name,
-		callId: raw.callId,
-		status: raw.status as ShortcodeReceipt["status"],
-		...(typeof raw.jobId === "string" ? { jobId: raw.jobId } : {}),
-	}
 }
 export interface CalendarSyncStatus {
 	running: boolean

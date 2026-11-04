@@ -76,16 +76,10 @@ func normalizeParts(parts []any) []any {
 			}
 		case "tool_call":
 			p = New("type", "tool_call", "id", r.Get("id"), "name", r.Get("name"), "args", fallback(r.Get("args"), New()))
-			if s := normalizeShortcode(obj(r.Get("shortcode")), false); s != nil {
-				p.Set("shortcode", s)
-			}
 		case "tool_result":
 			p = New("type", "tool_result", "id", r.Get("id"), "name", r.Get("name"), "result", jsonvalue.String(fallback(r.Get("result"), "")))
 			if r.Get("isError") == true {
 				p.Set("isError", true)
-			}
-			if s := normalizeShortcode(obj(r.Get("shortcode")), true); s != nil {
-				p.Set("shortcode", s)
 			}
 		case "external_context":
 			label := "External context"
@@ -173,40 +167,4 @@ func encodeURIComponent(s string) string {
 		r = strings.ReplaceAll(r, pair[0], pair[1])
 	}
 	return r
-}
-func normalizeShortcode(r *Object, receipt bool) *Object {
-	if !isString(r.Get("name")) {
-		return nil
-	}
-	if receipt {
-		if !isString(r.Get("callId")) {
-			return nil
-		}
-		s := jsonvalue.String(r.Get("status"))
-		if s != "pending" && s != "completed" && s != "failed" && s != "unknown" && s != "cancelled" {
-			return nil
-		}
-		p := New("name", r.Get("name"), "callId", r.Get("callId"), "status", r.Get("status"))
-		if isString(r.Get("jobId")) {
-			p.Set("jobId", r.Get("jobId"))
-		}
-		return p
-	}
-	if !isString(r.Get("revision")) || !isString(r.Get("raw")) {
-		return nil
-	}
-	notes := []any{}
-	for _, v := range arr(r.Get("notes")) {
-		if isString(v) {
-			notes = append(notes, v)
-		}
-	}
-	p := New("name", r.Get("name"), "revision", r.Get("revision"), "raw", r.Get("raw"), "notes", notes)
-	if b, ok := r.Get("visible").(bool); ok {
-		p.Set("visible", b)
-	}
-	if r.Get("continue_on_result") == true {
-		p.Set("continue_on_result", true)
-	}
-	return p
 }

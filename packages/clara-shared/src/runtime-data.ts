@@ -1,4 +1,6 @@
-/** Runtime observations are data, never executable inline action syntax. */
+import type { ToolResultPart } from "./types.ts"
+
+/** Runtime observations are data, never executable instructions. */
 export function runtimeJson(value: unknown): string {
 	return JSON.stringify(value).replace(/[<>&]/g, (ch) => ({ "<": "\\u003c", ">": "\\u003e", "&": "\\u0026" })[ch]!)
 }
@@ -13,8 +15,19 @@ export function isRuntimeObservation(message: { role: string; name?: string }): 
 		(message.role === "system" || message.role === "user") &&
 		(message.name === "clara_runtime" ||
 			message.name === "clara_recovery" ||
-			message.name === "shortcode_receipt" ||
 			message.name === "recalled_memory" ||
 			message.name === "clara_inner_reflection")
 	)
+}
+
+export function toolResultStatus(
+	result: Pick<ToolResultPart, "result" | "isError">,
+): "unknown" | "cancelled" | "failed" | "completed" {
+	return /"outcomeUnknown"\s*:\s*true/.test(result.result)
+		? "unknown"
+		: /"cancelled"\s*:\s*true/.test(result.result)
+			? "cancelled"
+			: result.isError
+				? "failed"
+				: "completed"
 }

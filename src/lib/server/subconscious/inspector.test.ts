@@ -173,7 +173,7 @@ it("lists only thought and self-directed roots, including archives, with source 
 	expect(inspectorDetail("worker").session.kind).toBe("worker")
 	for (const id of ["unrelated", "orphan", "missing", "../thought"]) expect(() => inspectorDetail(id)).toThrow()
 })
-it("preserves transcript reasoning, literal inline actions, receipts, errors and streaming text", () => {
+it("preserves transcript reasoning, literal markup, receipts, errors and streaming text", () => {
 	const content = {
 		version: 2 as const,
 		parts: [
@@ -183,12 +183,6 @@ it("preserves transcript reasoning, literal inline actions, receipts, errors and
 				id: "call",
 				name: "presence_write",
 				args: { content: "Exact private words" },
-				shortcode: {
-					name: "presence",
-					revision: "r1",
-					raw: "<presence>Exact private words</presence>",
-					notes: [],
-				},
 			},
 			{
 				type: "tool_result" as const,

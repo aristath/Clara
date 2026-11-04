@@ -299,15 +299,7 @@ function InspectionMessage({ message: m }: { message: InspectedMessage }) {
 					streaming={m.state === "streaming"}
 					renderPart={(part, index) =>
 						part.type === "tool_call" || part.type === "tool_result" ? (
-							<StructuredToolParts
-								key={index}
-								parts={[part]}
-								label={
-									part.type === "tool_call" && part.shortcode
-										? `Inline element: <${part.shortcode.name}>`
-										: undefined
-								}
-							/>
+							<StructuredToolParts key={index} parts={[part]} />
 						) : (
 							<details key={index}>
 								<summary>{part.type}</summary>

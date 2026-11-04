@@ -17,7 +17,7 @@ has its own persistent conversation and rest schedule. See [Autonomy](autonomy.m
 
 ## Discovery and permissions
 
-A chat run initially exposes only `tools_list`. Every enabled, valid inline element automatically has a hidden correction handler: calling its name as a native tool returns generated element syntax without performing an action. These handlers have no advertised schemas and are never listed by discovery. Other permitted tools, including recipe management, conversation notes and scratchpads, are discovered when needed. Tool permissions control execution; discovery grants no extra access. The complete permitted registry remains internal for inline recipe validation and execution. Harness execution does not advertise an inline action's backend schema. Tool/playbook prompts do not receive inline correction functions because they do not interpret inline elements.
+A chat run directly exposes permitted presence, display, attention and private-thought termination tools, alongside `tools_list`. Other capabilities are discovered by group. The same native dispatcher enforces permissions and retains durable execution results. Tool/playbook prompts use their permitted native schemas.
 
 `tools_list` has one optional `group` argument. Its description includes the live
 permitted group guide, and its schema enumerates those exact identifiers. Clara
@@ -45,11 +45,10 @@ A new group replaces pending candidates. Model invocation clears unused
 candidates at the completed-turn boundary. Invoked native tools remain exposed
 for the run, including after execution errors and context rollover. Planning
 reads and harness execution do not consume or retain candidates. A later run
-starts with discovery only; hidden inline corrections follow the current recipe snapshot.
+starts with the permitted direct tools and discovery.
 
 For example, call `tools_list({"group":"documentation"})`, then call `read_doc`
-with `{"path":"playbooks.md"}` using its revealed schema. Prefer an enabled
-inline element when it fits. Listing tools grants no additional permissions.
+with `{"path":"playbooks.md"}` using its revealed schema. Listing tools grants no additional permissions.
 
 Permissions filter exact operational names before binding. Revealing schemas does
 not grant permission. Device settings contain Chat and Playbooks permission
@@ -91,7 +90,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Email: the configured Evolution MCP provides account/folder discovery, search,
   reading, sending, message organization, and attachments. Discover its current
   tools and their schemas through `tools_list`.
-- Notifications/status/identity: messages in the web Notifications conversation, visible assistant status, and
+- Notifications/identity: messages in the web Notifications conversation and
   reviewed identity proposals. See [notifications](notifications.md) and [identity](identity.md).
 
 Path-like strings support `@/` and `~/` after JSON parsing. This includes nested
@@ -116,8 +115,8 @@ to obtain the missing text.
 
 ## Execution policy
 
-Native and inline-action calls wait for their result before the next model generation.
-Execution modes have been removed. Internal workflow prerequisites and resource ordering remain. See [tool jobs](tool-jobs.md) for policy, persistence,
+Native tool calls wait for their result before the next model generation.
+Internal workflow prerequisites and resource ordering remain. See [tool jobs](tool-jobs.md) for policy, persistence,
 resource ordering, recovery, and terminal result delivery.
 
 ## Argument normalization
@@ -144,8 +143,7 @@ unknown enums, and unmet dependencies.
 
 The Memory group provides `memory_create`, `memory_search`, `memory_list`,
 `memory_read`, `memory_update`, and `memory_delete`. All content arguments use
-`content`; search uses `query`. Native creation replaces inline memory recording.
-Create/read/update return consistent complete records with ID, content, title and
+`content`; search uses `query`. Create/read/update return consistent complete records with ID, content, title and
 metadata. Metadata is replaced completely when supplied and preserved when omitted.
 No preceding read or model-managed hash is required. Real conflicts return the
 current record and attempted change for reconciliation.
@@ -311,9 +309,3 @@ Connection recovery does not repeat tool calls. If a dispatched call loses its r
 its outcome is reported as unknown. Check what happened before deliberately repeating the action.
 Caller cancellation stops that caller's request or wait without cancelling a shared
 connection attempt or closing a healthy connection used by other callers.
-
-## Inline shortcodes
-
-Clara can define her own response elements with JSON files in `@/shortcodes/`.
-See [Inline shortcodes](shortcodes.md) for recipe management, defaults, recovery,
-and execution receipts.

@@ -1,13 +1,7 @@
 import { chatStore } from "./file-store"
 import { queuedRecords } from "./queue-store"
 import { getChatRunRecord } from "../observability/chat-run-history"
-import {
-	normalizeContent,
-	imagePartFromAsset,
-	acceptedShortcodeJob,
-	type MessagePart,
-	type ToolCallPart,
-} from "@clara/shared"
+import { normalizeContent, imagePartFromAsset, type MessagePart } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { getChatRun } from "./run-state"
 import { getAsset } from "./assets"
@@ -17,7 +11,7 @@ import { existingToolJobExecutor } from "../tools/jobs/service"
 import { emitActivity, emitTransientActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 
-/** Durable, idempotent projection; shortcode recipes can opt into a result continuation. */
+/** Durable, idempotent projection of native tool outcomes. */
 // eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!job.owner.sessionId || !job.owner.messageId) {
@@ -38,19 +32,11 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 		.find((message) => message.id === job.owner.messageId)
 	if (!row) return true // The originating message was deliberately removed.
 	const content = normalizeContent(row.content)
-	const origin = content.parts.find((p): p is ToolCallPart => p.type === "tool_call" && p.id === job.callId)
-	// Older conversations can still contain a pending receipt from before modes were removed.
-	const pendingReceipt = content.parts.some(
-		(part) => part.type === "tool_result" && part.id === job.callId && acceptedShortcodeJob(part.result) === job.id,
-	)
-	const completionId = pendingReceipt ? `job-result:${job.id}` : job.callId
-	if (content.parts.some((p) => p.type === "tool_result" && p.id === completionId)) {
+	if (content.parts.some((p) => p.type === "tool_result" && p.id === job.callId)) {
 		queueOrphanedWaitContinuation(job)
 		return true
 	}
-	const acknowledged = content.parts.some((p) => p.type === "tool_result" && p.id === job.callId)
 	const run = getChatRun(job.owner.runId, job.owner.sessionId)
-	if (!acknowledged && row.state === "streaming" && run?.status === "running") return false
 	if (run?.status === "running") return false
 	// Deferred or already-projected jobs do not need their potentially large result body.
 	const result = getToolJobStore().getResult(job.id)
@@ -58,27 +44,10 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	const parts: MessagePart[] = [
 		{
 			type: "tool_result",
-			id: completionId,
+			id: job.callId,
 			name: job.name,
-			result: pendingReceipt ? `Background job ${job.id} ${job.status}.\n${text}` : text,
+			result: text,
 			isError: job.status === "failed" || job.status === "unknown",
-			...(origin?.shortcode
-				? {
-						shortcode: {
-							name: origin.shortcode.name,
-							callId: job.callId,
-							status:
-								job.status === "succeeded"
-									? ("completed" as const)
-									: job.status === "cancelled"
-										? ("cancelled" as const)
-										: job.status === "unknown"
-											? ("unknown" as const)
-											: ("failed" as const),
-							jobId: job.id,
-						},
-					}
-				: {}),
 		},
 	]
 	for (const ref of result?.attachments ?? []) {
@@ -121,7 +90,7 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	}
 	let updated = false
 	chatStore().updateMessage(job.owner.sessionId, job.owner.messageId, (message) => {
-		if (message.content.parts.some((part) => part.type === "tool_result" && part.id === completionId)) return
+		if (message.content.parts.some((part) => part.type === "tool_result" && part.id === job.callId)) return
 		message.content = normalizeContent(message.content)
 		message.content.parts.push(...parts)
 		updated = true

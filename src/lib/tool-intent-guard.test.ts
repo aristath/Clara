@@ -15,14 +15,12 @@ describe("tool intent guard", () => {
 			preTurnPhrases: [],
 			postTurnPhrases: ["Doing it now"],
 			preTurnNotice: "  ",
-			postTurnNotice: "Act via an inline element or tool: {{matches}}",
+			postTurnNotice: "Act via an tool: {{matches}}",
 		})
 		expect(guard.enabled).toBe(false)
 		expect(guard.preTurnPhrases).toEqual([])
 		expect(guard.preTurnNotice).toBe(defaultToolIntentGuard().preTurnNotice)
-		expect(toolIntentNotice(guard.postTurnNotice, ["Doing it now"])).toBe(
-			"Act via an inline element or tool: Doing it now",
-		)
+		expect(toolIntentNotice(guard.postTurnNotice, ["Doing it now"])).toBe("Act via an tool: Doing it now")
 		expect(normalizeToolIntentGuard({ postTurnNotice: 12 }).postTurnNotice).toBe(
 			defaultToolIntentGuard().postTurnNotice,
 		)

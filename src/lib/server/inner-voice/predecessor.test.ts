@@ -94,13 +94,5 @@ it("preserves the captured TypeScript private-thought lifecycle and canonical fi
 	const actual = { results, files }
 	const path = join(process.cwd(), "packages/conversations/testdata/inner-thought-predecessor.json")
 	const expected = JSON.parse(readFileSync(path, "utf8")) as typeof actual
-	// Main's approved shortcode retirement changes this guidance only. Keep
-	// the actual predecessor fixture intact and compare every other result/byte.
-	const invalid = expected.results.find((row) => row.name === "invalid start")!
-	expect(invalid.error).toBe(
-		"Put an inner thought aside from a foreground conversation using <inner-thought>your thought</inner-thought>.",
-	)
-	invalid.error =
-		"Private thoughts require a foreground conversation and the runtime identity of their source response."
 	expect(actual).toEqual(expected)
 })

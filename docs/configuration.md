@@ -44,14 +44,13 @@ stored locally per chat and included in foreground focus leases, not device sett
 Settings → Tools → Tool intent guard controls the enabled flag, user-request
 trigger phrases, assistant action-claim phrases, and both notice texts.
 `toolIntentGuard.preTurnNotice` and `postTurnNotice` support `{{matches}}` for the
-matched phrases; missing or blank notices use the defaults. The defaults recognize
-inline elements as actions and discourage duplicate native calls.
+matched phrases; missing or blank notices use the defaults. The defaults require actual tool calls and discourage duplicate effects.
 
 The original phrase-based mechanism is retained: matching user requests receive
 a pre-turn notice. If a matching assistant action claim ends a run before any
-native tool or inline action has executed, the runtime injects the post-turn
+native tool call has executed, the runtime injects the post-turn
 notice and continues, with at most two correction attempts. Reasoning-only
-matches are ignored. Any earlier tool call or executed inline element satisfies
+matches are ignored. Any earlier tool call satisfies
 the run-level check, including pending or failed actions; the guard checks action
 execution, not whether the result succeeded. Conversation goals remain removed.
 

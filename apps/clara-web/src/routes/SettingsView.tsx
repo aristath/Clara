@@ -876,7 +876,6 @@ export function SettingsView() {
 							permissions={draft.toolPermissions}
 							onPermissionsChange={(toolPermissions) => patch({ toolPermissions })}
 							tools={toolsQuery.data?.tools ?? []}
-							shortcodes={toolsQuery.data?.shortcodes ?? []}
 							error={
 								toolsQuery.data?.mcp?.error ??
 								(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
@@ -983,7 +982,6 @@ function AutonomyCard({
 }
 
 export function ToolAdministration({
-	shortcodes = [],
 	servers,
 	onServersChange,
 	permissions,
@@ -1006,7 +1004,6 @@ export function ToolAdministration({
 	onServersChange: (servers: MCPServerConfig[]) => void
 	permissions: ToolPermissionsSettings
 	onPermissionsChange: (permissions: ToolPermissionsSettings) => void
-	shortcodes?: { name: string; description: string }[]
 	tools: ToolCatalogItem[]
 	error: string
 	loading: boolean
@@ -1068,7 +1065,6 @@ export function ToolAdministration({
 		const nextProfile: ToolPermissionProfileSettings = {
 			default: current.default,
 			tools: { ...current.tools },
-			shortcodes: { ...current.shortcodes },
 		}
 		update(nextProfile)
 		onPermissionsChange({
@@ -1280,50 +1276,10 @@ export function ToolAdministration({
 			<details className="tool-administration-settings">
 				<summary>
 					<Text span size="sm" fw={800}>
-						Inline elements
-					</Text>
-					<Text size="xs" c="dimmed">
-						Blocked elements are hidden and cannot execute. Their backend tools must also be permitted.
-					</Text>
-				</summary>
-				<Stack className="tool-administration-settings-body">
-					{shortcodes.map((element) => (
-						<div key={element.name}>
-							<Text fw={600}>{`<${element.name}>`}</Text>
-							<Text size="xs" c="dimmed">
-								{element.description}
-							</Text>
-							<Group>
-								{TOOL_PERMISSION_PROFILES.map((profile) => (
-									<Checkbox
-										key={profile.id}
-										label={profile.label}
-										aria-label={`${profile.label} element ${element.name}`}
-										checked={profileSettings(profile.id).shortcodes?.[element.name] !== "deny"}
-										onChange={(event) => {
-											const allowed = event.currentTarget.checked
-											updateProfile(profile.id, (next) => {
-												next.shortcodes = {
-													...next.shortcodes,
-													[element.name]: allowed ? "allow" : "deny",
-												}
-											})
-										}}
-									/>
-								))}
-							</Group>
-						</div>
-					))}
-				</Stack>
-			</details>
-
-			<details className="tool-administration-settings">
-				<summary>
-					<Text span size="sm" fw={800}>
 						Tool intent guard
 					</Text>
 					<Text size="xs" c="dimmed">
-						Checks that claimed actions are backed by inline elements or tools
+						Checks that claimed actions are backed by tool calls
 					</Text>
 				</summary>
 				<Stack gap="sm" className="tool-administration-settings-body">

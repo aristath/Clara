@@ -383,22 +383,6 @@ func (a *autonomyRequest) checkpointPage(jobs *jobStore, id string) (*Object, er
 			}
 		}
 		entry := New("job_id", id)
-		if strings.HasPrefix(str(job.Get("callId")), "sc_") {
-			message := messageByID(chat, owner.Get("messageId"))
-			for _, value := range arr(obj(message.Get("content")).Get("parts")) {
-				part := obj(value)
-				if part.Get("type") == "tool_call" && part.Get("id") == job.Get("callId") && truth(part.Get("shortcode")) {
-					status := str(job.Get("status"))
-					if status == "succeeded" {
-						status = "✓"
-					} else if !slices.Contains([]string{"failed", "unknown", "cancelled"}, status) {
-						status = "pending"
-					}
-					entry.Set("shortcode", "<"+str(obj(part.Get("shortcode")).Get("name"))+"> "+status)
-					break
-				}
-			}
-		}
 		seen := slices.ContainsFunc(arr(consumed.Get(id)), func(v any) bool { return j.DeepEqual(v, job.Get("updatedAt")) })
 		var ok any
 		if summary.Get("ok") != nil {

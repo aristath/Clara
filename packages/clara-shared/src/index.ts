@@ -25,7 +25,6 @@ export * from "./live.ts"
 export * from "./playbook-inputs.ts"
 
 export * from "./todo-search.ts"
-export * from "./shortcodes.ts"
 export * from "./runtime-data.ts"
 export * from "./sounds.ts"
 export * from "./soul.ts"

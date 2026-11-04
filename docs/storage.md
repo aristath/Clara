@@ -7,8 +7,6 @@ The checkout/resource root is resolved from the running application.
 
 ## Device-wide state
 
-- `shortcodes/`: Clara-owned JSON recipes for inline actions and reversible tool-managed history. Core reads them each generation; [Inline shortcodes](shortcodes.md).
-
 Bundled vocal recordings live in the checkout's `data/female-sounds/`. User-owned
 labels and sequence presets live in `users/<user-id>/sound-library.json`; loop
 manifests are stored in `users/<user-id>/sound-cache/`. See the

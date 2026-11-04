@@ -45,23 +45,19 @@
 		"profiles": {
 			"chat": {
 				"default": "string",
-				"tools": "stringRecord",
-				"shortcodes": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"playbooks": {
 				"default": "string",
-				"tools": "stringRecord",
-				"shortcodes": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"inner_thought": {
 				"default": "string",
-				"tools": "stringRecord",
-				"shortcodes": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"inner_autonomy": {
 				"default": "string",
-				"tools": "stringRecord",
-				"shortcodes": "stringRecord"
+				"tools": "stringRecord"
 			}
 		}
 	},

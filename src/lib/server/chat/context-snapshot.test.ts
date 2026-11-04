@@ -15,7 +15,7 @@ const snapshot = (): ChatContextSnapshot => ({
 	request: {
 		model: "model",
 		messages: [
-			{ role: "system", content: "SOUL\n<shortcodes>\nPresence" },
+			{ role: "system", content: "SOUL\n<fixture>\nPresence" },
 			{ role: "user", content: "[COMPACTED]\nGist" },
 		],
 		tools: [],
@@ -93,7 +93,7 @@ it("captures the identical normalized body sent to the provider, including rate-
 		model: "model",
 		stream: true,
 		messages: [
-			{ role: "system", content: "SOUL\nShortcodes\nPresences" },
+			{ role: "system", content: "SOUL\nTool instructions\nPresences" },
 			{ role: "user", content: "[COMPACTED]\nGist" },
 			{ role: "system", content: "Runtime checkpoint" },
 		],
@@ -116,7 +116,7 @@ it("captures the identical normalized body sent to the provider, including rate-
 		/* Drain the provider response. */
 	}
 	expect(captured).toEqual(sent)
-	expect(sent[0].messages[0].content).toBe("SOUL\nShortcodes\nPresences")
+	expect(sent[0].messages[0].content).toBe("SOUL\nTool instructions\nPresences")
 	expect(sent[0].messages.at(-1)).toMatchObject({ role: "system", content: "Runtime checkpoint" })
 	expect(readContextSnapshot(files.directory, "chat")?.request).toEqual(sent[1])
 })

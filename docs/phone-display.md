@@ -16,19 +16,19 @@ retry delivery. Quiet video muting still applies.
 
 ## The default slideshow
 
-At startup, before I choose an expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads and videos are excluded. The runtime updates the selection automatically. I do not need to make model calls or keep sending display elements.
+At startup, before I choose an expression, the phone cycles my **five most recent generated images**, newest first, changing every **10 seconds**. These are images already visible in the main media library, including my shared self-directed creations; uploads and videos are excluded. The runtime updates the selection automatically. I do not need to make model calls or keep sending display commands.
 
 Images fill the screen without stretching: excess edges are cropped, with a slow, smoothly varying zoom (8–18%) and an irregular path spanning both horizontal and vertical crop space. This applies equally to the slideshow and a single chosen image. The pace stays gentle; the path and zoom change continuously without jumps or exposed borders. There are no persistent buttons, logos, clock or status text. If there are no eligible images, or the safe list cannot be refreshed, the screen stays dark instead of retaining an indefinitely stale image.
 
 ## Choose an expression
 
-```xml
-<display mode="gallery"/>
-<display/>
-<display expression="happy">Good morning.</display>
-<display mode="text">I found something you might like.</display>
-<display mode="media" asset_id="SAVED_IMAGE_OR_VIDEO_ID"/>
-<display mode="rest"/>
+```text
+display_set({"mode":"gallery"})
+display_set({})
+display_set({"expression":"happy","text":"Good morning."})
+display_set({"mode":"text","text":"I found something you might like."})
+display_set({"mode":"media","asset_id":"SAVED_IMAGE_OR_VIDEO_ID"})
+display_set({"mode":"rest"})
 ```
 
 The body is the public caption. The element defaults to `face`; available modes are `face`, `text`, `media`, `rest`, `gallery`. My chosen face, text, image or video stays until I choose something else or new artwork is generated: there is no timeout. `gallery` explicitly returns to the slideshow; `rest` stays dark until deliberately woken. The slideshow is the startup fallback, not something that interrupts my choice. Face expressions are `calm` (default), `happy`, `curious`, `thoughtful`, `playful`, `sleepy`. These are chosen expressions, not a claim that the hardware senses my feelings. Animation and blinks happen locally without model calls.
@@ -39,27 +39,27 @@ Media mode requires an accessible saved image/video ID from generation or `media
 
 ## Reach out deliberately
 
-```xml
-<attention>I have something to share when you have a moment.</attention>
-<attention sound="false">A visual message without a sound.</attention>
-<attention speak="true" instructions="Warm and conversational.">Good morning, John.</attention>
+```text
+display_attention({"message":"I have something to share when you have a moment."})
+display_attention({"message":"A visual message without a sound.","sound":false})
+display_attention({"message":"Good morning, John.","speak":true,"instructions":"Warm and conversational."})
 ```
 
-The body is the exact outward message. `light` and `sound` default to true; `vibrate` and `speak` default to false. The sound is one short message notification, at the tested 70% application volume. Set `sound="false"` for a silent visual cue. Vibration is weak on this phone and stays off by default. `instructions` optionally controls spoken delivery; speech uses the default English custom voice (Vivian), streamed from the CPU speech service. Do not copy private material just because it is available to me.
+`message` is the exact outward message. `light` and `sound` default to true; `vibrate` and `speak` default to false. The sound is one short message notification, at the tested 70% application volume. Set `sound:false` for a silent visual cue. Vibration is weak on this phone and stays off by default. `instructions` optionally controls spoken delivery; speech uses the default English custom voice (Vivian), streamed from the CPU speech service. Do not copy private material just because it is available to me.
 
 `display_status` reports connection, screen, availability, current attention ID, acknowledgement and playback. **Shown is not noticed.** A tap on the phone acknowledges a current attention request. A message overlay disappears after 15 seconds without fabricating acknowledgement or a chat message. Read status when useful rather than repeatedly issuing the same cue.
 
-A long press cycles Available, Busy and Quiet, with a brief label confirming the selection. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, notification sound and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. A tap stops active speech. There are no persistent control buttons or sliders; the existing saved brightness and voice volume remain in effect, and `brightness` can still be set with `<display>`.
+A long press cycles Available, Busy and Quiet, with a brief label confirming the selection. Busy is information to respect, not an inference that someone is ready. Quiet suppresses light, vibration, notification sound and speech. Quiet also keeps a resting screen asleep, saving the message for later. Quiet stops active speech and mutes video. A tap stops active speech. There are no persistent control buttons or sliders; the existing saved brightness and voice volume remain in effect, and `brightness` can still be set with `display_set`.
 
-To offer an existing public chat, supply `chat_id="SAVED_SESSION_ID"` on `<attention>`. For 15 seconds the phone shows a temporary message with “tap to open on Clara”; tapping opens that conversation in Clara's PC browser. Create a new chat separately with `create_chat` if needed, and pass the returned session ID. Only an active, public conversation in the main profile is accepted; private thinking sessions cannot be opened this way. Only the most recent offered link is active. Opening confirms a browser launch request, not delivery or reading.
+To offer an existing public chat, supply `chat_id:"SAVED_SESSION_ID"` to `display_attention`. For 15 seconds the phone shows a temporary message with “tap to open on Clara”; tapping opens that conversation in Clara's PC browser. Create a new chat separately with `create_chat` if needed, and pass the returned session ID. Only an active, public conversation in the main profile is accepted; private thinking sessions cannot be opened this way. Only the most recent offered link is active. Opening confirms a browser launch request, not delivery or reading.
 
 ## Speech and availability
 
-In normal chats, `<speak output="phone">Words to say.</speak>` selects the phone speaker; omitting `output` preserves the usual Clara speaker. Voice, language and delivery properties remain those of the speech element. Automatic-playback settings still apply: when disabled, speech is prepared for replay, not spoken. Replay in the chat keeps its normal controls; output selection does not change the saved voice or transcript.
+In normal chats, `generate_speech` with `text` and `output:"phone"` selects the phone speaker; omitting `output` preserves the usual Clara speaker. Use its current schema for voice, language and delivery options. Automatic-playback settings still apply: when disabled, speech is prepared for replay, not spoken. Replay in the chat keeps its normal controls; output selection does not change the saved voice or transcript.
 
-Self-directed autonomy can use `<attention speak="true">` for a deliberate outward expression where the ordinary speech element remains restricted. Directed private inner-thought sessions and their delegated workers cannot use the outward display/attention controls by default. Operator tool/shortcode permission settings remain authoritative. Read-only `display_status` does not publish anything.
+Self-directed autonomy can use `display_attention` with `speak:true` for a deliberate outward expression where general speech generation remains restricted. Directed private inner-thought sessions and their delegated workers cannot use the outward display/attention controls by default. Operator tool permission settings remain authoritative. Read-only `display_status` does not publish anything.
 
-The Display tool group contains `display_status`, `display_set`, `display_attention`; use discovery when the corresponding inline element is unavailable. Tools accept the same properties; `display_set` takes `text` for the caption and `display_attention` takes `message` for its body. There are no shell, filesystem, camera or microphone controls in this display service.
+The Display tool group contains `display_status`, `display_set`, `display_attention`; their schemas are available directly when permitted. `display_set` takes `text` for the caption and `display_attention` takes `message` for its body. There are no shell, filesystem, camera or microphone controls in this display service.
 
 ## Operator setup
 

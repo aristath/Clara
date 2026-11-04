@@ -28,10 +28,6 @@ export interface LoopProtectedChatOptions {
 	// Single event object (not positional args) so each consumer destructures only the
 	// fields it needs — e.g. a handler that only cares about `willRetry` need not name `error`.
 	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
-	/** Only real action outcomes may extend the clean request during a retry. */
-	retryObservations?: () => Promise<OpenAI.Chat.ChatCompletionMessageParam[]>
-	/** Select the clean history and retained action observations together before a retry. */
-	retryMessages?: (observations: OpenAI.Chat.ChatCompletionMessageParam[]) => OpenAI.Chat.ChatCompletionMessageParam[]
 }
 
 const DEFAULT_MAX_RETRIES = 30
@@ -50,7 +46,7 @@ export async function* streamLoopProtectedChatCompletion(
 	let request = normalizeChatRequest(original)
 	let systemFallbackUsed = false
 
-	for (let attempt = 0; ; ) {
+	for (let attempt = 0; ;) {
 		options.signal?.throwIfAborted()
 		const intervalMs = options.loopGuard === false ? 0 : loopGuardConfig(options.loopGuard).checkIntervalMs
 		let receivedOutput = false
@@ -130,12 +126,6 @@ export async function* streamLoopProtectedChatCompletion(
 			await options.onLoopDetected?.({ error: loop.error, attempt, willRetry })
 			if (!willRetry) throw loop.error
 			request = normalizeChatRequest(original)
-			const observations = (await options.retryObservations?.()) ?? []
-			request.messages = options.retryMessages
-				? normalizeToolCallHistory(
-						options.retryMessages(observations).map((message) => structuredClone(message)),
-					)
-				: [...request.messages, ...observations]
 			// An explicitly fixed seed must not replay the same failed sample forever.
 			if (typeof original.seed === "number") request.seed = (original.seed + attempt + 1) % 2147483647
 			if (systemFallbackUsed) request.messages = fallbackSystemMessages(request.messages) ?? request.messages

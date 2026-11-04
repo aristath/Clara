@@ -2,7 +2,7 @@
 
 Go owns the sound catalog, sequence resolution and audio preparation. Core keeps
 HTTP/authentication, profile context and coordinating playback with speech,
-breathing, the host player and shutdown. The inline-action engine remains the
+breathing, the host player and shutdown. The tool dispatcher remains the
 owner of inline SFX syntax and dispatch.
 
 The existing `users/<id>/sound-library.json` version-1 catalog, bundled Opus IDs,

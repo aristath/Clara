@@ -8,10 +8,6 @@ import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { callBuiltinTool } from "../tools/registry"
 import { stopToolJobs } from "../tools/jobs/service"
-import { ShortcodeStore } from "../shortcodes/store"
-import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
-import { appRoot } from "../core/app-root"
-import { join } from "node:path"
 import { autonomySessionMetadata } from "../chat/internal-sessions"
 
 afterEach(async () => {
@@ -20,7 +16,7 @@ afterEach(async () => {
 })
 describe("rest through native discovery and the real tool pipeline", () => {
 	it.each(["foreground", "inner_thought", "worker", "archived"] as const)(
-		"omits rest from %s instructions, discovery, corrections and available backends",
+		"omits rest from %s instructions, discovery and available backends",
 		async (kind) => {
 			await runWithUserContext("clara", async () => {
 				const sessionId = `rest-availability-${kind}`
@@ -49,14 +45,6 @@ describe("rest through native discovery and the real tool pipeline", () => {
 						release: () => Promise.resolve(),
 					},
 				})
-				const snapshot = loadShortcodeSnapshot(
-					tools.availableDefinitions!(),
-					new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
-				)
-				tools.setInlineActions!(snapshot.recipes)
-				expect(snapshot.recipes.map(({ recipe }) => recipe.name)).not.toContain("rest")
-				expect(snapshot.instructions).not.toContain("<rest")
-				expect(tools.inlineActionCorrection!("rest")).toBeUndefined()
 				expect(
 					tools.availableDefinitions!().some(
 						(tool) => tool.type === "function" && tool.function.name === "autonomy_rest",
@@ -90,13 +78,6 @@ describe("rest through native discovery and the real tool pipeline", () => {
 				},
 				signal: run.abort.signal,
 			})
-			const available = loadShortcodeSnapshot(
-				exposure.availableDefinitions!(),
-				new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
-			)
-			expect(available.recipes.map(({ recipe }) => recipe.name)).not.toContain("rest")
-			exposure.setInlineActions!(available.recipes)
-			expect(exposure.inlineActionCorrection!("rest")).toBeUndefined()
 			expect(JSON.stringify(await exposure.execute("tools_list", { group: "autonomy" }))).toContain(
 				"autonomy_rest",
 			)
@@ -136,7 +117,7 @@ describe("rest through native discovery and the real tool pipeline", () => {
 				const result = autonomySchedules.complete(scope, 1000, run.createdAt + 60000)
 				expect(result.nextWakeAt).toBe(run.createdAt + 60000 + 5 * 60000)
 			} finally {
-				finishRun(run, "done")
+				await finishRun(run, "done")
 			}
 		})
 	})
@@ -194,7 +175,7 @@ describe("rest through native discovery and the real tool pipeline", () => {
 					),
 				).rejects.toThrow("Foreground chats")
 			} finally {
-				finishRun(run, "done")
+				await finishRun(run, "done")
 			}
 		})
 	})

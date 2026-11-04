@@ -35,7 +35,7 @@ archives. Filter by type or archive status, or find a session by name, ID or sou
 conversation. Each entry includes dates, status and its accessible source.
 
 - **Thinking** displays the saved conversation in order, including reasoning,
-  responses, inline actions, receipts and errors. Expand Thinking to read saved
+  responses, tool calls, results and errors. Expand Thinking to read saved
   reasoning, action receipts for details, or Stored message parts for the exact
   canonical data. Attachments remain represented by their recorded metadata.
   Returned contributions appear separately. Request-only harness observations and

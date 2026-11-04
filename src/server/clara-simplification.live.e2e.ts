@@ -1,6 +1,6 @@
 import testConfig from "../../tests/config.ts"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ServerType } from "@hono/node-server"
@@ -23,9 +23,6 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 		fetch(baseURL + path, { ...init, headers: { cookie, "content-type": "application/json", ...init?.headers } })
 	beforeAll(async () => {
 		directory = mkdtempSync(join(tmpdir(), "clara-live-simplification-"))
-		mkdirSync(join(directory, "shortcodes"), { recursive: true })
-		for (const name of ["presence"])
-			writeFileSync(join(directory, `shortcodes/${name}.json`), readFileSync(`data/shortcodes/${name}.json`))
 		vi.resetModules()
 		vi.doMock("$lib/server/core/paths", () => ({
 			CLARA_DIR: directory,
@@ -172,7 +169,7 @@ describe.skipIf(!testConfig.liveModel_URL)("Clara memory with her configured mod
 			.map((part) => (part.type === "tool_result" ? part.result : ""))
 		const calls = parts
 			.filter((part) => part.type === "tool_call")
-			.map((part) => (part.type === "tool_call" ? (part.shortcode?.name ?? part.name) : ""))
+			.map((part) => (part.type === "tool_call" ? part.name : ""))
 		if (testConfig.liveReport)
 			writeFileSync(testConfig.liveReport + `.${report.turns.length}.json`, JSON.stringify(parts, null, 2))
 		report.turns.push({ name, milliseconds: Date.now() - started, calls, errors })

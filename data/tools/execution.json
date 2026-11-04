@@ -467,9 +467,6 @@
 	},
 	"search_previous_chats": {},
 	"select_identity_references": {},
-	"shortcode_recipes": {
-		"resource": "shortcodes"
-	},
 	"spawn_agent": {},
 	"spawn_clara_agent": {},
 	"consult_magi": {},

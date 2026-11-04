@@ -6,7 +6,7 @@ Three Markdown files own the context instructions and current-state layout for t
 - `data/CONTEXT_SUBCONSCIOUS.md`: individual private thought sessions, started through `inner_thought_start`.
 - `data/CONTEXT_SUBCONSCIOUS_AUTONOMY.md`: Clara's self-directed private time.
 
-The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, subconscious topics and inline recipes remain in their authoritative stores.
+The matching filename under `~/.clara/` replaces that entire shipped template for that mode. Templates are independent: a foreground override is never inherited by private thinking. They share one renderer and the same placeholder registry and data providers. Editing a template changes wording and selection, not permissions or account ownership. SOUL, USER, agents, skills, subconscious topics remain in their authoritative stores.
 
 Both private templates identify Clara's subconscious before SOUL, then explain
 how the shared identity applies inwardly: her inner voice shares her identity, memories and relationships, while
@@ -153,7 +153,7 @@ permissions also inherit that private template and SOUL composition. Their input
 is projected as a `private_branch` runtime observation rather than human speech.
 They retain agent/skill instructions, but not the parent's source-return,
 termination or rest controls. Tool/playbook prompts have `IS_CHAT=false`: the shipped
-template gives them no SOUL, USER, shortcodes, events or presence.
+template gives them no SOUL, USER, events or presence.
 
 ## Placeholder reference
 
@@ -178,7 +178,7 @@ It does not grant tools or change the worker's owner, agent or return mechanism.
 ### `{{NEW_THOUGHT}}`
 
 Boolean: true throughout a run started with the New thought button, including
-native-tool and inline-action continuations. A real user steer ends that mode.
+native-tool continuations. A real user steer ends that mode.
 The positive `{{#NEW_THOUGHT}}...{{/NEW_THOUGHT}}` section is rendered separately
 as a trailing system message immediately before each generation, after the
 selected history and results. It stays out of the leading header, chat archive
@@ -255,10 +255,6 @@ Current profile-appropriate SOUL Markdown body, composed from the ordered module
 
 Current USER Markdown body without a heading. Empty for missing/blank identity, both private modes (including private workers) and tool/playbook calls. It never supplies another profile's USER document.
 
-### `{{SHORTCODES}}`
-
-Recipe-provided usage guides for enabled, valid shortcodes when supplied; otherwise formatted definitions with minimal syntax, properties, defaults, examples, visibility and continuation behavior. No common usage/management instructions are injected here. Empty if none are available or for tool/playbook calls.
-
 ### `{{SOUND_CATALOG}}`
 
 Compact JSON array of the current user's enabled sound presets, with only `name`,
@@ -273,14 +269,6 @@ request. A catalog read failure omits this optional context and logs a warning.
 Custom `CONTEXT.md` files can insert `{{SOUND_CATALOG}}` inside a matching
 `{{#SOUND_CATALOG}}...{{/SOUND_CATALOG}}` section. This metadata grants no
 additional execution permissions.
-
-### `{{SHORTCODE_ERRORS}}`
-
-Newline-separated invalid/unavailable recipe diagnostics. Empty when there are none or for tool/playbook calls. Definitions with errors do not execute.
-
-### `{{SHORTCODE_MANAGEMENT_AVAILABLE}}`
-
-Boolean availability of the `shortcode_recipes` management tool in this chat context. Empty/false for tool/playbook calls. Use positive and inverted sections to describe the available management route accurately.
 
 ### `{{WORKSPACE}}`
 
@@ -396,7 +384,7 @@ Structural boundary only. Inserts no string; structured roles, tool calls/result
 The template assembles instructions; it does not change canonical messages,
 compaction or ranking. Automatic recollections stay attached to selected messages
 and are deduplicated there. At the API boundary they use marked runtime-data
-blocks in separate system-role runtime observations, beside their source messages. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and inline action receipts use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
+blocks in separate system-role runtime observations, beside their source messages. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and tool results use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
 execution controls remain structured API fields. Native call/result pairing,
 media projections, rolling selection and token budgets retain their own logic.
 
@@ -408,7 +396,7 @@ playbook-authored prompts remain editable in their existing stores. The template
 controls where those authoritative documents appear, not their ownership.
 
 See [chat](chat.md), [compaction](chat-compaction.md), [memory](memory.md),
-[shortcodes](shortcodes.md), [presence](presence.md), [identity](identity.md),
+[presence](presence.md), [identity](identity.md),
 [agents](agents.md), [autonomy](autonomy.md) and [LLM strings](llm-strings.md).
 
 See [Runtime messages](runtime-messages.md) for role choices, fallback boundaries,
