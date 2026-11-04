@@ -1,20 +1,14 @@
 import { Button, Select, Text, TextInput } from "../ui"
 import { useState } from "react"
 
-type Rule = Record<string, unknown> & {
-	frequency?: string
-	interval?: number
-	count?: number
-	until?: string
-	firstDayOfWeek?: string
-}
-function listValues(text: string, strings: boolean): (string | number)[] | undefined {
-	const parts = text
-		.split(",")
-		.map((n) => n.trim())
-		.filter(Boolean)
-	return parts.length ? parts.map((n) => (strings ? n : Number(n))) : undefined
-}
+import {
+	recurrenceListValues,
+	frequencies,
+	days,
+	filters,
+	type RecurrenceRule as Rule,
+} from "../features/calendar/recurrence-fields"
+
 function ListField({
 	value,
 	label,
@@ -38,34 +32,13 @@ function ListField({
 			placeholder={hint + "; comma separated"}
 			value={draft.text}
 			onChange={(next) => {
-				const values = listValues(next, strings)
+				const values = recurrenceListValues(next, strings)
 				setDraft({ signature: JSON.stringify(values), text: next })
 				onChange(next)
 			}}
 		/>
 	)
 }
-const frequencies = ["yearly", "monthly", "weekly", "daily", "hourly", "minutely", "secondly"]
-const days = [
-	{ value: "mo", label: "Monday" },
-	{ value: "tu", label: "Tuesday" },
-	{ value: "we", label: "Wednesday" },
-	{ value: "th", label: "Thursday" },
-	{ value: "fr", label: "Friday" },
-	{ value: "sa", label: "Saturday" },
-	{ value: "su", label: "Sunday" },
-]
-const filters = [
-	["byMonth", "Months", "1–12"],
-	["byMonthDay", "Days of month", "1–31 or -1 for the last day"],
-	["byYearDay", "Days of year", "1–366 or negative from year's end"],
-	["byWeekNo", "Week numbers", "1–53 or negative from year's end"],
-	["byHour", "Hours", "0–23"],
-	["byMinute", "Minutes", "0–59"],
-	["bySecond", "Seconds", "0–60"],
-	["bySetPosition", "Positions in each period", "1 for first, -1 for last"],
-] as const
-
 /** Shared by event, todo and automation editors. Values stay structured; no
  * separate JSON editor or reduced recurrence dialect exists in the UI. */
 export function RecurrenceEditor({
@@ -228,7 +201,7 @@ export function RecurrenceEditor({
 									hint={hint}
 									strings={key === "byMonth"}
 									value={value[key]}
-									onChange={(text) => update(key, listValues(text, key === "byMonth"))}
+									onChange={(text) => update(key, recurrenceListValues(text, key === "byMonth"))}
 								/>
 							))}
 							<Text size="xs" tone="dimmed">
