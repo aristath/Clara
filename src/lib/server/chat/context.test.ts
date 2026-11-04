@@ -386,7 +386,7 @@ describe("chat context", () => {
 		},
 	)
 
-	it("does not add attached-image guidance to text-only chats", async () => {
+	it("keeps image tools and tag discovery available without attachment guidance in text-only chats", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: "user", content: "Hey Clara" }],
@@ -396,7 +396,9 @@ describe("chat context", () => {
 
 		expect(prompt).not.toContain("Attached image files are available to your tools at these paths")
 		expect(prompt).not.toContain("local_path")
-		expect(prompt).toContain("edits use edit_image with instruction")
+		expect(prompt).toContain("edit_image needs instruction and input_path")
+		expect(prompt).toContain("Content adapters and styles are available: image_catalog() lists tags")
+		expect(prompt).toContain("pass selected IDs in adapters to the image tool")
 		expect(prompt).toContain(settings.workspace)
 	})
 

@@ -59,6 +59,7 @@
 		"resource": "speech"
 	},
 	"generate_image": {},
+	"image_catalog": {},
 	"generate_video": {},
 	"get_available_assets_tags": {},
 	"speech_voices": {},

@@ -163,13 +163,13 @@ export function createRunToolExposure(input: {
 			return [...bindings.values()].map((binding) => binding.definition)
 		},
 		completeStep: (calledTools) => {
-			// Keep related memory and MCP tools available through a complete workflow.
+			// Keep related tools available through a complete workflow.
 			const workingGroups = new Set(
 				calledTools.flatMap((name) => {
 					const binding = bindings.get(name)
 					return binding &&
 						(binding.catalog.source === "mcp" ||
-							["Memory", "Conversation memory"].includes(binding.catalog.category))
+							["Memory", "Conversation memory", "Images"].includes(binding.catalog.category))
 						? [binding.parentId]
 						: []
 				}),
@@ -234,6 +234,7 @@ export function createRunToolExposure(input: {
 					"tool_job_cancel",
 					"loop_results",
 					"read_tool_result",
+					"image_catalog",
 					...WORKING_MEMORY_TOOLS,
 					"chat_read_file",
 					"chat_write_file",
@@ -241,13 +242,15 @@ export function createRunToolExposure(input: {
 					"chat_search_files",
 				].includes(name)
 			) {
-				if (options.depends_on?.length) throw new Error("Job control tools require an immediate wait result")
+				if (options.depends_on?.length)
+					throw new Error("This tool requires an immediate result without dependencies")
 				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
 					const { getToolJobExecutor } = await import("../tools/jobs/service")
 					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
 				}
 				if (
 					name === "read_tool_result" ||
+					name === "image_catalog" ||
 					WORKING_MEMORY_TOOLS.some((tool) => tool === name) ||
 					["chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files"].includes(name)
 				) {
@@ -257,7 +260,7 @@ export function createRunToolExposure(input: {
 						signal: input.signal,
 						maxResultBytes: maxContextBytes,
 					})
-					if (!result) throw new Error("Immediate memory or result tool is unavailable")
+					if (!result) throw new Error(`Immediate tool ${name} is unavailable`)
 					return result
 				}
 				return binding.execute(normalized, input.signal)

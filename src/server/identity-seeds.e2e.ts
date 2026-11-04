@@ -1587,11 +1587,48 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
 })
 
-it("discovers adapters through the real playbook without generating an image", async () => {
+it("discovers adapters through the native tool without a playbook run or image generation", async () => {
+	const { createRunToolExposure } = await import("$lib/server/chat/tool-exposure")
+	const { runWithUserContext } = await import("$lib/server/core/users")
 	const before = generations.length
-	const result = await generateClara({ operation: "catalog", tags: ["watercolor"], limit: 2 })
-	expect(result.result.ok, result.result.text).toBe(true)
-	expect(result.result.text).toContain("softwatercolor")
-	expect(result.result.text).toContain("Art Deco watercolor style")
+	const result = await runWithUserContext("ari", async () => {
+		const exposure = createRunToolExposure({
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+		})
+		return exposure.dispatch!("image_catalog", { tags: ["watercolor"] }, "catalog", {
+			runId: "native-catalog",
+			workspace: root,
+			maxContextBytes: 12000,
+		})
+	})
+	expect(typeof result).toBe("string")
+	expect(result).toContain("softwatercolor")
+	expect(result).toContain("Art Deco watercolor style")
+	expect(result).not.toContain("next_offset")
 	expect(generations).toHaveLength(before)
+})
+
+it("keeps every bundled catalog item discoverable without paged observations", async () => {
+	const { imageCatalog } = await import("$lib/server/integrations/image-recipes")
+	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
+	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
+		id: string
+		kind: string
+		tags: string[]
+	}[]
+	expect(entries.length).toBeGreaterThan(100)
+	expect(Buffer.byteLength(imageCatalog({}))).toBeLessThan(8000)
+	for (const entry of entries) {
+		const text = imageCatalog({ kind: entry.kind, tags: entry.tags })
+		expect(Buffer.byteLength(text), entry.id).toBeLessThan(8000)
+		expect(JSON.parse(text) as unknown, entry.id).toMatchObject({
+			entries: expect.arrayContaining([expect.objectContaining({ id: entry.id })]) as unknown[],
+		})
+	}
 })
