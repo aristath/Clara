@@ -1,31 +1,23 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
+import { audioRequest } from "../audio/engine"
 import { recognitionStatus } from "./asr"
-
-vi.mock("../audio/config", () => ({
-	audioConfig: () => ({
-		baseURL: "http://127.0.0.1:8894",
-		model: "Qwen/Qwen3-ASR-1.7B",
-		limits: { maxResponseBytes: 67108864, metadataTimeoutSeconds: 120 },
-	}),
-}))
-afterEach(() => vi.unstubAllGlobals())
-it("reads pinned recognition metadata with cancellation", async () => {
+vi.mock("../audio/engine", () => ({ audioRequest: vi.fn() }))
+it("returns native recognition metadata and forwards cancellation", async () => {
 	const status = {
 		ok: true,
 		model: "Qwen3-ASR-1.7B",
 		languages: ["Greek"],
 		models: { repo: "Qwen/Qwen3-ASR-1.7B", revision: "pinned" },
 	}
-	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(status))
-	vi.stubGlobal("fetch", fetch)
-	expect(await recognitionStatus(new AbortController().signal)).toEqual(status)
-	expect(fetch).toHaveBeenCalledOnce()
-	expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
+	vi.mocked(audioRequest).mockResolvedValue(status)
+	const signal = new AbortController().signal
+	expect(await recognitionStatus(signal)).toBe(status)
+	expect(audioRequest).toHaveBeenCalledWith("recognition-status", {}, signal)
 })
-it("rejects unpinned backend metadata", async () => {
-	vi.stubGlobal(
-		"fetch",
-		vi.fn(() => Promise.resolve(Response.json({ ok: true, languages: ["Greek"], models: {} }))),
-	)
-	await expect(recognitionStatus()).rejects.toThrow(/Invalid ASR metadata/)
+it("preserves native failure without replacing it or retrying", async () => {
+	vi.mocked(audioRequest).mockClear()
+	const failure = new Error("Configured model is not loaded; restart ASR")
+	vi.mocked(audioRequest).mockRejectedValue(failure)
+	await expect(recognitionStatus()).rejects.toBe(failure)
+	expect(audioRequest).toHaveBeenCalledOnce()
 })

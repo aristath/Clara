@@ -83,10 +83,14 @@ export async function saveProducedAssetBuffer(
 	opts: Parameters<typeof saveAssetBuffer>[1],
 ): Promise<Asset> {
 	const prepared = { ...opts, id: opts.id ?? randomUUID(), recover: true }
+	return retainProducedAsset(prepared.id, () => saveAssetBuffer(buffer, prepared))
+}
+
+async function retainProducedAsset(id: string, save: () => Promise<Asset>): Promise<Asset> {
 	let reported = false
 	for (;;) {
 		try {
-			return await saveAssetBuffer(buffer, prepared)
+			return await save()
 		} catch (error) {
 			if (
 				!(error instanceof MediaPublishedError) &&
@@ -94,13 +98,11 @@ export async function saveProducedAssetBuffer(
 				typeof (error as NodeJS.ErrnoException)?.errno !== "number"
 			)
 				throw new Error(
-					`Media publication ${prepared.id} needs repair: ${error instanceof Error ? error.message : String(error)}. The producing action has finished; do not repeat it to fix saving.`,
+					`Media publication ${id} needs repair: ${error instanceof Error ? error.message : String(error)}. The producing action has finished; do not repeat it to fix saving.`,
 					{ cause: error },
 				)
 			if (!reported) {
-				console.warn(
-					`Media publication ${prepared.id} is pending; retaining produced bytes for local recovery.`,
-				)
+				console.warn(`Media publication ${id} is pending; retaining produced bytes for local recovery.`)
 				reported = true
 			}
 			await new Promise((resolve) => setTimeout(resolve, 250))
@@ -180,6 +182,7 @@ export async function saveAssetFile(
 	provenance?: MediaProvenance,
 	nsfw = false,
 	id: string = randomUUID(),
+	recover = false,
 ): Promise<Asset> {
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
@@ -192,11 +195,21 @@ export async function saveAssetFile(
 			{
 				directory: assetDir(),
 				now: Date.now(),
-				options: { id, filename, mimeType, source: "tool", provenance, nsfw, stream: true },
+				options: { id, filename, mimeType, source: "tool", provenance, nsfw, stream: true, recover },
 			},
 			content(),
 		),
 	)
+}
+
+/** Keep the producer's file until its stable asset publication is confirmed. */
+export function saveProducedAssetFile(
+	path: string,
+	filename: string,
+	mimeType: string,
+	id = randomUUID(),
+): Promise<Asset> {
+	return retainProducedAsset(id, () => saveAssetFile(path, filename, mimeType, undefined, false, id, true))
 }
 
 export function validAssetFilename(value: unknown): string {
