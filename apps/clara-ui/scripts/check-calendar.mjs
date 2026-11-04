@@ -135,7 +135,10 @@ let warnings = false,
 	profile = "fixture",
 	holdRead = false,
 	releaseRead,
-	readCaptured
+	readCaptured,
+	holdPreviews = false,
+	previewFailure = false,
+	previewCaptured
 function projection() {
 	const rows = [structuredClone(todo), structuredClone(blocked)]
 	const source = stored.get(7)
@@ -201,8 +204,13 @@ try {
 			})
 		}
 		if (path === "/api/calendar/preview") {
+			const input = request.postDataJSON()
+			if (!Object.hasOwn(input, "duration") && !Object.hasOwn(input, "allDay")) {
+				if (holdPreviews) await new Promise((release) => previewCaptured(release))
+				if (previewFailure) return json({ message: "Occurrence date unavailable" }, 503)
+			}
 			try {
-				return json(preview(request.postDataJSON()))
+				return json(preview(input))
 			} catch (error) {
 				return json({ message: JSON.parse(String(error.stderr)).error }, 400)
 			}
@@ -379,6 +387,79 @@ try {
 		await sheet.waitFor({ state: "hidden" })
 		assert.equal(patches.length, before + 1, field + " removal recovers without another write")
 	}
+	stored.set(7, { ...structuredClone(series), exceptions: [{ originalStart: 1 }, { originalStart: 2 }] })
+	await refresh()
+	await agenda.getByText("Weekly planning", { exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	const originals = sheet.getByLabel("Original occurrence", { exact: true })
+	const holdOriginal = async (index, value) => {
+		const captured = new Promise((resolve) => {
+			previewCaptured = resolve
+		})
+		await originals.nth(index).fill(value)
+		await originals.nth(index).press("Tab")
+		return { release: await captured }
+	}
+	holdPreviews = true
+	const stale = await holdOriginal(0, "2026-11-13T10:00")
+	const latest = await holdOriginal(0, "2026-11-14T10:00")
+	const independent = await holdOriginal(1, "2026-11-15T10:00")
+	const beforePreviews = patches.length
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	assert.equal(await sheet.getByRole("button", { name: "Save series", exact: true }).isDisabled(), true)
+	assert.equal(patches.length, beforePreviews)
+	stale.release()
+	independent.release()
+	assert.equal(patches.length, beforePreviews)
+	holdPreviews = false
+	latest.release()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(patches.at(-1).input.exceptions, [
+		{ originalStart: preview({ at: at(14) }).startEpochMs },
+		{ originalStart: preview({ at: at(15) }).startEpochMs },
+	])
+	// An invalid/unavailable date never submits the previous instant, even after reload.
+	await agenda.getByText("Weekly planning", { exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	previewFailure = true
+	await originals.first().fill("2026-11-16T10:00")
+	await originals.first().press("Tab")
+	await sheet.getByText("Occurrence date unavailable", { exact: true }).waitFor()
+	const beforeFailure = patches.length
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	await page.waitForFunction(
+		() => !document.querySelector(".calendar-sheet button[type=submit]").matches(":disabled"),
+	)
+	assert.equal(patches.length, beforeFailure)
+	await page.reload()
+	await page.getByRole("button", { name: "Continue event draft", exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	assert.equal(await originals.first().inputValue(), "2026-11-16T10:00")
+	await sheet.getByText("Occurrence date unavailable", { exact: true }).waitFor()
+	previewFailure = false
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(patches.at(-1).input.exceptions[0].originalStart, preview({ at: at(16) }).startEpochMs)
+	await page.getByRole("button", { name: "Load more occurrences", exact: true }).click()
+	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
+	// Adding a row also records the draft before its preview finishes.
+	stored.set(7, { ...structuredClone(series), exceptions: [] })
+	await refresh()
+	await agenda.getByText("Weekly planning", { exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	holdPreviews = true
+	const added = new Promise((resolve) => {
+		previewCaptured = resolve
+	})
+	await sheet.getByRole("button", { name: "Add occurrence change", exact: true }).click()
+	const releaseAdded = await added
+	const beforeAdd = patches.length
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	assert.equal(patches.length, beforeAdd)
+	holdPreviews = false
+	releaseAdded()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(patches.at(-1).input.exceptions, [{ originalStart: preview({ at: at(5) }).startEpochMs }])
 	stored.set(7, structuredClone(series))
 	await refresh()
 	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
@@ -541,7 +622,17 @@ try {
 	await sheet.getByRole("button", { name: "Show dates", exact: true }).click()
 	await sheet.waitFor({ state: "hidden" })
 	assert.ok(reads.some((query) => query.includes("from=2500-01-01") && query.includes("to=2500-12-31")))
-	// Delayed old-profile data cannot repopulate a new profile's calendar.
+	await options("Manage events")
+	await sheet.getByRole("button", { name: "Imported meeting", exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	holdPreviews = true
+	const profilePreview = new Promise((resolve) => {
+		previewCaptured = resolve
+	})
+	await sheet.getByRole("button", { name: "Add occurrence change", exact: true }).click()
+	const releaseProfilePreview = await profilePreview
+	await close()
+	// Delayed old-profile reads and previews cannot repopulate a new profile's calendar.
 	holdRead = true
 	const captured = new Promise((resolve) => {
 		readCaptured = resolve
@@ -551,6 +642,8 @@ try {
 	profile = "other"
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-authenticated")))
 	await page.getByText("Your calendar is clear", { exact: true }).waitFor()
+	holdPreviews = false
+	releaseProfilePreview()
 	releaseRead()
 	await inflight
 	assert.equal(await page.getByText("Renew passport", { exact: true }).count(), 0)
@@ -558,6 +651,11 @@ try {
 	profile = "fixture"
 	await page.reload()
 	await page.getByText("Renew passport", { exact: true }).waitFor()
+	await page.getByRole("button", { name: "Continue event draft", exact: true }).click()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	await sheet.getByText("Checking occurrence dates…", { exact: true }).waitFor({ state: "hidden" })
+	assert.equal(await sheet.getByLabel("Original occurrence", { exact: true }).inputValue(), "2026-11-09T10:00")
+	await sheet.getByRole("button", { name: "Discard draft", exact: true }).click()
 	await page.setViewportSize({ width: 320, height: 740 })
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
 	await options("New event")
@@ -571,7 +669,7 @@ try {
 	await page.screenshot({ path: "/tmp/clara-calendar/desktop-agenda.png" })
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; profile isolation and mobile layout.",
+		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; field-removal confirmation; concurrent and failed occurrence previews with reload recovery; profile isolation and mobile layout.",
 	)
 } finally {
 	await browser.close()
