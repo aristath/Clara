@@ -1,0 +1,4046 @@
+[
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "wild_krea2_turbo_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "wild_krea2_turbo_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "wild_krea2_turbo_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "wild_krea2_turbo_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "wild_krea2_turbo_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "wild_krea2_turbo_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "wild_krea2_turbo_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "wild_krea2_turbo_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_turbo_fp8_scaled.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_turbo_fp8_scaled.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_turbo_fp8_scaled.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_turbo_fp8_scaled.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact identity.\n\nScene.\n\nPurple retro anime style"
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["30", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["30", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_turbo_fp8_scaled.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_turbo_fp8_scaled.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_turbo_fp8_scaled.safetensors",
+			"explicit": false,
+			"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"id": "backshots",
+					"filename": "krea2_backshots_v1.safetensors",
+					"strength": 0.8
+				}
+			],
+			"style": {
+				"filename": "krea2_retroanime.safetensors",
+				"strength": 0.7
+			},
+			"reid_strength": 0.8
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_turbo_fp8_scaled.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "krea2_backshots_v1.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 0.8
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact identity.\n\nScene.\n\nPurple retro anime style",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"30": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["20", 0],
+					"lora_name": "krea2_retroanime.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["30", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact scene."
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["41", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["41", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": false,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["41", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 1
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact scene.",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["20", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": true,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact scene."
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["41", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["41", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "krea2_moody_v3_fp8.safetensors",
+			"explicit": true,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 8,
+			"guidance": 1,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UNETLoader",
+				"inputs": {
+					"unet_name": "krea2_moody_v3_fp8.safetensors",
+					"weight_dtype": "default"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["41", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 1
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact scene.",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["20", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 1
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 8,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact scene."
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["41", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["41", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": false,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["41", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 1
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact scene.",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["20", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": true,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": [],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"4": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": "Exact scene."
+				}
+			},
+			"5": {
+				"class_type": "CLIPTextEncode",
+				"inputs": {
+					"clip": ["2", 0],
+					"text": ""
+				}
+			},
+			"6": {
+				"class_type": "EmptyLatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["41", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["41", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	},
+	{
+		"settings": {
+			"model": "lusty_krea2_q8_0.gguf",
+			"explicit": true,
+			"prompt": "Exact scene.",
+			"negative_prompt": "",
+			"width": 1344,
+			"height": 768,
+			"steps": 52,
+			"guidance": 3.5,
+			"seed": 27,
+			"sampler": "euler",
+			"scheduler": "simple",
+			"adapters": [
+				{
+					"filename": "realism_engine_krea2_v3.1.safetensors",
+					"strength": 0.7
+				},
+				{
+					"filename": "krea2_penetration_control_v4.safetensors",
+					"strength": 1.0
+				}
+			],
+			"reid_strength": 1
+		},
+		"references": ["source.png"],
+		"workflow": {
+			"1": {
+				"class_type": "UnetLoaderGGUF",
+				"inputs": {
+					"unet_name": "lusty_krea2_q8_0.gguf"
+				}
+			},
+			"2": {
+				"class_type": "CLIPLoader",
+				"inputs": {
+					"clip_name": "krea2_quiho_abliterated_fp8.safetensors",
+					"type": "krea2",
+					"device": "default"
+				}
+			},
+			"3": {
+				"class_type": "VAELoader",
+				"inputs": {
+					"vae_name": "krea2.safetensors"
+				}
+			},
+			"40": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["1", 0],
+					"lora_name": "realism_engine_krea2_v3.1.safetensors",
+					"strength_model": 0.7
+				}
+			},
+			"41": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["40", 0],
+					"lora_name": "krea2_penetration_control_v4.safetensors",
+					"strength_model": 1.0
+				}
+			},
+			"20": {
+				"class_type": "LoraLoaderModelOnly",
+				"inputs": {
+					"model": ["41", 0],
+					"lora_name": "krea2_reid_rank32.safetensors",
+					"strength_model": 1
+				}
+			},
+			"11": {
+				"class_type": "LoadImage",
+				"inputs": {
+					"image": "source.png"
+				}
+			},
+			"12": {
+				"class_type": "ImageScaleToTotalPixels",
+				"inputs": {
+					"image": ["11", 0],
+					"upscale_method": "area",
+					"megapixels": 0.984375,
+					"resolution_steps": 16
+				}
+			},
+			"4": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "Exact scene.",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"5": {
+				"class_type": "TextEncodeKrea2OstrisEdit",
+				"inputs": {
+					"clip": ["2", 0],
+					"prompt": "",
+					"vae": ["3", 0],
+					"image1": ["12", 0]
+				}
+			},
+			"21": {
+				"class_type": "Krea2OstrisEditModelPatch",
+				"inputs": {
+					"model": ["20", 0],
+					"kv_cache": true
+				}
+			},
+			"6": {
+				"class_type": "EmptySD3LatentImage",
+				"inputs": {
+					"width": 1344,
+					"height": 768,
+					"batch_size": 1
+				}
+			},
+			"15": {
+				"class_type": "RandomNoise",
+				"inputs": {
+					"noise_seed": 27
+				}
+			},
+			"16": {
+				"class_type": "CFGGuider",
+				"inputs": {
+					"model": ["21", 0],
+					"positive": ["4", 0],
+					"negative": ["5", 0],
+					"cfg": 3.5
+				}
+			},
+			"17": {
+				"class_type": "KSamplerSelect",
+				"inputs": {
+					"sampler_name": "euler"
+				}
+			},
+			"18": {
+				"class_type": "BasicScheduler",
+				"inputs": {
+					"model": ["21", 0],
+					"scheduler": "simple",
+					"steps": 52,
+					"denoise": 1.0
+				}
+			},
+			"26": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["16", 0]
+				}
+			},
+			"7": {
+				"class_type": "SamplerCustomAdvanced",
+				"inputs": {
+					"noise": ["15", 0],
+					"guider": ["26", 0],
+					"sampler": ["17", 0],
+					"sigmas": ["18", 0],
+					"latent_image": ["6", 0]
+				}
+			},
+			"27": {
+				"class_type": "ClipProjFree",
+				"inputs": {
+					"scope": "all models",
+					"after": ["7", 0]
+				}
+			},
+			"8": {
+				"class_type": "VAEDecode",
+				"inputs": {
+					"samples": ["27", 0],
+					"vae": ["3", 0]
+				}
+			},
+			"9": {
+				"class_type": "SaveImage",
+				"inputs": {
+					"images": ["8", 0],
+					"filename_prefix": "probe/image"
+				}
+			}
+		}
+	}
+]

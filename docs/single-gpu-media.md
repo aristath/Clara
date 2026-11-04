@@ -21,11 +21,11 @@ Only CPU-only GGUF models and aliases resolving to them can be selected. The
 fallback receives the full request, so its context and modality limits apply.
 There is no automatic truncation, retry or replay.
 
-The image service now listens directly on its existing public port 1234; the
-former media gateway proxy is retired. The image/video HTTP services keep their
-existing durable job IDs, polling,
-cancellation and output validation. They hold no GPU model. ComfyUI runs as a
-child in the router's process group, with no detached container or session.
+Images execute their configured playbook scripts through a durable Core job;
+there is no image HTTP service. The registered `image` worker executes the
+playbook's frozen script through `scripts/clara-playbook-worker.py`. Krea2 owns
+its disposable ComfyUI child. Video retains its HTTP job service and existing
+polling and cancellation. Workers remain inside the router's process group.
 Qwen speech runs in a separate CPU service with streaming playback; see
 [the speech runtime](qwen-tts-runtime.md).
 
@@ -46,9 +46,10 @@ Keep `~/qwen38-27b-rtx3090/venv` unchanged. The separate media Python environmen
 is `~/clara-media-cuda/.venv`. The qualified image ComfyUI source is copied from
 container image `29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2`
 to `~/clara-media-cuda/ComfyUI`; do not run its Intel-only OmniXPU plugin on CUDA.
-The existing Qwen-Image 2.1 UC INT8 ConvRot weights, encoder, projector and VAE
-are reused through symlinks. The image adapter checks their recorded sizes and
-modification times. Original B60 runtime files remain available for reference.
+Krea2 weights and custom nodes are provisioned from its verified bundle by the
+image playbook's `krea2-provision.py`. Weight selection and verification belong
+to that implementation. Historical image stores remain available for saved-media
+migration and explicit deletion cleanup.
 Video reuses its existing ComfyUI checkout, GGUF models and reference inputs.
 Only its disposable worker uses the CUDA environment.
 
@@ -77,7 +78,8 @@ in the router, with socket backpressure before buffering large prompt bodies.
 
 For cutover, stop/disable the old `clara-media-b60.service` and
 `qwen-image21-b60.service`, reload user systemd, restart inference-router, and
-enable/start `clara-image.service` and `clara-video.service`. Speech uses
+enable/start `clara-video.service`. The retired `clara-image.service` must remain disabled;
+image generation now runs through the playbook. Speech uses
 `qwen3-tts-cpu.service`; the former `clara-media.service` is retired.
 The Core service drop-in removes the old idle-SYCL release call; GPU ownership
 now belongs entirely to the router. Restart Core after it finishes its active

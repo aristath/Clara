@@ -503,13 +503,16 @@ there is no further work.
 path, dimensions and inherited NSFW classification. The image playbook uses this
 to choose edit dimensions. Source bytes remain in Core.
 
-`renderImage(request)` is private to `generate-clara-image`. The playbook passes
-a fully prepared model filename, prompt, sampling settings, optional style and
-one edit source. Core dispatches a durable render job, reserves the host GPU,
-saves the PNG and returns its structured tool result. It records submission
-state before POST and the backend job ID before polling. Recovery observes that
-job or reuses its already saved asset; it never submits an uncertain action again.
-Both helpers checkpoint their results and enforce the caller's image permissions.
+`renderImage(request)` is private to `generate-clara-image`. Its request contains
+`pipeline` (frozen script sources and the render entrypoint), `settings` (opaque
+pipeline inputs), operation, prompt, model ID, optional source path, filename,
+alt text, classification, and provenance parameters. Core dispatches the existing
+durable render job, executes the configured script, verifies its returned image,
+stores the asset, and returns its structured tool result. Pipeline scripts own
+backend submission, receipts, and recovery; Core retains their result in the
+existing image-submission checkpoint. Completed output survives asset-storage
+failure without another generation. Both helpers enforce the caller's image
+permissions. See [image pipelines](images.md) for the script contract.
 
 ### `magi(file, options)`
 

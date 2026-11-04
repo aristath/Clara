@@ -110,14 +110,15 @@ export function MediaCreateDialog({
 			else next[field.key] = value
 			if (field.key === "steps" && modelId === "wan-remix" && Number(next.switch_step) >= Number(value))
 				next.switch_step = Math.max(1, Math.floor(Number(value) / 2))
-			if (field.key === "style") {
-				const style = catalog.data?.styles.find((s) => s.id === value)
-				if (style) next.style_strength = style.defaultStrength
-			}
+			if (typeof value === "string") Object.assign(next, field.optionDefaults?.[value])
 			return next
 		})
 	}
 	function fieldControl(field: MediaGenerationField) {
+		if (field.visibleWhen) {
+			const { field: controller, not } = field.visibleWhen
+			if (parameters[controller] === not) return null
+		}
 		const value = parameters[field.key]
 		if (field.type === "array") {
 			const selected = Array.isArray(value) ? value : []
@@ -144,21 +145,6 @@ export function MediaCreateDialog({
 				</Stack>
 			)
 		}
-		if (field.key === "style")
-			return (
-				<Select
-					key={field.key}
-					label={field.label}
-					value={String(value ?? "none")}
-					data={[
-						{ value: "none", label: "None" },
-						...(catalog.data?.styles.map((s) => ({ value: s.id, label: s.name })) ?? []),
-					]}
-					onChange={(v) => update(field, v ?? "none")}
-					comboboxProps={{ withinPortal: false }}
-				/>
-			)
-		if (field.key === "style_strength" && (!parameters.style || parameters.style === "none")) return null
 		if (field.type === "boolean")
 			return (
 				<Switch
@@ -190,7 +176,10 @@ export function MediaCreateDialog({
 					key={field.key}
 					label={field.label}
 					value={typeof value === "string" ? value : null}
-					data={field.options}
+					data={field.options.map((option) => ({
+						value: option,
+						label: field.optionLabels?.[option] ?? option,
+					}))}
 					searchable
 					clearable
 					onChange={(v) => update(field, v ?? "")}

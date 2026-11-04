@@ -23,32 +23,13 @@ and recipe hash used.
 
 ## Images
 
-The editable `generate-clara-image/recipe.json` defines the default model, model
-sampling defaults, default style and adapter strengths. Initially Krea is the
-default, with Realism Engine 0.7 followed by Penetration Control v4 at 1.0 always enabled and `softwatercolor`
-(Art Deco watercolor) as its default style at strength 1. The `explicit` flag
-is independent of adapter loading; sensitive-media hiding still
-uses `nsfw`. `model` can choose `krea`, `krea-2-turbo-original-fp8`, `krea-lusty` or `krea-wild`.
-`style` chooses an adapter from `styles.json`; its trigger phrase is appended
-without rewriting the scene. `style: "none"` disables styling.
-
-Generation uses text inputs only. To edit an image, use `edit_image` with one
-required `input_path` and an instruction. Width, height, steps, guidance, seed,
-sampler/scheduler, negative prompt and style_strength can override
-the recipe. Seed `-1` means random. See [image generation](images.md).
-
-Call `generate_image` with:
-
-```json
-{
-  "prompt": "Clara reading beside a sunlit window",
-  "style": "retroanime"
-}
-```
-
-The image folder's `tools.json` supplies public schemas and instructions.
-`playbook.js` and `files.mjs` resolve identities, styles, defaults and edit sizing;
-Core handles the private durable render job and saved-image delivery.
+The editable `generate-clara-image/recipe.json` selects models and pipeline
+entrypoints. Current Krea2 scripts, definitions, controls, and backend handling
+live inside that playbook. The generic orchestration freezes the selected files
+and settings for recovery and regeneration. Core executes the pipeline script,
+stores its returned image, and handles attachments and delivery. Tools and the
+media library derive choices from the same playbook definitions. See
+[image generation](images.md) for controls, pipeline replacement, and migration.
 
 ## Videos
 
