@@ -39,14 +39,14 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		expect(first.mcpServers[1]).toMatchObject({
 			name: "songya",
 			command: join(root, ".bin/songya-mcp"),
-			args: ["--store", join(home, ".clara/songya")],
+			args: ["--store", join(home, ".clara/memory")],
 		})
 		const store = join(home, "reviewed-store")
 		configure(store)
 		const saved = configure()
 		expect(saved.mcpServers).toHaveLength(2)
 		expect(saved.mcpServers[1].args).toEqual(["--store", store])
-		expect(existsSync(join(home, ".clara/songya"))).toBe(false)
+		expect(existsSync(join(home, ".clara/memory"))).toBe(false)
 		lease = await acquireMcpPool([saved.mcpServers[1]])
 		expect(lease.states()).toEqual([expect.objectContaining({ name: "songya", status: "available" })])
 		const handle = lease.handles()[0]

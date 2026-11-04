@@ -16,7 +16,7 @@ npm run songya:configure
 
 This preserves other settings and MCP registrations, and adds `songya` with
 the built `.bin/songya-mcp` executable. Its new store defaults to
-`~/.clara/songya`, separate from existing memory collections. An explicit store
+`~/.clara/memory`, separate from existing memory collections. An explicit store
 can be supplied as `npm run songya:configure -- /absolute/path/to/store`;
 rerunning without a path retains the registered store. Restart Clara to load the
 registration. Its ten tools appear under the names `mcp__songya__…`.
