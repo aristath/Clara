@@ -2,7 +2,6 @@ import { contextCall } from "./context-engine.ts"
 import type OpenAI from "openai"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
-const originalMessages = new WeakMap<Message, Message>()
 const references = new WeakMap<Message, MessageReference>()
 export function messageReference(message: Message): MessageReference | undefined {
 	return references.get(message)
@@ -14,11 +13,6 @@ export function tagMessageReference(message: Message, reference: MessageReferenc
 export function inheritMessageReference(source: Message, target: Message): Message {
 	const reference = references.get(source)
 	return reference ? tagMessageReference(target, reference) : target
-}
-
-/** Recover literal content for internal consumers without parsing or trusting header-like user text. */
-export function withoutMessageReference(message: Message): Message {
-	return originalMessages.get(message) ?? message
 }
 
 export interface MessageReference {
@@ -33,12 +27,6 @@ export function messageReasoning(message: Message): string {
 	return message.role === "assistant" && "reasoning" in message && typeof message.reasoning === "string"
 		? message.reasoning
 		: ""
-}
-
-/** Restore the selected response's saved thinking in the model template's native field. */
-export function withNativeReasoning(message: Message): Message {
-	const restored = contextCall<Message | null>("native-reasoning", [message])
-	return restored ? inheritMessageReference(message, { ...message, ...restored } as Message) : message
 }
 
 /** Remove archived reasoning from the model projection; the transcript is unchanged. */
@@ -60,7 +48,6 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 		: message
 
 	tagMessageReference(visible, reference)
-	originalMessages.set(visible, visible)
 	return visible
 }
 
