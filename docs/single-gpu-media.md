@@ -48,8 +48,8 @@ container image `29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db
 to `~/clara-media-cuda/ComfyUI`; do not run its Intel-only OmniXPU plugin on CUDA.
 Krea2 weights and custom nodes are provisioned from its verified bundle by the
 image playbook's `krea2-provision.py`. Weight selection and verification belong
-to that implementation. Historical image stores remain available for saved-media
-migration and explicit deletion cleanup.
+to that implementation. Historical image stores remain available for explicit saved-media deletion
+cleanup.
 Video reuses its existing ComfyUI checkout, GGUF models and reference inputs.
 Only its disposable worker uses the CUDA environment.
 
