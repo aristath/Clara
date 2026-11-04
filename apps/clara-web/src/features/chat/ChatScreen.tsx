@@ -1,4 +1,6 @@
 import { reconnectChatStream, waitForChatReconnect } from "./stream-reconnect"
+import { isChatViewportNearBottom } from "./scroll-follow"
+export { isChatViewportNearBottom } from "./scroll-follow"
 import { live } from "@/live-client"
 import {
 	ClaraApiError,
@@ -1813,13 +1815,6 @@ function readStoredTemperature(): number {
 	if (raw === null || raw.trim() === "") return DEFAULT_TEMPERATURE
 	const stored = Number(raw)
 	return Number.isFinite(stored) && stored >= 0 && stored <= 2 ? stored : DEFAULT_TEMPERATURE
-}
-
-export function isChatViewportNearBottom(
-	viewport: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
-	threshold = 48,
-): boolean {
-	return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= threshold
 }
 
 function loadContextUsageCache(): Record<string, number> {

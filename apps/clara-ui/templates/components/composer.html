@@ -247,6 +247,7 @@
 		x-ref="history"
 		role="log"
 		aria-label="Messages"
+		@scroll.passive="followLatest = isChatViewportNearBottom($event.target)"
 	>
 		<div class="chat-message-stack">
 			<button class="chat-load-more" type="button" x-show="hasEarlier" @click="loadEarlier()">Load more</button>
@@ -513,6 +514,7 @@
 		groupMessageActivities,
 		reconnectChatStream,
 		waitForChatReconnect,
+		isChatViewportNearBottom,
 		observeReadReceipts,
 		live,
 		chatActivityLabel,
@@ -576,6 +578,8 @@
 		assistantId: null,
 		timer: null,
 		visibleCount: 10,
+		followLatest: true,
+		isChatViewportNearBottom,
 		liveIds: new Set(),
 		historyRevision: null,
 		historyLoaded: false,
@@ -938,9 +942,18 @@
 		async init() {
 			this.inputElement = this.$refs.input
 			this.historyElement = this.$refs.history
+			if (typeof ResizeObserver !== "undefined") {
+				this.viewportResize = new ResizeObserver(() => {
+					if (this.followLatest) this.historyElement.scrollTop = this.historyElement.scrollHeight
+				})
+				this.viewportResize.observe(this.historyElement)
+			}
 			this.$watch("session", (session) => {
 				this.$store.voice.observe(session, this.profile)
 				this.prepareCompaction()
+			})
+			this.$watch("selectedId", () => {
+				this.followLatest = true
 			})
 			this.$watch("draft", () => this.persist())
 			this.$watch("attachments", () => this.persist())
@@ -960,6 +973,7 @@
 			}, 1000)
 		},
 		destroy() {
+			this.viewportResize?.disconnect()
 			this.stopReadReceipts?.()
 			clearInterval(this.timer)
 			this.streaming?.abort()
@@ -1076,7 +1090,8 @@
 					this.historyRevision = queue.historyRevision
 					this.historyLoaded = true
 					this.$nextTick(() => {
-						if (firstLoad) this.historyElement.scrollTop = this.historyElement.scrollHeight
+						if (firstLoad || this.followLatest)
+							this.historyElement.scrollTop = this.historyElement.scrollHeight
 						this.syncReadReceipts()
 					})
 				}
@@ -1130,8 +1145,6 @@
 				streamed = normalizeContent(""),
 				lastEventIndex = -1
 			const update = (content, replace = false) => {
-				const viewport = this.historyElement
-				const followBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 150
 				if (controller.signal.aborted || this.session?.locked || this.session?.history_error) return
 				streamed = content
 				this.liveIds.add(targetId)
@@ -1146,7 +1159,7 @@
 					: [...this.messages, row]
 				this.$nextTick(() => {
 					const viewport = this.historyElement
-					if (followBottom) viewport.scrollTop = viewport.scrollHeight
+					if (this.followLatest) viewport.scrollTop = viewport.scrollHeight
 				})
 			}
 			try {

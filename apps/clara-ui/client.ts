@@ -19,6 +19,7 @@ export { groupMessageActivities } from "../clara-web/src/features/chat/messages/
 export { toolCallStatus } from "../clara-web/src/features/chat/messages/tool-status"
 
 export { reconnectChatStream, waitForChatReconnect } from "../clara-web/src/features/chat/stream-reconnect"
+export { isChatViewportNearBottom } from "../clara-web/src/features/chat/scroll-follow"
 export { observeReadReceipts } from "../clara-web/src/features/chat/read-receipts"
 export { readPcm } from "../clara-web/src/features/chat/messages/read-pcm"
 export { bufferedPcm, SPEECH_RECIPE_MIME } from "../../packages/clara-shared/src/speech"
