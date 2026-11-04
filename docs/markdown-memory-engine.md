@@ -24,6 +24,16 @@ registration. Its ten tools appear under the names `mcp__songya__…`.
 MCP results retain structured data alongside text summaries, including request
 keys, record revisions, diagnostics, and continuation offsets.
 
+sōngyā memories and stories require a `user` field; entities and topics are shared
+across users. Clara supplies the current user on sōngyā calls that accept `user`
+when no value was supplied. An explicit user or `user:"all"` is preserved; any
+caller can select anyone. This is filtering, with no added permissions layer.
+New memories/stories default to that user; a change's explicit `fields.user`
+overrides the default. Existing records keep their user unless explicitly changed.
+Splits inherit ownership, and merges inherit it when all sources share a user;
+cross-user merges require an explicit output user. Nothing assigns users to old
+records or migrates existing memory collections.
+
 ## Existing memory integration
 
 This is a developer/operator reference. Clara uses the exact model-facing

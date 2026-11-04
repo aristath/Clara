@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
 import { toolResultToText } from "../tools/types"
+import { runWithUserContext } from "../core/users"
 import { saveProducedAssetBuffer } from "../chat/assets"
 import {
 	callMCPTool,
@@ -30,6 +31,56 @@ beforeEach(() => {
 })
 
 describe("MCP Core integration", () => {
+	it("defaults sōngyā queries to the current user and allows every explicit user selector", async () => {
+		const server = handle("songya", "search_memory", {
+			type: "object",
+			properties: { user: { type: "string" }, text: { type: "string" } },
+		})
+		const input = { text: "coffee" }
+		await Promise.all([
+			runWithUserContext("ari", () => callMCPToolByRawName(server, "search_memory", input)),
+			runWithUserContext("bob", () => callMCPToolByRawName(server, "search_memory", input)),
+		])
+		for (const user of ["ari", "bob"]) {
+			expect(native).toHaveBeenCalledWith(
+				"call",
+				{ generation: "songya", name: "search_memory", args: { text: "coffee", user } },
+				undefined,
+			)
+		}
+		expect(input).toEqual({ text: "coffee" })
+		for (const user of ["all", "other-user"]) {
+			await runWithUserContext("ari", () => callMCPToolByRawName(server, "search_memory", { user }))
+			expect(native).toHaveBeenLastCalledWith(
+				"call",
+				{ generation: "songya", name: "search_memory", args: { user } },
+				undefined,
+			)
+		}
+	})
+	it("leaves shared identities and explicit record ownership unchanged", async () => {
+		const server = handle("songya", "save_memory", {
+			type: "object",
+			properties: { user: { type: "string" }, changes: { type: "array", items: { type: "object" } } },
+		})
+		const changes = [
+			{ kind: "entities", fields: { name: "John" } },
+			{ fields: { user: "bob" }, body: "Bob" },
+		]
+		await runWithUserContext("ari", () => callMCPToolByRawName(server, "save_memory", { changes }))
+		expect(native).toHaveBeenLastCalledWith(
+			"call",
+			{ generation: "songya", name: "save_memory", args: { user: "ari", changes } },
+			undefined,
+		)
+		const source = handle("songya", "read_memory", { type: "object", properties: { id: { type: "string" } } })
+		await runWithUserContext("ari", () => callMCPToolByRawName(source, "read_memory", { id: "another-users-id" }))
+		expect(native).toHaveBeenLastCalledWith(
+			"call",
+			{ generation: "songya", name: "read_memory", args: { id: "another-users-id" } },
+			undefined,
+		)
+	})
 	it("normalizes arguments once without mutating the input", async () => {
 		const schema = {
 			type: "object",

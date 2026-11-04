@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4 // indirect
-	github.com/aristath/songya v0.0.0-20261104053118-ac7f637b92df // indirect
+	github.com/aristath/songya v0.0.0-20261104071210-51c5587d610d // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve/v2 v2.6.1 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
 import type { MCPServerConfig } from "$lib/types/settings"
 import { appRoot } from "../core/app-root"
+import { runWithUserContext } from "../core/users"
 import { acquireMcpPool, shutdownPool } from "./mcp-pool"
 import { callMCPToolByRawName, getMcpToolCatalog } from "./mcp"
 
@@ -57,6 +58,47 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		expect(prepared).toContain('"matches": []')
 		const found = await callMCPToolByRawName(handle, "search_memory", {})
 		expect(found).toContain('"matches": []')
+		const call = async (actor: string, name: string, args: Record<string, unknown>) => {
+			const result = await runWithUserContext(actor, () => callMCPToolByRawName(handle, name, args))
+			expect(typeof result).toBe("string")
+			const text = result as string
+			const envelope = JSON.parse(text.slice(text.indexOf("\n") + 1)) as {
+				data: {
+					refs: Record<string, string>
+					matches: { id: string; user?: string }[]
+					user?: string
+					text?: string
+				}
+			}
+			return envelope.data
+		}
+		const ari = await call("ari", "save_memory", {
+			key: "ari-capture",
+			changes: [
+				{ ref: "john", kind: "entities", fields: { name: "John" } },
+				{ ref: "episode", body: "Ari's coffee with John" },
+				{ ref: "story", kind: "stories" },
+			],
+			stories: [{ story: "$story", members: ["$episode"] }],
+		})
+		const bob = await call("bob", "save_memory", {
+			key: "bob-capture",
+			changes: [{ ref: "episode", body: "Bob's coffee with John" }],
+		})
+		const ariView = await call("ari", "search_memory", {})
+		expect(ariView.matches).toHaveLength(3)
+		expect(ariView.matches.some((match) => match.id === bob.refs.episode)).toBe(false)
+		expect(ariView.matches.find((match) => match.id === ari.refs.john)?.user).toBeUndefined()
+		const bobView = await call("bob", "search_memory", {})
+		expect(bobView.matches).toHaveLength(2)
+		expect(bobView.matches.some((match) => match.id === ari.refs.john)).toBe(true)
+		expect((await call("ari", "search_memory", { user: "all" })).matches).toHaveLength(4)
+		expect((await call("bob", "search_memory", { user: "ari" })).matches).toHaveLength(3)
+		expect(await call("ari", "read_memory", { id: bob.refs.episode })).toMatchObject({
+			user: "bob",
+			text: "Bob's coffee with John",
+		})
+		expect(await call("bob", "compose_story", { id: ari.refs.story })).toMatchObject({ user: "ari" })
 		expect(saved.memoryStore).toEqual(original.memoryStore)
 	} finally {
 		await lease?.release()

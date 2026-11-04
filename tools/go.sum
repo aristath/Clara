@@ -12,6 +12,8 @@ github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4 h1:WO
 github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
 github.com/aristath/songya v0.0.0-20261104053118-ac7f637b92df h1:D7HOs0Mg0RRoII4EkTfaYrYvAleNBt8M8cyhvg5+cb8=
 github.com/aristath/songya v0.0.0-20261104053118-ac7f637b92df/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
+github.com/aristath/songya v0.0.0-20261104071210-51c5587d610d h1:P2PTd0bhQsbhsN0XkupDjqXjqCgOAFVM6ah7CPy+6kk=
+github.com/aristath/songya v0.0.0-20261104071210-51c5587d610d/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=
 github.com/bits-and-blooms/bitset v1.24.2/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
 github.com/blevesearch/bleve/v2 v2.6.1 h1:47vLskRTqxvQEtxVPYHjf5KpOgzD2msslXFjvUQCgWQ=
