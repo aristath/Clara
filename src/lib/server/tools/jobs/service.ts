@@ -168,7 +168,11 @@ export function startToolJobs(): void {
 				await executor.recover(false)
 				await executor.tick()
 				if (Date.now() - (checkpointCleanedAt.get(userId) ?? 0) > 30_000) {
-					;(await import("../../chat/tool-checkpoints")).pruneToolCheckpoints(executor.store)
+					try {
+						;(await import("../../chat/tool-checkpoints")).pruneToolCheckpoints(executor.store)
+					} catch (error) {
+						console.warn("Tool checkpoint cleanup deferred; saved work preserved:", errorMessage(error))
+					}
 					checkpointCleanedAt.set(userId, Date.now())
 				}
 				const events = await import("../../chat/tool-job-failures")

@@ -68,7 +68,8 @@ export class JobFiles {
 		let reply: JobReply<T>
 		try {
 			const request = { op: "job", root: this.root, method, args, now: Date.now() }
-			const query = method === "workflowPlan" ? conversationGuardedQuery : conversationQuery
+			const query =
+				method === "workflowPlan" || method === "toolContext" ? conversationGuardedQuery : conversationQuery
 			reply = query<JobReply<T>>(request)
 			if (reply.restore)
 				reply = query<JobReply<T>>({

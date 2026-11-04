@@ -16,6 +16,20 @@ import { createRunToolExposure } from "./tool-exposure"
 import { runWithUserContext } from "../core/users"
 import { toWireMessages, toPlanningWireMessages, messageParamText } from "./messages"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
+
+it("preserves the original URI encoding and decoding boundary behavior", () => {
+	expect(() => chatToolResultId(1, "\ud800")).toThrow(URIError)
+	expect(chatToolResultId(undefined, "\ud800")).toBeUndefined()
+	expect(parseChatToolResultId("message:1:result:\ud800")).toEqual({ messageId: 1, partId: "\ud800" })
+	expect(parseChatToolResultId("message:1:result:%F0%9F%98%80\ud800%2F")).toEqual({
+		messageId: 1,
+		partId: "😀\ud800/",
+	})
+	for (const suffix of ["%ED%A0%80", "%F0", "%F0😀", "%ZZ", "%80"]) {
+		expect(() => parseChatToolResultId(`message:1:result:${suffix}`)).toThrow("Invalid chat result reference")
+	}
+})
+
 function observation(text: string): { instruction: string; result_id: string; result: string } {
 	return JSON.parse(text) as { instruction: string; result_id: string; result: string }
 }

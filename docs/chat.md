@@ -60,6 +60,13 @@ receipts and attachments survive. The prior recovery checkpoint remains intact i
 saving its replacement fails. Archiving completed jobs retains their checkpoints.
 Missing checkpoints recover from saved queue or transcript references after checking
 the complete job set and conversation ownership, without resubmitting actions.
+The Go conversation owner manages checkpoints, saved-result references, paging,
+acknowledgements, and retention through the existing conversation and job stores.
+Checkpoint views use bounded job summaries; full outputs remain with their
+canonical owner. Acknowledgement records only the versions actually presented.
+Missing accepted jobs or damaged records defer recovery and cleanup rather than
+authorizing another execution or discarding saved work. Interrupted publications
+reconcile against the saved state after worker replacement or Core restart.
 Retry context contains those real observations;
 matching repeated inline actions reuse the original execution, while genuinely
 new actions get separate identities. Unfinished native calls and inline elements

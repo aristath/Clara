@@ -5,8 +5,7 @@ import { hasRunningChatRun, startPersistentChatRun } from "./runner"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import type { ChatRun } from "./run-state"
 import type OpenAI from "openai"
-import { currentUserId } from "../core/users"
-import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
+import { toolResultQuery } from "./tool-results-engine"
 import { COMPLETION_NOTICE } from "../tools/jobs/store"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
 import { getChatRun } from "./run-state"
@@ -38,14 +37,11 @@ export function toolJobResumeMessages(
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	if (!ids.length) return []
 	const store = existingToolJobExecutor()?.store ?? getToolJobStore()
-	const pending = ids.filter((id) => store.getMetadata(id) !== null)
-	if (!pending.length) return []
-	const id = createToolCheckpoint(store, pending, sessionId, currentUserId())
 	return [
 		{
 			role: "system",
 			name: "clara_runtime",
-			content: checkpointMessage(store, id, sessionId, budget),
+			content: toolResultQuery<string>("checkpoint-resume", { ids, sessionId, budget }, store),
 		},
 	]
 }

@@ -18,6 +18,13 @@ Workflow parsing, typed substitution, iteration admission/linkage, worker outcom
 stopping, cancellation, aggregation and MAGI decisions use the same job/queue
 owner and canonical conversation files. Core retains execution and live signals;
 no additional service or durable format is introduced.
+Tool-result references, bounded retrieval, saved-output integrity and retention,
+checkpoint creation/recovery/paging, observed-version acknowledgement, and accepted
+job reuse also use this owner. Checkpoints contain IDs and version observations;
+full results stay in their existing conversation/action records. Core supplies
+authenticated context and live observations and retains execution and notifications.
+Lost replies reconcile existing publications; unavailable accepted jobs and damaged
+records defer recovery or cleanup without resubmitting actions.
 The same owner implements autonomy schedule transitions, due ordering and fairness,
 rest deduplication, completion decisions, session selection/rotation, and private
 Markdown topic operations. Foreground follow-up validation, deduplication,

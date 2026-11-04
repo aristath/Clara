@@ -2,8 +2,6 @@ package chatcontext
 
 import (
 	conversations "github.com/aristath/go-conversations"
-	"math"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -164,37 +162,13 @@ func inlineAction(call *Object, parts []any) *Object {
 	}
 	return r
 }
-func encodeURIComponent(s string) string {
-	r := url.QueryEscape(j.UTF8(s))
-	r = strings.ReplaceAll(r, "+", "%20")
-	return strings.NewReplacer("%21", "!", "%27", "'", "%28", "(", "%29", ")", "%2A", "*", "%7E", "~").Replace(r)
-}
 func resultID(messageID any, partID string) string {
-	if !j.SafeInteger(messageID) || number(messageID) <= 0 {
-		return ""
-	}
-	return "message:" + j.String(messageID) + ":result:" + encodeURIComponent(partID)
+	return conversations.MessageToolResultID(messageID, j.UTF8(partID))
 }
 func previewText(s string, budget float64) string {
-	if math.IsNaN(budget) || budget < 0 {
-		return ""
-	}
-	if float64(len(j.UTF8(s))) <= budget {
-		return s
-	}
-	units := j.CodeUnits(s)
-	end := int(math.Min(float64(len(units)), budget))
-	if end < 0 {
-		end = 0
-	}
-	for float64(len(j.UTF8(j.FromUnits(units[:end])))) > budget {
-		end = int(math.Floor(float64(end) * 0.8))
-	}
-	if end > 0 && units[end-1] >= 0xd800 && units[end-1] <= 0xdbff {
-		end--
-	}
-	return j.FromUnits(units[:end])
+	return conversations.PreviewText(s, budget)
 }
+
 func ActionSummary(result *Object, parts []any, messageID any, retain bool) string {
 	receipt := shortcodeReceipt(result, parts)
 	call := shortcodeOrigin(result, parts)
