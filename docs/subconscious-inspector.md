@@ -77,7 +77,8 @@ The inspector does not assign scores to the quality or meaning of her thinking.
 
 ## Boundaries
 
-Inspection reads existing Markdown, snapshots and runtime records. It does not
+Go conversations selects the stored inspection views from existing Markdown and runtime records.
+Core applies browser authorization and current unlock grants, adds live activity, and reads transient request snapshots. It does not
 initialize/recover sessions, repair job files, execute tools, call a model, mark
 results delivered, change scheduling, or provide editing or continuation controls. The separate
 master switch controls whether new private and autonomy runs may start.

@@ -1,328 +1,128 @@
-import type {
-	InspectedJob,
-	InspectedSession,
-	InspectedRun,
-	SubconsciousDetail,
-	InspectedJobDetail,
-} from "@clara/shared"
+import type { InspectedSession, InspectedRun, SubconsciousDetail, InspectedJobDetail } from "@clara/shared"
 import { authenticatedUserIdFromCookies } from "../core/auth"
-import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
+import { DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
 import { CLARA_SCOPE_ID } from "../core/paths"
 import { error, type RequestEvent } from "../http-kit"
-import { FileChatStore, chatsDirectory } from "../chat/file-store"
-import {
-	isInnerThoughtMetadata,
-	parseAutonomySessionMetadata,
-	parseWorkerSessionMetadata,
-	isInternalSessionMetadata,
-} from "../chat/internal-sessions"
-import { sessionIsLocked } from "../chat/privacy"
+import { chatsDirectory, ChatFileError } from "../chat/file-store"
+import { conversationStateQuery } from "../chat/state-engine.ts"
+import { unlockedSessionIds } from "../chat/privacy"
 import { readContextSnapshot } from "../chat/context-snapshot"
 import { recentActivity } from "../observability/activity"
 import { getChatRun } from "../chat/run-state"
-import { parseJob, jobId } from "../tools/jobs/records"
-import type { QueueRow } from "../chat/queue-store"
-import type { JobRecord } from "../tools/jobs/model"
-import type { FileChatMetadata, MarkdownChat } from "../chat/markdown"
-import type { FileRunRecord } from "../observability/chat-run-history"
-import type { RunViewEvent } from "../observability/runs-view"
-import type { InnerThought } from "../inner-voice/store"
-import { autonomySchedules } from "../autonomy/schedule"
 
-// Deliberately bypass chatStore() recovery and job-store initialization/repair.
-const stores = new Map<string, FileChatStore>()
-function files(user = CLARA_SCOPE_ID) {
-	const path = chatsDirectory(user)
-	let store = stores.get(path)
-	if (!store) {
-		store = new FileChatStore(path, user)
-		stores.set(path, store)
-	}
-	return store
-}
 export async function authorizeInspector(event: RequestEvent): Promise<void> {
 	const user = await authenticatedUserIdFromCookies(event.cookies)
 	if (!user) error(401, "Login required")
 	if (user !== DEFAULT_USER_ID) error(403, "Subconscious inspection is available only to the primary account")
 }
-const validId = (id: string) => /^[a-zA-Z0-9_-]{1,180}$/.test(id)
-function kind(metadata: FileChatMetadata, visited = new Set<string>()): InspectedSession["kind"] | null {
-	if (visited.has(metadata.id)) return null
-	visited.add(metadata.id)
-	const meta = JSON.stringify(metadata.meta)
-	if (isInnerThoughtMetadata(meta)) return "thought"
-	const autonomy = parseAutonomySessionMetadata(meta)
-	if (autonomy?.system.autonomyKind === "generic" && autonomy.system.ownerUserId === CLARA_SCOPE_ID) return "autonomy"
-	const worker = parseWorkerSessionMetadata(meta)
-	if (worker?.system.ownerUserId === CLARA_SCOPE_ID && worker.system.parentSessionId) {
-		const parent = files().readArchive(worker.system.parentSessionId)
-		if (parent && kind(parent.metadata, visited)) return "worker"
-	}
-	return null
-}
-function session(id: string): MarkdownChat {
-	if (!validId(id)) error(404, "Private session not found")
-	const chat = files().read(id)
-	if (!chat || !kind(chat.metadata)) error(404, "Private session not found")
-	if (sessionIsLocked({ ...chat.metadata, meta: JSON.stringify(chat.metadata.meta) }, CLARA_SCOPE_ID, files()))
-		error(423, "Private session is locked")
-	return chat
-}
-function source(chat: MarkdownChat): InspectedSession["source"] {
-	const state = chat.metadata.meta.innerThought as InnerThought | undefined
-	if (!state?.source) return null
-	if (state.source.userId !== DEFAULT_USER_ID) return { status: "inaccessible" }
+/** Native reads never enter chat or job recovery. Scope and grants come only from Core. */
+function query<T>(command: string, id?: string, key?: string): T {
+	let result: T | { error: string; status: number }
 	try {
-		const row = files(DEFAULT_USER_ID).session(state.source.sessionId)
-		if (!row) return { status: "missing" }
-		if (isInternalSessionMetadata(row.meta) || sessionIsLocked(row, DEFAULT_USER_ID, files(DEFAULT_USER_ID)))
-			return { status: "inaccessible" }
-		return { status: "available", id: row.id, name: row.name, archived: row.archived_at !== null }
-	} catch {
-		return { status: "inaccessible" }
+		result = conversationStateQuery("inspect", {
+			command,
+			id,
+			key,
+			directory: chatsDirectory(CLARA_SCOPE_ID),
+			sourceDirectory: chatsDirectory(DEFAULT_USER_ID),
+			scheduleDirectory: userDataDir(CLARA_SCOPE_ID),
+			primaryUserId: DEFAULT_USER_ID,
+			unlocked: {
+				[CLARA_SCOPE_ID]: unlockedSessionIds(CLARA_SCOPE_ID),
+				[DEFAULT_USER_ID]: unlockedSessionIds(DEFAULT_USER_ID),
+			},
+		})
+	} catch (cause) {
+		if (cause instanceof Error && (cause as Error & { historyError?: string }).historyError)
+			throw new ChatFileError((cause as Error & { historyError: string }).historyError, cause)
+		throw cause
 	}
+	if (result && typeof result === "object" && "error" in result && "status" in result)
+		error(result.status, result.error)
+	return result
 }
-function summary(chat: MarkdownChat): InspectedSession {
-	const m = chat.metadata,
-		state = m.meta.innerThought as InnerThought | undefined
-	return {
-		id: m.id,
-		name: m.name,
-		kind: kind(m)!,
-		createdAt: m.created_at,
-		updatedAt: m.updated_at,
-		archivedAt: m.archived_at,
-		status:
-			runWithUserContext(CLARA_SCOPE_ID, () => getChatRun(null, m.id))?.status === "running"
-				? "running"
-				: (state?.status ?? (m.archived_at !== null ? "archived" : "available")),
-		pauseReason: state?.pauseReason ?? null,
-		source: source(chat),
-	}
+function withLiveStatus(session: InspectedSession): InspectedSession {
+	return runWithUserContext(CLARA_SCOPE_ID, () => getChatRun(null, session.id))?.status === "running"
+		? { ...session, status: "running" }
+		: session
 }
 export function inspectorSessions() {
-	const warnings: string[] = []
-	const sessions: InspectedSession[] = []
-	for (const row of files().sessions()) {
-		try {
-			const chat = files().readArchive(row.id)
-			if (!chat) continue
-			const type = kind(chat.metadata)
-			if (!type || type === "worker") continue
-			if (sessionIsLocked(row, CLARA_SCOPE_ID, files())) continue
-			sessions.push(summary(chat))
-		} catch {
-			warnings.push("A private conversation is unreadable; its files have not been changed.")
-		}
-	}
-	return {
-		sessions: sessions.sort(
-			(a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id),
-		),
-		warnings,
-	}
-}
-function jobs(warnings: string[]): JobRecord[] {
-	return files()
-		.list()
-		.flatMap((chat) =>
-			[chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})].flatMap((items) =>
-				Object.values(items).flatMap((action) => {
-					try {
-						return [parseJob(action.meta)]
-					} catch {
-						warnings.push("An action record is unavailable.")
-						return []
-					}
-				}),
-			),
-		)
-}
-function jobSummary(job: JobRecord): InspectedJob {
-	return {
-		id: job.id,
-		name: job.name,
-		sessionId: job.owner.sessionId!,
-		status: job.status,
-		createdAt: job.createdAt,
-		updatedAt: job.updatedAt,
-		deliveredAt: job.deliveredAt,
-		outcome: job.summary.outcomePreview,
-		eventStatus: job.event?.status ?? null,
-	}
-}
-interface SavedResult {
-	id: string
-	sessionId: string
-	content: string
-	sizeBytes: number
-	expiresAt: number
-}
-function savedResults(id: string, _warnings: string[]) {
-	return Object.values(files().read(id)?.state?.results ?? {}) as SavedResult[]
+	const result = query<{ sessions: InspectedSession[]; warnings: string[] }>("sessions")
+	return { ...result, sessions: result.sessions.map(withLiveStatus) }
 }
 export function inspectorDetail(id: string): SubconsciousDetail {
-	const chat = session(id),
-		warnings: string[] = []
-	const own = summary(chat)
-	const root = files().directory
-	const ownJobRecords = jobs(warnings).filter((j) => j.owner.userId === CLARA_SCOPE_ID && j.owner.sessionId === id)
-	const runs: InspectedRun[] = (Object.values(chat.state?.runs ?? {}) as FileRunRecord[])
-		.filter((r) => r.refId === id)
-		.map((r) => {
-			const saved: RunViewEvent[] = []
-			const live = runWithUserContext(CLARA_SCOPE_ID, () => getChatRun(r.id, id))
-			const activityAll = recentActivity().filter(
-				(e) => e.event.userId === CLARA_SCOPE_ID && e.event.sessionId === id && e.event.runId === r.id,
-			)
-			const activity = activityAll.filter((e) => e.type !== "llm.token")
-			let phase: string | null = null
-			if (r.status === "running") {
-				phase = "Run marked running; live phase unavailable"
-				if (live?.status === "running") {
-					const request = activity.findLast((e) => e.type === "llm.request.started")
-					const finished = activity.findLast((e) => e.type === "llm.request.finished")
-					const token = activityAll.findLast((e) => e.type === "llm.token" || e.type === "llm.first_token")
-					const captured = readContextSnapshot(root, id)
-					const generated =
-						token &&
-						(!request || token.seq > request.seq) &&
-						(!finished || token.seq > finished.seq) &&
-						(captured?.runId !== r.id ||
-							captured.requestIndex !== token.event.requestIndex ||
-							Date.parse(token.ts) >= captured.capturedAt)
-					if (request && (!finished || request.seq > finished.seq)) {
-						phase = generated
-							? "Generating"
-							: captured?.runId === r.id &&
-								  captured.requestIndex === request.event.requestIndex &&
-								  captured.capturedAt >= Date.parse(request.ts)
-								? "Waiting for first token (inference queue or prefill)"
-								: "Waiting for inference (admission or first token)"
-					} else if (generated) phase = "Generating"
-					else if (
-						ownJobRecords.some(
-							(job) => job.owner.runId === r.id && ["queued", "running", "pending"].includes(job.status),
-						)
-					)
-						phase = "Waiting for tools or background work"
-					else phase = live.phase === "preparing" ? "Preparing context" : "Between model requests"
-				}
+	const { pendingRunIds, ...detail } = query<
+		Omit<SubconsciousDetail, "runs"> & { runs: Omit<InspectedRun, "phase" | "events">[]; pendingRunIds: string[] }
+	>("detail", id)
+	const root = chatsDirectory(CLARA_SCOPE_ID)
+	const runs: InspectedRun[] = detail.runs.map((r) => {
+		const live = runWithUserContext(CLARA_SCOPE_ID, () => getChatRun(r.id, id))
+		const activityAll = recentActivity().filter(
+			(e) => e.event.userId === CLARA_SCOPE_ID && e.event.sessionId === id && e.event.runId === r.id,
+		)
+		const activity = activityAll.filter((e) => e.type !== "llm.token")
+		let phase: string | null = null
+		if (r.status === "running") {
+			phase = "Run marked running; live phase unavailable"
+			if (live?.status === "running") {
+				const request = activity.findLast((e) => e.type === "llm.request.started")
+				const finished = activity.findLast((e) => e.type === "llm.request.finished")
+				const token = activityAll.findLast((e) => e.type === "llm.token" || e.type === "llm.first_token")
+				const captured = readContextSnapshot(root, id)
+				const generated =
+					token &&
+					(!request || token.seq > request.seq) &&
+					(!finished || token.seq > finished.seq) &&
+					(captured?.runId !== r.id ||
+						captured.requestIndex !== token.event.requestIndex ||
+						Date.parse(token.ts) >= captured.capturedAt)
+				if (request && (!finished || request.seq > finished.seq)) {
+					phase = generated
+						? "Generating"
+						: captured?.runId === r.id &&
+							  captured.requestIndex === request.event.requestIndex &&
+							  captured.capturedAt >= Date.parse(request.ts)
+							? "Waiting for first token (inference queue or prefill)"
+							: "Waiting for inference (admission or first token)"
+				} else if (generated) phase = "Generating"
+				else if (pendingRunIds.includes(r.id)) phase = "Waiting for tools or background work"
+				else phase = live.phase === "preparing" ? "Preparing context" : "Between model requests"
 			}
-			return {
-				id: r.id,
-				status: r.status,
-				createdAt: r.createdAt,
-				updatedAt: r.updatedAt,
-				error: r.error,
-				phase,
-				events: [
-					...(Array.isArray(saved)
-						? saved.map(({ eventType, createdAt, payload }) => ({
-								eventType,
-								createdAt,
-								payload,
-								source: "saved" as const,
-							}))
-						: []),
-					...activity.map((e) => ({
-						eventType: e.type,
-						createdAt: Date.parse(e.ts),
-						payload: e.event,
+		}
+		return {
+			id: r.id,
+			status: r.status,
+			createdAt: r.createdAt,
+			updatedAt: r.updatedAt,
+			error: r.error,
+			phase,
+			events: [
+				...activity.map((e) => ({
+					eventType: e.type,
+					createdAt: Date.parse(e.ts),
+					payload: e.event,
+					source: "live" as const,
+				})),
+				...(live?.streamEvents
+					.filter((e) => e.type === "context")
+					.map((e) => ({
+						eventType: "context usage",
+						createdAt: live.updatedAt,
+						payload: e,
 						source: "live" as const,
-					})),
-					...(live?.streamEvents
-						.filter((e) => e.type === "context")
-						.map((e) => ({
-							eventType: "context usage",
-							createdAt: live.updatedAt,
-							payload: e,
-							source: "live" as const,
-						})) ?? []),
-				],
-			}
-		})
-		.sort((a, b) => a.createdAt - b.createdAt)
-	const children: InspectedSession[] = []
-	for (const row of files().sessions()) {
-		const worker = parseWorkerSessionMetadata(row.meta)
-		if (worker?.system.parentSessionId !== id) continue
-		try {
-			children.push(summary(session(row.id)))
-		} catch {
-			warnings.push("A delegated session is unavailable.")
+					})) ?? []),
+			],
 		}
-	}
-	const ownJobs = ownJobRecords.map(jobSummary).sort((a, b) => a.createdAt - b.createdAt)
-	const queue = (Object.values(chat.state?.queue ?? {}) as QueueRow[])
-		.filter((row) => row.session_id === id)
-		.map((row) => ({ id: row.id, status: row.status, runId: row.run_id, error: row.error }))
-	let schedule: SubconsciousDetail["schedule"] = null
-	if (own.kind === "autonomy" && own.archivedAt === null) {
-		try {
-			const row = autonomySchedules.read({
-				kind: "generic",
-				userId: CLARA_SCOPE_ID,
-				topic: parseAutonomySessionMetadata(JSON.stringify(chat.metadata.meta))?.system.topic,
-			})
-			if (row)
-				schedule = {
-					nextWakeAt: row.nextWakeAt,
-					completedAt: row.completedAt,
-					lastRestMinutes: row.lastRestMinutes,
-				}
-		} catch {
-			warnings.push("The autonomy schedule is unavailable.")
-		}
-	}
-	let contribution: SubconsciousDetail["contribution"] = null
-	if (own.source?.status === "available" && own.source.id) {
-		const origin = files(DEFAULT_USER_ID).readArchive(own.source.id)
-		const entries = origin?.metadata.meta.innerContributions
-		if (Array.isArray(entries)) {
-			const entry = entries.find((e: unknown) => !!e && typeof e === "object" && "id" in e && e.id === id) as
-				| { text?: unknown; createdAt?: unknown }
-				| undefined
-			if (typeof entry?.text === "string" && typeof entry.createdAt === "number")
-				contribution = { text: entry.text, createdAt: entry.createdAt }
-		}
-	}
-	return {
-		session: own,
-		messages: chat.messages.map(({ compact: _compact, actions: _actions, ...message }) => message),
-		runs,
-		jobs: ownJobs,
-		children,
-		queue,
-		schedule,
-		contribution,
-		results: savedResults(id, warnings).map(({ id, sizeBytes, expiresAt }) => ({ id, sizeBytes, expiresAt })),
-		warnings: [...new Set(warnings)],
-	}
+	})
+	return { ...detail, session: withLiveStatus(detail.session), children: detail.children.map(withLiveStatus), runs }
 }
 export function inspectorContext(id: string) {
-	session(id)
-	return { snapshot: readContextSnapshot(files().directory, id) }
+	query("admit", id)
+	return { snapshot: readContextSnapshot(chatsDirectory(CLARA_SCOPE_ID), id) }
 }
 export function inspectorJob(id: string, key: string): InspectedJobDetail {
-	session(id)
-	if (!jobId(key)) error(404, "Job not found")
-	const chat = session(id)
-	const action = [chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})]
-		.map((items) => items[key])
-		.find(Boolean)
-	if (!action) error(404, "Job unavailable")
-	const job = parseJob(action.meta)
-	if (job.id !== key || job.owner.userId !== CLARA_SCOPE_ID || job.owner.sessionId !== id) error(404, "Job not found")
-	const args = action.payloads["args.json"]?.value ?? null
-	const result = action.payloads["result.json"]?.value ?? null
-	return { record: job, job: jobSummary(job), arguments: args, result, resultAvailable: result !== null }
+	return query("job", id, key)
 }
-
-export function inspectorResult(id: string, key: string) {
-	session(id)
-	if (!validId(key)) error(404, "Result not found")
-	const row = files().read(id)?.state?.results?.[key] as SavedResult | undefined
-	if (row?.id !== key || row.sessionId !== id || typeof row.content !== "string") error(404, "Result not found")
-	return { content: row.content }
+export function inspectorResult(id: string, key: string): { content: string } {
+	return query("result", id, key)
 }

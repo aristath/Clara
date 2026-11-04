@@ -90,6 +90,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "inspect":
+		return a.inspect()
 	case "notification":
 		return a.notification()
 	case "queue":

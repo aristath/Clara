@@ -35,6 +35,9 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
   filesystem operations to the shared [storage package](../packages/storage).
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
   streams, steering, assets, search, rolling context, and recovery.
+- [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
+  of private sessions. Go conversations selects stored data; Core retains unlock grants,
+  live activity and transient request snapshots.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): Core adapters and prompt rendering for
   [Go instructions](../packages/instructions), which owns agents, skills, frontmatter,

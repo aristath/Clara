@@ -197,3 +197,30 @@ Core uses the existing worker asynchronously, retaining timers and LLM/MAGI work
 TypeScript predecessor fixture checks exact CLI results and canonical bytes;
 recovery tests cover stale observations, partial acknowledgement, real worker
 loss, owning-process restart and concurrent synchronous/asynchronous replies.
+
+## Subconscious inspection
+
+The conversation owner selects read-only private session summaries and detail
+views, including stored runs, actions, queues, saved results, source provenance,
+returned contributions and topic-specific autonomy schedules. It reuses native
+session classification, canonical readers and action ownership checks. Inconsistent
+action/result ownership is reported without exposing another session's records.
+
+Core supplies trusted process-local unlock grants and retains browser authorization,
+live status/activity enrichment and transient exact-request snapshots. The native
+admission query for context inspection returns no transcript. Stored views use one
+native request and reuse reads within that request; there is no inspection cache
+or additional storage. Global action validation retains existing warning behavior.
+
+Queries never initialize or repair stores, recover runs, confirm publications,
+acknowledge results, write files, or invoke inference/tools. Existing native guards
+retain directory identity and schedule availability through worker replacement;
+unavailable storage cannot become an empty successful listing. Schedule observations
+remain unconfirmed so the regular schedule owner can still perform its durability work.
+
+`testdata/inspector-predecessor.json` captures 76 actual TypeScript reads from
+`005302c295d66763c7e77b23dc6bcb6747c18163`, with 29 deduplicated canonical fixture
+states. Adapter comparisons include complete results/errors, live context and
+phase observations, exact payloads and unchanged canonical bytes. Fault tests
+kill the actual Go worker before/after a reply and the owning Node process, then
+verify read-only continuation. Native race tests cover shared readers and guards.
