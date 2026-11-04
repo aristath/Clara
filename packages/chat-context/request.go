@@ -18,6 +18,8 @@ func Run(q *Object) *Object {
 	var value any
 	var err error
 	switch text(q.Get("op")) {
+	case "message-projection":
+		value = ProjectMessages(object(arg(0)))
 	case "estimate":
 		value = Estimate(array(arg(0)), array(arg(1)), text(arg(2)))
 	case "margin":

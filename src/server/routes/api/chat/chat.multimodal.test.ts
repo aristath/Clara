@@ -31,7 +31,7 @@ vi.mock("node:fs/promises", async () => {
 	}
 })
 
-const { modelSupportsMultimodalInput, toOpenAIMessage } = await import("$lib/server/chat/messages")
+const { modelSupportsMultimodalInput, toWireMessages } = await import("$lib/server/chat/messages")
 
 describe("chat multimodal conversion", () => {
 	it("recognizes qwen multimodal model aliases", () => {
@@ -46,7 +46,7 @@ describe("chat multimodal conversion", () => {
 	})
 
 	it("includes local asset paths for image editing tools", async () => {
-		const msg = await toOpenAIMessage({
+		const [msg] = await toWireMessages({
 			role: "user",
 			content: {
 				version: 1,
@@ -67,7 +67,7 @@ describe("chat multimodal conversion", () => {
 	})
 
 	it("adds native image guidance for qwen3.6-27b models", async () => {
-		const msg = await toOpenAIMessage(
+		const [msg] = await toWireMessages(
 			{
 				role: "user",
 				content: {

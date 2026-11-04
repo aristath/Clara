@@ -7,7 +7,7 @@ import type { ExternalContextPart, ImagePart } from "@clara/shared"
 import type { HttpBindings } from "@hono/node-server"
 import { getAsset, getAssetLocalPath, listAssets } from "$lib/server/chat/assets"
 import { mediaCatalog } from "$lib/server/chat/media-catalog"
-import { toOpenAIMessage } from "$lib/server/chat/messages"
+import { toWireMessages } from "$lib/server/chat/messages"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { runWithUserContext, userDataDir } from "$lib/server/core/users"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
@@ -102,7 +102,7 @@ describe("chat attachment upload API", () => {
 		const bytes = Buffer.from("private video")
 		const upload = await asUser(() => POST({ request: request("clip.mp4", "video/mp4", [bytes]) } as never))
 		const part = (await upload.json()) as ExternalContextPart & { uri: string }
-		const message = await asUser(() => toOpenAIMessage({ role: "user", content: { version: 3, parts: [part] } }))
+		const [message] = await asUser(() => toWireMessages({ role: "user", content: { version: 3, parts: [part] } }))
 		if (!Array.isArray(message.content)) throw new Error("Expected native video input")
 		const video = message.content.find((p) => "video_url" in p) as unknown as { video_url: { url: string } }
 		const url = new URL(video.video_url.url)
