@@ -12,6 +12,8 @@ interface Reply<T> {
 	changed?: boolean
 	retry?: boolean
 	storage?: boolean
+	conflict?: boolean
+	historyError?: string
 	numbers?: SpecialNumber[]
 }
 let guard: unknown
@@ -50,6 +52,8 @@ export function conversationStateQuery<T>(
 		throw Object.assign(new Error(reply.error), {
 			errno: reply.errno,
 			storage: reply.storage,
+			conflict: reply.conflict,
+			historyError: reply.historyError,
 			code: reply.errno === undefined ? undefined : getSystemErrorName(reply.errno),
 		})
 	return decodeGoValues(reply).value

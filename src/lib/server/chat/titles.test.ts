@@ -2,14 +2,7 @@ import { testChatFiles, fixtureSession, fixtureSessionChange, fixtureMessage } f
 import type OpenAI from "openai"
 import { describe, expect, it, vi } from "vitest"
 import { serializeContent, textContent } from "$lib/types/chat"
-import {
-	assignFallbackChatTitle,
-	cleanGeneratedChatTitle,
-	fallbackChatTitle,
-	generateChatTitle,
-	repairPendingChatTitles,
-	shouldWaitForChatTitle,
-} from "./titles"
+import { generateChatTitle, repairPendingChatTitles } from "./titles"
 
 function openingConversation() {
 	const store = testChatFiles()
@@ -52,7 +45,9 @@ describe("chat titles", () => {
 		fixtureSession(store, "chat-1", "New chat", 1, 1, null)
 		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 
-		assignFallbackChatTitle(store, "chat-1", "Investigate the Android notification delivery delay")
+		store.appendMessage("chat-1", "user", "Investigate the Android notification delivery delay", {
+			fallbackTitle: true,
+		})
 
 		expect(store.session("chat-1")).toMatchObject({
 			name: "Investigate the Android notification delivery delay",
@@ -74,7 +69,7 @@ describe("chat titles", () => {
 
 	it("stores a concise generated name after the opening exchange", async () => {
 		const store = openingConversation()
-		assignFallbackChatTitle(store, "chat-1", "Help me plan a quiet three-day trip to Naxos")
+		repairPendingChatTitles(store)
 		const client = completionClient("Naxos Three-Day Trip Planning")
 
 		const title = await generateChatTitle({
@@ -98,7 +93,7 @@ describe("chat titles", () => {
 
 	it("never overwrites a manual rename made while generation is running", async () => {
 		const store = openingConversation()
-		assignFallbackChatTitle(store, "chat-1", "Help me plan a quiet three-day trip to Naxos")
+		repairPendingChatTitles(store)
 		let resolve!: (title: string) => void
 		const pendingTitle = new Promise<string>((done) => {
 			resolve = done
@@ -127,7 +122,7 @@ describe("chat titles", () => {
 		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 		fixtureMessage(store, "chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
 		fixtureMessage(store, "chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
-		assignFallbackChatTitle(store, "chat-1", "Hey Clara!")
+		repairPendingChatTitles(store)
 		const client = completionClient("Kitchen Renovation Budget")
 
 		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBeNull()
@@ -158,12 +153,19 @@ describe("chat titles", () => {
 		})
 	})
 
-	it("normalizes model formatting and keeps fallback titles compact", () => {
-		expect(cleanGeneratedChatTitle('### Chat title: "Android Notification Reliability"')).toBe(
-			"Android Notification Reliability",
-		)
-		expect(fallbackChatTitle("A very long request ".repeat(10)).length).toBeLessThanOrEqual(72)
-		expect(shouldWaitForChatTitle("Good morning! ")).toBe(true)
-		expect(shouldWaitForChatTitle("Good morning, review my calendar")).toBe(false)
+	it("normalizes model formatting and keeps fallback titles compact", async () => {
+		const store = testChatFiles()
+		fixtureSession(store, "chat-1", "New chat")
+		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
+		store.appendMessage("chat-1", "user", "A very long request ".repeat(10), { fallbackTitle: true })
+		expect(store.session("chat-1")!.name.length).toBeLessThanOrEqual(72)
+		expect(
+			await generateChatTitle({
+				store,
+				sessionId: "chat-1",
+				model: "fixture",
+				client: completionClient('### Chat title: "Android Notification Reliability"'),
+			}),
+		).toBe("Android Notification Reliability")
 	})
 })

@@ -33,6 +33,13 @@ function revisionOffset(name: string, label: string): number {
 }
 function normalizeSourceMessage(message: FileChatMessage) {
 	message.content = normalizeContent(message.content)
+	if (message.request_id?.startsWith("mutation:")) {
+		// Native append now gives the steer its own replay identity. The full
+		// user row remains compared against the unchanged run predecessor.
+		expect(message.role).toBe("user")
+		expect(message.request_id).toMatch(/^mutation:uuid[1-9]\d*$/)
+		delete message.request_id
+	}
 	if (message.request_id?.startsWith("run:run:after:")) {
 		expect(message.request_id).toMatch(/^run:run:after:[1-9]\d*$/)
 		delete message.request_id

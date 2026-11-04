@@ -21,7 +21,7 @@ vi.mock("../tools/jobs/runtime-store", () => ({
 }))
 import { runInnerThoughtTick } from "./service"
 import { chatStore } from "../chat/file-store"
-import { fixtureSession } from "../chat/file-test-support"
+import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
 import { normalizeContent } from "@clara/shared"
 import { startThought, thoughtState, returnThought, resumeThought } from "./store"
 import * as bridge from "../chat/conversation-engine"
@@ -33,7 +33,7 @@ beforeEach(() => {
 	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
 	mocks.start.mockReset()
 	mocks.pending = false
-	for (const user of ["ari", "clara"]) for (const s of chatStore(user).sessions()) chatStore(user).delete(s.id)
+	for (const user of ["ari", "clara"]) resetTestChatFiles(chatStore(user))
 	fixtureSession(chatStore("ari"), "source")
 	const messageId = chatStore("ari").appendMessage("source", "assistant", {
 		version: 1,

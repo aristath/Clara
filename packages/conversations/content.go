@@ -6,6 +6,41 @@ import (
 	"strings"
 )
 
+func displayChatContent(value any) string {
+	return displayChatText(queueContent(value))
+}
+
+// Display text shared by titles and notifications; tool/context bodies stay hidden.
+func displayChatText(content *Object) string {
+	parts := []string{}
+	for _, value := range arr(content.Get("parts")) {
+		part := obj(value)
+		kind := str(part.Get("type"))
+		switch kind {
+		case "tool_call", "tool_result", "external_context":
+			continue
+		case "text":
+			parts = append(parts, str(part.Get("text")))
+		default:
+			label := part.Get("filename")
+			if kind == "image" && truth(part.Get("alt")) {
+				label = part.Get("alt")
+			}
+			if !truth(label) {
+				label = kind
+			}
+			title := "Image"
+			if kind == "audio" {
+				title = "Audio"
+			} else if kind == "video" {
+				title = "Video"
+			}
+			parts = append(parts, "["+title+": "+jsonvalue.String(label)+"]")
+		}
+	}
+	return jsonvalue.Trim(strings.Join(parts, "\n"))
+}
+
 func isSpeech(r *Object) bool {
 	return isString(r.Get("language")) && (jsonvalue.String(r.Get("mode")) == "custom" || jsonvalue.String(r.Get("mode")) == "design" || jsonvalue.String(r.Get("mode")) == "clone")
 }

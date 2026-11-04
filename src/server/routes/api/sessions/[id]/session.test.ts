@@ -1,5 +1,6 @@
 import { fixtureSession, fixtureSessionChange, fixtureMessage } from "../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
+import * as bridge from "$lib/server/chat/conversation-engine"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createRunToolExposure } from "$lib/server/chat/tool-exposure"
 import { toolResultToText } from "$lib/server/tools/types"
@@ -395,13 +396,19 @@ it("requires unlocking before changing voice controls and hides private chat voi
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
 })
-it("rolls back the old chat's listening change if enabling the new chat fails", async () => {
+it("keeps saved listening focus when the native transfer fails before publication", async () => {
 	fixtureSession(files, "switch-failure", "Second", 1000, 1000, null)
 	await PUT(makeEvent({ listening_mode: "wake" }))
-	const write = files.write.bind(files)
-	const reject = vi.spyOn(files, "write").mockImplementation((chat) => {
-		if (chat.metadata.id === "switch-failure") throw new Error("fixture write failure")
-		return write(chat)
+	const query = bridge.conversationQuery
+	const reject = vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
+		if (
+			request.op === "autonomy" &&
+			request.action === "mutation" &&
+			request.command === "session-update" &&
+			request.sessionId === "switch-failure"
+		)
+			throw new Error("fixture write failure")
+		return query(request)
 	})
 	try {
 		await expect(PUT(makeEvent({ listening_mode: "always-on" }, "switch-failure"))).rejects.toThrow(

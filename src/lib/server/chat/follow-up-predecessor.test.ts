@@ -20,7 +20,7 @@ vi.mock("./runner", async () => {
 })
 import { runWithUserContext, userDataDir } from "../core/users"
 import { chatStore } from "./file-store"
-import { fixtureSession, fixtureFollowUp } from "./file-test-support"
+import { fixtureSession, fixtureFollowUp, fixtureMessage } from "./file-test-support"
 import { createPersistentChatRun, emitRunParts, finishRun } from "./run-state"
 import { followUpSeconds, requestFollowUp, runFollowUpTick, followUpAvailable } from "./follow-ups"
 import { readFollowUp, followUpSourceHash } from "./follow-up-store"
@@ -73,7 +73,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 	}
 	function source() {
 		fixtureSession(chatStore(), "chat", "A conversation", 1000)
-		chatStore().appendMessage("chat", "user", normalizeContent("Give me a moment."))
+		fixtureMessage(chatStore(), "chat", "user", "Give me a moment.", Date.now())
 		const run = createPersistentChatRun("chat", "source-run")
 		emitRunParts(run, [{ type: "text", text: "Take your time. Ελληνικά 🌿" }])
 		return run
@@ -270,6 +270,12 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					reductions[row.name],
 				)
 				chat.metadata.revision = current.metadata.revision
+				if (row.name === "reply") {
+					const reply = chat.messages.at(-1)!
+					expect(reply).toMatchObject({ id: 4, role: "user", content: normalizeContent("I am back") })
+					expect(current.messages.at(-1)!.request_id).toBe("mutation:uuid1")
+					reply.request_id = "mutation:uuid1"
+				}
 				if (row.name === "normalization") {
 					expect(chat.messages[1].content.parts).toEqual([])
 					chat.messages[1].content = normalizeContent("Take your time. Ελληνικά 🌿")

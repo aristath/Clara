@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, statSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
 	compactContextMessages,
@@ -193,7 +193,8 @@ describe("derived context view", () => {
 		const next = fixtureMessage(files, "chat", "user", "new message ".repeat(12))
 		await prepare(files, next)
 		files.delete("chat")
-		expect(existsSync(files.path("chat"))).toBe(false)
+		expect(files.read("chat")).toBeNull()
+		expect(readFileSync(files.path("chat"), "utf8")).not.toContain("new message")
 	})
 	it("treats damaged and stale copies as unavailable and permits safe context budget eviction", async () => {
 		const files = testChatFiles()

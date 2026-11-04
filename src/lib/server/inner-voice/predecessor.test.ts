@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
-import { normalizeContent } from "@clara/shared"
 import { chatStore } from "../chat/file-store"
-import { fixtureSession } from "../chat/file-test-support"
+import { fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
 import { innerVoiceTools } from "../tools/inner-voice"
 import { innerObservations, returnThought, sourcePrompt, startThought, thoughtState, updateThought } from "./store"
@@ -24,19 +23,25 @@ it("preserves the captured TypeScript private-thought lifecycle and canonical fi
 		privateFiles = chatStore("clara")
 	const text = "  A thought café α🐶\nwith its original formatting.  "
 	fixtureSession(source, "source", "Original conversation", now)
-	source.appendMessage("source", "user", normalizeContent("Private surrounding context."))
-	const message = source.appendMessage("source", "assistant", {
-		version: 1,
-		parts: [
-			{
-				type: "tool_call",
-				id: "sc_capture",
-				name: "inner_thought_start",
-				args: JSON.stringify({ content: text }),
-			},
-		],
-	})!
-	const ctx = { sessionId: "source", messageId: message.id, invocationId: "run:sc_capture" }
+	fixtureMessage(source, "source", "user", "Private surrounding context.", Date.now())
+	const messageId = fixtureMessage(
+		source,
+		"source",
+		"assistant",
+		{
+			version: 1,
+			parts: [
+				{
+					type: "tool_call",
+					id: "sc_capture",
+					name: "inner_thought_start",
+					args: JSON.stringify({ content: text }),
+				},
+			],
+		},
+		Date.now(),
+	)
+	const ctx = { sessionId: "source", messageId, invocationId: "run:sc_capture" }
 	let id = ""
 	await save("invalid start", () => runWithUserContext("ari", () => startThought(text, {})))
 	await save("create", () => runWithUserContext("ari", () => (id = startThought(text, ctx))))
@@ -70,7 +75,7 @@ it("preserves the captured TypeScript private-thought lifecycle and canonical fi
 	await save("resume active error", () =>
 		runWithUserContext("clara", () => sessions.execute({ session_id: id }, { profile: "inner_autonomy" })),
 	)
-	source.appendMessage("source", "user", normalizeContent("A later delivery anchor."))
+	fixtureMessage(source, "source", "user", "A later delivery anchor.", Date.now())
 	now += 1000
 	await save("return", () => returnThought(id, "Selected reflection only."))
 	await save("repeat return", () => returnThought(id, "Must not replace accepted reflection."))

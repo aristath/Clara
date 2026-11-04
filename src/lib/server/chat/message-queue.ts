@@ -8,7 +8,6 @@ import { chatSessionIsLocked } from "./sessions"
 import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
-import { EMPTY_CHAT_TITLE } from "./titles"
 import { JobStorageError } from "../tools/jobs/records.ts"
 
 export interface QueuedChatMessage {
@@ -61,7 +60,6 @@ function queueRequest<T>(command: string, input: QueueChatInput, fields: Record<
 			sessionId: input.sessionId,
 			content: serializeContent(input.content),
 			options: JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
-			title: EMPTY_CHAT_TITLE,
 			now: Date.now(),
 			...fields,
 		})

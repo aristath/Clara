@@ -63,6 +63,15 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		return nil, err
 	}
 	if row == nil {
+		if command == "finish" && q.Get("status") == "cancelled" {
+			raw, failure := Read(directory, session)
+			if failure != nil {
+				return nil, stateStorage(failure)
+			}
+			if truth(obj(obj(obj(raw.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
+				return New("status", "cancelled", "error", nil, "published", false), a.stateConfirm(directory, raw)
+			}
+		}
 		return nil, fmt.Errorf("Conversation no longer exists")
 	}
 	before := obj(row.Get("chat"))
@@ -76,6 +85,22 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		return nil, stateStorage(fmt.Errorf("Chat run record is unreadable; its saved work has been preserved"))
 	}
 	root := chatRunMessage(chat, "run:"+id)
+	// Clearing history durably removes the reply before Core aborts execution.
+	// Confirm that explicit edit without restoring a removed assistant row.
+	if command == "finish" && q.Get("status") == "cancelled" && root == nil && messageByID(chat, q.Get("messageId")) == nil && obj(obj(chat.Get("metadata")).Get("meta")).Has("history_queue_cutoff") {
+		if run != nil {
+			if !chatRunRecordValid(run, id, session) {
+				return nil, stateStorage(fmt.Errorf("Chat run record is unreadable; restore its saved identity and status"))
+			}
+			if run.Get("status") == "running" {
+				run.Set("status", "cancelled")
+				run.Set("error", nil)
+				run.Set("updatedAt", now)
+				return New("status", "cancelled", "error", nil, "published", false), a.stateSave(directory, row, chat)
+			}
+		}
+		return New("status", "cancelled", "error", nil, "published", false), a.stateConfirm(directory, row)
+	}
 	if command == "create" {
 		if run != nil {
 			if !chatRunRecordValid(run, id, session) {
