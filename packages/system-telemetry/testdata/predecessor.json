@@ -1,0 +1,459 @@
+{
+	"revision": "8b159c58a4432a61e0ae99917406e4e20c275628",
+	"samples": [
+		{
+			"scenario": "healthy",
+			"value": {
+				"sampledAt": 10000,
+				"subconsciousActive": false,
+				"cpuLoadPercent": 50,
+				"ram": {
+					"usedBytes": 17179869184,
+					"totalBytes": 34359738368,
+					"loadPercent": 50
+				},
+				"gpus": [
+					{
+						"id": "0000:01:00.0",
+						"name": "RTX 3090",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 88,
+						"temperatureCelsius": 47,
+						"loadSource": "device"
+					},
+					{
+						"id": "0000:0e:00.0",
+						"name": "Intel GPU",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 10,
+						"temperatureCelsius": null,
+						"loadSource": "device",
+						"loadError": null
+					},
+					{
+						"id": "0000:10:00.0",
+						"name": "AMD GPU",
+						"integrated": true,
+						"memoryKind": "shared",
+						"memory": {
+							"usedBytes": 805306368,
+							"totalBytes": 16642998272,
+							"loadPercent": 4.838709677419355
+						},
+						"loadPercent": 35,
+						"temperatureCelsius": 62,
+						"loadSource": "device"
+					}
+				],
+				"cpuTemperatureCelsius": 70.125,
+				"ramTemperatureCelsius": 55.25
+			}
+		},
+		{
+			"scenario": "stale-intel",
+			"value": {
+				"sampledAt": 10000,
+				"subconsciousActive": false,
+				"cpuLoadPercent": 50,
+				"ram": {
+					"usedBytes": 17179869184,
+					"totalBytes": 34359738368,
+					"loadPercent": 50
+				},
+				"gpus": [
+					{
+						"id": "0000:01:00.0",
+						"name": "RTX 3090",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 88,
+						"temperatureCelsius": 47,
+						"loadSource": "device"
+					},
+					{
+						"id": "0000:0e:00.0",
+						"name": "Intel GPU",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": null,
+						"temperatureCelsius": null,
+						"loadSource": null,
+						"loadError": "Intel telemetry sample is stale"
+					},
+					{
+						"id": "0000:10:00.0",
+						"name": "AMD GPU",
+						"integrated": true,
+						"memoryKind": "shared",
+						"memory": {
+							"usedBytes": 805306368,
+							"totalBytes": 16642998272,
+							"loadPercent": 4.838709677419355
+						},
+						"loadPercent": 35,
+						"temperatureCelsius": 62,
+						"loadSource": "device"
+					}
+				],
+				"cpuTemperatureCelsius": 70.125,
+				"ramTemperatureCelsius": 55.25
+			}
+		},
+		{
+			"scenario": "missing-sensors",
+			"value": {
+				"sampledAt": 10000,
+				"subconsciousActive": false,
+				"cpuLoadPercent": 50,
+				"ram": {
+					"usedBytes": 17179869184,
+					"totalBytes": 34359738368,
+					"loadPercent": 50
+				},
+				"gpus": [
+					{
+						"id": "0000:01:00.0",
+						"name": "RTX 3090",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 88,
+						"temperatureCelsius": 47,
+						"loadSource": "device"
+					},
+					{
+						"id": "0000:0e:00.0",
+						"name": "Intel GPU",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 10,
+						"temperatureCelsius": null,
+						"loadSource": "device",
+						"loadError": null
+					},
+					{
+						"id": "0000:10:00.0",
+						"name": "AMD GPU",
+						"integrated": true,
+						"memoryKind": "shared",
+						"memory": {
+							"usedBytes": 805306368,
+							"totalBytes": 16642998272,
+							"loadPercent": 4.838709677419355
+						},
+						"loadPercent": 35,
+						"temperatureCelsius": null,
+						"loadSource": "device"
+					}
+				],
+				"cpuTemperatureCelsius": null,
+				"ramTemperatureCelsius": null
+			}
+		},
+		{
+			"scenario": "failed-nvidia",
+			"value": {
+				"sampledAt": 10000,
+				"subconsciousActive": false,
+				"cpuLoadPercent": 50,
+				"ram": {
+					"usedBytes": 17179869184,
+					"totalBytes": 34359738368,
+					"loadPercent": 50
+				},
+				"gpus": [
+					{
+						"id": "0000:01:00.0",
+						"name": "NVIDIA GPU",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": null,
+							"totalBytes": null,
+							"loadPercent": null
+						},
+						"loadPercent": null,
+						"temperatureCelsius": null,
+						"loadSource": null
+					},
+					{
+						"id": "0000:0e:00.0",
+						"name": "Intel GPU",
+						"integrated": false,
+						"memoryKind": "vram",
+						"memory": {
+							"usedBytes": 12884901888,
+							"totalBytes": 25769803776,
+							"loadPercent": 50
+						},
+						"loadPercent": 10,
+						"temperatureCelsius": null,
+						"loadSource": "device",
+						"loadError": null
+					},
+					{
+						"id": "0000:10:00.0",
+						"name": "AMD GPU",
+						"integrated": true,
+						"memoryKind": "shared",
+						"memory": {
+							"usedBytes": 805306368,
+							"totalBytes": 16642998272,
+							"loadPercent": 4.838709677419355
+						},
+						"loadPercent": 35,
+						"temperatureCelsius": 62,
+						"loadSource": "device"
+					}
+				],
+				"cpuTemperatureCelsius": 70.125,
+				"ramTemperatureCelsius": 55.25
+			}
+		}
+	],
+	"nvidia": [
+		{
+			"csv": "00000000:01:00.0, NVIDIA GPU, 12288, 24576, 88, 47\n00000000:02:00.0, GPU, [N/A], 24576, [N/A], [N/A]\n",
+			"value": [
+				{
+					"id": "0000:01:00.0",
+					"name": "NVIDIA GPU",
+					"integrated": false,
+					"memoryKind": "vram",
+					"memory": {
+						"usedBytes": 12884901888,
+						"totalBytes": 25769803776,
+						"loadPercent": 50
+					},
+					"loadPercent": 88,
+					"temperatureCelsius": 47,
+					"loadSource": "device"
+				},
+				{
+					"id": "0000:02:00.0",
+					"name": "GPU",
+					"integrated": false,
+					"memoryKind": "vram",
+					"memory": {
+						"usedBytes": null,
+						"totalBytes": 25769803776,
+						"loadPercent": null
+					},
+					"loadPercent": null,
+					"temperatureCelsius": null,
+					"loadSource": null
+				}
+			]
+		},
+		{
+			"csv": "00000000:01:00.0, GPU, 0, 0, 0, 0",
+			"value": [
+				{
+					"id": "0000:01:00.0",
+					"name": "GPU",
+					"integrated": false,
+					"memoryKind": "vram",
+					"memory": {
+						"usedBytes": 0,
+						"totalBytes": 0,
+						"loadPercent": null
+					},
+					"loadPercent": 0,
+					"temperatureCelsius": 0,
+					"loadSource": "device"
+				}
+			]
+		},
+		{
+			"csv": "invalid",
+			"value": []
+		},
+		{
+			"csv": "00000000:01:00.0, GPU, 100, 200, 101, 151",
+			"value": [
+				{
+					"id": "0000:01:00.0",
+					"name": "GPU",
+					"integrated": false,
+					"memoryKind": "vram",
+					"memory": {
+						"usedBytes": 104857600,
+						"totalBytes": 209715200,
+						"loadPercent": 50
+					},
+					"loadPercent": null,
+					"temperatureCelsius": null,
+					"loadSource": null
+				}
+			]
+		}
+	],
+	"intel": [
+		{
+			"input": null,
+			"error": "Invalid Intel telemetry file"
+		},
+		{
+			"input": {},
+			"error": "Invalid Intel telemetry timestamp"
+		},
+		{
+			"input": {
+				"sampledAt": 1000,
+				"devices": [
+					{
+						"id": "0000:0e:00.0",
+						"usedBytes": 100,
+						"totalBytes": 200,
+						"loadPercent": 50,
+						"loadSource": "device"
+					}
+				]
+			},
+			"error": "Intel telemetry sample is stale"
+		},
+		{
+			"input": {
+				"sampledAt": 20000,
+				"devices": [
+					{
+						"id": "0000:0e:00.0",
+						"usedBytes": 100,
+						"totalBytes": 200,
+						"loadPercent": 50,
+						"loadSource": "device"
+					}
+				]
+			},
+			"error": "Intel telemetry sample is stale"
+		},
+		{
+			"input": {
+				"sampledAt": 10000,
+				"error": "permission denied",
+				"devices": []
+			},
+			"error": "permission denied"
+		},
+		{
+			"input": {
+				"sampledAt": 10000,
+				"devices": []
+			},
+			"error": "No Intel device telemetry available"
+		},
+		{
+			"input": {
+				"sampledAt": 10000,
+				"devices": [
+					{
+						"id": "0000:0e:00.0",
+						"usedBytes": 100,
+						"totalBytes": 200,
+						"loadPercent": 50,
+						"loadSource": "device"
+					},
+					{
+						"id": "0000:0f:00.0",
+						"usedBytes": 100,
+						"totalBytes": 200,
+						"loadPercent": 0,
+						"loadSource": "device"
+					}
+				]
+			},
+			"value": [
+				{
+					"id": "0000:0e:00.0",
+					"usedBytes": 100,
+					"totalBytes": 200,
+					"loadPercent": 50,
+					"loadSource": "device",
+					"loadError": null
+				},
+				{
+					"id": "0000:0f:00.0",
+					"usedBytes": 100,
+					"totalBytes": 200,
+					"loadPercent": 0,
+					"loadSource": "device",
+					"loadError": null
+				}
+			]
+		},
+		{
+			"input": {
+				"sampledAt": 10000,
+				"devices": [
+					null,
+					{
+						"id": "invalid"
+					},
+					{
+						"id": "0000:0e:00.0",
+						"usedBytes": "bad",
+						"totalBytes": 200,
+						"loadPercent": 101,
+						"loadSource": "device"
+					},
+					{
+						"id": "0000:0e:00.0",
+						"usedBytes": 100,
+						"totalBytes": 200,
+						"loadPercent": 50,
+						"loadSource": "visible-processes"
+					}
+				]
+			},
+			"value": [
+				{
+					"id": "0000:0e:00.0",
+					"usedBytes": null,
+					"totalBytes": 200,
+					"loadPercent": null,
+					"loadSource": null,
+					"loadError": "Intel engine activity counters unavailable"
+				},
+				{
+					"id": "0000:0e:00.0",
+					"usedBytes": 100,
+					"totalBytes": 200,
+					"loadPercent": null,
+					"loadSource": null,
+					"loadError": "Intel engine activity counters unavailable"
+				}
+			]
+		}
+	]
+}

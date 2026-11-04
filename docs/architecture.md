@@ -48,6 +48,9 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
   [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
+- [Go system telemetry](../packages/system-telemetry) owns host measurements,
+  sample caching and GPU-power socket requests. Core adds application activity
+  and retains authenticated HTTP/UI integration.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
