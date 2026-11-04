@@ -494,12 +494,12 @@ function bindingForMcp(
 		definition,
 		catalog,
 		parentId: `mcp:${catalog.serverName}`,
-		execute: async (args, executionSignal) => {
+		execute: async (args, executionSignal, invocationId) => {
 			const handle =
 				lease.handles().find((candidate) => candidate.name === serverName) ??
 				(await lease.ensureConnected(serverName, { wait: true, signal: executionSignal ?? signal }))
 			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
-			return callMCPToolByRawName(handle, rawToolName, args, name, executionSignal ?? signal)
+			return callMCPToolByRawName(handle, rawToolName, args, name, executionSignal ?? signal, invocationId)
 		},
 	}
 }

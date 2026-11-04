@@ -367,7 +367,15 @@ export async function* runOrchestrator(
 		if (matches.length !== 1) throw new Error(`Tool "${name}" ${matches.length ? "is ambiguous" : "not found"}`)
 		assertToolAllowed(toolPermissionScope, matches[0].name)
 		return toolResultToText(
-			await withTimeout(callMCPTool(mcpHandles, matches[0].name, args ?? {}, toolContext.signal ?? signal)),
+			await withTimeout(
+				callMCPTool(
+					mcpHandles,
+					matches[0].name,
+					args ?? {},
+					toolContext.signal ?? signal,
+					`${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+				),
+			),
 		)
 	}
 

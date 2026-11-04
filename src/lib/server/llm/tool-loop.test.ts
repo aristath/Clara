@@ -406,7 +406,12 @@ describe("streamWithTools", () => {
 		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
 		expect(callTool.mock.calls[0].slice(0, 2)).toEqual([
 			"call",
-			{ generation: "search", name: "web_search", args: { query: "Clara" } },
+			{
+				generation: "search",
+				name: "web_search",
+				args: { query: "Clara" },
+				callKey: expect.stringMatching(/:search-1$/) as unknown,
+			},
 		])
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
 	})

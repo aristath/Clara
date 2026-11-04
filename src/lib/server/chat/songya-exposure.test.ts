@@ -4,10 +4,11 @@ import { join, resolve } from "node:path"
 import { expect, it } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
+import { callMCPToolByRawName } from "../integrations/mcp"
 import { toolResultToText } from "../tools/types"
 import { createRunToolExposure } from "./tool-exposure"
 
-it("delivers Songya guidance and completes its example through Clara's actual MCP interface", async () => {
+it("delivers Songya guidance and saves its direct example through Clara's actual MCP interface", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "clara-songya-"))
 	const config = { name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", directory] }
 	const lease = await acquireMcpPool([config])
@@ -17,45 +18,57 @@ it("delivers Songya guidance and completes its example through Clara's actual MC
 			toolResultToText(await exposure.execute("tools_list", { group: "mcp:songya" })),
 		) as { status: string; instructions: { text: string }[] }
 		expect(discovered.status).toBe("listed")
-		const guide: string = discovered.instructions[0].text
-		expect(guide).toContain("prepare_memory(original_text)")
+		const guide = discovered.instructions[0].text
 		const tools = exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function] : []))
-		const prepare = tools.find((tool) => tool.name === "mcp__songya__prepare_memory")!
-		expect(prepare.description).toContain("original text")
-		expect(JSON.stringify(prepare.parameters)).toContain("The user's original words")
-		expect(JSON.stringify(tools)).not.toContain('"revision"')
-		const example = JSON.parse(guide.split("save_memory(")[1].split(")\n")[0]) as Record<string, unknown> & {
-			original_text: string
+		for (const name of ["save_memory", "save_entity", "save_topic", "save_story", "organize_memory"]) {
+			const tool = tools.find((tool) => tool.name === `mcp__songya__${name}`)!
+			expect(tool).toBeDefined()
+			for (const technical of ['"changes"', '"ref"', '"revision"', '"key"'])
+				expect(JSON.stringify(tool.parameters)).not.toContain(technical)
 		}
-		const call = async <T>(name: string, args: Record<string, unknown>): Promise<T> => {
-			const fullName = `mcp__songya__${name}`
-			expect(
-				exposure.visibleTools().some((tool) => tool.type === "function" && tool.function.name === fullName),
-			).toBe(true)
-			const result = await runWithUserContext("ari", () => exposure.execute(fullName, args))
-			exposure.completeStep!([fullName])
+		const example = JSON.parse(guide.split("save_memory(")[1].split(")\n")[0]) as Record<string, unknown> & {
+			text: string
+		}
+		const decode = <T>(result: Parameters<typeof toolResultToText>[0]): T => {
 			const text = toolResultToText(result)
 			const envelope = JSON.parse(text.slice(text.indexOf("{"))) as { status: string; data: T }
 			expect(envelope.status).toBe("ok")
 			return envelope.data
 		}
-		const prepared = await call<{ query: string; key: string }>("prepare_memory", {
-			original_text: example.original_text,
-		})
-		expect(prepared.query).toBe(example.original_text)
-		const saved = await call<{ status: string; refs: Record<string, string> }>("save_memory", {
-			...example,
-			key: prepared.key,
-		})
+		const saved = decode<{ status: string; id: string; entities: { id: string; name: string }[] }>(
+			await runWithUserContext("ari", () => exposure.execute("mcp__songya__save_memory", example)),
+		)
 		expect(saved.status).toBe("committed")
-		const read = await call<{ text: string }>("read_memory", { id: saved.refs.dinner })
+		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["John Pavlou", "Pizza AMI"])
+		const read = decode<{ text: string }>(await exposure.execute("mcp__songya__read_memory", { id: saved.id }))
 		expect(read.text).toContain("user: ari")
-		expect(read.text).toContain(saved.refs.john)
-		expect(read.text).toContain(saved.refs.pizza)
+		for (const entity of saved.entities) expect(read.text).toContain(entity.id)
 		expect(read.text).toContain("2025-06-01")
 		expect(read.text).toContain("2025-07-31")
-		expect(read.text).toContain(example.original_text)
-		expect(readFileSync(join(directory, "memories", `${saved.refs.dinner}.md`), "utf8")).toBe(read.text)
+		expect(read.text).toContain(example.text)
+		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
+
+		// Retries use Clara's invocation metadata; the model never supplies a key.
+		const capture = (invocationId: string) =>
+			runWithUserContext("ari", async () =>
+				decode<{ id: string; entities: { id: string }[] }>(
+					await callMCPToolByRawName(
+						lease.handles()[0],
+						"save_memory",
+						example,
+						undefined,
+						undefined,
+						invocationId,
+					),
+				),
+			)
+		const first = await capture("run:call")
+		const retry = await capture("run:call")
+		const next = await capture("run:next")
+		expect(retry.id).toBe(first.id)
+		expect(next.id).not.toBe(first.id)
+		expect(retry.entities).toEqual(first.entities)
+		expect(next.entities).toEqual(first.entities)
 	} finally {
 		await lease.release()
 		await shutdownPool()

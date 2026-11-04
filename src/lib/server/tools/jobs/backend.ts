@@ -36,7 +36,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name === "spawn_agent") return isolatedAgent(job.args, signal)
-	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
+	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal, `${job.owner.runId}:${job.callId}`)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
 		profile: job.owner.profile,
@@ -65,7 +65,12 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	return result
 }
 
-async function callMcp(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string | ToolResult> {
+async function callMcp(
+	name: string,
+	args: Record<string, unknown>,
+	signal: AbortSignal,
+	invocationId?: string,
+): Promise<string | ToolResult> {
 	const settings = expandSettings(await loadSettings())
 	const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: false, signal })
 	try {
@@ -80,7 +85,7 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 		}
 		if (!resolved) throw new Error(`MCP tool ${name} is unavailable`)
 		signal.throwIfAborted()
-		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal)
+		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal, invocationId)
 	} finally {
 		await lease.release()
 	}

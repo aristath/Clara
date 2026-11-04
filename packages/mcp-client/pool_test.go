@@ -107,3 +107,29 @@ func TestLeasesReplacementAndControlRestore(t *testing.T) {
 		t.Fatal("Retired released generation remained callable")
 	}
 }
+
+func TestSongyaInvocationMetadata(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	config, _ := fixtureConfig(t, "songya")
+	pool := NewPool(ctx)
+	defer pool.Shutdown()
+	pool.Acquire("lease", []Config{config})
+	pool.Initial(ctx, "lease")
+	handles := pool.Snapshot("lease").Handles
+	if len(handles) != 1 {
+		t.Fatal("fixture unavailable")
+	}
+	ctx = context.WithValue(ctx, invocationKey{}, "run:call")
+	result, err := pool.Call(ctx, handles[0].Generation, "echo", json.RawMessage(`{"showMetadata":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var metadata map[string]string
+	if err := json.Unmarshal([]byte(result.Text), &metadata); err != nil {
+		t.Fatal(err)
+	}
+	if metadata["songya/request-key"] != "run:call" {
+		t.Fatal("retry identity lost", result.Text)
+	}
+}

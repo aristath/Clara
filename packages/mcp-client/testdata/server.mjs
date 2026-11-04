@@ -88,6 +88,8 @@ export function fixtureServer(onCall = () => {}) {
 		onCall(request.params.name, args)
 		if (args.protocolError) throw new Error("Controlled protocol error")
 		if (request.params.name === "delay") await new Promise((resolve) => setTimeout(resolve, Number(args.ms ?? 100)))
+		if (request.params.name === "echo" && args.showMetadata)
+			return { content: [{ type: "text", text: JSON.stringify(request.params._meta ?? {}) }] }
 		return result(request.params.name, args)
 	})
 	return server
