@@ -211,7 +211,7 @@ func dial(ctx context.Context, config Config) (*mcp.ClientSession, *Handle, erro
 		}
 		return nil, nil, err
 	}
-	handle := &Handle{Name: config.Name, Title: config.Title, Description: config.Description, Transport: kind, Tools: []Tool{}}
+	handle := &Handle{Name: config.Name, Title: config.Title, Description: config.Description, Transport: kind, Instructions: session.InitializeResult().Instructions, Tools: []Tool{}}
 	for _, tool := range listed.Tools {
 		var description *string
 		if tool.Description != "" {

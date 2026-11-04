@@ -18,12 +18,13 @@
 					"type": "function",
 					"function": {
 						"name": "mcp__fixture__echo",
-						"description": "External MCP tool echo from fixture.",
+						"description": "External echo description",
 						"parameters": {
 							"type": "object",
 							"properties": {
 								"limit": {
-									"type": "integer"
+									"type": "integer",
+									"description": "External limit"
 								},
 								"enabled": {
 									"type": "boolean"
@@ -37,7 +38,8 @@
 								"extra": {
 									"type": "object"
 								}
-							}
+							},
+							"description": "External schema description"
 						}
 					}
 				},
