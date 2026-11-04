@@ -196,6 +196,11 @@ func validateOperation(op Object) error {
 			return err
 		}
 	}
+	if receipt, ok := op["createReceipt"]; ok {
+		if err := validateCreateReceipt(object(receipt)); err != nil {
+			return err
+		}
+	}
 	for _, r := range events {
 		if err := validateOutbox(object(r)); err != nil {
 			return err
@@ -212,11 +217,14 @@ func (f *fileStore) setPending(op Object) {
 	}
 	f.pending = append(f.pending, op)
 }
-func (f *fileStore) commit(writes, deletes, events []any) error {
+func (f *fileStore) commit(writes, deletes, events []any, receipt ...Object) error {
 	if err := f.prepare(); err != nil {
 		return err
 	}
 	op := Object{"revision": float64(0), "id": uuid(), "createdAt": f.now(), "writes": writes, "deletes": deletes, "events": events}
+	if len(receipt) > 0 && receipt[0] != nil {
+		op["createReceipt"] = receipt[0]
+	}
 	if _, err := f.write("operations/"+text(op["id"])+".json", op, validateOperation); err != nil {
 		return err
 	}
@@ -262,6 +270,11 @@ func (f *fileStore) recover() error {
 	return nil
 }
 func (f *fileStore) materialize(op Object) error {
+	if receipt := object(op["createReceipt"]); receipt != nil {
+		if err := f.publishCreateReceipt(receipt); err != nil {
+			return err
+		}
+	}
 	for _, v := range array(op["writes"]) {
 		r := object(v)
 		target := taskPath(r)

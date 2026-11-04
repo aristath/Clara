@@ -72,6 +72,7 @@ export async function POST({ request }: RequestEvent) {
 	if (typeof body.title !== "string" || !body.title.trim()) error(400, "title is required")
 	try {
 		const item = await getTodoHandle().createItem({
+			requestId: typeof body.requestId === "string" ? body.requestId : undefined,
 			title: body.title,
 			description: typeof body.description === "string" ? body.description : undefined,
 			done: body.done === true,

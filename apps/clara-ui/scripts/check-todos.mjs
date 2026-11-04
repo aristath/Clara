@@ -69,6 +69,11 @@ const writes = [],
 	sockets = [],
 	errors = []
 let page
+let delayCreate = false,
+	createConflict = false,
+	captureCreate,
+	releaseCreate,
+	finishDelayedCreate
 let profile = "fixture",
 	partial = false,
 	readFailure = false,
@@ -154,7 +159,23 @@ try {
 		if (path === "/api/todos" && method === "POST") {
 			const input = req.postDataJSON()
 			writes.push({ method, input })
+			if (delayCreate) {
+				delayCreate = false
+				await new Promise((resolve) => {
+					releaseCreate = resolve
+					captureCreate()
+				})
+				const todo = create(input)
+				await json(todo, 201).catch(() => {})
+				finishDelayedCreate()
+				return
+			}
 			try {
+				if (createConflict) {
+					createConflict = false
+					create({ ...input, title: "Earlier saved fields" })
+					return json({ message: "Todo create requestId was already used for different input" }, 400)
+				}
 				const todo = create(input)
 				if (loseCreate) {
 					loseCreate = false
@@ -408,9 +429,58 @@ try {
 	await close()
 	await page.setViewportSize({ width: 1280, height: 1000 })
 	await page.screenshot({ path: "/tmp/clara-todos/desktop-list.png" })
+
+	// A server may finish an aborted request after the browser reloads and retries.
+	await options("New todo")
+	await sheet.getByLabel("Title", { exact: true }).fill("Delayed create")
+	delayCreate = true
+	const capturedCreate = new Promise((resolve) => (captureCreate = resolve))
+	const completedCreate = new Promise((resolve) => (finishDelayedCreate = resolve))
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await capturedCreate
+	// Old journals did not carry the API's explicit requestId. Their marker
+	// must still be upgraded to the same stable identity when retrying.
+	await page.evaluate(() => {
+		const key = "clara-ui-todos:fixture",
+			journal = JSON.parse(sessionStorage.getItem(key))
+		delete journal.pendingWrite.input.requestId
+		sessionStorage.setItem(key, JSON.stringify(journal))
+	})
+	await page.reload()
+	await page.getByRole("button", { name: "Check saved changes", exact: true }).click()
+	await sheet.getByRole("button", { name: "Check saved changes", exact: true }).click()
+	await sheet
+		.getByText("No matching saved change was found. Your draft is retained; you can try again.", { exact: true })
+		.waitFor()
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	releaseCreate()
+	await completedCreate
+	assert.equal(
+		store({ op: "query", options: { archived: "all" } }).filter((todo) => todo.title === "Delayed create").length,
+		1,
+	)
+
+	// A conflicting earlier create must not erase the user's newer form fields.
+	await options("New todo")
+	await sheet.getByLabel("Title", { exact: true }).fill("Newer retained fields")
+	createConflict = true
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	await page.getByRole("button", { name: "Continue todo draft", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Newer retained fields")
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(
+		store({ op: "query", options: { archived: "all" } }).filter((todo) =>
+			["Earlier saved fields", "Newer retained fields"].includes(todo.title),
+		).length,
+		1,
+	)
+
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)

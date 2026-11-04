@@ -28,6 +28,7 @@
 	}
 	const matches = (todo, input) =>
 		Object.entries(input).every(([key, value]) => {
+			if (key === "requestId") return true
 			if (key === "archived") return !!todo.archivedAt === value
 			if (key === "metadata")
 				return (
@@ -547,6 +548,15 @@
 			const generation = this.generation
 			this.busy = true
 			this.notice = ""
+			if (operation.kind === "create") {
+				operation = {
+					...operation,
+					input: {
+						...operation.input,
+						requestId: operation.input.requestId || operation.input.metadata.claraUiTodoRequestId,
+					},
+				}
+			}
 			this.pendingWrite = clone({ editorDraft: null, ...operation })
 			this.persist()
 			try {
@@ -575,10 +585,18 @@
 		async saved(operation, todo = null) {
 			this.pendingWrite = null
 			if (
-				operation.editorDraft === JSON.stringify(this.form) ||
+				(operation.editorDraft === JSON.stringify(this.form) &&
+					(operation.kind !== "create" || matches(todo, operation.input))) ||
 				(operation.kind === "delete" && this.form?.id === operation.id)
 			) {
 				this.form = null
+				this.cleanForm = ""
+			}
+			if (operation.kind === "create" && this.form && operation.editorDraft === JSON.stringify(this.form)) {
+				// An earlier create won with different fields. Keep the newer draft
+				// as an edit of that todo instead of dropping the user's changes.
+				this.form.id = todo.id
+				this.form.metadata = { ...this.form.metadata, ...todo.metadata }
 				this.cleanForm = ""
 			}
 			if (todo) {
