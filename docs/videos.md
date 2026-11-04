@@ -16,7 +16,9 @@ owned video attachments and reproducible settings.
 
 ## Playbook and defaults
 
-Use `generate-clara-video` through `run_playbook`, or the `<video>` shortcode.
+Call `generate_video` with `prompt`. The tool runs `generate-clara-video`; its
+editable `tools.json` supplies the schema and instructions. The playbook runs
+`files.mjs` to prepare the request, then submits a private durable render job.
 Its editable [recipe](../data/playbooks/generate-clara-video/recipe.json) defines
 the default model, subjects and settings for each model. Optional arguments
 override these defaults. The initial default is `wan-remix`: 576×320, 49 frames,
@@ -38,9 +40,9 @@ chosen source style is recorded in video provenance as `start_frame_style`.
 Omitted `entities` inherits the video recipe's subjects;
 `entities: []` inserts no identity. Additional subjects must first be configured
 in `visual-identity`. No identity/home images, fixed anime style, safety negatives
-or rewritten scene prompts are added. The old seed `count` input is retired.
+or rewritten scene prompts are added.
 
-The `<video>` guide tells Clara that the pipeline supplies her configured
+The tool instructions tell Clara that the pipeline supplies her configured
 appearance. With an existing starting frame, the image establishes the appearance
 and starting scene; the prompt describes what happens next and how the camera
 moves. Ordinary breathing and incidental motion stay implicit unless she wants
@@ -56,7 +58,7 @@ to create one; `start_frame_prompt` can describe a separate opening composition.
 style, strengths, width, height and seed. Starting-frame generation and video
 generation are separately checkpointed, so recovery does not repeat accepted work.
 
-All controls are available through the tool, playbook and shortcode:
+All controls are available through the tool and playbook:
 
 - Output: `width`, `height`, `frames`, `fps`, `duration_seconds`, `seed`.
   WAN dimensions are multiples of 16 (MiniMax: 32). WAN frames follow its native 4k+1 grid:
@@ -83,15 +85,12 @@ does not guarantee every combination fits a 24 GB card.
 
 ```json
 {
-  "playbook_id": "generate-clara-video",
-  "inputs": {
-    "prompt": "Clara slowly raises her hand, steady camera",
-    "start_frame": "OWNED_START_IMAGE_ID",
-    "end_frame": "OWNED_END_IMAGE_ID",
-    "frames": 49,
-    "steps": 8,
-    "switch_step": 4
-  }
+  "prompt": "Clara slowly raises her hand, steady camera",
+  "start_frame": "OWNED_START_IMAGE_ID",
+  "end_frame": "OWNED_END_IMAGE_ID",
+  "frames": 49,
+  "steps": 8,
+  "switch_step": 4
 }
 ```
 
@@ -121,15 +120,14 @@ references can still condition the model. Requested audio must exist or the job
 fails. Lossless generated audio is muxed into the MP4 as AAC and aligned to its
 exact duration.
 
-## Raw tools, runtime and provenance
+## Runtime and provenance
 
-`generate_video` takes the same model controls plus optional `identities` objects
-returned by `visual-identity`. It requires an explicit WAN starting frame;
-image creation belongs in the playbook. `generate_clara_animation` is a compatible
-raw alias that inserts Clara's current shared text identity when `identities`
-is omitted and there are no visual references. Explicitly supplied `identities`
-remain caller-controlled. Both are background GPU tools; use job status/wait/cancel to follow
-accepted work. Never submit a duplicate to poll.
+`generate_video` is the single public generation tool. Its playbook owns subject
+selection, automatic starting images, prompt composition, recipe defaults and
+sampling controls. Omit `entities` to use the configured default subjects; use
+`entities: []` for a scene without saved identity text. Core resolves owned media,
+submits the frozen request, observes the backend job and saves its output. Use
+job status/wait/cancel to follow accepted work; never submit a duplicate to poll.
 
 The service listens on loopback port 8896 and advertises capability API version 3,
 both model identities, endpoint support and installed sampling choices. Core
@@ -150,7 +148,7 @@ prompt, identity/default recipe hashes, settings, workflow, history, MP4, previe
 and report. Reference bytes are excluded from settings metadata. MP4 streams,
 dimensions, duration, frame count and complete decoding are checked before
 success. See [single GPU handoffs](single-gpu-media.md) for router ownership and
-provisioning. The logical resource key `host:gpu-b60` remains a compatibility lock;
-actual placement is CUDA on the RTX 3090.
+provisioning. The resource key `host:gpu-b60` serializes GPU media work;
+placement is CUDA on the RTX 3090.
 
-Use `nsfw: true` (or inline `nsfw="true"`) to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).
+Use `nsfw: true` to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).

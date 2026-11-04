@@ -7,7 +7,7 @@ import type {
 	MediaGenerationRequest,
 	MediaGenerationJob,
 } from "@clara/shared"
-import { VIDEO_MODELS, WAN_NUMBERS, WAN_STRINGS, readVideoRecipe } from "../integrations/video-config"
+import { VIDEO_MODELS, WAN_OPTIONS, readVideoRecipe } from "../integrations/video-config"
 import { readImageRecipe } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 import { imageTools } from "../tools/images"
@@ -79,7 +79,7 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 			: [
 					...videoKeys,
 					...(wan
-						? [...Object.keys(WAN_NUMBERS), ...WAN_STRINGS, "tiled_vae"]
+						? [...WAN_OPTIONS]
 						: ["include_audio", "include_reference_video_audio", "reference_image_size"]),
 				]
 	return [...new Set(keys)].map((key) => {
@@ -362,15 +362,7 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (input.identities !== undefined) {
 		if (!Array.isArray(input.identities) || input.identities.some((i) => typeof i !== "string"))
 			throw new Error("Invalid identities")
-		if (input.kind === "image") args.entities = input.identities
-		else {
-			const all = identityCatalog()
-			args.identities = input.identities.map((subject) => {
-				const identity = all.find((value) => value.subject === subject)
-				if (!identity) throw new Error("Unknown identity")
-				return identity
-			})
-		}
+		args.entities = input.identities
 	}
 	if (
 		input.references !== undefined &&

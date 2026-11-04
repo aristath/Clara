@@ -64,7 +64,7 @@ it("does not adopt today's style or anatomy defaults for an unstyled image", () 
 	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({ style: "none", explicit: false })
 })
 const video = (): MediaProvenance => ({
-	tool: "generate_clara_animation",
+	tool: "generate_video",
 	parameters: {
 		model: "wan-remix",
 		prompt: "Saved identity\n\nWaving",
@@ -91,7 +91,7 @@ it("preserves exact video timing and frames without inserting identity twice", (
 		args: {
 			model: "wan-remix",
 			prompt: "Saved identity\n\nWaving",
-			identities: [],
+			entities: [],
 			seed: -1,
 			frames: 49,
 			fps: 16,

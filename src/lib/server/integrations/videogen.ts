@@ -1,6 +1,5 @@
 import runtime from "../core/runtime-config.ts"
 import { VIDEO_MODELS, type VideoModelId } from "./video-config"
-import { setTimeout as delay } from "node:timers/promises"
 
 export const VIDEO_MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
 export const VIDEO_ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
@@ -78,7 +77,11 @@ export async function videoJobStatus(id: string, signal?: AbortSignal): Promise<
 	if (!response.ok) throw new Error(`Video backend HTTP ${response.status}`)
 	return parseJob(await response.json(), id)
 }
-export async function submitVideo(input: VideoRequest, signal?: AbortSignal): Promise<VideoJob> {
+export async function submitVideo(
+	input: VideoRequest,
+	signal?: AbortSignal,
+	beforeSubmit?: () => void,
+): Promise<VideoJob> {
 	signal?.throwIfAborted()
 	jobPath(input.id)
 	const health = await request("/health", signal)
@@ -105,38 +108,27 @@ export async function submitVideo(input: VideoRequest, signal?: AbortSignal): Pr
 		throw new Error("Video backend needs API version 3 before accepting these options; no job submitted")
 	if (Buffer.byteLength(JSON.stringify(input)) > MAX_VIDEO_REQUEST_BYTES)
 		throw new Error("Video request exceeds the backend's 512 MiB transport limit; use smaller reference files")
+	beforeSubmit?.()
 	let response: Response
 	try {
 		response = await request("/jobs", signal, input)
+		if (response.ok) return parseJob(await response.json(), input.id)
+		// A server failure can occur after the durable job was accepted.
+		if (response.status >= 500) throw new Error(`Video backend HTTP ${response.status}`)
 	} catch (error) {
-		throw new Error(
-			`Video submission ${input.id} may have been accepted. Inspect that job; do not submit a duplicate.`,
-			{
-				cause: error,
-			},
+		throw Object.assign(
+			new Error(
+				`Video submission ${input.id} may have been accepted. Observe this same job ID before retrying.`,
+				{
+					cause: error,
+				},
+			),
+			{ outcomeUnknown: true },
 		)
 	}
-	if (!response.ok) throw new Error(`Video backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
-	return parseJob(await response.json(), input.id)
+	throw new Error(`Video backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
 }
 export async function cancelVideo(id: string): Promise<void> {
 	const response = await request(jobPath(id) + "/cancel", undefined, {})
 	if (!response.ok && response.status !== 404) throw new Error(`Video cancellation HTTP ${response.status}`)
-}
-export async function waitForVideo(id: string, signal?: AbortSignal): Promise<VideoJob> {
-	try {
-		for (;;) {
-			signal?.throwIfAborted()
-			const job = await videoJobStatus(id, signal)
-			if (!job) throw new Error(`Video job ${id} not found; do not resubmit automatically`)
-			if (!["queued", "running"].includes(job.status)) return job
-			await delay(2000, undefined, { signal })
-		}
-	} catch (error) {
-		if (signal?.aborted)
-			await cancelVideo(id).catch(() => {
-				// Preserve the original interruption; the named backend job remains inspectable.
-			})
-		throw error
-	}
 }

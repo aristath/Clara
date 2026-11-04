@@ -137,7 +137,7 @@ beforeAll(async () => {
 			mimeType: "video/mp4",
 			source: "tool",
 			provenance: {
-				tool: "generate_clara_animation",
+				tool: "generate_video",
 				prompt: "Video identity\n\nWave",
 				parameters: {
 					model: "wan-remix",
@@ -258,7 +258,7 @@ it("regenerates saved images and videos idempotently while preserving originals 
 	expect(executed.find((j) => j.id === video.id)?.args).toMatchObject({
 		model: "wan-remix",
 		prompt: "Video identity\n\nWave",
-		identities: [],
+		entities: [],
 		seed: -1,
 		start_frame: photo.id,
 		frames: 49,

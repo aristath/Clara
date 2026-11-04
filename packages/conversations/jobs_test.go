@@ -357,3 +357,22 @@ func TestImageSubmissionSurvivesActionReload(t *testing.T) {
 		t.Fatalf("Image submission was not retained: %s", Encode(restored))
 	}
 }
+
+func TestVideoSubmissionSurvivesReloadAndDropsBytesAfterAcceptance(t *testing.T) {
+	root := jobTestRoot(t)
+	job := obj(jobTestValue(t, root, "create", jobTestInput()))
+	id := str(job.Get("id"))
+	state := New("input", New("id", id, "prompt", "Frozen scene", "start_frame", New("mime", "image/png", "base64", "frozen-bytes")))
+	jobTestValue(t, root, "saveCheckpoint", id, New("video-submission.json", state))
+	jobTestValue(t, root, "close")
+	restored := obj(jobTestValue(t, root, "readCheckpoint", id, "video-submission.json"))
+	if string(Encode(restored)) != string(Encode(state)) {
+		t.Fatalf("Video submission not retained: %s", Encode(restored))
+	}
+	jobTestValue(t, root, "saveCheckpoint", id, New("video-submission.json", New("accepted", true)))
+	jobTestValue(t, root, "close")
+	restored = obj(jobTestValue(t, root, "readCheckpoint", id, "video-submission.json"))
+	if !truth(restored.Get("accepted")) || restored.Has("input") {
+		t.Fatalf("Accepted checkpoint kept source bytes: %s", Encode(restored))
+	}
+}

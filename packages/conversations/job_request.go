@@ -313,7 +313,7 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return s.resultChange(id, obj(at(1)), func(row *Object) bool { return row.Get("status") == "running" || row.Get("status") == "pending" })
 	case "pending":
 		return s.resultChange(id, obj(at(2)), func(row *Object) bool {
-			if row.Get("status") != "running" {
+			if row.Get("status") != "running" && row.Get("status") != "pending" {
 				return false
 			}
 			row.Set("status", "pending")

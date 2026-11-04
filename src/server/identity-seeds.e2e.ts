@@ -1,4 +1,3 @@
-import { serializePlaybookInputs } from "@clara/shared"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -1332,7 +1331,7 @@ it("uses MiniMax image references without resolving or injecting default text id
 	expect(completed.child).toBeUndefined()
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: scene,
-		reference: { mime: "image/png" },
+		reference_images: [{ mime: "image/png" }],
 		provenance: { identities: [] },
 	})
 })
@@ -1342,7 +1341,7 @@ const invalidVideoInputs: Record<string, string | number | boolean | string[]>[]
 	{ frames: 48 },
 	{ width: 1000 },
 	{ height: "broken" },
-	{ include_audio: "no" },
+	{ include_audio: "sometimes" },
 	{ width: 16416 },
 ]
 it.each(invalidVideoInputs)("rejects invalid video inputs before selection and video submission %j", async (inputs) => {
@@ -1437,8 +1436,7 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 	settingChoices.delete(scene)
 })
 
-it("uses the playbook checkpoint to avoid repeating an uncertain video action after its job is removed", async () => {
-	selection = "default"
+it("retains an uncertain video receipt after its inner job is retired", async () => {
 	unknownVideo = true
 	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
 	try {
@@ -1447,7 +1445,7 @@ it("uses the playbook checkpoint to avoid repeating an uncertain video action af
 		unknownVideo = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.text).toContain("uncertain")
+	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true })
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("ari", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1458,29 +1456,15 @@ it("uses the playbook checkpoint to avoid repeating an uncertain video action af
 					.filter((job) => job.owner.runId === failed.runId),
 			)
 			.toEqual([])
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/generate-clara-video/.work",
-			`orchestrator.${failed.runId}.json`,
-		)
-		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		expect(Object.values(cache).join("\n")).toContain("uncertain")
 		const before = videoGenerations.length
-		const { executePlaybook } = await import("$lib/server/playbooks/executor")
-		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-		const { loadSettings } = await import("$lib/server/core/settings")
-		const errors: string[] = []
-		for await (const item of executePlaybook(
-			getPlaybook("generate-clara-video")!,
-			await loadSettings(),
-			undefined,
-			serializePlaybookInputs(failed.run.inputs),
-			"low",
-			undefined,
-			{ runId: failed.runId },
-		))
-			if (item.type === "node:error") errors.push(item.error)
-		expect(errors.join(" ")).toContain("uncertain")
+		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const replay = (await callBuiltinTool(
+			"run_playbook",
+			{ playbook_id: "generate-clara-video", inputs: failed.run.inputs },
+			{ parentJobId: failed.runId },
+		)) as ToolResult
+		expect(replay.ok).toBe(false)
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true })
 		expect(videoGenerations).toHaveLength(before)
 	})
 })
@@ -1514,7 +1498,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			const executor = getToolJobExecutor()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
 			for (let attempt = 0; attempt < 500; attempt++) {
-				job = executor.store.list().find((item) => item.name === "generate_video" && item.owner.runId === runId)
+				job = executor.store.list().find((item) => item.name === "video_render" && item.owner.runId === runId)
 				if (job?.status === "pending") break
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}

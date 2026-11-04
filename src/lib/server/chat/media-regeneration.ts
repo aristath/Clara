@@ -1,5 +1,5 @@
 import { readImageRecipe } from "../integrations/image-recipes"
-import { VIDEO_MODELS, WAN_NUMBERS, WAN_STRINGS } from "../integrations/video-config"
+import { VIDEO_MODELS, WAN_OPTIONS } from "../integrations/video-config"
 import type { MediaProvenance } from "./media-records"
 
 const common = ["width", "height", "steps", "guidance", "negative_prompt", "sampler", "scheduler"]
@@ -12,7 +12,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 	const p = provenance?.parameters
 	if (!p) throw new Error("Saved generation settings are unavailable for this file")
 	const image = mime.startsWith("image/") && ["generate_image", "edit_image"].includes(provenance.tool)
-	const video = mime.startsWith("video/") && ["generate_video", "generate_clara_animation"].includes(provenance.tool)
+	const video = mime.startsWith("video/") && provenance.tool === "generate_video"
 	if (!image && !video) throw new Error("This file cannot be regenerated")
 	const model = image ? p.model_id : p.model
 	if (typeof model !== "string" || !Object.hasOwn(image ? readImageRecipe().recipe.models : VIDEO_MODELS, model))
@@ -40,9 +40,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 				"reference_images",
 				"reference_videos",
 				"reference_audios",
-				...Object.keys(WAN_NUMBERS),
-				...WAN_STRINGS,
-				"tiled_vae",
+				...WAN_OPTIONS,
 			]
 	for (const key of keys) if (p[key] !== undefined) args[key] = p[key]
 	if (image) {
@@ -63,7 +61,7 @@ export function mediaRegenerationInput(mime: string, provenance: MediaProvenance
 		}
 	} else {
 		// Video backend settings already contain the identity-expanded prompt.
-		args.identities = []
+		args.entities = []
 		if (typeof p.duration_seconds !== "number") throw new Error("Saved video duration is unavailable")
 		if (model === "wan-remix" && typeof p.start_frame !== "string")
 			throw new Error("The saved starting frame is unavailable")

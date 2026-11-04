@@ -28,13 +28,21 @@ export function getToolJobExecutor(): ToolJobExecutor {
 		executor = new ToolJobExecutor(getToolJobStore(), {
 			canStart: (job) => !initializing || !job.resources.length,
 			isCoordinator: (job) =>
-				isCoordinatorTool(job.name) || ["run_playbook", "generate_image", "edit_image"].includes(job.name),
+				isCoordinatorTool(job.name) ||
+				["run_playbook", "generate_image", "edit_image", "generate_video"].includes(job.name),
 			canResume: (job) =>
-				["run_playbook", "generate_image", "edit_image", "image_render"].includes(job.name) ||
+				[
+					"run_playbook",
+					"generate_image",
+					"edit_image",
+					"generate_video",
+					"image_render",
+					"video_render",
+				].includes(job.name) ||
 				workflowNames.has(job.name) ||
-				job.name === "spawn_agent" ||
-				["generate_video", "generate_clara_animation"].includes(job.name),
-			holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
+				job.name === "spawn_agent",
+			holdPendingResources: (job) =>
+				job.external.some((external) => external.kind === "video" && !external.metadata?.receipt),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)
@@ -93,7 +101,9 @@ export async function dispatchToolJob(input: ToolJobRequest): Promise<ToolResult
 	const executor = getToolJobExecutor()
 	const abort = () => {
 		if (
-			["run_playbook", "generate_image", "edit_image", "image_render"].includes(input.name) &&
+			["run_playbook", "generate_image", "edit_image", "generate_video", "image_render", "video_render"].includes(
+				input.name,
+			) &&
 			input.signal?.reason instanceof RuntimeShutdownError
 		)
 			return

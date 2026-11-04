@@ -125,9 +125,13 @@ for (const path of toolFiles) {
 		}
 	})
 }
-const imageToolPath = "data/playbooks/generate-clara-image/tools.json"
-const imageDefinitions = JSON.parse(await read(imageToolPath))
-for (const name of Object.keys(imageDefinitions)) addTool(name, imageToolPath)
+const playbookDefinitions = {}
+for (const folder of ["generate-clara-image", "generate-clara-video"]) {
+	const path = `data/playbooks/${folder}/tools.json`
+	const definitions = JSON.parse(await read(path))
+	Object.assign(playbookDefinitions, definitions)
+	for (const name of Object.keys(definitions)) addTool(name, path)
+}
 for (const name of categories.keys()) {
 	if (!tools.has(name)) throw new Error(`Registry tool ${name} was not extracted; extend the docs extractor`)
 }
@@ -136,7 +140,7 @@ const grouped = new Map()
 for (const [name, path] of [...tools].sort(([a], [b]) => a.localeCompare(b))) {
 	const category = categories.get(name)
 	if (!category) throw new Error(`Unclassified tool ${name}; update registry toolCategories and the docs extractor`)
-	if (typeof (imageDefinitions[name]?.function?.description ?? strings[`tools.${name}.description`]) !== "string")
+	if (typeof (playbookDefinitions[name]?.function?.description ?? strings[`tools.${name}.description`]) !== "string")
 		throw new Error(`Missing description for ${name}`)
 	if (!grouped.has(category)) grouped.set(category, [])
 	grouped.get(category).push({ name, path })
