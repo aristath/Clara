@@ -97,11 +97,19 @@
 		},
 		remember(todos, version) {
 			for (const todo of todos) {
-				const known = this.snapshots.get(todo.id)
-				if (version < (this.snapshotVersions.get(todo.id) || 0) || (known && todo.updatedAt < known.updatedAt))
+				const known = this.snapshots.get(todo.id),
+					previousVersion = this.snapshotVersions.get(todo.id) || 0
+				// A later page of an older request can contain a newer record.
+				// Use request order for equal timestamps and deletion tombstones.
+				if (
+					known
+						? todo.updatedAt < known.updatedAt ||
+							(todo.updatedAt === known.updatedAt && version < previousVersion)
+						: version < previousVersion
+				)
 					continue
 				this.snapshots.set(todo.id, todo)
-				this.snapshotVersions.set(todo.id, version)
+				this.snapshotVersions.set(todo.id, Math.max(version, previousVersion))
 			}
 		},
 		get selected() {

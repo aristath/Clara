@@ -69,6 +69,9 @@ const writes = [],
 	sockets = [],
 	errors = []
 let page
+let holdCursor = false,
+	releaseCursor,
+	capturedCursor
 let delayCreate = false,
 	createConflict = false,
 	captureCreate,
@@ -130,6 +133,13 @@ try {
 				cursor: url.searchParams.get("cursor") || undefined,
 				query: url.searchParams.get("q") || undefined,
 				displayQuery: url.searchParams.get("display_q") || undefined,
+			}
+			if (holdCursor && options.archived === false && options.cursor) {
+				holdCursor = false
+				await new Promise((resolve) => {
+					releaseCursor = resolve
+					capturedCursor()
+				})
 			}
 			const result = store({ op: "page", options }),
 				related = new Map(),
@@ -525,6 +535,28 @@ try {
 		true,
 	)
 
+	// An older active request can read a newer dependency on a later page.
+	store({ op: "update", id: archivedDependency.id, patch: { archived: true, done: false } })
+	holdCursor = true
+	const cursorCaptured = new Promise((resolve) => (capturedCursor = resolve))
+	const paginatedActive = page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		await Alpine.$data(document.querySelector(".todos-page")).loadActive()
+	})
+	await cursorCaptured
+	await page.getByRole("tab", { name: "Archived", exact: true }).click()
+	await row("Archived camera").waitFor()
+	await page.getByRole("tab", { name: "Open", exact: true }).click()
+	store({ op: "update", id: archivedDependency.id, patch: { done: true }, now: now + 1000 })
+	releaseCursor()
+	await paginatedActive
+	assert.equal(
+		await row("Waiting on archive")
+			.getByRole("button", { name: "Complete Waiting on archive", exact: true })
+			.isEnabled(),
+		true,
+	)
+
 	// Dragging at either screen edge scrolls a long phone list, then stops on drop/cancel.
 	create({ title: "Scroll first", sortOrder: -10000 })
 	for (let i = 0; i < 30; i++) create({ title: "Scroll task " + i, sortOrder: 15000 + i * 1024 })
@@ -576,7 +608,7 @@ try {
 
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races; bidirectional phone drag scrolling, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional phone drag scrolling, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)
