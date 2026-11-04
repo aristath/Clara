@@ -54,15 +54,19 @@ it("preserves device ownership, metadata, ID high-water marks and credential-fre
 	const store = buildPairedDevicesStore(root)
 	const a = store.registerDevice("a", "A", "ari")!,
 		b = store.registerDevice("b", "B", "dafni")!
-	const oldToken = store.deviceSessionSecret(a)
+	const oldToken = json<{ devices: { id: number; token: string }[] }>("paired-devices.json").devices.find(
+		(d) => d.id === a,
+	)!.token
+	const oldBinding = store.deviceBinding(a)!.binding
+	expect("deviceSessionSecret" in store).toBe(false)
 	store.touchLastSeen("a")
 	expect(store.listDevices("ari")).toHaveLength(1)
 	expect(store.getDevice(a)?.lastSeen).toBeTypeOf("number")
 	expect(JSON.stringify(store.listDevices())).not.toContain(oldToken)
 	store.revokeDeviceByPubkey("a")
-	expect(store.deviceSessionSecret(a)).toBeNull()
+	expect(store.deviceBinding(a)).toBeNull()
 	expect(store.repairDevice("a", "Updated", "ari")).toBe(true)
-	expect(store.deviceSessionSecret(a)).not.toBe(oldToken)
+	expect(store.deviceBinding(a)?.binding).not.toBe(oldBinding)
 	const registry = json<{ devices: { id: number }[] }>("paired-devices.json")
 	registry.devices = registry.devices.filter((d: { id: number }) => d.id !== b)
 	writeFileSync(path("paired-devices.json"), JSON.stringify(registry))

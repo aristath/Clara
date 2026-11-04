@@ -615,10 +615,6 @@
 		"tools.memory_list.description": "List all memories or those matching filters. Follow next_offset with unchanged filters to walk every page. No category filter is required.",
 		"tools.memory_list.parameters.limit.description": "Records per page; default 20.",
 		"tools.memory_list.parameters.offset.description": "Starting offset; default 0. Continue with the returned next_offset.",
-		"tools.memory_list.parameters.filters.description": "Optional structured filters: all (AND), any (OR), ids, kind, sort [{field,desc}], include_uncertain. Conditions use {taxonomy,op,value}; value can be plain text/number/boolean or a native typed time/reference. Example: {all:[{taxonomy:\"people\",op:\"eq\",value:\"Daphne\"}]}. Operators: eq, ne, exists, not_exists, contains, gt, gte, lt, lte, overlaps, before, after. Omit value for exists/not_exists.",
-		"tools.image_catalog.description": "Discover image content adapters and styles. First call with no tags to see available tags. Choose tags from that list and call again to get matching items. Then pass selected IDs to generate_image or edit_image. No playbook needed.",
-		"tools.image_catalog.parameters.kind.description": "content for subjects, clothing, poses or effects; style for the visual rendering.",
-		"tools.image_catalog.parameters.tags.description": "Omit to see available tags. Then choose tags from the returned list to get matching items. Multiple tags must all match.",
-		"tools.image_catalog.parameters.model.description": "Optional model ID. Omit for the default model and its compatible items."
+		"tools.memory_list.parameters.filters.description": "Optional structured filters: all (AND), any (OR), ids, kind, sort [{field,desc}], include_uncertain. Conditions use {taxonomy,op,value}; value can be plain text/number/boolean or a native typed time/reference. Example: {all:[{taxonomy:\"people\",op:\"eq\",value:\"Daphne\"}]}. Operators: eq, ne, exists, not_exists, contains, gt, gte, lt, lte, overlaps, before, after. Omit value for exists/not_exists."
 	}
 }

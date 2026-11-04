@@ -23,6 +23,15 @@ override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shi
 default is selected. Use Files or available filesystem tools to edit it; ordinary
 tool permissions still apply. The Files editor can open the shared root `@/`.
 
+When image generation or editing is permitted, Core appends the compact image
+catalog to the leading context. Both image tools are present on the initial tool
+surface. IDs, descriptions, tags, triggers and model compatibility come
+from the effective editable image playbook JSON. Shared choices appear once;
+weight paths, hashes and provisioning metadata do not enter this catalog. It is
+counted in the normal request budget and refreshed for each run, including when
+a custom template is used. If detailed choices cannot fit, a shorter selection
+index retains every ID; this requires no extra model request. See [images](images.md#discovering-adapters-and-styles).
+
 ## Message timestamps
 
 Context selection, budgeting, recalled-memory projection, and deterministic

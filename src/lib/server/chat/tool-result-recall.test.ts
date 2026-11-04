@@ -94,7 +94,7 @@ it("dispatches the exact suggested read without discovery and still enforces too
 			}
 			const exposure = createRunToolExposure(input)
 			expect(exposure.visibleTools().map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual(
-				["tools_list"],
+				["tools_list", "generate_image", "edit_image"],
 			)
 			const owner = { sessionId: "chat", runId: "run", workspace: "/tmp" }
 			expect(await exposure.dispatch!("read_tool_result", args, "read-result", owner)).toMatchObject({

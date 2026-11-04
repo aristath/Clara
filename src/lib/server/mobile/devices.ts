@@ -1,5 +1,5 @@
 /** Paired web-wrapper identities; Go owns records and all mutations. */
-import { authCall } from "../core/auth-engine.ts"
+import { authCall, mobileAuthCall } from "../core/auth-engine.ts"
 
 export interface PairedDevice {
 	id: number
@@ -19,8 +19,9 @@ export function buildPairedDevicesStore(root: string) {
 		repairDevice: (pubkey: string, label: string, user: string) =>
 			call<boolean>("repairDevice", { pubkey, label, user }),
 		listDevices: (user?: string) => call<PairedDevice[]>("listDevices", { user }),
-		/** Server-only signing secret; never serialize into an API response. */
-		deviceSessionSecret: (id: number) => call<string | null>("deviceSessionSecret", { id }),
+		deviceBinding: (id: number) => call<(PairedDevice & { binding: string }) | null>("deviceBinding", { id }),
+		mobileAuth: <T>(command: string, input: Record<string, unknown>, at = Date.now()) =>
+			mobileAuthCall<T>(command, input, at, { root }),
 		getDevice: (id: number) => call<PairedDevice | null>("getDevice", { id }),
 		revokeDevice: (id: number) => call<boolean>("revokeDevice", { id }),
 		revokeDeviceByPubkey: (pubkey: string) => call<boolean>("revokeDeviceByPubkey", { pubkey }),

@@ -149,7 +149,6 @@ const toolCategories: Record<string, string> = {
 	read_chat_messages: "Chat",
 	next_chat_message: "Chat",
 	generate_image: "Images",
-	image_catalog: "Images",
 	list_playbooks: "Playbooks",
 	run_playbook: "Playbooks",
 	read_playbook_run: "Playbooks",

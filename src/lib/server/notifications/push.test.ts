@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
+import { createHash, generateKeyPairSync, sign } from "node:crypto"
 import { createRequestCookies } from "../../../server/cookies"
 import { setAuthCookies } from "../core/auth"
 import { ensureUserDir, saveProfiles } from "../core/users"
@@ -12,6 +13,8 @@ import { PushStore, pushStore, type PushSubscription } from "./push-store"
 import { pushSubscriptionActive, deliverPush, registerPush, removeBrowserPushOnLogout, removePush } from "./push"
 import { pushMessage } from "./firebase"
 import { POST, GET } from "../../../server/routes/api/push/subscriptions/route"
+import { beginDeviceAuthentication, finishDeviceAuthentication, redeemWebHandoff } from "../mobile/access"
+import { issuePairingToken } from "../mobile/pairing"
 import type { RequestEvent } from "../http-kit"
 
 const clientId = "installation_test_1234"
@@ -136,10 +139,9 @@ it("rejects Android registration through a desktop session and suppresses revoke
 	).rejects.toMatchObject({ status: 403 })
 	const devices = getAppHandle(),
 		id = devices.registerDevice("notification-test-key", "Phone", "push-one")!
-	const { createHash } = await import("node:crypto")
 	const subscription = row({
 		deviceId: id,
-		binding: createHash("sha256").update(devices.deviceSessionSecret(id)!).digest("hex"),
+		binding: devices.deviceBinding(id)!.binding,
 	})
 	writeFileSync(pushStore("push-one").path, JSON.stringify([subscription]))
 	const active = (userId = "push-one") => pushSubscriptionActive(userId, subscription.id, subscription.binding, null)
@@ -159,4 +161,36 @@ it("sends only a generic alert through Firebase with a stable replacement tag", 
 		data: { tag: "clara-123", body: "You have a new notification in Clara." },
 	})
 	expect(pushMessage(row({ platform: "android" }), 123)).toMatchObject({ android: { priority: "high" } })
+})
+
+it("registers a real paired Android session with the unchanged native binding and invalidates it on rotation", async () => {
+	const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+	const publicKey = keys.publicKey.export({ type: "spki", format: "der" }).toString("base64")
+	const pair = () => {
+		const c = beginDeviceAuthentication({ publicKey, pairingToken: issuePairingToken("push-one").token })
+		const result = finishDeviceAuthentication({
+			id: c.id,
+			signature: sign("sha256", Buffer.from(c.message), keys.privateKey).toString("base64"),
+		})
+		const jar = createRequestCookies(null)
+		redeemWebHandoff(result.handoff, jar)
+		return jar
+	}
+	const first = pair()
+	const input = { id: clientId, fid: "firebase_installation_1", platform: "android" }
+	const registered = await registerPush("push-one", input, first)
+	const { SHARED_DIR } = await import("../core/paths")
+	const record = JSON.parse(readFileSync(`${SHARED_DIR}/paired-devices.json`, "utf8")) as {
+		devices: { id: number; token: string }[]
+	}
+	const device = record.devices.find((d: { id: number }) => d.id === registered.deviceId)
+	expect(registered.binding).toBe(createHash("sha256").update(device!.token).digest("hex"))
+	expect(pushSubscriptionActive("push-one", registered.id, registered.binding, null)).toBe(true)
+	const next = pair()
+	expect(pushSubscriptionActive("push-one", registered.id, registered.binding, null)).toBe(false)
+	const renewed = await registerPush("push-one", input, next)
+	expect(renewed.binding).not.toBe(registered.binding)
+	expect(pushSubscriptionActive("push-one", renewed.id, renewed.binding, null)).toBe(true)
+	getAppHandle().revokeDevice(renewed.deviceId!)
+	expect(pushSubscriptionActive("push-one", renewed.id, renewed.binding, null)).toBe(false)
 })

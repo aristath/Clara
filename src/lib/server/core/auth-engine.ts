@@ -26,7 +26,20 @@ const owners = new Map<string, OwnerState>()
 function ownerKey(input: Record<string, unknown>) {
 	return resolve((input.sharedRoot as string) ?? join(input.root as string, "shared"))
 }
+type MobileChanges = Record<string, Record<string, unknown>>
+const mobileState: MobileChanges = {}
+function applyMobile(changes?: MobileChanges) {
+	for (const [kind, entries] of Object.entries(changes ?? {})) {
+		const current = (mobileState[kind] ??= {})
+		for (const [key, value] of Object.entries(entries)) {
+			if (value === null) delete current[key]
+			else current[key] = value
+		}
+	}
+}
 interface Reply<T> {
+	mobile?: MobileChanges
+	status?: number
 	state?: OwnerState
 	result: T
 	plan?: Plan
@@ -51,12 +64,14 @@ const pending = new Map<string, Pending>()
 
 function error(reply: Reply<unknown>): Error {
 	return Object.assign(new Error(reply.error), {
+		...(reply.status === undefined ? {} : { status: reply.status, body: { message: reply.error } }),
 		code: reply.errno === undefined ? undefined : getSystemErrorName(reply.errno),
 		errno: reply.errno,
 		retryable: reply.retryable,
 	})
 }
 function report(reply: Reply<unknown>, input: Record<string, unknown>) {
+	if (input.op === "mobile") applyMobile(reply.mobile)
 	if (reply.state) {
 		const key = ownerKey(input),
 			previous = owners.get(key)
@@ -125,7 +140,14 @@ function request(op: string, args: Record<string, unknown>, context: Context) {
 }
 export function authCall<T>(op: string, args: Record<string, unknown> = {}, context: Context = {}): T {
 	const input = request(op, args, context)
-	let reply = authQuery<Reply<T>>(input)
+	const calculate = () => authQuery<Reply<T>>(input)
+	let reply: Reply<T>
+	try {
+		reply = calculate()
+	} catch (cause) {
+		if (op !== "mobile" || !(cause instanceof GoTransportError && cause.recoverable)) throw cause
+		reply = calculate()
+	}
 	report(reply, input)
 	if (reply.error) throw error(reply)
 	if (!reply.plan) return reply.result
@@ -145,7 +167,12 @@ export function authCall<T>(op: string, args: Record<string, unknown> = {}, cont
 	pending.set(key, entry)
 	let published: Reply<T>
 	try {
-		published = authQuery<Reply<T>>(entry.input)
+		try {
+			published = authQuery<Reply<T>>(entry.input)
+		} catch (cause) {
+			if (op !== "mobile" || !(cause instanceof GoTransportError && cause.recoverable)) throw cause
+			published = authQuery<Reply<T>>(entry.input)
+		}
 	} catch (cause) {
 		if (cause instanceof GoTransportError && cause.recoverable) retry(key, entry)
 		else entry.error = cause as Error
@@ -158,4 +185,26 @@ export function authCall<T>(op: string, args: Record<string, unknown> = {}, cont
 		return published.result
 	}
 	throw error(published)
+}
+
+/** Core carries opaque, non-durable grants; native auth makes every transition decision. */
+export function mobileAuthCall<T>(
+	command: string,
+	input: Record<string, unknown> = {},
+	at = Date.now(),
+	context: Context = {},
+): T {
+	const kinds: Record<string, string[]> = {
+		issue: ["tokens"],
+		consume: ["tokens"],
+		count: ["tokens"],
+		begin: ["challenges"],
+		finish: ["tokens", "challenges", "handoffs"],
+		redeem: ["handoffs"],
+	}
+	// Retain the request snapshot if a preceding publication requires recomputation.
+	const mobile = Object.fromEntries((kinds[command] ?? []).map((kind) => [kind, { ...mobileState[kind] }]))
+	const result = authCall<{ value: T; mobile?: MobileChanges }>("mobile", { command, input, at, mobile }, context)
+	applyMobile(result.mobile)
+	return result.value
 }

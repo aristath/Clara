@@ -17,11 +17,20 @@ func (s *store) device(op string, q *j.Object) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	result, changed, err := s.deviceRecord(record, op, q)
+	if err == nil && changed {
+		err = s.stage("paired-devices", record)
+	}
+	return result, err
+}
+
+// The same edits serve registry APIs and one cohesive mobile authentication plan.
+func (s *store) deviceRecord(record *j.Object, op string, q *j.Object) (any, bool, error) {
 	rows := record.Get("devices").([]any)
 	var found *j.Object
 	for _, v := range rows {
 		d := object(v)
-		if ((op == "getDevice" || op == "revokeDevice" || op == "deviceSessionSecret") && d.Get("id") == q.Get("id")) || ((op != "getDevice" && op != "revokeDevice" && op != "deviceSessionSecret") && d.Get("pubkey") == q.Get("pubkey")) {
+		if ((op == "getDevice" || op == "revokeDevice" || op == "deviceBinding") && d.Get("id") == q.Get("id")) || ((op != "getDevice" && op != "revokeDevice" && op != "deviceBinding") && d.Get("pubkey") == q.Get("pubkey")) {
 			found = d
 			break
 		}
@@ -47,19 +56,19 @@ func (s *store) device(op string, q *j.Object) (any, error) {
 		for i, d := range list {
 			list[i] = publicDevice(object(d))
 		}
-		return list, nil
+		return list, false, nil
 	case "findDeviceByPubkey":
 		if found != nil && found.Get("revoked") == float64(0) {
-			return publicDevice(found), nil
+			return publicDevice(found), false, nil
 		}
-		return nil, nil
+		return nil, false, nil
 	case "getDevice":
-		return publicDevice(found), nil
-	case "deviceSessionSecret":
+		return publicDevice(found), false, nil
+	case "deviceBinding":
 		if found != nil && found.Get("revoked") == float64(0) {
-			return found.Get("token"), nil
+			return object(publicDevice(found)).Merge(j.New("binding", deviceBinding(found))), false, nil
 		}
-		return nil, nil
+		return nil, false, nil
 	case "registerDevice":
 		if found == nil {
 			result = record.Get("nextId")
@@ -100,11 +109,10 @@ func (s *store) device(op string, q *j.Object) (any, error) {
 			changed = true
 		}
 	default:
-		return nil, errors.New("Unknown paired-device operation")
+		return nil, false, errors.New("Unknown paired-device operation")
 	}
 	if changed {
 		record.Set("revision", number(record.Get("revision"))+1)
-		err = s.stage("paired-devices", record)
 	}
-	return result, err
+	return result, changed, nil
 }

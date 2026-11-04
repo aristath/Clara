@@ -1,6 +1,6 @@
 {
   "name": "Generate an image",
-  "description": "Internal image backend for generate_image and edit_image. Use those tools to create images; use image_catalog to discover models, content adapters and styles. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.",
+  "description": "Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.",
   "tags": [
     "REQUIRES-INPUT"
   ],

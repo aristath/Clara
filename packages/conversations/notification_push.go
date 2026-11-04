@@ -102,7 +102,7 @@ func pushActive(row, request *Object) bool {
 		for _, value := range arr(request.Get("devices")) {
 			device := obj(value)
 			if strictEqual(device.Get("id"), row.Get("deviceId")) {
-				return !truth(device.Get("revoked")) && device.Get("user") == request.Get("userId") && isString(device.Get("secret")) && str(device.Get("secret")) != "" && autonomyHash(str(device.Get("secret"))) == row.Get("binding")
+				return !truth(device.Get("revoked")) && device.Get("user") == request.Get("userId") && isString(device.Get("binding")) && str(device.Get("binding")) != "" && device.Get("binding") == row.Get("binding")
 			}
 		}
 		return false
@@ -114,8 +114,8 @@ func pushProblem(status int, message string) (any, error) {
 }
 func notificationBinding(q *Object) *Object {
 	device := obj(q.Get("device"))
-	if isString(device.Get("secret")) && str(device.Get("secret")) != "" {
-		return New("binding", autonomyHash(str(device.Get("secret"))), "deviceId", device.Get("id"))
+	if isString(device.Get("binding")) && str(device.Get("binding")) != "" {
+		return New("binding", device.Get("binding"), "deviceId", device.Get("id"))
 	}
 	cookie := str(q.Get("cookie"))
 	if cookie == "" {
