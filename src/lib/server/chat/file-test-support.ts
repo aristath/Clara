@@ -1,4 +1,4 @@
-import { updateDocument, saveChatState, documentSnapshot } from "./document"
+import { updateDocument, saveChatState, documentSnapshot, documentIndex } from "./document"
 import { queueQuery, updateQueueRecord, type QueueRow } from "./queue-store"
 import { conversationStateQuery } from "./state-engine.ts"
 import type { FollowUp } from "./follow-up-store"
@@ -140,4 +140,36 @@ export function resetTestChatFiles(files: FileChatStore): void {
 	for (const { id } of files.archiveEntries()) rmSync(files.path(id), { force: true })
 	for (const name of [".runs", ".queue", ".live", ".message-sequence"])
 		rmSync(join(files.directory, name), { recursive: true, force: true })
+}
+
+/** Inspect or seed historical checkpoint/result records without a production compatibility API. */
+export function readCheckpointRecord(
+	id: string,
+	root: string,
+): {
+	session_id: string
+	job_ids: string[]
+	created_at: number
+	presented: boolean
+	versions?: Record<string, number[]>
+} | null {
+	return (
+		(documentIndex(root)
+			.flatMap((chat) => Object.entries(chat.state?.checkpoints ?? {}))
+			.find(([key]) => key === id)?.[1] as ReturnType<typeof readCheckpointRecord>) ?? null
+	)
+}
+export function removeCheckpointRecord(id: string, sessionId: string, root: string): void {
+	updateDocument(root, sessionId, (chat) => {
+		delete chat.state?.checkpoints?.[id]
+	})
+}
+export function toolResultRecords(root: string): { content: string }[] {
+	return documentIndex(root).flatMap((chat) => Object.values(chat.state?.results ?? {})) as { content: string }[]
+}
+export function readJobConsumption(id: string, root: string): number[] {
+	const records = documentIndex(root).flatMap((chat) =>
+		Object.keys(chat.state?.checkpoints ?? {}).map((key) => readCheckpointRecord(key, root)!),
+	)
+	return [...new Set(records.flatMap((record) => record.versions?.[id] ?? []))]
 }

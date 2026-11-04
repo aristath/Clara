@@ -3,7 +3,7 @@ import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage } from "./file-test-support"
 
 import { fixtureQueueRecord } from "./file-test-support"
-import { readCheckpointRecord, removeCheckpointRecord } from "./runtime-records"
+import { readCheckpointRecord, removeCheckpointRecord } from "./file-test-support"
 import { createHash } from "node:crypto"
 
 import { afterEach, describe, expect, it, vi } from "vitest"

@@ -115,6 +115,8 @@ func (a *autonomyRequest) run() (any, error) {
 		return a.chatRun()
 	case "mutation":
 		return a.mutation()
+	case "toolResults":
+		return a.toolResults(nil)
 	case "thought":
 		return a.thought()
 	case "rest":
