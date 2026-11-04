@@ -5,6 +5,7 @@ import { DEFAULT_BROWSER_SEARCH_BASE_URL } from "$lib/types/settings"
 import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
+import { currentUserId } from "../core/users"
 import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
 import { saveProducedAssetBuffer, sniffMime } from "../chat/assets"
@@ -277,6 +278,15 @@ export async function callMCPResult(
 	if (!tool || !handle.generation)
 		throw new Error(llmString("tool_results.mcp.not_found", { tool_name: modelToolName }))
 	args = normalizeToolArguments(args, tool.inputSchema)
+	if (
+		handle.name === "songya" &&
+		args.user === undefined &&
+		isRecord(tool.inputSchema) &&
+		isRecord(tool.inputSchema.properties) &&
+		"user" in tool.inputSchema.properties
+	) {
+		args = { ...args, user: currentUserId() }
+	}
 	try {
 		let raw: NativeMcpResult = await mcpQueryAsync(
 			"call",
