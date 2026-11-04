@@ -589,6 +589,43 @@ try {
 	await page.waitForTimeout(150)
 	assert.equal(await page.evaluate(() => window.scrollY), droppedAt)
 
+	// The status strip must not freeze the target while the list scrolls beneath it.
+	await scrollGrip.evaluate((element) => element.scrollIntoView({ block: "center" }))
+	const footerGrip = await scrollGrip.boundingBox()
+	await page.mouse.move(footerGrip.x + 22, footerGrip.y + 22)
+	await page.mouse.down()
+
+	await page.mouse.move(footerGrip.x + 22, 835, { steps: 10 })
+	await list.locator(".drop-target").waitFor()
+	const footerBefore = await page.evaluate(() => ({
+		target: document.querySelector(".drop-target").dataset.todoId,
+		scroll: window.scrollY,
+	}))
+	await page.waitForFunction((previous) => window.scrollY > previous + 160, footerBefore.scroll)
+	assert.notEqual(await list.locator(".drop-target").getAttribute("data-todo-id"), footerBefore.target)
+	assert.equal(
+		await page.evaluate(
+			(x) => document.elementFromPoint(x, 835).closest(".clara-systembar") !== null,
+			footerGrip.x + 22,
+		),
+		true,
+	)
+	const targetInView = await page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		const state = Alpine.$data(document.querySelector(".todos-page")),
+			target = document.querySelector(`[data-todo-id="${state.drag.over}"]`).getBoundingClientRect()
+		return target.bottom > 0 && target.top < document.querySelector(".clara-systembar").getBoundingClientRect().top
+	})
+	assert.equal(targetInView, true)
+	const footerId = store({ op: "query", options: { query: "Scroll first" } })[0].id
+	const footerDrop = page.waitForResponse(
+		(response) =>
+			response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/todos/${footerId}`,
+	)
+	await page.mouse.up()
+	assert.equal((await footerDrop).status(), 200)
+	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
+
 	// Exercise real touch pointer events as well as mouse dragging.
 	await scrollGrip.evaluate((element) => element.scrollIntoView({ block: "center" }))
 	const touchGrip = await scrollGrip.boundingBox(),
@@ -598,7 +635,7 @@ try {
 		type: "touchStart",
 		touchPoints: [{ x: touchGrip.x + 22, y: touchGrip.y + 22 }],
 	})
-	await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: touchGrip.x + 22, y: 780 }] })
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: touchGrip.x + 22, y: 835 }] })
 	await page.waitForFunction((previous) => window.scrollY > previous + 60, touchStart)
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
 	const touchCancelled = await page.evaluate(() => window.scrollY)
@@ -608,7 +645,7 @@ try {
 
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional phone drag scrolling, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional phone drag scrolling, fixed-strip drop targets, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)
