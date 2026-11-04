@@ -468,6 +468,7 @@
 		chatReasoningOptions,
 		resolveChatReasoningEffort,
 		contextMessageView,
+		chatContextWindow,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("chatControls", (chat) => ({
@@ -510,18 +511,23 @@
 			)
 		},
 		get contextDetail() {
+			const cached = localStorage.getItem("clara-ui-context:" + this.chat.selectedId)
 			const used =
 				this.chat.contextUsage?.totalTokens ??
-				Number(localStorage.getItem("clara-ui-context:" + this.chat.selectedId))
-			const limit =
+				(cached !== null && cached.trim() !== "" && Number.isFinite(Number(cached)) && Number(cached) >= 0
+					? Number(cached)
+					: null)
+			const limit = chatContextWindow(
+				this.chat.settings.contextSize,
 				this.chat.modelContexts[
 					this.chat.session?.chat_brain === "subconscious"
-						? this.chat.settings.innerVoiceModel || "subconcious"
+						? (this.chat.settings.innerVoiceModel ?? "subconcious")
 						: this.chat.defaultModel
-				]
-			return used
-				? used.toLocaleString() + (limit ? " of " + limit.toLocaleString() : "") + " tokens"
-				: "No context usage reported yet"
+				],
+			)
+			return used === null
+				? "No context usage reported yet"
+				: used.toLocaleString() + (limit ? " of " + limit.toLocaleString() : "") + " tokens"
 		},
 
 		openOptions() {

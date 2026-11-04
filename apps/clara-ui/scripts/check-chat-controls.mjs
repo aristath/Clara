@@ -72,6 +72,7 @@ const settings = {
 	defaultReasoningEffort: "high",
 	mcpServers: [],
 }
+let reportedModelContexts = { "fixture-model": 10000 }
 const snapshot = {
 	capturedAt: Date.now(),
 	runId: "snapshot-run",
@@ -148,7 +149,7 @@ try {
 		}
 		if (path === "/api/health")
 			return json({
-				llm: { ok: true, models: ["fixture-model", "other-model"], modelContexts: { "fixture-model": 10000 } },
+				llm: { ok: true, models: ["fixture-model", "other-model"], modelContexts: reportedModelContexts },
 			})
 		if (path === "/api/skills") return json([])
 		if (path === "/api/sessions") {
@@ -314,6 +315,38 @@ try {
 		await controls.getByRole("button", { name, exact: true }).click()
 	}
 	await open("Chat settings")
+	await dialog.getByText("No context usage reported yet", { exact: true }).waitFor()
+	const contextDetail = async (contextSize, modelContexts, brain = "normal", tokens = 1024) => {
+		settings.contextSize = contextSize
+		settings.innerVoiceModel = "inner-model"
+		session.chat_brain = brain
+		reportedModelContexts = modelContexts
+		await page.evaluate(
+			async ({ contextSize, modelContexts, brain, tokens }) => {
+				const { default: Alpine } = await import("/vendor/alpine.min.js")
+				const chat = Alpine.$data(document.querySelector(".chat-workspace"))
+				chat.settings = { ...chat.settings, contextSize, innerVoiceModel: "inner-model" }
+				chat.modelContexts = modelContexts
+				chat.session = { ...chat.session, chat_brain: brain }
+				chat.contextUsage = tokens === null ? null : { totalTokens: tokens }
+			},
+			{ contextSize, modelContexts, brain, tokens },
+		)
+	}
+	await contextDetail(4096, { "fixture-model": 10000 })
+	await dialog.getByText("1,024 of 4,096 tokens", { exact: true }).waitFor()
+	await contextDetail(20000, { "fixture-model": 10000 })
+	await dialog.getByText("1,024 of 10,000 tokens", { exact: true }).waitFor()
+	await contextDetail(4096, {})
+	await dialog.getByText("1,024 of 4,096 tokens", { exact: true }).waitFor()
+	await contextDetail(0, { "fixture-model": 10000 })
+	await dialog.getByText("1,024 of 10,000 tokens", { exact: true }).waitFor()
+	await contextDetail(0, { "fixture-model": 10000, "inner-model": 2048 }, "subconscious")
+	await dialog.getByText("1,024 of 2,048 tokens", { exact: true }).waitFor()
+	await contextDetail(0, {}, "normal", 0)
+	await dialog.getByText("0 tokens", { exact: true }).waitFor()
+	await contextDetail(0, {}, "normal", null)
+	await dialog.getByText("No context usage reported yet", { exact: true }).waitFor()
 	await dialog.getByRole("slider", { name: "Temperature", exact: true }).fill("1.25")
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.chatTemperature.v2")), "1.25")
 	assert.equal(await page.evaluate(() => window.notificationPermissions), 0)

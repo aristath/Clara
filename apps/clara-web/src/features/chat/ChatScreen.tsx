@@ -1,5 +1,6 @@
 import { reconnectChatStream, waitForChatReconnect } from "./stream-reconnect"
 import { isChatViewportNearBottom } from "./scroll-follow"
+import { chatContextWindow } from "./context-window"
 export { isChatViewportNearBottom } from "./scroll-follow"
 import { live } from "@/live-client"
 import {
@@ -595,12 +596,10 @@ export function ChatScreen() {
 	const effectiveModel =
 		chatBrain === "subconscious" ? (settingsQuery.data?.innerVoiceModel ?? "subconcious") : defaultModel
 	const modelContexts = healthQuery.data?.llm?.modelContexts
-	const modelContextWindow = useMemo(() => {
-		const configured = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
-		const discovered = effectiveModel ? (modelContexts?.[effectiveModel] ?? null) : null
-		if (configured && discovered) return Math.min(configured, discovered)
-		return configured ?? discovered
-	}, [effectiveModel, modelContexts, configuredContextSize])
+	const modelContextWindow = useMemo(
+		() => chatContextWindow(configuredContextSize, effectiveModel ? modelContexts?.[effectiveModel] : undefined),
+		[effectiveModel, modelContexts, configuredContextSize],
+	)
 	const enabledSkills = useMemo(
 		() =>
 			(skillsQuery.data ?? [])
