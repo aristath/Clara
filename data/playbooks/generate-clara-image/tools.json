@@ -3,37 +3,31 @@
     "type": "function",
     "function": {
       "name": "generate_image",
-      "description": "Generate, save and attach an image. Describe subject, pose, clothing, lighting and framing. Omit entities for Clara’s saved appearance; use [] for general images. Content adapters and styles are available: call image_catalog() for tags, then filter for choices. Pass selected adapters: [{id, strength?}]; combine freely. Default strengths and required triggers are automatic. Model and settings have defaults. Never repeat an accepted or uncertain generation.",
+      "description": "Generate, save and attach an image. Select matching content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. Omit entities for Clara; [] for no saved identity. Other settings have defaults. Never resubmit accepted or uncertain work. NSFW/explicit flags classify saved output. Seed -1 is random.",
       "parameters": {
         "type": "object",
         "properties": {
           "prompt": {
-            "type": "string",
-            "description": "Specific visual description: subject, composition, style, lighting, and any exact text to render."
+            "type": "string"
           },
           "nsfw": {
-            "type": "boolean",
-            "description": "Mark intimate or sexually explicit output as NSFW. Independent of generation settings. Defaults to false."
+            "type": "boolean"
           },
           "model": {
-            "type": "string",
-            "description": "Optional model ID from image_catalog(). Omit for the configured default."
+            "type": "string"
           },
           "entities": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            },
-            "description": "Subjects from visual-identity. Omit to draw Clara using the recipe defaults; use [] for an image without a saved identity."
+            }
           },
           "filename": {
-            "type": "string",
-            "description": "Optional display filename for the PNG result."
+            "type": "string"
           },
           "alt": {
-            "type": "string",
-            "description": "Optional short alt text or caption."
+            "type": "string"
           }
         },
         "required": [
@@ -47,33 +41,27 @@
     "type": "function",
     "function": {
       "name": "edit_image",
-      "description": "Edit, save and attach one source image using instruction and input_path. The source establishes appearance. Content adapters and styles are available through image_catalog: get tags, filter for choices, then pass adapters: [{id, strength?}]. Combine freely; default strengths and required triggers are automatic. Model and settings have defaults. Never repeat an accepted or uncertain edit.",
+      "description": "Edit, save and attach one image using instruction and input_path. Select content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. The source establishes appearance. Other settings have defaults. Never resubmit accepted or uncertain work. NSFW/explicit flags classify saved output. Seed -1 is random. input_path is an asset ID or local path.",
       "parameters": {
         "type": "object",
         "properties": {
           "instruction": {
-            "type": "string",
-            "description": "Natural-language description of the edit, e.g. \"tidy and declutter the kitchen\" or \"make the sofa green velvet\"."
+            "type": "string"
           },
           "input_path": {
-            "type": "string",
-            "description": "Required source image: owned image asset ID or local PNG/JPEG/WebP path, at most 32 MiB. Supports @/ and ~/."
+            "type": "string"
           },
           "nsfw": {
-            "type": "boolean",
-            "description": "Optional saved NSFW classification, independent of generator settings. Use true for intimate or sexually explicit media, false to clear it. Omit to inherit a marked source; otherwise false."
+            "type": "boolean"
           },
           "model": {
-            "type": "string",
-            "description": "Optional model ID from image_catalog(). Omit for the configured default."
+            "type": "string"
           },
           "filename": {
-            "type": "string",
-            "description": "Optional display filename for the PNG result."
+            "type": "string"
           },
           "alt": {
-            "type": "string",
-            "description": "Optional short alt text or caption."
+            "type": "string"
           }
         },
         "required": [

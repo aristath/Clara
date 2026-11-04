@@ -231,6 +231,8 @@ describe("streamWithTools", () => {
 		expect(requests).toHaveLength(4)
 		expect(toolNames(requests[1])).toEqual([
 			"tools_list",
+			"generate_image",
+			"edit_image",
 			"mcp__search__find_nebulas",
 			"mcp__search__delete_nebulas",
 		])
@@ -401,7 +403,7 @@ describe("streamWithTools", () => {
 
 		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])) ?? []
-		expect(toolNames(requests[0])).toEqual(["tools_list"])
+		expect(toolNames(requests[0])).toEqual(["tools_list", "generate_image", "edit_image"])
 		expect(toolNames(requests[1])).toContain("mcp__search__web_search")
 		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
 		expect(callTool.mock.calls[0].slice(0, 2)).toEqual([
