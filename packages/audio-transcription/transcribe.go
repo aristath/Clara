@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"io"
 	"math"
 	"net/http"
@@ -31,6 +32,7 @@ type Limits struct {
 	MaxDiagnosticBytes     int   `json:"maxDiagnosticBytes"`
 	MetadataTimeoutSeconds int   `json:"metadataTimeoutSeconds"`
 	ProbeTimeoutSeconds    int   `json:"probeTimeoutSeconds"`
+	MaxPendingAudioBytes   int64 `json:"maxPendingAudioBytes"`
 }
 
 func (limits Limits) validate() error {
@@ -42,16 +44,18 @@ func (limits Limits) validate() error {
 }
 
 type Config struct {
-	Limits   Limits `json:"limits"`
-	BaseURL  string `json:"baseURL"`
-	Model    string `json:"model"`
-	CacheDir string `json:"cacheDir"`
-	FFmpeg   string `json:"ffmpeg"`
-	FFprobe  string `json:"ffprobe"`
+	Limits            Limits   `json:"limits"`
+	BaseURL           string   `json:"baseURL"`
+	Model             string   `json:"model"`
+	CacheDir          string   `json:"cacheDir"`
+	FFmpeg            string   `json:"ffmpeg"`
+	FFprobe           string   `json:"ffprobe"`
+	StreamingBaseURLs []string `json:"streamingBaseURLs"`
 }
 
-// LoadConfig resolves paths relative to the JSON file, without environment overrides.
-func LoadConfig(path string) (Config, error) {
+// ReadConfig normalizes the shared file and resolves paths without requiring
+// executables or cache fields that a metadata/stream-only consumer never uses.
+func ReadConfig(path string) (Config, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return Config{}, err
@@ -60,15 +64,35 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	var fields map[string]any
+	if err = j.Unmarshal(data, &fields); err != nil {
+		return Config{}, err
+	}
+	if limits, ok := fields["limits"].(map[string]any); ok {
+		fields["limits"] = j.NumberFields(limits, "maxAudioBytes", "maxResponseBytes", "maxRequestBytes", "maxDiagnosticBytes", "metadataTimeoutSeconds", "probeTimeoutSeconds", "maxPendingAudioBytes")
+	}
+	data, err = json.Marshal(fields)
+	if err != nil {
+		return Config{}, err
+	}
 	var config Config
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, err
 	}
+	if config.CacheDir != "" && !filepath.IsAbs(config.CacheDir) {
+		config.CacheDir = filepath.Join(filepath.Dir(path), config.CacheDir)
+	}
+	return config, nil
+}
+
+// LoadConfig checks the complete saved-file transcription configuration.
+func LoadConfig(path string) (Config, error) {
+	config, err := ReadConfig(path)
+	if err != nil {
+		return config, err
+	}
 	if config.CacheDir == "" {
 		return config, fmt.Errorf("cacheDir is required")
-	}
-	if !filepath.IsAbs(config.CacheDir) {
-		config.CacheDir = filepath.Join(filepath.Dir(path), config.CacheDir)
 	}
 	if config.BaseURL == "" || config.Model == "" || !filepath.IsAbs(config.FFmpeg) || !filepath.IsAbs(config.FFprobe) {
 		return config, fmt.Errorf("audio config requires baseURL, model and absolute executable paths")
@@ -230,7 +254,7 @@ func Transcribe(ctx context.Context, config Config, path string, options Options
 		_, err := io.WriteString(writer, `{"audio":"`)
 		if err == nil {
 			encoder := base64.NewEncoder(base64.StdEncoding, writer)
-			_, err = io.Copy(encoder, io.MultiReader(bytes.NewReader(wavHeader(int(n))), pcm))
+			_, err = io.Copy(encoder, io.MultiReader(bytes.NewReader(PCMHeader(int(n), sampleRate)), pcm))
 			closeErr := encoder.Close()
 			if err == nil {
 				err = closeErr
@@ -408,7 +432,9 @@ func (log *processLog) Write(data []byte) (int, error) {
 func pcmDurationMS(bytes int) int64 {
 	return int64(math.RoundToEven(float64(bytes/2) / sampleRate * 1000))
 }
-func wavHeader(pcmBytes int) []byte {
+
+// PCMHeader describes mono signed 16-bit little-endian audio.
+func PCMHeader(pcmBytes, rate int) []byte {
 	data := make([]byte, 44)
 	copy(data, "RIFF")
 	binary.LittleEndian.PutUint32(data[4:], uint32(36+pcmBytes))
@@ -416,8 +442,8 @@ func wavHeader(pcmBytes int) []byte {
 	binary.LittleEndian.PutUint32(data[16:], 16)
 	binary.LittleEndian.PutUint16(data[20:], 1)
 	binary.LittleEndian.PutUint16(data[22:], 1)
-	binary.LittleEndian.PutUint32(data[24:], sampleRate)
-	binary.LittleEndian.PutUint32(data[28:], bytesPerSecond)
+	binary.LittleEndian.PutUint32(data[24:], uint32(rate))
+	binary.LittleEndian.PutUint32(data[28:], uint32(rate*2))
 	binary.LittleEndian.PutUint16(data[32:], 2)
 	binary.LittleEndian.PutUint16(data[34:], 16)
 	copy(data[36:], "data")

@@ -4,18 +4,6 @@ import { onChatRunComplete } from "../chat/run-state"
 import { currentUserId, runWithUserContext } from "../core/users"
 import type { MessageContent, VoiceTranscription } from "@clara/shared"
 
-export function stripWakePhrase(text: string, phrase: string): string {
-	const escaped = phrase
-		.trim()
-		.split(/\s+/)
-		.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-		.join("\\s+")
-	return text
-		.trim()
-		.replace(new RegExp(`^${escaped}(?=$|[\\s,.!?:;])(?:[\\s,.!?:;]+)?`, "i"), "")
-		.trim()
-}
-
 export function requireVoiceChat(sessionId: string) {
 	const session = getChatSession(sessionId)
 	if (!session || session.archived_at)

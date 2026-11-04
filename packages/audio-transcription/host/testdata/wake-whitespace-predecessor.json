@@ -1,0 +1,32 @@
+[
+	{
+		"text": "Clara Καλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	},
+	{
+		"text": "Clara Καλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	},
+	{
+		"text": "Clara Καλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	},
+	{
+		"text": "Clara﻿Καλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	},
+	{
+		"text": "Clara\tΚαλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	},
+	{
+		"text": "Clara\nΚαλημέρα",
+		"phrase": "Clara",
+		"stripped": "Καλημέρα"
+	}
+]

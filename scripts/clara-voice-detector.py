@@ -120,11 +120,11 @@ def main():
 
 
 if __name__ == "__main__":
-    expected_parent = int(os.environ.get("CLARA_PARENT_PID", os.getppid()))
-    if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != expected_parent:
+    expected_parent = os.getppid()
+    if (
+        expected_parent == 1
+        or ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) != 0
+        or os.getppid() != expected_parent
+    ):
         raise SystemExit("Cannot arm detector parent-death protection")
-    if len(sys.argv) > 1 and sys.argv[1] == "--capture":
-        # Preserve parent-death protection across exec for the host microphone
-        # process as well, including abrupt Node/service termination.
-        os.execvp("parec", ["parec", *sys.argv[2:]])
     main()

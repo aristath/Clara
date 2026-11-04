@@ -1,0 +1,218 @@
+{
+	"speech": [
+		{
+			"name": "valid",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				},
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				}
+			],
+			"chunks": ["AIAAQAAA/38="],
+			"metadata": {
+				"device": "cpu",
+				"sample_rate": 24000,
+				"model": "configured",
+				"extra": "retained"
+			},
+			"error": null
+		},
+		{
+			"name": "blank-lines",
+			"lines": [
+				"",
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				},
+				"",
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				}
+			],
+			"chunks": ["AIAAQAAA/38="],
+			"metadata": {
+				"device": "cpu",
+				"sample_rate": 24000,
+				"model": "configured",
+				"extra": "retained"
+			},
+			"error": null
+		},
+		{
+			"name": "missing-receipt",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				}
+			],
+			"chunks": ["AIAAQAAA/38="],
+			"metadata": null,
+			"error": "Speech stream ended without complete audio and receipt"
+		},
+		{
+			"name": "missing-audio",
+			"lines": [
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				}
+			],
+			"chunks": [],
+			"metadata": null,
+			"error": "Speech stream ended without complete audio and receipt"
+		},
+		{
+			"name": "after-receipt",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				},
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				},
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				}
+			],
+			"chunks": ["AIAAQAAA/38="],
+			"metadata": null,
+			"error": "Speech stream continued after completion"
+		},
+		{
+			"name": "invalid-base64",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "bad!"
+				},
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				}
+			],
+			"chunks": [],
+			"metadata": null,
+			"error": "Invalid speech audio event"
+		},
+		{
+			"name": "odd-pcm",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "AQ=="
+				},
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 24000,
+						"model": "configured",
+						"extra": "retained"
+					}
+				}
+			],
+			"chunks": ["AQ=="],
+			"metadata": null,
+			"error": "Speech stream ended without complete audio and receipt"
+		},
+		{
+			"name": "wrong-format",
+			"lines": [
+				{
+					"type": "audio",
+					"pcm": "AIAAQAAA/38="
+				},
+				{
+					"type": "done",
+					"metadata": {
+						"device": "cpu",
+						"sample_rate": 16000
+					}
+				}
+			],
+			"chunks": ["AIAAQAAA/38="],
+			"metadata": null,
+			"error": "Invalid speech completion metadata"
+		},
+		{
+			"name": "backend-error",
+			"lines": [
+				{
+					"type": "error",
+					"error": "controlled failure"
+				}
+			],
+			"chunks": [],
+			"metadata": null,
+			"error": "CPU speech failed: controlled failure"
+		}
+	],
+	"recognition": {
+		"model": "Qwen3-ASR-1.7B",
+		"frames": [
+			{
+				"language": "Greek",
+				"context": "fixture",
+				"max_new_tokens": 123,
+				"chunk_seconds": 1
+			},
+			{
+				"binary": "AQIDBA=="
+			},
+			{
+				"type": "finish"
+			}
+		],
+		"partials": [
+			{
+				"type": "partial",
+				"text": "hello",
+				"language": "English",
+				"durationMs": 1000,
+				"model": "Qwen3-ASR-1.7B"
+			}
+		],
+		"final": {
+			"type": "final",
+			"text": "hello world",
+			"language": "English",
+			"durationMs": 1000,
+			"model": "Qwen3-ASR-1.7B"
+		}
+	}
+}
