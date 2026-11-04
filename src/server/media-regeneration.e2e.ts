@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -10,6 +10,11 @@ import { invocationFingerprint } from "$lib/server/tools/jobs/invocation"
 import type { ToolJob } from "$lib/server/tools/jobs/store"
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page, photo: Asset
 let rerollImage: Asset, rerollVideo: Asset, sharedImage: Asset
+const frozenImage = (settings: Record<string, unknown> = {}) => ({
+	pipeline: { id: "fixture", render: "fixture.mjs", sources: { "fixture.mjs": "fixture" } },
+	settings: { model_id: "krea", width: 512, height: 512, steps: 8, guidance: 1, seed: 42, ...settings },
+})
+
 const releases = new Map<string, () => void>(),
 	executed: ToolJob[] = []
 beforeAll(async () => {
@@ -24,20 +29,20 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: join(root, "playbooks"),
 	}))
+	const imageFolder = join(root, "playbooks/generate-clara-image")
+	cpSync(join(process.cwd(), "data/playbooks/generate-clara-image"), imageFolder, { recursive: true })
+	const imageRecipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
+		pipelines: Record<string, { describe: string }>
+	}
+	imageRecipe.pipelines.krea2.describe = "ready.mjs"
+	writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(imageRecipe))
+	writeFileSync(
+		join(imageFolder, "ready.mjs"),
+		`console.log(JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(process.env.IMAGE_MODELS)).map(id=>[id,true]))))`,
+	)
 	const originalFetch = globalThis.fetch
 	vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : input.toString()
-		if (url.includes(":1234/sdcpp/v1/capabilities"))
-			return Promise.resolve(
-				Response.json({
-					models: [
-						"krea2_moody_v3_fp8.safetensors",
-						"lusty_krea2_q8_0.gguf",
-						"krea2_turbo_fp8_scaled.safetensors",
-						"wild_krea2_turbo_q8_0.gguf",
-					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
-				}),
-			)
 		if (url.includes(":8896/health"))
 			return Promise.resolve(
 				Response.json({ models: { "wan-remix": { ready: true }, "minimax-h3": { ready: true } } }),
@@ -117,6 +122,7 @@ beforeAll(async () => {
 				prompt: "Saved identity\n\nSaved olive tree prompt",
 				parameters: {
 					model_id: "krea",
+					image_generation: frozenImage({ prompt: "Saved identity\n\nSaved olive tree prompt" }),
 					prompt: "Saved olive tree prompt",
 					width: 512,
 					height: 512,
@@ -168,6 +174,7 @@ beforeAll(async () => {
 				session_id: "private-session",
 				parameters: {
 					model_id: "krea",
+					image_generation: frozenImage({ prompt: "Shared scene" }),
 					prompt: "Shared scene",
 					width: 512,
 					height: 512,
@@ -218,12 +225,11 @@ it("regenerates saved images and videos idempotently while preserving originals 
 	expect(executed.find((j) => j.id === job.id)?.args).toMatchObject({
 		model: "krea",
 		prompt: "Saved olive tree prompt",
-		seed: -1,
+		image_generation: expect.objectContaining({
+			settings: expect.objectContaining({ seed: 42, width: 512, height: 512, steps: 8 }) as unknown,
+		}) as unknown,
 		nsfw: true,
 		identities: [{ subject: "Clara", description: "Saved identity" }],
-		width: 512,
-		height: 512,
-		steps: 8,
 	})
 	expect(await (await context.request.get(`/api/assets/${rerollImage.id}`)).body()).toEqual(before)
 	for (const id of [photo.id, "missing"])
@@ -279,6 +285,7 @@ it("regenerates an edit through edit_image with the original source and retains 
 				tool: "edit_image",
 				parameters: {
 					model_id: "krea",
+					image_generation: frozenImage({ operation: "edit", input_path: photo.id }),
 					instruction: "Make the sky blue",
 					input_path: photo.id,
 					width: 512,
@@ -299,7 +306,13 @@ it("regenerates an edit through edit_image with the original source and retains 
 	await expect.poll(() => executed.some((j) => j.id === job.id)).toBe(true)
 	expect(executed.find((j) => j.id === job.id)).toMatchObject({
 		name: "edit_image",
-		args: { instruction: "Make the sky blue", input_path: photo.id, seed: -1 },
+		args: {
+			instruction: "Make the sky blue",
+			input_path: photo.id,
+			image_generation: expect.objectContaining({
+				settings: expect.objectContaining({ operation: "edit" }) as unknown,
+			}) as unknown,
+		},
 	})
 	expect(executed.find((j) => j.id === job.id)!.args).not.toHaveProperty("prompt")
 	const pending = (await (await context.request.get("/api/media-generations")).json()) as {
@@ -360,7 +373,13 @@ it("regenerates a visible shared expression without copying private chat or job 
 	const dispatched = executed.find((j) => j.id === job.id)!
 	expect(dispatched.owner.userId).toBe("ari")
 	expect(dispatched.owner.sessionId).toBeUndefined()
-	expect(dispatched.args).toMatchObject({ prompt: "Shared scene", model: "krea", seed: -1 })
+	expect(dispatched.args).toMatchObject({
+		prompt: "Shared scene",
+		model: "krea",
+		image_generation: expect.objectContaining({
+			settings: expect.objectContaining({ seed: 42 }) as unknown,
+		}) as unknown,
+	})
 	expect(JSON.stringify(dispatched.args)).not.toMatch(/private-job|private-session/)
 	await context.request.delete(`/api/media-generations/${job.id}`)
 })

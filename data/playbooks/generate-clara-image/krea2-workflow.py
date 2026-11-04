@@ -1,21 +1,7 @@
-"""Krea workflow construction; GPU ownership remains with inference-router."""
-
-KREA_MODELS = {
-    "krea2_moody_v3_fp8.safetensors": "krea",
-    "lusty_krea2_q8_0.gguf": "krea-lusty",
-    "wild_krea2_turbo_q8_0.gguf": "krea-wild",
-    "krea2_turbo_fp8_scaled.safetensors": "krea-2-turbo-original-fp8",
-}
-KREA_ENCODER = "krea2_quiho_abliterated_fp8.safetensors"
-KREA_VAE = "krea2.safetensors"
-REID = "krea2_reid_rank32.safetensors"
-DEFAULT_LORAS = (
-    ("realism_engine_krea2_v3.1.safetensors", 0.7),
-    ("krea2_penetration_control_v4.safetensors", 1.0),
-)
+"""Krea2 ComfyUI graph. All selected weights come from the frozen request/config."""
 
 
-def krea_workflow(settings, job_id, references):
+def krea_workflow(settings, job_id, references, config):
     graph = {}
 
     def node(key, kind, **inputs):
@@ -25,13 +11,10 @@ def krea_workflow(settings, job_id, references):
         node(1, "UnetLoaderGGUF", unet_name=settings["model"])
     else:
         node(1, "UNETLoader", unet_name=settings["model"], weight_dtype="default")
-    node(2, "CLIPLoader", clip_name=KREA_ENCODER, type="krea2", device="default")
-    node(3, "VAELoader", vae_name=KREA_VAE)
+    node(2, "CLIPLoader", clip_name=config["encoder"], type="krea2", device="default")
+    node(3, "VAELoader", vae_name=config["vae"])
     model = ["1", 0]
-    adapters = settings.get(
-        "adapters",
-        [{"filename": filename, "strength": strength} for filename, strength in DEFAULT_LORAS],
-    )
+    adapters = settings["adapters"]
     for key, adapter in enumerate(adapters, 40):
         node(
             key,
@@ -46,7 +29,7 @@ def krea_workflow(settings, job_id, references):
             20,
             "LoraLoaderModelOnly",
             model=model,
-            lora_name=REID,
+            lora_name=config["reid"],
             strength_model=settings["reid_strength"],
         )
         model = ["20", 0]

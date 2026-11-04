@@ -3,13 +3,17 @@ import { readFile, stat } from "node:fs/promises"
 import { resolve } from "node:path"
 import { imageSource, renderImage, type ImageRenderRequest } from "./image-render"
 import { generateImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
-import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
+import { getAsset, getAssetPath, saveProducedAssetBuffer } from "../chat/assets"
 import { displayGeneratedMedia } from "../display/generated-media"
 import { invocationFingerprint } from "../tools/jobs/invocation"
 import type { ToolJob } from "../tools/jobs/store"
 const state = vi.hoisted(() => ({
 	origin: null as ToolJob | null,
-	submission: null as { started: boolean; jobId?: string } | null,
+	submission: null as {
+		started: boolean
+		input?: Record<string, unknown>
+		result?: Awaited<ReturnType<typeof generateImage>>
+	} | null,
 	saved: [] as { record: { id: string; provenance: Record<string, unknown> }; shared: boolean }[],
 }))
 vi.mock("../integrations/subconcious", () => ({ releaseGpuForMedia: () => Promise.resolve() }))
@@ -21,7 +25,9 @@ vi.mock("../tools/jobs/runtime-store", () => ({
 	getToolJobStore: () => ({
 		get: () => state.origin,
 		readCheckpoint: () => state.submission,
-		saveCheckpoint: vi.fn(),
+		saveCheckpoint: vi.fn((_id: string, writes: Record<string, unknown>) => {
+			state.submission = writes["image-submission.json"] as typeof state.submission
+		}),
 	}),
 }))
 vi.mock("../integrations/imagegen", async (original) => ({
@@ -31,13 +37,14 @@ vi.mock("../integrations/imagegen", async (original) => ({
 vi.mock("../display/generated-media", () => ({ displayGeneratedMedia: vi.fn(() => Promise.resolve({ ok: true })) }))
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
-	saveAssetBuffer: vi.fn(),
+	saveProducedAssetBuffer: vi.fn(),
 	getAsset: vi.fn(),
 	getAssetPath: vi.fn(() => null),
 	inheritedMediaNsfw: () => true,
 }))
 vi.mock("node:fs/promises", async (original) => ({
 	...(await original<typeof import("node:fs/promises")>()),
+	open: vi.fn().mockResolvedValue({ sync: vi.fn(), close: vi.fn() }),
 	stat: vi.fn().mockResolvedValue({ size: 100, isFile: () => true }),
 	readFile: vi
 		.fn()
@@ -51,18 +58,13 @@ vi.mock("node:fs/promises", async (original) => ({
 const request: ImageRenderRequest = {
 	operation: "generate",
 	prompt: "Frozen identity. Scene. Style.",
-	model: "krea2_moody_v3_fp8.safetensors",
 	model_id: "krea",
-	adapters: [{ id: "backshots", filename: "krea2_backshots_v1.safetensors", strength: 0.4 }],
-	width: 1344,
-	height: 768,
-	steps: 8,
-	guidance: 1,
-	seed: -1,
-	explicit: false,
+	pipeline: { id: "krea2", prepare: "prepare.mjs", render: "render.py", config: "config.json", sources: {} },
+	settings: {
+		model: "krea2_moody_v3_fp8.safetensors",
+		adapters: [{ id: "backshots", filename: "krea2_backshots_v1.safetensors", strength: 0.4 }],
+	},
 	nsfw: false,
-	sampler: "euler",
-	scheduler: "simple",
 	filename: "generated.png",
 	alt: "Image",
 	parameters: { prompt: "Scene", identities: [{ subject: "Clara", description: "Frozen identity." }] },
@@ -76,9 +78,14 @@ const job = (args: ImageRenderRequest = request) =>
 		args,
 	}) as unknown as ToolJob
 const setup = () => {
-	vi.mocked(generateImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "backend-job", seed: 9 })
-	vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved", url: "/api/assets/saved" } as Awaited<
-		ReturnType<typeof saveAssetBuffer>
+	vi.mocked(generateImage).mockResolvedValue({
+		path: "/result.png",
+		mimeType: "image/png",
+		job_id: "backend-job",
+		parameters: { seed: 9 },
+	})
+	vi.mocked(saveProducedAssetBuffer).mockResolvedValue({ id: "saved", url: "/api/assets/saved" } as Awaited<
+		ReturnType<typeof saveProducedAssetBuffer>
 	>)
 }
 afterEach(() => {
@@ -116,8 +123,8 @@ it("saves the resolved request under the original native invocation and displays
 		ok: true,
 		attachments: [{ assetId: "saved" }],
 	})
-	expect(vi.mocked(generateImage).mock.calls[0][0].adapters).toEqual(request.adapters)
-	expect(vi.mocked(saveAssetBuffer).mock.calls[0][1].provenance).toMatchObject({
+	expect(vi.mocked(generateImage).mock.calls[0][0].settings.adapters).toEqual(request.settings.adapters)
+	expect(vi.mocked(saveProducedAssetBuffer).mock.calls[0][1].provenance).toMatchObject({
 		tool: "generate_image",
 		invocation_id: "media-library:request:native-call",
 		request_sha256: invocationFingerprint({ prompt: "Scene" }),
@@ -125,28 +132,29 @@ it("saves the resolved request under the original native invocation and displays
 		session_id: "chat",
 		parameters: { seed: 9, identities: request.parameters.identities },
 	})
+	expect(vi.mocked(saveProducedAssetBuffer).mock.calls[0][1].id).toBe("render-job")
 	expect(displayGeneratedMedia).toHaveBeenCalledOnce()
 })
 it("passes exactly one edit source to the backend", async () => {
 	setup()
 	await renderImage(job({ ...request, operation: "edit", input_path: "./source.png" }), new AbortController().signal)
-	expect(Buffer.isBuffer(vi.mocked(generateImage).mock.calls[0][0].sourceImage)).toBe(true)
+	expect(vi.mocked(generateImage).mock.calls[0][0].settings.input_path).toMatch(/source\.png$/)
 })
 it("preserves an uncertain backend outcome without storing or repeating it", async () => {
-	vi.mocked(generateImage).mockRejectedValueOnce(new ImageOutcomeUnknownError("Inspect existing job", "known"))
+	vi.mocked(generateImage).mockRejectedValueOnce(new ImageOutcomeUnknownError("Inspect existing job"))
 	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
 		ok: false,
-		data: { outcomeUnknown: true, image_job_id: "known" },
+		data: { outcomeUnknown: true },
 	})
 	expect(generateImage).toHaveBeenCalledOnce()
-	expect(saveAssetBuffer).not.toHaveBeenCalled()
+	expect(saveProducedAssetBuffer).not.toHaveBeenCalled()
 })
 it("retains the completed backend job when storage fails", async () => {
 	setup()
-	vi.mocked(saveAssetBuffer).mockRejectedValueOnce(new Error("Disk full"))
+	vi.mocked(saveProducedAssetBuffer).mockRejectedValueOnce(new Error("Disk full"))
 	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
 		ok: false,
-		data: { outcomeUnknown: true, image_job_id: "backend-job", backend_status: "completed" },
+		data: { outcomeUnknown: true, image_job_id: "render-job", backend_status: "completed" },
 	})
 	expect(generateImage).toHaveBeenCalledOnce()
 	expect(displayGeneratedMedia).not.toHaveBeenCalled()
@@ -186,18 +194,86 @@ it("recovers an already saved image without regenerating or reading its old sour
 	})
 	expect(generateImage).not.toHaveBeenCalled()
 	expect(readFile).not.toHaveBeenCalled()
-	expect(saveAssetBuffer).not.toHaveBeenCalled()
+	expect(saveProducedAssetBuffer).not.toHaveBeenCalled()
 })
 
 it("resumes an accepted edit without rereading its source image", async () => {
 	setup()
-	state.submission = { started: true, jobId: "backend-job" }
+	state.submission = { started: "true" as unknown as boolean, input: { input_path: "/retained.png" } }
 	await expect(
 		renderImage(
 			job({ ...request, operation: "edit", input_path: "removed-source.png" }),
 			new AbortController().signal,
 		),
 	).resolves.toMatchObject({ ok: true })
+	expect(vi.mocked(stat).mock.calls.some(([path]) => path === "removed-source.png")).toBe(false)
+	expect(vi.mocked(generateImage).mock.calls[0][0].settings.input_path).toBe("/retained.png")
+})
+
+it("recovers completed script output after asset storage fails without rerunning the pipeline", async () => {
+	setup()
+	vi.mocked(saveProducedAssetBuffer).mockRejectedValueOnce(new Error("Disk full"))
+	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
+		ok: false,
+		data: { backend_status: "completed" },
+	})
+	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
+		ok: true,
+		attachments: [{ assetId: "saved" }],
+	})
+	expect(generateImage).toHaveBeenCalledOnce()
+	expect(saveProducedAssetBuffer).toHaveBeenCalledTimes(2)
+})
+
+it("preserves a damaged execution marker without executing or rereading source", async () => {
+	state.submission = { started: "damaged" as unknown as boolean }
+	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
+		ok: false,
+		data: { outcomeUnknown: true },
+	})
+	expect(generateImage).not.toHaveBeenCalled()
 	expect(readFile).not.toHaveBeenCalled()
-	expect(vi.mocked(generateImage).mock.calls[0][1]?.submission?.get()).toEqual(state.submission)
+})
+it("does not recreate missing receipt storage for an already started execution", async () => {
+	state.submission = { started: true, input: request.settings }
+	vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error("Missing directory"), { code: "ENOENT" }))
+	expect(await renderImage(job(), new AbortController().signal)).toMatchObject({
+		ok: false,
+		data: { outcomeUnknown: true },
+	})
+	expect(generateImage).not.toHaveBeenCalled()
+})
+
+it("refuses changed source bytes before generation while retaining the frozen request", async () => {
+	await expect(
+		renderImage(
+			job({ ...request, operation: "edit", input_path: "source.png", source_sha256: "original-hash" }),
+			new AbortController().signal,
+		),
+	).rejects.toThrow("original source image has changed")
+	expect(generateImage).not.toHaveBeenCalled()
+	expect(saveProducedAssetBuffer).not.toHaveBeenCalled()
+})
+
+it("retains effective weight identities in the saved regeneration snapshot", async () => {
+	setup()
+	const weights = { "models/checkpoint": { sha256: "qualified", size: 100 } }
+	vi.mocked(generateImage).mockResolvedValueOnce({
+		path: "/result.png",
+		mimeType: "image/png",
+		parameters: { seed: 17, weights },
+	})
+	const args = {
+		...request,
+		parameters: {
+			...request.parameters,
+			image_generation: { settings: request.settings, parameters: { prompt: "Scene" } },
+		},
+	}
+	await renderImage(job(args), new AbortController().signal)
+	expect(vi.mocked(saveProducedAssetBuffer).mock.calls[0][1].provenance?.parameters).toMatchObject({
+		weights,
+		seed: 17,
+		image_generation: { parameters: { weights, seed: 17, prompt: "Scene" } },
+	})
 })

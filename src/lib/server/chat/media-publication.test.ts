@@ -1,10 +1,19 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+	copyFileSync,
+	readdirSync,
+	mkdtempSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
 import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 const fixture = vi.hoisted(() => ({ root: "" }))
 vi.mock("../core/app-root.ts", () => ({ appRoot: () => fixture.root || process.cwd() }))
-import { saveAssetBuffer, getAsset } from "./assets"
+import { saveAssetBuffer, saveProducedAssetBuffer, getAsset } from "./assets"
 import { MediaPublishedError } from "./media-records"
 import * as engine from "./media-engine"
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
@@ -83,3 +92,38 @@ process.stdin.once("data", () => {
 		cause: { message: "sync assets: input/output error", code: "EIO", errno: -5, published: true },
 	})
 })
+
+it.each([false, true])(
+	"recovers produced bytes through a publication outage without duplicate assets (published=%s)",
+	async (published) => {
+		fixture.root = mkdtempSync(join(tmpdir(), "clara-produced-publication-"))
+		mkdirSync(join(fixture.root, ".bin"))
+		mkdirSync(join(fixture.root, "scripts"))
+		symlinkSync(resolve(".bin/media"), join(fixture.root, ".bin/media"))
+		copyFileSync(resolve("scripts/go-engine-worker.mjs"), join(fixture.root, "scripts/go-engine-worker.mjs"))
+		const upload = engine.mediaUpload
+		const spy = vi.spyOn(engine, "mediaUpload").mockImplementationOnce(async (...args) => {
+			if (published) await upload(...args)
+			throw Object.assign(new Error("Temporary publication outage"), { errno: -5, published })
+		})
+		const asset = await runWithUserContext("publication", () =>
+			saveProducedAssetBuffer(Buffer.from("retained output"), {
+				id: "produced",
+				filename: "produced.txt",
+				mimeType: "text/plain",
+				source: "tool",
+			}),
+		)
+		expect(asset.id).toBe("produced")
+		expect(spy).toHaveBeenCalledTimes(2)
+		for (const [request] of spy.mock.calls)
+			expect(request).toMatchObject({ options: { id: "produced", recover: true } })
+		expect(readdirSync(join(userDataDir("publication"), "assets")).filter((name) => name.endsWith(".txt"))).toEqual(
+			["produced.txt"],
+		)
+		expect(runWithUserContext("publication", () => visibleMediaRecords().map(({ record }) => record.id))).toEqual([
+			"produced",
+		])
+		runWithUserContext("publication", () => mediaCatalog().close())
+	},
+)

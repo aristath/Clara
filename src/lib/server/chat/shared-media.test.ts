@@ -1,9 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { existsSync, readdirSync } from "node:fs"
+import { existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import runtime from "../core/runtime-config"
+const originalImageStores = runtime.media.imageStores
 const fixture = vi.hoisted(() => ({ root: "" }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
@@ -42,6 +44,7 @@ let expressionId: string, ownId: string
 let privateIds: string[]
 beforeEach(async () => {
 	fixture.root = await mkdtemp(join(tmpdir(), "clara-shared-media-"))
+	runtime.media.imageStores = [join(fixture.root, "image-store")]
 	privateIds = []
 	ownId = await runWithUserContext(
 		"ari",
@@ -84,6 +87,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	stopMediaCleanup()
+	runtime.media.imageStores = originalImageStores
 	vi.unstubAllGlobals()
 	for (const user of ["ari", "clara", "other"]) runWithUserContext(user, () => mediaCatalog().close())
 	await rm(fixture.root, { recursive: true, force: true })
@@ -198,17 +202,18 @@ it("retains failed shared backend cleanup in Clara's profile for an owner-side r
 		})
 	})
 	const directory = runWithUserContext("clara", () => join(userDataDir(), "assets", ".deletions"))
-	const remove = vi.fn(() => Promise.resolve(new Response(null, { status: 503 })))
-	vi.stubGlobal("fetch", remove)
+	const folder = join(runtime.media.imageStores[0], "jobs", "shared-cleanup")
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, "job.json"), JSON.stringify({ status: "generating" }))
 	await runWithUserContext("ari", async () => {
 		await expect(deleteMedia(expressionId)).rejects.toThrow("cleanup is pending")
 		expect(getAsset(expressionId)).toBeNull()
 	})
 	expect(readdirSync(directory)).toEqual([expressionId + ".json"])
-	remove.mockImplementation(() => Promise.resolve(new Response(null, { status: 404 })))
+	writeFileSync(join(folder, "job.json"), JSON.stringify({ status: "completed" }))
 	expect(await runWithUserContext("clara", () => deleteAsset(expressionId))).toBe(true)
 	expect(readdirSync(directory)).toEqual([])
-	expect(remove).toHaveBeenCalledTimes(2)
+	expect(existsSync(folder)).toBe(false)
 })
 
 it("includes animations, audio and movies without relying on filenames", async () => {
