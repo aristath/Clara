@@ -565,6 +565,9 @@
 		recallError: "",
 		recallRevision: null,
 		recallController: null,
+		compactionKey: null,
+		compactionController: null,
+		compactionRetryAt: 0,
 		commandsDismissed: false,
 		emojiMatches: [],
 		emojiIndex: 0,
@@ -611,6 +614,32 @@
 				void this.refresh()
 			}
 			this.$dispatch("chat-sessions-changed")
+		},
+		prepareCompaction() {
+			const session = this.session,
+				key =
+					this.profile && session && !session.locked && !session.history_error
+						? this.profile + ":" + session.id
+						: null
+			if (key !== this.compactionKey) {
+				this.compactionController?.abort()
+				this.compactionController = null
+				this.compactionKey = key
+				this.compactionRetryAt = 0
+			}
+			if (!key || this.compactionController || Date.now() < this.compactionRetryAt) return
+			const controller = new AbortController()
+			this.compactionController = controller
+			this.compactionRetryAt = Infinity
+			void clara.sessions
+				.queueCompaction(session.id, controller.signal)
+				.catch(() => {
+					// This preparation is optional. Keep the chat usable and retry on a later refresh.
+					if (this.compactionController === controller) this.compactionRetryAt = Date.now() + 5000
+				})
+				.finally(() => {
+					if (this.compactionController === controller) this.compactionController = null
+				})
 		},
 		async prepareRecall(force = false) {
 			if (
@@ -909,7 +938,10 @@
 		async init() {
 			this.inputElement = this.$refs.input
 			this.historyElement = this.$refs.history
-			this.$watch("session", (session) => this.$store.voice.observe(session, this.profile))
+			this.$watch("session", (session) => {
+				this.$store.voice.observe(session, this.profile)
+				this.prepareCompaction()
+			})
 			this.$watch("draft", () => this.persist())
 			this.$watch("attachments", () => this.persist())
 			this.$watch("temperature", (value) => localStorage.setItem("clara.chatTemperature.v2", String(value)))
@@ -932,6 +964,7 @@
 			clearInterval(this.timer)
 			this.streaming?.abort()
 			this.recallController?.abort()
+			this.compactionController?.abort()
 			this.stopActivity?.()
 			this.stopLiveStatus?.()
 			this.stopLiveReset?.()
@@ -1016,6 +1049,7 @@
 				const accessLost =
 					(!this.session?.locked && session.locked) || (!this.session?.history_error && session.history_error)
 				this.session = session
+				this.prepareCompaction()
 				localStorage.setItem("clara.activeSessionId", session.id)
 				if (session.locked || session.history_error) {
 					this.transcriptGeneration++
