@@ -561,9 +561,37 @@ try {
 	create({ title: "Scroll first", sortOrder: -10000 })
 	for (let i = 0; i < 30; i++) create({ title: "Scroll task " + i, sortOrder: 15000 + i * 1024 })
 	await options("Refresh todos")
+	const scrollGrip = row("Scroll first").getByRole("button", { name: "Move Scroll first", exact: true })
+	// Keyboard destinations stay visible above the fixed status strip without moving focus.
+	const keyboardWrites = writes.length
+	for (const viewport of [
+		{ width: 390, height: 844 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(viewport)
+		await page.evaluate(() => window.scrollTo(0, 0))
+		await scrollGrip.focus()
+		await page.keyboard.press("Space")
+		for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowDown")
+		await page.waitForFunction(() => {
+			const target = document.querySelector(".drop-target")?.getBoundingClientRect(),
+				bar = document.querySelector(".clara-systembar").getBoundingClientRect()
+			return window.scrollY > 0 && target?.top >= 0 && target.bottom <= bar.top
+		})
+		assert.equal(await scrollGrip.evaluate((element) => element === document.activeElement), true)
+		const keyboardLower = await page.evaluate(() => window.scrollY)
+		for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowUp")
+		await page.waitForFunction((previous) => {
+			const grip = document.activeElement.getBoundingClientRect()
+			return window.scrollY < previous && grip.top >= 0 && grip.bottom <= window.innerHeight
+		}, keyboardLower)
+		assert.equal(await scrollGrip.evaluate((element) => element === document.activeElement), true)
+		await page.keyboard.press("Escape")
+		assert.equal(await list.locator(".drop-target").count(), 0)
+		assert.equal(writes.length, keyboardWrites)
+	}
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.evaluate(() => window.scrollTo(0, 0))
-	const scrollGrip = row("Scroll first").getByRole("button", { name: "Move Scroll first", exact: true })
 	const start = await scrollGrip.boundingBox()
 	await page.mouse.move(start.x + 22, start.y + 22)
 	await page.mouse.down()
@@ -645,7 +673,7 @@ try {
 
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional phone drag scrolling, fixed-strip drop targets, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional keyboard and phone drag scrolling, fixed-strip drop targets, focus, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)
