@@ -37,12 +37,85 @@
 			)
 		return Object.entries(expected).every(([key, value]) => matches(actual[key], value))
 	}
+	const equal = (actual, expected) => matches(actual, expected) && matches(expected, actual)
+	const dateValue = (value) => ({
+		...value,
+		hour: value.hour ?? 0,
+		minute: value.minute ?? 0,
+		second: value.second ?? 0,
+		millisecond: value.millisecond ?? 0,
+		timeZone: value.timeZone || "UTC",
+	})
+	const ruleValue = (value) =>
+		value && {
+			count: 0,
+			until: "",
+			rscale: "gregorian",
+			skip: "omit",
+			...Object.fromEntries(
+				[
+					"byDay",
+					"byMonth",
+					"byMonthDay",
+					"byYearDay",
+					"byWeekNo",
+					"byHour",
+					"byMinute",
+					"bySecond",
+					"bySetPosition",
+				].map((key) => [key, []]),
+			),
+			...value,
+			"@type": "RecurrenceRule",
+			frequency: value.frequency.toLowerCase(),
+			interval: value.interval || 1,
+			firstDayOfWeek: value.firstDayOfWeek || "mo",
+			byDay: (value.byDay || []).map((day) => ({
+				"@type": "NDay",
+				nthOfPeriod: null,
+				...day,
+				day: day.day.toLowerCase(),
+			})),
+		}
+	// Check the complete editable schedule, including omitted fields that mean removal.
+	// Server-added envelope fields and provider metadata are allowed outside that schedule.
 	const inputMatches = (event, input) =>
-		matches(event, input) &&
-		(!input.metadata ||
-			["location", "reminderMinutesBefore"].every(
-				(key) => Object.hasOwn(event.metadata || {}, key) === Object.hasOwn(input.metadata, key),
-			))
+		Object.entries(input).every(([key, expected]) => {
+			const actual = event[key]
+			if (key === "recurrence") return equal(ruleValue(actual ?? null), ruleValue(expected ?? null))
+			if (["inclusionRules", "exclusionRules"].includes(key))
+				return equal((actual || []).map(ruleValue), (expected || []).map(ruleValue))
+			if (key === "at") return !!actual && equal(dateValue(actual), dateValue(expected))
+			if (["additionalDates", "excludedDates"].includes(key))
+				return equal((actual || []).map(dateValue), (expected || []).map(dateValue))
+			if (key === "exceptions")
+				return (
+					(actual || []).length === (expected || []).length &&
+					(expected || []).every((exception, index) => {
+						const saved = actual[index]
+						return (
+							saved.originalStart === exception.originalStart &&
+							!!saved.replacement === !!exception.replacement &&
+							(!exception.replacement ||
+								inputMatches(saved.replacement, {
+									description: "",
+									allDay: false,
+									metadata: {},
+									recurrence: null,
+									...exception.replacement,
+								}))
+						)
+					})
+				)
+			if (key === "metadata")
+				return (
+					matches(actual || {}, expected || {}) &&
+					["location", "reminderMinutesBefore"].every(
+						(field) => Object.hasOwn(actual || {}, field) === Object.hasOwn(expected || {}, field),
+					)
+				)
+			return matches(actual, expected)
+		})
 	Alpine.data("calendarPage", () => ({
 		profile: null,
 		authLoading: true,

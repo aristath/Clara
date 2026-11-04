@@ -129,6 +129,7 @@ let warnings = false,
 	loseCreate = false,
 	loseCreateRead = false,
 	losePatch = false,
+	patchFailure = false,
 	eventsUnavailable = false,
 	failSync = true,
 	profile = "fixture",
@@ -142,7 +143,7 @@ function projection() {
 		const change = (source.exceptions || []).find((e) => e.originalStart === originalStart)
 		if (!change || change.replacement) {
 			const row = entry(
-				change?.replacement ? { ...source, ...change.replacement } : source,
+				change?.replacement ? { ...source, ...change.replacement, id: source.id } : source,
 				change?.replacement?.at || at(12),
 			)
 			row.originalStartEpochMs = originalStart
@@ -260,7 +261,8 @@ try {
 			if (method === "PATCH") {
 				const input = request.postDataJSON()
 				patches.push({ id, input: structuredClone(input) })
-				stored.set(id, { ...source, ...input })
+				if (patchFailure) return json({ message: "Update interrupted before saving" }, 503)
+				stored.set(id, engine({ operation: "normalizeEvent", event: { ...source, ...input } }))
 				if (losePatch) {
 					losePatch = false
 					return json({ message: "Patch response lost" }, 503)
@@ -333,6 +335,52 @@ try {
 	assert.deepEqual(patches.at(-1).input.metadata, series.metadata)
 	assert.deepEqual(patches.at(-1).input.recurrence, series.recurrence)
 	assert.equal(patches.length, 1, "a lost update response is recovered without repeating the write")
+	// Failed removals must not be mistaken for accepted writes. Successful retries
+	// round-trip the real engine's omitted arrays, null replacements and rule defaults.
+	for (const field of ["count", "until", "byDay", "nthOfPeriod"]) {
+		const rule = {
+			"@type": "RecurrenceRule",
+			frequency: "monthly",
+			interval: 1,
+			...(field === "count"
+				? { count: 6 }
+				: field === "until"
+					? { until: "2026-12-01T10:00" }
+					: {
+							byDay: [
+								{ "@type": "NDay", day: "th", ...(field === "nthOfPeriod" ? { nthOfPeriod: 1 } : {}) },
+							],
+						}),
+		}
+		stored.set(7, { ...structuredClone(series), recurrence: rule })
+		await refresh()
+		await agenda.getByText("Weekly planning", { exact: true }).click()
+		if (["count", "until"].includes(field))
+			await sheet.getByLabel("Repeat ends", { exact: true }).selectOption("forever")
+		else {
+			const advanced = sheet
+				.locator("details")
+				.filter({ has: page.locator("summary", { hasText: "Advanced recurrence" }) })
+				.first()
+			if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click()
+			if (field === "byDay") await sheet.getByRole("button", { name: "Remove weekday", exact: true }).click()
+			else await sheet.getByLabel("Nth weekday (optional)", { exact: true }).fill("")
+		}
+		patchFailure = true
+		await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+		await sheet.getByText("Save not confirmed. Your changes are retained.", { exact: true }).waitFor()
+		assert.deepEqual(stored.get(7).recurrence, rule, field + " removal was not applied")
+		await sheet.getByRole("button", { name: "Check saved changes", exact: true }).click()
+		await sheet.getByText("No matching saved change was found.", { exact: false }).waitFor()
+		patchFailure = false
+		losePatch = true
+		const before = patches.length
+		await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+		await sheet.waitFor({ state: "hidden" })
+		assert.equal(patches.length, before + 1, field + " removal recovers without another write")
+	}
+	stored.set(7, structuredClone(series))
+	await refresh()
 	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
 	await sheet.getByRole("button", { name: "Edit this occurrence", exact: true }).click()
 	await page.getByRole("dialog", { name: "Edit occurrence", exact: true }).waitFor()
@@ -344,6 +392,24 @@ try {
 	assert.equal(exceptions[1].originalStart, originalStart)
 	assert.equal(exceptions[1].replacement.at.day, 16)
 	assert.equal(Object.hasOwn(exceptions[1].replacement, "recurrence"), false)
+	patchFailure = true
+	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
+	await sheet.getByRole("button", { name: "Cancel this occurrence", exact: true }).click()
+	await sheet.getByText("Save not confirmed. Your changes are retained.", { exact: true }).waitFor()
+	assert.ok(stored.get(7).exceptions.find((exception) => exception.originalStart === originalStart).replacement)
+	await sheet.getByRole("button", { name: "Check saved changes", exact: true }).click()
+	await sheet.getByText("No matching saved change was found.", { exact: false }).waitFor()
+	patchFailure = false
+	losePatch = true
+	await sheet.getByRole("button", { name: "Cancel this occurrence", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(
+		stored.get(7).exceptions.find((exception) => exception.originalStart === originalStart).replacement,
+		undefined,
+	)
+	// Restore the replacement so the following action can verify draft ownership too.
+	stored.get(7).exceptions = exceptions
+	await refresh()
 	await options("New event")
 	await sheet.getByLabel("Title", { exact: true }).fill("Keep this unrelated draft")
 	await close()
@@ -420,6 +486,7 @@ try {
 	eventsUnavailable = false
 	await page.reload()
 	await page.getByText("Saved.", { exact: true }).waitFor()
+	await page.getByRole("button", { name: "Continue event draft", exact: true }).waitFor({ state: "hidden" })
 	assert.equal(await page.getByRole("button", { name: "Continue event draft", exact: true }).count(), 0)
 	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-calendar:fixture")), null)
 	assert.equal(creates.length, 2)
