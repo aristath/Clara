@@ -187,8 +187,9 @@ Acknowledgement groups work by conversation. Only the reviewed type, content has
 and reaction timestamp can be consumed. Each logical acknowledgement uses the
 canonical writer and its existing revision behavior. Changed reactions remain
 pending; duplicate acknowledgements and lost replies confirm accepted writes
-without rewriting them. The review retains its native directory identity across
-worker replacement. Damaged conversations stay intact; healthy work continues,
+without rewriting them. A cheap admission check reuses the conversation owner's retained directory
+identities for active, archived and worker locations, so a later review cannot
+mistake missing or replaced storage for an empty archive. Each review retains that native snapshot across worker replacement. Damaged conversations stay intact; healthy work continues,
 and incomplete discovery cannot become an authoritative below-threshold result.
 
 Core uses the existing worker asynchronously, retaining timers and LLM/MAGI work.

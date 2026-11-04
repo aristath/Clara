@@ -53,9 +53,12 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		const handle = lease.handles()[0]
 		expect(getMcpToolCatalog([handle])).toHaveLength(10)
 		expect(getMcpToolCatalog([handle]).map((tool) => tool.name)).toContain("mcp__songya__prepare_memory")
-		const prepared = await callMCPToolByRawName(handle, "prepare_memory", { account: "A temporary test account." })
+		const prepared = await callMCPToolByRawName(handle, "prepare_memory", {
+			original_text: "A temporary test memory.",
+		})
 		expect(prepared).toContain('"key": "capture_')
 		expect(prepared).toContain('"matches": []')
+		expect(prepared).toContain('"query": "A temporary test memory."')
 		const found = await callMCPToolByRawName(handle, "search_memory", {})
 		expect(found).toContain('"matches": []')
 		const call = async (actor: string, name: string, args: Record<string, unknown>) => {
@@ -94,7 +97,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		expect(userTwoView.matches.some((match) => match.id === userOne.refs.john)).toBe(true)
 		expect((await call("user-1", "search_memory", { user: "all" })).matches).toHaveLength(4)
 		expect((await call("user-2", "search_memory", { user: "user-1" })).matches).toHaveLength(3)
-		expect(await call("user-1", "read_memory", { id: userTwo.refs.episode })).toMatchObject({
+		expect(await call("user-1", "read_memory", { id: userTwo.refs.episode, view: "body" })).toMatchObject({
 			user: "user-2",
 			text: "Mary's coffee with John",
 		})

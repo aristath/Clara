@@ -43,7 +43,9 @@ retries failed sources. No additional model or hosted API is required.
 
 A new group replaces pending candidates. Model invocation clears unused
 candidates at the completed-turn boundary. Invoked native tools remain exposed
-for the run, including after execution errors and context rollover. Planning
+for the run, including after execution errors and context rollover. Invoking a
+member of a memory family or MCP group retains its permitted siblings for
+preparation, writing and read-back. Planning
 reads and harness execution do not consume or retain candidates. A later run
 starts with the permitted direct tools and discovery.
 
@@ -298,6 +300,10 @@ than built-in browser tools. The server's raw child names include `new_page`,
 `take_snapshot`, `click_by_uid`, `fill_by_uid`, `screenshot_page`,
 `list_console_messages`, and `list_network_requests`; Clara sees and calls their
 canonical `mcp__<server>__<tool>` names.
+
+MCP tool and parameter descriptions reach the model, with Clara description
+overrides applied where configured. Group discovery also returns each connected
+server's initialization instructions.
 
 The [Go MCP client](../packages/mcp-client) uses the official Go SDK and owns one leased connection generation per configured server. Title-only or description-only edits reuse the existing connection. An operational edit creates a replacement connection for new runs while active runs drain the previous generation. Removing a server follows the same drain-before-close rule.
 

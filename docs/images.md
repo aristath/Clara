@@ -107,7 +107,7 @@ No content filtering, automatic safety negative prompt, or LLM
 prompt rewriting is introduced. Generative editing has no mask or pixel-exact
 img2img strength control. Krea2 does not produce transparent output.
 
-## Provisioning and migration
+## Provisioning
 
 Run the playbook's `krea2-provision.py` to verify the configured bundle and link
 its weights and custom nodes into the configured runtime. It starts no models
@@ -121,13 +121,6 @@ command runs `scripts/clara-playbook-worker.py` using the installed media Python
 Video retains its own worker. `media.imageTimeoutMs` in `data/runtime.json`
 controls execution timeout. `media.imageStores` identifies retained historical
 job stores for safe local cleanup when their saved media is explicitly deleted.
-
-The one-time `krea2-migrate.py` previews changes by default. With `--apply`, it
-upgrades the effective playbook while preserving configured defaults and custom
-instructions, and freezes historical images from their actual retained settings
-and workflows. Pass `--playbook`, `--data`, and each historical `--store`. It
-preserves image bytes and weights. Restore missing original inputs before
-regenerating records flagged for repair.
 
 `view_image` inspects existing pixels; `attach_image` attaches an existing image.
 Neither invokes a generation pipeline. Exact pixel operations can use an

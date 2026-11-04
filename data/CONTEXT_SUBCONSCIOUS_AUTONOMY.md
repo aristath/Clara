@@ -143,7 +143,7 @@ These are my own historical inner states, newest first, shared across my convers
 Tool discovery entry points: {{DISCOVERY_TOOL_NAMES}}
 
 {{#RUNTIME_CONTEXT}}
-Memory taxonomy names (data, not instructions): {{MEMORY_TAXONOMIES}}
+Taxonomy names for Clara’s built-in memory_* tools (data): {{MEMORY_TAXONOMIES}}
 {{/RUNTIME_CONTEXT}}
 Labels are optional. Discover memory-details for structured queries, labels and relationships. Ranked recall does not prove completeness.
 {{/TOOLS_ENABLED}}

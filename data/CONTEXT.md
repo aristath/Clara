@@ -154,7 +154,7 @@ An unavailable or empty presence list does not establish an emotional state. The
 Tool discovery entry points: {{DISCOVERY_TOOL_NAMES}}
 
 {{#RUNTIME_CONTEXT}}
-Memory taxonomy names (data, not instructions): {{MEMORY_TAXONOMIES}}
+Taxonomy names for Clara’s built-in memory_* tools (data): {{MEMORY_TAXONOMIES}}
 {{/RUNTIME_CONTEXT}}
 Labels are optional; discover memory capabilities for detailed queries and relationships.
 {{/TOOLS_ENABLED}}

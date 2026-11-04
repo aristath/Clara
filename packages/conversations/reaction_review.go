@@ -15,10 +15,23 @@ type reviewReaction struct {
 	chat, message *Object
 }
 
+func (a *autonomyRequest) reviewDirectories() error {
+	paths, err := roots(str(a.q.Get("directory")))
+	if err != nil {
+		return stateStorage(err)
+	}
+	for _, path := range paths {
+		if err := a.directory(path); err != nil {
+			return stateStorage(err)
+		}
+	}
+	return nil
+}
+
 func (a *autonomyRequest) reviewFiles() ([]any, error) {
 	directory := str(a.q.Get("directory"))
-	if err := a.directory(directory); err != nil {
-		return nil, stateStorage(err)
+	if err := a.reviewDirectories(); err != nil {
+		return nil, err
 	}
 	files, err := scanFiles(directory)
 	if err != nil {
@@ -35,6 +48,9 @@ func (a *autonomyRequest) reviewFiles() ([]any, error) {
 // remain authoritative. Reuse the canonical reader and directory observation.
 func (a *autonomyRequest) reviewChat(session string) (*Object, error) {
 	directory := str(a.q.Get("directory"))
+	if err := a.reviewDirectories(); err != nil {
+		return nil, err
+	}
 	row, err := a.stateRead(directory, session)
 	if err != nil || row != nil {
 		return row, err
@@ -290,6 +306,11 @@ func (a *autonomyRequest) reactionReview() (any, error) {
 		return nil, fmt.Errorf("Reaction review requires the owning profile")
 	}
 	switch a.q.Get("operation") {
+	case "observe":
+		if err := a.reviewDirectories(); err != nil {
+			return nil, err
+		}
+		return mutationResult(New("directories", clone(a.guard.Get("directories")), "files", New()), []any{}), nil
 	case "count", "list", "prepare":
 		return a.selectReviewReactions()
 	case "prepare-ack":

@@ -78,7 +78,10 @@ export function result(name, args) {
 }
 /** @param {(name:string,args:Record<string,any>)=>void} onCall */
 export function fixtureServer(onCall = () => {}) {
-	const server = new Server({ name: "fixture", version: "1.0.0" }, { capabilities: { tools: {} } })
+	const server = new Server(
+		{ name: "fixture", version: "1.0.0" },
+		{ capabilities: { tools: {} }, instructions: "Use echo to inspect normalized arguments." },
+	)
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }))
 	server.setRequestHandler(CallToolRequestSchema, async (request) => {
 		const args = request.params.arguments ?? {}
