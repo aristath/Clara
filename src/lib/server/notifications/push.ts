@@ -2,16 +2,16 @@ import { persistConversationState } from "../chat/state-engine"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { loadProfiles, userDataDir } from "../core/users"
 import { getAppHandle } from "../core/app-store"
-import { authenticatedDevice } from "../mobile/access"
+import { authenticatedDeviceBinding } from "../mobile/access"
 import type { Cookies } from "../http-kit"
 import { pushStore, notificationQuery, type PushStore, type PushSubscription } from "./push-store"
 import { firebaseReady, sendFirebasePush } from "./firebase"
 
 function bindingFacts(cookies: Cookies) {
-	const device = authenticatedDevice(cookies)
+	const device = authenticatedDeviceBinding(cookies)
 	return {
 		cookie: cookies.get("clara_auth"),
-		device: device ? { id: device.id, secret: getAppHandle().deviceSessionSecret(device.id) } : undefined,
+		device: device ?? undefined,
 	}
 }
 export function pushBinding(cookies: Cookies): Pick<PushSubscription, "binding" | "deviceId" | "expiresAt"> {
@@ -42,11 +42,8 @@ export function removeBrowserPushOnLogout(userId: string, cookies: Cookies): voi
 }
 function deviceFacts(deviceId?: number) {
 	if (deviceId === undefined) return []
-	const app = getAppHandle(),
-		device = app.getDevice(deviceId)
-	return device
-		? [{ id: device.id, user: device.user, revoked: device.revoked, secret: app.deviceSessionSecret(device.id) }]
-		: []
+	const device = getAppHandle().deviceBinding(deviceId)
+	return device ? [device] : []
 }
 export function pushSubscriptionActive(
 	userId: string,

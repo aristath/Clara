@@ -92,7 +92,7 @@ func (s *store) operation(q *j.Object) (any, error) {
 		record.Set("secretUpdatedAt", s.Now)
 		record.Set("revision", number(record.Get("revision"))+1)
 		return secret, s.stage("auth", record)
-	case "registerDevice", "repairDevice", "getDevice", "listDevices", "findDeviceByPubkey", "deviceSessionSecret", "revokeDevice", "revokeDeviceByPubkey", "revokeAllDevices", "touchLastSeen":
+	case "registerDevice", "repairDevice", "getDevice", "listDevices", "findDeviceByPubkey", "deviceBinding", "revokeDevice", "revokeDeviceByPubkey", "revokeAllDevices", "touchLastSeen":
 		return s.device(op, q)
 	default:
 		return nil, errors.New("Unknown authentication operation")
@@ -117,9 +117,13 @@ func Run(q *j.Object) *j.Object {
 	s.ProfilesKnown = state.Get("profilesKnown") == true
 	var result any
 	var err error
+	var mobile *mobileFlow
 	pending := false
 	if root == "" || s.DefaultUser == "" {
 		err = errors.New("Authentication root and default user are required")
+	} else if q.Get("op") == "mobile" {
+		mobile = newMobile(q)
+		result, err = s.mobileOperation(q, mobile)
 	} else if q.Get("op") == "ensureUserDir" {
 		// Directory creation is independent of browser credential availability.
 		result, err = s.operation(q)
@@ -139,12 +143,19 @@ func Run(q *j.Object) *j.Object {
 		}
 	}
 	reply := j.New("result", result, "state", j.New("directory", directoryValue(s.Directory), "securityKnown", s.SecurityKnown, "profilesKnown", s.ProfilesKnown))
+	if mobile != nil {
+		reply.Set("mobile", mobile.changes)
+	}
 	if err == nil && s.plan != nil {
 		s.plan.Set("result", result)
 		reply.Set("plan", s.plan)
 	}
 	if err != nil {
 		reply.Set("error", err.Error())
+		var problem *mobileProblem
+		if errors.As(err, &problem) {
+			reply.Set("status", problem.status)
+		}
 		var errno syscall.Errno
 		if errors.As(err, &errno) {
 			reply.Set("errno", -int(errno))
