@@ -37,6 +37,8 @@ export interface TodoItem {
 }
 
 export interface TodoItemInput {
+	/** Stable identity for retrying the same create after an interrupted response. */
+	requestId?: string
 	title: string
 	description?: string
 	done?: boolean

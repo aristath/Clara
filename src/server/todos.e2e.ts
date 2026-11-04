@@ -58,6 +58,23 @@ afterAll(async () => {
 })
 
 describe("todos (browser e2e)", () => {
+	it("returns one todo for overlapping HTTP creates and rejects a reused identity with different input", async () => {
+		const input = { title: "HTTP retry", requestId: "http-todo-create" }
+		const results = await Promise.all([createTodo(input), createTodo(input)])
+		expect(results[0].id).toBe(results[1].id)
+		const conflict = await context.request.post(`${baseURL}/api/todos`, {
+			data: { ...input, title: "Changed intent" },
+		})
+		expect(conflict.status()).toBe(400)
+		await context.request.delete(`${baseURL}/api/todos/${results[0].id}`)
+		const repeated = await context.request.post(`${baseURL}/api/todos`, { data: input })
+		expect(repeated.status()).toBe(400)
+		expect(await repeated.text()).toContain("was deleted")
+		const list = await context.request.get(`${baseURL}/api/todos?archived=all`)
+		const snapshot = (await list.json()) as { todos: TodoItem[] }
+		expect(snapshot.todos.some((todo) => todo.id === results[0].id)).toBe(false)
+	})
+
 	it("reorders by pointer and completes the native editor workflow against Core", async () => {
 		const first = await createTodo({ title: "First", sortOrder: 0 })
 		const second = await createTodo({ title: "Second", sortOrder: 1024 })
