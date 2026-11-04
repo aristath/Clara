@@ -726,7 +726,16 @@
 		},
 		updateDragTarget() {
 			if (!this.drag) return
-			const target = document.elementFromPoint(this.drag.x, this.drag.y)?.closest("[data-todo-id]")
+			const list = this.$root.querySelector(".todo-list").getBoundingClientRect(),
+				bar = document.querySelector(".clara-systembar")?.getBoundingClientRect(),
+				top = Math.max(0, list.top),
+				bottom = Math.min(window.innerHeight, list.bottom, bar?.height ? bar.top : window.innerHeight)
+			if (bottom <= top || list.width <= 0) return
+			// Captured pointers can cover the fixed strip or the page margins
+			// while scrolling. Resolve their drop target inside the visible list.
+			const x = Math.max(list.left + 1, Math.min(this.drag.x, list.right - 1)),
+				y = Math.max(top + 1, Math.min(this.drag.y, bottom - 1))
+			const target = document.elementFromPoint(x, y)?.closest("[data-todo-id]")
 			if (target) this.drag.over = Number(target.dataset.todoId)
 		},
 		cancelDrag() {
