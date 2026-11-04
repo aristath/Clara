@@ -128,7 +128,15 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	const catalogResponse = await context.request.get("/api/media-generations?catalog=1")
 	expect(catalogResponse.status()).toBe(200)
 	const catalog = (await catalogResponse.json()) as MediaGenerationCatalog
-	expect(catalog.models.filter((m) => m.kind === "image")).toHaveLength(4)
+	const recipe = JSON.parse(readFileSync(join(root, "playbooks/generate-clara-image/recipe.json"), "utf8")) as {
+		models: Record<string, unknown>
+	}
+	expect(
+		catalog.models
+			.filter((m) => m.kind === "image")
+			.map((m) => m.id)
+			.sort(),
+	).toEqual(Object.keys(recipe.models).sort())
 	expect(catalog.models.filter((m) => m.kind === "video")).toHaveLength(2)
 	expect(catalog.models.some((m) => m.id === "qwen-image-2.1")).toBe(false)
 	expect(catalog.models.find((m) => m.id === "krea")?.fields.find((f) => f.key === "adapters")).toMatchObject({
