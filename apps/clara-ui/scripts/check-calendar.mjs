@@ -1,0 +1,493 @@
+/* global document, window */
+import { chromium } from "playwright-core"
+import assert from "node:assert/strict"
+import { readFile, mkdir } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { resolve } from "node:path"
+const root = resolve(import.meta.dirname, "../../..")
+const { listen } = JSON.parse(await readFile(new URL("../config.json", import.meta.url), "utf8"))
+const engine = (request) =>
+	JSON.parse(
+		execFileSync(resolve(root, ".bin/calendar"), [resolve(root, "data/calendar.json")], {
+			input: JSON.stringify(request),
+			encoding: "utf8",
+			stdio: ["pipe", "pipe", "pipe"],
+		}),
+	)
+const preview = (input) => {
+	let duration = input.duration || "PT0S"
+	if (input.endAt)
+		duration = engine({
+			operation: "durationBetween",
+			from: input.at,
+			to: input.endAt,
+			allDay: input.allDay === true,
+		}).duration
+	return engine({
+		operation: "bounds",
+		events: [{ id: 0, title: "Preview", at: input.at, duration, allDay: input.allDay === true }],
+	})[0]
+}
+const at = (day, hour = 10, month = 11) => ({ year: 2026, month, day, hour, minute: 0, timeZone: "Europe/Athens" })
+const series = {
+	id: 7,
+	title: "Weekly planning",
+	description: "Review the week",
+	allDay: false,
+	at: at(5),
+	duration: "PT1H",
+	metadata: {
+		location: "Studio",
+		reminderMinutesBefore: 15,
+		calendarSync: { calendar: "main", uid: "provider-event", etag: "keep-me" },
+		androidCalendar: { reminders: [{ minutes: 15 }, { minutes: 60 }] },
+	},
+	recurrence: { "@type": "RecurrenceRule", frequency: "weekly", count: 6, byDay: [{ "@type": "NDay", day: "th" }] },
+	exceptions: [{ originalStart: 1 }],
+}
+const allDay = {
+	id: 8,
+	title: "Two-day visit",
+	description: "An inclusive all-day range",
+	allDay: true,
+	at: at(13, 0),
+	duration: "P2D",
+	metadata: {},
+	recurrence: null,
+}
+const pastSource = {
+	id: 9,
+	title: "Past appointment",
+	description: "",
+	allDay: false,
+	at: at(30, 10, 10),
+	duration: "PT1H",
+	metadata: {},
+	recurrence: null,
+}
+const dormant = {
+	...structuredClone(series),
+	id: 10,
+	title: "Hidden series",
+	exceptions: [{ originalStart: preview({ at: at(5), duration: "PT1H" }).startEpochMs }],
+}
+const imported = {
+	...structuredClone(series),
+	id: 11,
+	title: "Imported meeting",
+	at: { ...at(9), timeZone: "America/Los_Angeles" },
+	duration: "PT1H30M",
+	exceptions: [],
+}
+let stored = new Map([series, allDay, pastSource, dormant, imported].map((event) => [event.id, structuredClone(event)]))
+const entry = (source, anchor = source.at) => {
+	const bounds = preview({ ...source, at: anchor })
+	return {
+		...source,
+		...bounds,
+		id: "event:" + source.id + ":" + bounds.startEpochMs,
+		kind: "event",
+		sourceId: source.id,
+		originalStartEpochMs: bounds.startEpochMs,
+		seriesAt: source.at,
+		recurring: !!source.recurrence,
+		done: false,
+		blocked: false,
+		tags: [],
+		priority: null,
+	}
+}
+const todo = {
+	...entry({ ...allDay, id: 12, title: "Renew passport", at: at(6, 0), duration: "PT0S" }),
+	id: "todo:12",
+	kind: "todo",
+	sourceId: 12,
+	blocked: false,
+	priority: "high",
+	done: false,
+	tags: ["admin"],
+}
+const blocked = {
+	...todo,
+	id: "todo:13",
+	sourceId: 13,
+	title: "Blocked errand",
+	at: at(14, 0),
+	endAt: at(15, 0),
+	blocked: true,
+}
+const originalStart = preview({ at: at(12), duration: "PT1H" }).startEpochMs
+const creates = [],
+	patches = [],
+	deletes = [],
+	todoWrites = [],
+	reads = [],
+	syncs = []
+let warnings = false,
+	readFailure = false,
+	createFailure = false,
+	loseCreate = false,
+	losePatch = false,
+	eventsUnavailable = false,
+	failSync = true,
+	profile = "fixture",
+	holdRead = false,
+	releaseRead,
+	readCaptured
+function projection() {
+	const rows = [structuredClone(todo), structuredClone(blocked)]
+	const source = stored.get(7)
+	if (source) {
+		const change = (source.exceptions || []).find((e) => e.originalStart === originalStart)
+		if (!change || change.replacement) {
+			const row = entry(
+				change?.replacement ? { ...source, ...change.replacement } : source,
+				change?.replacement?.at || at(12),
+			)
+			row.originalStartEpochMs = originalStart
+			row.recurring = true
+			row.isException = !!change
+			if (!warnings) rows.push(row)
+		}
+	}
+	for (const source of stored.values())
+		if (source.id !== 7 && source.id !== 10 && source.at.year !== undefined) rows.push(entry(source))
+	return rows
+}
+const browser = await chromium.launch({ headless: true })
+try {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		timezoneId: "America/New_York",
+		locale: "en-GB",
+	})
+	const page = await context.newPage(),
+		errors = []
+	page.on("pageerror", (error) => {
+		errors.push(error.message)
+		console.error("UI error:", error.message)
+	})
+	await page.clock.setFixedTime(new Date("2026-11-04T12:00:00Z"))
+	await page.routeWebSocket("**/api/live/ws", (socket) =>
+		socket.send(JSON.stringify({ type: "hello", instance: "calendar-fixture" })),
+	)
+	await page.route("**/api/**", async (route) => {
+		const request = route.request(),
+			url = new URL(request.url()),
+			path = url.pathname,
+			method = request.method()
+		const json = (body, status = 200) => route.fulfill({ json: body, status })
+		if (path === "/api/auth/status") return json({ authenticated: true, activeUserId: profile, users: [] })
+		if (path === "/api/sessions") return json([])
+		if (path === "/api/settings") return json({ defaultModel: "fixture", mcpServers: [] })
+		if (path === "/api/system/metrics")
+			return json({ sampledAt: Date.now(), subconsciousActive: false, gpus: [], ram: { loadPercent: 10 } })
+		if (path === "/api/calendar/sync") {
+			if (method === "POST") {
+				syncs.push(1)
+				if (failSync) return json({ message: "Calendar provider offline" }, 503)
+			}
+			return json({
+				running: false,
+				lastAttemptAt: 1,
+				lastSuccessAt: method === "POST" ? Date.now() : null,
+				errors: method === "POST" ? [] : ["Provider needs a sync"],
+				calendars: [
+					{ uid: "main", name: "Main calendar" },
+					{ uid: "work", name: "Work calendar" },
+				],
+			})
+		}
+		if (path === "/api/calendar/preview") {
+			try {
+				return json(preview(request.postDataJSON()))
+			} catch (error) {
+				return json({ message: JSON.parse(String(error.stderr)).error }, 400)
+			}
+		}
+		if (path === "/api/calendar") {
+			reads.push(url.search)
+			if (readFailure) return json({ message: "Calendar read interrupted" }, 503)
+			const rows = profile === "fixture" ? projection() : []
+			const body = {
+				entries: url.searchParams.has("cursor") ? rows.slice(1) : rows.slice(0, 2),
+				timeZone: "Europe/Athens",
+				nextCursor: url.searchParams.has("cursor") ? null : "next",
+				warnings: warnings ? ["Fixture source unavailable"] : [],
+			}
+			if (holdRead) {
+				holdRead = false
+				await new Promise((resolve) => {
+					releaseRead = resolve
+					readCaptured?.()
+				})
+			}
+			return json(body)
+		}
+		if (path === "/api/events") {
+			if (method === "GET")
+				return eventsUnavailable
+					? json({ message: "Events temporarily unavailable" }, 503)
+					: json({ events: [...stored.values()], warnings: [] })
+			const input = request.postDataJSON()
+			creates.push(structuredClone(input))
+			if (createFailure) return json({ message: "Event write interrupted" }, 503)
+			const id = 100 + creates.length
+			try {
+				const event = engine({ operation: "normalizeEvent", event: { id, ...input } })
+				stored.set(id, event)
+				if (loseCreate) {
+					loseCreate = false
+					return json({ message: "Response lost after saving" }, 503)
+				}
+				return json(event, 201)
+			} catch (error) {
+				return json({ message: JSON.parse(String(error.stderr)).error }, 400)
+			}
+		}
+		const match = /^\/api\/events\/(\d+)$/.exec(path)
+		if (match) {
+			const id = Number(match[1]),
+				source = stored.get(id)
+			if (!source) return json({ message: "Event not found" }, 404)
+			if (method === "DELETE") {
+				deletes.push(id)
+				stored.delete(id)
+				return json({ ok: true })
+			}
+			if (method === "PATCH") {
+				const input = request.postDataJSON()
+				patches.push({ id, input: structuredClone(input) })
+				stored.set(id, { ...source, ...input })
+				if (losePatch) {
+					losePatch = false
+					return json({ message: "Patch response lost" }, 503)
+				}
+				return json(stored.get(id))
+			}
+			return json(source)
+		}
+		if (path === "/api/todos/12" && method === "PATCH") {
+			const input = request.postDataJSON()
+			todoWrites.push(input)
+			Object.assign(todo, input)
+			return json(todo)
+		}
+		if (path === "/api/todos") return json({ todos: [todo, blocked], nextCursor: null })
+		return json([])
+	})
+	const sheet = page.locator(".calendar-sheet")
+	const options = async (name) => {
+		await page.getByRole("button", { name: "Calendar options", exact: true }).click()
+		await sheet.getByRole("button", { name, exact: true }).click()
+	}
+	const close = () => sheet.getByRole("button", { name: "Close calendar dialog", exact: true }).click()
+	const refresh = () =>
+		page.evaluate(async () => {
+			const { default: Alpine } = await import("/vendor/alpine.min.js")
+			await Alpine.$data(document.querySelector(".calendar-page")).loadCalendar()
+		})
+	const agenda = page.locator(".calendar-agenda").first()
+	await page.goto("http://" + listen + "/calendar")
+	await agenda.getByText("Renew passport", { exact: true }).waitFor()
+	await page.getByRole("button", { name: "Load more occurrences", exact: true }).click()
+	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
+	assert.equal(await agenda.getByText("Renew passport", { exact: true }).count(), 1)
+	assert.ok(reads.some((query) => query.includes("cursor=next")))
+	assert.equal(await agenda.getByText("high", { exact: true }).count(), 0)
+	await page.getByRole("button", { name: "Complete Renew passport", exact: true }).click()
+	await page.getByRole("button", { name: "Reopen Renew passport", exact: true }).waitFor()
+	assert.deepEqual(todoWrites, [{ done: true }])
+	assert.equal(await page.getByRole("button", { name: "Complete Blocked errand", exact: true }).isDisabled(), true)
+	await page.getByRole("button", { name: "Show 1 past item", exact: true }).click()
+	await page.getByText("Past appointment", { exact: true }).waitFor()
+	await page.getByRole("button", { name: "Hide past items", exact: true }).click()
+	warnings = true
+	await refresh()
+	await page.getByText("Some calendar data is temporarily unavailable.", { exact: false }).waitFor()
+	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
+	warnings = false
+	readFailure = true
+	await refresh()
+	await page.getByRole("alert").filter({ hasText: "Calendar read interrupted" }).waitFor()
+	await agenda.getByText("Weekly planning", { exact: true }).waitFor()
+	readFailure = false
+	await page.getByRole("button", { name: "Retry calendar", exact: true }).click()
+	await page.getByRole("alert").filter({ hasText: "Calendar read interrupted" }).waitFor({ state: "hidden" })
+	await options("Sync calendars")
+	await sheet.getByText("Calendar provider offline", { exact: true }).waitFor()
+	failSync = false
+	await sheet.getByRole("button", { name: "Sync calendars", exact: true }).click()
+	await sheet.getByText("Synced", { exact: false }).waitFor()
+	assert.equal(syncs.length, 2)
+	await close()
+	await agenda.getByText("Weekly planning", { exact: true }).click()
+	await page.getByRole("dialog", { name: "Edit series", exact: true }).waitFor()
+	assert.equal(await sheet.getByLabel("Starts", { exact: true }).inputValue(), "2026-11-05T10:00")
+	assert.equal(await sheet.getByLabel("Calendar", { exact: true }).isDisabled(), true)
+	losePatch = true
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(patches.at(-1).input.metadata, series.metadata)
+	assert.deepEqual(patches.at(-1).input.recurrence, series.recurrence)
+	assert.equal(patches.length, 1, "a lost update response is recovered without repeating the write")
+	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
+	await sheet.getByRole("button", { name: "Edit this occurrence", exact: true }).click()
+	await page.getByRole("dialog", { name: "Edit occurrence", exact: true }).waitFor()
+	await sheet.getByLabel("Starts", { exact: true }).fill("2026-11-16T10:00")
+	await sheet.getByRole("button", { name: "Save occurrence", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	const exceptions = patches.at(-1).input.exceptions
+	assert.deepEqual(exceptions[0], { originalStart: 1 })
+	assert.equal(exceptions[1].originalStart, originalStart)
+	assert.equal(exceptions[1].replacement.at.day, 16)
+	assert.equal(Object.hasOwn(exceptions[1].replacement, "recurrence"), false)
+	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
+	await sheet.getByRole("button", { name: "Restore original occurrence", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(patches.at(-1).input.exceptions, [{ originalStart: 1 }])
+	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
+	await sheet.getByRole("button", { name: "Cancel this occurrence", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(patches.at(-1).input.exceptions, [{ originalStart: 1 }, { originalStart }])
+	await options("Manage events")
+	await sheet.getByRole("button", { name: "Hidden series", exact: true }).click()
+	await page.getByRole("dialog", { name: "Edit series", exact: true }).waitFor()
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	await sheet.getByRole("button", { name: "Restore original occurrence", exact: true }).click()
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(patches.at(-1).id, 10)
+	assert.deepEqual(patches.at(-1).input.exceptions, [])
+	await agenda.getByText("Imported meeting", { exact: true }).click()
+	await sheet.getByText("This imported series repeats in America/Los_Angeles", { exact: false }).waitFor()
+	assert.equal(await sheet.getByLabel("Starts", { exact: true }).inputValue(), "2026-11-09T10:00")
+	assert.equal(await sheet.getByLabel("Ends", { exact: true }).inputValue(), "2026-11-09T11:30")
+	await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(patches.at(-1).input.at.timeZone, "America/Los_Angeles")
+	assert.deepEqual(patches.at(-1).input.metadata, imported.metadata)
+	await agenda.getByText("Two-day visit", { exact: true }).click()
+	await sheet.getByLabel("End date", { exact: true }).waitFor()
+	assert.equal(await sheet.getByLabel("End date", { exact: true }).inputValue(), "2026-11-14")
+	await close()
+	await page.getByRole("button", { name: "Actions for Two-day visit", exact: true }).click()
+	await sheet.getByRole("button", { name: "Delete event", exact: true }).click()
+	await sheet.getByRole("button", { name: "Cancel", exact: true }).click()
+	assert.deepEqual(deletes, [])
+	await sheet.getByRole("button", { name: "Delete event", exact: true }).click()
+	await sheet.getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(deletes, [8])
+	await options("Manage events")
+	await sheet.getByRole("button", { name: "Hidden series", exact: true }).click()
+	await sheet.getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.getByText("Delete the entire series?", { exact: true }).waitFor()
+	await sheet.getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.deepEqual(deletes, [8, 10])
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("DST boundary")
+	await sheet.getByLabel("Starts", { exact: true }).fill("2026-10-25T02:30")
+	await sheet.getByLabel("Ends", { exact: true }).fill("2026-10-25T04:30")
+	await sheet.getByLabel("Calendar", { exact: true }).selectOption("work")
+	createFailure = true
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.getByText("Event write interrupted", { exact: true }).waitFor()
+	assert.equal(creates.at(-1).duration, "PT3H")
+	assert.equal(creates.at(-1).at.timeZone, "Europe/Athens")
+	assert.equal(creates.at(-1).metadata.calendarSync.calendar, "work")
+	await page.reload()
+	await page.getByRole("button", { name: "Check saved changes", exact: true }).click()
+	await sheet.getByRole("button", { name: "Check saved changes", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "DST boundary")
+	createFailure = false
+	loseCreate = true
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(creates.length, 2)
+	assert.equal([...stored.values()].filter((event) => event.title === "DST boundary").length, 1)
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("Birthday")
+	await sheet.getByLabel("Birthday without a known year", { exact: true }).check()
+	await sheet.getByLabel("Birthday month", { exact: true }).fill("2")
+	await sheet.getByLabel("Birthday day", { exact: true }).fill("29")
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(Object.hasOwn(creates.at(-1).at, "year"), false)
+	assert.equal(creates.at(-1).recurrence.frequency, "yearly")
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("Advanced schedule")
+	await sheet.getByLabel("Repeat", { exact: true }).selectOption("monthly")
+	await sheet.getByLabel("Repeat ends", { exact: true }).selectOption("count")
+	await sheet.getByLabel("Occurrences", { exact: true }).fill("3")
+	await sheet.getByText("Advanced recurrence", { exact: true }).click()
+	await sheet.getByLabel("Months", { exact: true }).fill("2, 6, 11")
+	await sheet.getByLabel("Days of month", { exact: true }).fill("-1")
+	await sheet.getByLabel("Positions in each period", { exact: true }).fill("-1")
+	await sheet.getByRole("button", { name: "Add weekday", exact: true }).click()
+	await sheet.getByLabel("Weekday", { exact: true }).selectOption("fr")
+	await sheet.getByLabel("Nth weekday (optional)", { exact: true }).fill("-1")
+	await sheet.getByText("Occurrence additions and exceptions", { exact: true }).click()
+	await sheet.getByRole("button", { name: "Add occurrence", exact: true }).click()
+	await sheet.getByRole("button", { name: "Exclude occurrence", exact: true }).click()
+	await sheet.getByRole("button", { name: "Add inclusion rule", exact: true }).click()
+	await sheet.getByLabel("Additional recurrence rule", { exact: true }).selectOption("daily")
+	await sheet.getByRole("button", { name: "Add exclusion rule", exact: true }).click()
+	await sheet.getByRole("button", { name: "Add occurrence change", exact: true }).click()
+	await sheet.getByLabel("Cancel this occurrence", { exact: true }).uncheck()
+	await sheet.getByLabel("Occurrence title", { exact: true }).fill("Moved occurrence")
+	await sheet.getByLabel("Occurrence description", { exact: true }).fill("Keep this replacement")
+	await sheet.getByLabel("Occurrence duration", { exact: true }).fill("PT2H")
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	const advanced = creates.at(-1)
+	assert.deepEqual(advanced.recurrence.byMonth, ["2", "6", "11"])
+	assert.equal(advanced.recurrence.count, 3)
+	assert.deepEqual(advanced.recurrence.byMonthDay, [-1])
+	assert.deepEqual(advanced.recurrence.byDay, [{ "@type": "NDay", day: "fr", nthOfPeriod: -1 }])
+	assert.equal(advanced.inclusionRules[0].frequency, "daily")
+	assert.equal(advanced.additionalDates.length, 1)
+	assert.equal(advanced.excludedDates.length, 1)
+	assert.equal(advanced.exceptions[0].replacement.description, "Keep this replacement")
+	await options("Show dates")
+	await sheet.getByLabel("Show from", { exact: true }).fill("2500-01-01")
+	await sheet.getByLabel("Show through", { exact: true }).fill("2500-12-31")
+	await sheet.getByRole("button", { name: "Show dates", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.ok(reads.some((query) => query.includes("from=2500-01-01") && query.includes("to=2500-12-31")))
+	// Delayed old-profile data cannot repopulate a new profile's calendar.
+	holdRead = true
+	const captured = new Promise((resolve) => {
+		readCaptured = resolve
+	})
+	const inflight = refresh()
+	await captured
+	profile = "other"
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-authenticated")))
+	await page.getByText("Your calendar is clear", { exact: true }).waitFor()
+	releaseRead()
+	await inflight
+	assert.equal(await page.getByText("Renew passport", { exact: true }).count(), 0)
+	assert.equal(await page.getByRole("button", { name: "Continue event draft", exact: true }).count(), 0)
+	profile = "fixture"
+	await page.reload()
+	await page.getByText("Renew passport", { exact: true }).waitFor()
+	await page.setViewportSize({ width: 320, height: 740 })
+	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+	await options("New event")
+	const geometry = await sheet.boundingBox()
+	assert.ok(Math.abs(geometry.width - 320) < 2)
+	assert.ok(geometry.y + geometry.height <= 741)
+	await mkdir("/tmp/clara-calendar", { recursive: true })
+	await page.screenshot({ path: "/tmp/clara-calendar/mobile-editor.png" })
+	await close()
+	await page.setViewportSize({ width: 1280, height: 1000 })
+	await page.screenshot({ path: "/tmp/clara-calendar/desktop-agenda.png" })
+	assert.deepEqual(errors, [])
+	console.log(
+		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; profile isolation and mobile layout.",
+	)
+} finally {
+	await browser.close()
+}

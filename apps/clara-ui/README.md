@@ -65,6 +65,20 @@ for recorded thinking, execution/jobs/results, saved requests and the existing
 subconscious/autonomy toggle. Private inspector data is fetched only on opening,
 kept out of browser storage, and cleared when closed or access is revoked.
 
+The Calendar link in the menu opens `/calendar`. It keeps the existing agenda of
+events and dated todos, with past items hidden until requested. One options button
+opens event creation, date-range browsing, all stored events, and calendar sync.
+The editor supports inclusive all-day dates, imported timezones, birthdays without
+a year, reminders, full recurrence filters, additional/excluded dates and rules,
+and occurrence replacements. Series and occurrence edits preserve provider
+metadata and unrelated exceptions. Date previews use Core's existing Go engine.
+
+Drafts and unconfirmed saves are retained per profile in tab storage. Interrupted
+writes are checked against saved records before retrying, and partial reads keep
+healthy loaded rows until the source recovers. `check-calendar.mjs` exercises the
+real native page with fixture APIs and Go-backed date previews, without changing
+saved events or contacting calendar providers.
+
 ```sh
 npm run ui:dev
 ```
