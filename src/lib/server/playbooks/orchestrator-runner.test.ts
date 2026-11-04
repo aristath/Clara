@@ -1,3 +1,4 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -82,20 +83,16 @@ describe("runOrchestrator", () => {
 		)
 		let calls = 0
 		const runtime = makeRuntime(playbookDir, workDir, memCheckpoint())
-		runtime.client = {
-			chat: {
-				completions: {
-					create: () => {
-						calls++
-						return Promise.resolve({
-							*[Symbol.asyncIterator]() {
-								yield { choices: [{ delta: { content: "done" } }] }
-							},
-						})
-					},
+		runtime.client = await modelTestClient(() => {
+			calls++
+			return {
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					yield { choices: [{ delta: { content: "done" } }] }
 				},
-			},
-		} as never
+			}
+		})
+
 		const logs: string[] = []
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const gen = runOrchestrator(join(playbookDir, "playbook.js"), runtime)

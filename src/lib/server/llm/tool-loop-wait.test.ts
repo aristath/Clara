@@ -1,5 +1,5 @@
+import { modelTestClient } from "./http-test-support"
 import { expect, it, vi } from "vitest"
-import type OpenAI from "openai"
 const mocks = vi.hoisted(() => ({ dispatch: vi.fn() }))
 vi.mock("../chat/tool-exposure", () => ({
 	createRunToolExposure: () => ({ visibleTools: () => [], dispatch: mocks.dispatch }),
@@ -60,7 +60,7 @@ it("waits for each tool result before making the next model request", async () =
 			},
 		}),
 	)
-	const client = { chat: { completions: { create } } } as unknown as OpenAI
+	const client = await modelTestClient(create)
 	const chunks: ToolLoopChunk[] = []
 	const completion = (async () => {
 		for await (const chunk of streamWithTools(client, "model", "Generate an image and save your presence", {

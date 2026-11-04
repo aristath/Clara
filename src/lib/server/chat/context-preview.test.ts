@@ -27,7 +27,7 @@ beforeEach(() => {
 		],
 		mcpLease: { release },
 		toolExposure: { visibleTools: () => tools },
-		client: { chat: { completions: { create } } },
+		client: { baseURL: "http://unused.invalid/v1", apiKey: "test", priority: "normal" },
 	} as unknown as ChatExecutionContext)
 })
 it("uses the shared context and request projection, retains ordered content and tools, and never generates a reply", async () => {

@@ -1,5 +1,5 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { testChatFiles, fixtureSession, fixtureSessionChange, fixtureMessage } from "./file-test-support"
-import type OpenAI from "openai"
 import { describe, expect, it, vi } from "vitest"
 import { serializeContent, textContent } from "$lib/types/chat"
 import { generateChatTitle, repairPendingChatTitles } from "./titles"
@@ -25,18 +25,13 @@ function openingConversation() {
 	return store
 }
 
-function completionClient(result: Promise<string> | string): OpenAI {
-	return {
-		chat: {
-			completions: {
-				create: vi.fn(() => ({
-					async *[Symbol.asyncIterator]() {
-						yield { choices: [{ index: 0, delta: { content: await result } }] }
-					},
-				})),
-			},
+async function completionClient(result: Promise<string> | string) {
+	const create = vi.fn(() => ({
+		async *[Symbol.asyncIterator]() {
+			yield { choices: [{ index: 0, delta: { content: await result } }] }
 		},
-	} as unknown as OpenAI
+	}))
+	return { connection: await modelTestClient(create), create }
 }
 
 describe("chat titles", () => {
@@ -70,12 +65,12 @@ describe("chat titles", () => {
 	it("stores a concise generated name after the opening exchange", async () => {
 		const store = openingConversation()
 		repairPendingChatTitles(store)
-		const client = completionClient("Naxos Three-Day Trip Planning")
+		const client = await completionClient("Naxos Three-Day Trip Planning")
 
 		const title = await generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client,
+			client: client.connection,
 			model: "local-model",
 		})
 
@@ -84,8 +79,7 @@ describe("chat titles", () => {
 			name: "Naxos Three-Day Trip Planning",
 			name_source: "generated",
 		})
-		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
-		expect(client.chat.completions.create).toHaveBeenCalledWith(
+		expect(client.create).toHaveBeenCalledWith(
 			expect.objectContaining({ chat_template_kwargs: { enable_thinking: false } }),
 			expect.any(Object),
 		)
@@ -102,7 +96,7 @@ describe("chat titles", () => {
 		const generation = generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client: completionClient(pendingTitle),
+			client: (await completionClient(pendingTitle)).connection,
 			model: "local-model",
 		})
 		await vi.waitFor(() => expect(resolve).toBeTypeOf("function"))
@@ -123,11 +117,12 @@ describe("chat titles", () => {
 		fixtureMessage(store, "chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
 		fixtureMessage(store, "chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
 		repairPendingChatTitles(store)
-		const client = completionClient("Kitchen Renovation Budget")
+		const client = await completionClient("Kitchen Renovation Budget")
 
-		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBeNull()
-		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
-		expect(client.chat.completions.create).not.toHaveBeenCalled()
+		expect(
+			await generateChatTitle({ store, sessionId: "chat-1", client: client.connection, model: "local-model" }),
+		).toBeNull()
+		expect(client.create).not.toHaveBeenCalled()
 
 		fixtureMessage(
 			store,
@@ -144,9 +139,9 @@ describe("chat titles", () => {
 			5,
 		)
 
-		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBe(
-			"Kitchen Renovation Budget",
-		)
+		expect(
+			await generateChatTitle({ store, sessionId: "chat-1", client: client.connection, model: "local-model" }),
+		).toBe("Kitchen Renovation Budget")
 		expect(store.session("chat-1")).toMatchObject({
 			name: "Kitchen Renovation Budget",
 			name_source: "generated",
@@ -164,7 +159,7 @@ describe("chat titles", () => {
 				store,
 				sessionId: "chat-1",
 				model: "fixture",
-				client: completionClient('### Chat title: "Android Notification Reliability"'),
+				client: (await completionClient('### Chat title: "Android Notification Reliability"')).connection,
 			}),
 		).toBe("Android Notification Reliability")
 	})

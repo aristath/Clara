@@ -1,3 +1,4 @@
+import { modelTestClient } from "./http-test-support"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { homedir } from "node:os"
 import type OpenAI from "openai"
@@ -78,13 +79,9 @@ describe("streamWithTools", () => {
 					]),
 				)
 			})
-			for await (const chunk of streamWithTools(
-				{ chat: { completions: { create } } } as unknown as OpenAI,
-				"model",
-				"Save this account",
-				[],
-				{ contextWindow: 64000 },
-			))
+			for await (const chunk of streamWithTools(await modelTestClient(create), "model", "Save this account", [], {
+				contextWindow: 64000,
+			}))
 				void chunk
 			expect(requests).toHaveLength(3)
 			const taxonomy = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
@@ -144,7 +141,7 @@ describe("streamWithTools", () => {
 		})
 		try {
 			for await (const chunk of streamWithTools(
-				{ chat: { completions: { create } } } as unknown as OpenAI,
+				await modelTestClient(create),
 				"model",
 				"Organize this account",
 				[],
@@ -165,13 +162,10 @@ describe("streamWithTools", () => {
 			const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 				Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
 			)
-			for await (const _chunk of streamWithTools(
-				{ chat: { completions: { create } } } as unknown as OpenAI,
-				"model",
-				"prompt",
-				[],
-				{ reasoningEffort, contextWindow: 64_000 },
-			)) {
+			for await (const _chunk of streamWithTools(await modelTestClient(create), "model", "prompt", [], {
+				reasoningEffort,
+				contextWindow: 64_000,
+			})) {
 				void _chunk
 			}
 			const request = create.mock.calls[0][0]
@@ -227,13 +221,9 @@ describe("streamWithTools", () => {
 				},
 			],
 		}
-		for await (const _chunk of streamWithTools(
-			{ chat: { completions: { create } } } as unknown as OpenAI,
-			"model",
-			"Find Orion",
-			lease,
-			{ contextWindow: 64_000 },
-		)) {
+		for await (const _chunk of streamWithTools(await modelTestClient(create), "model", "Find Orion", lease, {
+			contextWindow: 64_000,
+		})) {
 			/* drain */
 		}
 		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
@@ -277,7 +267,7 @@ describe("streamWithTools", () => {
 				]),
 			)
 		})
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		callTool.mockResolvedValue({ text: huge, isError: false, images: [] })
 		const lease: MCPPoolLease = {
 			handles: () => [
@@ -311,9 +301,7 @@ describe("streamWithTools", () => {
 		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date(2026, 5, 22, 9, 8, 7))
@@ -401,7 +389,7 @@ describe("streamWithTools", () => {
 			ensureConnected: () => Promise.resolve(null),
 			release: () => Promise.resolve(),
 		}
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		const chunks = []
 
 		for await (const chunk of streamWithTools(client, "model", "Search", mcpLease, {
@@ -427,9 +415,7 @@ describe("streamWithTools", () => {
 		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		for await (const _chunk of streamWithTools(client, "model", "prompt", [], { playbookId: "demo-task" })) {
 			// Drain the generator.
@@ -446,9 +432,7 @@ describe("streamWithTools", () => {
 		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
 			// Drain the generator.
@@ -483,9 +467,7 @@ describe("streamWithTools", () => {
 				]),
 			)
 		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		await expect(async () => {
 			for await (const _chunk of streamWithTools(client, "model", "Use tools forever", emptyMcpLease(), {
@@ -524,9 +506,7 @@ describe("streamWithTools", () => {
 			}
 			return Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }]))
 		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		const chunks = []
 		for await (const chunk of streamWithTools(client, "model", "Use one tool", emptyMcpLease(), {
@@ -549,9 +529,7 @@ describe("streamWithTools", () => {
 					: chunkStream([{ choices: [{ delta: { content: "Recovered." } }] }]),
 			)
 		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		const chunks = []
 		for await (const chunk of streamWithTools(client, "model", "loop", emptyMcpLease(), {
@@ -568,9 +546,7 @@ describe("streamWithTools", () => {
 		const create = vi.fn(() =>
 			Promise.resolve(chunkStream([{ choices: [{ delta: { reasoning_content: "think-think-think-" } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		await expect(async () => {
 			for await (const _chunk of streamWithTools(client, "model", "loop", emptyMcpLease(), {
@@ -601,9 +577,7 @@ describe("streamWithTools", () => {
 				},
 			}),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		await expect(async () => {
 			for await (const _chunk of streamWithTools(client, "model", "prompt", emptyMcpLease())) {
@@ -614,21 +588,17 @@ describe("streamWithTools", () => {
 	})
 
 	it("rethrows a backend error that carries no recoverable tool call", async () => {
-		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(() =>
-						Promise.resolve({
-							[Symbol.asyncIterator]() {
-								return {
-									next: () => Promise.reject(new Error("Failed to parse input at pos 3: garbage")),
-								}
-							},
-						}),
-					),
-				},
-			},
-		} as unknown as OpenAI
+		const client = await modelTestClient(
+			vi.fn(() =>
+				Promise.resolve({
+					[Symbol.asyncIterator]() {
+						return {
+							next: () => Promise.reject(new Error("Failed to parse input at pos 3: garbage")),
+						}
+					},
+				}),
+			),
+		)
 
 		await expect(async () => {
 			for await (const _chunk of streamWithTools(client, "model", "prompt", emptyMcpLease())) {

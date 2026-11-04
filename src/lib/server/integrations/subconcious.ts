@@ -1,13 +1,10 @@
 import runtime from "../core/runtime-config.ts"
-import { Agent } from "undici"
+import type OpenAI from "openai"
+import { createChatCompletion, createLLMClient } from "./llm"
 import { loadSettings } from "../core/settings"
-import { withModelTemplates } from "../chat/model-templates"
 import { trackSubconciousInference } from "./subconcious-activity"
 
 export const SUBCONCIOUS_MODEL = "subconcious"
-
-// A full-context prefill can outlast fetch's default header timeout.
-const subconciousDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 
 export interface SubconciousOptions {
 	prompt: string
@@ -55,43 +52,35 @@ async function callSubconciousRequest(options: SubconciousOptions, signal?: Abor
 		{ role: "user", content: options.prompt },
 	]
 	const started = performance.now()
-	const request: RequestInit & { dispatcher: Agent } = {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			"x-inference-priority": "background",
-			...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-		},
-		body: JSON.stringify(
-			withModelTemplates({
-				model: options.model ?? SUBCONCIOUS_MODEL,
-				messages,
-				stream: false,
-				...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
-				...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-				...(options.thinking !== undefined
-					? { chat_template_kwargs: { enable_thinking: options.thinking } }
-					: {}),
-			}),
-		),
-		signal,
-		dispatcher: subconciousDispatcher,
+	const request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
+		model: options.model ?? SUBCONCIOUS_MODEL,
+		messages: messages as OpenAI.Chat.ChatCompletionMessageParam[],
+		stream: false,
+		...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
+		...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+		...(options.thinking !== undefined ? { chat_template_kwargs: { enable_thinking: options.thinking } } : {}),
 	}
-	const response = await fetch(`${baseUrl}/chat/completions`, request)
-	const body = await response.text()
-	if (!response.ok) throw new Error(`subconscious model router HTTP ${response.status}: ${body.slice(0, 500)}`)
-	const data = JSON.parse(body) as {
-		model?: string
-		choices?: {
-			message?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown }
-			finish_reason?: string | null
-		}[]
-		usage?: { prompt_tokens: number; completion_tokens: number }
+	let data: OpenAI.Chat.ChatCompletion
+	try {
+		data = await createChatCompletion(
+			{ ...createLLMClient(baseUrl, apiKey, "background"), idleTimeoutMs: 0 },
+			request,
+			{ signal, maxRetries: 0 },
+		)
+	} catch (error) {
+		const failure = error as { status?: number; body?: string }
+		if (failure.status)
+			throw new Error(`subconscious model router HTTP ${failure.status}: ${(failure.body ?? "").slice(0, 500)}`, {
+				cause: error,
+			})
+		throw error
 	}
+
 	const choice = data.choices?.[0]
 	if (!choice?.message || (choice.message.content != null && typeof choice.message.content !== "string"))
 		throw new Error("Invalid subconscious model chat-completions response")
-	const reasoning = choice.message.reasoning_content ?? choice.message.reasoning
+	const raw = choice.message as typeof choice.message & { reasoning_content?: unknown; reasoning?: unknown }
+	const reasoning = raw.reasoning_content ?? raw.reasoning
 	return {
 		model: data.model ?? options.model ?? SUBCONCIOUS_MODEL,
 		output: choice.message.content ?? "",

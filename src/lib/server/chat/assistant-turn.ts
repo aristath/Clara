@@ -1,3 +1,4 @@
+import type { ModelClient } from "../llm/native-request"
 import { RuntimeOutputGuard, executableProtocolText } from "../llm/protocol-text"
 import { SourceOutputGuard } from "./source-output"
 import { ReasoningBuffer } from "./reasoning-buffer"
@@ -46,7 +47,7 @@ export interface AssistantTurnInput {
 	template?: import("@clara/shared").ContextTemplateSource
 	memoryOmissions?: import("./related-memories").MemoryOmission[]
 	run: ChatRun
-	client: OpenAI
+	client: ModelClient
 	model: string
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	tools: OpenAI.Chat.ChatCompletionTool[]

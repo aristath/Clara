@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import type { Settings } from "@clara/shared"
-import { createLLMClient, fetchModelContextWindow } from "../integrations/llm"
+import { createLLMClient, createChatCompletion, fetchModelContextWindow } from "../integrations/llm"
 import { budgetModelRequest } from "../chat/model-request"
 import { resolveAgent } from "../instructions/agents"
 import { MAGI_REVIEWERS, magiVerdict, parseMagiVote } from "../instructions/magi"
@@ -74,7 +74,7 @@ async function scopedAgent(
 				temperature,
 			}
 			budgetModelRequest(request, { contextWindow })
-			const reply = await client.chat.completions.create(request, { signal, maxRetries: 0 })
+			const reply = await createChatCompletion(client, request, { signal, maxRetries: 0 })
 			const choice = reply.choices[0],
 				call = choice?.message.tool_calls?.[0]
 			if (!choice || !["stop", "tool_calls"].includes(choice.finish_reason) || call?.type !== "function")

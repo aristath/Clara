@@ -1,12 +1,12 @@
+import type { ModelClient } from "../llm/native-request"
 import { describe, expect, it } from "vitest"
-import type OpenAI from "openai"
 import { getBuiltinToolDefinitions } from "../tools/registry"
 import { createAgentToolContext } from "./agent-tool-context"
 
 describe("createAgentToolContext", () => {
 	it("exposes skills to playbook LLM tool context", () => {
 		const context = createAgentToolContext({
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "test-model",
 			mcpHandles: [],
 			workspace: "/tmp",

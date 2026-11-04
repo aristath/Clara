@@ -1,6 +1,6 @@
+import type { ModelClient } from "../llm/native-request"
 import { reasoningOptions, resolveReasoningEffort } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
-import type OpenAI from "openai"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
@@ -10,7 +10,7 @@ import { streamWithTools } from "../llm/tool-loop"
 import { llmString } from "../llm/strings"
 
 export interface AgentToolContextOptions {
-	client: OpenAI
+	client: ModelClient
 	model: string
 	mcpHandles: MCPClientHandle[]
 	workspace: string

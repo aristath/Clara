@@ -1,7 +1,6 @@
 package response
 
 import (
-	"bytes"
 	"golang.org/x/text/encoding/unicode"
 	"math"
 )
@@ -15,6 +14,9 @@ func GuardConfig(input *Object) *Object {
 		n := field.fallback
 		if input.Has(field.name) {
 			n = num(input.Get(field.name))
+			if !finite(n) || n >= float64(math.MaxInt) {
+				n = field.fallback
+			}
 		}
 		out.Set(field.name, math.Max(field.minimum, math.Floor(n)))
 	}
@@ -59,39 +61,3 @@ func (g *Guard) Scan() any {
 	return nil
 }
 func finite(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }
-func (g *Guard) Extent(period float64) int {
-	if !finite(period) || period <= 0 || float64(len(g.buffer)) < period {
-		return 0
-	}
-	p := int(period)
-	if p == 0 {
-		return 0
-	}
-	unit := g.buffer[len(g.buffer)-p:]
-	count := 0
-	for (count+1)*p <= len(g.buffer) {
-		start := len(g.buffer) - (count+1)*p
-		if !bytes.Equal(g.buffer[start:start+p], unit) {
-			break
-		}
-		count++
-	}
-	return count
-}
-func GuardClock(interval float64, previous any, now float64, hasText bool) *Object {
-	if !hasText {
-		return New("scan", false, "next", previous)
-	}
-	if interval <= 0 {
-		return New("scan", true, "next", now+interval)
-	}
-	if previous == nil {
-		return New("scan", false, "next", now+interval)
-	}
-	scan := now >= num(previous)
-	next := previous
-	if scan {
-		next = now + interval
-	}
-	return New("scan", scan, "next", next)
-}

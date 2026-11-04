@@ -1,3 +1,4 @@
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,7 +9,7 @@ let root: string
 let reasoningLevels = ["low", "medium", "xhigh"]
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
-beforeAll(() => {
+beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-restored-pipeline-"))
 	const playbookDir = join(root, "playbooks", "select-references")
 	mkdirSync(playbookDir, { recursive: true })
@@ -63,22 +64,17 @@ await run("finish.mjs");
 				mcpServers: [],
 			}),
 	}))
+	const nativeFixture = await modelTestClient((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+		requests.push(request)
+		return Promise.resolve({
+			*[Symbol.asyncIterator]() {
+				yield { choices: [{ delta: { content: '{"selected":["asset-1","asset-2"]}' } }] }
+			},
+		})
+	}, "file")
 	vi.doMock("$lib/server/integrations/llm", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => ({
-			chat: {
-				completions: {
-					create: (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-						requests.push(request)
-						return Promise.resolve({
-							*[Symbol.asyncIterator]() {
-								yield { choices: [{ delta: { content: '{"selected":["asset-1","asset-2"]}' } }] }
-							},
-						})
-					},
-				},
-			},
-		}),
+		createLLMClient: () => nativeFixture,
 	}))
 })
 

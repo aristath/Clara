@@ -1,3 +1,4 @@
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -29,111 +30,102 @@ beforeAll(async () => {
 	vi.doMock("$lib/server/memory/vocabulary-context", () => ({
 		memoryVocabularyContext: () => Promise.resolve("Inspector vocabulary"),
 	}))
+	const nativeFixture = await modelTestClient((params: OpenAI.Chat.ChatCompletionCreateParams) => {
+		requests.push(JSON.parse(JSON.stringify(params)))
+		return Promise.resolve(
+			params.stream
+				? {
+						async *[Symbol.asyncIterator]() {
+							await Promise.resolve()
+							const loopTest = params.messages.some(
+								(m) => m.role === "user" && m.content === "Clean retry browser fixture",
+							)
+							if (loopTest) {
+								const attempts = requests.filter((r) =>
+									(r as OpenAI.Chat.ChatCompletionCreateParams).messages.some(
+										(m) => m.role === "user" && m.content === "Clean retry browser fixture",
+									),
+								).length
+								if (attempts === 1) {
+									yield {
+										choices: [{ index: 0, delta: { reasoning_content: "!".repeat(64) } }],
+									}
+									return
+								}
+								await new Promise((resolve) => setTimeout(resolve, 1000))
+								yield {
+									choices: [
+										{
+											index: 0,
+											delta: { content: "Browser retry recovered cleanly." },
+											finish_reason: "stop",
+										},
+									],
+								}
+								return
+							}
+							const templateTest = params.messages.some(
+								(m) =>
+									m.role === "user" &&
+									typeof m.content === "string" &&
+									m.content.includes("template-continuation"),
+							)
+							const continued = params.messages.some(
+								(m) => m.role === "tool" && m.tool_call_id === "template-read",
+							)
+							if (templateTest && !continued) {
+								yield {
+									choices: [
+										{
+											index: 0,
+											delta: {
+												tool_calls: [
+													{
+														index: 0,
+														id: "template-read",
+														type: "function",
+														function: {
+															name: "presence_read",
+															arguments: "{}",
+														},
+													},
+												],
+											},
+											finish_reason: null,
+										},
+									],
+								}
+								writeFileSync(
+									join(root, "CONTEXT.md"),
+									"Second template {{SOUL}} Discovery: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}\n",
+								)
+								yield {
+									choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+								}
+								return
+							}
+							const reply = templateTest
+								? "Template continuation complete"
+								: '[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\nInspector test reply'
+							for (const content of reply)
+								yield {
+									choices: [
+										{
+											index: 0,
+											delta: { content },
+											finish_reason: null,
+										},
+									],
+								}
+						},
+					}
+				: { choices: [{ message: { content: "Inspector chat" } }] },
+		)
+	}, "file")
 	vi.doMock("$lib/server/integrations/llm", async (importOriginal) => ({
 		...(await importOriginal<typeof import("$lib/server/integrations/llm")>()),
 		fetchModelContextWindow: () => Promise.resolve(262144),
-		createLLMClient: () => ({
-			chat: {
-				completions: {
-					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
-						requests.push(JSON.parse(JSON.stringify(params)))
-						return Promise.resolve(
-							params.stream
-								? {
-										async *[Symbol.asyncIterator]() {
-											await Promise.resolve()
-											const loopTest = params.messages.some(
-												(m) => m.role === "user" && m.content === "Clean retry browser fixture",
-											)
-											if (loopTest) {
-												const attempts = requests.filter((r) =>
-													(r as OpenAI.Chat.ChatCompletionCreateParams).messages.some(
-														(m) =>
-															m.role === "user" &&
-															m.content === "Clean retry browser fixture",
-													),
-												).length
-												if (attempts === 1) {
-													yield {
-														choices: [
-															{ index: 0, delta: { reasoning_content: "!".repeat(64) } },
-														],
-													}
-													return
-												}
-												await new Promise((resolve) => setTimeout(resolve, 1000))
-												yield {
-													choices: [
-														{
-															index: 0,
-															delta: { content: "Browser retry recovered cleanly." },
-															finish_reason: "stop",
-														},
-													],
-												}
-												return
-											}
-											const templateTest = params.messages.some(
-												(m) =>
-													m.role === "user" &&
-													typeof m.content === "string" &&
-													m.content.includes("template-continuation"),
-											)
-											const continued = params.messages.some(
-												(m) => m.role === "tool" && m.tool_call_id === "template-read",
-											)
-											if (templateTest && !continued) {
-												yield {
-													choices: [
-														{
-															index: 0,
-															delta: {
-																tool_calls: [
-																	{
-																		index: 0,
-																		id: "template-read",
-																		type: "function",
-																		function: {
-																			name: "presence_read",
-																			arguments: "{}",
-																		},
-																	},
-																],
-															},
-															finish_reason: null,
-														},
-													],
-												}
-												writeFileSync(
-													join(root, "CONTEXT.md"),
-													"Second template {{SOUL}} Discovery: {{DISCOVERY_TOOL_NAMES}}\n{{CHAT_MESSAGES}}\n",
-												)
-												yield {
-													choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
-												}
-												return
-											}
-											const reply = templateTest
-												? "Template continuation complete"
-												: '[COMPACTED]\n[clara_source session_id="chat" message_id=999]\n[REASONING COMPACTED]\nInspector test reply'
-											for (const content of reply)
-												yield {
-													choices: [
-														{
-															index: 0,
-															delta: { content },
-															finish_reason: null,
-														},
-													],
-												}
-										},
-									}
-								: { choices: [{ message: { content: "Inspector chat" } }] },
-						)
-					},
-				},
-			},
-		}),
+		createLLMClient: () => nativeFixture,
 	}))
 	const { saveIdentity } = await import("$lib/server/core/identity")
 	await saveIdentity("soul", "Inspector SOUL", 0, "user-1")

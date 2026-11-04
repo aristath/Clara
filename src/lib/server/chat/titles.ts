@@ -1,3 +1,4 @@
+import type { ModelClient } from "../llm/native-request"
 import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
@@ -22,7 +23,7 @@ export function repairPendingChatTitles(store: FileChatStore): number {
 export async function generateChatTitle(input: {
 	store: FileChatStore
 	sessionId: string
-	client: OpenAI
+	client: ModelClient
 	model: string
 	signal?: AbortSignal
 }): Promise<string | null> {

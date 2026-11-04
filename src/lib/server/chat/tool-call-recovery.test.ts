@@ -1,3 +1,4 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
@@ -64,7 +65,7 @@ describe("malformed native tool-call recovery", () => {
 					},
 				})
 			})
-			const client = { chat: { completions: { create } } } as unknown as OpenAI
+			const client = await modelTestClient(create)
 			const output = []
 			for await (const chunk of streamLoopProtectedChatCompletion(
 				client,
