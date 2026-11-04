@@ -328,7 +328,7 @@ describe("run-scoped tool exposure", () => {
 	it("keeps the Songya capture family and forwards its server instructions", async () => {
 		const handle: MCPClientHandle = {
 			name: "songya",
-			instructions: "Prepare the original text, then save connected records.",
+			instructions: "Save memories connected to shared identities.",
 			tools: ["prepare_memory", "save_memory", "read_memory"].map((name) => ({
 				name,
 				inputSchema: { type: "object" },
@@ -341,7 +341,10 @@ describe("run-scoped tool exposure", () => {
 		const discovered = JSON.parse(
 			toolResultToText(await exposure.execute("tools_list", { group: "mcp:songya" })),
 		) as { instructions: { server: string; text: string }[] }
-		expect(discovered.instructions).toEqual([{ server: "songya", text: handle.instructions }])
+		expect(discovered.instructions).toHaveLength(1)
+		expect(discovered.instructions[0].server).toBe("songya")
+		expect(discovered.instructions[0].text).toContain(handle.instructions)
+		expect(discovered.instructions[0].text).toContain("Clara supplies user")
 		for (const name of ["prepare_memory", "save_memory", "read_memory"]) {
 			exposure.completeStep!([`mcp__songya__${name}`])
 			expect(names(exposure.visibleTools())).toEqual(

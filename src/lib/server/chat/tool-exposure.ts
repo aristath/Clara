@@ -359,7 +359,13 @@ export function createRunToolExposure(input: {
 						.filter(
 							(handle) => servers.some((server) => server.name === handle.name) && handle.instructions,
 						)
-						.map((handle) => ({ server: handle.name, text: handle.instructions })),
+						.map((handle) => ({
+							server: handle.name,
+							text:
+								handle.name === "songya"
+									? `${handle.instructions}\n\nClara supplies user ${JSON.stringify(currentUserId())} automatically. Omit user to use the current user.`
+									: handle.instructions,
+						})),
 					unavailable_sources: unavailableSources,
 				})
 			}

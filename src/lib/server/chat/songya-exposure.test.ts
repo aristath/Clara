@@ -15,10 +15,22 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 	try {
 		const exposure = createRunToolExposure({ mcpLease: lease, mcpServers: [config] })
 		const discovered = JSON.parse(
-			toolResultToText(await exposure.execute("tools_list", { group: "mcp:songya" })),
+			toolResultToText(
+				await runWithUserContext("user-1", () => exposure.execute("tools_list", { group: "mcp:songya" })),
+			),
 		) as { status: string; instructions: { text: string }[] }
 		expect(discovered.status).toBe("listed")
 		const guide = discovered.instructions[0].text
+		expect(guide).toContain('Clara supplies user "user-1" automatically')
+		const userTwo = JSON.parse(
+			toolResultToText(
+				await runWithUserContext("user-2", () => exposure.execute("tools_list", { group: "mcp:songya" })),
+			),
+		) as { instructions: { text: string }[] }
+		expect(userTwo.instructions[0].text).toContain('Clara supplies user "user-2" automatically')
+		expect(userTwo.instructions[0].text).not.toContain('Clara supplies user "user-1" automatically')
+		expect(guide).toContain("Entity descriptions briefly identify")
+		expect(guide).toContain("preferences and history")
 		const tools = exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function] : []))
 		for (const name of ["save_memory", "save_entity", "save_topic", "save_story", "organize_memory"]) {
 			const tool = tools.find((tool) => tool.name === `mcp__songya__${name}`)!
@@ -39,12 +51,10 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 			await runWithUserContext("user-1", () => exposure.execute("mcp__songya__save_memory", example)),
 		)
 		expect(saved.status).toBe("committed")
-		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["John Pavlou", "Pizza AMI"])
+		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["Alex Morgan", "Cedar Café", "Sam Lee"])
 		const read = decode<{ text: string }>(await exposure.execute("mcp__songya__read_memory", { id: saved.id }))
 		expect(read.text).toContain("user: user-1")
 		for (const entity of saved.entities) expect(read.text).toContain(entity.id)
-		expect(read.text).toContain("2025-06-01")
-		expect(read.text).toContain("2025-07-31")
 		expect(read.text).toContain(example.text)
 		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
 

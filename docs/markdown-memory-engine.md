@@ -26,7 +26,16 @@ MCP results retain structured data alongside text summaries, including saved IDs
 Songya creates or reuses identities and links them automatically. Dedicated
 `save_entity`, `save_topic` and `save_story` tools handle the other records.
 Clara forwards its stable tool invocation ID in MCP metadata, so retries do
-not require a key in model arguments.
+not require a key in model arguments. Discovery states the current user that
+Clara supplies automatically.
+
+Memories hold experiences, facts, preferences and growing histories, linked to
+all relevant entities. Entities carry brief identifying descriptions. Enrich a
+memory with its `id` and `append`; omitted connections stay intact. Find an
+entity's memories with `search_memory` using `kind:"memories"` and `related_to`.
+Explicit `relations` lists replace connections; omission preserves them and `[]`
+clears them. Targets accept existing IDs or entity names, resolved within the
+same durable write.
 
 sōngyā memories and stories require a `user` field; entities and topics are shared
 across users. Clara supplies the current user on sōngyā calls that accept `user`

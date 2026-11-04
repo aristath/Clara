@@ -22,6 +22,8 @@ github.com/aristath/songya v0.0.0-20261104122453-4a9b1872bcca h1:+VOkcqe9zdd4DSe
 github.com/aristath/songya v0.0.0-20261104122453-4a9b1872bcca/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/aristath/songya v0.0.0-20261104153935-9e7f2f2e73bd h1:CChlquYWnwe86QRxLhFSJIaJUMi3wNqAMErBm0zj8is=
 github.com/aristath/songya v0.0.0-20261104153935-9e7f2f2e73bd/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
+github.com/aristath/songya v0.0.0-20261104164035-578950dcd109 h1:pO3v/I3TpmNYOithJsR3OFHEtGZ5jpxIsN6nWtS6XB8=
+github.com/aristath/songya v0.0.0-20261104164035-578950dcd109/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=
 github.com/bits-and-blooms/bitset v1.24.2/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
 github.com/blevesearch/bleve/v2 v2.6.1 h1:47vLskRTqxvQEtxVPYHjf5KpOgzD2msslXFjvUQCgWQ=
