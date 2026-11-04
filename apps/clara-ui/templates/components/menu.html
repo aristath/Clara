@@ -162,10 +162,16 @@
 		<div class="chat-menu-content" :aria-busy="loading">
 			<div
 				class="app-navigation"
-				style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 1.5rem"
+				style="
+					display: grid;
+					grid-template-columns: repeat(3, minmax(0, 1fr));
+					gap: 0.5rem;
+					margin-bottom: 1.5rem;
+				"
 			>
 				<a href="/chat" :aria-current="isChatPage ? 'page' : null">Chat</a>
-				<a href="/calendar" :aria-current="!isChatPage ? 'page' : null">Calendar</a>
+				<a href="/calendar" :aria-current="location.pathname === '/calendar' ? 'page' : null">Calendar</a>
+				<a href="/todos" :aria-current="location.pathname === '/todos' ? 'page' : null">TODOs</a>
 			</div>
 			<p x-show="loading" role="status">Loading chats…</p>
 			<p x-show="error" x-text="error" role="alert"></p>

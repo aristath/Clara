@@ -79,6 +79,16 @@ healthy loaded rows until the source recovers. `check-calendar.mjs` exercises th
 real native page with fixture APIs and Go-backed date previews, without changing
 saved events or contacting calendar providers.
 
+The TODOs link opens `/todos`. Open, completed, and lazily loaded archived lists
+keep the existing search, tag colors, dependency tree, completion rules, and
+pointer/keyboard reordering. A row's title opens editing; its options include
+archive/restore and confirmed deletion. The phone sheet supports details, tags,
+priority, dependencies, due dates, reminders, and the shared recurrence editor.
+Drafts and unconfirmed writes are retained per profile. Recovery checks saved
+records before allowing another attempt. `check-todos.mjs` exercises the native
+page against an isolated Go-backed store, including lost save responses and
+recurring completion, without modifying the user's todos.
+
 ```sh
 npm run ui:dev
 ```

@@ -1,0 +1,674 @@
+{{define "todos"}}
+<style>
+	.todos-page {
+		box-sizing: border-box;
+		max-width: 54rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		color: #eee;
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.todos-page *,
+	.todo-sheet * {
+		box-sizing: border-box;
+	}
+	.todo-head {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		padding-inline: 3.75rem;
+		margin-bottom: 1.25rem;
+	}
+	.todo-head h1 {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.todo-options {
+		position: fixed;
+		right: 1rem;
+		top: 1rem;
+		z-index: 2;
+		width: 44px;
+		height: 44px;
+		background: #000;
+		color: #eee;
+		border: 0;
+		font-size: 24px;
+	}
+	.todos-page button,
+	.todos-page input,
+	.todo-sheet button,
+	.todo-sheet input,
+	.todo-sheet textarea,
+	.todo-sheet select {
+		font: inherit;
+		color: inherit;
+	}
+	.todos-page button,
+	.todo-sheet button {
+		cursor: pointer;
+	}
+	.todos-page button:disabled,
+	.todo-sheet button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.todos-page :focus-visible,
+	.todo-sheet :focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 3px;
+	}
+	.todo-tabs {
+		display: flex;
+		gap: 0.25rem;
+		margin-bottom: 0.75rem;
+	}
+	.todo-tabs button {
+		flex: 1;
+		min-height: 44px;
+		border: 0;
+		background: transparent;
+		color: #999;
+	}
+	.todo-tabs button[aria-selected="true"] {
+		color: #eee;
+		border-bottom: 1px solid #eee;
+	}
+	.todo-search {
+		width: 100%;
+		min-height: 44px;
+		border: 1px solid #333;
+		background: #111;
+		padding: 0.6rem 0.75rem;
+		border-radius: 4px;
+		margin-bottom: 1rem;
+	}
+	.todo-list {
+		display: grid;
+		gap: 1px;
+	}
+	.native-todo {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		min-height: 56px;
+		border-bottom: 1px solid #222;
+		background: #111;
+	}
+	.native-todo.blocked {
+		opacity: 0.55;
+	}
+	.native-todo.done .todo-title {
+		text-decoration: line-through;
+		opacity: 0.65;
+	}
+	.native-todo.dragging {
+		opacity: 0.4;
+	}
+	.native-todo.drop-target {
+		outline: 1px solid #999;
+		outline-offset: -1px;
+	}
+	.todo-check,
+	.todo-grip,
+	.todo-row-options {
+		flex: none;
+		display: grid;
+		place-items: center;
+		min-height: 44px;
+		width: 44px;
+		border: 0;
+		background: none;
+	}
+	.todo-check {
+		font-size: 20px;
+	}
+	.todo-title {
+		flex: 1;
+		min-width: 0;
+		min-height: 52px;
+		padding: 0.6rem 0.25rem;
+		text-align: left;
+		border: 0;
+		background: none;
+		overflow-wrap: anywhere;
+		font-weight: 600;
+	}
+	.todo-title small {
+		display: block;
+		font-size: 0.72rem;
+		font-weight: 400;
+		text-decoration: none;
+	}
+	.todo-grip {
+		touch-action: none;
+		cursor: grab;
+		user-select: none;
+		color: #888;
+		font-size: 20px;
+	}
+	.todo-grip:active {
+		cursor: grabbing;
+	}
+	.todo-empty {
+		padding: 3rem 1rem;
+		text-align: center;
+	}
+	.todo-muted {
+		color: #999;
+		font-size: 0.8rem;
+	}
+	.todo-error {
+		color: #e49a91;
+		overflow-wrap: anywhere;
+	}
+	.todo-warning {
+		color: #d4ad51;
+	}
+	.todo-status {
+		margin: 0.75rem 0;
+	}
+	.todo-plain {
+		min-height: 44px;
+		border: 0;
+		background: none;
+		padding: 0.5rem 0;
+		text-align: left;
+	}
+	.todo-more {
+		width: 100%;
+		text-align: center;
+		margin-top: 1rem;
+	}
+	.todo-sheet {
+		padding: 1.5rem;
+		border: 1px solid #333;
+		border-radius: 12px;
+		background: #111;
+		color: #eee;
+		font-size: 14px;
+		line-height: 1.5;
+		width: min(36rem, calc(100vw - 2rem));
+		max-height: 85dvh;
+		overflow: auto;
+	}
+	.todo-sheet::backdrop {
+		background: #000a;
+	}
+	.todo-sheet-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+	.todo-sheet-head h2 {
+		font-size: 1rem;
+		font-weight: 500;
+		margin: 0;
+	}
+	.todo-sheet-head button {
+		background: none;
+		border: 0;
+		min-height: 44px;
+	}
+	.todo-menu {
+		display: grid;
+		gap: 0.35rem;
+	}
+	.todo-menu button,
+	.todo-form-actions button {
+		min-height: 44px;
+		padding: 0.65rem 0.8rem;
+		background: #181818;
+		border: 1px solid #444;
+		border-radius: 4px;
+		text-align: left;
+	}
+	.todo-sheet form,
+	.todo-sheet fieldset,
+	.todo-fields,
+	.todo-sheet .calendar-fields {
+		display: grid;
+		gap: 1rem;
+		min-width: 0;
+	}
+	.todo-sheet fieldset {
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	.todo-sheet label {
+		display: grid;
+		gap: 0.4rem;
+		min-width: 0;
+	}
+	.todo-sheet input:not([type="checkbox"]),
+	.todo-sheet textarea,
+	.todo-sheet select {
+		width: 100%;
+		min-height: 44px;
+		padding: 0.6rem;
+		border: 1px solid #444;
+		border-radius: 4px;
+		background: #181818;
+	}
+	.todo-sheet textarea {
+		resize: vertical;
+	}
+	.todo-sheet .todo-checkbox {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		min-height: 44px;
+	}
+	.todo-sheet input[type="checkbox"] {
+		width: 20px;
+		height: 20px;
+		accent-color: #ddd;
+		flex: none;
+	}
+	.todo-form-row,
+	.todo-sheet .calendar-form-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.75rem;
+	}
+	.todo-sheet details > summary {
+		cursor: pointer;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+	}
+	.todo-sheet details > div {
+		padding-top: 0.75rem;
+	}
+	.todo-form-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.todo-form-actions .todo-primary {
+		background: #ddd;
+		color: #111;
+		border-color: #ddd;
+	}
+	.todo-dependencies {
+		max-height: 18rem;
+		overflow: auto;
+	}
+	.todo-sheet .calendar-subsection {
+		border-left: 1px solid #444;
+		padding-left: 0.75rem;
+	}
+	.todo-sheet .calendar-fields button {
+		min-height: 44px;
+		background: #181818;
+		color: inherit;
+		border: 1px solid #444;
+		border-radius: 4px;
+		padding: 0.5rem;
+	}
+	.todo-sheet .calendar-muted {
+		font-size: 0.8rem;
+		color: #999;
+	}
+	.todo-sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	@media (max-width: 640px) {
+		.todo-sheet {
+			position: fixed;
+			inset: auto 0 0;
+			margin: 0;
+			width: 100%;
+			max-width: 100%;
+			max-height: 90dvh;
+			border-radius: 14px 14px 0 0;
+			border-bottom: 0;
+			padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+		}
+		.todo-form-row,
+		.todo-sheet .calendar-form-row {
+			grid-template-columns: 1fr;
+		}
+		.todos-page {
+			padding-inline: 0.75rem;
+		}
+		.todo-grip,
+		.todo-row-options,
+		.todo-check {
+			width: 44px;
+			min-height: 44px;
+		}
+	}
+</style>
+<main
+	class="todos-page"
+	x-data="todosPage"
+	@clara-authenticated.window="authenticate()"
+	@pointermove.window="pointerMove($event)"
+	@pointerup.window="pointerEnd($event)"
+	@pointercancel.window="drag = null"
+>
+	<header class="todo-head">
+		<h1>TODOs</h1>
+		<button
+			class="todo-options"
+			type="button"
+			aria-label="Todo options"
+			aria-haspopup="dialog"
+			:aria-expanded="!!panel"
+			:disabled="busy"
+			@click="openPanel('options')"
+		>
+			⋮
+		</button>
+	</header>
+	<p
+		role="status"
+		x-show="authLoading || (loading && !active.length)"
+		x-text="authLoading ? 'Loading profile…' : 'Loading todos…'"
+	></p>
+	<div class="todo-status" x-show="!profile && !authLoading">
+		<p>Sign in to see your todos.</p>
+		<button class="todo-plain" type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<div class="todo-tabs" role="tablist" aria-label="Todo sections">
+		<template x-for="tab in ['open','completed','archived']" :key="tab"
+			><button
+				type="button"
+				role="tab"
+				:aria-selected="section === tab"
+				:tabindex="section === tab ? 0 : -1"
+				@click="setSection(tab)"
+				@keydown.arrow-right.prevent="setSection(['open','completed','archived'][(['open','completed','archived'].indexOf(section)+1)%3]); $nextTick(() => $el.parentElement.querySelector('[aria-selected=true]').focus())"
+				@keydown.arrow-left.prevent="setSection(['open','completed','archived'][(['open','completed','archived'].indexOf(section)+2)%3]); $nextTick(() => $el.parentElement.querySelector('[aria-selected=true]').focus())"
+				x-text="tab[0].toUpperCase()+tab.slice(1)"
+			></button
+		></template>
+	</div>
+	<input
+		class="todo-search"
+		type="search"
+		aria-label="Search todos"
+		placeholder="Search todos"
+		:value="search"
+		@input="setSearch($event.target.value)"
+	/>
+	<div class="todo-status" x-show="error">
+		<p class="todo-error" role="alert" x-text="error"></p>
+		<button type="button" class="todo-plain" :disabled="loading" @click="loadActive()">Retry todos</button>
+	</div>
+	<p
+		class="todo-warning"
+		role="status"
+		x-show="warnings.length || (section === 'archived' && archiveWarnings.length)"
+	>
+		Some todos are temporarily unavailable. Your todos are preserved; retry when storage recovers.
+	</p>
+	<p role="status" x-show="notice" x-text="notice"></p>
+	<button
+		class="todo-plain"
+		type="button"
+		x-show="(hasDraft || pendingWrite) && !panel"
+		@click="openPanel(form ? 'edit' : 'options')"
+		x-text="pendingWrite ? 'Check saved changes' : 'Continue todo draft'"
+	></button>
+	<div class="todo-status" x-show="section === 'archived' && archiveError">
+		<p class="todo-error" role="alert" x-text="archiveError"></p>
+		<button class="todo-plain" type="button" :disabled="archiveLoading" @click="loadArchive()">
+			Retry archived todos
+		</button>
+	</div>
+	<p role="status" x-show="section === 'archived' && archiveLoading">Loading archived todos…</p>
+	<div
+		class="todo-empty"
+		x-show="profile && !loading && !error && !warnings.length && !(section === 'archived' && (archiveError || archiveWarnings.length)) && !(section === 'archived' && archiveLoading) && !rows.length"
+	>
+		<strong
+			x-text="search ? 'No matching todos' : section === 'open' ? 'Nothing waiting' : 'Nothing here'"
+		></strong>
+		<p
+			class="todo-muted"
+			x-text="search ? 'Try another search.' : section === 'open' ? 'Add a todo when something needs doing.' : ''"
+		></p>
+	</div>
+	<p id="todo-drag-help" class="todo-sr">
+		Drag to reorder. Move right to make a todo depend on the task above. With a keyboard, press Space, use arrow
+		keys, then Space to drop. Escape cancels.
+	</p>
+	<p class="todo-sr" role="status" aria-live="polite" x-text="announcement"></p>
+	<div class="todo-list" :aria-label="section + ' todos'">
+		<template x-for="row in rows" :key="row.todo.id"
+			><article
+				class="native-todo"
+				:data-todo-id="row.todo.id"
+				:style="rowStyle(row)"
+				:class="{blocked:blocked(row.todo),done:row.todo.done,dragging:drag?.id === row.todo.id && drag.active,'drop-target':drag?.over === row.todo.id && drag?.id !== row.todo.id}"
+			>
+				<button
+					type="button"
+					class="todo-check"
+					:aria-label="(row.todo.done ? 'Reopen ' : 'Complete ') + row.todo.title + (blocked(row.todo) ? '. Blocked until ' + blockers(row.todo) : row.todo.archivedAt !== null ? '. Archived' : '')"
+					:aria-pressed="row.todo.done"
+					:disabled="busy || !!pendingWrite || row.todo.archivedAt !== null || (blocked(row.todo) && !row.todo.done)"
+					@click="toggle(row.todo)"
+					x-text="row.todo.done ? '✓' : '○'"
+				></button>
+				<button
+					type="button"
+					class="todo-title"
+					:aria-label="'Edit ' + row.todo.title"
+					:disabled="busy"
+					@click="startEdit(row.todo)"
+				>
+					<span x-text="row.todo.title"></span
+					><small x-show="blocked(row.todo)" x-text="'Blocked until ' + blockers(row.todo)"></small>
+				</button>
+				<button
+					type="button"
+					class="todo-grip"
+					x-show="section === 'open' && !search.trim()"
+					:disabled="!canReorder"
+					:aria-label="'Move ' + row.todo.title"
+					aria-describedby="todo-drag-help"
+					:aria-pressed="drag?.id === row.todo.id"
+					@pointerdown="pointerStart($event,row.todo)"
+					@keydown="keyDrag($event,row.todo)"
+				>
+					⠿
+				</button>
+				<button
+					type="button"
+					class="todo-row-options"
+					:aria-label="'Actions for ' + row.todo.title"
+					:disabled="busy"
+					@click="openActions(row.todo)"
+				>
+					⋮
+				</button>
+			</article></template
+		>
+	</div>
+	<button
+		class="todo-plain todo-more"
+		type="button"
+		x-show="section === 'archived' && hasMore"
+		:disabled="archiveLoading"
+		@click="loadArchive(true)"
+	>
+		Load more archived todos
+	</button>
+	<dialog
+		class="todo-sheet"
+		x-ref="sheet"
+		:aria-label="panel === 'edit' ? form?.id === null ? 'New todo' : 'Edit todo' : panel === 'delete' ? 'Delete todo' : panel === 'actions' ? selected?.title : 'Todo options'"
+		@cancel.prevent="closePanel()"
+		@click="if ($event.target === $refs.sheet) backdrop($event)"
+	>
+		<div class="todo-sheet-head">
+			<h2
+				x-text="panel === 'edit' ? form?.id === null ? 'New todo' : 'Edit todo' : panel === 'delete' ? 'Delete todo' : panel === 'actions' ? selected?.title : 'Todo options'"
+			></h2>
+			<button type="button" aria-label="Close todo dialog" :disabled="busy" @click="closePanel()">Close</button>
+		</div>
+		<p class="todo-error" role="alert" x-show="panelError" x-text="panelError"></p>
+		<div class="todo-menu" x-show="panel === 'options'">
+			<button type="button" :disabled="!profile || busy" @click="startNew()">New todo</button
+			><button type="button" x-show="hasDraft" @click="openPanel('edit')">Continue todo draft</button
+			><button type="button" :disabled="!profile || loading" @click="closePanel(); refresh()">
+				Refresh todos
+			</button>
+		</div>
+		<div class="todo-menu" x-show="panel === 'actions'">
+			<button type="button" :disabled="busy || !!pendingWrite" @click="startEdit(selected)">Edit todo</button
+			><button
+				type="button"
+				:disabled="busy || !!pendingWrite || selected?.archivedAt !== null || (!selected?.done && selected && blocked(selected))"
+				@click="toggle(selected)"
+				x-text="selected?.done ? 'Reopen todo' : 'Complete todo'"
+			></button
+			><button
+				type="button"
+				:disabled="busy || !!pendingWrite"
+				@click="archiveTodo(selected)"
+				x-text="selected?.archivedAt === null ? 'Archive' : 'Restore'"
+			></button
+			><button type="button" class="todo-error" :disabled="busy || !!pendingWrite" @click="askDelete(selected)">
+				Delete
+			</button>
+		</div>
+		<div x-show="panel === 'delete'">
+			<p
+				x-text="'Delete “' + (selected?.title || '') + '”? This removes it from Clara and every paired device.'"
+			></p>
+			<div class="todo-form-actions">
+				<button type="button" @click="openPanel('actions')" :disabled="busy">Cancel</button
+				><button type="button" class="todo-error" :disabled="busy || !!pendingWrite" @click="deleteTodo()">
+					Delete
+				</button>
+			</div>
+		</div>
+		<template x-if="panel === 'edit' && form"
+			><form @submit.prevent="save()">
+				<fieldset :disabled="busy || !!pendingWrite">
+					<label
+						>Title<input required aria-label="Title" x-model="form.title" placeholder="What needs doing?"
+					/></label>
+					<label
+						>Details<textarea
+							aria-label="Details"
+							rows="2"
+							x-model="form.description"
+							placeholder="Optional notes"
+						></textarea>
+					</label>
+					<details open>
+						<summary>Schedule</summary>
+						<div class="todo-fields">
+							<p class="todo-muted" x-show="form.timeZone" x-text="'Timezone: ' + form.timeZone"></p>
+							<div class="todo-form-row">
+								<label
+									>Due date<input
+										type="date"
+										aria-label="Due date"
+										:value="form.dueDate"
+										@input="changeDueDate($event.target.value)" /></label
+								><label
+									>Time<input
+										type="time"
+										step="any"
+										aria-label="Time"
+										:value="form.dueTime"
+										:disabled="!form.dueDate"
+										@input="changeDueTime($event.target.value)"
+								/></label>
+							</div>
+							<label
+								>Reminder<select
+									aria-label="Reminder"
+									x-model="form.reminder"
+									:disabled="!form.dueTime"
+								>
+									<template x-for="option in reminderOptions" :key="option.value"
+										><option :value="option.value" x-text="option.label"></option
+									></template></select
+							></label>
+							<fieldset :disabled="!form.dueDate">
+								<div x-data="calendarRule(() => form.recurrence, value => form.recurrence = value)">
+									{{template "calendar-recurrence" .}}
+								</div>
+							</fieldset>
+						</div>
+					</details>
+					<details open>
+						<summary>Organization</summary>
+						<div class="todo-fields">
+							<label
+								>Priority<select aria-label="Priority" x-model="form.priority">
+									<template x-for="priority in ['low','normal','high','urgent']" :key="priority"
+										><option
+											:value="priority"
+											x-text="priority[0].toUpperCase()+priority.slice(1)"
+										></option
+									></template></select></label
+							><label
+								>Tags<input aria-label="Tags" x-model="form.tagsInput" placeholder="comma, separated"
+							/></label>
+							<details :open="form.dependencyIds.length > 0">
+								<summary
+									x-text="'Blocked until' + (form.dependencyIds.length ? ' · '+form.dependencyIds.length+' selected' : '')"
+								></summary>
+								<div class="todo-dependencies">
+									<template x-for="todo in dependencyOptions" :key="todo.id"
+										><label class="todo-checkbox"
+											><input
+												type="checkbox"
+												:checked="form.dependencyIds.includes(todo.id)"
+												:disabled="todo.cycle"
+												:aria-label="'Depends on ' + todo.title + (todo.cycle ? ' (would create a cycle)' : '')"
+												@change="toggleDependency(todo)" /><span
+												:style="todo.done ? 'text-decoration:line-through' : ''"
+												x-text="todo.title"
+											></span></label
+									></template>
+								</div>
+							</details>
+						</div>
+					</details>
+					<div class="todo-form-actions">
+						<button type="submit" class="todo-primary">Save</button
+						><button type="button" @click="discardDraft()">Discard draft</button
+						><template x-if="form.id !== null"
+							><span class="todo-form-actions"
+								><button
+									type="button"
+									@click="archiveTodo(todoById.get(form.id))"
+									x-text="todoById.get(form.id)?.archivedAt === null ? 'Archive' : 'Restore'"
+								></button
+								><button type="button" class="todo-error" @click="askDelete(todoById.get(form.id))">
+									Delete
+								</button></span
+							></template
+						>
+					</div>
+				</fieldset>
+			</form></template
+		>
+		<div x-show="pendingWrite">
+			<p role="status">Save not confirmed. Your changes are retained.</p>
+			<button type="button" class="todo-plain" :disabled="busy" @click="checkSave()">Check saved changes</button>
+		</div>
+	</dialog>
+</main>
+{{template "calendar-editor-script" .}} {{template "todos-controller" .}} {{end}}

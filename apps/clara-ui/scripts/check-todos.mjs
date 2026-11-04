@@ -1,0 +1,439 @@
+/* global document, window */
+import { chromium } from "playwright-core"
+import assert from "node:assert/strict"
+import { readFile, mkdtemp, rm, mkdir } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { resolve, join } from "node:path"
+import { tmpdir } from "node:os"
+const root = resolve(import.meta.dirname, "../../..")
+const { listen } = JSON.parse(await readFile(new URL("../config.json", import.meta.url), "utf8"))
+const directory = await mkdtemp(join(tmpdir(), "clara-native-todos-"))
+const now = Date.parse("2026-11-04T12:00:00Z")
+const store = (request) => {
+	const response = JSON.parse(
+		execFileSync(resolve(root, ".bin/agenda"), [], {
+			input:
+				JSON.stringify({
+					id: 1,
+					request: {
+						domain: "todos",
+						directory,
+						calendarConfig: resolve(root, "data/calendar.json"),
+						now,
+						...request,
+					},
+				}) + "\n",
+			encoding: "utf8",
+		}),
+	).reply
+	if (response.error) throw Error(response.error)
+	return response.value
+}
+const calendar = (event) => {
+	const { id: _, ...result } = JSON.parse(
+		execFileSync(resolve(root, ".bin/calendar"), [resolve(root, "data/calendar.json")], {
+			input: JSON.stringify({ operation: "normalizeEvent", event: { id: 0, ...event } }),
+			encoding: "utf8",
+		}),
+	)
+	return result
+}
+const create = (input) => store({ op: "create", input })
+const prerequisite = create({ title: "Prepare project", sortOrder: 1024 })
+create({ title: "Send proposal", sortOrder: 2048, dependencyIds: [prerequisite.id] })
+const independent = create({
+	title: "Studio review",
+	description: "Camera checklist",
+	priority: "urgent",
+	tags: ["studio", "secondary"],
+	metadata: { provider: { uid: "keep-me" }, reminderMinutesBefore: 17 },
+	sortOrder: 3072,
+	dueAt: { year: 2026, month: 11, day: 6, hour: 14, minute: 5, second: 37, timeZone: "Asia/Tokyo" },
+})
+const other = create({ title: "Buy groceries", sortOrder: 4096 })
+const recurring = create({
+	title: "Daily walk",
+	dueAt: { year: 2026, month: 11, day: 5, hour: 9, minute: 0 },
+	recurrence: { frequency: "daily", count: 4 },
+	sortOrder: 5120,
+})
+const deleted = create({ title: "Delete this todo", sortOrder: 6144 })
+create({ title: "Finished task", done: true, sortOrder: 7168 })
+const archivedDependency = create({ title: "Archived prerequisite", archived: true, sortOrder: 8192 })
+create({ title: "Waiting on archive", dependencyIds: [archivedDependency.id], sortOrder: 9216 })
+create({ title: "Archived camera", archived: true, sortOrder: 10240 })
+create({ title: "Archived receipt", archived: true, sortOrder: 11264 })
+const browser = await chromium.launch({ headless: true })
+const writes = [],
+	reads = [],
+	sockets = [],
+	errors = []
+let page
+let profile = "fixture",
+	partial = false,
+	readFailure = false,
+	loseCreate = false,
+	losePatch = false,
+	failAfterCreate = false,
+	holdRead = false,
+	releaseRead,
+	capturedRead
+try {
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/New_York" })
+	page = await context.newPage()
+	page.setDefaultTimeout(10000)
+	page.setDefaultNavigationTimeout(10000)
+	page.on("pageerror", (error) => {
+		errors.push(error.message)
+		console.error(error.message)
+	})
+	await page.clock.setFixedTime(new Date(now))
+	await page.routeWebSocket("**/api/live/ws", (socket) => {
+		sockets.push(socket)
+		socket.send(JSON.stringify({ type: "hello", instance: "todo-fixture" }))
+	})
+	await page.route("**/api/**", async (route) => {
+		const req = route.request(),
+			url = new URL(req.url()),
+			path = url.pathname,
+			method = req.method(),
+			json = (body, status = 200) => route.fulfill({ json: body, status })
+		if (path === "/api/auth/status") return json({ authenticated: true, activeUserId: profile, users: [] })
+		if (path === "/api/sessions") return json([])
+		if (path === "/api/settings") return json({ mcpServers: [], defaultModel: "fixture" })
+		if (path === "/api/system/metrics")
+			return json({ sampledAt: now, subconsciousActive: false, gpus: [], ram: { loadPercent: 10 } })
+		if (path === "/api/calendar/normalize") {
+			try {
+				return json(calendar(req.postDataJSON()))
+			} catch (error) {
+				return json({ message: String(error) }, 400)
+			}
+		}
+		if (path === "/api/todos" && method === "GET") {
+			reads.push(url.search)
+			if (readFailure) return json({ message: "Todo read interrupted" }, 503)
+			if (profile !== "fixture") return json({ todos: [], related: [], warnings: [], nextCursor: null })
+			const options = {
+				archived:
+					url.searchParams.get("archived") === "all" ? "all" : url.searchParams.get("archived") === "true",
+				limit: 2,
+				cursor: url.searchParams.get("cursor") || undefined,
+				query: url.searchParams.get("q") || undefined,
+				displayQuery: url.searchParams.get("display_q") || undefined,
+			}
+			const result = store({ op: "page", options }),
+				related = new Map(),
+				pending = result.items.flatMap((todo) => todo.dependencyIds),
+				seen = new Set(result.items.map((todo) => todo.id))
+			while (pending.length) {
+				const id = pending.pop()
+				if (seen.has(id)) continue
+				seen.add(id)
+				const todo = store({ op: "get", id })
+				if (todo) {
+					related.set(id, todo)
+					pending.push(...todo.dependencyIds)
+				}
+			}
+			const body = {
+				todos: partial ? result.items.filter((todo) => todo.id !== independent.id) : result.items,
+				related: [...related.values()],
+				nextCursor: result.nextCursor,
+				warnings: partial ? ["Fixture record unavailable"] : [],
+			}
+			if (holdRead) {
+				holdRead = false
+				await new Promise((resolve) => {
+					releaseRead = resolve
+					capturedRead?.()
+				})
+			}
+			return json(body)
+		}
+		if (path === "/api/todos" && method === "POST") {
+			const input = req.postDataJSON()
+			writes.push({ method, input })
+			try {
+				const todo = create(input)
+				if (loseCreate) {
+					loseCreate = false
+					if (failAfterCreate) readFailure = true
+					return json({ message: "Create response lost" }, 503)
+				}
+				return json(todo, 201)
+			} catch (error) {
+				return json({ message: error.message }, 400)
+			}
+		}
+		const match = /^\/api\/todos\/(\d+)$/.exec(path)
+		if (match) {
+			const id = Number(match[1])
+			writes.push({ method, id, ...(method === "PATCH" ? { input: req.postDataJSON() } : {}) })
+			try {
+				if (method === "DELETE") {
+					if (!store({ op: "delete", id })) return json({ message: "Todo not found" }, 404)
+					return json({ ok: true })
+				}
+				const todo = store({ op: "update", id, patch: req.postDataJSON() })
+				if (!todo) return json({ message: "Todo not found" }, 404)
+				if (losePatch) {
+					losePatch = false
+					return json({ message: "Update response lost" }, 503)
+				}
+				return json(todo)
+			} catch (error) {
+				return json({ message: error.message }, 400)
+			}
+		}
+		return json([])
+	})
+	const sheet = page.locator(".todo-sheet"),
+		list = page.locator(".todo-list")
+	const row = (title) =>
+		list.locator(".native-todo").filter({ has: page.getByRole("button", { name: "Edit " + title, exact: true }) })
+	const options = async (name) => {
+		await page.getByRole("button", { name: "Todo options", exact: true }).click()
+		await sheet.getByRole("button", { name, exact: true }).click()
+	}
+	const close = () => sheet.getByRole("button", { name: "Close todo dialog", exact: true }).click()
+	const reset = () =>
+		sockets.at(-1).send(
+			JSON.stringify({
+				type: "reset",
+				id: "activity",
+				instance: "todo-fixture",
+				cursor: 0,
+				reason: "restart",
+			}),
+		)
+	await page.goto("http://" + listen + "/todos")
+	await row("Buy groceries").waitFor()
+	assert.ok(
+		reads.some((query) => query.includes("cursor=")),
+		"all active pages are loaded for the dependency graph",
+	)
+	assert.equal(
+		reads.some((query) => query.includes("archived=true")),
+		false,
+		"archive bodies remain lazy",
+	)
+	assert.equal(
+		await row("Send proposal")
+			.getByRole("button", { name: "Complete Send proposal. Blocked until Prepare project", exact: true })
+			.isDisabled(),
+		true,
+	)
+	await row("Waiting on archive").getByText("Blocked until Archived prerequisite", { exact: true }).waitFor()
+	// Nest through the same dependency and ordering functions as the predecessor.
+	const move = row("Studio review").getByRole("button", { name: "Move Studio review", exact: true })
+	await move.focus()
+	await move.press("Space")
+	await move.press("ArrowUp")
+	await move.press("ArrowRight")
+	await move.press("Space")
+	await row("Studio review").getByText("Blocked until Prepare project", { exact: true }).waitFor()
+	assert.ok(store({ op: "get", id: independent.id }).dependencyIds.includes(prerequisite.id))
+	// Ready tasks cannot cross into a different blocker group during a normal drag.
+	const beforeBadDrop = writes.length,
+		grip = await row("Buy groceries")
+			.getByRole("button", { name: "Move Buy groceries", exact: true })
+			.boundingBox(),
+		target = await row("Send proposal")
+			.getByRole("button", { name: "Move Send proposal", exact: true })
+			.boundingBox()
+	await page.mouse.move(grip.x + 22, grip.y + 22)
+	await page.mouse.down()
+	await page.mouse.move(target.x + 22, target.y + 22, { steps: 5 })
+	await page.mouse.up()
+	await page.getByText("Blocked todos stay below todos that are ready", { exact: true }).waitFor()
+	assert.equal(writes.length, beforeBadDrop)
+	await row("Prepare project").getByRole("button", { name: "Complete Prepare project", exact: true }).click()
+	await row("Send proposal").getByRole("button", { name: "Complete Send proposal", exact: true }).waitFor()
+	// Preserve imported metadata, priority, and second precision in the editor.
+	await row("Studio review").getByRole("button", { name: "Edit Studio review", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Priority", { exact: true }).inputValue(), "urgent")
+	assert.equal(
+		await sheet.getByLabel("Time", { exact: true }).inputValue(),
+		`${String(independent.dueAt.hour).padStart(2, "0")}:05:37`,
+	)
+	assert.equal(await sheet.getByLabel("Reminder", { exact: true }).inputValue(), "17")
+	await sheet.getByLabel("Details", { exact: true }).fill("Edited camera checklist")
+	losePatch = true
+	const beforeEdit = writes.length
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(writes.length, beforeEdit + 1)
+	assert.deepEqual(store({ op: "get", id: independent.id }).metadata.provider, { uid: "keep-me" })
+	assert.deepEqual(store({ op: "get", id: independent.id }).dueAt, independent.dueAt)
+	// Search includes the old display fields, and never opens archived bodies eagerly.
+	await page.getByRole("searchbox", { name: "Search todos", exact: true }).fill("camera checklist")
+	await row("Studio review").waitFor()
+	assert.equal(await list.locator(".native-todo").count(), 1)
+	await page.getByRole("searchbox", { name: "Search todos", exact: true }).fill("")
+	await page.getByRole("tab", { name: "Completed", exact: true }).click()
+	await row("Finished task").waitFor()
+	await page.getByRole("tab", { name: "Archived", exact: true }).click()
+	await row("Archived camera").waitFor()
+	assert.equal(await row("Archived receipt").count(), 0)
+	await page.getByRole("button", { name: "Load more archived todos", exact: true }).click()
+	await row("Archived receipt").waitFor()
+	const searchedArchive = page.waitForResponse(
+		(response) => new URL(response.url()).searchParams.get("display_q") === "receipt",
+	)
+	await page.getByRole("searchbox", { name: "Search todos", exact: true }).fill("receipt")
+	await searchedArchive
+	await row("Archived receipt").waitFor()
+	await page.getByRole("button", { name: "Load more archived todos", exact: true }).waitFor({ state: "hidden" })
+	assert.ok(reads.some((query) => query.includes("display_q=receipt")))
+	await row("Archived receipt").getByRole("button", { name: "Actions for Archived receipt", exact: true }).click()
+	await sheet.getByRole("button", { name: "Restore", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	await page.getByRole("searchbox", { name: "Search todos", exact: true }).fill("")
+	await page.getByRole("tab", { name: "Open", exact: true }).click()
+	await row("Archived receipt").waitFor()
+	// Completing a recurring todo after a lost response creates exactly one successor.
+	losePatch = true
+	const beforeComplete = writes.length
+	await row("Daily walk").getByRole("button", { name: "Complete Daily walk", exact: true }).click()
+	await list.locator(`[data-todo-id="${recurring.id}"]`).waitFor({ state: "hidden" })
+	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
+	assert.equal(writes.length, beforeComplete + 1)
+	const successor = store({ op: "successor", id: recurring.id })
+	assert.ok(successor)
+	assert.equal(successor.recurrenceParentId, recurring.id)
+	assert.equal(
+		store({ op: "query", options: { archived: "all" } }).filter((todo) => todo.recurrenceParentId === recurring.id)
+			.length,
+		1,
+	)
+	// Persist a normal pointer reorder and cancel a keyboard move without writing.
+	const cancelMove = row("Buy groceries").getByRole("button", { name: "Move Buy groceries", exact: true })
+	const beforeCancel = writes.length
+	await cancelMove.press("Space")
+	await cancelMove.press("ArrowDown")
+	await cancelMove.press("Escape")
+	assert.equal(writes.length, beforeCancel)
+	const previousOrder = store({ op: "get", id: other.id }).sortOrder
+	const dragFrom = await cancelMove.boundingBox()
+	const dragTo = await row("Delete this todo")
+		.getByRole("button", { name: "Move Delete this todo", exact: true })
+		.boundingBox()
+	await page.mouse.move(dragFrom.x + 22, dragFrom.y + 22)
+	await page.mouse.down()
+	await page.mouse.move(dragTo.x + 22, dragTo.y + 22, { steps: 5 })
+	await page.mouse.up()
+	await page.getByRole("button", { name: "Todo options", exact: true }).waitFor()
+	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
+	assert.notEqual(store({ op: "get", id: other.id }).sortOrder, previousOrder)
+	// Reload an uncertain create; the request marker identifies the accepted effect.
+	await options("New todo")
+	await sheet.getByLabel("Title", { exact: true }).fill("Retained new todo")
+	await sheet.getByLabel("Tags", { exact: true }).fill("home, home, phone")
+	await sheet.getByLabel("Due date", { exact: true }).fill("2026-11-08")
+	await sheet.getByLabel("Time", { exact: true }).fill("09:30")
+	await sheet.getByLabel("Reminder", { exact: true }).selectOption("10")
+	await sheet.getByLabel("Repeat", { exact: true }).selectOption("monthly")
+	await sheet.getByLabel("Repeat ends", { exact: true }).selectOption("until")
+	await sheet.getByLabel("Repeat through", { exact: true }).fill("2027-12-31T09:30")
+	loseCreate = true
+	failAfterCreate = true
+	const beforeCreate = writes.length
+	await sheet.getByRole("button", { name: "Save", exact: true }).click()
+	await sheet.getByText("Create response lost", { exact: true }).waitFor()
+	await page.reload()
+	await page.getByRole("button", { name: "Check saved changes", exact: true }).waitFor()
+	readFailure = false
+	await page.reload()
+	await row("Retained new todo").waitFor()
+	await page.getByRole("button", { name: "Check saved changes", exact: true }).waitFor({ state: "hidden" })
+	await page.getByRole("button", { name: "Continue todo draft", exact: true }).waitFor({ state: "hidden" })
+	assert.equal(writes.length, beforeCreate + 1)
+	const retained = store({ op: "query", options: { archived: "all" } }).filter(
+		(todo) => todo.title === "Retained new todo",
+	)
+	assert.equal(retained.length, 1)
+	assert.deepEqual(retained[0].tags, ["home", "phone"])
+	assert.equal(retained[0].recurrence.until, "2027-12-31T09:30:00")
+	// Drafts survive reset, partial reads retain healthy rows, and old profile reads are ignored.
+	await options("New todo")
+	await sheet.getByLabel("Title", { exact: true }).fill("Unsent draft")
+	store({ op: "update", id: other.id, patch: { title: "Changed on another device" } })
+	reset()
+	await row("Changed on another device").waitFor()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Unsent draft")
+	await close()
+	partial = true
+	reset()
+	await page.getByText("Some todos are temporarily unavailable.", { exact: false }).waitFor()
+	await row("Studio review").waitFor()
+	partial = false
+	holdRead = true
+	const captured = new Promise((resolve) => {
+		capturedRead = resolve
+	})
+	const inflight = page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		await Alpine.$data(document.querySelector(".todos-page")).loadActive()
+	})
+	await captured
+	profile = "other"
+	reset()
+	await page.getByText("Nothing waiting", { exact: true }).waitFor()
+	releaseRead()
+	await inflight
+	assert.equal(await row("Studio review").count(), 0)
+	assert.equal(await page.getByRole("button", { name: "Continue todo draft", exact: true }).count(), 0)
+	profile = "fixture"
+	await page.reload()
+	await page.getByRole("button", { name: "Continue todo draft", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Unsent draft")
+	await sheet.getByRole("button", { name: "Discard draft", exact: true }).click()
+	await row("Delete this todo").getByRole("button", { name: "Actions for Delete this todo", exact: true }).click()
+	await sheet.locator(".todo-menu").getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.getByRole("button", { name: "Cancel", exact: true }).click()
+	assert.ok(store({ op: "get", id: deleted.id }))
+	await sheet.getByRole("heading", { name: "Delete this todo", exact: true }).waitFor()
+	await sheet.locator(".todo-menu").getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.locator("[x-show=\"panel === 'delete'\"]").getByRole("button", { name: "Delete", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(store({ op: "get", id: deleted.id }), null)
+	await page.setViewportSize({ width: 320, height: 740 })
+	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+	await options("New todo")
+	const box = await sheet.boundingBox()
+	assert.ok(Math.abs(box.width - 320) < 2 && box.y + box.height <= 741)
+	await mkdir("/tmp/clara-todos", { recursive: true })
+	await page.screenshot({ path: "/tmp/clara-todos/mobile-editor.png" })
+	await close()
+	await page.setViewportSize({ width: 1280, height: 1000 })
+	await page.screenshot({ path: "/tmp/clara-todos/desktop-list.png" })
+	assert.deepEqual(errors, [])
+	console.log(
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+	)
+} catch (error) {
+	if (page)
+		console.error(
+			await page
+				.evaluate(async () => {
+					const { default: Alpine } = await import("/vendor/alpine.min.js")
+					const state = Alpine.$data(document.querySelector(".todos-page"))
+					return {
+						profile: state.profile,
+						busy: state.busy,
+						panel: state.panel,
+						pending: state.pendingWrite,
+						error: state.error,
+						notice: state.notice,
+						panelError: state.panelError,
+						dialogOpen: document.querySelector(".todo-sheet").open,
+					}
+				})
+				.catch(() => "Page unavailable"),
+		)
+	throw error
+} finally {
+	await browser.close()
+	await rm(directory, { recursive: true, force: true })
+}
