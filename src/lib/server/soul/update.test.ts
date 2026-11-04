@@ -25,14 +25,14 @@ vi.mock("../core/users", async (importOriginal) => ({
 // Mock state (hoisted so vi.mock factories can reach it)
 // ---------------------------------------------------------------------------
 
-interface SpawnBehavior {
+interface ReactionBehavior {
 	code: number | null
 	stdout: string
 	stderr?: string
 }
 
 const state: {
-	behavior: (args: string[]) => SpawnBehavior
+	behavior: (args: string[]) => ReactionBehavior
 	calls: { args: string[]; stdin: string | null }[]
 	llmQueue: string[]
 	deviceSettings: Record<string, unknown>
@@ -43,12 +43,9 @@ const state: {
 		saved: string[]
 		corruptSave: boolean
 	}
-	emitterStub(on: (event: string, fn: (...args: unknown[]) => void) => void): {
-		on: (event: string, fn: (...args: unknown[]) => void) => unknown
-	}
 } = vi.hoisted(() => ({
-	// scripted reaction-store CLI responses, keyed by subcommand
-	behavior: (_args: string[]): SpawnBehavior => ({ code: 0, stdout: "null" }),
+	// Scripted reaction-owner responses, keyed by operation
+	behavior: (_args: string[]): ReactionBehavior => ({ code: 0, stdout: "null" }),
 	calls: [] as { args: string[]; stdin: string | null }[],
 	llmQueue: [] as string[],
 	deviceSettings: { llmBaseUrl: "http://llm.test/v1", llmApiKey: "k", defaultModel: "test-model" },
@@ -58,52 +55,33 @@ const state: {
 		saved: [] as string[],
 		corruptSave: false,
 	},
-	// minimal event-emitter stub used by the fake child process
-	emitterStub(on: (event: string, fn: (...args: unknown[]) => void) => void) {
-		return {
-			on(event: string, fn: (...args: unknown[]) => void) {
-				on(event, fn)
-				return this
-			},
-		}
-	},
 }))
 
-vi.mock("node:child_process", () => ({
-	spawn: (_cmd: string, args: string[]) => {
-		const cmdArgs = args.slice(1) // args[0] is the script path
-		const handlers: Record<string, ((...args: unknown[]) => void)[]> = {}
-		const track = (scope: string) => (event: string, fn: (...args: unknown[]) => void) => {
-			;(handlers[`${scope}:${event}`] ??= []).push(fn)
-		}
-		let stdin = ""
-		const child = {
-			stdin: {
-				write: (s: string) => {
-					stdin += s
-				},
-				end: () => {
-					state.calls.push({ args: cmdArgs, stdin: stdin || null })
-				},
-			},
-			stdout: state.emitterStub(track("stdout")),
-			stderr: state.emitterStub(track("stderr")),
-			on: (event: string, fn: (...args: unknown[]) => void) => {
-				track("child")(event, fn)
-				return child
-			},
-			kill: () => undefined,
-		}
-		queueMicrotask(() => {
-			const b = state.behavior(cmdArgs)
-			const stderr = b.stderr
-			if (b.stdout) (handlers["stdout:data"] ?? []).forEach((fn) => fn(Buffer.from(b.stdout)))
-			if (stderr) (handlers["stderr:data"] ?? []).forEach((fn) => fn(Buffer.from(stderr)))
-			;(handlers["child:close"] ?? []).forEach((fn) => fn(b.code))
-		})
-		return child
-	},
-}))
+vi.mock("./reactions", async () => {
+	const { currentUserId } = await import("../core/users")
+	return {
+		prepareReactionReview: () => {
+			const args = ["prepare", "--user", currentUserId()]
+			state.calls.push({ args, stdin: null })
+			const response = state.behavior(args)
+			if (response.code !== 0) return Promise.reject(new Error(response.stderr ?? "Reaction read failed"))
+			return Promise.resolve({
+				userId: currentUserId(),
+				reactions: JSON.parse(response.stdout) as unknown[],
+				observed: [],
+				guard: {},
+			})
+		},
+		acknowledgeReactionReview: (review: { userId: string; reactions: unknown[] }) => {
+			const args = ["ack", "--user", review.userId]
+			state.calls.push({ args, stdin: JSON.stringify(review.reactions) })
+			const response = state.behavior(args)
+			return response.code === 0
+				? Promise.resolve()
+				: Promise.reject(new Error(response.stderr ?? "Reaction write failed"))
+		},
+	}
+})
 
 const draftText = (content: string) => JSON.stringify(soulView(coreSoul(content), "front"))
 
@@ -112,11 +90,10 @@ const REACTIONS = [
 	{ user_id: "user-1", message_id: 11, type: "thumbs_down", message_content: "too long", context_window: [] },
 ]
 
-const defaultBehavior = (args: string[]): SpawnBehavior => {
+const defaultBehavior = (args: string[]): ReactionBehavior => {
 	const cmd = args[0]
-	if (cmd === "count") return { code: 0, stdout: '[{"count":150}]' }
-	if (cmd === "list") return { code: 0, stdout: JSON.stringify(REACTIONS) }
-	if (cmd === "mark") return { code: 0, stdout: '{"ok":true,"updated":2}' }
+	if (cmd === "prepare") return { code: 0, stdout: JSON.stringify(REACTIONS) }
+	if (cmd === "ack") return { code: 0, stdout: '{"ok":true,"updated":2}' }
 	return { code: 1, stdout: "" }
 }
 
@@ -194,7 +171,7 @@ vi.mock("../tools/workflows/runtime", () => ({
 // Tests
 // ---------------------------------------------------------------------------
 
-const markCalls = () => state.calls.filter((call) => call.args[0] === "mark")
+const markCalls = () => state.calls.filter((call) => call.args[0] === "ack")
 
 describe("soul update pipeline", () => {
 	beforeEach(() => {
@@ -212,7 +189,7 @@ describe("soul update pipeline", () => {
 	})
 
 	it("returns below-threshold without calling the LLM or marking reactions", async () => {
-		state.behavior = (args) => (args[0] === "count" ? { code: 0, stdout: "[]" } : defaultBehavior(args))
+		state.behavior = (args) => (args[0] === "prepare" ? { code: 0, stdout: "[]" } : defaultBehavior(args))
 
 		const result = await runSoulUpdate("manual")
 
@@ -502,16 +479,16 @@ describe("scheduling", () => {
 		vi.mocked(loadProfiles).mockResolvedValue([{ id: "user-1", label: "User-1" }])
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date("2026-08-21T02:59:00"))
-		state.behavior = (args) => (args[0] === "count" ? { code: 0, stdout: "[]" } : defaultBehavior(args))
+		state.behavior = (args) => (args[0] === "prepare" ? { code: 0, stdout: "[]" } : defaultBehavior(args))
 
 		startSoulUpdate()
 		expect(state.calls).toHaveLength(0)
 
 		await vi.advanceTimersByTimeAsync(60_000)
-		expect(state.calls.some((call) => call.args[0] === "count")).toBe(true)
+		expect(state.calls.some((call) => call.args[0] === "prepare")).toBe(true)
 
 		await vi.advanceTimersByTimeAsync(24 * 3600_000)
-		expect(state.calls.filter((call) => call.args[0] === "count")).toHaveLength(2)
+		expect(state.calls.filter((call) => call.args[0] === "prepare")).toHaveLength(2)
 	})
 
 	it("does not run when the setting disables soul update", async () => {

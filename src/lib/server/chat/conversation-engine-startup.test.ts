@@ -139,7 +139,7 @@ it("reconciles conversation mutations after the real native process dies before 
 		const worker = readFileSync(resolve("scripts/go-engine-worker.mjs"), "utf8").replace(
 			'finish({ output: chunks.join("") })',
 			`const output = chunks.join("")
-const request = JSON.parse(pending.input)
+const request = JSON.parse(pending[0].input)
 const fault = existsSync(${JSON.stringify(control)}) ? JSON.parse(readFileSync(${JSON.stringify(control)}, "utf8")) : null
 if (request.action === "mutation" && request.command === fault?.command && !existsSync(${JSON.stringify(marker)})) {
  const path = ${JSON.stringify(join(directory, "chat.md"))}

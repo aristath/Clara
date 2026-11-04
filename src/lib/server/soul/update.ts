@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { coreSoul, soulView, type SoulDefinition, type SoulVoice, type SoulView } from "@clara/shared"
 import { appRoot } from "../core/app-root"
 import { loadDeviceSettings } from "../core/settings"
 import { readIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
-import { proposedSoul, soulChanges } from "./proposal"
+import { prepareSoulProposal } from "./proposal"
+import { prepareReactionReview, acknowledgeReactionReview } from "./reactions"
 import { CLARA_SCOPE_ID } from "../core/paths"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
@@ -18,13 +18,12 @@ import { emitActivity } from "../observability/activity"
  * Once a day at 03:00 (or manually via `scripts/run-soul-update.mjs`), if
  * enough unprocessed user reactions have accumulated (>= 100), the pipeline:
  *
- *   1. counts pending reactions (threshold gate)
- *   2. fetches up to 200 pending reactions with context
- *   3. summarizes patterns (LLM)
- *   4. judges whether a SOUL change is warranted (LLM, `CHANGE_WARRANTED:` gate)
- *   5. asks MAGI whether the brief is worth acting on (`CONSENSUS: approve` gate)
- *   6. iterates SOUL drafts (<= 5) until MAGI reviews reach `TALLY: 3/3`
- *   7. saves the approved draft via the versioned identity store + read-back verify
+ *   1. checks the threshold and selects up to 200 pending reactions with context
+ *   2. summarizes patterns (LLM)
+ *   3. judges whether a SOUL change is warranted (LLM, `CHANGE_WARRANTED:` gate)
+ *   4. asks MAGI whether the brief is worth acting on (`CONSENSUS: approve` gate)
+ *   5. iterates SOUL drafts (<= 5) until MAGI reviews reach `TALLY: 3/3`
+ *   6. saves the approved draft via the versioned identity store + read-back verify
  *
  * Reactions are marked processed on every *processed* terminal path
  * (no-change, magi-rejected, not-approved, updated) — never on below-threshold.
@@ -32,11 +31,8 @@ import { emitActivity } from "../observability/activity"
  * Identity uses the owning profile's immutable Markdown revisions, exactly as chat does.
  */
 
-const SOUL_UPDATE_THRESHOLD = 100
-const SOUL_UPDATE_FETCH_LIMIT = 200
 const SOUL_UPDATE_MAX_DRAFT_ITERATIONS = 5
 const SOUL_UPDATE_TOTAL_TIMEOUT_MS = 3600_000
-const REACTIONS_SCRIPT_TIMEOUT_MS = 300_000
 const SOUL_UPDATE_HOUR = 3
 
 export type SoulUpdateTrigger = "schedule" | "manual"
@@ -91,25 +87,10 @@ async function runPipelineWithTimeout(voice: SoulVoice, signal?: AbortSignal): P
 }
 
 async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<SoulUpdateResult> {
-	// 1. Threshold gate
-	const gate = (await runReactionsScript(
-		["count", "--threshold", String(SOUL_UPDATE_THRESHOLD)],
-		undefined,
-		signal,
-	)) as {
-		count?: number
-	}[]
-	if (!Array.isArray(gate) || gate.length === 0) return { status: "below-threshold" }
-
-	// 2. Fetch pending reactions with context
-	const reactions = (await runReactionsScript(
-		["list", "--limit", String(SOUL_UPDATE_FETCH_LIMIT)],
-		undefined,
-		signal,
-	)) as unknown[]
-	if (!Array.isArray(reactions) || reactions.length === 0) {
-		throw new Error("Reaction gate passed but no reactions were fetched")
-	}
+	// Threshold, selection and context share one native observation.
+	const review = await prepareReactionReview(signal)
+	const reactions = review.reactions
+	if (reactions.length === 0) return { status: "below-threshold" }
 
 	// 3. Read the current soul from the live identity store
 	const original = readIdentity("soul")
@@ -136,20 +117,21 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 		const reason =
 			judgment.replace(/^NO_CHANGE_WARRANTED:\s*/i, "").trim() ||
 			judgment.trim().replace(/^CHANGE_WARRANTED:\s*/i, "")
-		await markReactionsProcessed(reactions, signal)
+		await acknowledgeReactionReview(review, signal)
 		return { status: "no-change", reason, reactions: reactions.length }
 	}
 
 	// 7. MAGI brief gate
 	const magiBriefVerdict = await magiStep(deps, "magi-brief.md", { summaries, brief: judgment, soul })
 	if (!magiBriefVerdict.includes("CONSENSUS: approve")) {
-		await markReactionsProcessed(reactions, signal)
+		await acknowledgeReactionReview(review, signal)
 		return { status: "magi-rejected", reactions: reactions.length }
 	}
 
 	// 8. Draft loop: <= 5 iterations until MAGI review reaches TALLY: 3/3
 	let currentDraft = ""
 	let proposedDefinition: SoulDefinition | undefined
+	let proposalChanges: string
 	let magiFeedback = ""
 	let approved = false
 	let iterations = 0
@@ -164,20 +146,14 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 		})
 		try {
 			const draft = JSON.parse(currentDraft) as SoulView
-			if (!draft.modules || !draft.compositions) throw new Error("Provide complete modules and compositions")
-			const removed = Object.fromEntries(
-				Object.keys(currentView.modules)
-					.filter((name) => !Object.hasOwn(draft.modules, name))
-					.map((name) => [name, null]),
-			)
-			proposedDefinition = proposedSoul(
+			const prepared = prepareSoulProposal(
 				original,
-				{
-					modules: { ...removed, ...draft.modules },
-					compositions: draft.compositions,
-				},
+				{ modules: draft.modules, compositions: draft.compositions },
 				voice,
+				"draft",
 			)
+			proposedDefinition = prepared.soulDefinition
+			proposalChanges = prepared.changes
 		} catch (error) {
 			magiFeedback = `The draft could not be reviewed: ${error instanceof Error ? error.message : String(error)}. Return the complete valid JSON definition.`
 			continue
@@ -187,9 +163,7 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 			soul,
 			draft: currentDraft,
 			summaries,
-			changes: proposedDefinition
-				? soulChanges(currentView, soulView(proposedDefinition, voice))
-				: "SOUL document replacement",
+			changes: proposalChanges,
 		})
 		if (magiReview.includes("TALLY: 3/3")) {
 			approved = true
@@ -198,7 +172,7 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 		magiFeedback = magiReview
 	}
 	if (!approved) {
-		await markReactionsProcessed(reactions, signal)
+		await acknowledgeReactionReview(review, signal)
 		return { status: "not-approved", iterations, reactions: reactions.length }
 	}
 
@@ -216,7 +190,7 @@ async function executePipeline(signal: AbortSignal, voice: SoulVoice): Promise<S
 	if (!verified) throw new Error("SOUL update write verification failed")
 
 	// 10. Mark reactions processed
-	await markReactionsProcessed(reactions, signal)
+	await acknowledgeReactionReview(review, signal)
 	return { status: "updated", version, reactions: reactions.length }
 }
 
@@ -286,55 +260,6 @@ async function complete(deps: PipelineDeps, prompt: string): Promise<string> {
 	const text = result.choices[0]?.message?.content?.trim() ?? ""
 	if (!text) throw new Error("Soul update LLM step produced no output")
 	return text
-}
-
-// ---------------------------------------------------------------------------
-// Reaction store access via scripts/soul-reactions.mjs (reads profile-owned
-// conversation files — same CLI surface the old task used)
-// ---------------------------------------------------------------------------
-
-function runReactionsScript(args: string[], stdin?: string, signal?: AbortSignal): Promise<unknown> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[join(appRoot(), "scripts", "soul-reactions.mjs"), ...args, "--user", currentUserId()],
-			{ signal },
-		)
-		let stdout = ""
-		let stderr = ""
-		const timer = setTimeout(() => child.kill("SIGKILL"), REACTIONS_SCRIPT_TIMEOUT_MS)
-		child.stdout.on("data", (chunk: Buffer) => {
-			stdout += chunk.toString("utf8")
-		})
-		child.stderr.on("data", (chunk: Buffer) => {
-			stderr += chunk.toString("utf8")
-		})
-		if (stdin !== undefined) child.stdin.write(stdin)
-		child.stdin.end()
-		child.on("error", (error: Error) => {
-			clearTimeout(timer)
-			reject(new Error(`soul-reactions "${args[0]}" failed: ${error.message}`))
-		})
-		child.on("close", (code: number | null) => {
-			clearTimeout(timer)
-			if (code !== 0) {
-				reject(
-					new Error(`soul-reactions "${args[0]}" exited with code ${code}: ${stderr.trim() || "no output"}`),
-				)
-				return
-			}
-			try {
-				resolve(JSON.parse(stdout))
-			} catch {
-				reject(new Error(`soul-reactions "${args[0]}" returned invalid JSON`))
-			}
-		})
-	})
-}
-
-async function markReactionsProcessed(reactions: unknown[], signal?: AbortSignal): Promise<void> {
-	const result = (await runReactionsScript(["mark"], JSON.stringify(reactions), signal)) as { ok?: boolean } | null
-	if (result?.ok !== true) throw new Error("Failed to mark reactions as processed")
 }
 
 // ---------------------------------------------------------------------------

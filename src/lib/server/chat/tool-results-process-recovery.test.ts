@@ -35,7 +35,7 @@ function runtime(root: string, dropReply: boolean | "before" = false) {
 				'finish({ output: chunks.join("") })',
 				`
 const output=chunks.join("")
-const request=JSON.parse(pending.input)
+const request=JSON.parse(pending[0].input)
 const frame=request.method==="toolContext"?request.args[0]:request.action==="toolResults"?request:null
 const control=${JSON.stringify(join(root, "fault.json"))},marker=${JSON.stringify(join(root, "published.json"))}
 const fault=existsSync(control)?JSON.parse(readFileSync(control,"utf8")):null
