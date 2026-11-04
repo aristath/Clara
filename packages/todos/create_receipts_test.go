@@ -210,3 +210,80 @@ func TestInterruptedReceiptSetupDoesNotPublishTasks(t *testing.T) {
 		})
 	}
 }
+
+func TestReceiptSetupRetriesDirectoryFlushAfterGuardRename(t *testing.T) {
+	h := newHarness(t)
+	input := Object{"title": "Accepted before adoption", "requestId": "guard-flush-retry"}
+	first := h.create(input)
+	state, err := h.fs().read("state.json", validateState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(state, "createReceiptsInitialized")
+	h.write("state.json", state)
+	dir := filepath.Join(h.root, "creates")
+	guard := filepath.Join(dir, "initialized")
+	if err = os.Remove(guard); err != nil {
+		t.Fatal(err)
+	}
+	published := false
+	renameFile = func(a, b string) error {
+		err := os.Rename(a, b)
+		if err == nil && b == guard {
+			published = true
+		}
+		return err
+	}
+	syncFile = func(f *os.File) error {
+		if f.Name() == dir && published {
+			return errors.New("guard directory flush interrupted")
+		}
+		return f.Sync()
+	}
+	// The rename succeeds but the directory entry has not been confirmed durable.
+	h.restart()
+	h.assertError("create", Object{"input": input}, "guard directory flush interrupted")
+	if _, err = os.Stat(guard); err != nil {
+		t.Fatal("guard rename did not succeed", err)
+	}
+	// An existing guard after restart still needs the failed flush. Do not record
+	// initialization as complete while the directory remains unavailable.
+	h.restart()
+	h.assertError("create", Object{"input": input}, "guard directory flush interrupted")
+	state, err = h.fs().read("state.json", validateState)
+	if err != nil || state["createReceiptsInitialized"] == true {
+		t.Fatal("unflushed guard was acknowledged", state, err)
+	}
+	flushed := false
+	syncFile = func(f *os.File) error {
+		if f.Name() == dir {
+			if err := f.Sync(); err != nil {
+				return err
+			}
+			flushed = true
+			return nil
+		}
+		return f.Sync()
+	}
+	renameFile = func(a, b string) error {
+		if b == filepath.Join(h.root, "state.json") && !flushed {
+			return errors.New("initialization recorded before its guard was flushed")
+		}
+		return os.Rename(a, b)
+	}
+	h.restart()
+	if replay := h.create(input); replay["id"] != first["id"] {
+		t.Fatal("recovery duplicated the accepted create", replay)
+	}
+	state, err = h.fs().read("state.json", validateState)
+	if err != nil || !flushed || state["createReceiptsInitialized"] != true {
+		t.Fatal("guard recovery was not durable", state, err)
+	}
+	if len(array(h.must("query", nil))) != 1 || len(h.names("outbox")) != 1 {
+		t.Fatal("guard recovery replayed an effect")
+	}
+	h.restart()
+	if replay := h.create(input); replay["id"] != first["id"] {
+		t.Fatal("recovered identity lost after restart")
+	}
+}

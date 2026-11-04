@@ -54,6 +54,11 @@ func (f *fileStore) ensureCreateReceipts() error {
 		if err = check(); err != nil {
 			return err
 		}
+		// A previous rename may have succeeded before its directory flush
+		// failed. Confirm the entry before recording initialization as durable.
+		if err = flushDirectory(filepath.Dir(guard)); err != nil {
+			return err
+		}
 	} else {
 		written, err := atomicWrite(guard, []byte("initialized\n"))
 		if err != nil {
