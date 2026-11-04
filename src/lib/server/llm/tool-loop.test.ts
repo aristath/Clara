@@ -181,7 +181,7 @@ describe("streamWithTools", () => {
 		},
 	)
 
-	it("expires unused group schemas and retains a called tool for argument repair through the real loop", async () => {
+	it("retains the MCP family through argument repair and subsequent calls in the real loop", async () => {
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 		const calls = [
 			{ name: "tools_list", arguments: JSON.stringify({ group: "mcp:search" }) },
@@ -244,8 +244,8 @@ describe("streamWithTools", () => {
 			"mcp__search__find_nebulas",
 			"mcp__search__delete_nebulas",
 		])
-		expect(toolNames(requests[2])).toEqual(["tools_list", "mcp__search__find_nebulas"])
-		expect(toolNames(requests[3])).toEqual(["tools_list", "mcp__search__find_nebulas"])
+		expect(toolNames(requests[2])).toEqual(toolNames(requests[1]))
+		expect(toolNames(requests[3])).toEqual(toolNames(requests[1]))
 		expect(callTool).toHaveBeenCalledOnce()
 	})
 	it("uses bounded durable output and a final request budget in the legacy adapter too", async () => {

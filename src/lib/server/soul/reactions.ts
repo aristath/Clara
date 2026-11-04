@@ -1,4 +1,5 @@
 import { getSystemErrorName } from "node:util"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 import { conversationQuery } from "../chat/conversation-engine.ts"
 import { chatStore } from "../chat/file-store.ts"
 import { ChatFileError } from "../chat/document.ts"
@@ -43,7 +44,16 @@ async function query<T>(
 		now: Date.now(),
 		...fields,
 	}
-	let guard = fields.guard
+	// Inherit the existing owner's historical directory observation before yielding.
+	// Each review keeps that native snapshot through asynchronous work and recovery.
+	let guard =
+		fields.guard ??
+		conversationStateQuery<{ value: unknown }>("mutation", {
+			directory: files.directory,
+			userId,
+			command: "reaction-review",
+			operation: "observe",
+		}).value
 	let recovering = false
 	let changed = false
 	try {

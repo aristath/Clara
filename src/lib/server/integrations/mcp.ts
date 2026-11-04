@@ -59,6 +59,7 @@ export interface MCPClientHandle {
 	name: string
 	title?: string
 	description?: string
+	instructions?: string
 	transport?: "stdio" | "http" | "http-adapter"
 	id?: string
 	generation?: string
@@ -104,7 +105,8 @@ export function getResolvedMcpTools(handles: MCPClientHandle[]): ResolvedMcpTool
 				type: "function" as const,
 				function: {
 					name,
-					description: mcpToolDescription(handle.name, tool.name),
+					description:
+						override ?? firstNonEmpty(tool.description) ?? mcpToolDescription(handle.name, tool.name),
 					parameters: centralizeMcpInputSchema(handle.name, tool.name, tool.inputSchema),
 				},
 			},
@@ -182,7 +184,6 @@ function centralizeSchemaDescriptions(
 			parameter: context.path.join("."),
 		})
 		if (override) schema.description = override
-		else delete schema.description
 	}
 
 	const properties = schema.properties

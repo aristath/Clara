@@ -86,3 +86,49 @@ it("accepts large streamed CLI acknowledgements without EAGAIN or split UTF-8 co
 		content: { parts: [{ type: "text", text }] },
 	})
 }, 20000)
+
+it.each(["", "archived", "workers"].flatMap((folder) => [false, true].map((replacement) => ({ folder, replacement }))))(
+	"never treats a previously observed $folder conversation root as empty when replaced=$replacement",
+	async ({ folder, replacement }) => {
+		vi.resetModules()
+		const { chatStore } = await import("../chat/file-store")
+		const { fixtureSession } = await import("../chat/file-test-support")
+		const { runWithUserContext } = await import("../core/users")
+		const { prepareReactionReview } = await import("./reactions")
+		const { renameSync, mkdirSync, existsSync } = await import("node:fs")
+		await runWithUserContext("retained-review-root", async () => {
+			const files = chatStore()
+			fixtureSession(files, "review")
+			const chat = files.read("review")!
+			for (let id = 1; id <= 100; id++)
+				chat.messages.push({
+					id,
+					session_id: "review",
+					role: "assistant",
+					content: { version: 1, parts: [{ type: "text", text: "Reviewed original" }] },
+					state: "final",
+					created_at: 1000,
+					finalized_at: 1000,
+					reaction: "heart",
+					reaction_created_at: 1000,
+				})
+			files.write(chat)
+			const target = folder ? join(files.directory, folder) : files.directory
+			if (folder) {
+				mkdirSync(target)
+				renameSync(files.path("review"), join(target, "review.md"))
+			}
+			expect((await prepareReactionReview()).reactions).toHaveLength(100)
+			renameSync(target, target + "-retained")
+			try {
+				if (replacement) mkdirSync(target)
+				await expect(prepareReactionReview()).rejects.toThrow()
+				if (!replacement) expect(existsSync(target)).toBe(false)
+			} finally {
+				if (replacement) rmSync(target, { recursive: true })
+				renameSync(target + "-retained", target)
+			}
+			expect((await prepareReactionReview()).reactions).toHaveLength(100)
+		})
+	},
+)
