@@ -645,6 +645,7 @@
 					operation = { kind: "create", input, before: snapshot.events.map((event) => event.id) }
 				} else operation = { kind: "update", id: form.id, input }
 				if (generation !== this.generation) return
+				operation.editorDraft = JSON.stringify(form)
 				await this.write(operation)
 			} catch (error) {
 				if (generation === this.generation) this.panelError = error.message
@@ -681,7 +682,19 @@
 		async saved(operation) {
 			this.pendingWrite = null
 			if (
-				(["create", "update"].includes(operation.kind) && this.panel === "edit") ||
+				// Journals written before editorDraft existed can still identify editor writes.
+				(operation.editorDraft !== undefined
+					? operation.editorDraft === JSON.stringify(this.form)
+					: operation.kind === "create" ||
+						(operation.kind === "update" &&
+							this.form?.id === operation.id &&
+							(Object.hasOwn(operation.input, "title") ||
+								(this.form.occurrence &&
+									operation.input.exceptions?.some(
+										(exception) =>
+											exception.originalStart === this.form.occurrence.originalStart &&
+											exception.replacement,
+									))))) ||
 				(operation.kind === "delete" && this.form?.id === operation.id)
 			) {
 				this.form = null
