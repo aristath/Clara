@@ -219,6 +219,7 @@ try {
 	})
 	assert.equal(speechRequests, 0)
 	assert.equal(await fixture.locator("audio").count(), 0)
+	assert.equal(await fixture.getByRole("slider", { name: "Speech volume", exact: true }).inputValue(), "1")
 	await fixture.getByRole("button", { name: "Play on this device", exact: true }).click()
 	await fixture.getByRole("button", { name: "Play on this device", exact: true }).waitFor()
 	assert.equal(speechRequests, 1)
