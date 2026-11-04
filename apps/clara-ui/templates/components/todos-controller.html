@@ -47,6 +47,9 @@
 		related: [],
 		archived: [],
 		archiveRelated: [],
+		snapshots: new Map(),
+		snapshotVersions: new Map(),
+		readVersion: 0,
 		activeVersion: 0,
 		archiveVersion: 0,
 		loading: false,
@@ -81,20 +84,24 @@
 			return !!this.form && (JSON.stringify(this.form) !== this.cleanForm || !!this.pendingWrite)
 		},
 		get todoById() {
-			return new Map(
-				[...this.related, ...this.archiveRelated, ...this.active, ...this.archived].map((todo) => [
-					todo.id,
-					todo,
-				]),
+			const ids = new Set(
+				[...this.related, ...this.archiveRelated, ...this.active, ...this.archived].map((todo) => todo.id),
 			)
+			return new Map([...ids].map((id) => [id, this.snapshots.get(id)]).filter(([, todo]) => !!todo))
 		},
 		get rows() {
-			return todoOverviewRows(
-				[...this.active, ...this.archived.filter((todo) => !this.active.some((item) => item.id === todo.id))],
-				this.todoById,
-				this.section,
-				this.search,
-			)
+			const ids = new Set([...this.active, ...this.archived].map((todo) => todo.id)),
+				byId = this.todoById
+			return todoOverviewRows([...ids].map((id) => byId.get(id)).filter(Boolean), byId, this.section, this.search)
+		},
+		remember(todos, version) {
+			for (const todo of todos) {
+				const known = this.snapshots.get(todo.id)
+				if (version < (this.snapshotVersions.get(todo.id) || 0) || (known && todo.updatedAt < known.updatedAt))
+					continue
+				this.snapshots.set(todo.id, todo)
+				this.snapshotVersions.set(todo.id, version)
+			}
 		},
 		get selected() {
 			return this.todoById.get(this.selectedId)
@@ -195,6 +202,9 @@
 						related: [],
 						archived: [],
 						archiveRelated: [],
+						snapshots: new Map(),
+						snapshotVersions: new Map(),
+						readVersion: 0,
 						section: "open",
 						search: "",
 						archiveCursor: null,
@@ -247,7 +257,8 @@
 		async loadActive() {
 			if (!this.profile) return
 			const generation = this.generation,
-				version = ++this.activeVersion
+				version = ++this.activeVersion,
+				snapshotVersion = ++this.readVersion
 			this.loading = true
 			try {
 				const items = new Map(),
@@ -262,6 +273,7 @@
 					warnings.push(...(page.warnings || []))
 					cursor = page.nextCursor || undefined
 				} while (cursor)
+				this.remember([...items.values(), ...related.values()], snapshotVersion)
 				this.active = warnings.length
 					? [...new Map([...this.active, ...items.values()].map((todo) => [todo.id, todo])).values()]
 					: [...items.values()]
@@ -280,6 +292,7 @@
 			if (!this.profile || (more && (!this.hasMore || this.archiveLoading))) return
 			const generation = this.generation,
 				version = ++this.archiveVersion,
+				snapshotVersion = ++this.readVersion,
 				query = this.search
 			const current = () =>
 				generation === this.generation && version === this.archiveVersion && query === this.search
@@ -306,6 +319,7 @@
 					cursor = page.nextCursor || null
 					pages++
 				} while (cursor && pages < count)
+				this.remember([...items.values(), ...related.values()], snapshotVersion)
 				this.archived =
 					more || warnings.length
 						? [...new Map([...this.archived, ...items.values()].map((todo) => [todo.id, todo])).values()]
@@ -600,11 +614,14 @@
 				this.cleanForm = ""
 			}
 			if (todo) {
+				this.remember([todo], ++this.readVersion)
 				this.active = this.active.filter((item) => item.id !== todo.id)
 				this.archived = this.archived.filter((item) => item.id !== todo.id)
 				if (todo.archivedAt === null) this.active.push(todo)
 				else this.archived.push(todo)
 			} else if (operation.kind === "delete") {
+				this.snapshots.set(operation.id, null)
+				this.snapshotVersions.set(operation.id, ++this.readVersion)
 				this.active = this.active.filter((item) => item.id !== operation.id)
 				this.archived = this.archived.filter((item) => item.id !== operation.id)
 			}

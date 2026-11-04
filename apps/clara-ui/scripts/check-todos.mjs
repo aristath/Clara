@@ -478,9 +478,45 @@ try {
 		1,
 	)
 
+	// Refreshes must reconcile archived copies and related dependency copies.
+	await page.getByRole("tab", { name: "Archived", exact: true }).click()
+	await row("Archived camera").waitFor()
+	store({ op: "update", id: archivedDependency.id, patch: { archived: false, done: true } })
+	await page.getByRole("tab", { name: "Open", exact: true }).click()
+	await options("Refresh todos")
+	await row("Waiting on archive").getByRole("button", { name: "Complete Waiting on archive", exact: true }).waitFor()
+	assert.equal(
+		await row("Waiting on archive")
+			.getByRole("button", { name: "Complete Waiting on archive", exact: true })
+			.isEnabled(),
+		true,
+	)
+	// Capture an older archive response, then let a newer active read finish first.
+	holdRead = true
+	const archiveCaptured = new Promise((resolve) => (capturedRead = resolve))
+	const oldArchive = page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		await Alpine.$data(document.querySelector(".todos-page")).loadArchive()
+	})
+	await archiveCaptured
+	store({ op: "update", id: archivedDependency.id, patch: { done: false } })
+	await options("Refresh todos")
+	await row("Waiting on archive").getByText("Blocked until Archived prerequisite", { exact: true }).waitFor()
+	releaseRead()
+	await oldArchive
+	assert.equal(
+		await row("Waiting on archive")
+			.getByRole("button", {
+				name: "Complete Waiting on archive. Blocked until Archived prerequisite",
+				exact: true,
+			})
+			.isDisabled(),
+		true,
+	)
+
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)
