@@ -3,18 +3,132 @@
 		"id": "realism-engine",
 		"name": "Realism Engine Krea2 v3.1",
 		"filename": "realism_engine_krea2_v3.1.safetensors",
-		"strength": 0.7
+		"strength": 0.7,
+		"kind": "content",
+		"pipeline": "krea2",
+		"tags": ["realism", "detail"],
+		"description": "Configured realism adapter. Use its default strength of 0.7 as a starting point; it can be combined with styles.",
+		"triggers": []
 	},
 	{
 		"id": "penetration-control",
 		"name": "Penetration Control Krea2 v4",
 		"filename": "krea2_penetration_control_v4.safetensors",
-		"strength": 1
+		"strength": 1,
+		"kind": "content",
+		"pipeline": "krea2",
+		"tags": ["anatomy", "penetration", "explicit"],
+		"description": "Content adapter for penetration-related positioning. Selection is independent of explicit and NSFW marking.",
+		"triggers": []
 	},
 	{
 		"id": "backshots",
 		"name": "Backshots / Doggystyle Krea2 v1",
 		"filename": "krea2_backshots_v1.safetensors",
-		"strength": 1
+		"strength": 1,
+		"kind": "content",
+		"pipeline": "krea2",
+		"tags": ["pose", "rear-view", "explicit"],
+		"description": "Rear-view / doggystyle pose adapter. Start at the configured strength and reduce it when combining strong effects.",
+		"triggers": []
+	},
+	{
+		"id": "darkbrush",
+		"name": "Darkbrush \u00b7 ink wash",
+		"filename": "krea2_darkbrush.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["ink", "wash", "monochrome"],
+		"description": "Applies the trained style described by 'monochrome ink wash style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["monochrome ink wash style"]
+	},
+	{
+		"id": "dotmatrix",
+		"name": "Dotmatrix \u00b7 stippling",
+		"filename": "krea2_dotmatrix.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["stippling", "monochrome"],
+		"description": "Applies the trained style described by 'Monochrome stippling style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["Monochrome stippling style"]
+	},
+	{
+		"id": "kidsdrawing",
+		"name": "Kids Drawing \u00b7 sketch",
+		"filename": "krea2_kidsdrawing.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["sketch", "drawing"],
+		"description": "Applies the trained style described by 'naive expressive sketch style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["naive expressive sketch style"]
+	},
+	{
+		"id": "neondrip",
+		"name": "Neon Drip \u00b7 abstract",
+		"filename": "krea2_neondrip.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["abstract", "texture"],
+		"description": "Applies the trained style described by 'Textured abstract style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["Textured abstract style"]
+	},
+	{
+		"id": "rainywindow",
+		"name": "Rainy Window",
+		"filename": "krea2_rainywindow.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["rain", "window"],
+		"description": "Applies the trained style described by 'rainy window style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["rainy window style"]
+	},
+	{
+		"id": "retroanime",
+		"name": "Retro Anime",
+		"filename": "krea2_retroanime.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["anime", "retro", "purple"],
+		"description": "Applies the trained style described by 'Purple retro anime style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["Purple retro anime style"]
+	},
+	{
+		"id": "softwatercolor",
+		"name": "Soft Watercolor \u00b7 Art Deco",
+		"filename": "krea2_softwatercolor.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["watercolor", "art-deco", "painting"],
+		"description": "Applies the trained style described by 'Art Deco watercolor style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["Art Deco watercolor style"]
+	},
+	{
+		"id": "sunsetblur",
+		"name": "Sunset Blur",
+		"filename": "krea2_sunsetblur.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["blur", "ethereal"],
+		"description": "Applies the trained style described by 'ethereal motion blur style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["ethereal motion blur style"]
+	},
+	{
+		"id": "vintagetarot",
+		"name": "Vintage Tarot",
+		"filename": "krea2_vintagetarot.safetensors",
+		"strength": 1,
+		"kind": "style",
+		"pipeline": "krea2",
+		"tags": ["tarot", "vintage", "illustration"],
+		"description": "Applies the trained style described by 'vintage tarot style'. Start at strength 1; lower strengths can help combine it with other styles.",
+		"triggers": ["vintage tarot style"]
 	}
 ]

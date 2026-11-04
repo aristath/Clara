@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type {
 	Asset,
 	MediaGenerationField,
+	MediaGenerationValue,
 	MediaGenerationJob,
 	MediaGenerationKind,
 	MediaGenerationModel,
@@ -30,6 +31,7 @@ import type {
 import { clientUuid } from "@clara/shared"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane, errorMessage } from "@/components/DataState"
+import { GenerationSelection } from "./GenerationSelection"
 import { GenerationReferences } from "./GenerationReferences"
 import "./media-generation.css"
 export const mediaGenerationsKey = ["media-generations"] as const
@@ -49,7 +51,7 @@ export function MediaCreateDialog({
 		[kind, setKind] = useState<MediaGenerationKind>(reference ? "video" : "image"),
 		[modelId, setModelId] = useState("")
 	const [prompt, setPrompt] = useState(""),
-		[parameters, setParameters] = useState<Record<string, string | number | boolean | string[]>>({}),
+		[parameters, setParameters] = useState<Record<string, MediaGenerationValue>>({}),
 		[identities, setIdentities] = useState<string[]>([]),
 		[sensitive, setSensitive] = useState("auto")
 	const [images, setImages] = useState<string[]>(reference ? [reference.id] : []),
@@ -103,25 +105,31 @@ export function MediaCreateDialog({
 			onClose()
 		},
 	})
-	function update(field: MediaGenerationField, value: string | number | boolean | string[]) {
+	function update(field: MediaGenerationField, value: MediaGenerationValue) {
 		setParameters((previous) => {
 			const next = { ...previous }
 			if (value === "") delete next[field.key]
 			else next[field.key] = value
 			if (field.key === "steps" && modelId === "wan-remix" && Number(next.switch_step) >= Number(value))
 				next.switch_step = Math.max(1, Math.floor(Number(value) / 2))
-			if (typeof value === "string") Object.assign(next, field.optionDefaults?.[value])
 			return next
 		})
 	}
 	function fieldControl(field: MediaGenerationField) {
-		if (field.visibleWhen) {
-			const { field: controller, not } = field.visibleWhen
-			if (parameters[controller] === not) return null
-		}
 		const value = parameters[field.key]
+		if (field.choices)
+			return (
+				<GenerationSelection
+					key={field.key}
+					field={field}
+					value={parameters[field.key]}
+					onChange={(value) => update(field, value)}
+				/>
+			)
 		if (field.type === "array") {
-			const selected = Array.isArray(value) ? value : []
+			const selected = Array.isArray(value)
+				? value.filter((item): item is string => typeof item === "string")
+				: []
 			return (
 				<Stack key={field.key} gap="xs">
 					<Text size="sm" fw={500}>
@@ -191,7 +199,7 @@ export function MediaCreateDialog({
 				<Textarea
 					key={field.key}
 					label={field.label}
-					value={String(value ?? "")}
+					value={typeof value === "string" ? value : ""}
 					onChange={(e) => update(field, e.currentTarget.value)}
 					autosize
 					minRows={2}
@@ -201,7 +209,7 @@ export function MediaCreateDialog({
 			<TextInput
 				key={field.key}
 				label={field.label}
-				value={String(value ?? "")}
+				value={typeof value === "string" ? value : ""}
 				onChange={(e) => update(field, e.currentTarget.value)}
 			/>
 		)

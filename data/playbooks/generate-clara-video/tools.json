@@ -39,7 +39,7 @@
 					},
 					"start_frame_options": {
 						"type": "object",
-						"description": "Optional object of generate-clara-image inputs, including model, style, strengths and sampling, for the automatic starting frame."
+						"description": "Optional object of generate-clara-image inputs, including model, ordered adapters/styles with strengths, and sampling, for the automatic starting frame."
 					},
 					"duration_seconds": {
 						"type": "number",

@@ -3,7 +3,12 @@ import { join } from "node:path"
 import { runCommand } from "./shell-exec"
 import { shellQuote } from "../tools/shell"
 import { getPlaybookByName } from "../playbooks/definitions"
-import type { MediaGenerationField, MediaGenerationModel } from "@clara/shared"
+import type {
+	MediaGenerationField,
+	MediaGenerationModel,
+	MediaGenerationChoice,
+	MediaGenerationValue,
+} from "@clara/shared"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 
 interface PipelineDefinition {
@@ -12,14 +17,13 @@ interface PipelineDefinition {
 	render: string
 	config: string
 	files: string[]
+	snapshot?: string
 }
 interface PipelineConfig {
 	operations: string[]
-	defaults: Record<string, string | number | boolean | string[]>
+	defaults: Record<string, MediaGenerationValue>
 	fields: (Omit<MediaGenerationField, "type"> & {
 		catalog?: string
-		empty?: string
-		default_from?: Record<string, string>
 	})[]
 	references?: MediaGenerationModel["references"]
 	properties: Record<string, Record<string, Record<string, unknown>>>
@@ -66,7 +70,7 @@ export function readImageRecipe() {
 		let fields: MediaGenerationField[]
 		try {
 			fields = pipeline.config.fields.map((field) => {
-				const { catalog: _catalog, empty: _empty, default_from: _defaults, ...presentation } = field
+				const { catalog: _catalog, ...presentation } = field
 				const result: MediaGenerationField = {
 					...presentation,
 					type: pipeline.config.properties[pipeline.config.operations[0]][field.key]
@@ -80,22 +84,34 @@ export function readImageRecipe() {
 					result[bound] = value
 				}
 				if (field.catalog) {
-					const choices = read(field.catalog) as { id: string; name: string; [key: string]: unknown }[]
-					result.options = [...(field.empty ? [field.empty] : []), ...choices.map((v) => v.id)]
-					result.optionLabels = Object.fromEntries(choices.map((v) => [v.id, v.name]))
-					if (field.empty) result.optionLabels[field.empty] = "None"
-					if (field.default_from)
-						result.optionDefaults = Object.fromEntries(
-							choices.map((value) => [
-								value.id,
-								Object.fromEntries(
-									Object.entries(field.default_from!).map(([target, source]) => [
-										target,
-										value[source] ?? pipeline.config.defaults[target],
-									]),
-								) as Record<string, string | number | boolean>,
-							]),
-						)
+					const choices = (
+						read(field.catalog) as (MediaGenerationChoice & { pipeline?: string; models?: string[] })[]
+					).filter(
+						(choice) =>
+							(!choice.pipeline || choice.pipeline === model.pipeline) &&
+							(!choice.models || choice.models.includes(id)),
+					)
+					if (new Set(choices.map((choice) => choice.id)).size !== choices.length)
+						throw new Error("Duplicate catalog IDs")
+					const property = pipeline.config.properties[pipeline.config.operations[0]][field.key]
+					const items = property.items as
+						| { type?: string; properties?: { strength?: { minimum?: number; maximum?: number } } }
+						| undefined
+					if (items?.type === "object") {
+						result.choices = choices.map(({ id, name, description, tags, strength }) => ({
+							id,
+							name,
+							description,
+							tags,
+							strength: Number(strength ?? 1),
+						}))
+						result.min = items.properties?.strength?.minimum
+						result.max = items.properties?.strength?.maximum
+						result.step = 0.05
+					} else {
+						result.options = choices.map((choice) => choice.id)
+						result.optionLabels = Object.fromEntries(choices.map((choice) => [choice.id, choice.name]))
+					}
 				}
 				return result
 			})

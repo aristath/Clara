@@ -29,7 +29,7 @@ live inside that playbook. The generic orchestration freezes the selected files
 and settings for recovery and regeneration. Core executes the pipeline script,
 stores its returned image, and handles attachments and delivery. Tools and the
 media library derive choices from the same playbook definitions. See
-[image generation](images.md) for controls and pipeline replacement.
+[image generation](images.md) for searchable adapter/style catalogs, ordered combinations, controls, and pipeline replacement.
 
 ## Videos
 

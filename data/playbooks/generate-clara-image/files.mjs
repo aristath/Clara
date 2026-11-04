@@ -1,10 +1,19 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { resolve, basename } from "node:path"
 import { spawnSync } from "node:child_process"
 
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8")
 const output = (value) => process.stdout.write(JSON.stringify(value))
+function restore(folder, sources) {
+	mkdirSync(folder, { recursive: true })
+	for (const [file, source] of Object.entries(sources)) {
+		if (basename(file) !== file || file === "." || file === "..")
+			throw new Error("Invalid frozen pipeline filename")
+		writeFileSync(resolve(folder, file), source)
+	}
+}
+
 if (process.env.OPERATION === "prepare") {
 	const saved = process.env.image_generation ? JSON.parse(process.env.image_generation) : null
 	const recipe = saved?.recipe ?? JSON.parse(read("recipe.json"))
@@ -59,6 +68,28 @@ if (process.env.OPERATION === "prepare") {
 		identities === undefined && operation === "generate" ? (args.entities ?? recipe.default_subjects) : []
 	if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
 		throw new Error("entities must be an array of visual-identity subjects, or []")
+	if (!saved && pipeline.snapshot) {
+		if (!pipeline.sources[pipeline.snapshot]) throw new Error("Missing pipeline snapshot script")
+		const file = resolve("snapshot-input.json")
+		writeFileSync(file, JSON.stringify({ operation, args, recipe, pipeline }))
+		const folder = resolve("snapshot")
+		restore(folder, pipeline.sources)
+		const entry = resolve(folder, pipeline.snapshot)
+		const interpreter = pipeline.snapshot.endsWith(".py")
+			? "python3"
+			: pipeline.snapshot.endsWith(".sh")
+				? "sh"
+				: process.execPath
+		const result = spawnSync(interpreter, [entry], {
+			env: { ...process.env, OPERATION: "snapshot", REQUEST_FILE: file },
+			encoding: "utf8",
+			maxBuffer: 8 * 1024 * 1024,
+		})
+		if (result.status !== 0) throw new Error(result.stderr || "Pipeline snapshot failed")
+		pipeline.sources = JSON.parse(result.stdout)
+		rmSync(file)
+		rmSync(folder, { recursive: true, force: true })
+	}
 	const { pipeline: _pipeline, recipe: _recipe, ...previous } = saved ?? {}
 	output({
 		operation,
@@ -74,11 +105,7 @@ if (process.env.OPERATION === "prepare") {
 	const request = JSON.parse(process.env.REQUEST)
 	const { pipeline } = request
 	const folder = resolve("pipeline")
-	mkdirSync(folder, { recursive: true })
-	for (const [file, source] of Object.entries(pipeline.sources)) {
-		if (basename(file) !== file) throw new Error("Invalid frozen pipeline filename")
-		writeFileSync(resolve(folder, file), source)
-	}
+	restore(folder, pipeline.sources)
 	const entry = resolve(folder, pipeline.prepare)
 	if (!Object.hasOwn(pipeline.sources, pipeline.prepare)) throw new Error("Missing pipeline preparation script")
 	const interpreter = entry.endsWith(".py") ? "python3" : entry.endsWith(".sh") ? "sh" : process.execPath

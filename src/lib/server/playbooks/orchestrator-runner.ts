@@ -83,7 +83,7 @@ interface PromptOptions {
 }
 
 interface OrchestratorContext {
-	videoSource: (path: string) => Promise<{ asset_id: string; tool?: string; style: unknown } | null>
+	videoSource: (path: string) => Promise<{ asset_id: string; tool?: string; styles: unknown } | null>
 	renderVideo: (args: Record<string, unknown>) => Promise<ToolResult>
 	imageSource: (
 		path: string,
@@ -461,7 +461,7 @@ export async function* runOrchestrator(
 					const { videoSource } = await import("./video-render")
 					return JSON.stringify(videoSource(path))
 				}),
-			) as { asset_id: string; tool?: string; style: unknown } | null,
+			) as { asset_id: string; tool?: string; styles: unknown } | null,
 
 		runPlaybook: (id, inputs) =>
 			checkpointed("playbook", id, async (callKey) => {

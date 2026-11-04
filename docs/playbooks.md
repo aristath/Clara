@@ -510,7 +510,7 @@ alt text, classification, and provenance parameters. Core dispatches the existin
 durable render job, executes the configured script, verifies its returned image,
 stores the asset, and returns its structured tool result. Pipeline scripts own
 backend submission, receipts, and recovery; Core retains their result in the
-existing image-submission checkpoint. Completed output survives asset-storage
+existing image-submission checkpoint. A pipeline may declare a `snapshot` entrypoint to keep only selected definitions before its prepared request is checkpointed; it receives `OPERATION=snapshot` and a `REQUEST_FILE` JSON path and returns its frozen sources. Completed output survives asset-storage
 failure without another generation. Both helpers enforce the caller's image
 permissions. See [image pipelines](images.md) for the script contract.
 
