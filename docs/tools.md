@@ -292,7 +292,7 @@ explicit values to the external process. It does not read configuration from
 its shell environment or expand `.env` placeholders. The settings editor
 preserves these inputs when editing a server's name, command, or description.
 
-Older local HTTP adapters that expose Clara's `/tools` and `/call` shape use
+HTTP adapters that expose Clara's `/tools` and `/call` shape use
 `"transport": "http-adapter"`.
 
 Browser automation is provided through the configured Firefox MCP server rather
@@ -301,11 +301,16 @@ than built-in browser tools. The server's raw child names include `new_page`,
 `list_console_messages`, and `list_network_requests`; Clara sees and calls their
 canonical `mcp__<server>__<tool>` names.
 
-The MCP pool owns one leased connection generation per configured server. Title-only or description-only edits reuse the existing connection. An operational edit creates a replacement connection for new runs while active runs drain the previous generation. Removing a server follows the same drain-before-close rule.
+The [Go MCP client](../packages/mcp-client) uses the official Go SDK and owns one leased connection generation per configured server. Title-only or description-only edits reuse the existing connection. An operational edit creates a replacement connection for new runs while active runs drain the previous generation. Removing a server follows the same drain-before-close rule.
 
 Unavailable configured MCP parents remain visible with a safe status and reason such as `authentication_failed`, `connection_refused`, or `timeout`. Exploring or directly revealing one retries that server every time; healthy servers are unaffected. Raw connection messages and credentials are not placed in model context.
 
 Execution uses the binding selected during discovery, so a built-in and an MCP child cannot accidentally route through each other's registry.
+
+Connection recovery does not repeat tool calls. If a dispatched call loses its reply,
+its outcome is reported as unknown. Check what happened before deliberately repeating the action.
+Caller cancellation stops that caller's request or wait without cancelling a shared
+connection attempt or closing a healthy connection used by other callers.
 
 ## Inline shortcodes
 

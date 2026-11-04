@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { homedir } from "node:os"
 import type OpenAI from "openai"
 import { streamWithTools } from "./tool-loop"
@@ -6,6 +6,13 @@ import { LLMOutputLoopError } from "./repetition-guard"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
+
+const callTool = vi.hoisted(() => vi.fn())
+vi.mock("../integrations/mcp-engine", async (original) => ({
+	...(await original<typeof import("../integrations/mcp-engine")>()),
+	mcpQueryAsync: callTool,
+}))
+beforeEach(() => callTool.mockReset())
 
 function emptyMcpLease(): MCPPoolLease {
 	return {
@@ -198,13 +205,13 @@ describe("streamWithTools", () => {
 				]),
 			)
 		})
-		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "Orion" }] }))
+		callTool.mockResolvedValue({ text: "Orion", isError: false, images: [] })
 		const lease: MCPPoolLease = {
 			...emptyMcpLease(),
 			handles: () => [
 				{
 					name: "search",
-					client: { callTool } as never,
+					generation: "search",
 					tools: [
 						{
 							name: "find_nebulas",
@@ -271,13 +278,13 @@ describe("streamWithTools", () => {
 			)
 		})
 		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: huge }] }))
+		callTool.mockResolvedValue({ text: huge, isError: false, images: [] })
 		const lease: MCPPoolLease = {
 			handles: () => [
 				{
 					name: "large",
 					transport: "stdio",
-					client: { callTool } as never,
+					generation: "large",
 					tools: [{ name: "read", inputSchema: { type: "object", properties: {} } }],
 				},
 			],
@@ -380,13 +387,13 @@ describe("streamWithTools", () => {
 			}
 			return Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Found it." } }] }]))
 		})
-		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "search result" }] }))
+		callTool.mockResolvedValue({ text: "search result", isError: false, images: [] })
 		const mcpLease: MCPPoolLease = {
 			handles: () => [
 				{
 					name: "search",
 					transport: "stdio",
-					client: { callTool } as never,
+					generation: "search",
 					tools: [{ name: "web_search", inputSchema: { type: "object", properties: {} } }],
 				},
 			],
@@ -409,7 +416,10 @@ describe("streamWithTools", () => {
 		expect(toolNames(requests[0])).toEqual(["tools_list"])
 		expect(toolNames(requests[1])).toContain("mcp__search__web_search")
 		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
-		expect(callTool).toHaveBeenCalledWith({ name: "web_search", arguments: { query: "Clara" } })
+		expect(callTool.mock.calls[0].slice(0, 2)).toEqual([
+			"call",
+			{ generation: "search", name: "web_search", args: { query: "Clara" } },
+		])
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
 	})
 

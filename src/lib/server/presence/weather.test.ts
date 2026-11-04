@@ -2,14 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { currentRoomWeather, RoomWeather } from "./weather"
+import { callMCPResult } from "../integrations/mcp"
+
+vi.mock("../integrations/mcp", () => ({ callMCPResult: vi.fn() }))
 
 afterEach(() => vi.useRealTimers())
-function lease(callTool: ReturnType<typeof vi.fn>): MCPPoolLease {
+function lease(callTool: (...args: Parameters<typeof callMCPResult>) => unknown): MCPPoolLease {
+	vi.mocked(callMCPResult).mockImplementation((...args) => callTool(...args) as ReturnType<typeof callMCPResult>)
 	const handles = [
 		{
 			name: "weather",
 			tools: [{ name: "get_weather_details", inputSchema: {} }],
-			client: { callTool },
+			generation: "weather",
 		} as unknown as MCPClientHandle,
 	]
 	return {
@@ -20,7 +24,7 @@ function lease(callTool: ReturnType<typeof vi.fn>): MCPPoolLease {
 	}
 }
 function result(data: object) {
-	return { content: [{ type: "text", text: JSON.stringify(data) }] }
+	return { textParts: [JSON.stringify(data)] }
 }
 
 describe("room weather", () => {
@@ -35,9 +39,10 @@ describe("room weather", () => {
 		expect(await currentRoomWeather(pool)).toBe("14°C, Overcast clouds")
 		expect(callTool).toHaveBeenCalledTimes(1)
 		expect(callTool).toHaveBeenCalledWith(
-			{ name: "get_weather_details", arguments: { city: "Corinth", include_forecast: false } },
-			undefined,
-			expect.objectContaining({ timeout: 2_000 }),
+			expect.objectContaining({ name: "weather" }),
+			"get_weather_details",
+			{ city: "Corinth", include_forecast: false },
+			expect.any(AbortSignal),
 		)
 	})
 	it("omits unavailable, erroneous, malformed and stale weather without leaking errors", async () => {
@@ -47,7 +52,7 @@ describe("room weather", () => {
 			{ isError: true },
 			result({ time: "invalid", temperature_c: 12, weather_description: "cloudy" }),
 			result({ time: "2020-01-01T00:00", temperature_c: 12, weather_description: "cloudy" }),
-			{ content: [{ type: "text", text: "Not JSON" }] },
+			{ textParts: ["Not JSON"] },
 		])
 			expect(await currentRoomWeather(lease(vi.fn(() => Promise.resolve(response))))).toBeUndefined()
 	})

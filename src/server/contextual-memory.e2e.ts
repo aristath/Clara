@@ -168,7 +168,7 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await new Promise<void>((resolve) => (embeddings ? embeddings.close(() => resolve()) : resolve()))
-	await (await import("$lib/server/integrations/mcp-pool")).__resetPoolForTests()
+	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	if (root) rmSync(root, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/llm")

@@ -59,7 +59,7 @@ export async function runPreparedToolStep(
 	if (matches.length !== 1)
 		throw new Error(`Tool "${step.toolName}" ${matches.length ? "is ambiguous" : "not found"}`)
 	assertToolAllowed(toolPermissionScope, matches[0].name)
-	return toolResultToText(await callMCPTool(mcpHandles, matches[0].name, step.args))
+	return toolResultToText(await callMCPTool(mcpHandles, matches[0].name, step.args, toolContext.signal))
 }
 
 export function toolStartText(step: PreparedToolStep): string {
