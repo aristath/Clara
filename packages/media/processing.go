@@ -462,7 +462,7 @@ func (p *processor) normalize(data []byte, mime string) (string, string, error) 
 		file string
 		args []string
 	}{
-		{"ffmpeg", []string{"-y", "-hide_banner", "-loglevel", "error", "-i", input, "-frames:v", "1", "-pix_fmt", "rgb24", output}},
+		{text(p.q["ffmpeg"]), []string{"-y", "-hide_banner", "-loglevel", "error", "-i", input, "-frames:v", "1", "-pix_fmt", "rgb24", output}},
 		{"magick", []string{input, output}}, {"convert", []string{input, output}},
 	}
 	failures := []string{}

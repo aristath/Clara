@@ -44,8 +44,8 @@ A private `--process` invocation handles video inspection, first/middle/last fra
 extraction, stitching, and AVIF/HEIC/HEIF conversion for uploads and model input.
 It uses the shared process runtime for direct arguments, binary output, admission,
 cancellation and owned-session cleanup. Catalogue queries remain independent of
-codec work. Video operations use Core's configured ffmpeg/ffprobe paths; image
-normalization tries ffmpeg, magick, then convert from the existing process PATH.
+codec work. Core supplies configured ffmpeg/ffprobe paths. Image normalization
+uses that ffmpeg, then tries magick and convert from the existing process PATH.
 
 Generated files publish directly through this package. Stitch dimensions publish
 with the initial metadata. Retained publication retries never rerun the codec;
