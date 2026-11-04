@@ -358,7 +358,8 @@
 	@clara-authenticated.window="authenticate()"
 	@pointermove.window="pointerMove($event)"
 	@pointerup.window="pointerEnd($event)"
-	@pointercancel.window="drag = null"
+	@keydown.escape.window="cancelDrag()"
+	@pointercancel.window="cancelDrag()"
 >
 	<header class="todo-head">
 		<h1>TODOs</h1>
