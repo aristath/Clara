@@ -199,7 +199,13 @@ export function videoSource(source: string) {
 		: visibleMediaRecord(source)
 	const image = visible?.record
 	return image?.mimeType.startsWith("image/")
-		? { asset_id: image.id, tool: image.provenance?.tool, style: image.provenance?.parameters?.style ?? null }
+		? {
+				asset_id: image.id,
+				tool: image.provenance?.tool,
+				styles:
+					image.provenance?.parameters?.styles ??
+					(image.provenance?.parameters?.style ? [image.provenance.parameters.style] : []),
+			}
 		: null
 }
 

@@ -30,8 +30,10 @@ export function imageToolDefinition(name: "generate_image" | "edit_image"): Open
 		for (const field of model.fields) {
 			const property = parameters.properties[field.key]
 			if (!property) continue
-			if (field.min !== undefined) property.minimum = field.min
-			if (field.max !== undefined) property.maximum = field.max
+			if (field.type === "number" || field.type === "integer") {
+				if (field.min !== undefined) property.minimum = field.min
+				if (field.max !== undefined) property.maximum = field.max
+			}
 			if (!field.options) continue
 			if (field.type === "array") (property.items as Record<string, unknown>).enum = field.options
 			else property.enum = field.options

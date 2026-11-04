@@ -15,12 +15,12 @@ An implementation can use a backend other than ComfyUI.
 - `recipe.json` defines model IDs, names, weight references, sampling defaults,
   the default model and identity subjects, and pipeline script entrypoints.
 - Each pipeline declares `prepare`, `render`, `config`, and its required `files`.
-  An optional `describe` script checks installation readiness without loading a
+  An optional `snapshot` script reduces definitions to the selected entries before checkpointing. An optional `describe` script checks installation readiness without loading a
   model. The current pipeline uses `krea2.mjs`, `krea2.py`, and `krea2.json`.
 - `krea2.json` owns Krea2's encoder, VAE, ReID adapter, runtime paths, custom
   nodes, default adapter/style selections, controls, and tool properties.
 - `adapters.json` maps content-adapter IDs to weights and strengths.
-  `styles.json` maps styles to weights, triggers, names, and default strengths.
+  It also contains style LoRAs, tags, descriptions, required triggers, and compatibility.
 - `tools.json` supplies common tool schemas and instructions. Core fills model
   and control choices from the selected pipeline definitions. The media library
   reads the same definitions, including labels, ranges, and option defaults.
@@ -95,14 +95,65 @@ Defaults are 1344×768, Euler/simple, a random seed, and 8 steps/CFG 1; Lusty us
 multiples of 32 unless dimensions are explicit. Current dimensions support
 multiples of 32 from 64 through 4096, subject to available memory.
 
-`adapters` selects an exact ordered list. Omit it for Realism Engine v3.1 at 0.7
-followed by Penetration Control v4 at 1. Use `[]` to disable content adapters.
-Backshots is also selectable. Editing inserts ReID after content adapters; the
-selected style loads last. `reid_strength` controls likeness independently.
+`adapters` is one ordered list of `{ "id": "catalog-id", "strength": 0.7 }`
+selections. Strength is optional and defaults to the entry's `strength`.
+Content adapters and multiple style LoRAs can be combined freely in that order.
+Omit the list for the configured defaults: Realism Engine at 0.7, Penetration
+Control at 1, and Soft Watercolor / Art Deco at 1. Model recipe entries can supply their own `adapters` defaults. Use `[]` to disable optional
+adapters and styles. Strength zero disables an item and its required triggers.
+Editing retains ReID independently; it is inserted before the first style, or
+after the stack when no style is selected.
 
-The initial style is `softwatercolor` at strength 1, with trigger
-`Art Deco watercolor style`. Other configured styles remain selectable.
-`style: "none"` or strength zero disables the style adapter and automatic trigger.
+## Discovering adapters and styles
+
+Clara can use `run_playbook` with `playbook_id: "generate-clara-image"` and inputs:
+
+```json
+{
+  "operation": "catalog",
+  "query": "ink wash",
+  "tags": ["monochrome"],
+  "kind": "style",
+  "limit": 20,
+  "offset": 0
+}
+```
+
+All filters are optional. `model` defaults to the recipe default; only compatible
+entries are returned. `ids` retrieves specific entries. Tags match exactly,
+ignoring case; all query words must occur in the entry metadata. Results include
+full entries, `total`, and `next_offset` for browsing. Pages default to 20 entries
+and support up to 100. Catalog lookup creates no image and uses no GPU.
+
+The single `adapters.json` catalog uses this entry format:
+
+```json
+{
+  "id": "darkbrush",
+  "name": "Darkbrush · ink wash",
+  "kind": "style",
+  "pipeline": "krea2",
+  "tags": ["ink", "wash", "monochrome"],
+  "description": "Monochrome ink wash. Start at strength 1 and reduce when combining strong styles.",
+  "filename": "krea2_darkbrush.safetensors",
+  "strength": 1,
+  "triggers": ["monochrome ink wash style"]
+}
+```
+
+IDs must be unique. Optional `models` lists compatible model IDs. `kind` describes
+an entry's role; it does not limit how many styles can be selected. Put exact
+required phrases in `triggers`; the playbook appends them once in selection order.
+Explain optional words, alternatives, and combination advice in `description`.
+Clara receives this guidance when searching and can include appropriate optional
+wording in her scene prompt. No wording is inferred from tags or descriptions.
+
+Adding catalog metadata does not download weights. Install and qualify actual
+weights through the existing bundle/provisioning path. New requests read the
+editable catalog. Queued work and saved images retain only their selected entries
+and qualified weight identities, including exact strengths and trigger text.
+The media creation dialog supports searching by name, tags, or description,
+changing individual strengths, and reordering selections.
 
 `explicit` records an explicit-image flag independently of generation choices.
 `nsfw` controls sensitive-media classification and otherwise inherits a marked

@@ -30,13 +30,13 @@ Subjects come from the same editable `visual-identity/recipe.json` text used by
 image generation. Text identity is injected into text-only video, or into image
 generation when the playbook creates a starting frame. Video with a starting
 frame or image/video references omits automatic appearance text. For WAN, the
-starting image's saved, enabled style contributes its exact trigger line at the
+starting image's saved, enabled styles contribute their exact trigger lines at the
 end of the scene/action prompt (for example `Art Deco watercolor style` or
 `Purple retro anime style`). Existing copies of that line are not duplicated.
-This uses the image's saved style rather than today's image default or catalogue;
+This uses the image's saved style definitions, including combinations, independently of today's image defaults or catalog;
 unstyled images, strength-zero styles and sources without saved generation-style
 metadata add no line. Both asset IDs and saved asset paths are supported. The
-chosen source style is recorded in video provenance as `start_frame_style`.
+chosen source styles are recorded in video provenance as `start_frame_styles`.
 Omitted `entities` inherits the video recipe's subjects;
 `entities: []` inserts no identity. Additional subjects must first be configured
 in `visual-identity`. No identity/home images, fixed anime style, safety negatives
@@ -55,7 +55,7 @@ absolute paths work). Optional `end_frame` enables native first/last-frame
 conditioning. Without a starting frame, the playbook calls `generate-clara-image`
 to create one; `start_frame_prompt` can describe a separate opening composition.
 `start_frame_options` is an object of image-playbook inputs, such as model,
-style, strengths, width, height and seed. Starting-frame generation and video
+ordered `adapters` selections with strengths, width, height and seed. Starting-frame generation and video
 generation are separately checkpointed, so recovery does not repeat accepted work.
 
 All controls are available through the tool and playbook:
