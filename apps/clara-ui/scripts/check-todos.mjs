@@ -84,7 +84,11 @@ let profile = "fixture",
 	releaseRead,
 	capturedRead
 try {
-	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/New_York" })
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		hasTouch: true,
+		timezoneId: "America/New_York",
+	})
 	page = await context.newPage()
 	page.setDefaultTimeout(10000)
 	page.setDefaultNavigationTimeout(10000)
@@ -336,14 +340,21 @@ try {
 	await cancelMove.press("Escape")
 	assert.equal(writes.length, beforeCancel)
 	const previousOrder = store({ op: "get", id: other.id }).sortOrder
+	await cancelMove.click({ trial: true })
 	const dragFrom = await cancelMove.boundingBox()
 	const dragTo = await row("Delete this todo")
 		.getByRole("button", { name: "Move Delete this todo", exact: true })
 		.boundingBox()
+	const reorderedResponse = page.waitForResponse(
+		(response) =>
+			response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/todos/${other.id}`,
+	)
 	await page.mouse.move(dragFrom.x + 22, dragFrom.y + 22)
 	await page.mouse.down()
 	await page.mouse.move(dragTo.x + 22, dragTo.y + 22, { steps: 5 })
+	await list.locator(`[data-todo-id="${deleted.id}"].drop-target`).waitFor()
 	await page.mouse.up()
+	assert.equal((await reorderedResponse).status(), 200)
 	await page.getByRole("button", { name: "Todo options", exact: true }).waitFor()
 	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
 	assert.notEqual(store({ op: "get", id: other.id }).sortOrder, previousOrder)
@@ -514,9 +525,58 @@ try {
 		true,
 	)
 
+	// Dragging at either screen edge scrolls a long phone list, then stops on drop/cancel.
+	create({ title: "Scroll first", sortOrder: -10000 })
+	for (let i = 0; i < 30; i++) create({ title: "Scroll task " + i, sortOrder: 15000 + i * 1024 })
+	await options("Refresh todos")
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.evaluate(() => window.scrollTo(0, 0))
+	const scrollGrip = row("Scroll first").getByRole("button", { name: "Move Scroll first", exact: true })
+	const start = await scrollGrip.boundingBox()
+	await page.mouse.move(start.x + 22, start.y + 22)
+	await page.mouse.down()
+	await page.mouse.move(start.x + 22, 780, { steps: 10 })
+	await page.waitForFunction(() => window.scrollY > 120)
+	const lower = await page.evaluate(() => window.scrollY)
+	await page.mouse.move(start.x + 22, 10, { steps: 5 })
+	await page.waitForFunction((previous) => window.scrollY < previous - 60, lower)
+	await page.evaluate(() => window.dispatchEvent(new window.PointerEvent("pointercancel", { bubbles: true })))
+	await page.mouse.up()
+	const cancelledAt = await page.evaluate(() => window.scrollY)
+	await page.waitForTimeout(150)
+	assert.equal(await page.evaluate(() => window.scrollY), cancelledAt)
+	await scrollGrip.scrollIntoViewIfNeeded()
+	const restart = await scrollGrip.boundingBox()
+	await page.mouse.move(restart.x + 22, restart.y + 22)
+	await page.mouse.down()
+	await page.mouse.move(restart.x + 22, 780, { steps: 10 })
+	await page.waitForFunction((previous) => window.scrollY > previous + 60, cancelledAt)
+	await page.mouse.up()
+	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
+	const droppedAt = await page.evaluate(() => window.scrollY)
+	await page.waitForTimeout(150)
+	assert.equal(await page.evaluate(() => window.scrollY), droppedAt)
+
+	// Exercise real touch pointer events as well as mouse dragging.
+	await scrollGrip.evaluate((element) => element.scrollIntoView({ block: "center" }))
+	const touchGrip = await scrollGrip.boundingBox(),
+		touchStart = await page.evaluate(() => window.scrollY)
+	const cdp = await context.newCDPSession(page)
+	await cdp.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: touchGrip.x + 22, y: touchGrip.y + 22 }],
+	})
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: touchGrip.x + 22, y: 780 }] })
+	await page.waitForFunction((previous) => window.scrollY > previous + 60, touchStart)
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
+	const touchCancelled = await page.evaluate(() => window.scrollY)
+	await page.waitForTimeout(150)
+	assert.equal(await page.evaluate(() => window.scrollY), touchCancelled)
+	await cdp.detach()
+
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races; bidirectional phone drag scrolling, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)

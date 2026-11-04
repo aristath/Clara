@@ -73,6 +73,7 @@
 		cleanForm: "",
 		pendingWrite: null,
 		drag: null,
+		scrollFrame: null,
 		announcement: "",
 		stopReset: null,
 		stopActivity: null,
@@ -177,6 +178,7 @@
 		},
 		destroy() {
 			this.persist()
+			this.cancelDrag()
 			this.stopLive()
 			clearInterval(this.timer)
 			clearTimeout(this.searchTimer)
@@ -194,6 +196,7 @@
 				if (profile !== this.profile) {
 					this.persist()
 					this.stopLive()
+					this.cancelDrag()
 					this.generation++
 					clearTimeout(this.searchTimer)
 					Object.assign(this, {
@@ -345,12 +348,12 @@
 		},
 		setSection(section) {
 			this.section = section
-			this.drag = null
+			this.cancelDrag()
 			if (section === "archived") void this.loadArchive()
 		},
 		setSearch(value) {
 			this.search = value
-			this.drag = null
+			this.cancelDrag()
 			clearTimeout(this.searchTimer)
 			this.searchTimer = setTimeout(() => {
 				if (this.section === "archived") void this.loadArchive()
@@ -370,6 +373,7 @@
 			}
 		},
 		openPanel(panel) {
+			this.cancelDrag()
 			this.panelError = ""
 			this.panel = panel
 			if (!this.$refs.sheet.open) this.$refs.sheet.showModal()
@@ -685,7 +689,8 @@
 			await this.write({ kind: "delete", id: this.selectedId })
 		},
 		pointerStart(event, todo) {
-			if (!this.canReorder || event.button !== 0) return
+			if (!this.canReorder || event.button !== 0 || event.isPrimary === false) return
+			this.cancelDrag()
 			event.preventDefault()
 			event.currentTarget.setPointerCapture(event.pointerId)
 			this.drag = {
@@ -693,6 +698,8 @@
 				over: todo.id,
 				startX: event.clientX,
 				startY: event.clientY,
+				x: event.clientX,
+				y: event.clientY,
 				deltaX: 0,
 				pointerId: event.pointerId,
 				active: false,
@@ -703,13 +710,43 @@
 			this.drag.deltaX = event.clientX - this.drag.startX
 			if (Math.hypot(this.drag.deltaX, event.clientY - this.drag.startY) < 6 && !this.drag.active) return
 			this.drag.active = true
-			const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-todo-id]")
+			this.drag.x = event.clientX
+			this.drag.y = event.clientY
+			this.updateDragTarget()
+			if (this.scrollFrame === null)
+				this.scrollFrame = requestAnimationFrame((time) => this.scrollDrag(time, time))
+		},
+		updateDragTarget() {
+			if (!this.drag) return
+			const target = document.elementFromPoint(this.drag.x, this.drag.y)?.closest("[data-todo-id]")
 			if (target) this.drag.over = Number(target.dataset.todoId)
+		},
+		cancelDrag() {
+			if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame)
+			this.scrollFrame = null
+			this.drag = null
+		},
+		scrollDrag(time, previous) {
+			if (!this.drag?.active || this.drag.pointerId === null || document.visibilityState !== "visible") {
+				this.cancelDrag()
+				return
+			}
+			const edge = Math.min(80, window.innerHeight / 5),
+				y = this.drag.y
+			const speed =
+				y < edge
+					? -Math.min(1, (edge - y) / edge)
+					: y > window.innerHeight - edge
+						? Math.min(1, (y - window.innerHeight + edge) / edge)
+						: 0
+			window.scrollBy(0, (speed * 18 * Math.min(32, time - previous)) / 16.67)
+			this.updateDragTarget()
+			this.scrollFrame = requestAnimationFrame((next) => this.scrollDrag(next, time))
 		},
 		pointerEnd(event) {
 			if (!this.drag || this.drag.pointerId !== event.pointerId) return
 			const drag = this.drag
-			this.drag = null
+			this.cancelDrag()
 			if (drag.active) void this.finishDrop(drag)
 		},
 		keyDrag(event, todo) {
@@ -724,13 +761,13 @@
 			if (this.drag.pointerId !== null) return
 			event.preventDefault()
 			if (event.key === "Escape") {
-				this.drag = null
+				this.cancelDrag()
 				this.announcement = "Move cancelled."
 				return
 			}
 			if ([" ", "Enter"].includes(event.key)) {
 				const drag = this.drag
-				this.drag = null
+				this.cancelDrag()
 				void this.finishDrop(drag)
 				return
 			}
