@@ -99,6 +99,16 @@ func (a *autonomyRequest) mutation() (any, error) {
 		if command == "replace" || command == "clear" || command == "delete" {
 			return mutationResult(false, []any{}), nil
 		}
+		if command == "privacy" {
+			result := New("value", false)
+			switch obj(q.Get("plan")).Get("change") {
+			case "unlock":
+				result.Set("value", "not_found")
+			case "lock":
+				result.Set("value", nil)
+			}
+			return mutationResult(result, []any{}), nil
+		}
 		return mutationResult(nil, []any{}), nil
 	}
 	if command == "history-target" {
@@ -118,6 +128,9 @@ func (a *autonomyRequest) mutation() (any, error) {
 	}
 	if command == "append" {
 		return a.mutationAppend(directory, row, chat)
+	}
+	if command == "privacy" {
+		return a.privacyApply(directory, row, chat)
 	}
 	if command == "session-update" {
 		return a.mutationMetadata(directory, row, chat)

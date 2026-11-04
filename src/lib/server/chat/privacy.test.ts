@@ -60,3 +60,14 @@ it("applies a private parent conversation's lock to its worker history", () => {
 	expect(sessionIsLocked(files.session("worker")!, files.userId, files)).toBe(false)
 	lockSession("parent", files)
 })
+
+it("retains malformed-verifier errors without changing the protected record or granting access", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "broken-verifier")
+	markSessionPrivate("broken-verifier", "known", files)
+	files.update("broken-verifier", (chat) => {
+		;(chat.metadata.meta.privacy as { password: unknown }).password = null
+	})
+	expect(() => unlockSession("broken-verifier", "known", files)).toThrow(TypeError)
+	expect(publicSessionPrivacy(files.session("broken-verifier")!).locked).toBe(true)
+})
