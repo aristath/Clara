@@ -3,42 +3,11 @@ package conversations
 import (
 	"errors"
 	"math"
-	"strings"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 const notificationsID = "system_notifications"
-
-func notificationText(content *Object) string {
-	parts := []string{}
-	for _, value := range arr(content.Get("parts")) {
-		part := obj(value)
-		kind := str(part.Get("type"))
-		switch kind {
-		case "tool_call", "tool_result", "external_context":
-			continue
-		case "text":
-			parts = append(parts, str(part.Get("text")))
-		default:
-			label := part.Get("filename")
-			if kind == "image" && truth(part.Get("alt")) {
-				label = part.Get("alt")
-			}
-			if !truth(label) {
-				label = kind
-			}
-			title := "Image"
-			if kind == "audio" {
-				title = "Audio"
-			} else if kind == "video" {
-				title = "Video"
-			}
-			parts = append(parts, "["+title+": "+j.String(label)+"]")
-		}
-	}
-	return j.Trim(strings.Join(parts, "\n"))
-}
 
 func (a *autonomyRequest) notificationMessages(directory string) ([]any, error) {
 	row, err := a.stateRead(directory, notificationsID)
@@ -69,7 +38,30 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 	}
 	if row == nil {
 		chat := New("metadata", New("format", float64(2), "id", notificationsID, "name", "Notifications", "name_source", "manual", "created_at", now, "updated_at", now, "agent_id", nil, "archived_at", nil, "meta", New()), "messages", []any{})
-		if err = a.stateSave(directory, nil, chat); err != nil {
+		deleted, failure := Read(directory, notificationsID)
+		if failure != nil {
+			return nil, stateStorage(failure)
+		}
+		if deleted != nil {
+			if !truth(obj(obj(obj(deleted.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
+				a.retry = true
+				return nil, stateStorage(errConversationChanged)
+			}
+			// A new explicit notification may reopen its fixed system channel.
+			// A replay of a post accepted before deletion must never do so.
+			if truth(a.q.Get("recovering")) && a.q.Get("observed") != deleted.Get("fingerprint") {
+				return nil, errors.New("Notifications conversation was deleted")
+			}
+			previous := obj(deleted.Get("chat"))
+			obj(chat.Get("metadata")).Set("revision", obj(previous.Get("metadata")).Get("revision"))
+			obj(obj(chat.Get("metadata")).Get("meta")).Set("history_queue_cutoff", queueCutoff(previous))
+			for _, key := range []string{"actions", "state"} {
+				if previous.Has(key) {
+					chat.Set(key, clone(previous.Get(key)))
+				}
+			}
+		}
+		if err = a.stateSave(directory, deleted, chat); err != nil {
 			return nil, err
 		}
 		row, err = a.stateRead(directory, notificationsID)
@@ -93,7 +85,7 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 			if !strictEqual(m.Get("id"), keys.Get(key)) {
 				continue
 			}
-			if m.Get("role") != "assistant" || notificationText(obj(m.Get("content"))) != text {
+			if m.Get("role") != "assistant" || displayChatText(obj(m.Get("content"))) != text {
 				return nil, errors.New("Notification idempotency conflict")
 			}
 			if truth(a.q.Get("recovering")) {
@@ -134,7 +126,7 @@ func (a *autonomyRequest) notification() (any, error) {
 		out := []any{}
 		for _, v := range messages[max(0, len(messages)-5):] {
 			m := obj(v)
-			out = append(out, New("text", notificationText(obj(m.Get("content"))), "createdAt", m.Get("created_at")))
+			out = append(out, New("text", displayChatText(obj(m.Get("content"))), "createdAt", m.Get("created_at")))
 		}
 		return out, nil
 	}

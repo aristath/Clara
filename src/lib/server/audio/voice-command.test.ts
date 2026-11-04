@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
+import { requireVoiceChat, submitVoiceCommand } from "./voice-command"
 const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	locked: vi.fn(),
@@ -31,15 +31,6 @@ beforeEach(() => {
 	mocks.load.mockReturnValue([])
 	mocks.onComplete.mockReturnValue(vi.fn())
 	mocks.start.mockReturnValue({ run: {}, completion: Promise.resolve() })
-})
-it.each([
-	["Clara. Tell me the time.", "Tell me the time."],
-	["CLARA, Καλημέρα", "Καλημέρα"],
-	["Clarabelle is here", "Clarabelle is here"],
-	["Tell Clara the time", "Tell Clara the time"],
-	["Clara!", ""],
-])("strips only a leading complete wake phrase: %s", (input, expected) => {
-	expect(stripWakePhrase(input, "Clara")).toBe(expected)
 })
 it("persists only transcript text and starts the selected chat through its ordinary execution path", () => {
 	submitVoiceCommand("selected", "Hello")

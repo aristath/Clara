@@ -7,7 +7,8 @@ import { getBuiltinToolDefinitions } from "../tools/registry"
 
 const mock = vi.hoisted(() => ({ create: vi.fn() }))
 vi.mock("../integrations/llm", () => ({
-	createLLMClient: () => ({ chat: { completions: { create: mock.create } } }),
+	createLLMClient: () => ({ baseURL: "http://fixture/v1", apiKey: "test", priority: "normal" }),
+	createChatCompletion: (_client: unknown, ...args: unknown[]) => mock.create(...args) as unknown,
 	fetchModelContextWindow: () => Promise.resolve(262144),
 }))
 vi.mock("../tools/workflows/runtime", () => ({ runAgentJob: vi.fn() }))

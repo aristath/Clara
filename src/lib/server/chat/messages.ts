@@ -4,11 +4,8 @@ import { getAsset, getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import { currentUserId } from "../core/users"
 import {
-	shortcodeReceipt,
 	toolResultStatus,
-	inlineActionData,
 	runtimeData,
-	shortcodeReceiptText,
 	isTemporalVisualMimeType,
 	modelCapabilitiesFor,
 	modelSupportsMultimodalInput,
@@ -245,15 +242,14 @@ function referencedWireMessages(
 	})
 	const segments = source[CONTEXT_SEGMENTS]
 	if (segments) {
-		const history = segments.map(
-			(segment): OpenAI.Chat.ChatCompletionMessageParam =>
-				segment.type === "text"
-					? { role: source.role, content: segment.text }
-					: {
-							role: "system",
-							name: "clara_runtime",
-							content: `<clara_runtime>\n${segment.text}\n</clara_runtime>`,
-						},
+		const history = segments.map((segment): OpenAI.Chat.ChatCompletionMessageParam =>
+			segment.type === "text"
+				? { role: source.role, content: segment.text }
+				: {
+						role: "system",
+						name: "clara_runtime",
+						content: `<clara_runtime>\n${segment.text}\n</clara_runtime>`,
+					},
 		)
 		// The caller's content contains only surviving native media, never duplicated prose.
 		projected.unshift(...history.map((m) => (reference ? tagMessageReference(m, reference) : m)))
@@ -449,42 +445,23 @@ function assistantWireMessages(
 		}
 		if (part.type === "tool_result") {
 			if (consumed.has(part.id)) continue
-			if (shortcodeReceipt(part, content.parts)) {
-				pushPlainAssistant()
-				messages.push({
-					role: "system",
-					name: "shortcode_receipt",
-					content: shortcodeReceiptText(part, content.parts, limitToolResultText(part.result)),
-				})
-			} else {
-				pushPlainAssistant()
-				messages.push({
-					role: "system",
-					name: "clara_runtime",
-					content: runtimeData({
-						kind: "tool_result",
-						name: part.name,
-						call_id: part.id,
-						result: limitToolResultText(part.result),
-						status: toolResultStatus(part),
-					}),
-				})
-			}
-			continue
-		}
-		if (part.type !== "tool_call") continue
-		if (part.shortcode) {
 			pushPlainAssistant()
 			messages.push({
 				role: "system",
 				name: "clara_runtime",
-				content: runtimeData(JSON.parse(inlineActionData(part, content.parts))),
+				content: runtimeData({
+					kind: "tool_result",
+					name: part.name,
+					call_id: part.id,
+					result: limitToolResultText(part.result),
+					status: toolResultStatus(part),
+				}),
 			})
 			continue
 		}
+		if (part.type !== "tool_call") continue
 		const calls: ToolCallPart[] = [part]
-		while (content.parts[index + 1]?.type === "tool_call" && !(content.parts[index + 1] as ToolCallPart).shortcode)
-			calls.push(content.parts[++index] as ToolCallPart)
+		while (content.parts[index + 1]?.type === "tool_call") calls.push(content.parts[++index] as ToolCallPart)
 		const complete = calls.filter((call) => resultById.has(call.id))
 		const observed = supportsTools ? calls.filter((call) => !resultById.has(call.id)) : calls
 		if (observed.length) {

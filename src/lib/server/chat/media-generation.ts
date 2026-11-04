@@ -1,3 +1,4 @@
+import { normalizeNumber } from "../tools/argument-normalization"
 import runtime from "../core/runtime-config.ts"
 import { createHash } from "node:crypto"
 import type {
@@ -7,10 +8,9 @@ import type {
 	MediaGenerationRequest,
 	MediaGenerationJob,
 } from "@clara/shared"
-import { VIDEO_MODELS, WAN_NUMBERS, WAN_STRINGS, readVideoRecipe } from "../integrations/video-config"
-import { readImageRecipe } from "../integrations/image-recipes"
+import { VIDEO_MODELS, WAN_OPTIONS, readVideoRecipe } from "../integrations/video-config"
+import { readImageRecipe, imageAvailability } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
-import { imageTools } from "../tools/images"
 import { videoTools } from "../tools/videos"
 import { enqueueToolJob, cancelToolJob } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -32,10 +32,6 @@ const labels: Record<string, string> = {
 	guidance: "Guidance",
 	seed: "Seed",
 	negative_prompt: "Negative prompt",
-	adapters: "Content adapters",
-	style: "Style",
-	style_strength: "Style strength",
-	explicit: "Explicit image",
 	sampler: "Sampler",
 	scheduler: "Scheduler",
 	duration_seconds: "Duration (seconds)",
@@ -59,29 +55,31 @@ const labels: Record<string, string> = {
 	temporal_size: "Temporal tile size",
 	temporal_overlap: "Temporal overlap",
 }
-const imageKeys = ["width", "height", "steps", "guidance", "seed", "negative_prompt", "sampler", "scheduler"]
-const videoKeys = [...imageKeys, "duration_seconds"]
-function definitions(kind: "image" | "video"): Record<string, Record<string, unknown>> {
-	const tool = (kind === "image" ? imageTools : videoTools).find(
-		(t) => t.name === (kind === "image" ? "generate_image" : "generate_video"),
-	)!
+const videoKeys = [
+	"width",
+	"height",
+	"steps",
+	"guidance",
+	"seed",
+	"negative_prompt",
+	"sampler",
+	"scheduler",
+	"duration_seconds",
+]
+function definitions(): Record<string, Record<string, unknown>> {
+	const tool = videoTools.find((t) => t.name === "generate_video")!
 	return (tool.definition.type === "function" ? tool.definition.function.parameters?.properties : {}) as Record<
 		string,
 		Record<string, unknown>
 	>
 }
-function fields(kind: "image" | "video", id: string, samplers: string[], schedulers: string[]): MediaGenerationField[] {
-	const schema = definitions(kind),
+function fields(id: string, samplers: string[], schedulers: string[]): MediaGenerationField[] {
+	const schema = definitions(),
 		wan = id === "wan-remix"
-	const keys =
-		kind === "image"
-			? [...imageKeys, "adapters", "style", "style_strength", "explicit"]
-			: [
-					...videoKeys,
-					...(wan
-						? [...Object.keys(WAN_NUMBERS), ...WAN_STRINGS, "tiled_vae"]
-						: ["include_audio", "include_reference_video_audio", "reference_image_size"]),
-				]
+	const keys = [
+		...videoKeys,
+		...(wan ? [...WAN_OPTIONS] : ["include_audio", "include_reference_video_audio", "reference_image_size"]),
+	]
 	return [...new Set(keys)].map((key) => {
 		const s = schema[key] ?? {},
 			type = (s.type ?? "string") as MediaGenerationField["type"]
@@ -89,15 +87,12 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 		if (typeof s.minimum === "number") field.min = s.minimum
 		if (typeof s.maximum === "number") field.max = s.maximum
 		if (Array.isArray(s.enum)) field.options = s.enum as string[]
-		if (key === "adapters") {
-			field.options = (s.items as { enum: string[] }).enum
-			field.optionLabels = Object.fromEntries(readImageRecipe().adapters.map((a) => [a.id, a.name]))
-		}
+
 		if (key.startsWith("sampler") && samplers.length) field.options = samplers
 		if (key.startsWith("scheduler") && schedulers.length) field.options = schedulers
 		if (["width", "height"].includes(key)) {
-			field.min = kind === "image" ? 64 : wan ? 16 : 32
-			field.max = kind === "image" ? 4096 : 16384
+			field.min = wan ? 16 : 32
+			field.max = 16384
 			field.step = wan ? 16 : 32
 		}
 		if (key === "seed") {
@@ -105,11 +100,7 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 			field.max = Number.MAX_SAFE_INTEGER
 		}
 		if (key === "steps") field.min = wan ? 2 : 1
-		if (key === "style_strength") {
-			field.min = 0
-			field.max = 2
-			field.step = 0.05
-		}
+
 		if (key === "guidance") field.min = 0
 		if (key === "duration_seconds") {
 			field.min = wan ? 0.001 : 1
@@ -119,9 +110,6 @@ function fields(kind: "image" | "video", id: string, samplers: string[], schedul
 		if (key === "frames") field.description = "Optional. Overrides duration; WAN requires 4k+1 frames."
 		return field
 	})
-}
-interface ImageCapabilities {
-	models?: { model?: { name?: string }; samplers?: string[]; schedulers?: string[]; ready?: boolean }[]
 }
 interface VideoCapabilities {
 	models?: Record<string, { ready?: boolean; samplers?: string[]; schedulers?: string[] }>
@@ -142,44 +130,23 @@ function identityCatalog() {
 export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> {
 	const image = readImageRecipe(),
 		video = readVideoRecipe(),
-		warnings: string[] = []
-	const [images, videos] = await Promise.allSettled([
-		capabilities<ImageCapabilities>(runtime.services.imageBaseUrl.replace(/\/$/, "") + "/sdcpp/v1/capabilities"),
+		warnings: string[] = image.warnings
+	const videos = await Promise.allSettled([
 		capabilities<VideoCapabilities>(runtime.services.videoBaseUrl.replace(/\/$/, "") + "/health"),
-	])
-	if (images.status === "rejected") warnings.push("Image service availability could not be checked.")
+	]).then(([value]) => value)
 	if (videos.status === "rejected") warnings.push("Video service availability could not be checked.")
-	const models: MediaGenerationModel[] = []
-	for (const [id, info] of Object.entries(image.recipe.models)) {
-		const live =
-			images.status === "fulfilled"
-				? images.value.models?.find((m) => m.model?.name === info.filename)
-				: undefined
-		const defaults = {
-			...info,
-			style: image.recipe.default_style ?? "none",
-			style_strength: image.recipe.style_strength,
-			explicit: image.recipe.explicit ?? false,
-			adapters: image.recipe.default_adapters,
-		}
-		models.push({
-			id,
-			name:
-				(
-					{
-						krea: "Moody Krea v3 FP8",
-						"krea-2-turbo-original-fp8": "Original Krea Turbo FP8",
-						"krea-lusty": "Lusty Krea Q8",
-						"krea-wild": "Wild Krea Turbo Q8",
-					} as Record<string, string>
-				)[id] ?? id,
-			kind: "image",
-			defaults,
-			fields: fields("image", id, live?.samplers ?? [], live?.schedulers ?? []),
-			references: { images: 0, videos: 0, audios: 0, total: 0 },
-			available: images.status === "fulfilled" ? Boolean(live && live.ready !== false) : null,
-		})
+	const models: MediaGenerationModel[] = image.models.filter(
+		(model) =>
+			image.pipelines[image.recipe.models[model.id].pipeline]?.config.operations.includes("generate") ?? true,
+	)
+	try {
+		const availability = await imageAvailability(image)
+		for (const model of models)
+			if (model.available !== false) model.available = availability[model.id] ?? model.available
+	} catch {
+		warnings.push("Image pipeline availability could not be checked.")
 	}
+
 	for (const id of Object.keys(VIDEO_MODELS)) {
 		const live = videos.status === "fulfilled" ? videos.value.models?.[id] : undefined,
 			wan = id === "wan-remix"
@@ -197,7 +164,6 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 			kind: "video",
 			defaults,
 			fields: fields(
-				"video",
 				id,
 				live?.samplers ?? (videos.status === "fulfilled" ? videos.value.capabilities?.samplers : []) ?? [],
 				live?.schedulers ?? (videos.status === "fulfilled" ? videos.value.capabilities?.schedulers : []) ?? [],
@@ -222,11 +188,6 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 	return {
 		models,
 		defaults: { image: image.recipe.default_model, video: video.recipe.default_model },
-		styles: image.styles.map((s) => ({
-			id: s.id,
-			name: s.name,
-			defaultStrength: s.default_strength ?? image.recipe.style_strength,
-		})),
 		identities,
 		warnings,
 	}
@@ -328,9 +289,16 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (input.parameters === null || typeof input.parameters !== "object" || Array.isArray(input.parameters))
 		throw new Error("Invalid generation options")
 	const args: Record<string, unknown> = { model: model.id, prompt: input.prompt }
-	for (const [key, value] of Object.entries(input.parameters ?? {})) {
+	for (const [key, raw] of Object.entries(input.parameters ?? {})) {
+		let value = raw
 		const field = model.fields.find((f) => f.key === key)
 		if (!field) throw new Error(`Unsupported option: ${key}`)
+		if (field.choices && Array.isArray(value))
+			value = value.map((item: unknown) =>
+				item && typeof item === "object" && !Array.isArray(item) && "strength" in item
+					? { ...item, strength: normalizeNumber(item.strength) }
+					: item,
+			)
 		if (field.type === "number" || field.type === "integer") {
 			if (
 				typeof value !== "number" ||
@@ -343,18 +311,31 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 		} else if (field.type === "array") {
 			if (
 				!Array.isArray(value) ||
-				value.some((item) => typeof item !== "string" || !field.options?.includes(item))
+				value.some((item: unknown) => {
+					if (!field.choices) return typeof item !== "string" || !field.options?.includes(item)
+					if (!item || typeof item !== "object" || Array.isArray(item)) return true
+					const choice = item as { id?: unknown; strength?: unknown }
+					return (
+						Object.keys(item).some((key) => !["id", "strength"].includes(key)) ||
+						typeof choice.id !== "string" ||
+						!field.choices.some((entry) => entry.id === choice.id) ||
+						(choice.strength !== undefined &&
+							(typeof choice.strength !== "number" ||
+								!Number.isFinite(choice.strength) ||
+								(field.min !== undefined && choice.strength < field.min) ||
+								(field.max !== undefined && choice.strength > field.max)))
+					)
+				})
 			)
 				throw new Error(`Invalid ${field.label.toLowerCase()}`)
 		} else if (typeof value !== field.type) throw new Error(`Invalid ${field.label.toLowerCase()}`)
-		if (field.type !== "array" && field.options && key !== "style" && !field.options.includes(String(value)))
+		if (field.type !== "array" && field.options && !field.options.includes(String(value)))
 			throw new Error(`Unsupported ${field.label.toLowerCase()}`)
 		if (["width", "height"].includes(key) && Number(value) % (field.step ?? 1))
 			throw new Error(`${field.label} must be a multiple of ${field.step}`)
 		args[key] = Array.isArray(value) ? [...new Set(value)] : value
 	}
-	if (args.style !== undefined && args.style !== "none" && !catalog.styles.some((s) => s.id === args.style))
-		throw new Error("Unknown style")
+
 	if (input.nsfw !== undefined) {
 		if (typeof input.nsfw !== "boolean") throw new Error("Invalid sensitive-content marking")
 		args.nsfw = input.nsfw
@@ -362,15 +343,7 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (input.identities !== undefined) {
 		if (!Array.isArray(input.identities) || input.identities.some((i) => typeof i !== "string"))
 			throw new Error("Invalid identities")
-		if (input.kind === "image") args.entities = input.identities
-		else {
-			const all = identityCatalog()
-			args.identities = input.identities.map((subject) => {
-				const identity = all.find((value) => value.subject === subject)
-				if (!identity) throw new Error("Unknown identity")
-				return identity
-			})
-		}
+		args.entities = input.identities
 	}
 	if (
 		input.references !== undefined &&

@@ -4,8 +4,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { defaultToolPermissions, isToolAllowed } from "@clara/shared"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
-import { ShortcodeStore } from "../shortcodes/store"
 import { assertInnerPlaybookAllowed } from "./playbook-policy"
 import { getPlaybook } from "../playbooks/definitions"
 import { appRoot } from "../core/app-root"
@@ -48,54 +46,51 @@ function exposure(permissionScope: ToolPermissionScope) {
 		},
 	})
 }
+
 it.each(["inner_thought", "inner_autonomy"] as const)(
-	"hides parent-only controls and inline corrections from %s workers without changing root permissions",
+	"exposes direct controls only in their permitted %s root sessions",
 	async (profile) => {
 		const s = scope(profile)
-		const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
 		const root = exposure(s)
-		const rootSnapshot = loadShortcodeSnapshot(root.availableDefinitions!(), recipes, s)
-		expect(rootSnapshot.recipes.map((r) => r.recipe.name)).not.toContain("bring-forward")
-		expect(
-			root.availableDefinitions!().some(
-				(d) => d.type === "function" && d.function.name === "inner_thought_return",
-			),
-		).toBe(profile === "inner_thought")
-		expect(
-			root.availableDefinitions!().some((d) => d.type === "function" && d.function.name === "autonomy_rest"),
-		).toBe(profile === "inner_autonomy")
-		const id = `controls-worker-${profile}`
-		fixtureSession(chatStore(), id)
-		chatStore().update(id, (chat) => {
+		const visible = root.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
+		expect(visible).toContain("presence_write")
+		expect(visible).toContain("display_status")
+		expect(visible.includes("inner_thought_terminate")).toBe(profile === "inner_thought")
+		for (const name of ["display_set", "display_attention"])
+			expect(visible.includes(name)).toBe(profile === "inner_autonomy")
+		const workerId = `native-controls-worker-${profile}`
+		fixtureSession(chatStore(), workerId)
+		chatStore().update(workerId, (chat) => {
 			chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
 		})
-		s.sessionId = id
-		const tools = exposure(s)
-		const snapshot = loadShortcodeSnapshot(tools.availableDefinitions!(), recipes, s)
-		for (const name of ["bring-forward", "terminate-session", "rest"])
-			expect(snapshot.recipes.map((r) => r.recipe.name)).not.toContain(name)
-		tools.setInlineActions!(snapshot.recipes)
-		expect(tools.inlineActionCorrection!("bring-forward")).toBeUndefined()
-		const listed = (await tools.execute("tools_list", { group: "inner-voice" })) as string
-		if (profile === "inner_thought") expect((JSON.parse(listed) as { status: string }).status).toBe("unknown_group")
-		else expect(listed).toContain("inner_thought_sessions")
+		s.sessionId = workerId
+		const worker = exposure(s)
 		for (const name of [
 			"inner_thought_return",
 			"inner_thought_terminate",
 			"inner_thought_source",
+			"display_set",
+			"display_attention",
 			"autonomy_rest",
 		]) {
-			expect(tools.availableDefinitions!().some((d) => d.type === "function" && d.function.name === name)).toBe(
-				false,
-			)
-			expect(listed).not.toContain(`"name":"${name}"`)
-			await expect(tools.execute(name, {})).rejects.toThrow("parent private session")
-			await expect(callBuiltinTool(name, {}, { profile, sessionId: id })).rejects.toThrow(
-				"parent private session",
-			)
+			expect(
+				worker.availableDefinitions!().some((tool) => tool.type === "function" && tool.function.name === name),
+			).toBe(false)
+			await expect(worker.execute(name, {})).rejects.toThrow()
 		}
 	},
 )
+
+it("honors explicit native presence and display permission overrides", async () => {
+	const s = scope("inner_autonomy")
+	for (const name of ["presence_write", "display_set", "display_attention"])
+		s.settings.toolPermissions!.profiles.inner_autonomy!.tools[name] = "deny"
+	const tools = exposure(s)
+	for (const name of ["presence_write", "display_set", "display_attention"]) {
+		expect(tools.visibleTools().some((tool) => tool.type === "function" && tool.function.name === name)).toBe(false)
+		await expect(tools.execute(name, {})).rejects.toThrow("denied")
+	}
+})
 it.each(["inner_thought", "inner_autonomy"] as const)(
 	"hides blocked native names, schemas, discovery matches and guessed execution for %s",
 	async (profile) => {
@@ -105,7 +100,7 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		expect(names).toContain("read_file")
 		expect(names).toContain("list_directory")
 		expect(names).toContain("memory_create")
-		for (const name of ["run_shell", "write_file", "generate_speech", "shortcode_recipes"]) {
+		for (const name of ["run_shell", "write_file", "generate_speech"]) {
 			expect(names).not.toContain(name)
 			const search = await tools.execute("tools_list", {
 				group: (
@@ -113,7 +108,6 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 						run_shell: "shell",
 						write_file: "files",
 						generate_speech: "voice",
-						shortcode_recipes: "shortcodes",
 					} as Record<string, string>
 				)[name],
 			})
@@ -123,34 +117,6 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		}
 	},
 )
-it("permits images only in self-directed time and never shows disallowed elements or their correction tools", () => {
-	const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
-	for (const profile of ["inner_thought", "inner_autonomy"] as const) {
-		const s = scope(profile),
-			tools = exposure(s)
-		const snapshot = loadShortcodeSnapshot(tools.availableDefinitions!(), recipes, s)
-		const names = snapshot.recipes.map((r) => r.recipe.name)
-		expect(names).not.toContain("speak")
-		expect(names).not.toContain("inner-thought")
-		expect(isToolAllowed(s.settings, profile, "generate_image")).toBe(profile === "inner_autonomy")
-		expect(names).not.toContain("rest")
-		expect(names).not.toContain("bring-forward")
-		tools.setInlineActions!(snapshot.recipes)
-		expect(tools.inlineActionCorrection!("speak")).toBeUndefined()
-	}
-})
-it("honors element-specific blacklist overrides", () => {
-	const s = scope("inner_autonomy")
-	s.settings.toolPermissions!.profiles.inner_autonomy!.shortcodes!.video = "deny"
-	const tools = exposure(s)
-	const result = loadShortcodeSnapshot(
-		tools.availableDefinitions!(),
-		new ShortcodeStore(join(appRoot(), "data", "shortcodes")),
-		s,
-	)
-	expect(result.recipes.map((r) => r.recipe.name)).not.toContain("video")
-	expect(isToolAllowed(s.settings, s.profile, "generate_image")).toBe(true)
-})
 it.each(["inner_thought", "inner_autonomy"] as const)(
 	"allows reviewed identity proposals in %s without granting filesystem writes, and honors an explicit blacklist",
 	async (profile) => {
@@ -183,28 +149,4 @@ it("allows editable media workflows while retaining capability permissions and r
 	)
 	appendFileSync(join(directory, "playbook.js"), "\n// changed\n")
 	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).not.toThrow()
-})
-
-it("keeps outward phone actions out of private directed thoughts and delegated workers", () => {
-	const recipes = new ShortcodeStore(join(appRoot(), "data", "shortcodes"))
-	for (const profile of ["inner_thought", "inner_autonomy"] as const) {
-		const s = scope(profile),
-			tools = exposure(s)
-		const names = loadShortcodeSnapshot(tools.availableDefinitions!(), recipes, s).recipes.map((r) => r.recipe.name)
-		for (const name of ["display", "attention"]) expect(names.includes(name)).toBe(profile === "inner_autonomy")
-		for (const name of ["display_set", "display_attention"])
-			expect(isToolAllowed(s.settings, profile, name)).toBe(profile === "inner_autonomy")
-		expect(isToolAllowed(s.settings, profile, "display_status")).toBe(true)
-		const workerId = `display-worker-${profile}`
-		fixtureSession(chatStore(), workerId)
-		chatStore().update(workerId, (chat) => {
-			chat.metadata.meta.system = { kind: "worker", ownerUserId: "clara", jobId: "branch", profile }
-		})
-		s.sessionId = workerId
-		const worker = exposure(s)
-		const workerNames = loadShortcodeSnapshot(worker.availableDefinitions!(), recipes, s).recipes.map(
-			(r) => r.recipe.name,
-		)
-		for (const name of ["display", "attention"]) expect(workerNames).not.toContain(name)
-	}
 })

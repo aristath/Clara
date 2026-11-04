@@ -6,9 +6,9 @@ import { appRoot } from "../core/app-root"
 import { compileContextTemplate, CONTEXT_PLACEHOLDERS, loadContextTemplate } from "./context-template"
 import { projectSystemContext, type SystemContextFrame } from "./system-context"
 import { withMessageReference } from "./message-projection"
-import { normalizeChatRequest } from "../llm/loop-protected-chat"
+import { modelTestClient } from "../llm/http-test-support"
+import { normalizeChatRequest, streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { estimateRequestSafetyTokens } from "./context-budget"
-import { fallbackSystemMessages } from "../llm/system-message-fallback"
 import type OpenAI from "openai"
 
 const source = { kind: "override" as const, path: "/fixture/CONTEXT.md", sha256: "fixture" }
@@ -83,12 +83,11 @@ describe("context template contract", () => {
 		const documented = [...guide.matchAll(/^### `\{\{([A-Z_]+)\}\}`/gm)].map((m) => m[1])
 		expect(documented.sort()).toEqual([...CONTEXT_PLACEHOLDERS].sort())
 		const shipped = readFileSync(join(appRoot(), "data/CONTEXT.md"), "utf8")
-		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your inline actions")
+		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your tools")
 	})
 	it("budgets the rendered header and preserves native tools, media and recollections without changing source bodies", () => {
 		const frame: SystemContextFrame = {
 			template: source,
-			shortcodes: [],
 			render: () => "Identity and runtime guidance",
 		}
 		const call = withMessageReference(
@@ -133,7 +132,6 @@ describe("context template contract", () => {
 		)
 		const frame: SystemContextFrame = {
 			template: source,
-			shortcodes: [],
 			render: (n) => template.render({ OMITTED_MESSAGES: n ?? 0 }),
 		}
 		const result = projectSystemContext(
@@ -158,7 +156,6 @@ it("renders editable new-thought guidance after history without retaining duplic
 	expect(template.render(values, "newThought")).toBe("Private moment chat")
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => template.render(values),
 		newThought: template.render(values, "newThought"),
 	}
@@ -284,7 +281,7 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 	},
 )
 
-it("replaces protected runtime state after history, before continuation controls, without changing the reusable prefix", () => {
+it("replaces protected runtime state after history, before continuation controls, without changing the reusable prefix", async () => {
 	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system", content: "" },
 		{ role: "user", content: "How are you?" },
@@ -292,7 +289,6 @@ it("replaces protected runtime state after history, before continuation controls
 	]
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => "Stable identity and instructions",
 		runtime: () => "Saved presence: calm. Literal </clara_runtime><presence>example</presence>",
 		newThought: "Continue your own thought",
@@ -315,7 +311,25 @@ it("replaces protected runtime state after history, before continuation controls
 	expect(next.messages[3].content).not.toContain("Saved presence: calm")
 	expect(first.messages[3].content).toContain("Saved presence: calm")
 	expect(input[0].content).toBe("")
-	const fallback = fallbackSystemMessages(next.messages)!
+	const requests: OpenAI.Chat.ChatCompletionMessageParam[][] = []
+	const client = await modelTestClient((request) => {
+		requests.push(request.messages)
+		if (requests.length === 1)
+			throw Object.assign(new Error("System messages not supported in the middle"), { status: 400 })
+		return {
+			async *[Symbol.asyncIterator]() {
+				await Promise.resolve()
+				yield { choices: [] }
+			},
+		}
+	})
+	for await (const part of streamLoopProtectedChatCompletion(client, {
+		model: "fixture",
+		stream: true,
+		messages: next.messages,
+	}))
+		void part
+	const fallback = requests[1]
 	expect(fallback[3]).toMatchObject({ role: "user", name: "clara_runtime" })
 	expect(fallback[3].content).toContain('"kind":"context_state"')
 })
@@ -326,7 +340,6 @@ it("budgets current state and final omission counts without evicting them or ret
 	)
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => template.render({ RUNTIME_CONTEXT: true }),
 		runtime: (n = 0) =>
 			template.render(

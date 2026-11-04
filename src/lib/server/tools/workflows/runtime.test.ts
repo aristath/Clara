@@ -1,3 +1,4 @@
+import { modelTestClient } from "../../llm/http-test-support"
 import { fixtureIteration } from "./test-support"
 import { isRuntimeObservation } from "@clara/shared"
 import { getToolJobStore } from "../jobs/runtime-store"
@@ -16,6 +17,7 @@ import { currentUserId } from "../../core/users"
 import type { MCPClientHandle } from "../../integrations/mcp"
 import type { ToolResult } from "../types"
 import { createRunToolExposure } from "../../chat/tool-exposure"
+let modelConnection: import("../../llm/native-request").ModelClient
 const mocks = vi.hoisted(() => ({
 	dir: "",
 	create: vi.fn(),
@@ -63,7 +65,7 @@ vi.mock("../../instructions/skills", async (original) => ({
 }))
 vi.mock("../../integrations/llm", async (original) => ({
 	...(await original<typeof import("../../integrations/llm")>()),
-	createLLMClient: () => ({ chat: { completions: { create: mocks.create } } }),
+	createLLMClient: () => modelConnection,
 	fetchModelContextWindow: () => Promise.resolve(262144),
 }))
 vi.mock("../../integrations/mcp-pool", () => ({
@@ -119,6 +121,7 @@ let service: typeof import("../jobs/service")
 let queue: typeof import("../../chat/message-queue")
 let runtime: typeof import("./runtime")
 beforeEach(async () => {
+	modelConnection = await modelTestClient(mocks.create)
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
 	requests.length = 0

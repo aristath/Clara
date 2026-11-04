@@ -43,7 +43,7 @@ the reader stays within 48px of the bottom. The context counter uses the smaller
 of the configured limit and the model's reported capacity when both are available.
 
 Message presentation reuses the existing UI's framework-independent helpers:
-reasoning/activity grouping, Markdown, shortcode receipts, tool status, canonical
+reasoning/activity grouping, Markdown, native tool receipts, tool status, canonical
 snapshot merging, steer splits, stream reconnection, visible read receipts, and
 the speech PCM decoder. Shared helpers remain the single implementation used by
 both UIs. The message component owns its DOM and preserves open disclosures,

@@ -1,10 +1,11 @@
+import { modelTestEndpoint } from "../llm/http-test-support"
 import { describe, expect, it, vi } from "vitest"
-import { addAliasModelContexts, fetchModelContextWindow, fetchRouterModelContexts } from "./llm"
+import { checkLLMHealth, fetchModelContextWindow } from "./llm"
 
 describe("LLM model contexts", () => {
 	it("discovers vision and context capabilities through aliases without hardcoding default", async () => {
 		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(
 				new Response(
 					JSON.stringify([
@@ -23,42 +24,22 @@ describe("LLM model contexts", () => {
 					]),
 				),
 			)
+		const endpoint = await modelTestEndpoint(async (url, init) =>
+			typeof url === "string" && url.endsWith("/v1/models") ? Response.json({ data: [] }) : fetchMock(url, init),
+		)
 		try {
-			const models = await fetchRouterModelContexts(
-				"http://capabilities.test/v1",
-				"local",
-				new AbortController().signal,
-			)
-			expect(models?.capabilities.default).toMatchObject({ multimodal: true, contextWindow: 262144 })
-			expect(models?.capabilities["plain-text"].multimodal).toBe(false)
-			expect(models?.capabilities.broken).toBeUndefined()
-			expect(models?.capabilities.cycle).toBeUndefined()
+			const models = await checkLLMHealth(endpoint, "local")
+			expect(models.modelCapabilities?.default).toMatchObject({ multimodal: true, contextWindow: 262144 })
+			expect(models.modelCapabilities?.["plain-text"]?.multimodal).toBe(false)
+			expect(models.modelCapabilities?.broken).toBeUndefined()
+			expect(models.modelCapabilities?.cycle).toBeUndefined()
 		} finally {
 			fetchMock.mockRestore()
 		}
 	})
-	it("projects physical model context windows through alias chains", () => {
-		expect(
-			addAliasModelContexts({ "qwen3.8-27b": 65_536 }, [
-				{ alias: "balanced", target: "qwen3.8-27b" },
-				{ alias: "default", target: "balanced" },
-			]),
-		).toEqual({ "qwen3.8-27b": 65_536, balanced: 65_536, default: 65_536 })
-	})
-
-	it("ignores broken and cyclic aliases", () => {
-		expect(
-			addAliasModelContexts({ physical: 8_192 }, [
-				{ alias: "a", target: "b" },
-				{ alias: "b", target: "a" },
-				{ alias: "missing", target: "gone" },
-			]),
-		).toEqual({ physical: 8_192 })
-	})
-
 	it("uses the last known model window when router metadata is temporarily unavailable", async () => {
 		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(
 				new Response(JSON.stringify([{ id: "cached-model", context: 131_072 }]), {
 					status: 200,
@@ -67,14 +48,11 @@ describe("LLM model contexts", () => {
 			)
 			.mockResolvedValueOnce(new Response("[]", { status: 200 }))
 			.mockRejectedValueOnce(new Error("router unavailable"))
+		const endpoint = await modelTestEndpoint(fetchMock)
 		try {
 			const signal = new AbortController().signal
-			expect(await fetchModelContextWindow("http://cache-test.invalid/v1", "local", "cached-model", signal)).toBe(
-				131_072,
-			)
-			expect(await fetchModelContextWindow("http://cache-test.invalid/v1", "local", "cached-model", signal)).toBe(
-				131_072,
-			)
+			expect(await fetchModelContextWindow(endpoint, "local", "cached-model", signal)).toBe(131_072)
+			expect(await fetchModelContextWindow(endpoint, "local", "cached-model", signal)).toBe(131_072)
 		} finally {
 			fetchMock.mockRestore()
 		}
@@ -82,49 +60,24 @@ describe("LLM model contexts", () => {
 
 	it("invalidates a cached window when an authoritative response drops the model", async () => {
 		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "removed-model", context: 65_536 }])))
 			.mockResolvedValueOnce(new Response("[]"))
 			.mockResolvedValueOnce(new Response("[]"))
 			.mockResolvedValueOnce(new Response("[]"))
+		const endpoint = await modelTestEndpoint(fetchMock)
 		try {
 			const signal = new AbortController().signal
-			expect(
-				await fetchModelContextWindow("http://removed-cache.invalid/v1", "local", "removed-model", signal),
-			).toBe(65_536)
-			expect(
-				await fetchModelContextWindow("http://removed-cache.invalid/v1", "local", "removed-model", signal),
-			).toBeUndefined()
+			expect(await fetchModelContextWindow(endpoint, "local", "removed-model", signal)).toBe(65_536)
+			expect(await fetchModelContextWindow(endpoint, "local", "removed-model", signal)).toBeUndefined()
 		} finally {
 			fetchMock.mockRestore()
-		}
-	})
-
-	it("expires a cached window instead of trusting stale capacity indefinitely", async () => {
-		const now = vi.spyOn(Date, "now").mockReturnValue(1_000)
-		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
-			.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "expired-model", context: 262_144 }])))
-			.mockResolvedValueOnce(new Response("[]"))
-			.mockRejectedValueOnce(new Error("router unavailable"))
-		try {
-			const signal = new AbortController().signal
-			expect(
-				await fetchModelContextWindow("http://expired-cache.invalid/v1", "local", "expired-model", signal),
-			).toBe(262_144)
-			now.mockReturnValue(61_001)
-			expect(
-				await fetchModelContextWindow("http://expired-cache.invalid/v1", "local", "expired-model", signal),
-			).toBeUndefined()
-		} finally {
-			fetchMock.mockRestore()
-			now.mockRestore()
 		}
 	})
 
 	it("bounds metadata discovery when the router never responds", async () => {
 		let fetchSignal: AbortSignal | undefined
-		const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(
 			(_input, init) =>
 				new Promise<Response>((_resolve, reject) => {
 					fetchSignal = init?.signal as AbortSignal | undefined
@@ -140,17 +93,12 @@ describe("LLM model contexts", () => {
 					)
 				}),
 		)
+		const endpoint = await modelTestEndpoint(fetchMock)
 		try {
 			await expect(
-				fetchModelContextWindow(
-					"http://hung-metadata.invalid/v1",
-					"local",
-					"hung-model",
-					new AbortController().signal,
-					5,
-				),
+				fetchModelContextWindow(endpoint, "local", "hung-model", new AbortController().signal, 5),
 			).resolves.toBeUndefined()
-			expect(fetchSignal?.aborted).toBe(true)
+			await vi.waitFor(() => expect(fetchSignal?.aborted).toBe(true))
 		} finally {
 			fetchMock.mockRestore()
 		}
@@ -158,19 +106,15 @@ describe("LLM model contexts", () => {
 
 	it("discovers context capacity from an OpenAI-compatible model descriptor", async () => {
 		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(new Response("not found", { status: 404 }))
 			.mockResolvedValueOnce(new Response(JSON.stringify({ id: "generic-model", max_model_len: 49_152 })))
+		const endpoint = await modelTestEndpoint(fetchMock)
 		try {
 			await expect(
-				fetchModelContextWindow(
-					"http://generic-provider.invalid/v1",
-					"secret",
-					"generic-model",
-					new AbortController().signal,
-				),
+				fetchModelContextWindow(endpoint, "secret", "generic-model", new AbortController().signal),
 			).resolves.toBe(49_152)
-			expect(fetchMock.mock.calls[1]?.[0]).toBe("http://generic-provider.invalid/v1/models/generic-model")
+			expect(fetchMock.mock.calls[1]?.[0]).toBe("http://fixture/v1/models/generic-model")
 		} finally {
 			fetchMock.mockRestore()
 		}
@@ -178,17 +122,13 @@ describe("LLM model contexts", () => {
 
 	it("returns unknown when a compatible descriptor has no capacity field", async () => {
 		const fetchMock = vi
-			.spyOn(globalThis, "fetch")
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(new Response("not found", { status: 404 }))
 			.mockResolvedValueOnce(new Response(JSON.stringify({ id: "opaque-model" })))
+		const endpoint = await modelTestEndpoint(fetchMock)
 		try {
 			await expect(
-				fetchModelContextWindow(
-					"http://opaque.invalid/v1",
-					"local",
-					"opaque-model",
-					new AbortController().signal,
-				),
+				fetchModelContextWindow(endpoint, "local", "opaque-model", new AbortController().signal),
 			).resolves.toBeUndefined()
 		} finally {
 			fetchMock.mockRestore()

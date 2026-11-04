@@ -7,7 +7,6 @@
 	},
 	"services": {
 		"ttsBaseUrl": "http://127.0.0.1:8898",
-		"imageBaseUrl": "http://127.0.0.1:1234",
 		"videoBaseUrl": "http://127.0.0.1:8896",
 		"gpuRouterUrl": "http://127.0.0.1:8080",
 		"inferenceGpuReleaseUrl": ""
@@ -16,7 +15,8 @@
 		"ffmpeg": "/var/home/aristath/.local/lib/clara-media/bin/ffmpeg",
 		"ffprobe": "ffprobe",
 		"imageTimeoutMs": 1800000,
-		"ttsTimeoutMs": 900000
+		"ttsTimeoutMs": 900000,
+		"imageStores": ["~/clara-media-cuda/image", "~/clara-media-cuda/krea", "~/qwen-image21-b60/int8-comfy"]
 	},
 	"autonomy": {
 		"topicArchiveDays": 3

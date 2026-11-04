@@ -1,0 +1,69 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestServerAdmitsCancellationBeforeDispatch(t *testing.T) {
+	r, _, _ := fixtureRuntime(t)
+	s := NewServer(context.Background())
+	s.r = r
+	defer s.Close()
+	job := s.Accept([]byte(`{"id":1,"request":{"op":"inputs","requestId":"probe"}}`))
+	s.Accept([]byte(`{"id":2,"request":{"op":"cancel","requestId":"probe"}}`))()
+	var reply struct {
+		ID    int `json:"id"`
+		Reply struct {
+			Value struct {
+				Error  string `json:"error"`
+				Status int    `json:"status"`
+			} `json:"value"`
+		} `json:"reply"`
+	}
+	if err := json.Unmarshal(job(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.ID != 1 || reply.Reply.Value.Error == "" || reply.Reply.Value.Status != 0 {
+		t.Fatalf("cancel overtook registration: %#v", reply)
+	}
+	if got := s.Accept([]byte(`{"id":3,"request":{"op":"state"}}`))(); len(got) == 0 {
+		t.Fatal("owner stopped serving after a canceled operation")
+	}
+}
+
+func TestServerSerializesDevicesAndScopedLevels(t *testing.T) {
+	r, fixture, _ := fixtureRuntime(t)
+	r.SetInputUsers([]string{"alice"})
+	s := NewServer(context.Background())
+	s.r = r
+	defer s.Close()
+	for _, op := range []string{"inputs", "outputs", "levels", "state"} {
+		request, _ := json.Marshal(map[string]any{"id": 1, "request": map[string]any{"op": op, "userId": "alice"}})
+		var envelope struct {
+			Reply struct {
+				Value map[string]any `json:"value"`
+			} `json:"reply"`
+		}
+		if err := json.Unmarshal(s.Accept(request)(), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if err := envelope.Reply.Value["error"]; err != nil {
+			t.Fatalf("%s failed: %v", op, err)
+		}
+		result := envelope.Reply.Value["result"]
+		if op == "inputs" || op == "outputs" {
+			if !reflect.DeepEqual(result, fixture[op]) {
+				t.Fatalf("%s wire contract differs: %#v", op, result)
+			}
+		}
+		if op == "levels" {
+			level := result.(map[string]any)["input"].(map[string]any)["alice"].(map[string]any)
+			if level["peak"] != float64(0) || level["available"] != false {
+				t.Fatalf("scoped level differs: %#v", level)
+			}
+		}
+	}
+}

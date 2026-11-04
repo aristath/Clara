@@ -1,3 +1,4 @@
+import type { ModelClient } from "../llm/native-request"
 import {
 	projectSystemContext,
 	prepareSystemContext,
@@ -72,7 +73,7 @@ export interface ChatExecutionContext {
 	effectiveTemperature: number | undefined
 	effectiveReasoningEffort?: string
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
-	client: OpenAI
+	client: ModelClient
 	mcpLease: MCPPoolLease
 	toolContext: ToolContext
 	toolPermissionScope: ToolPermissionScope

@@ -1,25 +1,23 @@
 import { pendingReadTokens, publicReplyToken } from "./read-state"
 import { resolveChatBrain, type ChatBrain } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { clearQueueRecords, queueQuery } from "./queue-store"
-import { error } from "../http-kit"
 import { hasRunningChatRun } from "./run-state"
 import { chatStore } from "./file-store"
 import {
 	displayText,
-	normalizeContent,
 	parseStoredContent,
 	messageHasContent,
 	type MessageContent,
 	type MessageRole,
 } from "$lib/types/chat"
-import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
+import { repairPendingChatTitles } from "./titles"
 import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError, parseSessionMetadata } from "./privacy"
 import { isInternalSessionMetadata, isAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings } from "./voice-settings"
 import type { VoiceListeningMode } from "@clara/shared"
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
 import { abortChatRun, getActiveOrRecentChatRun } from "./run-state"
+import { mutateConversation } from "./mutation-engine.ts"
 export interface SessionRow {
 	id: string
 	name: string
@@ -115,20 +113,8 @@ export function chatSessionIsLocked(id: string): boolean {
 
 export function createChatSession(name: unknown): SessionRow {
 	const store = chatStore()
-	const id = crypto.randomUUID(),
-		now = Date.now()
-	const explicitName = typeof name === "string" ? name.trim() : ""
-	store.create({
-		format: 2,
-		id,
-		name: explicitName || EMPTY_CHAT_TITLE,
-		name_source: explicitName ? "manual" : "pending",
-		created_at: now,
-		updated_at: now,
-		agent_id: null,
-		archived_at: null,
-		meta: {},
-	})
+	const id = crypto.randomUUID()
+	mutateConversation(store, "create", { sessionId: id, name })
 	return store.session(id)!
 }
 export function getChatSession(id: string): SessionRow | null {
@@ -159,64 +145,16 @@ export function updateChatSession(
 		sessionIsLocked(existing)
 	)
 		throw new SessionLockedError()
-	if (
-		changes.listening_mode &&
-		changes.listening_mode !== "disabled" &&
-		(changes.archived === true || (existing.archived_at && changes.archived !== false))
-	)
-		throw new Error("Unarchive this chat before enabling listening")
-	const now = Date.now()
-	const changed: ReturnType<typeof store.list> = []
-	const previous = store.read(id)!
-	try {
-		store.update(id, (chat) => {
-			const meta = chat.metadata
-			if (changes.name !== undefined) {
-				const name = changes.name.trim()
-				const firstUser = chat.messages.find((message) => message.role === "user")
-				meta.name = name || (firstUser ? fallbackChatTitle(displayText(firstUser.content)) : EMPTY_CHAT_TITLE)
-				meta.name_source = name ? "manual" : firstUser ? "fallback" : "pending"
-			}
-			if (changes.agent_id !== undefined) meta.agent_id = changes.agent_id
-			if (changes.archived !== undefined) meta.archived_at = changes.archived ? now : null
-			if (changes.listening_mode !== undefined) meta.meta.listening_mode = changes.listening_mode
-			if (changes.advanced_tools_enabled !== undefined)
-				meta.meta.advanced_tools_enabled = changes.advanced_tools_enabled
-			if (changes.reasoning_effort !== undefined) meta.meta.reasoning_effort = changes.reasoning_effort
-			if (changes.chat_brain !== undefined) meta.meta.chat_brain = changes.chat_brain
-			if (changes.archived === true) meta.meta.listening_mode = "disabled"
-			meta.updated_at = now
-		})
-		changed.push(previous)
-		if (changes.listening_mode && changes.listening_mode !== "disabled") {
-			for (const other of store.list()) {
-				if (
-					other.metadata.id === id ||
-					!["wake", "always-on"].includes(String(other.metadata.meta.listening_mode))
-				)
-					continue
-				const original = structuredClone(other)
-				other.metadata.meta.listening_mode = "disabled"
-				other.metadata.updated_at = now
-				store.write(other)
-				changed.push(original)
-			}
-		}
-	} catch (error) {
-		for (const original of changed.reverse()) store.write(original)
-		throw error
-	}
+	if (!mutateConversation(store, "session-update", { sessionId: id, changes })) return null
 
 	return getChatSession(id)
 }
 export function deleteChatSession(id: string): boolean {
 	if (!getChatSession(id)) return false
-	clearQueueRecords(id)
-	const jobs = stopConversationRun(id)
+	if (!chatStore().delete(id)) return false
 	lockSession(id, chatStore(), false)
-	const removed = chatStore().delete(id)
-	cancelConversationJobs(jobs)
-	return removed
+	cancelConversationJobs(stopConversationRun(id))
+	return true
 }
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
 	let pending: Record<string, string> = {}
@@ -241,60 +179,18 @@ export function replaceChatMessages(
 	expectedLastMessageId?: number | null,
 ): boolean {
 	if (!getChatSession(sessionId)) return false
-	if (hasRunningChatRun(sessionId)) error(409, "Stop the active reply before editing this conversation")
-	const store = chatStore(),
-		now = Date.now()
-	const previous = store.messages(sessionId)
-	if (expectedLastMessageId !== undefined && (previous.at(-1)?.id ?? null) !== expectedLastMessageId)
-		error(409, "Conversation changed; refresh it before editing")
-	let matchingPrefix = true
-	const replacement = messages.map((message, index) => {
-		const original = previous[index]
-		const content = normalizeContent(message.content)
-		if (message.id !== undefined) {
-			if (!matchingPrefix || original?.id !== message.id || original.role !== message.role)
-				error(409, "Retained messages changed; refresh the conversation before editing")
-			// The client retains this row. Preserve newer background results and all metadata.
-			return original
-		}
-		if (
-			matchingPrefix &&
-			original?.role === message.role &&
-			JSON.stringify(original.content) === JSON.stringify(content)
-		)
-			return original
-		matchingPrefix = false
-		return {
-			id: store.nextMessageId(),
-			session_id: sessionId,
-			role: message.role,
-			content,
-			created_at: now,
-			state: "final" as const,
-			finalized_at: now,
-		}
+	return mutateConversation(chatStore(), "replace", {
+		sessionId,
+		messages,
+		expectedLastMessageId,
+		running: hasRunningChatRun(sessionId),
+		foreground: true,
 	})
-	const queueCutoff = queueQuery<number>("cutoff", { sessionId })
-	store.update(sessionId, (chat) => {
-		chat.messages = replacement
-		// Commit invalidation with the transcript, including recovery after a crash before receipt cleanup.
-		chat.metadata.meta.history_queue_cutoff = queueCutoff
-		chat.metadata.updated_at = now
-	})
-	const firstUser = messages.find((message) => message.role === "user")
-	if (firstUser) assignFallbackChatTitle(store, sessionId, firstUser.content)
-	return true
 }
 export function deleteChatMessages(sessionId: string): boolean {
 	if (!getChatSession(sessionId)) return false
-	clearQueueRecords(sessionId)
-	const jobs = stopConversationRun(sessionId)
-	chatStore().update(sessionId, (chat) => {
-		chat.messages = []
-		delete chat.metadata.meta.chat_queue
-		chat.metadata.updated_at = Date.now()
-	})
-	cancelConversationJobs(jobs)
+	if (!mutateConversation(chatStore(), "clear", { sessionId, foreground: true })) return false
+	cancelConversationJobs(stopConversationRun(sessionId))
 	return true
 }
 
@@ -303,7 +199,11 @@ function stopConversationRun(sessionId: string): string[] {
 	if (run?.status === "running") abortChatRun(run)
 	return getToolJobStore()
 		.sessionJobs(sessionId)
-		.filter((job) => ["queued", "running", "pending"].includes(job.status))
+		.filter(
+			(job) =>
+				["queued", "running", "pending"].includes(job.status) &&
+				(run?.status !== "running" || job.owner.runId !== run.id),
+		)
 		.map((job) => job.id)
 }
 function cancelConversationJobs(ids: string[]): void {
@@ -317,9 +217,8 @@ export function appendChatMessage(
 	role: MessageRole,
 	content: unknown,
 ): { id: number; created_at: number } | null {
-	const message = chatStore().appendMessage(sessionId, role, content)
+	const message = chatStore().appendMessage(sessionId, role, content, { fallbackTitle: true })
 	if (!message) return null
-	if (role === "user") assignFallbackChatTitle(chatStore(), sessionId, content)
 	return { id: message.id, created_at: message.created_at }
 }
 export function getSessionReactions(sessionId: string): Record<number, string> | null {
@@ -332,23 +231,11 @@ export function getSessionReactions(sessionId: string): Record<number, string> |
 	)
 }
 export function getMessageReaction(messageId: number): { type: string } | null {
-	const value = chatStore().findMessage(messageId)?.message.reaction
-	return value ? { type: value } : null
+	return mutateConversation(chatStore(), "reaction-read", { messageId })
 }
 export function setMessageReaction(messageId: number, type: string): boolean {
-	const found = chatStore().findMessage(messageId)
-	if (!found) return false
-	chatStore().updateMessage(found.chat.metadata.id, messageId, (message) => {
-		message.reaction = type
-		message.reaction_created_at = Date.now()
-		message.reaction_processed = false
-	})
-	return true
+	return mutateConversation(chatStore(), "reaction", { messageId, type })
 }
 export function deleteMessageReaction(messageId: number): void {
-	const found = chatStore().findMessage(messageId)
-	if (found)
-		chatStore().updateMessage(found.chat.metadata.id, messageId, (message) => {
-			delete message.reaction
-		})
+	mutateConversation(chatStore(), "reaction", { messageId, remove: true })
 }

@@ -30,6 +30,7 @@ export function postUserNotification(
 			{
 				command: "post",
 				directory: files.directory,
+				observed: files.historyRevision(SYSTEM_NOTIFICATIONS_SESSION_ID),
 				message: input.message,
 				readToken: publicReplyToken({
 					role: "assistant",

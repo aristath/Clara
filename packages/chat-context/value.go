@@ -84,7 +84,7 @@ func runtimeObservation(m *Object) bool {
 		return false
 	}
 	switch name {
-	case "clara_runtime", "clara_recovery", "shortcode_receipt", "recalled_memory", "clara_inner_reflection":
+	case "clara_runtime", "clara_recovery", "recalled_memory", "clara_inner_reflection":
 		return true
 	}
 	return false

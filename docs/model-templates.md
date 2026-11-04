@@ -40,17 +40,13 @@ reasoning and tool formatting unless intentionally testing a change.
 If an ordinary chat turn ends with only reasoning or an empty response, Clara
 keeps the reasoning separate and retries once with thinking disabled to obtain a
 visible answer. A second missing answer is reported as an error, rather than a
-completed reply. Private thoughts, background work and completed inline actions
+completed reply. Private thoughts and background work
 can still finish silently; tool calls continue through the normal tool loop.
 
-The deployed Qwen template copies put Clara's context, beginning with SOUL and her
-inline actions, before a concise native-tool appendix. The appendix describes only
-the available native schemas and their call syntax. The preference for matching
-inline actions lives in `CONTEXT.md`, alongside their generated definitions; keep
-that behavioural guidance there rather than duplicating it in model templates.
-Native discovery and calls remain available for operations the elements do not
-cover. Changing this presentation does not change the model's training or guarantee
-which mechanism it will choose.
+The deployed Qwen template copies put Clara's context, beginning with SOUL,
+before a concise native-tool appendix. The appendix describes the available
+schemas and their call syntax. Behavioral guidance belongs in CONTEXT.md;
+preserve model protocol delimiters when editing a template.
 
 The authenticated `/api/settings/model-templates` endpoint lists models and reads
 copies with GET (`?model=ID`). POST saves `{model, template, enabled, revision}` or

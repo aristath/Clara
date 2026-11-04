@@ -1,7 +1,7 @@
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { closeJobFiles } from "../tools/jobs/files"
 import { chatStore } from "./file-store"
-import { fixtureSession } from "./file-test-support"
+import { fixtureSession, toolResultRecords } from "./file-test-support"
 import { queueChatMessage } from "./message-queue"
 import { clearQueueRecords } from "./queue-store"
 import { textContent } from "@clara/shared"
@@ -14,8 +14,6 @@ import {
 	materializeToolResult,
 	pageToolResult,
 	readStoredToolResult,
-	storedToolResultResponse,
-	toolResultRecords,
 } from "./tool-result-files"
 const roots: string[] = []
 afterEach(() => {
@@ -139,8 +137,10 @@ describe("file-owned tool results", () => {
 		}
 		expect(recovered).toBe(content)
 	})
-	it("labels result pages with their durable ID", () => {
-		expect(storedToolResultResponse("result-1", "hello", 1, 2)).toEqual({
+	it("labels result pages with their durable ID", async () => {
+		const { root, input, options } = fixture()
+		materializeToolResult({ ...input, result: "hello" }, { ...options, id: () => "result-1" })
+		expect(await readStoredToolResult("result-1", "s1", undefined, root, 1, 2)).toEqual({
 			ok: true,
 			text: "el",
 			data: { resultId: "result-1", offset: 1, endOffset: 3, totalCharacters: 5, nextOffset: 3 },

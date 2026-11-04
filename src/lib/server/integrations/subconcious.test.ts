@@ -1,9 +1,11 @@
+import { modelTestEndpoint } from "../llm/http-test-support"
 import runtime from "../core/runtime-config"
 const originalReleaseUrl = runtime.services.inferenceGpuReleaseUrl
 import { afterEach, expect, it, vi } from "vitest"
 import { callSubconcious, releaseGpuForMedia } from "./subconcious"
+const fixture = vi.hoisted(() => ({ baseURL: "" }))
 vi.mock("../core/settings", () => ({
-	loadSettings: () => Promise.resolve({ llmBaseUrl: "http://router.test/v1", llmApiKey: "test-key" }),
+	loadSettings: () => Promise.resolve({ llmBaseUrl: fixture.baseURL, llmApiKey: "test-key" }),
 }))
 afterEach(() => {
 	runtime.services.inferenceGpuReleaseUrl = originalReleaseUrl
@@ -17,7 +19,7 @@ it("keeps mechanical inference bare with explicit caller controls, independent o
 			choices: [{ message: { content: "A gist", reasoning: "Reasoning" }, finish_reason: "length" }],
 		}),
 	)
-	vi.stubGlobal("fetch", fetch)
+	fixture.baseURL = await modelTestEndpoint(fetch)
 	const result = await callSubconcious({
 		prompt: "Summarize this",
 		model: "chosen",
@@ -47,8 +49,7 @@ it("keeps mechanical inference bare with explicit caller controls, independent o
 it.each(["prose", "name,score\nAlex,7", '{"unfinished":', "", "x".repeat(300000)])(
 	"preserves raw text output",
 	async (output) => {
-		vi.stubGlobal(
-			"fetch",
+		fixture.baseURL = await modelTestEndpoint(
 			vi
 				.fn()
 				.mockResolvedValue(
@@ -60,7 +61,7 @@ it.each(["prose", "name,score\nAlex,7", '{"unfinished":', "", "x".repeat(300000)
 )
 it.each([409, 422, 502])("reports HTTP %i without retrying", async (status) => {
 	const fetch = vi.fn().mockResolvedValue(new Response("failed", { status }))
-	vi.stubGlobal("fetch", fetch)
+	fixture.baseURL = await modelTestEndpoint(fetch)
 	await expect(callSubconcious({ prompt: "Task" })).rejects.toThrow(String(status))
 	expect(fetch).toHaveBeenCalledOnce()
 })
@@ -73,14 +74,14 @@ it("does not start cancelled work and forwards cancellation during inference", a
 					options.signal!.addEventListener("abort", () => reject(new Error("cancelled")), { once: true }),
 				),
 		)
-	vi.stubGlobal("fetch", fetch)
+	fixture.baseURL = await modelTestEndpoint(fetch)
 	const stopped = AbortSignal.abort(new Error("cancelled"))
 	await expect(callSubconcious({ prompt: "Task" }, stopped)).rejects.toThrow("cancelled")
 	expect(fetch).not.toHaveBeenCalled()
 	const controller = new AbortController()
 	const pending = callSubconcious({ prompt: "Task" }, controller.signal)
 	await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
-	controller.abort()
+	controller.abort(new Error("cancelled"))
 	await expect(pending).rejects.toThrow("cancelled")
 })
 it("requests only the configured idle GPU release endpoint", async () => {

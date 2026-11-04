@@ -1,5 +1,54 @@
 # Standalone Markdown memory engine integration
 
+## sōngyā MCP
+
+Clara also builds the independent [sōngyā engine](https://github.com/aristath/songya)
+from the version pinned in `tools/go.mod`. It is a separate stdio MCP server;
+the existing memory engine, tools, recall, and background processing continue
+unchanged. This registration does not import records or define how Clara should
+use sōngyā.
+
+After building Clara, register it on the target host:
+
+```sh
+npm run songya:configure
+```
+
+This preserves other settings and MCP registrations, and adds `songya` with
+the built `.bin/songya-mcp` executable. Its new store defaults to
+`~/.clara/memory`, separate from existing memory collections. An explicit store
+can be supplied as `npm run songya:configure -- /absolute/path/to/store`;
+rerunning without a path retains the registered store. Restart Clara to load the
+registration. Its tools appear under the names `mcp__songya__…`.
+
+MCP results retain structured data alongside text summaries, including saved IDs, prose, connections, diagnostics, and continuation offsets.
+`save_memory` accepts `text`, optional `time`, and named `entities`/`topics`;
+Songya creates or reuses identities and links them automatically. Dedicated
+`save_entity`, `save_topic` and `save_story` tools handle the other records.
+Clara forwards its stable tool invocation ID in MCP metadata, so retries do
+not require a key in model arguments. Discovery states the current user that
+Clara supplies automatically.
+
+Memories hold experiences, facts, preferences and growing histories, linked to
+all relevant entities. Entities carry brief identifying descriptions. Enrich a
+memory with its `id` and `append`; omitted connections stay intact. Find an
+entity's memories with `search_memory` using `kind:"memories"` and `related_to`.
+Explicit `relations` lists replace connections; omission preserves them and `[]`
+clears them. Targets accept existing IDs or entity names, resolved within the
+same durable write.
+
+sōngyā memories and stories require a `user` field; entities and topics are shared
+across users. Clara supplies the current user on sōngyā calls that accept `user`
+when no value was supplied. An explicit user or `user:"all"` is preserved; any
+caller can select anyone. This is filtering, with no added permissions layer.
+New memories/stories default to that user; an explicit `metadata.user`
+overrides the default. Existing records keep their user unless explicitly changed.
+Splits inherit ownership, and merges inherit it when all sources share a user;
+cross-user merges require an explicit output user. Nothing assigns users to old
+records or migrates existing memory collections.
+
+## Existing memory integration
+
 This is a developer/operator reference. Clara uses the exact model-facing
 operations in [memory](memory.md), without constructing storage documents,
 managing indexes, or invoking this binary herself during normal conversation.

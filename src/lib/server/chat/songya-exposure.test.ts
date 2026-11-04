@@ -1,0 +1,87 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { expect, it } from "vitest"
+import { runWithUserContext } from "../core/users"
+import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
+import { callMCPToolByRawName } from "../integrations/mcp"
+import { toolResultToText } from "../tools/types"
+import { createRunToolExposure } from "./tool-exposure"
+
+it("delivers Songya guidance and saves its direct example through Clara's actual MCP interface", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "clara-songya-"))
+	const config = { name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", directory] }
+	const lease = await acquireMcpPool([config])
+	try {
+		const exposure = createRunToolExposure({ mcpLease: lease, mcpServers: [config] })
+		const discovered = JSON.parse(
+			toolResultToText(
+				await runWithUserContext("ari", () => exposure.execute("tools_list", { group: "mcp:songya" })),
+			),
+		) as { status: string; instructions: { text: string }[] }
+		expect(discovered.status).toBe("listed")
+		const guide = discovered.instructions[0].text
+		expect(guide).toContain('Clara supplies user "ari" automatically')
+		const bob = JSON.parse(
+			toolResultToText(
+				await runWithUserContext("bob", () => exposure.execute("tools_list", { group: "mcp:songya" })),
+			),
+		) as { instructions: { text: string }[] }
+		expect(bob.instructions[0].text).toContain('Clara supplies user "bob" automatically')
+		expect(bob.instructions[0].text).not.toContain('Clara supplies user "ari" automatically')
+		expect(guide).toContain("Entity descriptions briefly identify")
+		expect(guide).toContain("preferences and history")
+		const tools = exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function] : []))
+		for (const name of ["save_memory", "save_entity", "save_topic", "save_story", "organize_memory"]) {
+			const tool = tools.find((tool) => tool.name === `mcp__songya__${name}`)!
+			expect(tool).toBeDefined()
+			for (const technical of ['"changes"', '"ref"', '"revision"', '"key"'])
+				expect(JSON.stringify(tool.parameters)).not.toContain(technical)
+		}
+		const example = JSON.parse(guide.split("save_memory(")[1].split(")\n")[0]) as Record<string, unknown> & {
+			text: string
+		}
+		const decode = <T>(result: Parameters<typeof toolResultToText>[0]): T => {
+			const text = toolResultToText(result)
+			const envelope = JSON.parse(text.slice(text.indexOf("{"))) as { status: string; data: T }
+			expect(envelope.status).toBe("ok")
+			return envelope.data
+		}
+		const saved = decode<{ status: string; id: string; entities: { id: string; name: string }[] }>(
+			await runWithUserContext("ari", () => exposure.execute("mcp__songya__save_memory", example)),
+		)
+		expect(saved.status).toBe("committed")
+		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["Alex Morgan", "Cedar Café", "Sam Lee"])
+		const read = decode<{ text: string }>(await exposure.execute("mcp__songya__read_memory", { id: saved.id }))
+		expect(read.text).toContain("user: ari")
+		for (const entity of saved.entities) expect(read.text).toContain(entity.id)
+		expect(read.text).toContain(example.text)
+		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
+
+		// Retries use Clara's invocation metadata; the model never supplies a key.
+		const capture = (invocationId: string) =>
+			runWithUserContext("ari", async () =>
+				decode<{ id: string; entities: { id: string }[] }>(
+					await callMCPToolByRawName(
+						lease.handles()[0],
+						"save_memory",
+						example,
+						undefined,
+						undefined,
+						invocationId,
+					),
+				),
+			)
+		const first = await capture("run:call")
+		const retry = await capture("run:call")
+		const next = await capture("run:next")
+		expect(retry.id).toBe(first.id)
+		expect(next.id).not.toBe(first.id)
+		expect(retry.entities).toEqual(first.entities)
+		expect(next.entities).toEqual(first.entities)
+	} finally {
+		await lease.release()
+		await shutdownPool()
+		rmSync(directory, { recursive: true, force: true })
+	}
+}, 15_000)

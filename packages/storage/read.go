@@ -43,6 +43,17 @@ func ReadRange(path string, offset, length int64) ([]byte, error) {
 // ReadRegularFile never follows a file or parent-directory symlink, or blocks
 // opening a special file. Missing and unavailable files retain their errno.
 func ReadRegularFile(path string) ([]byte, error) {
+	f, err := OpenRegularFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+// OpenRegularFile provides the same private-file policy for streaming readers.
+// The caller owns closing the returned descriptor.
+func OpenRegularFile(path string) (*os.File, error) {
 	if err := RealDirectory(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
@@ -51,15 +62,16 @@ func ReadRegularFile(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
+		f.Close()
 		return nil, ErrNotRegular
 	}
-	return io.ReadAll(f)
+	return f, nil
 }
 
 func ReadDirectory(path string) ([]os.DirEntry, error) {

@@ -5,7 +5,6 @@ import { isRuntimeObservation } from "@clara/shared"
 import { projectSystemContext } from "./system-context"
 import { loadRecollections } from "../memory/context"
 import { messageReference } from "./message-projection"
-import { executeShortcode } from "../shortcodes/runtime"
 import { innerObservations, thoughtState } from "../inner-voice/store"
 import { isInnerThoughtMetadata, parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatStore } from "./file-store"
@@ -123,7 +122,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		})
 
 		let tools = initialTools
-		const continuedResults = new Set<string>()
 		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const resultBudget = resultContextBudget(effectiveContextWindow)
 		const systemMessages = [...baseSystemMessages]
@@ -197,7 +195,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let toolIntentCorrections = 0
 		let finalResponseRecovery = false
 		let hasVisibleResponse = false
-		let completedInlineActions = false
 		let executedToolCalls = false
 		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
 		if (toolIntentGuard.enabled && userMessageText) {
@@ -221,9 +218,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let iterations = 0
 		let pendingFailureIds: number[] = []
 		while (true) {
-			if (run.steeringQueue.length) {
-				continuedResults.clear()
-			}
 			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
 			if (signal.aborted) {
 				emitChatActivity(run, "chat.cancelled")
@@ -268,7 +262,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				newThought = false
 				finalResponseRecovery = false
 				hasVisibleResponse = false
-				completedInlineActions = false
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
@@ -401,42 +394,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				turn = await streamAssistantTurn({
 					subconsciousModel: context.subconsciousModel,
 					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
-					shortcodes: contextFrame.shortcodes,
 					template: contextFrame.template,
-					retryMessages: (observations) =>
-						projectSystemContext(
-							{
-								...contextFrame,
-								render: (omitted = 0) => contextFrame.render(projected.omittedMessages + omitted),
-								runtime: contextFrame.runtime
-									? (omitted = 0) => contextFrame.runtime!(projected.omittedMessages + omitted)
-									: undefined,
-							},
-							[...projected.sourceMessages, ...observations],
-							{
-								...selectionOptions,
-								recollections,
-								protectedMessages: [...selectionOptions.protectedMessages, ...observations],
-							},
-						).messages,
-					onShortcode: async (invocation, attempt, plan) => {
-						const result = await executeShortcode(invocation, {
-							generationAttempt: attempt,
-							plan,
-							run,
-							requestIndex,
-							workspace,
-							toolExposure,
-							maxContextBytes: resultContextBudget(activeContextWindow),
-							acceptedJobIds: [...acceptedJobIds],
-							continuation: { ...context.continuation, agentId, temperature, maxTokens },
-						})
-						const key = result.continuationKey
-						if (!result.continue || !key) return result
-						if (continuedResults.has(key)) return { ...result, continue: false }
-						continuedResults.add(key)
-						return result
-					},
 					run,
 					client,
 					requestIndex,
@@ -467,12 +425,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
 			])
 			hasVisibleResponse ||= visibleAssistantContent(turn.emittedContent ?? turn.assistantContent).length > 0
-			if (turn.shortcodeMessages?.length) {
-				executedToolCalls = true
-				completedInlineActions = true
-			}
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
-			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
+			const observations = currentMessages.flatMap((message) =>
 				(message.role === "tool" ||
 					isRuntimeObservation(message) ||
 					pendingTransientMessages.includes(message)) &&
@@ -492,31 +446,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages = []
 			tokenSeq = turn.tokenSeq
 			if (turn.toolCalls.length === 0) {
-				if (turn.shortcodeMessages?.length) {
-					appendAssistantTurn({
-						role: "assistant",
-						content: (turn.contextContent ?? turn.assistantContent) || null,
-					})
-					currentMessages.push(
-						...turn.shortcodeMessages.map((message) =>
-							tagMessageReference(message, {
-								sessionId: run.sessionId,
-								messageId: run.assistantMessageId,
-							}),
-						),
-					)
-					if (turn.shortcodeContinue) continue
-				}
 				// A steer that arrived while this final turn was streaming is honored in the
 				// same run: loop back so the top-of-loop drain injects it before the next call.
 				// Keep this turn's text in the LLM context — the continuation call must see
 				// what Clara just wrote, not just the steer.
 				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
-					if (!turn.shortcodeMessages?.length)
-						appendAssistantTurn({
-							role: "assistant",
-							content: (turn.contextContent ?? turn.assistantContent) || null,
-						})
+					appendAssistantTurn({
+						role: "assistant",
+						content: turn.assistantContent || null,
+					})
 					continue
 				}
 				if (toolIntentGuard.enabled && !executedToolCalls) {
@@ -531,11 +469,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							break
 						}
 						toolIntentCorrections++
-						if (!turn.shortcodeMessages?.length)
-							appendAssistantTurn({
-								role: "assistant",
-								content: (turn.contextContent ?? turn.assistantContent) || null,
-							})
+						appendAssistantTurn({
+							role: "assistant",
+							content: turn.assistantContent || null,
+						})
 						const notice = {
 							role: "user",
 							content: toolIntentNotice(toolIntentGuard.postTurnNotice, postTurnIntent.matches),
@@ -552,14 +489,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				// A provider can stop after emitting only reasoning. Keep that private
 				// and recover the missing answer instead of accepting a silent chat turn.
-				// Own thoughts, background work, and completed inline actions may be silent.
+				// Own thoughts and background work may be silent.
 				if (
 					!inner &&
 					context.toolPermissionScope.profile === "chat" &&
 					!newThought &&
 					!body.followUp &&
 					!context.autonomyInput &&
-					!completedInlineActions &&
 					!hasVisibleResponse
 				) {
 					if (finalResponseRecovery) {
@@ -590,7 +526,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			executedToolCalls = true
 			appendAssistantTurn({
 				role: "assistant",
-				content: (turn.contextContent ?? turn.assistantContent) || null,
+				content: turn.assistantContent || null,
 				tool_calls: turn.toolCalls.map((toolCall) => ({
 					id: toolCall.id!,
 					type: "function" as const,
@@ -611,7 +547,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				},
 			})
 			currentMessages.push(
-				...[...toolResultMessages, ...(turn.shortcodeMessages ?? [])].map((message) =>
+				...toolResultMessages.map((message) =>
 					tagMessageReference(message, { sessionId: run.sessionId, messageId: run.assistantMessageId }),
 				),
 			)

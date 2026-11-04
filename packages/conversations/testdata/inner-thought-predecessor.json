@@ -2,7 +2,7 @@
 	"results": [
 		{
 			"name": "invalid start",
-			"error": "Put an inner thought aside from a foreground conversation using <inner-thought>your thought</inner-thought>."
+			"error": "Private thoughts require a foreground conversation and the runtime identity of their source response."
 		},
 		{
 			"name": "create",

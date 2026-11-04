@@ -184,9 +184,9 @@ Workspace files remain available through Clara Files.
   Processing uses the CPU and no model. Example:
   `media_stitch_videos({"ids":["CLIP_1","CLIP_2"],"filename":"garden-walk.mp4"})`.
 
-For a short movie, generate the opening image and animate it with `<video>`.
+For a short movie, generate the opening image and animate it with `generate_video`.
 Extract that clip's `last` frame and supply its returned `asset_id` as
-`start_frame` on the next `<video>` (WAN supports this). Repeat for further
+`start_frame` in the next `generate_video` call (WAN supports this). Repeat for further
 shots, then pass their video asset IDs to `media_stitch_videos` in playback
 order. Supply each next clip's motion and scene description yourself; extraction
 and stitching do not invent new events or add transitions. MiniMax reference-video
@@ -366,7 +366,7 @@ Clara's shared subconscious creative outputs, alongside its other media-manageme
 
 Clara can create marked outputs using `generate_image` or `edit_image` with
 `nsfw: true`, or
-`<video nsfw="true">…</video>`. Native image, editing, video and animation tools
+`generate_video` with `nsfw: true`. Native image, editing and video tools
 accept the same boolean, as do the image/video playbooks. Use true for intimate
 or sexually explicit media. This records her classification; it does not enable
 adapters or alter the generation prompt. Krea always loads Realism Engine and

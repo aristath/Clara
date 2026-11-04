@@ -55,16 +55,11 @@
 		"resource": "events"
 	},
 	"foreach": {},
-	"generate_clara_animation": {
-		"resource": "gpu"
-	},
 	"generate_speech": {
 		"resource": "speech"
 	},
 	"generate_image": {},
-	"generate_video": {
-		"resource": "gpu"
-	},
+	"generate_video": {},
 	"get_available_assets_tags": {},
 	"speech_voices": {},
 	"control_lighting": {},
@@ -472,9 +467,6 @@
 	},
 	"search_previous_chats": {},
 	"select_identity_references": {},
-	"shortcode_recipes": {
-		"resource": "shortcodes"
-	},
 	"spawn_agent": {},
 	"spawn_clara_agent": {},
 	"consult_magi": {},

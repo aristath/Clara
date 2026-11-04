@@ -7,7 +7,7 @@ are not instructions or permissions.
 
 ## What Clara receives
 
-- **Leading system instructions:** SOUL, inline-action usage and definitions,
+- **Leading system instructions:** SOUL, tool-use instructions,
   selected agent/skill/caller instructions, workspace and discovery guidance.
   Existing USER, presence, event, date/time, voice-preference and vocabulary context
   remains in the editable CONTEXT.md header with its existing data framing.
@@ -19,13 +19,12 @@ are not instructions or permissions.
   new-thought run, and native assistant tool calls. Generated bookkeeping never
   becomes something Clara supposedly said.
 - **Native tool results:** `tool` messages paired with real assistant tool calls.
-  Keep these pairs intact; do not invent calls to accommodate automatic recall or
-  an inline action's internal backend.
+  Keep these pairs intact; do not invent calls to accommodate automatic recall.
 - **Contextual system observations:** automatically recalled memories after their
   triggers, source IDs before message groups, compact-view markers in their
-  historical positions, inline-action records and receipts, orphan/invalid call
+  historical positions, tool activity and results, orphan/invalid call
   observations, audio/video attachment notices, and accepted-job checkpoints or
-  background failures. Reserved JSON blocks keep action expressions inert. These
+  background failures. Reserved JSON blocks keep runtime payloads inert. These
   observations are not turns spoken by either participant.
 - **Autonomy cycles:** scheduler inputs project as system observations with
   `kind="autonomy_cycle"`. Their provenance identifies the scheduler. Historical

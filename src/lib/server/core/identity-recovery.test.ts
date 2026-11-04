@@ -54,15 +54,15 @@ import {createInterface} from 'node:readline';
 import {existsSync,readFileSync,writeFileSync,appendFileSync,renameSync,mkdirSync} from 'node:fs';
 appendFileSync(${JSON.stringify(pids)},process.pid+'\\n');
 const child=spawn(${JSON.stringify(native)},[],{stdio:['pipe','pipe','inherit']});
-const publications=new Set();
+const publications=new Set(),proposals=new Set();
 const count=()=>existsSync(${JSON.stringify(dropped)})?Number(readFileSync(${JSON.stringify(dropped)},'utf8')):0;
 const mode=()=>existsSync(${JSON.stringify(armed)})?readFileSync(${JSON.stringify(armed)},'utf8'):'';
 const interrupt=()=>{writeFileSync(${JSON.stringify(dropped)},String(count()+1));child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')};
 const replaceStorage=()=>{renameSync(${JSON.stringify(join(root, "users"))},${JSON.stringify(join(root, "users-original"))});mkdirSync(${JSON.stringify(join(root, "users"))});writeFileSync(${JSON.stringify(dropped)},String(count()+1))};
 const input=createInterface({input:process.stdin});
-input.on('line',line=>{const q=JSON.parse(line);if(q.request.op==='publish'){publications.add(q.id);if(mode()==='storage-before'&&count()===0)replaceStorage();if((mode()==='before'&&count()===0)||mode()==='repeated')interrupt()}child.stdin.write(line+'\\n')});
+input.on('line',line=>{const q=JSON.parse(line);if(q.request.domain==='soul-proposal'){proposals.add(q.id);if(mode()==='proposal-before'&&count()===0)interrupt()}if(q.request.op==='publish'){publications.add(q.id);if(mode()==='storage-before'&&count()===0)replaceStorage();if((mode()==='before'&&count()===0)||mode()==='repeated')interrupt()}child.stdin.write(line+'\\n')});
 input.on('close',()=>child.stdin.end());
-createInterface({input:child.stdout}).on('line',line=>{const q=JSON.parse(line);if(publications.has(q.id)&&!q.reply.value.error&&mode()==='after'&&count()<2)interrupt();if(publications.has(q.id)&&!q.reply.value.error&&mode()==='flush'&&count()<2){writeFileSync(${JSON.stringify(dropped)},String(count()+1));q.reply.value={result:null,error:'directory flush interrupted',errno:-5,published:true};line=JSON.stringify(q)}if(publications.has(q.id)&&!q.reply.value.error&&mode()==='storage-after'&&count()===0){replaceStorage();q.reply.value={result:null,error:'publication reply interrupted',published:true};line=JSON.stringify(q)}process.stdout.write(line+'\\n')});
+createInterface({input:child.stdout}).on('line',line=>{const q=JSON.parse(line);if(proposals.has(q.id)&&mode()==='proposal-after'&&count()===0)interrupt();if(publications.has(q.id)&&!q.reply.value.error&&mode()==='after'&&count()<2)interrupt();if(publications.has(q.id)&&!q.reply.value.error&&mode()==='flush'&&count()<2){writeFileSync(${JSON.stringify(dropped)},String(count()+1));q.reply.value={result:null,error:'directory flush interrupted',errno:-5,published:true};line=JSON.stringify(q)}if(publications.has(q.id)&&!q.reply.value.error&&mode()==='storage-after'&&count()===0){replaceStorage();q.reply.value={result:null,error:'publication reply interrupted',published:true};line=JSON.stringify(q)}process.stdout.write(line+'\\n')});
 child.on('exit',code=>process.exit(code??1));
 process.on('SIGTERM',()=>{child.kill();process.exit(0)});
 `,
@@ -283,3 +283,19 @@ it("resumes a first profile save if directory creation is temporarily unavailabl
 	expect(identity.getIdentity("user", "new-profile")).toBe("first retained edit")
 	expect(identity.listIdentityVersions("user", "new-profile")).toHaveLength(1)
 })
+
+for (const phase of ["before", "after"]) {
+	it(`reconnects pure proposal preparation after actual worker loss ${phase} its reply without changing identity`, async () => {
+		const { identity, armed, dropped } = await harness()
+		await identity.saveIdentity("soul", "Original words", 0)
+		const original = identity.readIdentity("soul")!
+		writeFileSync(armed, `proposal-${phase}`)
+		const { prepareSoulProposal } = await import("../soul/proposal")
+		const prepared = prepareSoulProposal(original, { content: "Proposed words" }, "front")
+		expect(prepared.soulDefinition.modules["SOUL-CORE.md"]).toBe("Proposed words")
+		expect(prepared.soulDefinition.modules["SOUL-CORE-SUBCONSCIOUS.md"]).toBe("Original words")
+		expect(identity.readIdentity("soul")).toEqual(original)
+		expect(identity.listIdentityVersions("soul")).toHaveLength(1)
+		expect(readFileSync(dropped, "utf8")).toBe("1")
+	})
+}

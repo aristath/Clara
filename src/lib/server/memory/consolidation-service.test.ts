@@ -197,6 +197,31 @@ function worker(idleMs = 300000) {
 	workers.push(w)
 	return w
 }
+// Drive the actual night timer after the intended request is admitted. Process
+// startup and fixture speed must not decide which saved step is interrupted.
+async function stopAtMorning(worker: MemoryConsolidator, count: number) {
+	const schedule = globalThis.setTimeout
+	let expire: (() => void) | undefined
+	const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => {
+		const values: unknown[] = args
+		if (delay === 500 && !expire) {
+			expire = () => callback(...values)
+			return schedule(callback, 60000, ...values)
+		}
+		return schedule(callback, delay, ...values)
+	})
+	const pending = worker.tick()
+	try {
+		await vi.waitFor(() => expect(requests).toHaveLength(count), { timeout: 5000 })
+		expect(expire).toBeTypeOf("function")
+		time = new Date(2026, 9, 31, 6).getTime()
+		expire!()
+		await pending
+	} finally {
+		expire?.()
+		timer.mockRestore()
+	}
+}
 async function seed() {
 	return users.runWithUserContext("revision-worker", async () => {
 		const e = markdownMemoryEngine(settings),
@@ -395,7 +420,7 @@ it.each([1, 3])(
 		const before = await e.run("get", { id: incoming.id })
 		const w = worker(0)
 		holdAt = heldRequest
-		await w.tick()
+		await stopAtMorning(w, heldRequest)
 		expect(requests).toHaveLength(heldRequest)
 		expect(readConsolidation(e.root).pending[incoming.id]).toBeDefined()
 		expect((await e.run("get", { id: incoming.id })).hash).toBe(before.hash)
@@ -420,7 +445,7 @@ it("stops held organization inference at 06:00, preserves its source, and resume
 	const before = await engine.run("get", { id: source.id })
 	const w = worker(0)
 	hold = true
-	await w.tick()
+	await stopAtMorning(w, 1)
 	expect(requests).toHaveLength(1)
 	expect(readConsolidation(engine.root).organized?.[source.id]).toBeUndefined()
 	expect((await engine.run("get", { id: source.id })).hash).toBe(before.hash)

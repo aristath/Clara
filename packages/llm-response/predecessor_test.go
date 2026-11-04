@@ -1,6 +1,7 @@
 package response
 
 import (
+	"encoding/base64"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"os"
 	"strings"
@@ -24,7 +25,32 @@ func TestPredecessor(t *testing.T) {
 	root = obj(value)
 	for index, v := range arr(root.Get("cases")) {
 		c := obj(v)
-		actual, err := Run(c)
+		var actual any
+		var err error
+		switch c.Get("op") {
+		case "guard-clock", "guard-extent":
+			// These retired RPC bookkeeping operations had no model-facing result.
+			// Actual request tests exercise native timers, bounded tails and cancellation.
+			continue
+		case "history":
+			actual = History(arr(arr(c.Get("args"))[0]))
+		case "rejects-system":
+			actual = RejectsSystem(obj(arr(c.Get("args"))[0]))
+		case "system-fallback":
+			if plan := SystemFallback(arr(arr(c.Get("args"))[0])); plan != nil {
+				actual = plan
+			}
+		case "guard-scan":
+			args := arr(c.Get("args"))
+			data, failure := base64.StdEncoding.DecodeString(text(args[0]))
+			if failure != nil {
+				t.Fatal(failure)
+			}
+			guard := Guard{buffer: data, config: New("repeats", args[1])}
+			actual = guard.Scan()
+		default:
+			actual, err = Run(c)
+		}
 		if err != nil {
 			t.Errorf("case%d %s: %v", index, text(c.Get("op")), err)
 			continue

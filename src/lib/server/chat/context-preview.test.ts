@@ -18,17 +18,16 @@ beforeEach(() => {
 		effectiveReasoningEffort: "off",
 		contextFrame: {
 			template: { kind: "default", path: "fixture/CONTEXT.md", sha256: "abc" },
-			shortcodes: [],
 			render: () => "Shared rendered system context",
 		},
-		systemMessages: [{ role: "system", content: "SOUL\nShortcodes\nUSER\nMemory\nEvents\n\nOld room" }],
+		systemMessages: [{ role: "system", content: "SOUL\nTool instructions\nUSER\nMemory\nEvents\n\nOld room" }],
 		cleanMessages: [
 			{ role: "user", content: "[COMPACTED]\nGist\n[clara_source]" },
 			{ role: "assistant", content: "Previous answer" },
 		],
 		mcpLease: { release },
 		toolExposure: { visibleTools: () => tools },
-		client: { chat: { completions: { create } } },
+		client: { baseURL: "http://unused.invalid/v1", apiKey: "test", priority: "normal" },
 	} as unknown as ChatExecutionContext)
 })
 it("uses the shared context and request projection, retains ordered content and tools, and never generates a reply", async () => {
@@ -66,7 +65,6 @@ it("releases context resources even when preview assembly fails", async () => {
 		...(await prepareChatExecutionContext({ messages: [], signal: new AbortController().signal })),
 		contextFrame: {
 			template: { kind: "default", path: "fixture", sha256: "abc" },
-			shortcodes: [],
 			render: () => {
 				throw new Error("Preview failed")
 			},

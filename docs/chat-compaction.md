@@ -38,7 +38,7 @@ tokens remain available in diagnostic activity.
 
 A separate `message_source` observation records `compacted: true` for a derived view, along with the original `session_id` and `message_id`. It is not part of the speaker's words.
 
-Runtime observations retain call IDs, action names, known outcomes and a copyable `read_tool_result` reference. Message references read the canonical response in the current chat, including discovery results and inline receipts, without depending on a live job. They remain usable after restart and archive/restore; a removed source is reported unavailable. Follow `nextOffset` to read longer results. Redundant reasoning notices are omitted. Hidden inline action expressions remain escaped JSON data; visible action bodies appear once as assistant text. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
+Runtime observations retain call IDs, action names, known outcomes and a copyable `read_tool_result` reference. Message references read the canonical response in the current chat, including discovery results, without depending on a live job. They remain usable after restart and archive/restore; a removed source is reported unavailable. Follow `nextOffset` to read longer results. Redundant reasoning notices are omitted. A call record alone does not establish success. Pending or unknown accepted actions must be inspected rather than repeated. Attachment observations retain filenames and asset IDs.
 To recover the original words, call:
 
 ```json
@@ -173,7 +173,7 @@ labelled views:
 - **Last sent request** shows the complete latest Clara-to-model API request,
   captured immediately before the provider call after context selection,
   normalization, runtime injections and retry instructions. It includes the SOUL,
-  shortcode instructions, presence, memory, messages in order, tool exchanges,
+  tool-use instructions, presence, memory, messages in order, tool exchanges,
   full tool definitions and request controls. It does not include the reply to
   that request. Backend chat-template rendering is outside this API snapshot.
 - **Current preview** assembles the saved chat using current settings and the

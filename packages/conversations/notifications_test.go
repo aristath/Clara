@@ -6,6 +6,34 @@ import (
 	"testing"
 )
 
+func TestNotificationReopensOnlyForPostObservingTheDeletion(t *testing.T) {
+	root := t.TempDir()
+	c := autonomyClient{t: t}
+	post := New("command", "post", "directory", root, "message", "First", "key", "first", "now", 1000)
+	c.ok("notification", post)
+	row, _ := Read(root, notificationsID)
+	post.Set("observed", row.Get("fingerprint"))
+	c.ok("mutation", New("directory", root, "sessionId", notificationsID, "command", "delete", "observed", row.Get("fingerprint"), "now", 2000))
+	row, _ = Read(root, notificationsID)
+	path, _ := Path(root, notificationsID)
+	deleted, _ := os.ReadFile(path)
+	post.Set("recovering", true)
+	if !c.call("notification", post).Has("error") {
+		t.Fatal("stale notification replay reopened a deleted conversation")
+	}
+	unchanged, _ := os.ReadFile(path)
+	if string(deleted) != string(unchanged) {
+		t.Fatal("stale notification changed deletion receipt")
+	}
+	post.Merge(New("message", "Second", "key", "second", "now", 3000, "observed", row.Get("fingerprint")))
+	c.ok("notification", post)
+	row, _ = Read(root, notificationsID)
+	chat := obj(row.Get("chat"))
+	if len(arr(chat.Get("messages"))) != 1 || displayChatContent(obj(obj(arr(chat.Get("messages"))[0]).Get("content"))) != "Second" || truth(obj(obj(chat.Get("metadata")).Get("meta")).Get("deleted")) {
+		t.Fatal("explicit new notification could not reopen its system channel")
+	}
+}
+
 func TestNotificationRegistrySelectionAndBinding(t *testing.T) {
 	c := autonomyClient{t: t}
 	root := t.TempDir()
@@ -58,7 +86,7 @@ func TestNotificationRegistrySelectionAndBinding(t *testing.T) {
 }
 func TestNotificationDisplayTextRetainsReasoningAndMediaLabels(t *testing.T) {
 	content := New("parts", []any{New("type", "text", "text", "<think>literal</think>\nAnswer"), New("type", "tool_call"), New("type", "external_context"), New("type", "image", "alt", "A cat", "filename", "cat.png"), New("type", "audio", "filename", "note.wav"), New("type", "video", "filename", "clip.mp4")})
-	if got := notificationText(content); got != "<think>literal</think>\nAnswer\n[Image: A cat]\n[Audio: note.wav]\n[Video: clip.mp4]" {
+	if got := displayChatText(content); got != "<think>literal</think>\nAnswer\n[Image: A cat]\n[Audio: note.wav]\n[Video: clip.mp4]" {
 		t.Fatal(got)
 	}
 }

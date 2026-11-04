@@ -78,13 +78,18 @@ export function result(name, args) {
 }
 /** @param {(name:string,args:Record<string,any>)=>void} onCall */
 export function fixtureServer(onCall = () => {}) {
-	const server = new Server({ name: "fixture", version: "1.0.0" }, { capabilities: { tools: {} } })
+	const server = new Server(
+		{ name: "fixture", version: "1.0.0" },
+		{ capabilities: { tools: {} }, instructions: "Use echo to inspect normalized arguments." },
+	)
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }))
 	server.setRequestHandler(CallToolRequestSchema, async (request) => {
 		const args = request.params.arguments ?? {}
 		onCall(request.params.name, args)
 		if (args.protocolError) throw new Error("Controlled protocol error")
 		if (request.params.name === "delay") await new Promise((resolve) => setTimeout(resolve, Number(args.ms ?? 100)))
+		if (request.params.name === "echo" && args.showMetadata)
+			return { content: [{ type: "text", text: JSON.stringify(request.params._meta ?? {}) }] }
 		return result(request.params.name, args)
 	})
 	return server

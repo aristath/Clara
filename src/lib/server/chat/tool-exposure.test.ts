@@ -9,6 +9,8 @@ import * as mcp from "../integrations/mcp"
 import { createRunToolExposure } from "./tool-exposure"
 afterEach(() => vi.restoreAllMocks())
 
+const initialTools = ["tools_list"]
+
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
 }
@@ -100,14 +102,14 @@ describe("run-scoped tool exposure", () => {
 		},
 	)
 
-	it("advertises the permitted group guide immediately without connecting or revealing operational schemas", () => {
+	it("advertises the permitted group guide immediately without connecting or revealing other operational schemas", () => {
 		const ensureConnected = vi.fn(() => Promise.resolve(null))
 		const exposure = createRunToolExposure({
 			toolContext: { sessionId: "chat" },
 			mcpLease: lease({ ensureConnected }),
 			mcpServers: [searchServer],
 		})
-		expect(names(exposure.visibleTools())).toEqual(["tools_list"])
+		expect(names(exposure.visibleTools())).toEqual(initialTools)
 		const definition = exposure.visibleTools()[0]
 		if (definition.type !== "function") throw new Error("Expected function")
 		expect(definition.function.description).toContain('"web": Web search, URL reading and browser interaction')
@@ -119,12 +121,7 @@ describe("run-scoped tool exposure", () => {
 			expect.arrayContaining(["web", "memory", "images"]),
 		)
 		expect(inventory(exposure)).toEqual(
-			expect.arrayContaining([
-				"generate_speech",
-				"memory_create",
-				"shortcode_recipes",
-				"conversation_memory_write",
-			]),
+			expect.arrayContaining(["generate_speech", "memory_create", "conversation_memory_write"]),
 		)
 		expect(ensureConnected).not.toHaveBeenCalled()
 		expect(exposure.discoveryToolNames!()).toEqual(["tools_list"])
@@ -314,7 +311,11 @@ describe("run-scoped tool exposure", () => {
 		await exposure.execute("tools_list", { group: "web" })
 		expect(names(exposure.visibleTools())).not.toContain("event_query")
 		exposure.completeStep!(["mcp__searxng__web_search"])
-		expect(names(exposure.visibleTools())).toEqual(["tools_list", "mcp__searxng__web_search"])
+		expect(names(exposure.visibleTools())).toEqual([
+			...initialTools,
+			"mcp__searxng__web_search",
+			"mcp__searxng__other",
+		])
 		await expect(exposure.execute("mcp__searxng__web_search", { query: "coffee" })).rejects.toThrow(
 			"temporary failure",
 		)
@@ -322,6 +323,36 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toContain("mcp__searxng__web_search")
 		expect(names(exposure.visibleTools())).toContain("memory_read")
 		expect(names(exposure.visibleTools())).toContain("memory_create")
+	})
+
+	it("keeps the Songya capture family and forwards its server instructions", async () => {
+		const handle: MCPClientHandle = {
+			name: "songya",
+			instructions: "Save memories connected to shared identities.",
+			tools: ["prepare_memory", "save_memory", "read_memory"].map((name) => ({
+				name,
+				inputSchema: { type: "object" },
+			})),
+		}
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles: [handle] }),
+			mcpServers: [{ name: "songya", command: "songya-mcp" }],
+		})
+		const discovered = JSON.parse(
+			toolResultToText(await exposure.execute("tools_list", { group: "mcp:songya" })),
+		) as { instructions: { server: string; text: string }[] }
+		expect(discovered.instructions).toHaveLength(1)
+		expect(discovered.instructions[0].server).toBe("songya")
+		expect(discovered.instructions[0].text).toContain(handle.instructions)
+		expect(discovered.instructions[0].text).toContain("Clara supplies user")
+		for (const name of ["prepare_memory", "save_memory", "read_memory"]) {
+			exposure.completeStep!([`mcp__songya__${name}`])
+			expect(names(exposure.visibleTools())).toEqual(
+				expect.arrayContaining(handle.tools.map((tool) => `mcp__songya__${tool.name}`)),
+			)
+		}
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toContain("mcp__songya__save_memory")
 	})
 
 	it("retains the small memory family through another discovery for correction and read-back", async () => {
@@ -415,7 +446,7 @@ describe("run-scoped tool exposure", () => {
 			mcpServers: [searchServer],
 		})
 		await expect(exposure.execute("tools_list", { group: "web" })).rejects.toThrow()
-		expect(names(exposure.visibleTools())).toEqual(["tools_list"])
+		expect(names(exposure.visibleTools())).toEqual(initialTools)
 	})
 
 	it("refreshes groups and schemas as sources connect, disconnect and permissions change", async () => {
@@ -458,7 +489,7 @@ describe("run-scoped tool exposure", () => {
 		},
 	)
 
-	it("starts each run with discovery alone and bounds descriptions without truncating schemas", async () => {
+	it("starts each run with direct controls and discovery and bounds descriptions without truncating schemas", async () => {
 		const handle = searchHandle()
 		handle.tools[0].description = "x".repeat(700)
 		const options = { mcpLease: lease({ handles: [handle] }), mcpServers: [searchServer] }
@@ -475,7 +506,7 @@ describe("run-scoped tool exposure", () => {
 		).toMatchObject({
 			function: { parameters: { required: ["query"], properties: { query: { type: "string" } } } },
 		})
-		expect(names(createRunToolExposure(options).visibleTools())).toEqual(["tools_list"])
+		expect(names(createRunToolExposure(options).visibleTools())).toEqual(initialTools)
 	})
 
 	it.each(["goal_create", "goal_update", "goal_complete"])(
@@ -520,6 +551,7 @@ describe("run-scoped tool exposure", () => {
 			"read_file",
 			{},
 			"mcp__files__read_file",
+			undefined,
 			undefined,
 		)
 		await expect(exposure.execute("read_file", {})).rejects.not.toThrow(/MCP/)

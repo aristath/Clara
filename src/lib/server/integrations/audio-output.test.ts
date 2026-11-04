@@ -1,202 +1,128 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
+import { stat } from "node:fs/promises"
+import { getAsset } from "../chat/assets"
+import { loadDeviceSettings } from "../core/settings"
+import { audioCall, audioRequest } from "../audio/engine"
+import { onSpeechPlaybackChange } from "./audio-playback-events"
 import {
 	audioOutputs,
+	playAudioFile,
 	playAudioAsset,
+	playSpeechAudio,
 	stopAudioPlayback,
-	applySpeechVolume,
 	shutdownAudioPlayback,
+	applySpeechVolume,
+	testAudioOutput,
 } from "./audio-output"
-import { onSpeechPlaybackChange } from "./audio-playback-events"
-import { loadDeviceSettings } from "../core/settings"
-import { getAsset } from "../chat/assets"
-import { EventEmitter } from "node:events"
 
-const run = vi.hoisted(() =>
-	vi.fn<
-		(
-			command: string,
-			args: string[],
-			options?: { signal?: AbortSignal; [key: string]: unknown },
-		) => Promise<{ stdout: string; stderr: string }>
-	>(),
-)
-vi.mock("node:child_process", () => ({
-	execFile: Object.assign(
-		() => {
-			throw new Error("Use the promise mock")
-		},
-		{ [Symbol.for("nodejs.util.promisify.custom")]: run },
-	),
-}))
-vi.mock("node:fs/promises", () => ({
-	stat: vi.fn(() => Promise.resolve({ size: 1000 })),
-	mkdtemp: vi.fn(),
-	rm: vi.fn(),
-	writeFile: vi.fn(),
-}))
-vi.mock("../chat/assets", () => ({
-	getAsset: vi.fn(() => ({ mimeType: "audio/wav" })),
-	getAssetPath: () => "/owned/clip.wav",
-}))
-vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({ audioOutputDevices: ["jabra-stable"] })) }))
-vi.mock("../core/users", () => ({ currentUserId: () => "ari" }))
-
-function devices() {
-	run.mockImplementation((command: string, args: string[]) =>
-		Promise.resolve({
-			stdout:
-				command === "pactl"
-					? args[0] === "get-default-sink"
-						? "other\n"
-						: JSON.stringify([
-								{ name: "other", description: "Other speaker" },
-								{ name: "jabra-stable", description: "Jabra SPEAK 510" },
-							])
-					: "",
-			stderr: "",
-		}),
-	)
-}
-afterEach(() => vi.resetAllMocks())
-describe("Clara host playback", () => {
-	it("applies the saved speech gain and brackets playback with breathing pause/resume", async () => {
-		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({
-			audioOutputDevices: ["jabra-stable"],
-			speechVolume: 0.4,
-		} as ReturnType<typeof loadDeviceSettings>)
-		const listener = vi.fn()
-		const off = onSpeechPlaybackChange(listener)
-		try {
-			await playAudioAsset("owned")
-			expect(listener.mock.calls).toEqual([[true], [false]])
-			expect(run).toHaveBeenCalledWith("paplay", expect.arrayContaining(["--volume=26214"]), expect.anything())
-			const paplayOrder =
-				run.mock.invocationCallOrder[run.mock.calls.findIndex(([command]) => command === "paplay")]
-			expect(listener.mock.invocationCallOrder[0]).toBeLessThan(paplayOrder)
-			expect(listener.mock.invocationCallOrder[1]).toBeGreaterThan(paplayOrder)
-		} finally {
-			off()
-		}
-	})
-	it("updates an active speech stream's gain without changing unrelated streams", async () => {
-		devices()
-		const normal = run.getMockImplementation()!
-		let complete!: (value: { stdout: string; stderr: string }) => void
-		const child = Object.assign(new EventEmitter(), { pid: 42, exitCode: 0, signalCode: null })
-		run.mockImplementation((command, args, options) => {
-			if (command === "paplay")
-				return Object.assign(
-					new Promise<{ stdout: string; stderr: string }>((resolve) => {
-						complete = (value) => {
-							resolve(value)
-							child.emit("close")
-						}
-					}),
-					{ child },
-				)
-			if (args.includes("sink-inputs"))
-				return Promise.resolve({
-					stdout: JSON.stringify([
-						{ index: 9, properties: { "application.process.id": "42" } },
-						{ index: 10, properties: { "application.process.id": "99" } },
-					]),
-					stderr: "",
-				})
-			return normal(command, args, options)
-		})
-		const playing = playAudioAsset("owned")
-		await vi.waitFor(() => expect(complete).toBeDefined())
-		vi.mocked(loadDeviceSettings).mockReturnValue({ speechVolume: 0 } as ReturnType<typeof loadDeviceSettings>)
-		await applySpeechVolume()
-		expect(
-			run.mock.calls.filter(([, args]) => args[0] === "set-sink-input-volume").map(([, args]) => args),
-		).toEqual([["set-sink-input-volume", "9", "0"]])
-		complete({ stdout: "", stderr: "" })
-		await playing
-	})
-	it("enumerates stable names and sends playback to the saved sink, independent of the default", async () => {
-		devices()
-		expect(await audioOutputs()).toMatchObject({
-			outputs: [
-				{ id: "other", isDefault: true },
-				{ id: "jabra-stable", isDefault: false },
-			],
-		})
-		await playAudioAsset("owned")
-		expect(run).toHaveBeenCalledWith(
-			"paplay",
-			expect.arrayContaining([
-				"--device=jabra-stable",
-				"--property=node.dont-fallback=true",
-				"--property=node.dont-reconnect=true",
-				"/owned/clip.wav",
-			]),
-			expect.objectContaining({ timeout: 180_000 }),
-		)
-	})
-	it("uses the current system default only when that option is selected", async () => {
-		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevices: [] as string[] } as ReturnType<
-			typeof loadDeviceSettings
-		>)
-		await playAudioAsset("owned")
-		expect(run).toHaveBeenCalledWith("paplay", expect.arrayContaining(["--device=other"]), expect.anything())
-	})
-	it("refuses a disconnected selection and never starts another speaker", async () => {
-		devices()
-		vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevices: ["missing"] } as ReturnType<
-			typeof loadDeviceSettings
-		>)
-		await expect(playAudioAsset("owned")).rejects.toThrow(/disconnected/)
-		expect(run.mock.calls.some(([command]) => command === "paplay")).toBe(false)
-	})
-	it("rejects missing and non-audio assets before invoking audio commands", async () => {
-		vi.mocked(getAsset).mockReturnValue(null)
-		await expect(playAudioAsset("another-users-asset")).rejects.toThrow(/not found/)
-		vi.mocked(getAsset).mockReturnValue({ mimeType: "image/png" } as ReturnType<typeof getAsset>)
-		await expect(playAudioAsset("image")).rejects.toThrow(/not audio/)
-		expect(run).not.toHaveBeenCalled()
-	})
-	it("prevents overlapping playback, stops the stream, and releases the reservation", async () => {
-		devices()
-		const normal = run.getMockImplementation()!
-		run.mockImplementation((command, args, options) =>
-			command !== "paplay"
-				? normal(command, args, options)
-				: new Promise((_, reject) =>
-						options!.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
-					),
-		)
-		const first = playAudioAsset("owned")
-		await vi.waitFor(() => expect(run.mock.calls.some(([command]) => command === "paplay")).toBe(true))
-		await expect(playAudioAsset("owned")).rejects.toThrow(/already playing/)
-		stopAudioPlayback()
-		await expect(first).rejects.toThrow(/stopped/)
-		devices()
-		await expect(playAudioAsset("owned")).resolves.toBeUndefined()
-	})
+vi.mock("../audio/engine", () => ({ audioCall: vi.fn(), audioRequest: vi.fn() }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn() }))
+vi.mock("../chat/assets", () => ({ getAsset: vi.fn(), getAssetPath: () => "/owned/clip.wav" }))
+vi.mock("node:fs/promises", () => ({ stat: vi.fn() }))
+beforeEach(() => {
+	vi.resetAllMocks()
+	vi.mocked(loadDeviceSettings).mockReturnValue({ audioOutputDevices: ["selected"], speechVolume: 0.4 } as ReturnType<
+		typeof loadDeviceSettings
+	>)
+	vi.mocked(getAsset).mockReturnValue({ mimeType: "audio/wav" } as ReturnType<typeof getAsset>)
+	vi.mocked(stat).mockResolvedValue({ size: 1000 } as Awaited<ReturnType<typeof stat>>)
+	vi.mocked(audioRequest).mockResolvedValue({ metadata: { device: "cpu", sample_rate: 24000 } })
 })
-
-it("waits for host playback cleanup during shutdown and refuses a new stream", async () => {
-	devices()
-	const normal = run.getMockImplementation()!
-	let stopped = false
-	run.mockImplementation((command, args, options) =>
-		command !== "paplay"
-			? normal(command, args, options)
-			: new Promise((_, reject) =>
-					options!.signal!.addEventListener("abort", () => {
-						stopped = true
-						reject(new Error("aborted"))
-					}),
-				),
+it("reserves before callbacks and retains routing through application completion", async () => {
+	const order: string[] = []
+	vi.mocked(audioCall).mockImplementation((op) => {
+		order.push(op)
+	})
+	vi.mocked(audioRequest).mockImplementation((op) => {
+		order.push(op)
+		return Promise.resolve({ metadata: {} })
+	})
+	const off = onSpeechPlaybackChange((playing) => {
+		order.push(String(playing))
+	})
+	try {
+		await playAudioAsset("owned")
+		expect(order).toEqual(["reserve-playback", "true", "play-file", "false", "release-playback"])
+		expect(audioRequest).toHaveBeenCalledWith(
+			"play-file",
+			expect.objectContaining({ path: "/owned/clip.wav", devices: ["selected"], volume: 0.4 }),
+			undefined,
+		)
+	} finally {
+		off()
+	}
+})
+it("preserves native failure and completes callbacks without replaying playback", async () => {
+	const nativeError = new Error("Selected speaker disconnected")
+	vi.mocked(audioRequest).mockImplementation((op) =>
+		op === "play-file" ? Promise.reject(nativeError) : Promise.resolve(null),
 	)
-	const playing = playAudioAsset("owned")
-	const assertion = expect(playing).rejects.toThrow(/stopped/)
-	await vi.waitFor(() => expect(run.mock.calls.some(([command]) => command === "paplay")).toBe(true))
+	const listener = vi.fn()
+	const off = onSpeechPlaybackChange(listener)
+	try {
+		await expect(playAudioFile("/owned/clip.wav")).rejects.toBe(nativeError)
+		expect(listener.mock.calls).toEqual([[true], [false]])
+		expect(vi.mocked(audioRequest).mock.calls.filter(([op]) => op === "play-file")).toHaveLength(1)
+	} finally {
+		off()
+	}
+})
+it("keeps speech generation in the native player and returns its receipt", async () => {
+	const signal = new AbortController().signal
+	const input = { input: "Hello", mode: "custom" as const, language: "English", voice: "Vivian" }
+	expect(await playSpeechAudio(input, signal)).toEqual({ device: "cpu", sample_rate: 24000 })
+	expect(audioRequest).toHaveBeenCalledWith("play-speech", expect.objectContaining({ input }), signal)
+})
+it("rejects inaccessible, non-audio and oversized assets before reserving playback", async () => {
+	vi.mocked(getAsset).mockReturnValue(null)
+	await expect(playAudioAsset("foreign")).rejects.toThrow("not found")
+	vi.mocked(getAsset).mockReturnValue({ mimeType: "image/png" } as ReturnType<typeof getAsset>)
+	await expect(playAudioAsset("image")).rejects.toThrow("not audio")
+	vi.mocked(getAsset).mockReturnValue({ mimeType: "audio/wav" } as ReturnType<typeof getAsset>)
+	vi.mocked(stat).mockResolvedValue({ size: 11 * 1024 * 1024 } as Awaited<ReturnType<typeof stat>>)
+	await expect(playAudioAsset("large")).rejects.toThrow("10 MiB")
+	expect(audioCall).not.toHaveBeenCalled()
+})
+it("passes selections, draft output tests and saved gain directly to the native owner", async () => {
+	await audioOutputs()
+	expect(audioRequest).toHaveBeenCalledWith("outputs", { devices: ["selected"] })
+	await testAudioOutput(["draft"])
+	expect(audioRequest).toHaveBeenCalledWith(
+		"test-output",
+		expect.objectContaining({ devices: ["draft"], volume: 0.4 }),
+		undefined,
+	)
+	await applySpeechVolume()
+	expect(audioRequest).toHaveBeenCalledWith("speech-volume", { volume: 0.4 })
+	stopAudioPlayback()
+	expect(audioCall).toHaveBeenCalledWith("stop-playback")
 	await shutdownAudioPlayback()
-	await assertion
-	expect(stopped).toBe(true)
-	await expect(playAudioAsset("owned")).rejects.toThrow("Clara is shutting down")
+	expect(audioRequest).toHaveBeenCalledWith("shutdown-playback")
+})
+it("does not reserve already-cancelled playback", async () => {
+	const controller = new AbortController()
+	controller.abort()
+	await expect(playAudioFile("/owned/clip.wav", controller.signal)).rejects.toThrow()
+	expect(audioCall).not.toHaveBeenCalled()
+})
+it("clears an unstarted reservation before completion callbacks when startup is canceled", async () => {
+	const order: string[] = []
+	const controller = new AbortController()
+	vi.mocked(audioCall).mockImplementation((op) => {
+		order.push(op)
+	})
+	vi.mocked(audioRequest).mockImplementation((op) => {
+		order.push(op)
+		return Promise.resolve(null)
+	})
+	const off = onSpeechPlaybackChange((playing) => {
+		order.push(String(playing))
+		if (playing) controller.abort()
+	})
+	try {
+		await expect(playAudioFile("/fixture.wav", controller.signal)).rejects.toThrow()
+		expect(order).toEqual(["reserve-playback", "true", "release-playback", "false"])
+	} finally {
+		off()
+	}
 })

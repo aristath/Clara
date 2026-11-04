@@ -84,6 +84,10 @@ func (a *autonomyRequest) readSchedule(path string) (*Object, error) {
 		}
 		files.Set(path, hash)
 	}
+	return decodeSchedule(data)
+}
+
+func decodeSchedule(data []byte) (*Object, error) {
 	value, err := Decode(data)
 	row := obj(value)
 	valid := err == nil && row != nil && row.Has("nextWakeAt") && row.Has("completedAt") && row.Has("lastRestMinutes") && row.Has("cycle") && autonomyTimestamp(row.Get("nextWakeAt")) && autonomyTimestamp(row.Get("completedAt")) && (row.Get("lastRestMinutes") == nil || autonomyMinutes(row.Get("lastRestMinutes")))

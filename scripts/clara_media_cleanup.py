@@ -40,3 +40,24 @@ def remove_render_files(directories: list[Path], inputs: list[tuple[Path, re.Pat
     for directory in directories:
         if directory.exists():
             shutil.rmtree(directory)
+
+
+if __name__ == "__main__":
+    import json
+    import os
+
+    stores = json.loads(os.environ["MEDIA_STORES"])
+    job_id = os.environ["MEDIA_JOB_ID"]
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", job_id):
+        raise ValueError("Invalid render job ID")
+    directories, inputs = [], []
+    for store in stores:
+        root = Path(store).expanduser()
+        job = root / "jobs" / job_id
+        if (job / "job.json").exists():
+            record = json.loads((job / "job.json").read_text())
+            if record["status"] not in {"completed", "failed", "cancelled"}:
+                raise RuntimeError("Render job is still active")
+        directories.extend([job, root / "output" / job_id])
+        inputs.append((root / "input", render_input_pattern("image", job_id)))
+    remove_render_files(directories, inputs)

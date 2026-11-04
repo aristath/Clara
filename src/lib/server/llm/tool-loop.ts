@@ -1,3 +1,4 @@
+import type { ModelClient } from "./native-request"
 import { isInnerProfile } from "@clara/shared"
 import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import type OpenAI from "openai"
@@ -64,7 +65,7 @@ const DEFAULT_MAX_TOOL_ROUNDS = 40
  * deliberately no app-side dialect recovery here.
  */
 export async function* streamWithTools(
-	client: OpenAI,
+	client: ModelClient,
 	model: string,
 	userContent: string,
 	mcp: MCPPoolLease | MCPClientHandle[],

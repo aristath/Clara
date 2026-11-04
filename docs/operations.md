@@ -53,6 +53,11 @@ Qwen3-TTS model with Vivian speaking English and natural-language delivery contr
 
 ### Intel GPU telemetry
 
+The [Go telemetry owner](../packages/system-telemetry) collects host CPU, RAM,
+GPU and temperature readings through the existing Core bridge. It shares samples
+for 1.5 seconds, isolates unavailable sources, and reconnects after worker loss.
+Core supplies the private-inference activity flag and authenticated API responses.
+
 The B60's device-wide engine counters require a root caller in Intel Sysman.
 The host [clara-intel-metrics.service](../systemd/clara-intel-metrics.service)
 runs only the root-owned [collector](../scripts/clara-intel-metrics.py), with its

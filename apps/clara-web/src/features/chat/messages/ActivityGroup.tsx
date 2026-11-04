@@ -35,9 +35,7 @@ export function ActivityGroup({
 	const steps = group.entries.flatMap((entry) =>
 		entry.kind === "thinking"
 			? ["Thinking"]
-			: entry.parts.flatMap((part) =>
-					part.type === "tool_call" ? [part.shortcode ? `<${part.shortcode.name}>` : part.name] : [],
-				),
+			: entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.name] : [])),
 	)
 	const label =
 		steps.filter((step, index) => step !== "Thinking" || steps[index - 1] !== "Thinking").join(" • ") ||

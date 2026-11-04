@@ -21,16 +21,13 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--comfy", type=Path, required=True)
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--kind", choices=["image", "video"], required=True)
+    parser.add_argument("--kind", choices=["video"], required=True)
     args = parser.parse_args()
     request = json.load(sys.stdin)
-    is_krea = args.kind == "image" and request.get("runtime") == "krea"
     is_wan = args.kind == "video" and request.get("runtime") == "wan"
     if is_wan:
         args.root = Path.home() / "clara-media-cuda/wan"
         args.comfy = args.root.parent / "ComfyUI"
-    if is_krea:
-        args.root = args.root.parent / "krea"
     url = f"http://127.0.0.1:{args.port}"
 
     def call(path, body=None):
@@ -56,7 +53,7 @@ def main():
         "PYTHONUNBUFFERED": "1",
     }
     env.pop("ONEAPI_DEVICE_SELECTOR", None)
-    if is_krea or is_wan:
+    if is_wan:
         runtime = json.loads((args.root / "runtime.json").read_text())
         env["CUDA_VISIBLE_DEVICES"] = runtime["gpu_uuid"]
         if is_wan:
@@ -88,10 +85,8 @@ def main():
     ]
     if is_wan:
         command += ["ComfyUI-ClipProj"]
-    elif is_krea:
-        command += ["ComfyUI-GGUF", "ComfyUI-ClipProj", "ComfyUI-Krea2-Ostris-Edit"]
     else:
-        command += ["ComfyUI-GGUF-Qwen21-XPU"] if args.kind == "image" else ["MiniMaxH3GGUF"]
+        command += ["MiniMaxH3GGUF"]
     # stderr is captured by the router. No detached container/session may own VRAM.
     process = subprocess.Popen(command, stdout=sys.stderr, stderr=sys.stderr, env=env)
     try:

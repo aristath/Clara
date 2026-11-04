@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path"
 import { textContent } from "@clara/shared"
 import { runWithUserContext, currentUserId } from "../../core/users"
 import { chatStore } from "../../chat/file-store"
-import { fixtureSession } from "../../chat/file-test-support"
+import { fixtureSession, fixtureMessage } from "../../chat/file-test-support"
 import { queuedRecords, queueQuery } from "../../chat/queue-store"
 import { createPersistentChatRun, emitRunParts, finishRun } from "../../chat/run-state"
 import { getToolJobStore } from "../jobs/runtime-store"
@@ -64,7 +64,7 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 		await runWithUserContext(`workflow-fixture-${name}`, async () => {
 			vi.setSystemTime(10000)
 			fixtureSession(chatStore(), "chat")
-			chatStore().appendMessage("chat", "assistant", textContent("Parent action"), { now: 10000 })
+			fixtureMessage(chatStore(), "chat", "assistant", textContent("Parent action"), 10000)
 			const jobs = getToolJobStore(),
 				coordinator = workflowCoordinator(jobs)
 			const job = jobs.create({
@@ -133,9 +133,8 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 				if (!message || !row.content_hash) continue
 				const payload = JSON.stringify(message.content)
 				expect(createHash("sha256").update(payload).digest("hex")).toBe(row.content_hash)
-				const stable = payload.replace(
-					/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g,
-					(id) => ids.get(id)!,
+				const stable = payload.replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g, (id) =>
+					ids.get(id)!,
 				)
 				const hash = createHash("sha256").update(stable).digest("hex")
 				normalized = normalized.split(row.content_hash).join(hash)

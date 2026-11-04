@@ -16,7 +16,7 @@ const report = {
 let closeCookingEngine
 try {
 	const { runAgent } = await vite.ssrLoadModule("/src/lib/server/llm/agent/engine.ts")
-	const { createLLMClient } = await vite.ssrLoadModule("/src/lib/server/integrations/llm.ts")
+	const { createLLMClient, streamChatCompletion } = await vite.ssrLoadModule("/src/lib/server/integrations/llm.ts")
 	const { cookingTools } = await vite.ssrLoadModule("/src/lib/server/tools/cooking.ts")
 	const { applyLlmStringsToToolDefinition } = await vite.ssrLoadModule("/src/lib/server/llm/strings.ts")
 	const { toolResultToText } = await vite.ssrLoadModule("/src/lib/server/tools/types.ts")
@@ -49,7 +49,7 @@ try {
 			tools: tools.map((tool) => tool.definition),
 			maxRounds: 40,
 			stream: async function* (messages, definitions) {
-				const stream = await client.chat.completions.create({
+				const stream = streamChatCompletion(client, {
 					model: settings.defaultModel,
 					messages,
 					tools: definitions,

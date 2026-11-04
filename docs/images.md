@@ -1,152 +1,181 @@
 # Image generation, editing, and attachments
 
-Clara's image tools use router-managed CUDA on the RTX 3090. The editable
-`generate-clara-image/recipe.json` supplies the default model and per-model
-sampling settings. Explicit tool arguments override it. The available checkpoints are Moody Krea2 v3 FP8 (`krea`, the default), original
-Krea-2 Turbo FP8 (`krea-2-turbo-original-fp8`), Lusty Q8 (`krea-lusty`), and Wild
-Turbo Q8 (`krea-wild`). Every checkpoint uses the Quiho abliterated FP8 text
-encoder and original Krea VAE. Qwen-Image-2.1 is not a tool option.
+`generate_image` and `edit_image` execute the editable `generate-clara-image`
+playbook. Its recipe selects a pipeline implementation and model. Pipeline
+scripts own model loading, prompts, sampling, adapters, editing, and backend
+interaction. Clara Core runs the selected script durably, stores its image,
+returns an attachment, and sends it to the phone display.
 
-## Tools and assets
+The current implementation is Krea2. Changing implementations requires editing
+playbook files and provisioning the required runtime, without modifying Core.
+An implementation can use a backend other than ComfyUI.
 
-- `generate_image` requires `prompt` and uses text inputs only.
-- `edit_image` requires `instruction` and one source image through `input_path`.
-- `view_image` loads existing image pixels for Clara to inspect. Supply exactly
-  one local `path` or owned `asset_id`. It does not invoke the image generator.
-- `attach_image` attaches an existing local image or base64 data URL without
-  generating. Imported images can reuse an owned byte-identical asset; generation
-  and editing create new owned assets.
+## Playbook files
 
-Generation/editing save and attach one PNG automatically and send it to the phone
-display in conscious and subconscious runs. No separate display tool call is needed.
-If the phone is unavailable, the saved image still succeeds and the result reports
-the display failure separately. Do not attach or generate the same result again.
+- `recipe.json` defines model IDs, names, weight references, sampling defaults,
+  the default model and identity subjects, and pipeline script entrypoints.
+- Each pipeline declares `prepare`, `render`, `config`, and its required `files`.
+  An optional `snapshot` script reduces definitions to the selected entries before checkpointing. An optional `describe` script checks installation readiness without loading a
+  model. The current pipeline uses `krea2.mjs`, `krea2.py`, and `krea2.json`.
+- `krea2.json` owns Krea2's encoder, VAE, ReID adapter, runtime paths, custom
+  nodes, default adapter/style selections, controls, and tool properties.
+- `adapters.json` maps content-adapter IDs to weights and strengths.
+  It also contains style LoRAs, tags, descriptions, required triggers, and compatibility.
+- `tools.json` supplies common tool schemas and instructions. Core fills model
+  and control choices from the selected pipeline definitions. The media library
+  reads the same definitions, including labels, ranges, and option defaults.
+- `playbook.js` and `files.mjs` perform generic orchestration. The pipeline's
+  preparation script composes its resolved request; its render script produces
+  the image.
+
+Effective user overrides take precedence over bundled files. New requests read
+those overrides. Existing runs and saved images retain their selected scripts
+and resolved configuration.
 
 ## Failures and cancellation
 
-Background tool jobs use `tool_job_status`, `tool_job_wait` and
-`tool_job_cancel`. An accepted or uncertain job must not be resubmitted to poll it.
+Use `tool_job_status`, `tool_job_wait`, and `tool_job_cancel` to observe or stop
+background work. Never resubmit an accepted or uncertain request to poll it.
 
-## Using the tools as Clara
+## Script boundary and recovery
 
-Use `generate_image` with the scene in `prompt`. The tool calls the editable
-`generate-clara-image` playbook, which resolves the configured text identities
-through `visual-identity`, prepares the request and submits a private render job.
-Omitted `entities` uses the recipe's subjects (initially Clara); `[]` inserts no
-identity. Describe the scene, pose, clothing, lighting and framing. Appearance
-details are needed only for a deliberate change.
+Preparation receives `REQUEST`, `IDENTITIES`, and optional `IMAGE_SOURCE` JSON.
+It returns the operation, prompt, model ID, optional source path, filename,
+alt text, classification, pipeline inputs, and provenance parameters.
 
-`edit_image` enters the same playbook with one source and an instruction. The
-source establishes appearance; editing adds no automatic text identity.
+Core dispatches the existing private `image_render` job. Pipeline scripts request
+GPU admission from the inference router when needed; the generic job makes no
+hardware reservation. It restores the frozen
+pipeline files into a job-specific directory and invokes the render script with
+`IMAGE_REQUEST_FILE` pointing to its resolved inputs. `CLARA_APP_ROOT` identifies
+the application installation. Scripts return JSON containing `path`, `mimeType`,
+optional effective `parameters`, and an optional `job_id`. Core verifies the
+image bytes and stores them through the existing asset system. A failed script may
+return `{ "error": "...", "outcomeUnknown": false }` with a nonzero exit status
+to report a definite rejection. Interrupted scripts without that evidence retain
+an uncertain outcome.
 
-`visual-identity/recipe.json` contains the shared descriptions. The exact text
-and its recipe hash are saved without LLM rewriting. The video playbook uses
-the same identities and image workflow for a generated WAN starting frame.
+A render script must durably retain submission state before external effects
+and write its output receipt atomically. On restart it must recover that work
+rather than submit an accepted or uncertain generation again. `run()` alone
+only checkpoints after a script returns.
 
-The image folder owns `tools.json` (public tool schemas and instructions),
-`recipe.json` (model filenames and defaults), `adapters.json` (content adapter mappings and strengths), `styles.json` (style mappings), and
-`playbook.js`/`files.mjs` (preparation). Effective user overrides are read for new
-calls. Core owns source bytes, backend transport, durable jobs, saved assets and
-delivery. The private render operation is unavailable as a public model tool.
+Krea2 uses the inference router's registered `image` worker. The router executes
+its frozen worker script in the supervised media process group, cleans up the
+worker and restores inference. Krea2 retains the actual seed, settings, workflow,
+output image, and completion receipt. Recovery waits for confirmed router
+restoration before publishing retained output. Core also checkpoints the result
+in the existing `image-submission.json` payload so storage failures can recover
+without generating again. Asset publication uses the existing produced-media
+recovery helper and a stable asset ID, so a lost storage reply cannot publish a
+second asset. Successful asset storage permits removal of temporary
+render files. Display failure leaves the saved image successful.
 
-## Generation options
+Regeneration reuses the saved implementation and resolved inputs. Krea2 requests
+a new seed while preserving the original model, identities, encoder, VAE,
+adapters, strengths, style, dimensions, and sampling. Current catalog changes do
+not reinterpret saved requests. A source hash prevents a changed local file from silently becoming a different
+regeneration input. Missing historical inputs produce an actionable
+repair message; they are never replaced with today's defaults.
 
-Both tools accept `explicit` (boolean, default false), `model`, `style`, `style_strength`, `width`, `height`, `steps`, `guidance`, `seed`,
-`negative_prompt`, `sampler`, `scheduler`, `adapters`, `filename`
-and `alt`. Unknown model/style combinations fail before backend submission.
+## Current Krea2 behavior
 
-Model and sampling defaults are read at request execution from the effective
-`generate-clara-image/recipe.json`, including user overrides. Initial defaults:
-1344×768, Euler/simple, random numeric seed; Krea uses 8 steps/CFG 1,
-Wild and original Turbo also use 8/1; Lusty uses 52/3.5. Editing derives dimensions from its source image, downscaled to a maximum 1024-pixel edge and rounded to multiples of 32,
-unless dimensions are explicit. Dimensions support multiples of 32 from 64–4096,
-subject to advertised runtime limits and available memory.
+Generation requires `prompt` and accepts text inputs. Omitted `entities` resolves
+the recipe's saved text subjects through `visual-identity` (initially Clara).
+Use `entities: []` for general images. Identity descriptions are preserved
+verbatim. Editing requires `instruction` and one `input_path`, an owned asset or
+local PNG/JPEG/WebP image of at most 32 MiB. Editing derives appearance from that
+source and adds no automatic text identity.
 
-The numeric `seed` controls randomness.
-`-1` requests a new seed. The actual backend seed is saved with the result.
-`negative_prompt` defaults to empty text. No safety classifier, automatic safety
-negative prompt, or content filtering is added by this pipeline.
+The initial models are Moody Krea2 v3 FP8 (`krea`), original Turbo FP8
+(`krea-2-turbo-original-fp8`), Lusty Q8 (`krea-lusty`), and Wild Turbo Q8
+(`krea-wild`). They use the configured Quiho FP8 encoder and original Krea VAE.
+Defaults are 1344×768, Euler/simple, a random seed, and 8 steps/CFG 1; Lusty uses
+52 steps/CFG 3.5. Editing fits the source within a 1024-pixel edge and rounds to
+multiples of 32 unless dimensions are explicit. Current dimensions support
+multiples of 32 from 64 through 4096, subject to available memory.
 
-## Selectable Krea adapter stack
+`adapters` is one ordered list of `{ "id": "catalog-id", "strength": 0.7 }`
+selections. Strength is optional and defaults to the entry's `strength`.
+Content adapters and multiple style LoRAs can be combined freely in that order.
+Omit the list for the configured defaults: Realism Engine at 0.7, Penetration
+Control at 1, and Soft Watercolor / Art Deco at 1. Model recipe entries can supply their own `adapters` defaults. Use `[]` to disable optional
+adapters and styles. Strength zero disables an item and its required triggers.
+Editing retains ReID independently; it is inserted before the first style, or
+after the stack when no style is selected.
 
-In the media library, open **Create media → Generation options** to enable or
-disable each of the three content adapters. The model selector offers all four
-Krea checkpoints. These controls submit the same choices as the image tools.
+## Discovering adapters and styles
 
-`adapters` is an exact ordered list of content-adapter IDs. Omit it to use
-`recipe.json`'s `default_adapters`: `realism-engine` followed by
-`penetration-control`. Use `[]` to disable all content adapters, or select any
-combination of `realism-engine`, `penetration-control`, and `backshots`.
-`adapters.json` maps these to Realism Engine Krea2 v3.1 at 0.7, Penetration Control
-Krea2 v4 at 1.0, and Backshots/Doggystyle Krea2 v1 at 1.0. Editing inserts ReID
-following these adapters; the selected style is independent and loads last.
+Clara can use `run_playbook` with `playbook_id: "generate-clara-image"` and inputs:
 
-For example, `model: "krea-2-turbo-original-fp8", adapters: ["realism-engine"]`
-selects the original Turbo checkpoint with Realism Engine alone. Add
-`style: "none"` to disable styling too. The adapter list, filenames and strengths
-are frozen in saved generation metadata and reused on regeneration. Changes to
-today's adapter defaults do not change a saved new image's stack.
+```json
+{
+  "operation": "catalog",
+  "query": "ink wash",
+  "tags": ["monochrome"],
+  "kind": "style",
+  "limit": 20,
+  "offset": 0
+}
+```
 
-Selection is independent of `explicit`, `nsfw`, prompt text and style. The
-editable recipe retains `explicit: false`. The flag is recorded, while `nsfw`
-controls sensitive-media classification independently. No content filtering or
-automatic prompt rewriting is added.
+All filters are optional. `model` defaults to the recipe default; only compatible
+entries are returned. `ids` retrieves specific entries. Tags match exactly,
+ignoring case; all query words must occur in the entry metadata. Results include
+full entries, `total`, and `next_offset` for browsing. Pages default to 20 entries
+and support up to 100. Catalog lookup creates no image and uses no GPU.
 
-Every Krea checkpoint uses `krea2_quiho_abliterated_fp8.safetensors` and the
-original `krea2.safetensors` VAE, including Lusty. Original Turbo uses the pinned
-[Comfy-Org FP8 weights](https://huggingface.co/Comfy-Org/Krea-2/blob/1171f4dc7e325bf3734586942e737872506c73e1/diffusion_models/krea2_turbo_fp8_scaled.safetensors).
+The single `adapters.json` catalog uses this entry format:
 
-## Styles and editing
+```json
+{
+  "id": "darkbrush",
+  "name": "Darkbrush · ink wash",
+  "kind": "style",
+  "pipeline": "krea2",
+  "tags": ["ink", "wash", "monochrome"],
+  "description": "Monochrome ink wash. Start at strength 1 and reduce when combining strong styles.",
+  "filename": "krea2_darkbrush.safetensors",
+  "strength": 1,
+  "triggers": ["monochrome ink wash style"]
+}
+```
 
-The editable `generate-clara-image/styles.json` maps each Krea style ID to its
-LoRA, trigger, display name and default strength. The initial Krea default is
-`softwatercolor` (Soft Watercolor · Art Deco) at strength 1, with the trigger
-`Art Deco watercolor style`. Other styles remain selectable. Available initial IDs are darkbrush, dotmatrix,
-kidsdrawing, neondrip, rainywindow, retroanime, softwatercolor, sunsetblur and
-vintagetarot. Style selection loads the LoRA and appends its trigger at the end
-of the identity-plus-scene prompt. `style: "none"` disables styling; strength zero
-disables both adapter and trigger.
+IDs must be unique. Optional `models` lists compatible model IDs. `kind` describes
+an entry's role; it does not limit how many styles can be selected. Put exact
+required phrases in `triggers`; the playbook appends them once in selection order.
+Explain optional words, alternatives, and combination advice in `description`.
+Clara receives this guidance when searching and can include appropriate optional
+wording in her scene prompt. No wording is inferred from tags or descriptions.
 
-`edit_image` takes one source through `input_path`: an owned image asset ID or a
-local path, including `@/` and `~/`. The source must be PNG/JPEG/WebP, at most
-32 MiB. Krea editing activates ReID with vision and VAE conditioning; its optional
-`reid_strength` controls likeness preservation independently of style strength.
-Generation does not load ReID. Native transparent output is not supported by Krea. Generative editing is not
-pixel-exact. Masks, regional
-inpainting and an img2img `strength` control are not exposed. For exact cropping,
-resizing or pixel operations use an image-processing program and `attach_image`.
+Adding catalog metadata does not download weights. Install and qualify actual
+weights through the existing bundle/provisioning path. New requests read the
+editable catalog. Queued work and saved images retain only their selected entries
+and qualified weight identities, including exact strengths and trigger text.
+The media creation dialog supports searching by name, tags, or description,
+changing individual strengths, and reordering selections.
 
-## Backend configuration
+`explicit` records an explicit-image flag independently of generation choices.
+`nsfw` controls sensitive-media classification and otherwise inherits a marked
+edit source. No content filtering, automatic safety negative prompt, or LLM
+prompt rewriting is introduced. Generative editing has no mask or pixel-exact
+img2img strength control. Krea2 does not produce transparent output.
 
-`services.imageBaseUrl` in [runtime settings](../data/runtime.json) selects the gateway at `http://127.0.0.1:1234`; the private
-job service listens on 1235. The client queries per-model capabilities and checks
-model and RTX 3090 CUDA runtime identity before submitting once. Model defaults
-belong to the playbook recipe, not an environment variable. `media.imageTimeoutMs` in runtime settings
-defaults to 30 minutes including queue time, with a one-hour maximum.
+## Provisioning
 
-The gateway and job service hold no GPU model. The inference-router drains GPU
-inference, runs one disposable worker, cleans it up and restores the LLM before
-returning. See [single GPU media handoffs](single-gpu-media.md).
+Run the playbook's `krea2-provision.py` to verify the configured bundle and link
+its weights and custom nodes into the configured runtime. It starts no models
+and restarts no services. It also records verified weight hashes in `krea2.json`,
+so queued requests and saved generations reject replacements under an unchanged
+filename. Existing machine installation facts and weight
+verification records remain in that runtime's `runtime.json`.
 
-## Qualified runtime and persistence
+The previous image HTTP service and launchers are retired. The router's `image`
+command runs `scripts/clara-playbook-worker.py` using the installed media Python.
+Video retains its own worker. `media.imageTimeoutMs` in `data/runtime.json`
+controls execution timeout. `media.imageStores` identifies retained historical
+job stores for safe local cleanup when their saved media is explicitly deleted.
 
-Krea uses `~/clara-media-cuda/krea` with models and pinned nodes linked from the
-verified `~/models/krea2` bundle. Run
-[configure-krea-image.py](../scripts/configure-krea-image.py) to verify all weights
-and provision those links; it neither starts models nor restarts services.
-Krea workers pin the RTX 3090 UUID from their runtime manifest. Video dispatch
-and its models remain unchanged.
-
-The shared image service retains job settings, source-image hashes, workflow,
-ComfyUI history and CUDA device report under `image/jobs/<id>`. Outputs live
-under the selected runtime. Restarts fail interrupted jobs without replaying
-them. Assets retain the assembled prompt, frozen identities, recipe snapshot/hash,
-actual model, adapters, strengths, effective seed/settings and backend job ID.
-
-Source: [tools](../src/lib/server/tools/images.ts),
-[client](../src/lib/server/integrations/imagegen.ts),
-[recipe reader](../src/lib/server/integrations/image-recipes.ts),
-[image service](../scripts/clara-image-service.py), and
-[Krea workflow](../scripts/clara_krea.py).
-
-Use `nsfw: true` to classify intimate or sexually explicit output in the media library. This is separate from generation settings. Omit to inherit a marked saved source, or use false to override it. See [NSFW classification](media-library.md#nsfw-classification).
+`view_image` inspects existing pixels; `attach_image` attaches an existing image.
+Neither invokes a generation pipeline. Exact pixel operations can use an
+image-processing program followed by `attach_image`.

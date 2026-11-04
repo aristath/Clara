@@ -1,12 +1,12 @@
 # Chat system
 
-Model response interpretation runs in [the Go response package](../packages/llm-response/README.md).
-The application retains model connections, raw streaming buffers, cancellation,
-and action execution. Existing chat formats, model settings, and response interfaces remain unchanged.
+Model requests, streaming transport, cancellation and response interpretation run in [the Go response package](../packages/llm-response/README.md).
+Core prepares application context, executes tools, persists chats and delivers UI events.
+Model settings and chat interfaces use their existing configuration owners.
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 The Go conversation package owns durable chat-run lifecycle and restart recovery.
-Core retains live run objects, model/tool execution, stream replay, and event delivery.
+Core retains live run objects, tool execution, stream replay, and event delivery.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
@@ -15,8 +15,8 @@ stream contracts. The HTTP API offers structured and plain-text stream formats.
 
 The transcript groups consecutive thinking and standalone actions into a collapsed
 **Thinking** disclosure, including continuations stored as separate assistant
-messages. Visible prose, media, and user messages separate the groups. Inline
-actions inside authored paragraphs keep their inline controls. Expanding a group
+messages. Visible prose, media, and user messages separate the groups. Tool receipts
+between authored paragraphs remain in place. Expanding a group
 shows its ordered thinking and actions, with original payload inspection, history actions
 and reactions still tied to their source messages. Stored history is unchanged.
 
@@ -55,17 +55,19 @@ content. The web UI shows `↻ Retrying · attempt N` outside the transcript. Fa
 text is scrubbed from saved content and replay events, and stale history fetches
 cannot restore it. Reconnect cursors keep their existing event positions.
 
-Earlier successful continuations and already accepted inline actions, their
-receipts and attachments survive. The prior recovery checkpoint remains intact if
-saving its replacement fails. Archiving completed jobs retains their checkpoints.
-Missing checkpoints recover from saved queue or transcript references after checking
-the complete job set and conversation ownership, without resubmitting actions.
-Retry context contains those real observations;
-matching repeated inline actions reuse the original execution, while genuinely
-new actions get separate identities. Unfinished native calls and inline elements
-are discarded. Retries select history and retained observations within the normal
-context budget and recalculate the output allowance before sending. A failed
-sample never becomes a new user message or a memory input.
+Earlier successful tool continuations, accepted work, results and attachments
+survive. The prior recovery checkpoint remains intact if saving its replacement
+fails. Archiving completed jobs retains their checkpoints. Missing checkpoints
+recover from saved queue or transcript references after checking the complete job
+set and conversation ownership, without resubmitting actions. Partial native calls
+are discarded. A failed model sample never becomes a user message or memory input.
+The Go conversation owner manages checkpoints, saved-result references, paging,
+acknowledgements, and retention through the existing conversation and job stores.
+Checkpoint views use bounded job summaries; full outputs remain with their
+canonical owner. Acknowledgement records only the versions actually presented.
+Missing accepted jobs or damaged records defer recovery and cleanup rather than
+authorizing another execution or discarding saved work. Interrupted publications
+reconcile against the saved state after worker replacement or Core restart.
 
 ## Sending, queueing, and steering
 
@@ -193,7 +195,7 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 [context.ts](../src/lib/server/chat/context.ts) prepares the run's scoped resources.
 [system-context.ts](../src/lib/server/chat/system-context.ts) collects provider data
 and renders [CONTEXT.md](context.md) for each generation, including continuations
-and previews. The template owns wording and ordering for SOUL/USER, shortcodes,
+and previews. The template owns wording and ordering for SOUL/USER, tools,
 time/workspace, agent/skill instructions, voice preferences, recall guidance,
 events, presence, discovery and taxonomies. The inspector captures
 the normalized request with its template source path and content hash. External phone/file
@@ -231,7 +233,7 @@ Reasoning provider fields are wrapped in `<think>` tags for the text view.
 Tool errors return to the model as tool results; cancellation remains separate.
 The orchestrator bounds a chat run to 100 tool iterations. The original configurable
 tool-intent guard supplies request notices and at most two corrective continuations
-when an action claim has no executed tool or inline action. Private thinking retains
+when an action claim has no executed tool call. Private thinking retains
 its original exemption. Conversation goals remain removed.
 Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
 
@@ -300,9 +302,12 @@ message identities, speaker and timestamp; message reads also return attachment
 references. Set `include_archived: true` to inspect reasoning and tool traces.
 Raw chat file tools retain literal file semantics for archive inspection.
 
-Runtime observations are input-only data. Inline action history and receipts use separate `<clara_runtime>` JSON blocks; recollections use `<clara_recollection>` blocks beside their triggers. Markup in payloads is JSON-escaped. Source bodies remain participant text, with visible inline action content appearing once. Native tools retain native call/result pairing.
+Runtime observations are input-only data. Tool activity and results use separate `<clara_runtime>` JSON blocks; recollections use `<clara_recollection>` blocks beside their triggers. Markup in payloads is JSON-escaped. Source bodies remain participant text. Native tools retain native call/result pairing.
 
-The streaming parser drops unquoted echoed runtime blocks, including incomplete blocks at normal generation end, without executing nested elements. Legacy bracketed harness markers are inert too. Quoted examples and fenced code stay literal. The legacy leading-source guard remains for older providers/history. Raw provider tokens remain available in diagnostics; they are never fed back as authored continuation text. Genuine fresh inline actions retain defaulted properties and forgiving syntax recovery.
+Generated runtime observations are kept out of assistant prose. XML tool-call
+recovery excludes runtime data, reasoning, quoted examples and fenced code. The
+source-output guard removes echoed leading source headers. Raw provider tokens
+remain available in diagnostics; they are not fed back as authored continuation text.
 
 ## Self-scheduled follow-ups
 
@@ -371,6 +376,6 @@ Clara message. The model may revisit the last exchange, produce another thought,
 repeat itself, or stop; this is an experiment, not a promise of productive reflection.
 
 An immediate stop reports **No new thought.** without an empty message. Stop and
-reconnect work as usual. Only newly generated inline elements execute. A detected
+reconnect work as usual. A detected
 output loop regenerates from the clean request without corrective instructions. Tool/result follow-ups use normal
 generation. The context inspector's **Last sent request** shows the actual request.

@@ -31,3 +31,8 @@ the helper is reachable; `POST /api/system/gpu-power` accepts `{ "turbo": true }
 or `{ "turbo": false }`. The UI waits for the confirmed result and disables the
 toggle while applying or while status is unavailable. Hosts without the helper
 keep their normal telemetry and do not display a Turbo control.
+
+The [Go telemetry client](../packages/system-telemetry) sends the fixed
+`status`, `normal`, and `turbo` actions to the existing host socket and confirms
+the returned limit before acknowledging a change. A lost reply does not trigger
+another power-changing request; the next status read reports the actual state.

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
-import { activeModelTemplates, readModelTemplate, saveModelTemplate, templateFile } from "./model-templates"
+import { activeModelTemplates, readModelTemplate, saveModelTemplate } from "./model-templates"
 
 const roots: string[] = []
 afterEach(() => {
@@ -17,7 +17,7 @@ it("keeps model copies separate, detects concurrent edits and picks up direct fi
 	saveModelTemplate("other", "different", true, "missing", root)
 	expect(activeModelTemplates(root)).toEqual({ "org/qwen": "first", other: "different" })
 	expect(() => saveModelTemplate("org/qwen", "stale", true, "missing", root)).toThrow("Template changed")
-	writeFileSync(templateFile("org/qwen", root), "edited directly")
+	writeFileSync(saved.path, "edited directly")
 	expect(activeModelTemplates(root)["org/qwen"]).toBe("edited directly")
 	expect(() => saveModelTemplate("org/qwen", "stale", true, saved.revision, root)).toThrow("Template changed")
 	const fresh = readModelTemplate("org/qwen", root)

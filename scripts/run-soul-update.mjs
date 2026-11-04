@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { build } from "vite"
 
 const repoRoot = join(import.meta.dirname, "..")
-// under the repo root so bare imports (openai, ...) resolve
+// under the repo root so bare imports resolve
 // against the project's node_modules
 const tmp = mkdtempSync(join(repoRoot, ".soul-update-"))
 
@@ -41,7 +41,7 @@ try {
 			},
 			rollupOptions: {
 				// Bundle relative imports and $lib aliases; keep builtins and packages
-				// (openai, @clara/shared, ...) as runtime imports.
+				// (@clara/shared, ...) as runtime imports.
 				external: (id) =>
 					id.startsWith("node:") ||
 					(!id.startsWith(".") &&
@@ -55,7 +55,7 @@ try {
 	const { runSoulUpdate } = await import(join(tmp, "bundle.js"))
 	const args = process.argv.slice(2)
 	if (args.length !== 2 || args[0] !== "--user" || !/^[a-z0-9_][a-z0-9_-]*$/.test(args[1]))
-		throw new Error("Usage: node scripts/run-soul-update.mjs --user ID --user ID")
+		throw new Error("Usage: node scripts/run-soul-update.mjs --user ID")
 	const result = await runSoulUpdate("manual", undefined, args[1])
 	console.log(JSON.stringify(result, null, 2))
 } finally {

@@ -174,7 +174,6 @@ describe("chat context", () => {
 		vi.mocked(fetchModelContextWindow).mockResolvedValueOnce(window)
 		const frame = vi.spyOn(frames, "prepareSystemContext").mockResolvedValueOnce({
 			template: { kind: "default", path: "fixture", sha256: "fixture" },
-			shortcodes: [],
 			render: () => header.content,
 			runtime: () => "Current state ".repeat(60),
 		})
@@ -577,17 +576,17 @@ it("restores worker-specific reasoning on continuations and uses the lowest curr
 	mocks.sessionMeta = null
 })
 
-it("places shortcode guidance immediately after SOUL at the beginning of the model-facing system prompt", async () => {
+it("places tool guidance immediately after SOUL at the beginning of the model-facing system prompt", async () => {
 	mocks.identity = { soul: "SOUL_FIRST", user: "USER_AFTER" }
 	const prepared = await prepareChatExecutionContext({
 		messages: [{ role: "user", content: "hello" }],
 		signal: new AbortController().signal,
 	})
 	const prompt = prepared.systemMessages[0].content as string
-	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your inline actions/)
-	expect(prompt.indexOf("## Your inline actions")).toBeLessThan(prompt.indexOf("USER_AFTER"))
+	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n+## Your tools/)
+	expect(prompt.indexOf("## Your tools")).toBeLessThan(prompt.indexOf("USER_AFTER"))
 	expect(prompt).not.toContain("expected_revision")
-	expect(prompt).toContain("For an inline element, use the minimal form shown in its guide")
+	expect(prompt).toContain("Use only the native tools available in this session.")
 	await prepared.mcpLease.release()
 })
 
@@ -693,7 +692,7 @@ it.each(["thought", "self-directed", "delegated"])(
 		}
 		if (kind === "thought") {
 			expect(prepared.systemMessages[0].content).toContain("inner_thought_return")
-			expect(prepared.systemMessages[0].content).toContain("<terminate-session/>")
+			expect(prepared.systemMessages[0].content).toContain("inner_thought_terminate({})")
 		}
 	},
 )

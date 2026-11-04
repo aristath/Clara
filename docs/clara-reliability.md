@@ -6,13 +6,11 @@ mandatory model-issued read. Successful writes return their confirmed records.
 
 ## What the harness keeps
 
-Memory saves and requested work return results for another reasoning step.
-Quiet inline actions do not request another generation on success;
-failures and unknown outcomes return. Results from one generation are collected
-together. Continuing does not require another visible reply. An identical action result already
-delivered in the same continuation chain does not trigger another generation. Cancelled work does
-not resume, and durable delivery remains idempotent. Native calls wait for their
-actual result. The runtime enforces the original limit of one native tool call per model step.
+Native calls wait for their actual results before continuation. Failures and
+unknown outcomes return for consideration. Cancelled work does not resume, and
+durable result delivery remains idempotent. A private thought session finishes
+when its finishing tool archives it. The runtime executes at most one native
+tool call per model step.
 
 `memory_read()` can read back the single confirmed save in the current response.
 An explicit ID selects another memory. Missing, ambiguous or uncertain saves
@@ -53,7 +51,7 @@ The audit applied these decisions across that surface:
 | Memory                                        | Give ordinary operations direct arguments; move structured filters, full records, vocabulary and graphs into memory-details. Preserve internal compatibility and existing denials. |
 | Conversation and working notes                | Keep exact ID retrieval and archive tools; add a reader with an internal bookmark rather than model-managed offsets. Reuse the existing conversation note.                         |
 | Files, shell and scratchpads                  | Keep paths and write content explicit. Wait for native results; do not invent missing write content.                                                                               |
-| Images, video, voice, presence and status     | Keep expressive choices and existing generation capabilities. Inline execution owns backend selection, receipts and quiet success policy.                                          |
+| Images, video, voice, presence and display    | Keep expressive choices and existing generation capabilities. Native tools use ordinary durable execution and results.                                                             |
 | Events, todos, automations and administration | Retain domain choices and advanced concurrency contracts. Restore TODO descriptions, event metadata, and operational context safeguards from before the simplification.            |
 | Playbooks, agents and loops                   | Keep delegation and workflow inputs. Restore the original 100-step overall chat limit; each tool call waits for completion.                                                        |
 | Identity and permissions                      | Keep reviewed identity publication, ownership and explicit denials. Retain the original tool-intent guard, its editable notices, Settings controls and runtime checks.             |

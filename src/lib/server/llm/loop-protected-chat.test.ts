@@ -1,5 +1,6 @@
+import { modelTestClient, modelTestEndpoint } from "./http-test-support"
 import { describe, expect, it, vi } from "vitest"
-import OpenAI from "openai"
+import type OpenAI from "openai"
 import { createLoopProtectedChatCompletion, streamLoopProtectedChatCompletion } from "./loop-protected-chat"
 import { recollectionMessage } from "../chat/related-memories"
 import { LLMOutputLoopError } from "./repetition-guard"
@@ -19,46 +20,6 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
-	it("keeps retries cancellable and resamples explicit seeds while retaining only real observations", async () => {
-		const controller = new AbortController()
-		const sent: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
-		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-			sent.push(structuredClone(request))
-			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "!!!" } }] }]))
-		})
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const receipt: OpenAI.Chat.ChatCompletionMessageParam = {
-			role: "system",
-			name: "shortcode_receipt",
-			content: "An accepted action result",
-		}
-		await expect(
-			drain(
-				streamLoopProtectedChatCompletion(
-					client,
-					{ model: "model", seed: 42, messages: [{ role: "user", content: "Hello" }], stream: true },
-					{
-						signal: controller.signal,
-						requestHeaders: { "x-inference-priority": "background" },
-						loopGuard: { repeats: 3, checkIntervalMs: 0 },
-						retryObservations: () => Promise.resolve([receipt]),
-						onLoopDetected: ({ attempt }) => {
-							if (attempt === 2) controller.abort(new Error("Stopped by user"))
-						},
-					},
-				),
-			),
-		).rejects.toThrow("Stopped by user")
-		expect(sent.map((request) => request.seed)).toEqual([42, 43, 44])
-		expect(sent[1].messages).toEqual([{ role: "user", content: "Hello" }, receipt])
-		expect(sent[2].messages).toEqual(sent[1].messages)
-		for (let call = 1; call <= 3; call++)
-			expect(create).toHaveBeenNthCalledWith(
-				call,
-				expect.anything(),
-				expect.objectContaining({ headers: { "x-inference-priority": "background" } }),
-			)
-	})
 	it.each([false, true])(
 		"propagates SDK cancellation instead of a successful stream (partial output=%s)",
 		async (partial) => {
@@ -80,7 +41,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 				})
 				return Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } }))
 			})
-			const client = new OpenAI({ apiKey: "test", fetch })
+			const client = { baseURL: await modelTestEndpoint(fetch), apiKey: "test", priority: "normal" as const }
 			const stream = streamLoopProtectedChatCompletion(
 				client,
 				{
@@ -124,7 +85,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 				]),
 			)
 		})
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		const response = await drain(
 			streamLoopProtectedChatCompletion(
 				client,
@@ -140,7 +101,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const create = vi.fn(() =>
 			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "!!!" } }] }])),
 		)
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		const onLoopDetected = vi.fn()
 		await expect(
 			drain(
@@ -208,7 +169,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 						if (call.type === "function") JSON.parse(call.function.arguments)
 			return Promise.resolve(chunkStream([]))
 		})
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		if (streaming)
 			await drain(
 				streamLoopProtectedChatCompletion(
@@ -255,7 +216,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 					throw new Error("400 System message must be at the beginning.")
 				return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "Recovered" } }] }]))
 			})
-			const client = { chat: { completions: { create } } } as unknown as OpenAI
+			const client = await modelTestClient(create)
 			if (streaming)
 				await drain(
 					streamLoopProtectedChatCompletion(
@@ -305,7 +266,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 					throw new Error("400 System message must be at the beginning.")
 				return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "Accepted" } }] }]))
 			})
-			const client = { chat: { completions: { create } } } as unknown as OpenAI
+			const client = await modelTestClient(create)
 			const options = {
 				loopGuard: false as const,
 				onRequest: (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
@@ -352,7 +313,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			Promise.resolve(chunkStream([])),
 		)
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const client = await modelTestClient(create)
 		await drain(
 			streamLoopProtectedChatCompletion(client, { model: "model", messages, stream: true }, { loopGuard: false }),
 		)
@@ -364,9 +325,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const create = vi.fn(() =>
 			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "hello" } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		const chunks = await drain(
 			streamLoopProtectedChatCompletion(
@@ -393,6 +352,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 				const err = Object.assign(new Error("Rate limit exceeded"), {
 					status: 429,
 					headers: new Headers({
+						"retry-after-ms": "1",
 						"x-ratelimit-limit-tokens-minute": "25000",
 						"x-ratelimit-remaining-tokens-minute": "0",
 					}),
@@ -401,10 +361,8 @@ describe("streamLoopProtectedChatCompletion", () => {
 			}
 			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]))
 		})
-		const sleep = vi.fn(() => Promise.resolve())
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+
+		const client = await modelTestClient(create)
 
 		const chunks = await drain(
 			streamLoopProtectedChatCompletion(
@@ -414,14 +372,12 @@ describe("streamLoopProtectedChatCompletion", () => {
 					messages: [{ role: "user", content: "hi" }],
 					stream: true,
 				},
-				{ loopGuard: false, rateLimit: { sleep } },
+				{ loopGuard: false, rateLimit: { maxRetries: 8 } },
 			),
 		)
 
 		expect(chunks.map((chunk) => chunk.choices[0]?.delta.content).join("")).toBe("recovered")
 		expect(create).toHaveBeenCalledTimes(2)
-		expect(create).toHaveBeenNthCalledWith(1, expect.any(Object), expect.objectContaining({ maxRetries: 0 }))
-		expect(sleep).toHaveBeenCalledWith(65_000, expect.any(AbortSignal))
 	})
 
 	it("reissues with a corrective system message without replaying partial output", async () => {
@@ -438,9 +394,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 			}
 			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]))
 		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 		const onLoopDetected = vi.fn()
 
 		const chunks = await drain(
@@ -469,9 +423,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const create = vi.fn(() =>
 			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] }])),
 		)
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		await expect(
 			drain(
@@ -507,9 +459,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 					: chunkStream([{ choices: [{ index: 0, delta: { content: "done" } }] }]),
 			)
 		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
+		const client = await modelTestClient(create)
 
 		const chunks = await drain(
 			streamLoopProtectedChatCompletion(
@@ -528,17 +478,13 @@ describe("streamLoopProtectedChatCompletion", () => {
 	})
 
 	it("does not promote reasoning-only streams to assistant content for non-streaming callers", async () => {
-		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(() =>
-						Promise.resolve(
-							chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "private thought" } }] }]),
-						),
-					),
-				},
-			},
-		} as unknown as OpenAI
+		const client = await modelTestClient(
+			vi.fn(() =>
+				Promise.resolve(
+					chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "private thought" } }] }]),
+				),
+			),
+		)
 
 		const result = await createLoopProtectedChatCompletion(
 			client,
@@ -554,23 +500,19 @@ describe("streamLoopProtectedChatCompletion", () => {
 
 	it("drops partial content from failed loop attempts for non-streaming callers", async () => {
 		let call = 0
-		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(() => {
-						call++
-						return Promise.resolve(
-							call === 1
-								? chunkStream([
-										{ choices: [{ index: 0, delta: { content: "partial " } }] },
-										{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
-									])
-								: chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]),
-						)
-					}),
-				},
-			},
-		} as unknown as OpenAI
+		const client = await modelTestClient(
+			vi.fn(() => {
+				call++
+				return Promise.resolve(
+					call === 1
+						? chunkStream([
+								{ choices: [{ index: 0, delta: { content: "partial " } }] },
+								{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
+							])
+						: chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]),
+				)
+			}),
+		)
 
 		const result = await createLoopProtectedChatCompletion(
 			client,

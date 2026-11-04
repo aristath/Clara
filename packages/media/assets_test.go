@@ -5,10 +5,47 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+type boundedRead struct {
+	io.Reader
+	t *testing.T
+}
+
+func (r boundedRead) Read(p []byte) (int, error) {
+	if len(p) > 32768 {
+		r.t.Fatalf("whole-file recovery requested %d bytes", len(p))
+	}
+	return r.Reader.Read(p)
+}
+
+func TestRetainedFileStreamRecoveryIsIncrementalAndPreservesMetadata(t *testing.T) {
+	c := NewCatalog(t.TempDir())
+	data := bytes.Repeat([]byte{0, 128, 0, 64}, 1024*1024)
+	opts := Record{"id": "recording", "filename": "microphone.wav", "mimeType": "audio/wav", "source": "tool", "stream": true, "recover": true}
+	first, err := c.Publish(bytes.NewReader(data), opts, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Update("recording", Record{"description": "Keep this description"}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := NewCatalog(c.Directory).Publish(boundedRead{bytes.NewReader(data), t}, opts, 999)
+	if err != nil || row["description"] != "Keep this description" || number(row["createdAt"]) != number(first["createdAt"]) {
+		t.Fatalf("recovery changed receipt: %v %v", row, err)
+	}
+	data[len(data)-1]++
+	if _, err = c.Publish(boundedRead{bytes.NewReader(data), t}, opts, 1000); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("conflicting retained file accepted: %v", err)
+	}
+	if _, err = c.Publish(bytes.NewReader(data[:len(data)-1]), opts, 1000); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("shortened retained file accepted: %v", err)
+	}
+}
 
 func TestBufferedDimensionsCanFollowLargeMetadata(t *testing.T) {
 	data := []byte{0xff, 0xd8}

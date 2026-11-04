@@ -1,14 +1,13 @@
 # Clara's voice
 
-`generate_speech` runs Qwen3-TTS locally on the NVIDIA RTX 3090. Successful
-speech is stored as a WAV asset and attached automatically to the assistant's
-message. Web users can play, pause and download it and reveal its transcript.
+`generate_speech` uses the configured local TTS service. Chat messages retain
+the words and delivery choices; Play generates a fresh audio stream. Standalone
+speech uses a saved speech recipe. Web users can play or stop speech and reveal its transcript.
 The Android wrapper uses these same web playback and download controls.
 
 Speech generation is available in every chat. Clara decides whether to call
 `generate_speech` based on the conversation context and her instructions,
-including SOUL. There is no per-chat TTS toggle; previously saved TTS preferences
-are ignored. The model still receives the chat's `listening_mode` in its context. The app
+including SOUL. The model receives the chat's `listening_mode` in its context. The app
 does not generate audio automatically after a response. Generated clips still
 attach to chat and playback follows the shared output device and auto-play preference.
 
@@ -103,7 +102,7 @@ in which case the saved audio should be retried through `transcribe_audio`.
 A `no_speech` result is a valid silent recording, not text to send as a user message.
 These tools operate on Clara's host/files, not a remote phone microphone.
 
-Saved-file transcription uses the [Go audio package](../packages/audio-transcription/README.md), built as `.bin/audio-transcribe` by `npm run audio:build` and normal builds/tests. Clara checks file access; Go snapshots and hashes the source, decodes audio through FFmpeg and streams it in one ASR request, and caches the complete result with its segments in `~/.clara/audio-transcription/`. The existing ASR service retains its 15-second inference windows and holds its reservation for the entire file. File jobs serialize across profiles; live microphone recognition continues to use the existing streaming path. ASR contention is returned without retries. Saved-file inference has no fixed timeout and stops on caller cancellation. Memory and byte safeguards are configured in `data/audio.json`. Live ASR also uses those byte safeguards, with 64 MiB of pending PCM and no fixed inference deadline. Idle streaming connections close after 600 seconds without incoming messages.
+Saved-file transcription uses the [Go audio package](../packages/audio-transcription/README.md) through `.bin/audio-runtime`, built by `npm run audio:build` and normal builds/tests. Clara checks file access; Go snapshots and hashes the source, decodes audio through FFmpeg and streams it in one ASR request, and caches the complete result with its segments in `~/.clara/audio-transcription/`. The ASR service retains its 15-second inference windows and holds its reservation for the entire file. File jobs serialize across profiles; live microphone recognition uses a separate streaming connection. ASR contention is returned without retries. Saved-file inference has no fixed timeout and stops on caller cancellation. Memory and byte safeguards are configured in `data/audio.json`. Live ASR also uses those byte safeguards, with 64 MiB of pending PCM and no fixed inference deadline. Idle streaming connections close after 600 seconds without incoming messages.
 
 `baseURL`, `ffmpeg`, `ffprobe`, and `cacheDir` in `data/audio.json` configure saved-file transcription. The ASR server reads its `model`, `modelPath`, `revision`, `threads`, and listening address from the same file.
 
@@ -129,6 +128,8 @@ with `{device}` for a five-second draft test, and `DELETE /api/audio/record` to
 stop the current user's capture. The host requires `pactl` and `parec`.
 
 ## Host wake-word listening
+
+The [Go audio runtime](../packages/audio-transcription/README.md) owns physical capture, routing, playback, meters and streaming recognition. Core maintains the visible chat's focus lease and checks authorization again before submitting spoken text. Existing CPU detector and sample DSP processes run under the native owner.
 
 In Runtime settings, select one or more host microphones and speakers with the checkboxes, and choose the wake phrase. An empty selection follows the system default. In the chosen
 chat's Chat settings, select **Enabled** or **Always-on** under **Wake word**.

@@ -31,13 +31,14 @@ type Tool struct {
 	InputSchema any     `json:"inputSchema"`
 }
 type Handle struct {
-	ID          string  `json:"id"`
-	Generation  string  `json:"generation"`
-	Name        string  `json:"name"`
-	Title       *string `json:"title,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Transport   string  `json:"transport"`
-	Tools       []Tool  `json:"tools"`
+	Instructions string  `json:"instructions,omitempty"`
+	ID           string  `json:"id"`
+	Generation   string  `json:"generation"`
+	Name         string  `json:"name"`
+	Title        *string `json:"title,omitempty"`
+	Description  *string `json:"description,omitempty"`
+	Transport    string  `json:"transport"`
+	Tools        []Tool  `json:"tools"`
 }
 type ServerState struct {
 	Name          string `json:"name"`

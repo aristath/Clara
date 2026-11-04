@@ -1,89 +1,130 @@
+import { createServer, type Server } from "node:http"
+import { once } from "node:events"
+import { readFileSync } from "node:fs"
+import { beforeAll, afterAll, beforeEach, expect, it } from "vitest"
 import runtime from "../core/runtime-config"
+import { speechAudio, speechVoices, prepareSpeech, createSpeechClonePrompt } from "./tts"
+
 const original = structuredClone(runtime)
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { speechAudio, speechVoices } from "./tts"
-async function generateSpeech(
-	input: Parameters<typeof speechAudio>[0],
-	signal?: AbortSignal,
-	receive?: (pcm: Buffer) => Promise<void>,
-) {
-	const source = speechAudio(input, signal)
-	for (;;) {
-		const item = await source.next()
-		if (item.done) return { metadata: item.value }
-		await receive?.(item.value)
-	}
-}
-const fetchMock = vi.fn<typeof fetch>()
 const input = { input: "Hello", mode: "design", language: "English", instructions: "Warmly." } as const
-const metadata = { device: "cpu", sample_rate: 24000, finish_reason: "stop" }
-const audio = JSON.stringify({ type: "audio", pcm: Buffer.from([1, 0, 2, 0]).toString("base64") }) + "\n"
-const done = JSON.stringify({ type: "done", metadata }) + "\n"
-function setup(body = audio + done) {
-	vi.stubGlobal("fetch", fetchMock)
-	fetchMock.mockResolvedValue(new Response(body, { headers: { "content-type": "application/x-ndjson" } }))
-}
-afterEach(() => {
+const fixture = JSON.parse(
+	readFileSync("packages/audio-transcription/host/testdata/streams-predecessor.json", "utf8"),
+) as { speech: { name: string; lines: unknown[]; chunks: string[]; metadata: unknown; error: string | null }[] }
+let server: Server
+let wire = ""
+let submissions = 0
+let block = false
+let disconnected: (() => void) | undefined
+let submitted: (() => void) | undefined
+beforeAll(async () => {
+	server = createServer((q, response) => {
+		void (async () => {
+			for await (const _chunk of q) {
+				/* Receive the actual production request. */
+			}
+			if (q.url === "/v1/voices") {
+				response.setHeader("content-type", "application/json")
+				response.end('{"device":"cpu","streaming":true}')
+				return
+			}
+			if (q.url === "/v1/audio/speech/prepare") {
+				response.setHeader("content-type", "application/json")
+				response.end(JSON.stringify({ input }))
+				return
+			}
+			if (q.url === "/v1/voice-clone-prompt") {
+				response.setHeader("content-type", "application/json")
+				response.end('{ "opaque": [1, 2] }\n')
+				return
+			}
+			submissions++
+			response.setHeader("content-type", "application/x-ndjson")
+			response.on("close", () => disconnected?.())
+			if (block) {
+				response.flushHeaders()
+				submitted?.()
+				return
+			}
+			// Split JSON and UTF-8 across actual HTTP chunks.
+			const bytes = Buffer.from(wire)
+			for (let offset = 0; offset < bytes.length; offset += 7) response.write(bytes.subarray(offset, offset + 7))
+			response.end()
+		})().catch((error: unknown) => response.destroy(error instanceof Error ? error : new Error(String(error))))
+	})
+	server.listen(0, "127.0.0.1")
+	await once(server, "listening")
+	const address = server.address()
+	if (!address || typeof address === "string") throw new Error("Missing endpoint")
+	runtime.services.ttsBaseUrl = `http://127.0.0.1:${address.port}`
+	runtime.media.ttsTimeoutMs = 10000
+})
+afterAll(async () => {
 	Object.assign(runtime.services, original.services)
 	Object.assign(runtime.media, original.media)
-	vi.unstubAllGlobals()
-	vi.unstubAllEnvs()
-	vi.resetAllMocks()
+	server.closeAllConnections()
+	await new Promise<void>((resolve) => server.close(() => resolve()))
 })
-describe("CPU streaming speech", () => {
-	it("submits once, streams PCM and returns only completion metadata", async () => {
-		setup()
-		const received = vi.fn(() => Promise.resolve())
-		const signal = new AbortController().signal
-		const result = await generateSpeech(input, signal, received)
-		expect(received).toHaveBeenCalledWith(Buffer.from([1, 0, 2, 0]))
-		expect(result).not.toHaveProperty("audio")
-		expect(result.metadata).toEqual(metadata)
-		expect(fetchMock).toHaveBeenCalledTimes(1)
-		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8898/v1/audio/speech/stream")
-		expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual(input)
+beforeEach(() => {
+	submissions = 0
+	block = false
+	submitted = undefined
+	disconnected = undefined
+})
+for (const row of fixture.speech) {
+	it(`preserves captured TypeScript speech behavior through the real native pipe: ${row.name}`, async () => {
+		wire = row.lines.map((line) => (typeof line === "string" ? line : JSON.stringify(line))).join("\n")
+		const source = speechAudio(input)
+		const chunks: string[] = []
+		let metadata: unknown = null
+		let failure: string | null = null
+		try {
+			for (;;) {
+				const next = await source.next()
+				if (next.done) {
+					metadata = next.value
+					break
+				}
+				chunks.push(next.value.toString("base64"))
+			}
+		} catch (error) {
+			failure = error instanceof Error ? error.message : String(error)
+		}
+		expect(chunks).toEqual(row.chunks)
+		expect(metadata).toEqual(row.metadata)
+		expect(failure).toBe(row.error)
+		expect(submissions).toBe(1)
 	})
-	it("delivers audio before the completion event arrives, across split network frames", async () => {
-		let controller!: ReadableStreamDefaultController<Uint8Array>
-		const stream = new ReadableStream<Uint8Array>({
-			start(c) {
-				controller = c
-			},
-		})
-		vi.stubGlobal("fetch", fetchMock)
-		fetchMock.mockResolvedValue(new Response(stream, { headers: { "content-type": "application/x-ndjson" } }))
-		const received = vi.fn(() => Promise.resolve())
-		const pending = generateSpeech(input, undefined, received)
-		controller.enqueue(new TextEncoder().encode(audio.slice(0, 8)))
-		controller.enqueue(new TextEncoder().encode(audio.slice(8)))
-		await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1))
-		controller.enqueue(new TextEncoder().encode(done))
-		controller.close()
-		expect((await pending).metadata).toEqual(metadata)
+}
+it("cancels the actual upstream inference while waiting for the first audio", async () => {
+	block = true
+	const started = new Promise<void>((resolve) => {
+		submitted = resolve
 	})
-	it.each([
-		audio,
-		done,
-		audio + '{"type":"error","error":"decoder failed"}\n',
-		audio + done + audio,
-		'{"type":"audio","pcm":"!!!"}\n',
-	])("rejects incomplete, failed or malformed streams without retrying", async (body) => {
-		setup(body)
-		await expect(generateSpeech(input)).rejects.toThrow()
-		expect(fetchMock).toHaveBeenCalledTimes(1)
+	const stopped = new Promise<void>((resolve) => {
+		disconnected = resolve
 	})
-	it("checks cancellation and timeout configuration before submitting", async () => {
-		setup()
-		await expect(generateSpeech(input, AbortSignal.abort())).rejects.toThrow()
-		runtime.media.ttsTimeoutMs = 0
-		await expect(generateSpeech(input)).rejects.toThrow("ttsTimeoutMs")
-		expect(fetchMock).not.toHaveBeenCalled()
-	})
-	it("reads capabilities from the configured CPU backend", async () => {
-		setup()
-		runtime.services.ttsBaseUrl = "http://tts:8898/"
-		fetchMock.mockResolvedValue(Response.json({ device: "cpu", streaming: true }))
-		expect(await speechVoices()).toEqual({ device: "cpu", streaming: true })
-		expect(fetchMock.mock.calls[0][0]).toBe("http://tts:8898/v1/voices")
-	})
+	const controller = new AbortController()
+	const source = speechAudio(input, controller.signal)
+	const next = source.next()
+	const failed = expect(next).rejects.toThrow()
+	await started
+	controller.abort()
+	await failed
+	await stopped
+	expect(submissions).toBe(1)
+})
+it("reads capabilities, prepares inputs and preserves opaque clone bytes through native controls", async () => {
+	expect(await speechVoices()).toEqual({ device: "cpu", streaming: true })
+	expect(await prepareSpeech(input)).toEqual(input)
+	expect((await createSpeechClonePrompt({ reference_audio: "fixture" })).toString()).toBe('{ "opaque": [1, 2] }\n')
+})
+it("does not submit canceled or invalid-timeout inference", async () => {
+	await expect(speechAudio(input, AbortSignal.abort()).next()).rejects.toThrow()
+	runtime.media.ttsTimeoutMs = 0
+	try {
+		await expect(speechAudio(input).next()).rejects.toThrow("ttsTimeoutMs")
+	} finally {
+		runtime.media.ttsTimeoutMs = 10000
+	}
+	expect(submissions).toBe(0)
 })

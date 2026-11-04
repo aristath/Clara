@@ -1,0 +1,1809 @@
+{
+	"predecessor": "75328bd4445bcb675e74c0730ad64f3ef30e5a35",
+	"cases": [
+		{
+			"name": "front-modules-null",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": null,
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-modules-false",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": false,
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-modules-0",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": 0,
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-modules-\"\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": "",
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-modules-true",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": true,
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md is required",
+				"status": 400,
+				"body": {
+					"message": "SOUL-CORE.md is required"
+				}
+			}
+		},
+		{
+			"name": "front-modules-42",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": 42,
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md is required",
+				"status": 400,
+				"body": {
+					"message": "SOUL-CORE.md is required"
+				}
+			}
+		},
+		{
+			"name": "front-modules-\"bad\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": "bad",
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Use your logical SOUL-NAME.md filenames from read_identity; 0 is not an editable logical name"
+			}
+		},
+		{
+			"name": "front-modules-[]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": [],
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md is required",
+				"status": 400,
+				"body": {
+					"message": "SOUL-CORE.md is required"
+				}
+			}
+		},
+		{
+			"name": "front-modules-[\"body\"]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": ["body"],
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Use your logical SOUL-NAME.md filenames from read_identity; 0 is not an editable logical name"
+			}
+		},
+		{
+			"name": "front-modules-{}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {},
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md is required",
+				"status": 400,
+				"body": {
+					"message": "SOUL-CORE.md is required"
+				}
+			}
+		},
+		{
+			"name": "front-modules-{\"SOUL-CORE.md\":\"Edited\"}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Original words\",\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED-SUBCONSCIOUS.md\":\"Unused private\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "front-modules-{\"SOUL-CORE.md\":null}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": null
+				},
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md is required",
+				"status": 400,
+				"body": {
+					"message": "SOUL-CORE.md is required"
+				}
+			}
+		},
+		{
+			"name": "front-modules-{\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED.md\":\"Unused retained\"}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited",
+					"SOUL-UNUSED.md": "Unused retained"
+				},
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private",
+						"SOUL-UNUSED.md": "Unused retained"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED.md": "Unused retained"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: none\nEdited modules: SOUL-CORE.md, SOUL-UNUSED.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Original words\",\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED-SUBCONSCIOUS.md\":\"Unused private\",\"SOUL-UNUSED.md\":\"Unused retained\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "front-compositions-null",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": null
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-compositions-false",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": false
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-compositions-0",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": 0
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-compositions-\"\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": ""
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "front-compositions-true",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": true
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "front-compositions-42",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": 42
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "front-compositions-\"bad\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": "bad"
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "front-compositions-[]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": []
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "front-compositions-[\"chat\"]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": ["chat"]
+			},
+			"voice": "front",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "front-compositions-{}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Original words\",\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED-SUBCONSCIOUS.md\":\"Unused private\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "front-compositions-{\"chat\":[\"SOUL-CORE.md\"]}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {
+					"chat": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "front",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Original words\",\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED-SUBCONSCIOUS.md\":\"Unused private\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "subconscious-modules-null",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": null,
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-modules-false",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": false,
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-modules-0",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": 0,
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-modules-\"\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": "",
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-modules-true",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": true,
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md cannot be removed"
+			}
+		},
+		{
+			"name": "subconscious-modules-42",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": 42,
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md cannot be removed"
+			}
+		},
+		{
+			"name": "subconscious-modules-\"bad\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": "bad",
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Use your logical SOUL-NAME.md filenames from read_identity; 0 is not an editable logical name"
+			}
+		},
+		{
+			"name": "subconscious-modules-[]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": [],
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md cannot be removed"
+			}
+		},
+		{
+			"name": "subconscious-modules-[\"body\"]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": ["body"],
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Use your logical SOUL-NAME.md filenames from read_identity; 0 is not an editable logical name"
+			}
+		},
+		{
+			"name": "subconscious-modules-{}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {},
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md cannot be removed"
+			}
+		},
+		{
+			"name": "subconscious-modules-{\"SOUL-CORE.md\":\"Edited\"}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Edited",
+						"SOUL-CORE.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"subconscious": ["SOUL-CORE.md"],
+						"autonomy": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Edited\",\"SOUL-CORE.md\":\"Original words\",\"SOUL-UNUSED.md\":\"Unused front\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "subconscious-modules-{\"SOUL-CORE.md\":null}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": null
+				},
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "SOUL-CORE.md cannot be removed"
+			}
+		},
+		{
+			"name": "subconscious-modules-{\"SOUL-CORE.md\":\"Edited\",\"SOUL-UNUSED.md\":\"Unused retained\"}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited",
+					"SOUL-UNUSED.md": "Unused retained"
+				},
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Edited",
+						"SOUL-CORE.md": "Original words",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused retained",
+						"SOUL-UNUSED.md": "Unused front"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited",
+						"SOUL-UNUSED.md": "Unused retained"
+					},
+					"compositions": {
+						"subconscious": ["SOUL-CORE.md"],
+						"autonomy": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: none\nEdited modules: SOUL-CORE.md, SOUL-UNUSED.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Edited\",\"SOUL-CORE.md\":\"Original words\",\"SOUL-UNUSED-SUBCONSCIOUS.md\":\"Unused retained\",\"SOUL-UNUSED.md\":\"Unused front\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "subconscious-compositions-null",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": null
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-compositions-false",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": false
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-compositions-0",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": 0
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-compositions-\"\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": ""
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "Provide complete modules and compositions"
+			}
+		},
+		{
+			"name": "subconscious-compositions-true",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": true
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "subconscious-compositions-42",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": 42
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "subconscious-compositions-\"bad\"",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": "bad"
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "subconscious-compositions-[]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": []
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "subconscious-compositions-[\"chat\"]",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": ["chat"]
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"error": {
+				"name": "Error",
+				"message": "compositions must map your available context names to ordered logical module filename lists"
+			}
+		},
+		{
+			"name": "subconscious-compositions-{}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Edited",
+						"SOUL-CORE.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"subconscious": ["SOUL-CORE.md"],
+						"autonomy": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Edited\",\"SOUL-CORE.md\":\"Original words\",\"SOUL-UNUSED.md\":\"Unused front\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		},
+		{
+			"name": "subconscious-compositions-{\"subconscious\":[\"SOUL-CORE.md\"],\"autonomy\":[\"SOUL-CORE.md\"]}",
+			"original": {
+				"version": 7,
+				"updatedAt": 1700000000123,
+				"content": "Stored original",
+				"soulDefinition": {
+					"modules": {
+						"SOUL-CORE.md": "Original words",
+						"SOUL-CORE-SUBCONSCIOUS.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front",
+						"SOUL-UNUSED-SUBCONSCIOUS.md": "Unused private"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				}
+			},
+			"args": {
+				"modules": {
+					"SOUL-CORE.md": "Edited"
+				},
+				"compositions": {
+					"subconscious": ["SOUL-CORE.md"],
+					"autonomy": ["SOUL-CORE.md"]
+				}
+			},
+			"voice": "subconscious",
+			"kind": "draft",
+			"value": {
+				"definition": {
+					"modules": {
+						"SOUL-CORE-SUBCONSCIOUS.md": "Edited",
+						"SOUL-CORE.md": "Original words",
+						"SOUL-UNUSED.md": "Unused front"
+					},
+					"compositions": {
+						"chat": ["SOUL-CORE.md"],
+						"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+						"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+					}
+				},
+				"view": {
+					"modules": {
+						"SOUL-CORE.md": "Edited"
+					},
+					"compositions": {
+						"subconscious": ["SOUL-CORE.md"],
+						"autonomy": ["SOUL-CORE.md"]
+					}
+				},
+				"changes": "Added modules: none\nRemoved modules: SOUL-UNUSED.md\nEdited modules: SOUL-CORE.md",
+				"serialized": "{\"modules\":{\"SOUL-CORE-SUBCONSCIOUS.md\":\"Edited\",\"SOUL-CORE.md\":\"Original words\",\"SOUL-UNUSED.md\":\"Unused front\"},\"compositions\":{\"chat\":[\"SOUL-CORE.md\"],\"subconscious\":[\"SOUL-CORE-SUBCONSCIOUS.md\"],\"autonomy\":[\"SOUL-CORE-SUBCONSCIOUS.md\"]}}"
+			}
+		}
+	]
+}

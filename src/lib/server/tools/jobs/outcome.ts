@@ -40,7 +40,7 @@ export function normalizeOutcome(raw: string | ToolResult): ToolResult {
 
 export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 	const data = result.data
-	if (["generate_video", "generate_clara_animation"].includes(job.name) && typeof data?.video_job_id === "string")
+	if (job.name === "video_render" && typeof data?.video_job_id === "string")
 		return [{ kind: "video", id: data.video_job_id }]
 	if (workflowNames.has(job.name) && data?.workflow_id === job.id) return [{ kind: "workflow", id: job.id }]
 	if (job.name === "mcp__sentinel__ai_research_run" && typeof data?.request_id === "string")

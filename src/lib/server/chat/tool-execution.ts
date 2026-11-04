@@ -15,14 +15,11 @@ import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
-import { parseToolCallArguments } from "../llm/tool-call-history"
 import { boundedResultText } from "../tools/result-context"
 import { toolMediaMessages } from "./messages"
 import { SPEECH_RECIPE_MIME, isSpeechSettings } from "@clara/shared/speech"
 
 export interface ExecuteToolCallsInput {
-	/** Only the inline interpreter may bypass model-facing correction tools. */
-	inlineAction?: boolean
 	run: ChatRun
 	requestIndex: number
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
@@ -52,10 +49,10 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
-			const correction = input.inlineAction ? undefined : input.toolExposure.inlineActionCorrection?.(name)
-			expandedArgs = correction
-				? {}
-				: expandToolArguments(name, parseToolCallArguments(rawArguments), input.workspace)
+			const parsed: unknown = JSON.parse(rawArguments)
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+				throw new Error("Tool arguments must be a JSON object")
+			expandedArgs = expandToolArguments(name, parsed as Record<string, unknown>, input.workspace)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,
@@ -68,19 +65,17 @@ export async function executeToolCalls(
 			}
 			startedEmitted = true
 			const output =
-				correction ??
-				(input.toolExposure.dispatch && input.run.id
+				input.toolExposure.dispatch && input.run.id
 					? await input.toolExposure.dispatch(name, expandedArgs, toolCall.id!, {
 							runId: input.run.id,
 							sessionId: input.run.sessionId || undefined,
 							messageId: input.run.assistantMessageId || undefined,
-							inlineAction: input.inlineAction === true,
 							workspace: input.workspace,
 							maxContextBytes: input.maxContextBytes,
 							continuation: input.continuation,
 							...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
 						})
-					: await input.toolExposure.execute(name, expandedArgs))
+					: await input.toolExposure.execute(name, expandedArgs)
 			result = toolResultToText(output)
 			if (typeof output !== "string") {
 				resultId = output.resultId

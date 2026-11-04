@@ -63,8 +63,7 @@ current feature guide and inspect the actual operation's result.
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.
 - [My SOUL modules](soul-modules.md) — module files, context compositions and editing.
-- [Inline shortcodes](shortcodes.md) — Clara-owned JSON recipes, defaults, recovery, and receipts.
-- [Vocal sound library](sound-library.md) — whole-recording labels, sequence presets, previews, and inline SFX.
+- [Vocal sound library](sound-library.md) — whole-recording labels, sequence presets, previews, and native playback.
 - [LLM strings](llm-strings.md) — model-facing text ownership.
 - [Path expansion](path-expansion.md).
 - [Scratchpad and conversation memory](scratchpad.md) — persistent working notes and exact tool calls.
