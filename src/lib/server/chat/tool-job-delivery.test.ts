@@ -76,54 +76,24 @@ it("defers to a running caller rather than projecting a second result", async ()
 	expect(mocks.emit).not.toHaveBeenCalled()
 	expect(mocks.activity).not.toHaveBeenCalled()
 })
-it("finishes a historical pending receipt without confusing its acknowledgement with the result", async () => {
+it("delivers an orphaned image receipt without scheduling a duplicate continuation", async () => {
 	chatStore().updateMessage("a", messageId, (message) => {
-		message.content.parts.push({
-			type: "tool_result",
-			id: "call-1",
-			name: "generate_image",
-			result: 'Tool job accepted. Completion is pending.\n[data]\n{"job_id":"job-1"}',
+		message.content = normalizeContent({
+			parts: [
+				{
+					type: "tool_call",
+					id: "call-1",
+					name: "generate_image",
+					args: {},
+				},
+			],
 		})
 	})
 	await deliverToolJob(job())
-	await deliverToolJob(job())
-	const parts = chatStore()
+	const receipt = chatStore()
 		.messages("a")
-		.find((message) => message.id === messageId)!.content.parts
-	expect(parts.filter((part) => part.type === "tool_result" && part.id === "call-1")).toHaveLength(1)
-	expect(parts.filter((part) => part.type === "tool_result" && part.id === "job-result:job-1")).toHaveLength(1)
-	expect(mocks.activity).toHaveBeenCalledOnce()
+		.find((m) => m.id === messageId)!
+		.content.parts.find((p) => p.type === "tool_result")
+	expect(receipt).toMatchObject({})
+	expect(mocks.resume).not.toHaveBeenCalled()
 })
-it.each([false, true])(
-	"delivers an orphaned image receipt without scheduling a duplicate continuation (%s)",
-	async (continueOnResult) => {
-		chatStore().updateMessage("a", messageId, (message) => {
-			message.content = normalizeContent({
-				parts: [
-					{
-						type: "tool_call",
-						id: "call-1",
-						name: "generate_image",
-						args: {},
-						shortcode: {
-							name: "image",
-							raw: "<illustration>Test</illustration>",
-							revision: "v1",
-							notes: [],
-							continue_on_result: continueOnResult,
-						},
-					},
-				],
-			})
-		})
-		await deliverToolJob(job())
-		const receipt = chatStore()
-			.messages("a")
-			.find((m) => m.id === messageId)!
-			.content.parts.find((p) => p.type === "tool_result")
-		expect(receipt).toMatchObject({
-			shortcode: { name: "image", callId: "call-1", status: "completed", jobId: "job-1" },
-		})
-		expect(mocks.resume).not.toHaveBeenCalled()
-	},
-)

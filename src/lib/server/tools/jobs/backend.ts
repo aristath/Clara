@@ -1,4 +1,3 @@
-import { invocationFingerprint } from "./invocation"
 import { loadSettings } from "../../core/settings"
 import { expandSettings } from "../../core/workspace"
 import { acquireMcpPool } from "../../integrations/mcp-pool"
@@ -13,10 +12,11 @@ import type { ToolJob } from "./store"
 import { toolResultToText, type ToolResult } from "../types"
 import { errorMessage, reasoningOptions } from "@clara/shared"
 import { workflowNames } from "../workflows/spec"
-import { videoJobStatus, cancelVideo } from "../../integrations/videogen"
-import { completeVideo } from "../videos"
+import { videoJobStatus, cancelVideo, type VideoJob } from "../../integrations/videogen"
+import { completeVideo, videoOrigin, renderVideo } from "../../playbooks/video-render"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
+import { getToolJobStore } from "./runtime-store"
 import { isolatedAgent } from "../isolated-agent"
 
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
@@ -26,18 +26,22 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 		const { renderImage } = await import("../../playbooks/image-render")
 		return renderImage(job, signal)
 	}
+	if (job.name === "video_render") {
+		const { renderVideo } = await import("../../playbooks/video-render")
+		return renderVideo(job, signal)
+	}
+
 	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name === "spawn_agent") return isolatedAgent(job.args, signal)
-	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
+	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal, `${job.owner.runId}:${job.callId}`)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
 		profile: job.owner.profile,
 		invocationId: `${job.owner.runId}:${job.callId}`,
 		messageId: job.owner.messageId,
-		inlineAction: job.owner.inlineAction,
 		reasoningLevels: reasoningOptions(settings).levels,
 		signal,
 		sessionId: job.owner.sessionId,
@@ -61,7 +65,12 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	return result
 }
 
-async function callMcp(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string | ToolResult> {
+async function callMcp(
+	name: string,
+	args: Record<string, unknown>,
+	signal: AbortSignal,
+	invocationId?: string,
+): Promise<string | ToolResult> {
 	const settings = expandSettings(await loadSettings())
 	const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: false, signal })
 	try {
@@ -76,7 +85,7 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 		}
 		if (!resolved) throw new Error(`MCP tool ${name} is unavailable`)
 		signal.throwIfAborted()
-		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal)
+		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal, invocationId)
 	} finally {
 		await lease.release()
 	}
@@ -85,32 +94,35 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
 	const video = job.external.find((external) => external.kind === "video")
 	if (video) {
-		let status
-		try {
-			status = await videoJobStatus(video.id, signal)
-		} catch (error) {
-			if (signal.aborted) throw error
-			return null // A transient observation failure never replays generation.
-		}
-		if (!status)
-			return {
-				ok: false,
-				text: `Video job ${video.id} is missing; do not generate a duplicate automatically.`,
-				data: { outcomeUnknown: true },
+		let status = video.metadata?.receipt as VideoJob | undefined
+		if (!status) {
+			let observed: VideoJob | null
+			try {
+				observed = await videoJobStatus(video.id, signal)
+			} catch (error) {
+				if (signal.aborted) throw error
+				return null // A transient observation failure never replays generation.
 			}
-		return completeVideo(
-			status,
-			{
-				tool: job.name,
-				invocation_id: `${job.owner.runId}:${job.callId}`,
-				request_sha256: invocationFingerprint(job.args),
-				job_id: job.id,
-				session_id: job.owner.sessionId ?? null,
-				prompt: typeof job.args.prompt === "string" ? job.args.prompt : null,
-				parameters: job.args,
-			},
-			signal,
-		)
+			if (!observed) {
+				const resumed = await renderVideo(job, signal)
+				return resumed.ok ? null : resumed
+			}
+			status = observed
+			const store = getToolJobStore()
+			if (store.readCheckpoint<{ input?: unknown }>(job.id, "video-submission.json")?.input)
+				store.saveCheckpoint(job.id, { "video-submission.json": { accepted: true } })
+			if (["queued", "running"].includes(status.status)) return null
+			const receipt = status
+			// Persist worker completion before publication; storage recovery no longer owns the GPU.
+			getToolJobStore().pending(
+				job.id,
+				job.external.map((item) =>
+					item === video ? { ...item, metadata: { ...item.metadata, receipt } } : item,
+				),
+				job.result ?? { ok: true, text: "Video rendered; saving media.", data: { video_job_id: video.id } },
+			)
+		}
+		return completeVideo(status, videoOrigin(job), signal)
 	}
 	if (job.external.some((external) => external.kind === "workflow"))
 		return workflowCoordinator(getToolJobExecutor().store).poll(job, signal)

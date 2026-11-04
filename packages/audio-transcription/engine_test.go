@@ -458,7 +458,7 @@ func TestDecoderFailureCannotPublishSuccess(t *testing.T) {
 }
 
 func wav(pcm []byte) []byte {
-	return append(wavHeader(len(pcm)), pcm...)
+	return append(PCMHeader(len(pcm), sampleRate), pcm...)
 }
 
 func TestOversizedDecodedAudioStopsBeforeInference(t *testing.T) {

@@ -1,6 +1,15 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import {
+	existsSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	renameSync,
+	mkdirSync,
+	writeFileSync,
+	copyFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
@@ -10,7 +19,7 @@ import { autonomySchedules } from "../autonomy/schedule"
 import { saveContextSnapshot, removeContextSnapshot } from "../chat/context-snapshot"
 import { userDataDir, DEFAULT_USER_ID, saveProfiles, runWithUserContext } from "../core/users"
 import { setAuthCookies } from "../core/auth"
-import { markSessionPrivate } from "../chat/privacy"
+import { markSessionPrivate, unlockSession, lockSession } from "../chat/privacy"
 import { ToolJobStore } from "../tools/jobs/store"
 import { closeJobFiles } from "../tools/jobs/files"
 import * as runState from "../chat/run-state"
@@ -173,7 +182,7 @@ it("lists only thought and self-directed roots, including archives, with source 
 	expect(inspectorDetail("worker").session.kind).toBe("worker")
 	for (const id of ["unrelated", "orphan", "missing", "../thought"]) expect(() => inspectorDetail(id)).toThrow()
 })
-it("preserves transcript reasoning, literal inline actions, receipts, errors and streaming text", () => {
+it("preserves transcript reasoning, literal markup, receipts, errors and streaming text", () => {
 	const content = {
 		version: 2 as const,
 		parts: [
@@ -183,12 +192,6 @@ it("preserves transcript reasoning, literal inline actions, receipts, errors and
 				id: "call",
 				name: "presence_write",
 				args: { content: "Exact private words" },
-				shortcode: {
-					name: "presence",
-					revision: "r1",
-					raw: "<presence>Exact private words</presence>",
-					notes: [],
-				},
 			},
 			{
 				type: "tool_result" as const,
@@ -481,4 +484,125 @@ it("keeps locked private roots and their workers inaccessible and reports empty 
 	expect(inspectorSessions().sessions.map((s) => s.id)).toEqual(["own-time"])
 	inner.delete("own-time")
 	expect(inspectorSessions().sessions).toEqual([])
+})
+
+it.each(["", "archived", "workers"])(
+	"keeps observed %s storage unavailable until its original directory returns",
+	(namespace) => {
+		fixtureSessionChange(inner, "own-time", { archived_at: 5000 })
+		inspectorSessions()
+		const directory = namespace ? join(inner.directory, namespace) : inner.directory,
+			saved = directory + "-unavailable"
+		for (const replacement of [false, true]) {
+			renameSync(directory, saved)
+			if (replacement) mkdirSync(directory)
+			try {
+				expect(() => inspectorSessions()).toThrow()
+			} finally {
+				if (replacement) rmSync(directory, { recursive: true })
+				renameSync(saved, directory)
+			}
+			expect(inspectorSessions().sessions.map((s) => s.id)).toContain("thought")
+		}
+	},
+)
+it("keeps a source storage outage inaccessible and restores its provenance without writes", () => {
+	expect(inspectorDetail("thought").session.source?.status).toBe("available")
+	const directory = outer.directory,
+		saved = directory + "-unavailable"
+	renameSync(directory, saved)
+	try {
+		expect(inspectorDetail("thought").session.source).toEqual({ status: "inaccessible" })
+	} finally {
+		renameSync(saved, directory)
+	}
+	expect(inspectorDetail("thought").session.source?.status).toBe("available")
+})
+it("reports malformed selected history while a healthy private session remains readable", () => {
+	const path = inner.path("thought"),
+		saved = readFileSync(path),
+		before = digest(userDataDir("clara"))
+	writeFileSync(path, "damaged conversation")
+	const broken = digest(userDataDir("clara"))
+	expect(() => inspectorDetail("thought")).toThrow(/needs repair/)
+	expect(inspectorSessions().warnings.length).toBeGreaterThan(0)
+	expect(inspectorDetail("own-time").session.id).toBe("own-time")
+	expect(digest(userDataDir("clara"))).toEqual(broken)
+	writeFileSync(path, saved)
+	expect(inspectorDetail("thought").session.kind).toBe("thought")
+	expect(digest(userDataDir("clara"))).toEqual(before)
+})
+
+it("rejects action and saved-result metadata bound to a different physical session", () => {
+	const j = job("own-time")
+	inner.update("own-time", (chat) => {
+		chat.actions![j.id].meta.owner = { ...(chat.actions![j.id].meta.owner as object), sessionId: "thought" }
+	})
+	inner.update("thought", (chat) => {
+		;((chat.state ??= {}).results ??= {}).alien = {
+			id: "alien",
+			sessionId: "own-time",
+			content: "Foreign",
+			sizeBytes: 7,
+			expiresAt: 99,
+		}
+	})
+	const before = digest(userDataDir("clara")),
+		detail = inspectorDetail("thought")
+	expect(detail.jobs).toEqual([])
+	expect(detail.results).toEqual([])
+	expect(() => inspectorJob("thought", j.id)).toThrow()
+	expect(() => inspectorResult("thought", "alien")).toThrow()
+	expect(digest(userDataDir("clara"))).toEqual(before)
+})
+it("retains known schedule availability without confirming a read-only publication", () => {
+	const path = join(userDataDir("clara"), "autonomy/generic.json")
+	writeChatRecord(path, { nextWakeAt: 100, completedAt: 20, lastRestMinutes: 30, cycle: null })
+	expect(inspectorDetail("own-time").schedule?.nextWakeAt).toBe(100)
+	const saved = readFileSync(path)
+	rmSync(path)
+	expect(inspectorDetail("own-time").warnings).toContain("The autonomy schedule is unavailable.")
+	writeFileSync(path, saved)
+	expect(inspectorDetail("own-time").schedule?.nextWakeAt).toBe(100)
+})
+
+it("uses current trusted unlock grants for a private root and its workers", () => {
+	runWithUserContext("clara", () => markSessionPrivate("thought", "fixture-password", inner))
+	expect(() => inspectorDetail("worker")).toThrow("locked")
+	runWithUserContext("clara", () => expect(unlockSession("thought", "fixture-password", inner)).toBe("ok"))
+	const before = digest(userDataDir("clara"))
+	expect(inspectorDetail("thought").session.id).toBe("thought")
+	expect(inspectorDetail("worker").session.id).toBe("worker")
+	expect(digest(userDataDir("clara"))).toEqual(before)
+	runWithUserContext("clara", () => lockSession("thought", inner, false))
+	expect(() => inspectorDetail("thought")).toThrow("locked")
+	expect(() => inspectorDetail("worker")).toThrow("locked")
+})
+it("isolates duplicate conversation identities while healthy private history stays readable", () => {
+	const archived = join(inner.directory, "archived")
+	mkdirSync(archived, { recursive: true })
+	copyFileSync(inner.path("thought"), join(archived, "thought.md"))
+	const before = digest(userDataDir("clara")),
+		result = inspectorSessions()
+	expect(result.sessions.map((s) => s.id)).toContain("own-time")
+	expect(result.warnings.length).toBeGreaterThan(0)
+	expect(inspectorDetail("own-time").session.kind).toBe("autonomy")
+	expect(digest(userDataDir("clara"))).toEqual(before)
+})
+
+it("preserves array-represented legacy runtime records without rewriting them", () => {
+	const path = inner.path("thought")
+	const state = {
+		runs: [{ id: "legacy-run", refId: "thought", status: "running", createdAt: 1, updatedAt: 2, error: null }],
+		queue: [{ id: 1, session_id: "thought", status: "queued", run_id: null, error: null }],
+		results: [{ id: "0", sessionId: "thought", content: "Legacy result", sizeBytes: 13, expiresAt: 99 }],
+	}
+	writeFileSync(path, readFileSync(path, "utf8") + "<!-- clara:state -->\n" + JSON.stringify(state) + "\n\n")
+	const before = digest(userDataDir("clara")),
+		view = inspectorDetail("thought")
+	expect(view.runs).toMatchObject([{ id: "legacy-run", phase: "Run marked running; live phase unavailable" }])
+	expect(view.queue).toEqual([{ id: 1, status: "queued", runId: null, error: null }])
+	expect(view.results).toEqual([{ id: "0", sizeBytes: 13, expiresAt: 99 }])
+	expect(inspectorResult("thought", "0")).toEqual({ content: "Legacy result" })
+	expect(digest(userDataDir("clara"))).toEqual(before)
 })

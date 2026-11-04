@@ -1,8 +1,10 @@
+import { modelTestEndpoint } from "$lib/server/llm/http-test-support"
 import { afterEach, expect, it, vi } from "vitest"
 import { GET } from "./route"
 
+const fixture = vi.hoisted(() => ({ baseURL: "" }))
 vi.mock("$lib/server/integrations/subconcious", () => ({
-	subconciousConnection: () => Promise.resolve({ baseUrl: "http://router.test/v1", apiKey: "key" }),
+	subconciousConnection: () => Promise.resolve({ baseUrl: fixture.baseURL, apiKey: "key" }),
 }))
 afterEach(() => vi.unstubAllGlobals())
 
@@ -19,7 +21,7 @@ it("lists unloaded router models and aliases using the same connection as compac
 			),
 		),
 	)
-	vi.stubGlobal("fetch", fetch)
+	fixture.baseURL = await modelTestEndpoint(fetch)
 	expect(await (await GET()).json()).toEqual({
 		models: [
 			{ id: "subconcious", name: "subconcious → gemma-cpu" },
@@ -27,13 +29,13 @@ it("lists unloaded router models and aliases using the same connection as compac
 		],
 	})
 	expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([
-		"http://router.test/api/aliases",
-		"http://router.test/api/models",
+		"http://fixture/api/aliases",
+		"http://fixture/api/models",
 	])
-	expect(fetch.mock.calls[0][1]?.headers).toEqual({ authorization: "Bearer key" })
+	expect(new Headers(fetch.mock.calls[0][1]?.headers).get("authorization")).toBe("Bearer key")
 })
 
 it("reports router failures instead of returning an apparently empty inventory", async () => {
-	vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 })))
+	fixture.baseURL = await modelTestEndpoint(vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 })))
 	await expect(GET()).rejects.toMatchObject({ status: 502 })
 })

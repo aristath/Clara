@@ -2,7 +2,7 @@
 
 GTK3/Cairo face and text, GStreamer image/video/audio, and an authenticated HTTP API over the phone's dedicated USB link. Verified on Xiaomi Mi A1, postmarketOS v25.12, Phosh/systemd, with PipeWire and `spmi_haptics`. The phone renders deliberate outward choices; it never reads private conversations or presence files.
 
-Clara's complete usage guide is [phone-display.md](../../docs/phone-display.md). Two recipes, `<display>` and `<attention>`, ship in `data/shortcodes` and should be installed additively in `~/.clara/shortcodes`.
+Clara's complete usage guide is [phone-display.md](../../docs/phone-display.md). The native `display_set`, `display_attention` and `display_status` tools control it.
 
 ## Provision from the workstation
 

@@ -1,11 +1,11 @@
-import { cancelFollowUp } from "./follow-up-store.ts"
+import { mutateConversation } from "./mutation-engine.ts"
 import { emitActivity } from "../observability/activity.ts"
-import { clearMessageEmbeddings, pruneMessageEmbeddings } from "./message-embeddings.ts"
+import { pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import { join } from "node:path"
-import { compactSources } from "./compact-view.ts"
 import {
+	ChatFileError,
 	writeDocument,
 	observeDocument,
 	inheritDocumentRevision,
@@ -15,7 +15,7 @@ import {
 	documentSnapshot,
 } from "./document.ts"
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
-import { normalizeContent, type MessageRole } from "@clara/shared"
+import type { MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { publishSessionChange } from "../audio/session-changes.ts"
 import { type FileChatMessage, type FileChatMetadata, type MarkdownChat } from "./markdown.ts"
@@ -38,14 +38,7 @@ export interface FileSessionRecord {
 	history_error?: string
 }
 
-export class ChatFileError extends Error {
-	readonly status = 422
-	readonly body: { message: string }
-	constructor(id: string, cause: unknown) {
-		super(`Conversation ${id}.md needs repair: ${cause instanceof Error ? cause.message : String(cause)}`)
-		this.body = { message: this.message }
-	}
-}
+export { ChatFileError } from "./document.ts"
 
 export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
 	const latest = chat.messages.findLast((message) => message.state === "final")
@@ -61,7 +54,7 @@ export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
 export class FileChatStore {
 	readonly directory: string
 	readonly userId: string
-	private readonly notificationsEnabled: boolean
+	readonly notificationsEnabled: boolean
 	private recovery: { now: number; ids?: string[] } | null = { now: Date.now() }
 	private readonly cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
 	private readonly summaries = new Map<string, { fingerprint: string; session: FileSessionRecord }>()
@@ -198,54 +191,33 @@ export class FileChatStore {
 
 	/** Atomic replacement leaves the old transcript intact if serialization or writing fails. */
 	write(chat: MarkdownChat, createOnly = false, expectedSha256?: string): void {
-		delete chat.metadata.meta.related_memories
 		let previousMessages: FileChatMessage[] | undefined
 		try {
 			previousMessages = this.notificationsEnabled ? (this.readCached(chat.metadata.id)?.messages ?? []) : []
 		} catch {
 			/* Explicit archive repair must work even when the previous file is unreadable. */
 		}
-		const retained = new Set(chat.messages.map((message) => message.id))
-		const removed = previousMessages?.filter((message) => !retained.has(message.id)) ?? []
-		if (removed.some((message) => message.state === "final")) {
-			delete chat.note
-			if (chat.state) {
-				delete chat.state.reader
-				delete chat.state.checkpoints
-				const cutoff = Math.min(...removed.map((message) => message.created_at))
-				for (const [id, value] of Object.entries(chat.state.runs ?? {}))
-					if ((value as { createdAt: number }).createdAt >= cutoff) delete chat.state.runs![id]
-				for (const [id, value] of Object.entries(chat.state.results ?? {}))
-					if (!retained.has((value as { messageId: number }).messageId)) delete chat.state.results![id]
-			}
-		}
-		{
-			for (const message of removed)
-				for (const [id, stored] of Object.entries(message.actions ?? {})) {
-					if (!["queued", "running", "pending"].includes(stored.meta.status as string)) continue
-					const action = structuredClone(stored)
-					action.meta.cancelRequested = true
-					action.meta.revision = Number(action.meta.revision) + 1
-					action.meta.event = null
-					const actions = (chat.actions ??= {})
-					actions[id] = action
-				}
-		}
-		const compacted = chat.messages.filter((message) => message.compact)
-		const sources = compactSources(compacted)
-		for (const [index, message] of compacted.entries())
-			if (message.compact!.source !== sources[index]) delete message.compact
 		const durable = structuredClone(chat)
 		inheritDocumentRevision(chat, durable)
-		const canonical = writeDocument(this.directory, durable, createOnly, expectedSha256, this.notificationsEnabled)
+		const canonical = writeDocument(
+			this.directory,
+			durable,
+			createOnly,
+			expectedSha256,
+			this.notificationsEnabled,
+			true,
+		)
 		const readChanged = JSON.stringify(chat.state?.read) !== JSON.stringify(canonical.state?.read)
-		if (canonical.state) chat.state = structuredClone(canonical.state)
-		else delete chat.state
+		for (const key of ["state", "note", "actions"] as const) {
+			if (canonical[key] !== undefined) Object.assign(chat, { [key]: structuredClone(canonical[key]) })
+			else delete chat[key]
+		}
 		Object.assign(chat.metadata, {
 			revision: canonical.metadata.revision,
 			created_at: canonical.metadata.created_at,
 			updated_at: canonical.metadata.updated_at,
 			archived_at: canonical.metadata.archived_at,
+			meta: structuredClone(canonical.metadata.meta),
 		})
 		const savedMessages = new Map(canonical.messages.map((message) => [message.id, message]))
 		for (const message of chat.messages) {
@@ -253,6 +225,8 @@ export class FileChatStore {
 			message.created_at = saved.created_at
 			if (saved.finalized_at !== undefined) message.finalized_at = saved.finalized_at
 			if (saved.reaction_created_at !== undefined) message.reaction_created_at = saved.reaction_created_at
+			if (saved.compact) message.compact = structuredClone(saved.compact)
+			else delete message.compact
 		}
 		try {
 			pruneMessageEmbeddings(this.directory, chat)
@@ -331,37 +305,9 @@ export class FileChatStore {
 		sessionId: string,
 		role: MessageRole,
 		content: unknown,
-		options: { now?: number; state?: FileChatMessage["state"]; requestId?: string } = {},
+		options: { now?: number; state?: FileChatMessage["state"]; requestId?: string; fallbackTitle?: boolean } = {},
 	): FileChatMessage | null {
-		const chat = this.read(sessionId)
-		if (!chat) return null
-		if (options.requestId) {
-			const existing = chat.messages.find((message) => message.request_id === options.requestId)
-			if (existing) {
-				if (
-					existing.role !== role ||
-					JSON.stringify(normalizeContent(existing.content)) !== JSON.stringify(normalizeContent(content))
-				)
-					throw new Error("Request receipt was reused for different message content")
-				return existing
-			}
-		}
-		const now = options.now ?? Date.now()
-		const state = options.state ?? "final"
-		const message: FileChatMessage = {
-			id: this.nextMessageId(),
-			session_id: sessionId,
-			role,
-			content: normalizeContent(content),
-			created_at: now,
-			state,
-			finalized_at: state === "final" ? now : null,
-			...(options.requestId ? { request_id: options.requestId } : {}),
-		}
-		chat.messages.push(message)
-		chat.metadata.updated_at = now
-		this.write(chat)
-		return message
+		return mutateConversation(this, "append", { sessionId, role, content, ...options })
 	}
 
 	updateMessage(
@@ -405,34 +351,7 @@ export class FileChatStore {
 	}
 
 	delete(id: string): boolean {
-		cancelFollowUp(this.directory, id)
-		const chat = this.read(id)
-		if (!chat) return false
-		const pending = [chat.actions ?? {}, ...chat.messages.map((message) => message.actions ?? {})]
-			.flatMap((items) => Object.entries(items))
-			.filter(([, action]) => ["queued", "running", "pending"].includes(action.meta.status as string))
-		if (pending.length) {
-			chat.actions = Object.fromEntries(pending)
-			for (const action of Object.values(chat.actions)) {
-				action.meta.cancelRequested = true
-				action.meta.event = null
-			}
-			chat.messages = []
-			delete chat.note
-			delete chat.state
-			chat.metadata.name = ""
-			chat.metadata.meta = { deleted: true }
-			this.write(chat)
-		} else conversationQuery({ op: "remove", directory: this.directory, id })
-		clearMessageEmbeddings(this.directory, id)
-		removeContextSnapshot(this.directory, id)
-		this.cache.delete(id)
-		this.summaries.delete(id)
-		this.failures.delete(id)
-		if (this.notificationsEnabled) {
-			publishSessionChange()
-		}
-		return true
+		return mutateConversation(this, "delete", { sessionId: id })
 	}
 
 	/** Cheap canonical revision for discovery, including edits made outside the app. */

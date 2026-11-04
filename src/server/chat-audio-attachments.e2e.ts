@@ -34,6 +34,7 @@ for (let index = 0; index < 24000; index++) {
 	wav.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 440 * index) / 24000)), 44 + index * 2)
 }
 const levelListeners = new Set<(level: { peak: number; available: boolean }) => void>()
+const inputLevelListeners = new Set<(level: { peak: number; available: boolean }) => void>()
 let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
 let claraDir: string
 let server: ServerType
@@ -97,6 +98,13 @@ beforeAll(async () => {
 	mkdirSync(join(claraDir, "tasks"))
 	writeFileSync(join(claraDir, "reference.wav"), wav)
 	vi.resetModules()
+	vi.doMock("$lib/server/integrations/input-meter", () => ({
+		subscribeInputMeter: (_user: string, listener: (level: { peak: number; available: boolean }) => void) => {
+			inputLevelListeners.add(listener)
+			listener({ peak: 0, available: false })
+			return () => inputLevelListeners.delete(listener)
+		},
+	}))
 	vi.doMock("$lib/server/integrations/playback-meter", () => ({
 		subscribePlaybackMeter: (_user: string, listener: (level: { peak: number; available: boolean }) => void) => {
 			levelListeners.add(listener)
@@ -107,7 +115,10 @@ beforeAll(async () => {
 	vi.doMock("$lib/server/integrations/audio-output", () => ({
 		applySpeechVolume: vi.fn().mockResolvedValue(undefined),
 		playAudioAsset: hostPlayback,
-		playAudioStream: hostPlayback,
+		playSpeechAudio: async (...args: Parameters<typeof hostPlayback>) => {
+			await hostPlayback(...args)
+			return { device: "cpu", sample_rate: 24000 }
+		},
 		stopAudioPlayback: vi.fn(),
 		testAudioOutput: vi.fn(() => Promise.resolve()),
 		audioOutputs: () =>
@@ -263,6 +274,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/tts")
 	vi.doUnmock("$lib/server/integrations/audio-output")
 	vi.doUnmock("$lib/server/integrations/playback-meter")
+	vi.doUnmock("$lib/server/integrations/input-meter")
 	vi.doUnmock("$lib/server/audio/voice-listener")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
@@ -271,7 +283,6 @@ describe("automatic audio attachments", () => {
 	it("stacks independent input and output LEDs vertically, scales with the textbox and clears on silence", async () => {
 		expect((await fetch(`${baseURL}/api/audio/level`)).status).toBe(401)
 		expect((await fetch(`${baseURL}/api/audio/input-level`)).status).toBe(401)
-		const { openInputMeter } = await import("$lib/server/integrations/input-meter")
 		const page = await context.newPage()
 		await page.goto("/app/chat")
 		const meter = page.getByRole("meter", { name: "Clara playback level" })
@@ -286,10 +297,9 @@ describe("automatic audio attachments", () => {
 		await waitFor(async () => (await meter.locator('.audio-level-led[data-lit="true"]').count()) === 10)
 		expect(await meter.locator('.audio-level-led[data-color="red"][data-lit="true"]').count()).toBe(2)
 		expect(await input.locator('[data-lit="true"]').count()).toBe(0)
-		const capture = openInputMeter("user-1")
-		const samples = Buffer.alloc(1600)
-		for (let offset = 0; offset < samples.length; offset += 2) samples.writeInt16LE(8192, offset)
-		const feed = setInterval(() => capture.write(samples), 40)
+		const feed = setInterval(() => {
+			for (const listener of inputLevelListeners) listener({ peak: 0.25, available: true })
+		}, 40)
 		try {
 			await waitFor(async () => Number(await input.getAttribute("aria-valuenow")) === -12)
 			expect(await input.locator('[data-color="red"][data-lit="true"]').count()).toBe(0)
@@ -379,12 +389,12 @@ describe("automatic audio attachments", () => {
 			await waitFor(async () => (await meter.getAttribute("aria-valuetext")) === "Silent")
 			expect(Number(await input.getAttribute("aria-valuenow"))).toBe(-12)
 			clearInterval(feed)
-			capture.close()
+			for (const listener of inputLevelListeners) listener({ peak: 0, available: false })
 			await waitFor(async () => (await input.getAttribute("aria-valuetext")) === "Silent")
 			expect(await input.getAttribute("title")).toBe("Microphone inactive")
 		} finally {
 			clearInterval(feed)
-			capture.close()
+			for (const listener of inputLevelListeners) listener({ peak: 0, available: false })
 			await page.close()
 		}
 		await waitFor(() => levelListeners.size === 0)
@@ -512,7 +522,11 @@ describe("automatic audio attachments", () => {
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
 		expect(hostPlayback).toHaveBeenCalledTimes(1)
-		expect(typeof hostPlayback.mock.calls[0][0]).toBe("function")
+		expect(hostPlayback.mock.calls[0][0]).toMatchObject({
+			input: "Hello from Clara.",
+			mode: "custom",
+			language: "English",
+		})
 		const play = page.getByRole("button", { name: "Play on this device", exact: true })
 		await play.waitFor({ state: "visible" })
 		const controls = page.locator(".speech-controls")

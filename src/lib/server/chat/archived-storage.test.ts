@@ -74,7 +74,11 @@ it("finds accepted and completed actions in an archived chat after a cold reopen
 	expect(completed.create(input).id).toBe(job.id)
 	expect(existsSync(join(files.directory, "chat.md"))).toBe(false)
 	expect(files.delete("chat")).toBe(true)
-	expect(existsSync(join(files.directory, "archived/chat.md"))).toBe(false)
+	expect(files.read("chat")).toBeNull()
+	closeJobFiles(root)
+	const deleted = new ToolJobStore(root)
+	expect(deleted.getResult(job.id)?.text).toBe("Documentation read")
+	expect(deleted.create(input).id).toBe(job.id)
 })
 it("retains canonical streamed text across moves and completes it in the current folder", () => {
 	const files = testChatFiles()

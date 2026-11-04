@@ -213,22 +213,16 @@ func normalizedPermissions(v any) any {
 		if value == "allow" || value == "deny" {
 			fallback.Set("default", value)
 		}
-		for _, key := range []string{"tools", "shortcodes"} {
-			old := object(fallback.Get(key))
-			if key == "shortcodes" && old == nil && !truth(input.Get(key)) {
-				continue
+		m := cloneObject(object(fallback.Get("tools")))
+		given := object(input.Get("tools"))
+		for _, name := range given.Keys() {
+			n := j.Trim(name)
+			val := given.Get(name)
+			if n != "" && (val == "allow" || val == "deny") {
+				m.Set(n, val)
 			}
-			m := cloneObject(old)
-			given := object(input.Get(key))
-			for _, name := range given.Keys() {
-				n := j.Trim(name)
-				val := given.Get(name)
-				if n != "" && (val == "allow" || val == "deny") {
-					m.Set(n, val)
-				}
-			}
-			fallback.Set(key, m)
 		}
+		fallback.Set("tools", m)
 	}
 	return result
 }

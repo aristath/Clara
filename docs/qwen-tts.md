@@ -78,4 +78,4 @@ Streaming playback starts after 1.5 seconds of audio are buffered; shorter passa
 
 With automatic playback disabled, chat speech saves its words and delivery settings without synthesizing or speaking them. Standalone media-only narration keeps internal speech data instead. The receipt says it is ready, not that it has been spoken. Comic narration regenerates when its player requests it. Ordinary CustomVoice stays loaded on the CPU; design and clone checkpoints load on demand. Speech does not unload the chat model. See [runtime operation](qwen-tts-runtime.md).
 
-For the dedicated Linux phone speaker, set `output="phone"` on `<speak>` (or `output: "phone"` on `generate_speech`); the default remains `clara`. The same streaming CPU engine and automatic-playback setting apply. The output choice is not a voice setting or a saved audio file. See [My phone display](phone-display.md).
+For the dedicated Linux phone speaker, call `generate_speech` with `output: "phone"`; the default remains `clara`. The same streaming CPU engine and automatic-playback setting apply. The output choice is not a voice setting or a saved audio file. See [My phone display](phone-display.md).

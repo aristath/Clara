@@ -208,7 +208,14 @@ export class ToolJobExecutor {
 				return
 			}
 			if (
-				["run_playbook", "generate_image", "edit_image", "image_render"].includes(job.name) &&
+				[
+					"run_playbook",
+					"generate_image",
+					"edit_image",
+					"generate_video",
+					"image_render",
+					"video_render",
+				].includes(job.name) &&
 				signal.reason instanceof RuntimeShutdownError &&
 				!this.store.getMetadata(job.id)?.cancelRequested
 			)

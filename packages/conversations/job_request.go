@@ -110,10 +110,23 @@ func runJobRequest(request *Object) (any, error) {
 	}
 	if err == nil {
 		f.reconcileRetained()
-		value, err = s.run(method, arr(request.Get("args")))
+		if method == "toolContext" {
+			facts := arr(request.Get("args"))
+			if len(facts) == 0 || obj(facts[0]) == nil {
+				err = errors.New("Tool result observations are required")
+			} else {
+				value, err = (&autonomyRequest{q: obj(facts[0]), guard: guard}).toolResults(s)
+			}
+			var storage *stateStorageError
+			if errors.As(err, &storage) {
+				err = jobStorage(err.Error())
+			}
+		} else {
+			value, err = s.run(method, arr(request.Get("args")))
+		}
 	}
 	reply := New("value", value, "completed", s.completed, "retained", f.retainedChanges, "allocation", f.allocation)
-	if method == "workflowPlan" {
+	if method == "workflowPlan" || method == "toolContext" {
 		reply.Set("guard", guard)
 	}
 	f.retainedChanges = New()
@@ -313,7 +326,7 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		return s.resultChange(id, obj(at(1)), func(row *Object) bool { return row.Get("status") == "running" || row.Get("status") == "pending" })
 	case "pending":
 		return s.resultChange(id, obj(at(2)), func(row *Object) bool {
-			if row.Get("status") != "running" {
+			if row.Get("status") != "running" && row.Get("status") != "pending" {
 				return false
 			}
 			row.Set("status", "pending")

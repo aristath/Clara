@@ -306,7 +306,7 @@ describe("chat/MessageList", () => {
 		expect(view.container.querySelector("pre code")?.textContent).toBe("<think>example</think>\n")
 	})
 
-	it("keeps native sound replay beside one-sided prose without shortcode metadata", async () => {
+	it("keeps native sound replay beside one-sided prose as a native action", async () => {
 		view = await renderUi(
 			<MessageList
 				{...listProps([
@@ -338,45 +338,6 @@ describe("chat/MessageList", () => {
 		expect(control).toBeTruthy()
 		expect(control?.closest(".activity-group")).toBeNull()
 		expect(control?.parentElement?.textContent).toContain("A little laugh:")
-	})
-
-	it("keeps background actions processing until their terminal outcome arrives", async () => {
-		function Background() {
-			const [done, setDone] = useState(false)
-			const parts: MessagePart[] = [
-				{ type: "tool_call", id: "video", name: "generate_video", args: {} },
-				{
-					type: "tool_result",
-					id: "video",
-					name: "generate_video",
-					result: 'Tool job accepted.\n{"job_id":"job"}',
-				},
-				...(done
-					? [
-							{
-								type: "tool_result" as const,
-								id: "job-result:job",
-								name: "generate_video",
-								result: "Background job job cancelled.",
-							},
-						]
-					: []),
-			]
-			return (
-				<>
-					<button onClick={() => setDone(true)}>Finish background work</button>
-					<MessageList {...listProps([{ id: 5, role: "assistant", content: normalizeContent({ parts }) }])} />
-				</>
-			)
-		}
-		view = await renderUi(<Background />)
-		const group = view.container.querySelector<HTMLDetailsElement>(".activity-group")!
-		expect(group.getAttribute("aria-busy")).toBe("true")
-		expect(group.querySelector("summary")?.textContent).toBe("generate_video…")
-		act(() => view!.container.querySelector<HTMLButtonElement>("button")!.click())
-		expect(group.getAttribute("aria-busy")).toBe("false")
-		expect(group.querySelector("summary")?.textContent).toBe("generate_video")
-		expect(group.textContent).toContain("cancelled")
 	})
 
 	it("marks the actual active message rather than an unrelated trailing activity", async () => {

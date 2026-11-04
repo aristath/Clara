@@ -1,7 +1,7 @@
+import { modelTestClient } from "./http-test-support"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { isRuntimeObservation } from "@clara/shared"
-import { fallbackSystemMessages, rejectsSystemMessages } from "./system-message-fallback"
 import { streamLoopProtectedChatCompletion } from "./loop-protected-chat"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
@@ -32,39 +32,47 @@ function stream(chunks: unknown[]) {
 		},
 	}
 }
-function client(create: unknown) {
-	return { chat: { completions: { create } } } as unknown as OpenAI
-}
 
 describe("system-message role fallback", () => {
-	it("changes only later systems, preserves order and native tool pairs, and leaves the input untouched", () => {
-		const original = structuredClone(messages)
-		const result = fallbackSystemMessages(messages)!
-		expect(result.map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "tool", "user"])
-		expect(result[0]).toBe(messages[0])
-		expect(isRuntimeObservation(result[5])).toBe(true)
-		expect(result.slice(3, 5)).toEqual(messages.slice(3, 5))
-		expect(result[2]).toMatchObject({
-			name: "recalled_memory",
-			content: expect.stringContaining("not spoken by the user") as unknown,
-		})
-		expect(messages).toEqual(original)
-		expect(fallbackSystemMessages(messages.slice(0, 2))).toBeNull()
-	})
 	it.each([
 		"System messages are only supported at the start of the conversation",
 		"Unexpected message role: system",
 		"Conversation roles must alternate user/assistant/user/assistant/…",
 		"No user query found in messages.",
-	])("recognizes a template role rejection: %s", (message) => {
-		expect(rejectsSystemMessages(Object.assign(new Error(message), { status: 400 }))).toBe(true)
+	])("recognizes a template role rejection: %s", async (message) => {
+		const create = vi
+			.fn()
+			.mockRejectedValueOnce(Object.assign(new Error(message), { status: 400 }))
+			.mockResolvedValueOnce(stream([chunk]))
+		expect(
+			await drain(
+				streamLoopProtectedChatCompletion(await modelTestClient(create), {
+					model: "fixture",
+					messages,
+					stream: true,
+				}),
+			),
+		).toEqual([chunk])
+		expect(create).toHaveBeenCalledTimes(2)
 	})
 	it.each([
 		Object.assign(new Error("Invalid tool arguments"), { status: 400 }),
 		Object.assign(new Error("System message must be at the beginning."), { status: 429 }),
 		new Error("Connection reset"),
 		Object.assign(new Error("System message cannot contain images."), { status: 400 }),
-	])("does not disguise unrelated errors", (error) => expect(rejectsSystemMessages(error)).toBe(false))
+	])("does not disguise unrelated errors", async (error) => {
+		const create = vi.fn().mockRejectedValue(error)
+		await expect(
+			drain(
+				streamLoopProtectedChatCompletion(
+					await modelTestClient(create),
+					{ model: "fixture", messages, stream: true },
+					{ rateLimit: { maxRetries: 0 } },
+				),
+			),
+		).rejects.toThrow(error.message)
+		expect(create).toHaveBeenCalledOnce()
+	})
 	it("retries once with late systems as explicitly labelled runtime user messages and captures the actual retry", async () => {
 		const requests: unknown[] = []
 		const create = vi
@@ -73,7 +81,7 @@ describe("system-message role fallback", () => {
 			.mockResolvedValueOnce(stream([chunk]))
 		const output = await drain(
 			streamLoopProtectedChatCompletion(
-				client(create),
+				await modelTestClient(create),
 				{ model: "default", messages, stream: true },
 				{
 					loopGuard: false,
@@ -85,7 +93,15 @@ describe("system-message role fallback", () => {
 		)
 		expect(create).toHaveBeenCalledTimes(2)
 		expect((requests[0] as { messages: Message[] }).messages).toEqual(messages)
-		expect((requests[1] as { messages: Message[] }).messages).toEqual(fallbackSystemMessages(messages))
+		const fallback = (requests[1] as { messages: Message[] }).messages
+		expect(fallback.map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "tool", "user"])
+		expect(isRuntimeObservation(fallback[5])).toBe(true)
+		expect(fallback.slice(3, 5)).toEqual(messages.slice(3, 5))
+		expect(fallback[2]).toMatchObject({
+			name: "recalled_memory",
+			content: expect.stringContaining("not spoken by the user") as unknown,
+		})
+		expect(messages[2].role).toBe("system")
 		expect(output).toEqual([chunk])
 	})
 	it("does not cache a rejection across requests or models behind an alias", async () => {
@@ -93,7 +109,7 @@ describe("system-message role fallback", () => {
 		for (let n = 0; n < 2; n++)
 			await drain(
 				streamLoopProtectedChatCompletion(
-					client(create),
+					await modelTestClient(create),
 					{ model: "default", messages, stream: true },
 					{ loopGuard: false },
 				),
@@ -106,12 +122,12 @@ describe("system-message role fallback", () => {
 		await expect(
 			drain(
 				streamLoopProtectedChatCompletion(
-					client(create),
+					await modelTestClient(create),
 					{ model: "other", messages, stream: true },
 					{ loopGuard: false },
 				),
 			),
-		).rejects.toThrow(rejection)
+		).rejects.toThrow(rejection.message)
 		expect(create).toHaveBeenCalledTimes(2)
 	})
 	it("never replays a stream that has already emitted output", async () => {
@@ -125,12 +141,12 @@ describe("system-message role fallback", () => {
 		await expect(
 			drain(
 				streamLoopProtectedChatCompletion(
-					client(create),
+					await modelTestClient(create),
 					{ model: "other", messages, stream: true },
 					{ loopGuard: false },
 				),
 			),
-		).rejects.toThrow(rejection)
+		).rejects.toThrow(rejection.message)
 		expect(create).toHaveBeenCalledTimes(1)
 	})
 	it("does not retry an unrelated error even with late systems present", async () => {
@@ -139,12 +155,12 @@ describe("system-message role fallback", () => {
 		await expect(
 			drain(
 				streamLoopProtectedChatCompletion(
-					client(create),
+					await modelTestClient(create),
 					{ model: "other", messages, stream: true },
 					{ loopGuard: false },
 				),
 			),
-		).rejects.toThrow(error)
+		).rejects.toThrow(error.message)
 		expect(create).toHaveBeenCalledTimes(1)
 	})
 })

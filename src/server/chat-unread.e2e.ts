@@ -196,7 +196,7 @@ it("does not read streaming, offscreen, unfocused or obscured replies and reject
 	const old = ((await (await a.context.request.get(`/api/sessions/${chat.id}/messages`)).json()) as Message[]).find(
 		(row) => row.id === streaming.id,
 	)!
-	// Headless Chromium keeps pages virtually focused; control that platform input for this phase.
+	// Headless Chromium keeps pages virtually focused; control focus for both phases.
 	await a.page.evaluate(() => Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false }))
 	await b.page.goto("/app/overview")
 	await focus(b.page)
@@ -209,7 +209,7 @@ it("does not read streaming, offscreen, unfocused or obscured replies and reject
 		document.querySelector<HTMLButtonElement>('button[aria-label="Open navigation"]')!.click(),
 	)
 	await a.page.locator(".nav-drawer-body").waitFor()
-	await a.page.evaluate(() => Reflect.deleteProperty(document, "hasFocus"))
+	await a.page.evaluate(() => Object.defineProperty(document, "hasFocus", { configurable: true, value: () => true }))
 	await focus(a.page)
 	await settle(a.page)
 	expect(await unread(a.context, chat.id)).toBe(true)

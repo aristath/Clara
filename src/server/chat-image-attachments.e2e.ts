@@ -92,15 +92,24 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
-	vi.doMock("$lib/server/integrations/imagegen", () => ({
-		generateImage: async () => {
-			if (holdGeneration)
-				await new Promise<void>((resolve) => {
-					releaseGeneration = resolve
-				})
-			return { buffer: png, jobId: "image-job" }
-		},
-	}))
+	vi.doMock("$lib/server/integrations/imagegen", async (load) => {
+		const original = await load<typeof import("$lib/server/integrations/imagegen")>()
+		return {
+			...original,
+			generateImage: async (
+				_input: Parameters<typeof original.generateImage>[0],
+				options: Parameters<typeof original.generateImage>[1],
+			) => {
+				if (holdGeneration)
+					await new Promise<void>((resolve) => {
+						releaseGeneration = resolve
+					})
+				const path = join(options.directory, "fixture.png")
+				writeFileSync(path, png)
+				return { path, mimeType: "image/png", job_id: "image-job" }
+			},
+		}
+	})
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
 		createLoopProtectedChatCompletion: () => ({}),
 		streamLoopProtectedChatCompletion: (_client: unknown, _request: unknown, options: { signal: AbortSignal }) => {

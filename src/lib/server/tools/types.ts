@@ -37,7 +37,6 @@ export interface AgentRunOpts {
 
 export interface ToolContext {
 	/** Set by the inline runtime, never by model arguments. */
-	inlineAction?: boolean
 	/** Runtime-owned stable invocation identity, shared by immediate and recovered execution. */
 	invocationId?: string
 	/** Originating assistant message, including a message still streaming. */

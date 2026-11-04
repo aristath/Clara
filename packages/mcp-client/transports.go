@@ -211,7 +211,7 @@ func dial(ctx context.Context, config Config) (*mcp.ClientSession, *Handle, erro
 		}
 		return nil, nil, err
 	}
-	handle := &Handle{Name: config.Name, Title: config.Title, Description: config.Description, Transport: kind, Tools: []Tool{}}
+	handle := &Handle{Name: config.Name, Title: config.Title, Description: config.Description, Transport: kind, Instructions: session.InitializeResult().Instructions, Tools: []Tool{}}
 	for _, tool := range listed.Tools {
 		var description *string
 		if tool.Description != "" {
@@ -290,7 +290,11 @@ func adapterConnect(ctx context.Context, config Config) (*Handle, error) {
 func invoke(ctx context.Context, config Config, session *mcp.ClientSession, name string, args json.RawMessage) (json.RawMessage, error) {
 	if session != nil {
 		slot := &resultSlot{}
-		value, err := session.CallTool(context.WithValue(ctx, resultKey{}, slot), &mcp.CallToolParams{Name: name, Arguments: args})
+		params := &mcp.CallToolParams{Name: name, Arguments: args}
+		if key, _ := ctx.Value(invocationKey{}).(string); key != "" && config.Name == "songya" {
+			params.Meta = mcp.Meta{"songya/request-key": key}
+		}
+		value, err := session.CallTool(context.WithValue(ctx, resultKey{}, slot), params)
 		// A received result is authoritative even when typed SDK decoding is
 		// stricter than our existing content handling (for example base64 padding).
 		if raw := slot.result(); raw != nil {

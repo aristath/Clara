@@ -8,13 +8,10 @@ import { appRoot } from "../core/app-root"
 import { runWithUserContext } from "../core/users"
 import { callBuiltinTool, getBuiltinToolDefinitions } from "../tools/registry"
 import { toolResultToText } from "../tools/types"
-import { validateRecipe } from "../shortcodes/recipes"
-import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
-import presenceRecipe from "../../../../data/shortcodes/presence.json"
 import { presenceStore } from "./store"
 
 it.skipIf(!testConfig.presenceModel_URL)(
-	"Clara can use the documentation to write inline and retrieve an older entry",
+	"Clara can use the documentation to write a state and retrieve an older entry",
 	async () => {
 		await runWithUserContext("presence-usability", async () => {
 			const older = "Verification entry: earlier persistent-presence check."
@@ -30,9 +27,7 @@ it.skipIf(!testConfig.presenceModel_URL)(
 			const tools = getBuiltinToolDefinitions().filter(
 				(t) => t.type === "function" && ["presence_read", "presence_write"].includes(t.function.name),
 			)
-			const guide = readFileSync(join(appRoot(), "docs/presence.md"), "utf8").split(
-				"## Installation and storage",
-			)[0]
+			const guide = readFileSync(join(appRoot(), "docs/presence.md"), "utf8").split("## Storage")[0]
 			const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 				{
 					role: "system",
@@ -41,10 +36,10 @@ it.skipIf(!testConfig.presenceModel_URL)(
 				{
 					role: "user",
 					content:
-						'Using the inline interface described in your guide, record this neutral test state: "Verification entry: presence usability check." Also find the earlier persistent-presence verification entry from yesterday in your older saved states, and report its exact text. Do not create or edit recipes. This is a storage check, not an emotional experience.',
+						'Using the native tools described in your guide, record this neutral test state: "Verification entry: presence usability check." Also find the earlier persistent-presence verification entry from yesterday in your older saved states, and report its exact text. This is a storage check, not an emotional experience.',
 				},
 			]
-			let wroteInline = false,
+			let wrotePresence = false,
 				readOlder = false,
 				completed = false
 			for (let step = 0; step < 8; step++) {
@@ -69,28 +64,6 @@ it.skipIf(!testConfig.presenceModel_URL)(
 					content: assistant.content,
 					...(assistant.tool_calls ? { tool_calls: assistant.tool_calls } : {}),
 				})
-				const invocations: ShortcodeInvocation[] = []
-				const parser = new ShortcodeParser(
-					[{ recipe: validateRecipe("presence", presenceRecipe), revision: "installed" }],
-					() => undefined,
-					(v) => invocations.push(v),
-				)
-				await parser.push(assistant.content ?? "")
-				await parser.finish()
-				for (const invocation of invocations) {
-					expect(invocation.error).toBeUndefined()
-					const saved = await callBuiltinTool(
-						"presence_write",
-						{ text: invocation.content },
-						{ invocationId: `usability-${step}-${invocation.offset}` },
-					)
-					if (!saved) throw new Error("Presence write is unavailable")
-					wroteInline = true
-					messages.push({
-						role: "user",
-						content: `Runtime execution receipt for the inline action: ${toolResultToText(saved)}`,
-					})
-				}
 				for (const call of assistant.tool_calls ?? []) {
 					if (call.type !== "function") throw new Error("Unexpected tool kind")
 					const args = JSON.parse(call.function.arguments) as Record<string, unknown>
@@ -99,15 +72,16 @@ it.skipIf(!testConfig.presenceModel_URL)(
 					})
 					if (!observation) throw new Error("Unknown requested tool")
 					const text = toolResultToText(observation)
+					if (call.function.name === "presence_write") wrotePresence = true
 					if (call.function.name === "presence_read" && text.includes(older)) readOlder = true
 					messages.push({ role: "tool", tool_call_id: call.id, content: text })
 				}
-				if (wroteInline && readOlder && assistant.content?.includes(older)) {
+				if (wrotePresence && readOlder && assistant.content?.includes(older)) {
 					completed = true
 					break
 				}
 			}
-			expect(wroteInline, "Clara must learn the inline write from the guide").toBe(true)
+			expect(wrotePresence, "Clara must write the state with presence_write").toBe(true)
 			expect(readOlder, "Clara must retrieve the real older state").toBe(true)
 			expect(completed, "Clara must report the retrieved text").toBe(true)
 			expect(
@@ -115,7 +89,7 @@ it.skipIf(!testConfig.presenceModel_URL)(
 					.list(30)
 					.entries.filter((e) => e.text === "Verification entry: presence usability check."),
 			).toHaveLength(1)
-			console.log(JSON.stringify({ presence_usability: "passed", model, wroteInline, readOlder, completed }))
+			console.log(JSON.stringify({ presence_usability: "passed", model, wrotePresence, readOlder, completed }))
 		})
 	},
 	240_000,

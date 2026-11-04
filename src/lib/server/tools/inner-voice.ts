@@ -93,8 +93,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 			function: {
 				name: "inner_thought_terminate",
 				description:
-					"Use <terminate-session/> to archive this private thought without returning an answer. No reason or conclusion is required.",
-				parameters: { type: "object", properties: {} },
+					"End and archive this private thought session without returning an answer. No reason, conclusion or arguments are required. Available only in its private thought-specific session.",
+				parameters: { type: "object", properties: {}, additionalProperties: false },
 			},
 		},
 		execute: async (_args, ctx) => {

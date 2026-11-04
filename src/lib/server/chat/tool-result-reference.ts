@@ -1,23 +1,17 @@
-/** A result is owned by the current chat, independent of job retirement or file location. */
+import { toolResultQuery } from "./tool-results-engine.ts"
+/** A result stays owned by its current conversation, independent of job retirement. */
 export function chatToolResultId(messageId: number | undefined, partId: string): string | undefined {
-	return Number.isSafeInteger(messageId) && messageId! > 0
-		? `message:${messageId}:result:${encodeURIComponent(partId)}`
-		: undefined
-}
-
-export function parseChatToolResultId(id: string): { messageId: number; partId: string } | null {
-	if (!id.startsWith("message:")) return null
-	const match = /^message:([1-9]\d*):result:(.+)$/u.exec(id)
-	if (!match || !Number.isSafeInteger(Number(match[1]))) throw new Error("Invalid chat result reference")
-	let partId: string
 	try {
-		partId = decodeURIComponent(match[2])
-	} catch {
-		throw new Error("Invalid chat result reference")
+		return toolResultQuery<string | null>("message-reference", { messageId, partId }) ?? undefined
+	} catch (error) {
+		if (error instanceof Error && error.message === "URI malformed")
+			throw new URIError(error.message, { cause: error })
+		throw error
 	}
-	return { messageId: Number(match[1]), partId }
 }
-
+export function parseChatToolResultId(id: string): { messageId: number; partId: string } | null {
+	return toolResultQuery("parse-reference", { id })
+}
 export function resultRetrievalInstruction(id: string): string {
 	return `Result compacted. Retrieve the original with read_tool_result(${JSON.stringify({ result_id: id })}).`
 }

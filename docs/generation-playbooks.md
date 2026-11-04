@@ -1,6 +1,6 @@
 # Image and video generation playbooks
 
-`generate_image` runs `generate-clara-image`; video generation uses
+`generate_image` runs `generate-clara-image`; `generate_video` runs
 `generate-clara-video`. Both workflows accept an original `prompt`,
 optional model controls and `entities`. They use the same editable text identity.
 Call `list_playbooks` to inspect the effective installed definitions; user
@@ -23,32 +23,20 @@ and recipe hash used.
 
 ## Images
 
-The editable `generate-clara-image/recipe.json` defines the default model, model
-sampling defaults, default style and adapter strengths. Initially Krea is the
-default, with Realism Engine at 0.7 and `softwatercolor`
-(Art Deco watercolor) as its default style at strength 1. `model` can choose `krea`, `krea-2-turbo-original-fp8`, `krea2` or `krea-wild`.
-`style` chooses an adapter from `styles.json`; its trigger phrase is appended
-without rewriting the scene. `style: "none"` disables styling.
-
-Generation uses text inputs only. To edit an image, use `edit_image` with one
-required `input_path` and an instruction. Width, height, steps, guidance, seed,
-sampler/scheduler, negative prompt and style_strength can override
-the recipe. Seed `-1` means random. See [image generation](images.md).
-
-Call `generate_image` with:
-
-```json
-{
-  "prompt": "Clara reading beside a sunlit window",
-  "style": "retroanime"
-}
-```
-
-The image folder's `tools.json` supplies public schemas and instructions.
-`playbook.js` and `files.mjs` resolve identities, styles, defaults and edit sizing;
-Core handles the private durable render job and saved-image delivery.
+The editable `generate-clara-image/recipe.json` selects models and pipeline
+entrypoints. Current Krea2 scripts, definitions, controls, and backend handling
+live inside that playbook. The generic orchestration freezes the selected files
+and settings for recovery and regeneration. Core executes the pipeline script,
+stores its returned image, and handles attachments and delivery. Tools and the
+media library derive choices from the same playbook definitions. See
+[image generation](images.md) for searchable adapter/style catalogs, ordered combinations, controls, and pipeline replacement.
 
 ## Videos
+
+The video folder's `tools.json` supplies the public schema and instructions.
+`playbook.js` runs the editable `files.mjs` script for defaults, identity, prompt
+preparation and timing; Core handles the private durable render job, media
+access, backend transport and saved-video delivery.
 
 The editable `generate-clara-video/recipe.json` defines `default_model`, subjects
 and separate defaults for `wan-remix` and `minimax-h3`. WAN accepts `start_frame`
@@ -69,7 +57,7 @@ and tiled VAE decoding controls. MiniMax retains generated audio, fixed 24 fps
 and ordered image/video/audio reference controls. Its Ref2VA checkpoint does not
 anchor endpoints. See [video generation](videos.md) for every option and examples.
 
-Image tools and `<video>` pass only explicit overrides, so omitted
+Image and video tools pass only explicit overrides, so omitted
 values continue to follow editable playbook defaults.
 
 User playbook files override bundled files. Edit the effective files when changing
@@ -96,7 +84,7 @@ separate from `visual-identity` text recipes.
 
 ## Delivery and recovery
 
-Image tools wait for their workflow result. Run other playbooks through
+Image and video tools wait for their workflow result. Run other playbooks through
 `run_playbook`. Use
 `read_playbook_run` to inspect an existing run. Successful generation returns one saved media attachment
 and its metadata. Accepted backend jobs are observed by stable ID, never
@@ -104,3 +92,10 @@ regenerated to poll. Cancellation stops the worker owned by that job. Each run
 uses its own folder under `@/playbooks/artifacts/<playbook-id>/<run-id>`; successful
 runs clean their working folders after checkpointing the result. Failed runs
 retain execution evidence for inspection.
+
+A video submission keeps its exact request and source bytes until acceptance is
+confirmed. Recovery observes the same backend ID and can resend an unacknowledged
+request unchanged when no backend job exists. Confirmed accepted jobs are never
+regenerated. Acceptance discards the local frozen bytes; the backend owns its
+saved inputs. Terminal backend receipts are saved before media publication, so
+storage recovery can finish saving without holding the GPU or repeating rendering.

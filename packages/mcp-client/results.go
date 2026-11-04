@@ -35,11 +35,11 @@ func rawText(o *j.Object) string {
 			text = append(text, j.String(value))
 		}
 	}
+	if o.Has("structuredContent") {
+		text = append(text, string(j.Pretty(o.Get("structuredContent"))))
+	}
 	if joined := strings.Join(text, "\n"); joined != "" {
 		return joined
-	}
-	if o.Has("structuredContent") {
-		return string(j.Pretty(o.Get("structuredContent")))
 	}
 	other := []any{}
 	for _, value := range parts {

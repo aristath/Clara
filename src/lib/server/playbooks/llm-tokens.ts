@@ -1,4 +1,4 @@
-import type OpenAI from "openai"
+import type { ModelClient } from "../llm/native-request"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
@@ -28,7 +28,7 @@ export interface YieldTokensOptions {
 
 export async function* yieldTokens(
 	id: string,
-	client: OpenAI,
+	client: ModelClient,
 	model: string,
 	prompt: string,
 	mcpHandles: MCPClientHandle[],

@@ -35,19 +35,22 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
   filesystem operations to the shared [storage package](../packages/storage).
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
   streams, steering, assets, search, rolling context, and recovery.
+- [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
+  of private sessions. Go conversations selects stored data; Core retains unlock grants,
+  live activity and transient request snapshots.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): Core adapters and prompt rendering for
   [Go instructions](../packages/instructions), which owns agents, skills, frontmatter,
   shared file overlays and discovery caching through the shared storage package.
-- [shortcodes](../src/lib/server/shortcodes): Core execution, permission and prompt
-  adapters for [Go inline actions](../packages/shortcodes), which owns recipes,
-  streaming interpretation and invocation planning through the shared storage package.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
   recognition, host audio, and breathing adapters.
   [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
+- [Go system telemetry](../packages/system-telemetry) owns host measurements,
+  sample caching and GPU-power socket requests. Core adds application activity
+  and retains authenticated HTTP/UI integration.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
@@ -56,7 +59,10 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
   taxonomy-aware retrieval, and context recall.
-- [soul](../src/lib/server/soul): reaction-driven daily identity review.
+- [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
+  selects and acknowledges reviewed reactions; Go identity prepares logical SOUL
+  proposals for both the daily pipeline and interactive tools. Core retains the
+  03:00 local timer, authentication, model/MAGI execution, cancellation and activity.
 - [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
 - [files](../src/lib/server/files): the shared Clara Files workspace, backed by
   [Go workspace files](../packages/workspace-files) through the supervised pipe bridge.

@@ -82,19 +82,32 @@ try {
 	assert.equal(await fixture.locator("[onerror],[x-data]").count(), 0)
 	const call = {
 		type: "tool_call",
-		id: "sc-image",
+		id: "native-image",
 		name: "run_playbook",
-		args: {},
-		shortcode: { name: "image", raw: "<image>A garden</image>", revision: "v1", notes: [] },
+		args: { prompt: "A garden" },
 	}
 	const receipt = { type: "tool_result", id: call.id, name: "run_playbook", result: "Image saved" }
 	await render([text("Here "), call, receipt, text(" for you.")])
-	assert.equal(await fixture.getByRole("button", { name: "<image> ✓", exact: true }).count(), 1)
-	assert.equal(await fixture.getByRole("button").count(), 1)
-	await fixture.getByRole("button", { name: "<image> ✓", exact: true }).click()
+	assert.equal(
+		await fixture.getByRole("button", { name: "Tool call: run_playbook · completed", exact: true }).count(),
+		1,
+	)
+	assert.equal(await fixture.getByRole("button", { name: "Tool result: run_playbook", exact: true }).count(), 1)
+	await fixture.getByRole("button", { name: "Tool call: run_playbook · completed", exact: true }).click()
 	await page.getByRole("dialog").waitFor()
-	assert.ok((await page.getByRole("dialog").locator("code").textContent()).includes("<image>A garden</image>"))
+	assert.ok((await page.getByRole("dialog").locator("code").textContent()).includes("A garden"))
 	await page.getByRole("button", { name: "Close", exact: true }).click()
+	for (const [result, status] of [
+		['{"cancelled":true}', "cancelled"],
+		['{"outcomeUnknown":true}', "unknown"],
+		["Generation failed", "failed"],
+	]) {
+		await render([text("Generation "), call, { ...receipt, result, isError: true }, text(" done.")])
+		assert.equal(
+			await fixture.getByRole("button", { name: "Tool call: run_playbook · " + status, exact: true }).count(),
+			1,
+		)
+	}
 	await render([
 		text(
 			"Before ![local](/api/assets/one) after.\n\n[![linked](/api/media/shared%3Aphoto)](/api/assets/two)\n\n![remote](https://example.com/a.png)",

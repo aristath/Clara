@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { createRunToolExposure } from "./tool-exposure"
-import { validateRecipe } from "../shortcodes/recipes"
 import { executeToolCalls } from "./tool-execution"
 import type { ToolExposure } from "./tool-exposure"
 import type { ToolResult } from "../tools/types"
@@ -45,95 +43,6 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
-	it("corrects the exact malformed display call from the chat without executing or advertising it", async () => {
-		const toolExposure = createRunToolExposure({
-			mcpServers: [],
-			mcpLease: {
-				handles: () => [],
-				states: () => [],
-				ensureConnected: () => Promise.resolve(null),
-				release: () => Promise.resolve(),
-			},
-		})
-		toolExposure.setInlineActions!([
-			{
-				revision: "test",
-				recipe: validateRecipe("display", {
-					description: "Choose an outward display",
-					has_content: true,
-					content_required: false,
-					tool_call: "display_set",
-					props: {
-						mode: { type: "string", default: "face" },
-						asset_id: { type: "string", default: null, omit_if_default: true },
-					},
-				}),
-			},
-		])
-		const execute = vi.spyOn(toolExposure, "execute").mockRejectedValue(new Error("Must not execute"))
-		const dispatch = vi.spyOn(toolExposure, "dispatch").mockRejectedValue(new Error("Must not dispatch"))
-		const call = toolCall('display mode="media" asset_id="INVALID-ASSET-ID"/')
-		call.function!.arguments = "{broken JSON"
-		const messages = await executeToolCalls({
-			run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
-			requestIndex: 0,
-			toolCalls: [call],
-			workspace: "/tmp",
-			toolExposure,
-		})
-		expect(messages[0].content).toContain(
-			'Write: <display mode="media" asset_id="INVALID-ASSET-ID"/>',
-		)
-		expect(messages[0].content).toContain("Nothing was executed")
-		expect(execute).not.toHaveBeenCalled()
-		expect(dispatch).not.toHaveBeenCalled()
-		expect(toolExposure.visibleTools()).toHaveLength(1)
-		expect(toolExposure.inlineActionCorrection!("display_set")).toBeUndefined()
-	})
-
-	it.each(["{broken JSON", '{"_execution":{"mode":"async"},"unrecognized":"value"}'])(
-		"returns inline syntax without parsing or dispatching mistaken arguments %s",
-		async (args) => {
-			const toolExposure = exposure()
-			toolExposure.dispatch = vi.fn()
-			toolExposure.inlineActionCorrection = vi.fn(() => ({
-				ok: false,
-				text: "Nothing was executed. Use <illustration>your scene</illustration>.",
-			}))
-			const call = toolCall("image")
-			call.function!.arguments = args
-			const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
-			const messages = await executeToolCalls({
-				run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
-				requestIndex: 0,
-				toolCalls: [call],
-				workspace: "/tmp",
-				toolExposure,
-				onParts,
-			})
-			expect(messages[0].content).toContain("Error: Nothing was executed. Use <illustration>")
-			expect(toolExposure.dispatch).not.toHaveBeenCalled()
-			expect(toolExposure.execute).not.toHaveBeenCalled()
-			expect(onParts.mock.calls.flatMap(([parts]) => parts)).toContainEqual(
-				expect.objectContaining({ type: "tool_result", isError: true }),
-			)
-		},
-	)
-	it("lets the inline interpreter reach a real backend with the same name", async () => {
-		const toolExposure = exposure({ result: "real backend result" })
-		toolExposure.inlineActionCorrection = vi.fn(() => ({ ok: false, text: "Native correction" }))
-		const messages = await executeToolCalls({
-			inlineAction: true,
-			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
-			requestIndex: 0,
-			toolCalls: [toolCall("edit_image")],
-			workspace: "/tmp",
-			toolExposure,
-		})
-		expect(toolExposure.inlineActionCorrection).not.toHaveBeenCalled()
-		expect(toolExposure.execute).toHaveBeenCalledWith("edit_image", {})
-		expect(messages[0].content).toBe("real backend result")
-	})
 	it("preserves verbatim memory input through the chat dispatch boundary", async () => {
 		const toolExposure = exposure()
 		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."
@@ -465,23 +374,20 @@ describe("executeToolCalls", () => {
 	})
 })
 
-it("dispatches native and inline calls without an execution mode", async () => {
+it("dispatches native calls without an execution mode", async () => {
 	const toolExposure = exposure()
 	toolExposure.dispatch = vi.fn().mockResolvedValue({ ok: true, text: "Saved." })
-	for (const inlineAction of [false, true]) {
-		await executeToolCalls({
-			inlineAction,
-			run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
-			requestIndex: 0,
-			toolCalls: [toolCall("write_file")],
-			workspace: "/tmp",
-			toolExposure,
-		})
-		expect(toolExposure.dispatch).toHaveBeenLastCalledWith(
-			"write_file",
-			inlineAction ? {} : {},
-			"call-write_file",
-			expect.objectContaining({ runId: "run" }),
-		)
-	}
+	await executeToolCalls({
+		run: { id: "run" } as Parameters<typeof executeToolCalls>[0]["run"],
+		requestIndex: 0,
+		toolCalls: [toolCall("write_file")],
+		workspace: "/tmp",
+		toolExposure,
+	})
+	expect(toolExposure.dispatch).toHaveBeenLastCalledWith(
+		"write_file",
+		{},
+		"call-write_file",
+		expect.objectContaining({ runId: "run" }),
+	)
 })

@@ -1,9 +1,8 @@
 import { readFile, stat } from "node:fs/promises"
-import { SPEECH_RECIPE_MIME, bufferedPcm } from "@clara/shared/speech"
+import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { getAsset, getAssetPath } from "../chat/assets"
 import { error } from "../http-kit"
-import { playAudioStream } from "./audio-output"
-import { speechAudio } from "./tts"
+import { playSpeechAudio } from "./audio-output"
 import type { SpeechGenerationOptions } from "../tools/speech-parameters"
 import { chatStore } from "../chat/file-store"
 import { requireUnlockedChatSession } from "../chat/sessions"
@@ -45,24 +44,5 @@ export async function readSpeech(id: string): Promise<SpeechPlayback> {
 }
 
 export async function playSpeech(speech: SpeechPlayback, signal?: AbortSignal, options: SpeechGenerationOptions = {}) {
-	let metadata: Record<string, unknown> = {}
-	await playAudioStream((playbackSignal) => {
-		const source = (async function* () {
-			const stream = speechAudio({ ...speechInput(speech), ...options }, playbackSignal)
-			try {
-				for (;;) {
-					const item = await stream.next()
-					if (item.done) {
-						metadata = item.value
-						return
-					}
-					yield item.value
-				}
-			} finally {
-				await stream.return({})
-			}
-		})()
-		return bufferedPcm(source, playbackSignal)
-	}, signal)
-	return metadata
+	return playSpeechAudio({ ...speechInput(speech), ...options }, signal)
 }

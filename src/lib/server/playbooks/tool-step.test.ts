@@ -19,9 +19,16 @@ describe("prepareToolStep", () => {
 		]
 		for (const toolName of ["find_items", "mcp__search__find_items"])
 			expect(
-				await runPreparedToolStep({ toolName, args: { query: "Clara" }, playbookCwd: "/tmp" }, handles, {}),
+				await runPreparedToolStep({ toolName, args: { query: "Clara" }, playbookCwd: "/tmp" }, handles, {
+					invocationId: "run:step",
+				}),
 			).toBe("found")
 		expect(callTool).toHaveBeenCalledTimes(2)
+		expect(callTool).toHaveBeenLastCalledWith(
+			"call",
+			{ generation: "search", name: "find_items", args: { query: "Clara" }, callKey: "run:step" },
+			undefined,
+		)
 		await expect(
 			runPreparedToolStep(
 				{ toolName: "find_items", args: {}, playbookCwd: "/tmp" },

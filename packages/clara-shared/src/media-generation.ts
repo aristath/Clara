@@ -1,3 +1,15 @@
+export interface MediaGenerationSelection {
+	id: string
+	strength?: number
+}
+export interface MediaGenerationChoice {
+	id: string
+	name: string
+	description?: string
+	tags?: string[]
+	strength: number
+}
+export type MediaGenerationValue = string | number | boolean | string[] | MediaGenerationSelection[]
 export type MediaGenerationKind = "image" | "video"
 export interface MediaGenerationField {
 	key: string
@@ -8,13 +20,14 @@ export interface MediaGenerationField {
 	step?: number
 	options?: string[]
 	optionLabels?: Record<string, string>
+	choices?: MediaGenerationChoice[]
 	description?: string
 }
 export interface MediaGenerationModel {
 	id: string
 	name: string
 	kind: MediaGenerationKind
-	defaults: Record<string, string | number | boolean | string[]>
+	defaults: Record<string, MediaGenerationValue>
 	fields: MediaGenerationField[]
 	references: {
 		images: number
@@ -29,7 +42,6 @@ export interface MediaGenerationModel {
 export interface MediaGenerationCatalog {
 	models: MediaGenerationModel[]
 	defaults: Record<MediaGenerationKind, string>
-	styles: { id: string; name: string; defaultStrength: number }[]
 	identities: string[]
 	warnings: string[]
 }

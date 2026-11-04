@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Exercise the production worker and MAGI on disposable copies; never publish to live data.
 import { createServer } from "vite"
-import { Completions } from "openai/resources/chat/completions"
 import { existsSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { mkdtemp, cp, mkdir, readFile, writeFile, rm } from "node:fs/promises"
@@ -45,14 +44,21 @@ const vite = await createServer({
 			name: "trial-data-root",
 			enforce: "pre",
 			transform(code, id) {
+				if (id.endsWith("/llm/native-request.ts"))
+					return (
+						code.replace(
+							"export async function createChatCompletion(",
+							"async function performChatCompletion(",
+						) +
+						"\nexport function createChatCompletion(client, body, options) {return globalThis.__claraMemoryTrial(body, () => performChatCompletion(client, body, options))}\n"
+					)
 				if (id.endsWith("/core/paths.ts") || id.endsWith("/core/overlay.ts"))
 					return code.replaceAll('join(homedir(), ".clara")', JSON.stringify(runtimeRoot))
 			},
 		},
 	],
 })
-const originalCreate = Completions.prototype.create,
-	calls = []
+const calls = []
 let worker,
 	stopping = false,
 	round = 0,
@@ -66,8 +72,7 @@ process.on("SIGTERM", stop)
 const markdown = (title, memories) =>
 	`# ${title}\n\n` +
 	memories.map((m) => `## ${m.title ?? m.id}\n\n${m.id ? `ID: ${m.id}\n\n` : ""}${m.text}\n`).join("\n")
-Completions.prototype.create = function (body, options) {
-	if (body.stream) return originalCreate.call(this, body, options)
+globalThis.__claraMemoryTrial = function (body, perform) {
 	return (async () => {
 		const tool = body.tools?.[0]?.function?.name
 		if (tool === "suggest_memory") round++
@@ -85,7 +90,7 @@ Completions.prototype.create = function (body, options) {
 		await save(prefix + "-request.json", JSON.stringify(body, null, 2))
 		console.log(`${new Date().toISOString()} round ${round}: ${stage} started`)
 		try {
-			const reply = await originalCreate.call(this, body, options)
+			const reply = await perform()
 			entry.completed = true
 			await save(prefix + "-response.json", JSON.stringify(reply, null, 2))
 			const message = reply.choices[0]?.message
@@ -186,7 +191,7 @@ try {
 	if (worker) await worker.stop()
 	await (await vite.ssrLoadModule("/src/lib/server/tools/jobs/service.ts")).stopToolJobs()
 	await save("calls.json", JSON.stringify({ stopping, calls }, null, 2))
-	Completions.prototype.create = originalCreate
+	delete globalThis.__claraMemoryTrial
 	process.off("SIGINT", stop)
 	process.off("SIGTERM", stop)
 	await vite.close()

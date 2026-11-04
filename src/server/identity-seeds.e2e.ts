@@ -1,4 +1,4 @@
-import { serializePlaybookInputs } from "@clara/shared"
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -25,7 +25,7 @@ const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",
 )
-const generations: import("$lib/server/integrations/imagegen").ImageGenerationInput[] = []
+const generations: Record<string, unknown>[] = []
 const mp4 = Buffer.from(
 	"AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAPoAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmR0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAD6AAAAAAABAAAAAAHcbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABh21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUdzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2Mi4yOC4xMDMgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMAMA8SJqABAARozg/IAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAUqAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAYAAAIAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAYAAAABAAAALHN0c3oAAAAAAAAAAAAAAAYAAAJoAAAACQAAAAkAAAAJAAAACQAAAAkAAAAUc3RjbwAAAAAAAAABAAADagAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjIuMTIuMTAzAAAACGZyZWUAAAKdbWRhdAAAAlQGBf//UNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xIGRlYmxvY2s9MDowOjAgYW5hbHlzZT0wOjAgbWU9ZGlhIHN1Ym1lPTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MjQgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAAAxliIQ6JigACQLJ114AAAAFQZogJosAAAAFQZpAKosAAAAFQZpgKosAAAAFQZqAKosAAAAFQZqgKos=",
 	"base64",
@@ -77,17 +77,12 @@ beforeAll(async () => {
 				},
 			}),
 	}))
+	const nativeFixture = await modelTestClient(() => {
+		throw new Error("Reference selectors must not call the main LLM")
+	}, "file")
 	vi.doMock("$lib/server/integrations/llm", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => ({
-			chat: {
-				completions: {
-					create: () => {
-						throw new Error("Reference selectors must not call the main LLM")
-					},
-				},
-			},
-		}),
+		createLLMClient: () => nativeFixture,
 	}))
 	vi.doMock("$lib/server/integrations/subconcious", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/subconcious")>(
@@ -141,14 +136,17 @@ beforeAll(async () => {
 		)
 		return {
 			...original,
-			generateImage: (input: import("$lib/server/integrations/imagegen").ImageGenerationInput) => {
-				generations.push(input)
+			generateImage: (
+				input: Parameters<typeof original.generateImage>[0],
+				options: Parameters<typeof original.generateImage>[1],
+			) => {
+				generations.push(input.settings)
 				if (unknownGeneration)
-					throw new original.ImageOutcomeUnknownError(
-						"Image backend result is uncertain; do not resubmit",
-						"uncertain-image-job",
-					)
-				const result = { buffer: png, jobId: `fixture-image-${generations.length}` }
+					throw new original.ImageOutcomeUnknownError("Image backend result is uncertain; do not resubmit")
+				mkdirSync(options.directory, { recursive: true })
+				const path = join(options.directory, "fixture.png")
+				writeFileSync(path, png)
+				const result = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
 				return holdImage
 					? new Promise<typeof result>((resolve) => {
 							releaseImage = () => resolve(result)
@@ -647,7 +645,7 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 })
 
 async function generateClara(
-	inputs: Record<string, string | number | boolean | string[]>,
+	inputs: Record<string, unknown>,
 	userId = "user-1",
 	reasoningEffort?: string,
 	playbookId = "generate-clara-image",
@@ -717,14 +715,12 @@ it("runs native generation through text identity and editable recipe defaults", 
 	expect(generations.at(-1)).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		steps: 8,
-		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
 	const originalTurbo = await nativeImage("generate_image", {
 		prompt: "A teapot",
 		entities: [],
 		model: "krea-2-turbo-original-fp8",
-		style: "none",
 		adapters: [],
 		seed: 0,
 	})
@@ -739,8 +735,7 @@ it("runs native generation through text identity and editable recipe defaults", 
 it("runs native editing through one source, automatic ReID and optional styles", async () => {
 	const result = await nativeImage("edit_image", {
 		input_path: ids.best,
-		style: "retroanime",
-		style_strength: 0.7,
+		adapters: [{ id: "retroanime", strength: 0.7 }],
 		reid_strength: 0.8,
 		seed: 0,
 		instruction: "Change the blouse to blue.",
@@ -751,9 +746,9 @@ it("runs native editing through one source, automatic ReID and optional styles",
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
 		seed: 0,
-		style: { id: "retroanime", strength: 0.7 },
-		reidStrength: 0.8,
-		sourceImage: readFileSync(assetPaths.best),
+		adapters: [{ id: "retroanime", strength: 0.7 }],
+		reid_strength: 0.8,
+		input_path: expect.stringMatching(/source\.png$/) as unknown,
 	})
 	const before = generations.length
 	const missing = await nativeImage("edit_image", { instruction: "Change the blouse to blue." })
@@ -868,11 +863,12 @@ it("generates Clara from the shared text identity without querying seed or home 
 	expect(generations[before]).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: appearance + "\n\n" + scene + "\n\nArt Deco watercolor style",
-		sourceImage: undefined,
 		steps: 8,
 		guidance: 1,
 	})
-	expect(generations[before].style).toMatchObject({ id: "softwatercolor", strength: 1 })
+	expect(generations[before].adapters).toEqual(
+		expect.arrayContaining([expect.objectContaining({ id: "softwatercolor", strength: 1 })]),
+	)
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "visual-identity",
@@ -898,8 +894,7 @@ it("forwards model and style overrides and sampling options", async () => {
 	const scene = "Keep the person, change the blouse to blue"
 	const completed = await generateClara({
 		prompt: scene,
-		style: "retroanime",
-		style_strength: 0.7,
+		adapters: [{ id: "retroanime", strength: 0.7 }],
 		width: 768,
 		height: 1024,
 		steps: 9,
@@ -912,15 +907,13 @@ it("forwards model and style overrides and sampling options", async () => {
 		height: 1024,
 		steps: 9,
 		seed: 123,
-		style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 },
-		sourceImage: undefined,
+		adapters: [{ id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 }],
 	})
-	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
+	expect(String(generations.at(-1)!.prompt).endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
 	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
 		entities: [],
 		model: "krea-2-turbo-original-fp8",
-		style: "none",
 		adapters: ["realism-engine"],
 	})
 	expect(originalTurbo.result.ok, originalTurbo.result.text).toBe(true)
@@ -928,7 +921,6 @@ it("forwards model and style overrides and sampling options", async () => {
 		model: "krea2_turbo_fp8_scaled.safetensors",
 		prompt: "An empty beach",
 		steps: 8,
-		sourceImage: undefined,
 	})
 })
 it("uses edited tool instructions, recipes and scripts without changing Core", async () => {
@@ -960,7 +952,7 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				(tool) => tool.type === "function" && tool.function.name === "generate_image",
 			),
 		).toMatchObject({ function: { description: "Custom image instructions" } })
-		const scriptPath = join(imageFolder, "files.mjs")
+		const scriptPath = join(imageFolder, "krea2.mjs")
 		writeFileSync(
 			scriptPath,
 			readFileSync(scriptPath, "utf8").replace(
@@ -968,7 +960,7 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
 			),
 		)
-		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", style: "none" }) }
+		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", adapters: [] }) }
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({
 			model: "krea2_turbo_fp8_scaled.safetensors",
@@ -981,13 +973,13 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 	}
 })
 it.each(["watercolor", "../../video/clara-visual-profile"])(
-	"rejects unknown style %s without model inference",
+	"rejects unknown catalog entry %s without model inference",
 	async (style) => {
 		const before = generations.length,
 			agentBefore = requests.length
-		const failed = await generateClara({ prompt: "Clara reads", style })
+		const failed = await generateClara({ prompt: "Clara reads", adapters: [{ id: style }] })
 		expect(failed.result.ok).toBe(false)
-		expect(failed.result.text).toContain("Unknown Krea style")
+		expect(failed.result.text).toContain("Unknown adapter")
 		expect(generations).toHaveLength(before)
 		expect(requests).toHaveLength(agentBefore)
 	},
@@ -1059,7 +1051,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
 		const output = event.value.output
-		expect(generations.at(-1)!.sourceImage).toBeUndefined()
+		expect(generations.at(-1)!.input_path).toBeUndefined()
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
@@ -1104,7 +1096,10 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 		unknownGeneration = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
+	expect(failed.result.data?.output).toMatchObject({
+		outcomeUnknown: true,
+		image_job_id: expect.any(String) as unknown,
+	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1123,12 +1118,12 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 			{ parentJobId: failed.runId },
 		)) as ToolResult
 		expect(replay.ok).toBe(false)
-		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: expect.any(String) as unknown })
 		expect(generations).toHaveLength(before)
 	})
 })
 
-async function generateClaraVideo(inputs: Record<string, string | number | boolean | string[]>) {
+async function generateClaraVideo(inputs: Record<string, unknown>) {
 	return generateClara(inputs, "user-1", "low", "generate-clara-video")
 }
 
@@ -1159,7 +1154,7 @@ it("uses text identity for the Krea starting frame and its saved style without i
 	expect(video.negative_prompt).toBeUndefined()
 	expect(video.provenance).toMatchObject({
 		identities: [],
-		start_frame_style: { id: "softwatercolor", trigger: "Art Deco watercolor style", strength: 1 },
+		start_frame_styles: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"], strength: 1 }],
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
@@ -1176,7 +1171,7 @@ it.each([
 	["softwatercolor", "Art Deco watercolor style", false],
 	["darkbrush", "monochrome ink wash style", true],
 ] as const)("animates an existing %s image using saved %s (local path=%s)", async (style, trigger, path) => {
-	const image = await generateClara({ prompt: "Clara walks beside a dog.", style })
+	const image = await generateClara({ prompt: "Clara walks beside a dog.", adapters: [{ id: style }] })
 	expect(image.result.ok, image.result.text).toBe(true)
 	let startFrame = image.result.attachments![0].assetId
 	if (path) {
@@ -1188,24 +1183,24 @@ it.each([
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: "She keeps walking.\n\n" + trigger,
-		provenance: { identities: [], start_frame_style: { id: style, trigger, strength: 1 } },
+		provenance: { identities: [], start_frame_styles: [{ id: style, triggers: [trigger], strength: 1 }] },
 	})
 })
 
-it.each([
-	{ style: "none", style_strength: 1 },
-	{ style: "retroanime", style_strength: 0 },
-])("does not add a style line for an unstyled or disabled-style source %j", async (options) => {
-	const image = await generateClara({ prompt: "Clara walks beside a dog.", ...options })
-	expect(image.result.ok, image.result.text).toBe(true)
-	const completed = await generateClaraVideo({
-		prompt: "She keeps walking.",
-		start_frame: image.result.attachments![0].assetId,
-	})
-	expect(completed.result.ok, completed.result.text).toBe(true)
-	expect(videoGenerations.at(-1)!.prompt).toBe("She keeps walking.")
-	expect(videoGenerations.at(-1)!.provenance).not.toHaveProperty("start_frame_style")
-})
+it.each([{ adapters: [] }, { adapters: [{ id: "retroanime", strength: 0 }] }])(
+	"does not add a style line for an unstyled or disabled-style source %j",
+	async (options) => {
+		const image = await generateClara({ prompt: "Clara walks beside a dog.", ...options })
+		expect(image.result.ok, image.result.text).toBe(true)
+		const completed = await generateClaraVideo({
+			prompt: "She keeps walking.",
+			start_frame: image.result.attachments![0].assetId,
+		})
+		expect(completed.result.ok, completed.result.text).toBe(true)
+		expect(videoGenerations.at(-1)!.prompt).toBe("She keeps walking.")
+		expect(videoGenerations.at(-1)!.provenance).not.toHaveProperty("start_frame_styles")
+	},
+)
 
 it("appends the source image's saved custom trigger exactly once instead of using today's style catalogue", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
@@ -1230,7 +1225,7 @@ it("appends the source image's saved custom trigger exactly once instead of usin
 	expect(videoGenerations.at(-1)!.prompt.trim()).toBe("She keeps walking.\n\n" + trigger)
 	expect(videoGenerations.at(-1)!.provenance).toMatchObject({
 		identities: [],
-		start_frame_style: { asset_id: image.id, id: "retroanime", trigger, strength: 0.7 },
+		start_frame_styles: [{ asset_id: image.id, id: "retroanime", trigger, strength: 0.7 }],
 	})
 })
 
@@ -1317,7 +1312,7 @@ it("uses MiniMax image references without resolving or injecting default text id
 	expect(completed.child).toBeUndefined()
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: scene,
-		reference: { mime: "image/png" },
+		reference_images: [{ mime: "image/png" }],
 		provenance: { identities: [] },
 	})
 })
@@ -1327,7 +1322,7 @@ const invalidVideoInputs: Record<string, string | number | boolean | string[]>[]
 	{ frames: 48 },
 	{ width: 1000 },
 	{ height: "broken" },
-	{ include_audio: "no" },
+	{ include_audio: "sometimes" },
 	{ width: 16416 },
 ]
 it.each(invalidVideoInputs)("rejects invalid video inputs before selection and video submission %j", async (inputs) => {
@@ -1422,8 +1417,7 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 	settingChoices.delete(scene)
 })
 
-it("uses the playbook checkpoint to avoid repeating an uncertain video action after its job is removed", async () => {
-	selection = "default"
+it("retains an uncertain video receipt after its inner job is retired", async () => {
 	unknownVideo = true
 	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
 	try {
@@ -1432,7 +1426,7 @@ it("uses the playbook checkpoint to avoid repeating an uncertain video action af
 		unknownVideo = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.text).toContain("uncertain")
+	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true })
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1443,29 +1437,15 @@ it("uses the playbook checkpoint to avoid repeating an uncertain video action af
 					.filter((job) => job.owner.runId === failed.runId),
 			)
 			.toEqual([])
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/generate-clara-video/.work",
-			`orchestrator.${failed.runId}.json`,
-		)
-		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		expect(Object.values(cache).join("\n")).toContain("uncertain")
 		const before = videoGenerations.length
-		const { executePlaybook } = await import("$lib/server/playbooks/executor")
-		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-		const { loadSettings } = await import("$lib/server/core/settings")
-		const errors: string[] = []
-		for await (const item of executePlaybook(
-			getPlaybook("generate-clara-video")!,
-			await loadSettings(),
-			undefined,
-			serializePlaybookInputs(failed.run.inputs),
-			"low",
-			undefined,
-			{ runId: failed.runId },
-		))
-			if (item.type === "node:error") errors.push(item.error)
-		expect(errors.join(" ")).toContain("uncertain")
+		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const replay = (await callBuiltinTool(
+			"run_playbook",
+			{ playbook_id: "generate-clara-video", inputs: failed.run.inputs },
+			{ parentJobId: failed.runId },
+		)) as ToolResult
+		expect(replay.ok).toBe(false)
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true })
 		expect(videoGenerations).toHaveLength(before)
 	})
 })
@@ -1499,7 +1479,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			const executor = getToolJobExecutor()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
 			for (let attempt = 0; attempt < 500; attempt++) {
-				job = executor.store.list().find((item) => item.name === "generate_video" && item.owner.runId === runId)
+				job = executor.store.list().find((item) => item.name === "video_render" && item.owner.runId === runId)
 				if (job?.status === "pending") break
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}
@@ -1560,7 +1540,7 @@ it("generates images without any house or identity-image catalog", async () => {
 		const before = requests.length
 		const completed = await generateClara({ prompt: "Clara drinking coffee at the table" })
 		expect(completed.result.ok).toBe(true)
-		expect(generations.at(-1)!.sourceImage).toBeUndefined()
+		expect(generations.at(-1)!.input_path).toBeUndefined()
 		expect(requests).toHaveLength(before)
 	} finally {
 		await runWithUserContext("user-1", async () => {
@@ -1591,4 +1571,13 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 		),
 	).toEqual([])
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
+})
+
+it("discovers adapters through the real playbook without generating an image", async () => {
+	const before = generations.length
+	const result = await generateClara({ operation: "catalog", tags: ["watercolor"], limit: 2 })
+	expect(result.result.ok, result.result.text).toBe(true)
+	expect(result.result.text).toContain("softwatercolor")
+	expect(result.result.text).toContain("Art Deco watercolor style")
+	expect(generations).toHaveLength(before)
 })

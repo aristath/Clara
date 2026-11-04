@@ -16,6 +16,20 @@ import { createRunToolExposure } from "./tool-exposure"
 import { runWithUserContext } from "../core/users"
 import { toWireMessages, toPlanningWireMessages, messageParamText } from "./messages"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
+
+it("preserves the original URI encoding and decoding boundary behavior", () => {
+	expect(() => chatToolResultId(1, "\ud800")).toThrow(URIError)
+	expect(chatToolResultId(undefined, "\ud800")).toBeUndefined()
+	expect(parseChatToolResultId("message:1:result:\ud800")).toEqual({ messageId: 1, partId: "\ud800" })
+	expect(parseChatToolResultId("message:1:result:%F0%9F%98%80\ud800%2F")).toEqual({
+		messageId: 1,
+		partId: "😀\ud800/",
+	})
+	for (const suffix of ["%ED%A0%80", "%F0", "%F0😀", "%ZZ", "%80"]) {
+		expect(() => parseChatToolResultId(`message:1:result:${suffix}`)).toThrow("Invalid chat result reference")
+	}
+})
+
 function observation(text: string): { instruction: string; result_id: string; result: string } {
 	return JSON.parse(text) as { instruction: string; result_id: string; result: string }
 }
@@ -104,50 +118,10 @@ it("dispatches the exact suggested read without discovery and still enforces too
 		}
 	})
 })
-it("references the final inline receipt rather than the earlier acceptance", async () => {
-	const { files, message } = fixture("presence_write", "inline-call")
-	files.updateMessage("chat", message.id, (message) => {
-		const call = message.content.parts.find((p) => p.type === "tool_call")!
-		if (call.type === "tool_call")
-			call.shortcode = { name: "presence", revision: "test", raw: "<presence>A thought</presence>", notes: [] }
-		const acceptance = message.content.parts.find((p) => p.type === "tool_result")!
-		if (acceptance.type === "tool_result") acceptance.result = "Accepted pending work"
-		message.content.parts.push({
-			type: "tool_result",
-			id: "job-result:final",
-			name: "presence_write",
-			result: "Saved private state",
-			shortcode: { name: "presence", callId: "inline-call", status: "completed" },
-		})
-	})
-	const projected = compactContextMessages(files.messages("chat"), files.directory, "chat", 0)[0]
-	const markers = projected[CONTEXT_SEGMENTS]!.filter((segment) => segment.type === "marker").map((segment) =>
-		observation(segment.text),
-	)
-	expect(markers).toHaveLength(1)
-	expect(markers[0]).toMatchObject({
-		status: "completed",
-		result_id: chatToolResultId(message.id, "job-result:final"),
-	})
-	expect((await readStoredToolResult(markers[0].result_id, "chat", undefined, files.directory)).text).toBe(
-		"Saved private state",
-	)
-})
 it.each(["tools_list", "presence_write"])(
 	"reads %s without requiring a job record, including after reopen and archive/restore",
 	async (name) => {
 		const { files, message, output, reference } = fixture(name, "job-result:unicode 🌿")
-		if (name === "presence_write")
-			files.updateMessage("chat", message.id, (message) => {
-				const call = message.content.parts.find((p) => p.type === "tool_call")!
-				if (call.type === "tool_call")
-					call.shortcode = {
-						name: "presence",
-						revision: "test",
-						raw: "<presence>A thought</presence>",
-						notes: [],
-					}
-			})
 		writeCompactRecord(files.directory, "chat", {
 			version: 4,
 			messageId: message.id,

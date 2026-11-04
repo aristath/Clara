@@ -1,0 +1,47 @@
+[
+	{
+		"name": "utf8-bom",
+		"body": "﻿{\"type\":\"audio\",\"pcm\":\"AQACAA==\"}\n{\"type\":\"done\",\"metadata\":{\"device\":\"cpu\",\"sample_rate\":24000}}",
+		"chunks": ["AQACAA=="],
+		"metadata": {
+			"device": "cpu",
+			"sample_rate": 24000
+		},
+		"error": null
+	},
+	{
+		"name": "error-null",
+		"body": "{\"type\":\"error\",\"error\":null}",
+		"chunks": [],
+		"metadata": null,
+		"error": "CPU speech failed: null"
+	},
+	{
+		"name": "error-missing",
+		"body": "{\"type\":\"error\"}",
+		"chunks": [],
+		"metadata": null,
+		"error": "CPU speech failed: undefined"
+	},
+	{
+		"name": "error-object",
+		"body": "{\"type\":\"error\",\"error\":{\"detail\":\"failure\"}}",
+		"chunks": [],
+		"metadata": null,
+		"error": "CPU speech failed: [object Object]"
+	},
+	{
+		"name": "error-array",
+		"body": "{\"type\":\"error\",\"error\":[\"failure\",3,null]}",
+		"chunks": [],
+		"metadata": null,
+		"error": "CPU speech failed: failure,3,"
+	},
+	{
+		"name": "base64-trailing-newline",
+		"body": "{\"type\":\"audio\",\"pcm\":\"AQACAA==\\n\"}\n{\"type\":\"done\",\"metadata\":{\"device\":\"cpu\",\"sample_rate\":24000}}",
+		"chunks": [],
+		"metadata": null,
+		"error": "Invalid speech audio event"
+	}
+]

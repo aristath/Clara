@@ -14,10 +14,18 @@ const cacheKey = (directory: string, sessionId: string) => join(directory, sessi
 export function clearMessageEmbeddings(directory: string, sessionId: string): void {
 	caches.delete(cacheKey(directory, sessionId))
 }
+/** The canonical owner identifies edited/removed rows; retained vectors remain reusable. */
+export function invalidateMessageEmbeddings(directory: string, sessionId: string, ids: number[]): void {
+	const key = cacheKey(directory, sessionId),
+		cache = caches.get(key)
+	if (!cache) return
+	for (const id of ids) delete cache[id]
+	if (!Object.keys(cache).length) caches.delete(key)
+}
 export function messageChunks(text: string): string[] {
 	const chars = Array.from(text),
 		result: string[] = []
-	for (let start = 0; start < chars.length; ) {
+	for (let start = 0; start < chars.length;) {
 		let end = Math.min(start + 2000, chars.length)
 		if (end < chars.length) {
 			const paragraph = chars.slice(start, end).join("").lastIndexOf("\n\n")

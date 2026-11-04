@@ -5,7 +5,7 @@ export { SLASH_COMMANDS, parseSlashCommand } from "../../packages/clara-shared/s
 export { deviceSettingsFromSettings } from "../../packages/clara-shared/src/settings-form"
 export { emojiQuery, findEmojis } from "../clara-web/src/features/chat/composer/emoji"
 
-export { reasoningSegments, shortcodeReceipt, shortcodeLabel } from "../../packages/clara-shared/src/index"
+export { reasoningSegments } from "../../packages/clara-shared/src/index"
 export { renderMarkdown } from "../clara-web/src/features/chat/markdown"
 export {
 	messageFromRow,

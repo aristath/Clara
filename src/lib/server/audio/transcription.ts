@@ -1,9 +1,7 @@
-import { execFile } from "node:child_process"
-import { resolve as resolvePath } from "node:path"
 import { inspectWorkspaceFile } from "../files/workspace"
-import { recognitionStatus, recognitionLanguageCode, type RecognitionOptions } from "../integrations/asr"
+import { recognitionStatus, type RecognitionOptions } from "../integrations/asr"
 import type { AudioTranscript } from "./types"
-import { audioConfig, audioConfigPath } from "./config"
+import { audioRequest } from "./engine"
 
 export async function transcribeAudio(
 	input: { audioPath?: string; assetId?: string },
@@ -28,42 +26,12 @@ export async function transcribeAudio(
 	}
 	if (!mimeType.startsWith("audio/")) throw new Error("Source must be an audio file")
 	signal?.throwIfAborted()
-	return new Promise((resolve, reject) => {
-		const child = execFile(
-			resolvePath(".bin/audio-transcribe"),
-			[audioConfigPath],
-			{ maxBuffer: audioConfig().limits.maxResponseBytes },
-			(error, stdout, stderr) => {
-				signal?.removeEventListener("abort", abort)
-				if (signal?.aborted) {
-					reject(new Error("Audio transcription cancelled"))
-					return
-				}
-				if (error) {
-					reject(new Error(stderr.trim() || error.message))
-					return
-				}
-				try {
-					const result = JSON.parse(stdout) as AudioTranscript
-					resolve({ ...result, language: recognitionLanguageCode(result.language) })
-				} catch (error) {
-					reject(error instanceof Error ? error : new Error(String(error)))
-				}
-			},
-		)
-		const abort = () => {
-			child.kill("SIGTERM")
-		}
-		signal?.addEventListener("abort", abort, { once: true })
-		if (signal?.aborted) abort()
-		child.stdin?.on("error", reject)
-		child.stdin?.end(
-			JSON.stringify({
-				path,
-				options,
-			}),
-		)
-	})
+	try {
+		return await audioRequest<AudioTranscript>("transcribe-file", { path, options }, signal)
+	} catch (error) {
+		if (signal?.aborted) throw new Error("Audio transcription cancelled", { cause: error })
+		throw error
+	}
 }
 
 export async function audioTranscriptionStatus() {

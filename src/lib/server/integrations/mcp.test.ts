@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
 import { toolResultToText } from "../tools/types"
+import { runWithUserContext } from "../core/users"
 import { saveProducedAssetBuffer } from "../chat/assets"
 import {
 	callMCPTool,
@@ -30,6 +31,51 @@ beforeEach(() => {
 })
 
 describe("MCP Core integration", () => {
+	it("defaults sōngyā queries to the current user and allows every explicit user selector", async () => {
+		const server = handle("songya", "search_memory", {
+			type: "object",
+			properties: { user: { type: "string" }, text: { type: "string" } },
+		})
+		const input = { text: "coffee" }
+		await Promise.all([
+			runWithUserContext("user-1", () => callMCPToolByRawName(server, "search_memory", input)),
+			runWithUserContext("user-2", () => callMCPToolByRawName(server, "search_memory", input)),
+		])
+		for (const user of ["user-1", "user-2"]) {
+			expect(native).toHaveBeenCalledWith(
+				"call",
+				{ generation: "songya", name: "search_memory", args: { text: "coffee", user } },
+				undefined,
+			)
+		}
+		expect(input).toEqual({ text: "coffee" })
+		for (const user of ["all", "other-user"]) {
+			await runWithUserContext("user-1", () => callMCPToolByRawName(server, "search_memory", { user }))
+			expect(native).toHaveBeenLastCalledWith(
+				"call",
+				{ generation: "songya", name: "search_memory", args: { user } },
+				undefined,
+			)
+		}
+	})
+	it("keeps shared records userless and forwards invocation identity outside model arguments", async () => {
+		const server = handle("songya", "save_entity", { type: "object", properties: { name: { type: "string" } } })
+		await runWithUserContext("user-1", () =>
+			callMCPTool([server], "mcp__songya__save_entity", { name: "John" }, undefined, "run:call"),
+		)
+		expect(native).toHaveBeenLastCalledWith(
+			"call",
+			{ generation: "songya", name: "save_entity", args: { name: "John" }, callKey: "run:call" },
+			undefined,
+		)
+		const source = handle("songya", "read_memory", { type: "object", properties: { id: { type: "string" } } })
+		await runWithUserContext("user-1", () => callMCPToolByRawName(source, "read_memory", { id: "another-users-id" }))
+		expect(native).toHaveBeenLastCalledWith(
+			"call",
+			{ generation: "songya", name: "read_memory", args: { id: "another-users-id" } },
+			undefined,
+		)
+	})
 	it("normalizes arguments once without mutating the input", async () => {
 		const schema = {
 			type: "object",
@@ -68,7 +114,7 @@ describe("MCP Core integration", () => {
 		await callMCPTool(handles, exposed[1], {})
 		expect(native).toHaveBeenCalledWith("call", { generation: "a__b", name: "c", args: {} }, undefined)
 	})
-	it("keeps external catalog descriptions and central editable model descriptions", () => {
+	it("preserves provider guidance in model descriptions and parameter schemas", () => {
 		const h = handle("demo", "external_search", {
 			type: "object",
 			description: "External schema prose.",
@@ -77,10 +123,8 @@ describe("MCP Core integration", () => {
 		h.tools[0].description = " Read account records\n without changing them. "
 		const tool = toOpenAITools([h])[0]
 		if (tool.type !== "function") throw new Error("Expected function tool")
-		expect(tool.function.description).toBe(
-			llmString("mcp_tools.default.description", { server_name: "demo", tool_name: "external_search" }),
-		)
-		expect(JSON.stringify(tool.function.parameters)).not.toContain("External")
+		expect(tool.function.description).toBe("Read account records\n without changing them.")
+		expect(tool.function.parameters).toEqual(h.tools[0].inputSchema)
 		expect(getMcpToolCatalog([h])[0].description).toBe("Read account records without changing them.")
 	})
 	it("namespaces equal child names and rejects raw-name aliases", async () => {

@@ -57,7 +57,6 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 			"chat_write_file",
 			"scratchpad_write",
 			"scratchpad_json_write",
-			"shortcode_recipes",
 			"generate_speech",
 			"play_sfx",
 			"stop_sfx",
@@ -74,23 +73,12 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 				"edit_image",
 				"media_stitch_videos",
 				"generate_video",
-				"generate_clara_animation",
 			])
 				tools[name] = "deny"
 	}
 	return {
 		default: "allow",
 		tools,
-		...(isInnerProfile(profile)
-			? {
-					shortcodes: {
-						speak: "deny",
-						...(profile === "inner_thought"
-							? { image: "deny", rest: "deny", display: "deny", attention: "deny" }
-							: {}),
-					},
-				}
-			: {}),
 	}
 }
 
@@ -114,21 +102,10 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 		profiles[profile] = {
 			default: permissionValue(rawProfile.default, fallback.default),
 			tools: normalizeToolMap(rawProfile.tools, fallback.tools),
-			...(rawProfile.shortcodes || fallback.shortcodes
-				? { shortcodes: normalizeToolMap(rawProfile.shortcodes, fallback.shortcodes ?? {}) }
-				: {}),
 		}
 	}
 
 	return { profiles }
-}
-
-export function isShortcodeAllowed(
-	settings: { toolPermissions?: ToolPermissionsSettings },
-	profile: ToolPermissionProfileId,
-	name: string,
-): boolean {
-	return normalizeToolPermissions(settings.toolPermissions).profiles[profile]?.shortcodes?.[name] !== "deny"
 }
 
 export function toolPermissionFor(

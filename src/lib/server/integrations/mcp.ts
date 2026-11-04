@@ -5,6 +5,7 @@ import { DEFAULT_BROWSER_SEARCH_BASE_URL } from "$lib/types/settings"
 import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
+import { currentUserId } from "../core/users"
 import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
 import { saveProducedAssetBuffer, sniffMime } from "../chat/assets"
@@ -58,6 +59,7 @@ export interface MCPClientHandle {
 	name: string
 	title?: string
 	description?: string
+	instructions?: string
 	transport?: "stdio" | "http" | "http-adapter"
 	id?: string
 	generation?: string
@@ -103,7 +105,8 @@ export function getResolvedMcpTools(handles: MCPClientHandle[]): ResolvedMcpTool
 				type: "function" as const,
 				function: {
 					name,
-					description: mcpToolDescription(handle.name, tool.name),
+					description:
+						override ?? firstNonEmpty(tool.description) ?? mcpToolDescription(handle.name, tool.name),
 					parameters: centralizeMcpInputSchema(handle.name, tool.name, tool.inputSchema),
 				},
 			},
@@ -181,7 +184,6 @@ function centralizeSchemaDescriptions(
 			parameter: context.path.join("."),
 		})
 		if (override) schema.description = override
-		else delete schema.description
 	}
 
 	const properties = schema.properties
@@ -236,9 +238,10 @@ export async function callMCPTool(
 	toolName: string,
 	args: Record<string, unknown>,
 	signal?: AbortSignal,
+	invocationId?: string,
 ): Promise<string | ToolResult> {
 	const entry = mcpToolEntries(handles).find((candidate) => candidate.name === toolName)
-	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName, signal)
+	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName, signal, invocationId)
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
 }
 
@@ -248,10 +251,11 @@ export async function callMCPToolByRawName(
 	args: Record<string, unknown>,
 	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
 	signal?: AbortSignal,
+	invocationId?: string,
 ): Promise<string | ToolResult> {
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (tool && handle.generation) {
-		const raw = await callMCPResult(handle, rawToolName, args, signal, modelToolName)
+		const raw = await callMCPResult(handle, rawToolName, args, signal, modelToolName, invocationId)
 		const result = await projectMcpResult(raw, modelToolName)
 		if (result.isError) {
 			const err = new Error(
@@ -271,16 +275,31 @@ export async function callMCPResult(
 	args: Record<string, unknown>,
 	signal?: AbortSignal,
 	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
+	invocationId?: string,
 ): Promise<NativeMcpResult> {
 	signal?.throwIfAborted()
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (!tool || !handle.generation)
 		throw new Error(llmString("tool_results.mcp.not_found", { tool_name: modelToolName }))
 	args = normalizeToolArguments(args, tool.inputSchema)
+	if (
+		handle.name === "songya" &&
+		args.user === undefined &&
+		isRecord(tool.inputSchema) &&
+		isRecord(tool.inputSchema.properties) &&
+		"user" in tool.inputSchema.properties
+	) {
+		args = { ...args, user: currentUserId() }
+	}
 	try {
 		let raw: NativeMcpResult = await mcpQueryAsync(
 			"call",
-			{ generation: handle.generation, name: rawToolName, args },
+			{
+				generation: handle.generation,
+				name: rawToolName,
+				args,
+				...(invocationId ? { callKey: invocationId } : {}),
+			},
 			signal,
 		)
 		if (raw.fallback !== undefined)

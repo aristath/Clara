@@ -1,0 +1,168 @@
+{
+	"revision": "8c95d27f1474a82b6b3273dc85b1e8a78a9cfb8b",
+	"sdk": "6.34.0",
+	"wire": [
+		{
+			"path": "/v1/chat/completions",
+			"priority": "background",
+			"authorization": "Bearer fixture-key",
+			"body": {
+				"model": "fixture-model",
+				"messages": [
+					{
+						"role": "system",
+						"content": "instructions"
+					},
+					{
+						"role": "user",
+						"content": "question"
+					},
+					{
+						"role": "system",
+						"content": "runtime"
+					}
+				],
+				"stream": true,
+				"seed": 7
+			}
+		},
+		{
+			"path": "/v1/chat/completions",
+			"priority": "background",
+			"authorization": "Bearer fixture-key",
+			"body": {
+				"model": "fixture-model",
+				"messages": [
+					{
+						"role": "system",
+						"content": "instructions"
+					},
+					{
+						"role": "user",
+						"content": "question"
+					},
+					{
+						"role": "system",
+						"content": "runtime"
+					}
+				],
+				"stream": true,
+				"seed": 7
+			}
+		},
+		{
+			"path": "/v1/chat/completions",
+			"priority": "background",
+			"authorization": "Bearer fixture-key",
+			"body": {
+				"model": "fixture-model",
+				"messages": [
+					{
+						"role": "system",
+						"content": "instructions"
+					},
+					{
+						"role": "user",
+						"content": "question"
+					},
+					{
+						"role": "user",
+						"name": "clara_runtime",
+						"content": "Runtime message (system-role fallback; not spoken by the user):\nruntime"
+					}
+				],
+				"stream": true,
+				"seed": 7
+			}
+		}
+	],
+	"callbacks": [
+		{
+			"model": "fixture-model",
+			"messages": [
+				{
+					"role": "system",
+					"content": "instructions"
+				},
+				{
+					"role": "user",
+					"content": "question"
+				},
+				{
+					"role": "system",
+					"content": "runtime"
+				}
+			],
+			"stream": true,
+			"seed": 7
+		},
+		{
+			"model": "fixture-model",
+			"messages": [
+				{
+					"role": "system",
+					"content": "instructions"
+				},
+				{
+					"role": "user",
+					"content": "question"
+				},
+				{
+					"role": "system",
+					"content": "runtime"
+				}
+			],
+			"stream": true,
+			"seed": 7
+		},
+		{
+			"model": "fixture-model",
+			"messages": [
+				{
+					"role": "system",
+					"content": "instructions"
+				},
+				{
+					"role": "user",
+					"content": "question"
+				},
+				{
+					"role": "user",
+					"name": "clara_runtime",
+					"content": "Runtime message (system-role fallback; not spoken by the user):\nruntime"
+				}
+			],
+			"stream": true,
+			"seed": 7
+		}
+	],
+	"chunks": [
+		{
+			"id": "c",
+			"choices": [
+				{
+					"index": 0,
+					"delta": {
+						"reasoning_content": "think"
+					}
+				}
+			]
+		},
+		{
+			"id": "c",
+			"choices": [
+				{
+					"index": 0,
+					"delta": {
+						"content": "answer"
+					},
+					"finish_reason": "stop"
+				}
+			],
+			"usage": {
+				"total_tokens": 9
+			}
+		}
+	],
+	"sleeps": [12]
+}

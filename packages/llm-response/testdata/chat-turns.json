@@ -14,9 +14,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "Hello α🐶",
 				"assistantContent": "Hello α🐶",
 				"emittedContent": "Hello α🐶",
 				"toolCalls": [],
@@ -130,28 +127,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"Hello α🐶"
-				]
-			]
+			"text": "Hello α🐶"
 		}
 	},
 	{
@@ -181,9 +157,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "<think>abc</think>Answer",
 				"assistantContent": "<think>abc</think>Answer",
 				"emittedContent": "<think>abc</think>Answer",
 				"toolCalls": [],
@@ -325,48 +298,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<think>"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"abc</think>Answer"
-				]
-			]
+			"text": "<think>abc</think>Answer"
 		}
 	},
 	{
@@ -714,9 +646,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
 				"toolCalls": [],
@@ -1194,288 +1123,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"B"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"e"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"f"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"o"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"r"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"e"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					" "
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<think>hidden</think>"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					" "
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"a"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"f"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"t"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"e"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"r"
-				]
-			]
+			"text": "Before <think>hidden</think> after"
 		}
 	},
 	{
@@ -1653,9 +1301,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
 				"toolCalls": [],
@@ -1965,168 +1610,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"Be"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"fo"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"re"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					" "
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<think>hidden</think>"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					" a"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"ft"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"er"
-				]
-			]
+			"text": "Before <think>hidden</think> after"
 		}
 	},
 	{
@@ -2184,9 +1668,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "Before <think>hidden</think> after",
 				"assistantContent": "Before <think>hidden</think> after",
 				"emittedContent": "Before <think>hidden</think> after",
 				"toolCalls": [],
@@ -2356,68 +1837,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"Before "
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<think>hidden</think>"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					" after"
-				]
-			]
+			"text": "Before <think>hidden</think> after"
 		}
 	},
 	{
@@ -2435,9 +1855,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "Answer",
 				"assistantContent": "Answer",
 				"emittedContent": "Answer",
 				"toolCalls": [],
@@ -2551,28 +1968,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"Answer"
-				]
-			]
+			"text": "Answer"
 		}
 	},
 	{
@@ -2628,9 +2024,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "",
 				"toolCalls": [
@@ -2780,7 +2173,7 @@
 					}
 				]
 			],
-			"text": []
+			"text": ""
 		}
 	},
 	{
@@ -2798,9 +2191,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "<tool_call><function=read>{\"x\":3}</function></tool_call>",
 				"toolCalls": [
@@ -2924,28 +2314,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<tool_call><function=read>{\"x\":3}</function></tool_call>"
-				]
-			]
+			"text": "<tool_call><function=read>{\"x\":3}</function></tool_call>"
 		}
 	},
 	{
@@ -2963,9 +2332,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "",
 				"assistantContent": "",
 				"emittedContent": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>",
 				"toolCalls": [
@@ -3089,28 +2455,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<tool_call><function=read><parameter=x>3</parameter></function></tool_call>"
-				]
-			]
+			"text": "<tool_call><function=read><parameter=x>3</parameter></function></tool_call>"
 		}
 	},
 	{
@@ -3128,9 +2473,6 @@
 		],
 		"value": {
 			"result": {
-				"shortcodeMessages": [],
-				"shortcodeContinue": false,
-				"contextContent": "An incomplete thought <think>hidden",
 				"assistantContent": "An incomplete thought <think>hidden",
 				"emittedContent": "An incomplete thought <think>hidden",
 				"toolCalls": [],
@@ -3272,68 +2614,7 @@
 					}
 				]
 			],
-			"text": [
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"An incomplete thought "
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"<think>"
-				],
-				[
-					{
-						"id": "r",
-						"userId": "user-1",
-						"sessionId": "",
-						"assistantMessageId": 0,
-						"assistantMessageCreatedAt": 1000,
-						"rootAssistantMessageId": 0,
-						"abort": {},
-						"steeringQueue": [],
-						"streamEvents": [],
-						"listeners": {},
-						"status": "running",
-						"assistantContent": "",
-						"toolParts": [],
-						"pendingMessageEvents": [],
-						"pendingMessageFlush": null
-					},
-					"hidden"
-				]
-			]
+			"text": "An incomplete thought <think>hidden"
 		}
 	}
 ]

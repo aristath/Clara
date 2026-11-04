@@ -1,4 +1,4 @@
-// Package response interprets model output without owning model connections or actions.
+// Package response owns model requests and response interpretation; callers own actions.
 package response
 
 import (

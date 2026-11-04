@@ -1,11 +1,13 @@
 package response
 
 import (
+	"context"
 	"fmt"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func Handle(input []byte) (output []byte) {
+func Handle(input []byte) []byte { return HandleContext(context.Background(), input) }
+func HandleContext(ctx context.Context, input []byte) (output []byte) {
 	var id any
 	encode := func(value any, err error) []byte {
 		reply := New("result", value)
@@ -32,6 +34,6 @@ func Handle(input []byte) (output []byte) {
 	if err != nil {
 		return encode(nil, err)
 	}
-	result, err := Run(obj(restored))
+	result, err := RunContext(ctx, obj(restored))
 	return encode(result, err)
 }

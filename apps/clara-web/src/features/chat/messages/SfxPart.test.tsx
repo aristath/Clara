@@ -92,14 +92,8 @@ it("replays native play_sfx calls with JSON arguments", async () => {
 	expect(mocks.play.mock.calls[0][2]).toMatchObject({ duration: "20s" })
 })
 
-it("keeps native replay disabled until an accepted background playback completes", async () => {
+it("keeps native replay disabled until an original native playback completes", async () => {
 	const native = call
-	const accepted = {
-		type: "tool_result" as const,
-		id: native.id,
-		name: native.name,
-		result: 'Tool job accepted.\n{"job_id":"playing"}',
-	}
 	function Playback() {
 		const [finished, setFinished] = useState(false)
 		return (
@@ -109,12 +103,11 @@ it("keeps native replay disabled until an accepted background playback completes
 					part={native}
 					parts={[
 						native,
-						accepted,
 						...(finished
 							? [
 									{
 										type: "tool_result" as const,
-										id: "job-result:playing",
+										id: native.id,
 										name: native.name,
 										result: "Playback finished.",
 									},

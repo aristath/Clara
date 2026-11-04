@@ -25,7 +25,7 @@ only missing history. Restoration appends a new revision.
 Foreground and subconscious modules and their ordered compositions stay separate.
 The internal Clara scope uses the configured main profile's SOUL. Identity file
 access checks both requested and canonical paths, including symlink aliases.
-The shared browser SOUL helpers continue to support editing and proposal views.
+The shared browser SOUL helpers continue to support browser editing and views.
 
 Core queues writes by their Go-resolved identity owner. Combined editor saves
 prepare both documents before publishing either and stay together with respect
@@ -89,3 +89,22 @@ intentionally excludes saved entries.
 results and final Markdown bytes. Integration checks also terminate the real
 worker and cover lost replies, concurrent duplicates, foreign storage trees,
 Unicode, paging, caller ownership and healthy work during recovery.
+
+## SOUL proposals
+
+The identity worker also prepares logical module/composition proposals through
+its `soul-proposal` domain. Scheduled complete drafts and interactive patches use
+one implementation for trusted caller voice, omitted modules, validation, review
+views and change summaries. It reuses the existing definition validator and
+publication path. Core retains authorization, actual LLM/MAGI execution and
+conflict handling; preparation cannot publish or change an identity.
+
+The 102-case proposal predecessor fixture and controlled pipeline captures come
+from TypeScript at `75328bd4`. Pipeline cases cover every terminal outcome,
+model inputs, private voice, identity conflicts, and exact canonical file hashes.
+Original pipe-defect captures are retained: large synchronous stdin could fail
+with EAGAIN, and per-buffer stdout decoding could corrupt split UTF-8. Successful
+supplemental captures execute the same original TypeScript with only its test
+harness fixing the pipe boundaries. The native path preserves the original text
+and avoids those subprocesses. Real worker-loss tests verify that pure proposal
+reconnection leaves the identity and revision count unchanged.

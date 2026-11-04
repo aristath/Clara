@@ -1,4 +1,5 @@
 import { corruptJobPayloads } from "./test-support"
+import { readFileSync } from "node:fs"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureRunRecord } from "../../chat/file-test-support"
 
@@ -79,6 +80,29 @@ afterEach(async () => {
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
+it("continues healthy failure delivery when damaged checkpoints defer cleanup", async () => {
+	service.getToolJobExecutor()
+	const id = `checkpoint:${"0".repeat(64)}`
+	chatStore().update("chat", (chat) => {
+		;((chat.state ??= {}).checkpoints ??= {})[id] = false
+	})
+	const saved = readFileSync(chatStore().path("chat"), "utf8")
+	const events = await import("../../chat/tool-job-failures")
+	const delivered = vi.spyOn(events, "dispatchToolFailures")
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		service.startToolJobs()
+		await vi.waitFor(() => expect(delivered).toHaveBeenCalled())
+		expect(warning).toHaveBeenCalledWith(
+			"Tool checkpoint cleanup deferred; saved work preserved:",
+			expect.stringContaining("unreadable"),
+		)
+		expect(readFileSync(chatStore().path("chat"), "utf8")).toBe(saved)
+	} finally {
+		delivered.mockRestore()
+		warning.mockRestore()
+	}
+})
 it.each([
 	"memory_create",
 	"memory_list",

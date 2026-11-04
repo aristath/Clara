@@ -8,9 +8,7 @@ import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { formatEventContext } from "../events/context"
 import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { roomContext } from "../presence/context"
-import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { soundCatalogContext } from "../integrations/sound-library"
-import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { chatStore } from "./file-store"
 import { parseAutonomySessionMetadata, isInnerThoughtMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { loadInnerInstructions } from "../inner-voice/instructions"
@@ -45,7 +43,6 @@ export interface SystemContextInput {
 
 export interface SystemContextFrame {
 	template: ContextTemplateSource
-	shortcodes: readonly RecipeSnapshot[]
 	/** Editable NEW_THOUGHT section, placed after history on every generation in this run. */
 	newThought?: string
 	/** Editable current state, replaced after history on every model request. */
@@ -97,17 +94,9 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		PLAYBOOK_CWD: input.playbookCwd ?? "",
 		WORKING_MEMORY: input.workingMemory ?? "",
 	}
-	let shortcodes: readonly RecipeSnapshot[] = []
 	let topicContext = ""
 	if (chat) {
 		const identity = loadIdentity(undefined, mode)
-		const snapshot = loadShortcodeSnapshot(
-			input.exposure?.availableDefinitions?.() ?? [],
-			undefined,
-			input.exposure?.permissionScope,
-		)
-		shortcodes = snapshot.recipes
-		input.exposure?.setInlineActions?.(tools ? shortcodes : [])
 		if (
 			tools &&
 			input.exposure
@@ -126,9 +115,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		Object.assign(values, {
 			SOUL: identity.soul.trim() ? identity.soul : "",
 			USER: mode === "chat" && identity.user.trim() ? identity.user : "",
-			SHORTCODES: snapshot.instructions,
-			SHORTCODE_ERRORS: snapshot.errors.join("\n"),
-			SHORTCODE_MANAGEMENT_AVAILABLE: snapshot.managementAvailable,
 			SESSION_ID: input.sessionId ?? "",
 			RECENT_MESSAGES: resolveChatCompaction(input.settings.chatCompaction).recentMessages,
 			AGENT_INSTRUCTIONS: input.agent?.systemPrompt ?? "",
@@ -156,10 +142,8 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 			console.warn("event context lookup skipped:", error instanceof Error ? error.message : String(error))
 		}
 	}
-	if (!chat) input.exposure?.setInlineActions?.([])
 	return {
 		template: template.source,
-		shortcodes,
 		newThought: input.newThought ? template.render(values, "newThought") : undefined,
 		runtime: (omittedMessages = 0) =>
 			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }, "runtime"),

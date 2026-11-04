@@ -1,3 +1,4 @@
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -52,75 +53,65 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
+	const nativeFixture = await modelTestClient((params: OpenAI.Chat.ChatCompletionCreateParams) => {
+		if (strictTemplate && params.messages.some((m, i) => m.role === "system" && i !== 0)) {
+			roleRejections++
+			throw new Error("400 System message must be at the beginning.")
+		}
+		requests.push(JSON.parse(JSON.stringify(params)) as OpenAI.Chat.ChatCompletionCreateParams)
+		const latest = params.messages.filter((m) => m.role === "user" && !isRuntimeObservation(m)).at(-1)
+		const latestText = typeof latest?.content === "string" ? latest.content : JSON.stringify(latest?.content)
+		const continuation = latestText?.includes("continuation-test")
+		const hasNote = params.messages.some((m) => m.role === "tool" && m.tool_call_id === "recall-note")
+		const answer =
+			continuation && hasNote
+				? "Continuation finished."
+				: latestText?.includes("garlic")
+					? "Garlic answer."
+					: "Basil is lovely."
+		return Promise.resolve(
+			params.stream
+				? {
+						async *[Symbol.asyncIterator]() {
+							await Promise.resolve()
+							yield {
+								choices: [
+									{
+										index: 0,
+										delta: {
+											content: answer,
+											...(continuation && !hasNote
+												? {
+														tool_calls: [
+															{
+																index: 0,
+																id: "recall-note",
+																type: "function",
+																function: {
+																	name: "conversation_memory_write",
+																	arguments: JSON.stringify({
+																		content: "Temporary note",
+																	}),
+																},
+															},
+														],
+													}
+												: {}),
+										},
+										finish_reason: null,
+									},
+								],
+							}
+							yield { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }
+						},
+					}
+				: { choices: [{ message: { content: "Food discussion" } }] },
+		)
+	}, "file")
 	vi.doMock("$lib/server/integrations/llm", async (original) => ({
 		...(await original<typeof import("$lib/server/integrations/llm")>()),
 		fetchModelContextWindow: () => Promise.resolve(262144),
-		createLLMClient: () => ({
-			chat: {
-				completions: {
-					create: (params: OpenAI.Chat.ChatCompletionCreateParams) => {
-						if (strictTemplate && params.messages.some((m, i) => m.role === "system" && i !== 0)) {
-							roleRejections++
-							throw new Error("400 System message must be at the beginning.")
-						}
-						requests.push(JSON.parse(JSON.stringify(params)) as OpenAI.Chat.ChatCompletionCreateParams)
-						const latest = params.messages
-							.filter((m) => m.role === "user" && !isRuntimeObservation(m))
-							.at(-1)
-						const latestText =
-							typeof latest?.content === "string" ? latest.content : JSON.stringify(latest?.content)
-						const continuation = latestText?.includes("continuation-test")
-						const hasNote = params.messages.some(
-							(m) => m.role === "tool" && m.tool_call_id === "recall-note",
-						)
-						const answer =
-							continuation && hasNote
-								? "Continuation finished."
-								: latestText?.includes("garlic")
-									? "Garlic answer."
-									: "Basil is lovely."
-						return Promise.resolve(
-							params.stream
-								? {
-										async *[Symbol.asyncIterator]() {
-											await Promise.resolve()
-											yield {
-												choices: [
-													{
-														index: 0,
-														delta: {
-															content: answer,
-															...(continuation && !hasNote
-																? {
-																		tool_calls: [
-																			{
-																				index: 0,
-																				id: "recall-note",
-																				type: "function",
-																				function: {
-																					name: "conversation_memory_write",
-																					arguments: JSON.stringify({
-																						content: "Temporary note",
-																					}),
-																				},
-																			},
-																		],
-																	}
-																: {}),
-														},
-														finish_reason: null,
-													},
-												],
-											}
-											yield { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }
-										},
-									}
-								: { choices: [{ message: { content: "Food discussion" } }] },
-						)
-					},
-				},
-			},
-		}),
+		createLLMClient: () => nativeFixture,
 	}))
 	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 	const { runWithUserContext } = await import("$lib/server/core/users")

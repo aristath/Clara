@@ -59,7 +59,7 @@ func backend(r Record) *Backend {
 		return nil
 	}
 	switch text(p["tool"]) {
-	case "generate_video", "generate_clara_animation":
+	case "generate_video":
 		return &Backend{"video", id}
 	case "generate_image", "edit_image":
 		return &Backend{"image", id}

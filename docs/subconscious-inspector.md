@@ -35,7 +35,7 @@ archives. Filter by type or archive status, or find a session by name, ID or sou
 conversation. Each entry includes dates, status and its accessible source.
 
 - **Thinking** displays the saved conversation in order, including reasoning,
-  responses, inline actions, receipts and errors. Expand Thinking to read saved
+  responses, tool calls, results and errors. Expand Thinking to read saved
   reasoning, action receipts for details, or Stored message parts for the exact
   canonical data. Attachments remain represented by their recorded metadata.
   Returned contributions appear separately. Request-only harness observations and
@@ -77,7 +77,8 @@ The inspector does not assign scores to the quality or meaning of her thinking.
 
 ## Boundaries
 
-Inspection reads existing Markdown, snapshots and runtime records. It does not
+Go conversations selects the stored inspection views from existing Markdown and runtime records.
+Core applies browser authorization and current unlock grants, adds live activity, and reads transient request snapshots. It does not
 initialize/recover sessions, repair job files, execute tools, call a model, mark
 results delivered, change scheduling, or provide editing or continuation controls. The separate
 master switch controls whether new private and autonomy runs may start.

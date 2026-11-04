@@ -449,8 +449,6 @@
 		createClaraClient,
 		normalizeContent,
 		reasoningSegments,
-		shortcodeReceipt,
-		shortcodeLabel,
 		toolCallStatus,
 		isMessageStreaming,
 		sfxSource,
@@ -853,39 +851,6 @@
 		}
 		part(part, context, streaming) {
 			const results = context.filter((p) => p.type === "tool_result")
-			if (part.type === "tool_call" && part.shortcode) {
-				const own = results.filter((result) => shortcodeReceipt(result, context)?.callId === part.id)
-				const final =
-					own.findLast((result) => shortcodeReceipt(result, context)?.status !== "pending") || own.at(-1)
-				const receipt = final
-					? shortcodeReceipt(final, context)
-					: { name: part.shortcode.name, callId: part.id, status: "pending" }
-
-				return this.receipt(
-					part.id,
-					shortcodeLabel(receipt, final?.result),
-					{
-						expression: part.shortcode.raw,
-						recovery: part.shortcode.notes,
-						backend: part.name,
-						arguments: part.args,
-						receipts: own,
-					},
-					receipt.status === "failed",
-				)
-			}
-			if (part.type === "tool_result") {
-				const receipt = shortcodeReceipt(part, context)
-				if (receipt && context.some((call) => call.type === "tool_call" && call.id === receipt.callId))
-					return null
-				if (receipt)
-					return this.receipt(
-						part.id,
-						shortcodeLabel(receipt, part.result),
-						part.result,
-						receipt.status === "failed",
-					)
-			}
 			if (part.type === "tool_call" || part.type === "tool_result") {
 				const status =
 					part.type === "tool_call"
@@ -1007,11 +972,7 @@
 			const steps = group.entries.flatMap((entry) =>
 				entry.kind === "thinking"
 					? ["Thinking"]
-					: entry.parts.flatMap((part) =>
-							part.type === "tool_call"
-								? [part.shortcode ? "<" + part.shortcode.name + ">" : part.name]
-								: [],
-						),
+					: entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.name] : [])),
 			)
 			const label =
 				steps.filter((step, index) => step !== "Thinking" || steps[index - 1] !== "Thinking").join(" • ") ||

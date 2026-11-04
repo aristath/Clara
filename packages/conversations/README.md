@@ -18,6 +18,13 @@ Workflow parsing, typed substitution, iteration admission/linkage, worker outcom
 stopping, cancellation, aggregation and MAGI decisions use the same job/queue
 owner and canonical conversation files. Core retains execution and live signals;
 no additional service or durable format is introduced.
+Tool-result references, bounded retrieval, saved-output integrity and retention,
+checkpoint creation/recovery/paging, observed-version acknowledgement, and accepted
+job reuse also use this owner. Checkpoints contain IDs and version observations;
+full results stay in their existing conversation/action records. Core supplies
+authenticated context and live observations and retains execution and notifications.
+Lost replies reconcile existing publications; unavailable accepted jobs and damaged
+records defer recovery or cleanup without resubmitting actions.
 The same owner implements autonomy schedule transitions, due ordering and fairness,
 rest deduplication, completion decisions, session selection/rotation, and private
 Markdown topic operations. Foreground follow-up validation, deduplication,
@@ -28,6 +35,24 @@ Every canonical write applies history cutoffs and protects discarded/completed s
 receipts from stale restoration. Deleted chats with send receipts reuse the existing
 hidden tombstone representation, retaining hashes/identities without message content
 or queue options. No separate receipt ledger or persisted format is introduced.
+
+Durable foreground conversation edits use this owner as well: session creation,
+metadata and listening focus, message append/replacement/clear, reactions, deletion,
+and automatic titles. Canonical cleanup removes obsolete derived context and keeps
+accepted action records and outcomes when their messages disappear. History edits
+invalidate queued input in the same publication. Deletion keeps the existing hidden
+tombstone even without queue receipts, preventing late callbacks from recreating an ID.
+Core retains authorization, unlocked state, live aborts and job cancellation, model
+requests, subscriptions, and in-memory caches. Those effects follow publication.
+Listening transfers disable other listeners before selecting the target and recover
+forward after failure; they never roll stale snapshots over concurrent edits.
+Append receipts and retained observations reconcile lost replies through the existing
+worker transport. Automatic naming shares the append/history publication where useful;
+manual names always win over delayed model output.
+History edits retain the native source fingerprint and queue boundary before publication,
+so recovery leaves newer accepted input runnable even when timestamps are equal.
+The Notifications owner can explicitly reopen its fixed system channel after deletion;
+its retained source fingerprint prevents an older post retry from doing so.
 
 Every canonical write invalidates a follow-up whose source changed. Completion
 checks share the existing action ledger and include retired receipts when their
@@ -135,3 +160,67 @@ Markdown/registry bytes, registration renewal/transfer, retry timing and Firebas
 payloads. Application recovery checks interrupt the actual worker around publication,
 registration, unsubscribe and settlement, and repair unavailable acknowledgement
 storage without repeating provider sends.
+
+`testdata/mutation-predecessor.json` preserves 41 scenarios captured from the actual
+TypeScript implementation at `8b159c58a4432a61e0ae99917406e4e20c275628` before
+replacement. Its original normalized capture digest is
+`40fdc0d56fa172d93511356511166ebf3f61d798f15c56e5b14afaae4d2228f3`.
+The differential comparison checks original values, errors, canonical bytes/modes,
+notifications and application effects. Named exceptions assert combined publication
+counts, new append identities, retained terminal outcomes, compact deletion receipts,
+and the captured listening rollback defect. Original fixture bytes are not rewritten
+to match new behavior. Native tests fail the listening target publication after the
+other listener is disabled and verify forward recovery. Transport tests kill the real
+Go process after each mutation publication but before Core receives its reply, then
+check saved bytes and returned identities. Clear/delete integration tests finish live
+runs without broadcasting discarded text or restoring removed history.
+
+## SOUL reaction reviews
+
+The same conversation owner counts pending reactions without building context,
+and checks the 100-reaction threshold while selecting up to 200 observations in
+one request. Ordering, numeric-ID context windows, archived/worker chats and
+profile boundaries retain their existing semantics. Core sends the original
+public rows to models and retains sparse native observations separately.
+
+Acknowledgement groups work by conversation. Only the reviewed type, content hash
+and reaction timestamp can be consumed. Each logical acknowledgement uses the
+canonical writer and its existing revision behavior. Changed reactions remain
+pending; duplicate acknowledgements and lost replies confirm accepted writes
+without rewriting them. A cheap admission check reuses the conversation owner's retained directory
+identities for active, archived and worker locations, so a later review cannot
+mistake missing or replaced storage for an empty archive. Each review retains that native snapshot across worker replacement. Damaged conversations stay intact; healthy work continues,
+and incomplete discovery cannot become an authoritative below-threshold result.
+
+Core uses the existing worker asynchronously, retaining timers and LLM/MAGI work.
+`scripts/soul-reactions.mjs` remains a thin count/list/mark adapter. Its 27-step
+TypeScript predecessor fixture checks exact CLI results and canonical bytes;
+recovery tests cover stale observations, partial acknowledgement, real worker
+loss, owning-process restart and concurrent synchronous/asynchronous replies.
+
+## Subconscious inspection
+
+The conversation owner selects read-only private session summaries and detail
+views, including stored runs, actions, queues, saved results, source provenance,
+returned contributions and topic-specific autonomy schedules. It reuses native
+session classification, canonical readers and action ownership checks. Inconsistent
+action/result ownership is reported without exposing another session's records.
+
+Core supplies trusted process-local unlock grants and retains browser authorization,
+live status/activity enrichment and transient exact-request snapshots. The native
+admission query for context inspection returns no transcript. Stored views use one
+native request and reuse reads within that request; there is no inspection cache
+or additional storage. Global action validation retains existing warning behavior.
+
+Queries never initialize or repair stores, recover runs, confirm publications,
+acknowledge results, write files, or invoke inference/tools. Existing native guards
+retain directory identity and schedule availability through worker replacement;
+unavailable storage cannot become an empty successful listing. Schedule observations
+remain unconfirmed so the regular schedule owner can still perform its durability work.
+
+`testdata/inspector-predecessor.json` captures 76 actual TypeScript reads from
+`005302c295d66763c7e77b23dc6bcb6747c18163`, with 29 deduplicated canonical fixture
+states. Adapter comparisons include complete results/errors, live context and
+phase observations, exact payloads and unchanged canonical bytes. Fault tests
+kill the actual Go worker before/after a reply and the owning Node process, then
+verify read-only continuation. Native race tests cover shared readers and guards.

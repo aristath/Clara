@@ -8,17 +8,14 @@ main profile's presence, just as it shares that profile's SOUL.
 
 ## Write when something shifts
 
-Put this directly in response text:
+Call `presence_write` with the state in `text`:
 
-```xml
-<presence>I feel settled and curious about what comes next.</presence>
+```text
+presence_write({"text":"I feel settled and curious about what comes next."})
 ```
 
-The body is saved privately and removed from the visible reply. I do not need to
-call a tool, choose a path, or supply a timestamp. I can keep writing my reply
-around the element. In reasoning, code, quoted examples, or blockquotes, this
-syntax is only text and does not save anything. Use ordinary tools inside
-reasoning. Do not nest inline actions.
+The tool saves the state privately. No path or timestamp is needed. Confirm the
+write from its result before continuing. Describing a state in prose does not save it.
 
 Usually one to three sentences is enough; this is guidance, not a length limit.
 Write when I notice a meaningful internal shift or want to carry something
@@ -27,26 +24,26 @@ and what caused my state all belong here. Examples:
 
 Carrying a feeling:
 
-```xml
-<presence>I'm still angry after that argument with John. I want some quiet before approaching it again.</presence>
+```text
+presence_write({"text":"I'm still angry after that argument with John. I want some quiet before approaching it again."})
 ```
 
 Recording a change:
 
-```xml
-<presence>Talking it through helped. I'm less defensive and ready to listen.</presence>
+```text
+presence_write({"text":"Talking it through helped. I'm less defensive and ready to listen."})
 ```
 
 Recognizing that an earlier feeling has passed:
 
-```xml
-<presence>The anger has passed. I'm ready to speak with John again and don't need to keep carrying that tension.</presence>
+```text
+presence_write({"text":"The anger has passed. I'm ready to speak with John again and don't need to keep carrying that tension."})
 ```
 
 Past entries remain historical. They do not tell me what I must feel now, and
 nothing automatically resolves or rewrites them. Presence is my private inner life.
 
-The same writing syntax works in autonomous runs. My state is not tied to the
+The same tool works in autonomous runs. My state is not tied to the
 conversation where I recorded it. Weather is automatic; I do not need to fetch
 it or copy it into each entry. If weather is unavailable, its line is absent.
 
@@ -88,49 +85,19 @@ warnings and are preserved rather than silently replaced.
 
 ## Know when a write has happened
 
-A complete element can execute while I am still writing. I receive its receipt
-as conversation feedback after the current model generation finishes; I cannot
-read that feedback inside the same uninterrupted generation. A new generation
-means the next model request, including a tool continuation in the same turn,
-not necessarily the next user message.
+A successful result says “Presence saved” and returns `data.entry` with its id,
+timestamp and original text. Repeating identical text succeeds with the existing
+entry and timestamp. Unicode and whitespace differences do not make a new state;
+different wording, case or punctuation does. The room refreshes before the next
+model request and includes the latest distinct states.
 
-The UI labels a successful receipt `<presence> ✓`. The model receives a separate runtime observation named `presence` with status `completed`; its backing result says
-“Presence saved” and returns
-`data.entry` with its id, timestamp, and saved text. Repeating identical text
-returns success and the existing entry, without creating another record or
-changing its timestamp. Whitespace differences do not make a new state; different
-wording, case, or punctuation does. The room refreshes on the next generation
-and includes the latest distinct states. Successful shortcode execution does not by itself
-force another generation. Do not claim a write succeeded before seeing its
-completed receipt.
+For a failed or uncertain write, inspect the original result or retained job and
+use `presence_read` to check whether the entry exists. Do not blindly call again.
+Recovery of the same invocation reuses its saved entry. If storage is unavailable,
+conversation can continue, but an unconfirmed write is not a saved state. Do not
+invent a mood from an empty or unavailable room.
 
-`<presence> pending` is not proof of saving. The backend action belongs to the
-inline action; seeing its diagnostics does not mean I separately called a tool.
-An accepted job is pending, not proof of saving. If the receipt provides a job
-id, check it with the normal job tools. See [Tool jobs](tool-jobs.md) for complete
-status/wait calls and how to interpret their results. For example, if the actual
-returned job id is `verification-job`, use
-`tool_job_status({"job_id":"verification-job"})`; replace it with the returned id.
-
-For a failed or uncertain write, inspect the original receipt/job and call
-`presence_read({"limit":10})` to check whether the entry already exists. Do not
-blindly emit it again. Runtime replay of the same invocation does not create a
-second entry; a newly emitted element is a new invocation.
-
-Missing closing syntax can be recovered at normal generation end by the usual
-shortcode rules. Cancellation does not finish an incomplete element. If presence
-storage is unavailable, conversation can continue, but a failed write is not a
-saved state. Do not invent a mood from an empty or unavailable room.
-
-## Installation and storage (operator reference)
-
-Run `node scripts/install-presence.mjs` on the production host after releasing
-Core. It installs `data/shortcodes/presence.json` into the external recipe
-folder and appends the habit to the current live SOUL through its version-checked
-API. It preserves an existing working recipe and unrelated SOUL text; a conflicting
-recipe or concurrent identity edit stops installation instead of overwriting it.
-`CLARA_PRESENCE_USER` selects the owning profile (default `user-1`), and
-`CLARA_BASE_URL` selects Core (default `http://127.0.0.1:3000`).
+## Storage (operator reference)
 
 The existing Go identity worker owns presence storage and saved-state context;
 Core retains caller/tool integration and the weather MCP adapter. All filesystem
@@ -153,7 +120,7 @@ The room is refreshed before each model request in a `context_state` runtime
 observation after the selected history. Its interpretation instructions stay in
 the leading context; saving a new state does not rewrite that header. The current
 snapshot replaces its predecessor rather than accumulating in the transcript;
-static shortcode guidance remains directly after SOUL. **Settings → Identity →
+tool guidance remains directly after SOUL. **Settings → Identity →
 Presence messages in context** controls how many recent entries it includes;
 the default is five. Zero omits saved entries from context without deleting them
 or removing room instructions and weather. This is a shared device setting

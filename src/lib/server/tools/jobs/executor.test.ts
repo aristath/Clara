@@ -1,3 +1,4 @@
+import { JobStorageError } from "./records"
 import { closeJobFiles } from "./files"
 import { testJobStore, corruptJobPayloads, patchJob, readJobStoreInFreshProcess } from "./test-support"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -345,12 +346,12 @@ it("preserves an action that completed externally before cancellation could stop
 	expect((await executor.cancel(job.id)).status).toBe("succeeded")
 })
 
-it("cancels an external handle returned after cancellation started", async () => {
+it.each(["sentinel_run", "video"] as const)("cancels a %s handle returned after cancellation started", async (kind) => {
 	const gate = deferred<{ ok: boolean; text: string }>()
 	const cancelExternal = vi.fn(() => Promise.resolve())
 	const { store, executor } = setup({
 		execute: () => gate.promise,
-		track: () => [{ kind: "sentinel_run", id: "late-handle" }],
+		track: () => [{ kind, id: "late-handle" }],
 		poll: () => Promise.resolve({ ok: false, text: "Stopped", data: { command: { status: "cancelled" } } }),
 		cancelExternal,
 	})
@@ -359,9 +360,7 @@ it("cancels an external handle returned after cancellation started", async () =>
 	const cancelling = executor.cancel(job.id)
 	gate.resolve({ ok: true, text: "Accepted" })
 	expect((await cancelling).status).toBe("cancelled")
-	expect(cancelExternal).toHaveBeenCalledWith(
-		expect.objectContaining({ external: [{ kind: "sentinel_run", id: "late-handle" }] }),
-	)
+	expect(cancelExternal).toHaveBeenCalledWith(expect.objectContaining({ external: [{ kind, id: "late-handle" }] }))
 	expect(store.failures()).toEqual([])
 })
 
@@ -460,7 +459,7 @@ it("polls, checks dependencies and shuts down without reading historical payload
 	await expect(executor.shutdown()).resolves.toBeUndefined()
 })
 
-it.each(["run_playbook", "generate_image", "edit_image", "image_render"])(
+it.each(["run_playbook", "generate_image", "edit_image", "generate_video", "image_render", "video_render"])(
 	"retains accepted %s work across graceful shutdown and resumes the same identity",
 	async (name) => {
 		const first = setup({
@@ -497,3 +496,57 @@ it.each(["run_playbook", "generate_image", "edit_image", "image_render"])(
 		)
 	},
 )
+
+it("releases a completed video's GPU during publication recovery and preserves that receipt across restart", async () => {
+	vi.useFakeTimers()
+	let publicationBlocked = true
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
+	let store: ToolJobStore
+	const backend: JobBackend = {
+		execute,
+		track: (job) => (job.callId === "video" ? [{ kind: "video", id: "rendered" }] : []),
+		holdPendingResources: (job) => job.external.some((e) => e.kind === "video" && !e.metadata?.receipt),
+		poll: (job) => {
+			if (!job.external[0].metadata?.receipt)
+				store.pending(
+					job.id,
+					[{ kind: "video", id: "rendered", metadata: { receipt: { id: "rendered", status: "succeeded" } } }],
+					{ ok: true, text: "Saving rendered media" },
+				)
+			if (publicationBlocked) throw new JobStorageError("Disk unavailable")
+			return Promise.resolve({ ok: true, text: "Saved existing video" })
+		},
+	}
+	try {
+		const setupResult = setup(backend)
+		store = setupResult.store
+		const video = create(store, { callId: "video", resources: ["test:video-publication-gpu"] })
+		await setupResult.executor.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.getMetadata(video.id)).toMatchObject({
+			status: "pending",
+			external: [{ metadata: { receipt: { status: "succeeded" } } }],
+		})
+		expect(
+			readJobStoreInFreshProcess(store.files.root).jobs.find((j) => j.id === video.id)?.external[0].metadata
+				?.receipt,
+		).toEqual({ id: "rendered", status: "succeeded" })
+		await setupResult.executor.shutdown()
+		const resumed = new ToolJobExecutor(new ToolJobStore(store.files.root), backend)
+		executors.push(resumed)
+		await resumed.recover(false)
+		const image = create(store, { callId: "image", resources: ["test:video-publication-gpu"] })
+		await resumed.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.getMetadata(image.id)?.status).toBe("succeeded")
+		expect(store.getMetadata(video.id)?.status).toBe("pending")
+		publicationBlocked = false
+		await vi.advanceTimersByTimeAsync(3000)
+		await resumed.tick()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.getMetadata(video.id)?.status).toBe("succeeded")
+		expect(execute).toHaveBeenCalledTimes(2)
+	} finally {
+		vi.useRealTimers()
+	}
+})

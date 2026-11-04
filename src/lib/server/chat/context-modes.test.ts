@@ -14,14 +14,6 @@ vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }
 vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
 vi.mock("../memory/vocabulary-context", () => ({ memoryVocabularyContext: () => Promise.resolve("TAXONOMY_MARKER") }))
 vi.mock("../inner-voice/instructions", () => ({ loadInnerInstructions: () => "INNER_MARKER" }))
-vi.mock("../shortcodes/snapshot", () => ({
-	loadShortcodeSnapshot: () => ({
-		recipes: [],
-		instructions: "INLINE_MARKER",
-		errors: [],
-		managementAvailable: false,
-	}),
-}))
 const settings: Settings = {
 	defaultModel: "model",
 	llmBaseUrl: "http://unused.invalid/v1",
@@ -59,7 +51,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"EVENT_MARKER",
 			"TODO_MARKER",
 			"TAXONOMY_MARKER",
-			"INLINE_MARKER",
+			"Use only the native tools available in this session.",
 			"OWN_NOTE_MARKER",
 			"AGENT_MARKER",
 			"SKILL_MARKER",

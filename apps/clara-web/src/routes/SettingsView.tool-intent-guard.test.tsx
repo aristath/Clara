@@ -79,8 +79,8 @@ it("edits guard phrases and notice wording, saves them, and retains them after r
 	expect(field("Missing action notice").value).toBe(defaultToolIntentGuard().postTurnNotice)
 	input("User request trigger phrases", "read\ninspect")
 	input("Assistant action-claim phrases", "Doing it now\nI'll read")
-	input("User request notice", "Use an inline element or tool if needed.\nMatched: {{matches}}")
-	input("Missing action notice", "Perform the action via an inline element or tool. {{matches}}")
+	input("User request notice", "Use an tool if needed.\nMatched: {{matches}}")
+	input("Missing action notice", "Perform the action via an tool. {{matches}}")
 	const enabled = field("Enable deterministic tool-intent guard") as HTMLInputElement
 	act(() => enabled.click())
 	act(() => [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click())
@@ -89,8 +89,8 @@ it("edits guard phrases and notice wording, saves them, and retains them after r
 		enabled: false,
 		preTurnPhrases: ["read", "inspect"],
 		postTurnPhrases: ["Doing it now", "I'll read"],
-		preTurnNotice: "Use an inline element or tool if needed.\nMatched: {{matches}}",
-		postTurnNotice: "Perform the action via an inline element or tool. {{matches}}",
+		preTurnNotice: "Use an tool if needed.\nMatched: {{matches}}",
+		postTurnNotice: "Perform the action via an tool. {{matches}}",
 	}
 	expect(save).toHaveBeenCalledWith(expect.objectContaining({ toolIntentGuard: expected }))
 	await act(async () => {

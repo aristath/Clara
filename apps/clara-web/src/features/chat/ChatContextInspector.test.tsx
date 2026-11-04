@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 it("displays the full ordered request verbatim, including media, tool calls and controls", async () => {
-	const original = "SOUL\n<shortcodes>never hide these</shortcodes>\nPresence\n" + "full context ".repeat(2000)
+	const original = "SOUL\n<fixture>never hide these</fixture>\nPresence\n" + "full context ".repeat(2000)
 	vi.spyOn(clara.sessions, "context").mockResolvedValue({
 		snapshot: {
 			source: "sent",
@@ -70,5 +70,5 @@ it("displays the full ordered request verbatim, including media, tool calls and 
 	expect(text).toContain('"tool_calls"')
 	expect(text).toContain("Full result")
 	expect(text).toContain('"max_tokens": 1234')
-	expect(document.querySelector("shortcodes")).toBeNull()
+	expect(document.querySelector("fixture")).toBeNull()
 })

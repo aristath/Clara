@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
+type invocationKey struct{}
+
 type Request struct {
+	CallKey    string          `json:"callKey"`
 	Op         string          `json:"op"`
 	ID         string          `json:"id"`
 	RequestID  string          `json:"requestId"`
@@ -90,7 +93,7 @@ func (s *Server) Accept(data []byte) func() []byte {
 				s.Pool.Shutdown()
 			case "call":
 				callCtx, stop := context.WithTimeout(ctx, time.Minute)
-				value, err = s.Pool.Call(callCtx, q.Generation, q.Name, q.Args)
+				value, err = s.Pool.Call(context.WithValue(callCtx, invocationKey{}, q.CallKey), q.Generation, q.Name, q.Args)
 				stop()
 			case "search":
 				value, err = Search(ctx, q.BaseURL, q.Cause, q.Args)

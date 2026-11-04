@@ -1,0 +1,4 @@
+{
+	"predecessor": "f3db4f7ebef7e43d0af9423b4f595ca1fbc7d2cd",
+	"source": "export function toolJobResumeMessages(\n\tids: string[],\n\tsessionId: string,\n\tbudget = MODEL_RESULT_BYTES,\n): OpenAI.Chat.ChatCompletionMessageParam[] {\n\tif (!ids.length) return []\n\tconst store = existingToolJobExecutor()?.store ?? getToolJobStore()\n\tconst pending = ids.filter((id) => store.getMetadata(id) !== null)\n\tif (!pending.length) return []\n\tconst id = createToolCheckpoint(store, pending, sessionId, currentUserId())\n\treturn [\n\t\t{\n\t\t\trole: \"system\",\n\t\t\tname: \"clara_runtime\",\n\t\t\tcontent: checkpointMessage(store, id, sessionId, budget),\n\t\t},\n\t]\n}\n\n"
+}

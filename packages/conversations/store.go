@@ -162,14 +162,21 @@ func Read(directory, id string) (*Object, error) {
 	}
 	chat, e := Parse(text)
 	if e != nil {
-		return nil, e
+		return nil, &chatReadError{id, e}
 	}
 	if obj(chat.Get("metadata")).Get("id") != id {
-		return nil, fmt.Errorf("Conversation ID does not match its filename")
+		return nil, &chatReadError{id, fmt.Errorf("Conversation ID does not match its filename")}
 	}
 	rememberDocumentLocked(path, revision, chat)
 	return New("chat", chat, "fingerprint", revision), nil
 }
+
+type chatReadError struct {
+	id string
+	error
+}
+
+func (e *chatReadError) Unwrap() error { return e.error }
 func rememberDocumentLocked(path, revision string, chat *Object) {
 	for i, p := range documentCache.order {
 		if p == path {
@@ -272,7 +279,9 @@ func Place(directory string, m *Object) error {
 
 var errConversationChanged = errors.New("Conversation changed concurrently; read it again before editing")
 
-func Write(directory string, chat *Object, create bool, expectedSha, observed string, updateReadState ...bool) (*Object, error) {
+func Write(directory string, chat *Object, create bool, expectedSha, observed string, options ...bool) (*Object, error) {
+	updateReadState := len(options) > 0 && options[0]
+	mutationPolicy := len(options) > 1 && options[1]
 	m := obj(chat.Get("metadata"))
 	id := str(m.Get("id"))
 	path, e := Path(directory, id)
@@ -334,13 +343,18 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	nextMetadata.Set("revision", nextRevision)
 	next.Set("metadata", nextMetadata)
 	beforePolicy := next
+	if updateReadState || mutationPolicy {
+		next = obj(clone(next))
+	}
+	if mutationPolicy {
+		mutationCleanup(obj(previous.Get("chat")), next)
+	}
 	next, e = invalidateQueue(next, obj(previous.Get("chat")))
 	if e != nil {
 		return nil, e
 	}
 	next = invalidateFollowUp(next, obj(previous.Get("chat")))
-	if len(updateReadState) > 0 && updateReadState[0] {
-		next = obj(clone(next))
+	if updateReadState {
 		chatRunReadChanges(obj(previous.Get("chat")), next)
 	}
 	text, e := Serialize(next)
@@ -474,7 +488,7 @@ func runStore(r *Object) (any, error) {
 				obj(chat.Get("metadata")).Del("revision")
 			}
 		}
-		return Write(directory, chat, truth(r.Get("create")), str(r.Get("expectedSha256")), str(r.Get("observed")), truth(r.Get("updateReadState")))
+		return Write(directory, chat, truth(r.Get("create")), str(r.Get("expectedSha256")), str(r.Get("observed")), truth(r.Get("updateReadState")), truth(r.Get("mutationPolicy")))
 	case "place":
 		return nil, Place(directory, obj(r.Get("metadata")))
 	case "fingerprint":

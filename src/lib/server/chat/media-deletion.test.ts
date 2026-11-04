@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { existsSync, readdirSync, rmSync } from "node:fs"
+import { existsSync, readdirSync, rmSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { saveAssetBuffer, deleteAsset, getAssetPath, getAsset } from "./assets"
 import { mediaCatalog } from "./media-catalog"
 import { userDataDir } from "../core/users"
 import { retryMediaDeletions, stopMediaCleanup } from "./media-deletion"
+import runtime from "../core/runtime-config"
+const originalStores = runtime.media.imageStores
 const references = vi.hoisted(() => ({ assets: new Set<string>(), pending: "" }))
 vi.mock("./media-references", () => ({ mediaReferences: () => references }))
 async function asset(filename: string, mimeType: string, backend_job_id?: string) {
@@ -27,6 +29,7 @@ async function asset(filename: string, mimeType: string, backend_job_id?: string
 	return a
 }
 beforeEach(() => {
+	runtime.media.imageStores = [join(userDataDir(), "test-image-store")]
 	references.assets.clear()
 	references.pending = ""
 	vi.stubGlobal(
@@ -36,6 +39,8 @@ beforeEach(() => {
 })
 afterEach(() => {
 	stopMediaCleanup()
+	for (const path of runtime.media.imageStores) rmSync(path, { recursive: true, force: true })
+	runtime.media.imageStores = originalStores
 	mediaCatalog().close()
 	rmSync(join(userDataDir(), "assets"), { recursive: true, force: true })
 	vi.unstubAllGlobals()
@@ -88,22 +93,28 @@ it("does not remove media used by pending work", async () => {
 })
 it("retains only a pending cleanup intent when backend deletion fails, then retries idempotently", async () => {
 	const image = await asset("image.png", "image/png", "0123456789abcdef0123456789abcdef")
-	vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
+	const folder = join(runtime.media.imageStores[0], "jobs", "0123456789abcdef0123456789abcdef")
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, "job.json"), JSON.stringify({ status: "generating" }))
 	await expect(deleteAsset(image.id)).rejects.toThrow("cleanup is pending")
 	expect(getAsset(image.id)).toBeNull()
 	const path = join(userDataDir(), "assets/.deletions", image.id + ".json")
 	expect(existsSync(path)).toBe(true)
-	vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 404 }))
+	writeFileSync(join(folder, "job.json"), JSON.stringify({ status: "completed" }))
 	await retryMediaDeletions()
 	expect(existsSync(path)).toBe(false)
 })
 it("keeps shared backend files until the last library owner is removed", async () => {
 	const a = await asset("a.png", "image/png", "0123456789abcdef0123456789abcdef"),
 		b = await asset("b.png", "image/png", "0123456789abcdef0123456789abcdef")
+	const folder = join(runtime.media.imageStores[0], "output", "0123456789abcdef0123456789abcdef")
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, "image.png"), "retained")
 	await deleteAsset(a.id)
-	expect(fetch).not.toHaveBeenCalled()
+	expect(existsSync(folder)).toBe(true)
 	await deleteAsset(b.id)
-	expect(fetch).toHaveBeenCalledOnce()
+	expect(existsSync(folder)).toBe(false)
+	expect(fetch).not.toHaveBeenCalled()
 })
 it("protects an output still being imported by pending backend work", async () => {
 	const image = await asset("image.png", "image/png", "0123456789abcdef0123456789abcdef")

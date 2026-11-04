@@ -11,7 +11,7 @@ import (
 const completionNotice = "_continue_chat_after_tool_result"
 
 var jobIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
-var jobPayloadPattern = regexp.MustCompile(`^(args|result|call-results|image-submission)\.json$|^iterations/\d+/(meta|result)\.json$`)
+var jobPayloadPattern = regexp.MustCompile(`^(args|result|call-results|image-submission|video-submission)\.json$|^iterations/\d+/(meta|result)\.json$`)
 
 type jobStorageError struct{ error }
 
@@ -22,6 +22,11 @@ func jobPending(row *Object) bool {
 }
 func jobTerminal(row *Object) bool {
 	return slices.Contains([]string{"succeeded", "failed", "cancelled", "unknown"}, str(row.Get("status")))
+}
+
+// Canonical action identity and physical conversation ownership also bind read-only views.
+func jobOwnership(row *Object, id, session string) bool {
+	return row.Get("id") == id && (session == "" || obj(row.Get("owner")).Get("sessionId") == session)
 }
 func jobInteger(v any) bool { return safeInt(v) && num(v) >= 0 }
 func jobStrings(v any, ids bool) bool {

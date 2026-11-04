@@ -62,7 +62,7 @@ describe("settings ownership", () => {
 		const current = loadDeviceSettings()
 		const guard = {
 			...current.toolIntentGuard!,
-			preTurnNotice: "Use inline elements or tools for {{matches}}",
+			preTurnNotice: "Use tools for {{matches}}",
 			postTurnNotice: "Perform the action.",
 		}
 		saveDeviceSettings({ ...current, toolIntentGuard: guard })

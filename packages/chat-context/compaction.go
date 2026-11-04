@@ -10,7 +10,7 @@ const compactWordThreshold = 50
 
 var compactPrefix = pattern(`(?i)^(?:here(?:'s| is) (?:an? |the )?(?:even )?(?:shorter|shortened|compressed|compacted|concise|revised)(?: version| message| text)?|(?:shorter|shortened|compressed|compacted|revised)(?: version| message| text))\s*:\s*`)
 var fencedOutput = pattern("(?s)^```(?:text|markdown)?\\s*\\n.*\\n```$")
-var unusableOutput = pattern(`(?i)^(?:I (?:can't|cannot|am unable to) (?:shorten|summarize|compress)|here(?:'s| is)|(?:sure|certainly)[!,.:])|\[(?:COMPACTED|SHORTCODE|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED)|<clara_[a-z0-9_-]*(?:[\s/>]|$)`)
+var unusableOutput = pattern(`(?i)^(?:I (?:can't|cannot|am unable to) (?:shorten|summarize|compress)|here(?:'s| is)|(?:sure|certainly)[!,.:])|\[(?:COMPACTED|TOOL (?:CALL|RESULT) COMPACTED|REASONING COMPACTED)|<clara_[a-z0-9_-]*(?:[\s/>]|$)`)
 
 func CleanCompactOutput(s string) string {
 	s = compactPrefix.ReplaceAllString(trim(visibleText(s)), "")

@@ -1,15 +1,8 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { testChatFiles, fixtureSession, fixtureSessionChange, fixtureMessage } from "./file-test-support"
-import type OpenAI from "openai"
 import { describe, expect, it, vi } from "vitest"
 import { serializeContent, textContent } from "$lib/types/chat"
-import {
-	assignFallbackChatTitle,
-	cleanGeneratedChatTitle,
-	fallbackChatTitle,
-	generateChatTitle,
-	repairPendingChatTitles,
-	shouldWaitForChatTitle,
-} from "./titles"
+import { generateChatTitle, repairPendingChatTitles } from "./titles"
 
 function openingConversation() {
 	const store = testChatFiles()
@@ -32,18 +25,13 @@ function openingConversation() {
 	return store
 }
 
-function completionClient(result: Promise<string> | string): OpenAI {
-	return {
-		chat: {
-			completions: {
-				create: vi.fn(() => ({
-					async *[Symbol.asyncIterator]() {
-						yield { choices: [{ index: 0, delta: { content: await result } }] }
-					},
-				})),
-			},
+async function completionClient(result: Promise<string> | string) {
+	const create = vi.fn(() => ({
+		async *[Symbol.asyncIterator]() {
+			yield { choices: [{ index: 0, delta: { content: await result } }] }
 		},
-	} as unknown as OpenAI
+	}))
+	return { connection: await modelTestClient(create), create }
 }
 
 describe("chat titles", () => {
@@ -52,7 +40,9 @@ describe("chat titles", () => {
 		fixtureSession(store, "chat-1", "New chat", 1, 1, null)
 		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 
-		assignFallbackChatTitle(store, "chat-1", "Investigate the Android notification delivery delay")
+		store.appendMessage("chat-1", "user", "Investigate the Android notification delivery delay", {
+			fallbackTitle: true,
+		})
 
 		expect(store.session("chat-1")).toMatchObject({
 			name: "Investigate the Android notification delivery delay",
@@ -74,13 +64,13 @@ describe("chat titles", () => {
 
 	it("stores a concise generated name after the opening exchange", async () => {
 		const store = openingConversation()
-		assignFallbackChatTitle(store, "chat-1", "Help me plan a quiet three-day trip to Naxos")
-		const client = completionClient("Naxos Three-Day Trip Planning")
+		repairPendingChatTitles(store)
+		const client = await completionClient("Naxos Three-Day Trip Planning")
 
 		const title = await generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client,
+			client: client.connection,
 			model: "local-model",
 		})
 
@@ -89,8 +79,7 @@ describe("chat titles", () => {
 			name: "Naxos Three-Day Trip Planning",
 			name_source: "generated",
 		})
-		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
-		expect(client.chat.completions.create).toHaveBeenCalledWith(
+		expect(client.create).toHaveBeenCalledWith(
 			expect.objectContaining({ chat_template_kwargs: { enable_thinking: false } }),
 			expect.any(Object),
 		)
@@ -98,7 +87,7 @@ describe("chat titles", () => {
 
 	it("never overwrites a manual rename made while generation is running", async () => {
 		const store = openingConversation()
-		assignFallbackChatTitle(store, "chat-1", "Help me plan a quiet three-day trip to Naxos")
+		repairPendingChatTitles(store)
 		let resolve!: (title: string) => void
 		const pendingTitle = new Promise<string>((done) => {
 			resolve = done
@@ -107,7 +96,7 @@ describe("chat titles", () => {
 		const generation = generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client: completionClient(pendingTitle),
+			client: (await completionClient(pendingTitle)).connection,
 			model: "local-model",
 		})
 		await vi.waitFor(() => expect(resolve).toBeTypeOf("function"))
@@ -127,12 +116,13 @@ describe("chat titles", () => {
 		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 		fixtureMessage(store, "chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
 		fixtureMessage(store, "chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
-		assignFallbackChatTitle(store, "chat-1", "Hey Clara!")
-		const client = completionClient("Kitchen Renovation Budget")
+		repairPendingChatTitles(store)
+		const client = await completionClient("Kitchen Renovation Budget")
 
-		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBeNull()
-		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
-		expect(client.chat.completions.create).not.toHaveBeenCalled()
+		expect(
+			await generateChatTitle({ store, sessionId: "chat-1", client: client.connection, model: "local-model" }),
+		).toBeNull()
+		expect(client.create).not.toHaveBeenCalled()
 
 		fixtureMessage(
 			store,
@@ -149,21 +139,28 @@ describe("chat titles", () => {
 			5,
 		)
 
-		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBe(
-			"Kitchen Renovation Budget",
-		)
+		expect(
+			await generateChatTitle({ store, sessionId: "chat-1", client: client.connection, model: "local-model" }),
+		).toBe("Kitchen Renovation Budget")
 		expect(store.session("chat-1")).toMatchObject({
 			name: "Kitchen Renovation Budget",
 			name_source: "generated",
 		})
 	})
 
-	it("normalizes model formatting and keeps fallback titles compact", () => {
-		expect(cleanGeneratedChatTitle('### Chat title: "Android Notification Reliability"')).toBe(
-			"Android Notification Reliability",
-		)
-		expect(fallbackChatTitle("A very long request ".repeat(10)).length).toBeLessThanOrEqual(72)
-		expect(shouldWaitForChatTitle("Good morning! ")).toBe(true)
-		expect(shouldWaitForChatTitle("Good morning, review my calendar")).toBe(false)
+	it("normalizes model formatting and keeps fallback titles compact", async () => {
+		const store = testChatFiles()
+		fixtureSession(store, "chat-1", "New chat")
+		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
+		store.appendMessage("chat-1", "user", "A very long request ".repeat(10), { fallbackTitle: true })
+		expect(store.session("chat-1")!.name.length).toBeLessThanOrEqual(72)
+		expect(
+			await generateChatTitle({
+				store,
+				sessionId: "chat-1",
+				model: "fixture",
+				client: (await completionClient('### Chat title: "Android Notification Reliability"')).connection,
+			}),
+		).toBe("Android Notification Reliability")
 	})
 })

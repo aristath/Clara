@@ -38,7 +38,6 @@ import { createPersistentChatRun, finishRun, emitRunParts } from "../chat/run-st
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { executeToolCalls } from "../chat/tool-execution"
 import { runInnerThoughtTick } from "./service"
-import { installInnerRecipes } from "./instructions"
 import { stopToolJobs } from "../tools/jobs/service"
 
 it.skipIf(!config.url)(
@@ -48,9 +47,8 @@ it.skipIf(!config.url)(
 			mkdirSync(join(CLARA_DIR, "model-templates"), { recursive: true })
 			copyFileSync(config.template, join(CLARA_DIR, "model-templates", "subconcious.jinja"))
 		}
-		installInnerRecipes()
 		const text =
-			"Synthetic two-generation test: in your FIRST generation write just FIRST_STEP, without any inline element or tool, then finish. When the controller starts your NEXT generation, call inner_thought_return with content SECOND_STEP to return the selected result and end this session. Do not simulate both generations in one response. This tests transport, not personal reflection."
+			"Synthetic two-generation test: in your FIRST generation write just FIRST_STEP, without any tool, then finish. When the controller starts your NEXT generation, call inner_thought_return with content SECOND_STEP to return the selected result and end this session. Do not simulate both generations in one response. This tests transport, not personal reflection."
 		const id = await runWithUserContext("user-1", async () => {
 			fixtureSession(chatStore(), "synthetic-source")
 			const run = createPersistentChatRun("synthetic-source")
@@ -90,7 +88,7 @@ it.skipIf(!config.url)(
 					.sessions()
 					.find((s) => thoughtState(s.id)?.source.sessionId === run.sessionId)!.id
 			} finally {
-				finishRun(run, "done")
+				await finishRun(run, "done")
 			}
 		})
 		try {

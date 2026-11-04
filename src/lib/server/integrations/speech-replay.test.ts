@@ -2,16 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SPEECH_RECIPE_MIME, type SpeechPlayback } from "@clara/shared/speech"
 import { getAsset, getAssetPath } from "../chat/assets"
 import { readFile, stat } from "node:fs/promises"
-import { speechAudio } from "./tts"
-import { playAudioStream } from "./audio-output"
+import { playSpeechAudio } from "./audio-output"
 import { playSpeech, readSpeech, readChatSpeech } from "./speech-replay"
 import { requireUnlockedChatSession } from "../chat/sessions"
 import { chatStore } from "../chat/file-store"
 import { SessionLockedError } from "../chat/privacy"
 vi.mock("../chat/assets", () => ({ getAsset: vi.fn(), getAssetPath: vi.fn() }))
 vi.mock("node:fs/promises", () => ({ readFile: vi.fn(), stat: vi.fn() }))
-vi.mock("./tts", () => ({ speechAudio: vi.fn() }))
-vi.mock("./audio-output", () => ({ playAudioStream: vi.fn() }))
+vi.mock("./audio-output", () => ({ playSpeechAudio: vi.fn() }))
 vi.mock("../chat/sessions", () => ({ requireUnlockedChatSession: vi.fn() }))
 vi.mock("../chat/file-store", () => ({ chatStore: vi.fn() }))
 const speech: SpeechPlayback = {
@@ -55,20 +53,12 @@ describe("speech replay", () => {
 		await expect(readSpeech("other-user")).rejects.toThrow("not found")
 	})
 	it("keeps instructions and voice but uses fresh sampling on every replay", async () => {
-		vi.mocked(speechAudio).mockImplementation(async function* () {
-			yield await Promise.resolve(Buffer.from([1, 0]))
-			return { finish_reason: "stop" }
-		})
+		vi.mocked(playSpeechAudio).mockResolvedValue({ finish_reason: "stop" })
 		const controller = new AbortController()
-		vi.mocked(playAudioStream).mockImplementation(async (factory) => {
-			if (typeof factory !== "function") throw new Error("Expected cancellation-aware source")
-			for await (const _chunk of factory(controller.signal)) {
-				/* consume PCM */
-			}
-		})
-		await playSpeech(speech)
-		await playSpeech(speech)
-		for (const [input, signal] of vi.mocked(speechAudio).mock.calls) {
+		expect(await playSpeech(speech, controller.signal)).toEqual({ finish_reason: "stop" })
+		await playSpeech(speech, controller.signal)
+		expect(playSpeechAudio).toHaveBeenCalledTimes(2)
+		for (const [input, signal] of vi.mocked(playSpeechAudio).mock.calls) {
 			expect(input).toEqual({
 				input: "Hi",
 				mode: "custom",

@@ -1,3 +1,4 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { readFileSync, existsSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
@@ -15,7 +16,7 @@ const snapshot = (): ChatContextSnapshot => ({
 	request: {
 		model: "model",
 		messages: [
-			{ role: "system", content: "SOUL\n<shortcodes>\nPresence" },
+			{ role: "system", content: "SOUL\n<fixture>\nPresence" },
 			{ role: "user", content: "[COMPACTED]\nGist" },
 		],
 		tools: [],
@@ -81,7 +82,10 @@ it("captures the identical normalized body sent to the provider, including rate-
 	const sent: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 	const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
 		sent.push(structuredClone(request))
-		if (sent.length === 1) return Promise.reject(Object.assign(new Error("rate limited"), { status: 429 }))
+		if (sent.length === 1)
+			return Promise.reject(
+				Object.assign(new Error("rate limited"), { status: 429, headers: { "retry-after-ms": "0" } }),
+			)
 		return Promise.resolve({
 			async *[Symbol.asyncIterator]() {
 				await Promise.resolve()
@@ -93,30 +97,26 @@ it("captures the identical normalized body sent to the provider, including rate-
 		model: "model",
 		stream: true,
 		messages: [
-			{ role: "system", content: "SOUL\nShortcodes\nPresences" },
+			{ role: "system", content: "SOUL\nTool instructions\nPresences" },
 			{ role: "user", content: "[COMPACTED]\nGist" },
 			{ role: "system", content: "Runtime checkpoint" },
 		],
 		tools: [{ type: "function", function: { name: "inspect", parameters: { type: "object" } } }],
 	}
 	const captured: unknown[] = []
-	for await (const _chunk of streamLoopProtectedChatCompletion(
-		{ chat: { completions: { create } } } as unknown as OpenAI,
-		input,
-		{
-			loopGuard: false,
-			rateLimit: { sleep: () => Promise.resolve() },
-			onRequest: (request) => {
-				const requestCopy = JSON.parse(JSON.stringify(request)) as ChatContextSnapshot["request"]
-				captured.push(requestCopy)
-				saveContextSnapshot(files.directory, "chat", { ...snapshot(), request: requestCopy })
-			},
+	for await (const _chunk of streamLoopProtectedChatCompletion(await modelTestClient(create), input, {
+		loopGuard: false,
+
+		onRequest: (request) => {
+			const requestCopy = JSON.parse(JSON.stringify(request)) as ChatContextSnapshot["request"]
+			captured.push(requestCopy)
+			saveContextSnapshot(files.directory, "chat", { ...snapshot(), request: requestCopy })
 		},
-	)) {
+	})) {
 		/* Drain the provider response. */
 	}
 	expect(captured).toEqual(sent)
-	expect(sent[0].messages[0].content).toBe("SOUL\nShortcodes\nPresences")
+	expect(sent[0].messages[0].content).toBe("SOUL\nTool instructions\nPresences")
 	expect(sent[0].messages.at(-1)).toMatchObject({ role: "system", content: "Runtime checkpoint" })
 	expect(readContextSnapshot(files.directory, "chat")?.request).toEqual(sent[1])
 })

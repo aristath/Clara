@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
-import { fixtureSession } from "../chat/file-test-support"
+import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
 import { startThought, returnThought, thoughtState, updateThought, innerObservations, sourcePrompt } from "./store"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
@@ -10,8 +10,7 @@ import type { Settings } from "$lib/types/settings"
 let messageId: number
 const content = "Why does this idea feel unfinished?"
 beforeEach(() => {
-	for (const user of ["user-1", "clara", "other"])
-		for (const row of chatStore(user).sessions()) chatStore(user).delete(row.id)
+	for (const user of ["user-1", "clara", "other"]) resetTestChatFiles(chatStore(user))
 	fixtureSession(chatStore("user-1"), "source")
 	fixtureSession(chatStore("other"), "source")
 	chatStore("user-1").appendMessage("source", "user", normalizeContent("Private surrounding discussion must stay here."))

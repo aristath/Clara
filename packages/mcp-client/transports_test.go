@@ -163,3 +163,11 @@ func TestCancelledCallDoesNotCloseAnotherCallersConnection(t *testing.T) {
 		t.Fatalf("Other caller failed: %+v %v", result, err)
 	}
 }
+
+func TestDiscoveryPreservesServerInstructions(t *testing.T) {
+	pool, _, _, _ := fixturePool(t)
+	handle := pool.Snapshot("lease").Handles[0]
+	if handle.Instructions != "Use echo to inspect normalized arguments." {
+		t.Fatalf("Server instructions lost at the transport boundary: %+v", handle)
+	}
+}

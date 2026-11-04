@@ -3,7 +3,7 @@ import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
 import { beginAgentWork } from "../core/agent-busy"
 import { resolveAgent } from "../instructions/agents"
-import { createLLMClient, fetchModelContextWindow } from "../integrations/llm"
+import { createLLMClient, createChatCompletion, fetchModelContextWindow } from "../integrations/llm"
 import { budgetModelRequest } from "../chat/model-request"
 import { optionalStringArg, requiredStringArg } from "./types"
 
@@ -44,11 +44,11 @@ export async function isolatedAgent(args: Record<string, unknown>, signal?: Abor
 			],
 		}
 		budgetModelRequest(request, { contextWindow })
-		const response = await createLLMClient(
-			settings.llmBaseUrl,
-			settings.llmApiKey,
-			"normal",
-		).chat.completions.create(request, { signal, maxRetries: 0 })
+		const response = await createChatCompletion(
+			createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "normal"),
+			request,
+			{ signal, maxRetries: 0 },
+		)
 		const choice = response.choices[0]
 		if (choice?.finish_reason !== "stop" || !choice.message.content?.trim())
 			throw new Error("Agent did not return a complete response; its input remains stored in the job")

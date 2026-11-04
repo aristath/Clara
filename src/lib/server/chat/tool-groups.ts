@@ -31,7 +31,6 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 	Presence: "Read and update presence",
 	Scratchpad: "Persistent general-purpose text and structured notes",
 	Shell: "Execute shell commands",
-	Shortcodes: "Inspect and manage inline element recipes",
 	Status: "Update visible interface status",
 	Todos: "Manage tasks and completion",
 	"Tool jobs": "Inspect, wait for or cancel jobs and read retained results",

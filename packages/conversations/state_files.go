@@ -54,3 +54,16 @@ func (a *autonomyRequest) stateConfirm(directory string, row *Object) error {
 	}
 	return stateStorage(err)
 }
+
+func (a *autonomyRequest) chatDirectories(directory string) error {
+	paths, err := roots(directory)
+	if err != nil {
+		return stateStorage(err)
+	}
+	for _, path := range paths {
+		if err := a.directory(path); err != nil {
+			return stateStorage(err)
+		}
+	}
+	return nil
+}

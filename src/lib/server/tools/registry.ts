@@ -7,7 +7,6 @@ import { autonomyTools } from "./autonomy"
 import { followUpTools } from "./follow-up"
 import { innerVoiceTools } from "./inner-voice"
 import { presenceTools } from "./presence"
-import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
@@ -51,7 +50,6 @@ const tools: BuiltinTool[] = [
 	...autonomyTools,
 	...subconsciousTopicTools,
 	...innerVoiceTools,
-	...shortcodeTools,
 	...presenceTools,
 	...loopTools,
 	...lightingTools,
@@ -93,7 +91,6 @@ const toolCategories: Record<string, string> = {
 	inner_thought_return: "Inner voice",
 	inner_thought_terminate: "Inner voice",
 	inner_thought_source: "Inner voice",
-	shortcode_recipes: "Shortcodes",
 	presence_write: "Presence",
 	presence_read: "Presence",
 	foreach: "Loops",
@@ -160,7 +157,6 @@ const toolCategories: Record<string, string> = {
 	view_image: "Images",
 	view_video: "Videos",
 	generate_video: "Videos",
-	generate_clara_animation: "Videos",
 	save_media: "Media",
 	media_list: "Media",
 	get_available_assets_tags: "Media",
@@ -218,18 +214,17 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 		...tools.flatMap((tool) => {
 			let definition: OpenAI.Chat.ChatCompletionTool
 			try {
-				definition = ["generate_image", "edit_image"].includes(tool.name)
+				definition = ["generate_image", "edit_image", "generate_video"].includes(tool.name)
 					? tool.definition
 					: applyLlmStringsToToolDefinition(tool.definition, vars)
 			} catch (error) {
-				if (!["generate_image", "edit_image"].includes(tool.name)) throw error
-				console.warn(`Image tool definition ${tool.name} unavailable:`, error)
+				if (!["generate_image", "edit_image", "generate_video"].includes(tool.name)) throw error
+				console.warn(`Media tool definition ${tool.name} unavailable:`, error)
 				return []
 			}
 			if (tool.name === "run_playbook" && definition.type === "function") {
 				const properties = definition.function.parameters?.properties as
-					| Record<string, Record<string, unknown>>
-					| undefined
+					Record<string, Record<string, unknown>> | undefined
 				const levels = ctx?.reasoningLevels ?? [...DEFAULT_REASONING_LEVELS]
 				if (properties?.reasoning_effort && levels.length) properties.reasoning_effort.enum = levels
 			}
