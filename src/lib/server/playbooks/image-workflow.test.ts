@@ -261,11 +261,15 @@ it("searches a large editable catalog and freezes only selected definitions and 
 				encoding: "utf8",
 			}),
 		) as { total: number; next_offset: number | null; entries: { id: string; triggers: string[] }[] }
-	expect(lookup({ tags: '["watercolor"]' })).toMatchObject({
+	expect(lookup({ tags: '["watercolor"]', ids: '["softwatercolor"]' })).toMatchObject({
 		total: 1,
 		entries: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"] }],
 	})
-	expect(lookup({ kind: "style", limit: "2" })).toMatchObject({ total: 9, next_offset: 2 })
+	expect(lookup({ tags: '["watercolor"]', ids: '["darkbrush"]' })).toMatchObject({ total: 0 })
+	expect(lookup({ kind: "style", limit: "2" })).toMatchObject({
+		total: entries.filter((entry) => entry.kind === "style" && entry.pipeline === "krea2").length,
+		next_offset: 2,
+	})
 	expect(lookup({ ids: '["retroanime"]', query: "purple" })).toMatchObject({
 		total: 1,
 		entries: [{ id: "retroanime" }],
