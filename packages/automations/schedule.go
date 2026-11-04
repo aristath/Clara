@@ -1,6 +1,7 @@
 package automations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -29,11 +30,13 @@ type scheduleRule struct {
 // Calculations retain only a rule snapshot and source callbacks, never the store.
 type scheduleCalculation struct {
 	rules       []scheduleRule
+	inventory   error
 	query       *Object
 	now         float64
 	config      string
+	ctx         context.Context
 	todos       func(string) ([]any, error)
-	occurrences func(*Object) (*Object, error)
+	occurrences func(context.Context, *Object) (*Object, error)
 }
 
 func (s *store) snapshotSchedule(q *Object, now float64) (any, error) {
@@ -44,7 +47,7 @@ func (s *store) snapshotSchedule(q *Object, now float64) (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	snapshot := &scheduleCalculation{query: obj(clone(q)), now: now, config: s.config, todos: s.files.engine.Todos, occurrences: s.files.engine.Occurrences}
+	snapshot := &scheduleCalculation{query: obj(clone(q)), now: now, config: s.config, ctx: s.files.engine.ctx, todos: s.files.engine.Todos, occurrences: s.files.engine.Occurrences, inventory: s.files.completeInventory("rules")}
 	for _, meta := range rows {
 		rule, err := s.get("rules", meta.Get("id"))
 		snapshot.rules = append(snapshot.rules, scheduleRule{id: text(meta.Get("id")), rule: rule, err: err})
@@ -64,7 +67,14 @@ func calculateSchedule(value any, err error) (any, error) {
 func (s *scheduleCalculation) calculate() (any, error) {
 	q, now := s.query, s.now
 	out := newSchedule()
+	if s.inventory != nil {
+		out.warnings = append(out.warnings, s.inventory.Error())
+		out.earlier(now + 3000)
+	}
 	for _, entry := range s.rules {
+		if err := s.ctx.Err(); err != nil {
+			return nil, err
+		}
 		rule, err := entry.rule, entry.err
 		var part *schedule
 		if err == nil && rule != nil {
@@ -82,6 +92,9 @@ func (s *scheduleCalculation) calculate() (any, error) {
 			}
 		}
 		if err != nil {
+			if s.ctx.Err() != nil {
+				return nil, s.ctx.Err()
+			}
 			out.warnings = append(out.warnings, "Automation schedule invalid for "+entry.id+": "+err.Error())
 			out.earlier(now + 3000)
 			continue
@@ -105,7 +118,7 @@ func (s *scheduleCalculation) timeSchedule(rule *Object, now, catchup float64) (
 		return newObject("id", fmt.Sprintf("time:%s:%s", text(rule.Get("id")), jsText(epoch)), "kind", "time", "occurredAt", epoch, "targetRuleId", rule.Get("id"), "payload", newObject("source", "core_scheduler", "scheduledFor", epoch, "at", date))
 	}
 	if trigger.Get("recurrence") == nil {
-		values, e := calendarValue(s.config, newObject("operation", "dates", "dates", []any{at}))
+		values, e := calendarValue(s.ctx, s.config, newObject("operation", "dates", "dates", []any{at}))
 		if e != nil {
 			return nil, e
 		}
@@ -122,11 +135,11 @@ func (s *scheduleCalculation) timeSchedule(rule *Object, now, catchup float64) (
 	if e != nil {
 		return nil, e
 	}
-	previous, e := calendarCall(s.config, newObject("operation", "adjacent", "at", at, "rule", recurrence, "instant", now, "inclusive", true, "direction", "previous"))
+	previous, e := calendarCall(s.ctx, s.config, newObject("operation", "adjacent", "at", at, "rule", recurrence, "instant", now, "inclusive", true, "direction", "previous"))
 	if e != nil {
 		return nil, e
 	}
-	next, e := calendarCall(s.config, newObject("operation", "adjacent", "at", at, "rule", recurrence, "instant", now, "inclusive", false, "direction", "next"))
+	next, e := calendarCall(s.ctx, s.config, newObject("operation", "adjacent", "at", at, "rule", recurrence, "instant", now, "inclusive", false, "direction", "next"))
 	if e != nil {
 		return nil, e
 	}
@@ -167,7 +180,7 @@ func (s *scheduleCalculation) todoSchedule(rule, q *Object, now float64) (*sched
 	if len(dates) == 0 {
 		return out, nil
 	}
-	values, e := calendarValue(s.config, newObject("operation", "dates", "dates", dates))
+	values, e := calendarValue(s.ctx, s.config, newObject("operation", "dates", "dates", dates))
 	if e != nil {
 		return nil, e
 	}
@@ -201,7 +214,7 @@ func (s *scheduleCalculation) calendarSchedule(rule, q *Object, now float64) (*s
 	latest := map[float64]*Object{}
 	order := []float64{}
 	for {
-		page, e := s.occurrences(query)
+		page, e := s.occurrences(s.ctx, query)
 		if e != nil {
 			return nil, e
 		}

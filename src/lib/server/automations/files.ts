@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash, randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 import { RecordStorageError } from "../files/records"
@@ -37,12 +36,26 @@ export function closeAutomationFiles(root?: string): void {
 		}
 }
 export class AutomationFiles {
+	private established = false
 	private readonly handle = randomUUID()
 	private staging = false
 	private retained = new Map<string, Record<string, unknown>>()
 	private progressTimer?: ReturnType<typeof setInterval>
 	private listeners = new Set<(kind: Collection) => void>()
 	constructor(readonly root: string) {}
+	runtimeContext(): Record<string, unknown> {
+		try {
+			this.ensure()
+		} catch (error) {
+			console.warn("Automation storage unavailable; retaining its runtime scope", this.root, error)
+		}
+		return {
+			directory: this.root,
+			handle: this.handle,
+			established: this.established,
+			retained: [...this.retained.values()],
+		}
+	}
 	private settle = (ids: string[]) => {
 		for (const id of ids) this.retained.delete(id)
 	}
@@ -56,6 +69,7 @@ export class AutomationFiles {
 	private request(op: string, args: Record<string, unknown> = {}): Record<string, unknown> {
 		return {
 			directory: this.root,
+			established: this.established,
 			handle: this.handle,
 			op,
 			retained: [...this.retained.values()],
@@ -65,6 +79,7 @@ export class AutomationFiles {
 	query<T>(op: string, args: Record<string, unknown> = {}): T {
 		try {
 			const value = automationQuery<T>(this.request(op, args), this.settle)
+			this.observed(op)
 			if (!this.staging && op !== "filesChanges" && op !== "filesBegin")
 				try {
 					this.progress()
@@ -78,10 +93,16 @@ export class AutomationFiles {
 	}
 	async queryAsync<T>(op: string, args: Record<string, unknown> = {}): Promise<T> {
 		try {
-			return await automationQueryAsync<T>(this.request(op, args), this.settle)
+			const value = await automationQueryAsync<T>(this.request(op, args), this.settle)
+			this.observed(op)
+			return value
 		} catch (error) {
 			this.failure(error)
 		}
+	}
+	private observed(op: string): void {
+		if (["normalizeRule", "filesChanges", "filesAbort", "close"].includes(op) || op.startsWith("execution")) return
+		this.established = true
 	}
 	subscribe(listener: (kind: Collection) => void): () => void {
 		if (!this.listeners.size) automationQuery(this.request("filesChanges"), this.settle)
@@ -134,7 +155,11 @@ export class AutomationFiles {
 	}
 	atomic<T>(fn: () => T): T {
 		if (this.staging) return fn()
-		this.query("filesBegin")
+		if (!this.query<boolean>("filesBegin"))
+			throw new PendingAutomationSave(
+				() => this.atomic(fn),
+				new RecordStorageError("Automation transaction is busy; publication will retry"),
+			)
 		this.staging = true
 		let result: T
 		let prepared: Record<string, unknown> | null
@@ -188,20 +213,7 @@ export async function persistAutomation<T>(change: () => T, delay = 3000): Promi
 			return attempt() as T
 		} catch (error) {
 			if (!(error instanceof RecordStorageError)) throw error
-			retryObserver.getStore()?.()
 			if (error instanceof PendingAutomationSave) attempt = error.retry
 			await new Promise((resolve) => setTimeout(resolve, delay))
 		}
-}
-const retryObserver = new AsyncLocalStorage<() => void>()
-export function automationDispatchProgress<T>(execute: () => Promise<T>) {
-	let release!: () => void
-	const proceed = new Promise<void>((resolve) => {
-		release = resolve
-	})
-	const work = retryObserver.run(release, () => Promise.resolve().then(execute))
-	void work.finally(release).catch(() => {
-		/* Work owns its error. */
-	})
-	return { work, proceed }
 }

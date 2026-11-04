@@ -8,6 +8,10 @@ Before executing a Core action, an effect record captures its intent. A returned
 
 The dispatcher stops admitting events before shutdown, drains active evaluations, and keeps required integrations alive until those evaluations finish. Storage failures retain pending work for retry rather than reporting success.
 
+Core retains each integration result until the native owner acknowledges its durable receipt. A replacement owner receives the identities of callbacks still held by Core; recovery waits for those callbacks instead of repeating them. One unavailable user's storage or callback save does not block healthy users. Established storage that disappears remains unavailable until restored; it is never initialized as an empty replacement.
+
+Automated todo creation reuses its run metadata after a lost reply. An incomplete todo inventory cannot prove that creation is missing, so that lookup waits for repair before trying again.
+
 [Storage tests](../src/lib/server/automations/files.test.ts) and [recovery tests](../src/lib/server/automations/recovery.test.ts) exercise local fixtures.
 
 The application adapter retains a prepared publication and its returned result before asking Go to commit it. A lost worker reply retries those exact envelopes rather than regenerating IDs or repeating effects. If the worker restarts before the journal reaches disk, later requests restore retained pending publications before admitting new work. Completed canonical records are recognized without reintroducing a pending admission block.

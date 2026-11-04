@@ -1,25 +1,37 @@
 package automations
 
 import (
+	"context"
 	"errors"
 	j "github.com/aristath/go-storage/jsonvalue"
 	records "github.com/aristath/go-storage/records"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
 type Engine struct {
+	ctx         context.Context
+	stop        context.CancelFunc
 	mu          sync.Mutex
 	stores      map[string]*fileStore
 	Todos       func(string) ([]any, error)
-	Occurrences func(*Object) (*Object, error)
+	Occurrences func(context.Context, *Object) (*Object, error)
+	executor    *executor
+	callbacks   *callbacks
+	Outbox      func(*Object, string, *Object) (any, error)
+	runtimeMu   sync.Mutex
+	runtime     *runtime
 }
 
 func NewEngine() *Engine {
-	return &Engine{stores: map[string]*fileStore{}}
+	ctx, stop := context.WithCancel(context.Background())
+	e := &Engine{ctx: ctx, stop: stop, stores: map[string]*fileStore{}, callbacks: newCallbacks(ctx)}
+	e.executor = &executor{engine: e, active: map[string]*executionResult{}}
+	return e
 }
 func (e *Engine) Close() error {
 	e.mu.Lock()
@@ -47,6 +59,9 @@ func (e *Engine) Dispatch(input []byte) <-chan []byte {
 		result <- e.reply(nil, errors.New("Expected automation request"), nil)
 		return result
 	}
+	if strings.HasPrefix(text(q.Get("op")), "execution") {
+		return e.executionDispatch(q)
+	}
 	started := make(chan struct{})
 	go func() {
 		e.mu.Lock()
@@ -65,6 +80,31 @@ func (e *Engine) Run(q *Object) (any, error) {
 	value, err := e.run(q)
 	e.mu.Unlock()
 	return calculateSchedule(value, err)
+}
+
+func (e *Engine) Schedule(ctx context.Context, q *Object) (any, error) {
+	value, err := e.readCommitted(q)
+	if calculation, ok := value.(*scheduleCalculation); ok {
+		calculation.ctx = ctx
+	}
+	return calculateSchedule(value, err)
+}
+
+func (e *Engine) readCommitted(q *Object) (any, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.transactionBusy(q, false) {
+		return nil, unavailable("Automation transaction is busy; will retry", nil)
+	}
+	return e.run(q)
+}
+
+// Called with the owner lock held. Only a publication retry may pass its own
+// prepared frame; native work must never observe a Core transaction in progress.
+func (e *Engine) transactionBusy(q *Object, publishing bool) bool {
+	root, _ := filepath.Abs(text(q.Get("directory")))
+	f := e.stores[root+"\x00"+text(q.Get("handle"))]
+	return f != nil && (f.stage != nil || (!publishing && f.prepared))
 }
 func (e *Engine) completions(q *Object) []any {
 	out := []any{}
@@ -116,6 +156,9 @@ func (e *Engine) run(q *Object) (any, error) {
 		}
 	}
 	op := text(q.Get("op"))
+	if op == "userIds" {
+		return userIDs(text(q.Get("usersDirectory")), text(q.Get("defaultUserId")))
+	}
 	now := float64(time.Now().UnixMilli())
 	if q.Has("now") {
 		now = num(q.Get("now"))
@@ -136,29 +179,6 @@ func (e *Engine) run(q *Object) (any, error) {
 	if op == "render" {
 		return render(text(q.Get("template")), text(q.Get("ruleName")), obj(q.Get("event"))), nil
 	}
-	if op == "storedPayload" {
-		return storedPayload(obj(q.Get("event")), text(q.Get("ruleId"))), nil
-	}
-	if op == "eventFromRun" {
-		return eventFromRun(obj(q.Get("run"))), nil
-	}
-	if op == "actionPlan" {
-		v, err := actionPlan(obj(q.Get("run")), obj(q.Get("event")))
-		return v, err
-	}
-
-	if op == "formatAnswer" {
-		response := cut(trim(text(q.Get("response"))), 8000)
-		if response == "" {
-			return nil, errors.New("automation_clara_response_empty")
-		}
-		return response, nil
-	}
-	if op == "advancePlan" {
-		value, err := advancePlan(obj(q.Get("run")), obj(q.Get("event")))
-		return value, err
-	}
-
 	if text(q.Get("directory")) == "" {
 		return nil, errors.New("Automation directory is required")
 	}
@@ -171,6 +191,9 @@ func (e *Engine) run(q *Object) (any, error) {
 	if f == nil {
 		f = newFiles(root, e)
 		e.stores[key] = f
+	}
+	if boolean(q.Get("established")) {
+		f.established = true
 	}
 	if err := f.adoptRetained(arr(q.Get("retained"))); err != nil {
 		return nil, err
@@ -218,7 +241,7 @@ func (e *Engine) run(q *Object) (any, error) {
 	case "filesBegin":
 		err = f.ensure()
 		if err == nil {
-			if f.stage != nil {
+			if f.stage != nil || f.prepared {
 				value = false
 			} else {
 				f.stage = newObject()

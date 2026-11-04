@@ -1,15 +1,11 @@
-import { readdirSync, existsSync } from "node:fs"
 import { USERS_DIR } from "../core/paths"
-import { DEFAULT_USER_ID, sanitizeUserId, runWithUserContext } from "../core/users"
+import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
+import { automationQuery } from "./engine"
 import { getAutomationStore, type AutomationStore } from "./store"
 
 /** Same on-disk user discovery as login profiles, including retained internal scopes. */
 export function automationUserIds(): string[] {
-	const ids = new Set([DEFAULT_USER_ID])
-	if (existsSync(USERS_DIR))
-		for (const entry of readdirSync(USERS_DIR, { withFileTypes: true }))
-			if (entry.isDirectory() && sanitizeUserId(entry.name) === entry.name) ids.add(entry.name)
-	return [...ids]
+	return automationQuery({ op: "userIds", usersDirectory: USERS_DIR, defaultUserId: DEFAULT_USER_ID })
 }
 export function forAutomationUsers<T>(fn: (store: AutomationStore) => T): T[] {
 	const results: T[] = []
