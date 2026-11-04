@@ -229,7 +229,7 @@ it("preserves source identity on regeneration", () => {
 	expect(replay.adapters).toEqual(first.adapters)
 })
 
-it("searches a large editable catalog and freezes only selected definitions and weights", () => {
+it("freezes only selected definitions and weights from a large editable catalog", () => {
 	const folder = join(cwd, "large")
 	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
 	const entries = JSON.parse(readFileSync(join(folder, "adapters.json"), "utf8")) as Record<string, unknown>[]
@@ -254,26 +254,6 @@ it("searches a large editable catalog and freezes only selected definitions and 
 	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(2)
 	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(5)
 	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
-	const lookup = (env: Record<string, string>) =>
-		JSON.parse(
-			execFileSync(process.execPath, [join(folder, "catalog.mjs")], {
-				env: { ...process.env, ...env },
-				encoding: "utf8",
-			}),
-		) as { total: number; next_offset: number | null; entries: { id: string; triggers: string[] }[] }
-	expect(lookup({ tags: '["watercolor"]', ids: '["softwatercolor"]' })).toMatchObject({
-		total: 1,
-		entries: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"] }],
-	})
-	expect(lookup({ tags: '["watercolor"]', ids: '["darkbrush"]' })).toMatchObject({ total: 0 })
-	expect(lookup({ kind: "style", limit: "2" })).toMatchObject({
-		total: entries.filter((entry) => entry.kind === "style" && entry.pipeline === "krea2").length,
-		next_offset: 2,
-	})
-	expect(lookup({ ids: '["retroanime"]', query: "purple" })).toMatchObject({
-		total: 1,
-		entries: [{ id: "retroanime" }],
-	})
 	// A selected entry cannot change after preparation, even when its catalog is edited.
 	writeFileSync(join(folder, "adapters.json"), "[]")
 	expect(

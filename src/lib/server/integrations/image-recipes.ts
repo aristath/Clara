@@ -10,6 +10,7 @@ import type {
 	MediaGenerationValue,
 } from "@clara/shared"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
+import { stringArgOr } from "../tools/types"
 
 interface PipelineDefinition {
 	describe?: string
@@ -28,6 +29,12 @@ interface PipelineConfig {
 	references?: MediaGenerationModel["references"]
 	properties: Record<string, Record<string, Record<string, unknown>>>
 }
+interface ImageChoice extends MediaGenerationChoice {
+	kind?: string
+	triggers?: string[]
+	pipeline?: string
+	models?: string[]
+}
 export function readImageRecipe() {
 	const files = new Map<string, unknown>()
 	const read = (name: string): unknown => {
@@ -42,6 +49,7 @@ export function readImageRecipe() {
 		pipelines: Record<string, PipelineDefinition>
 	}
 	const warnings: string[] = []
+	const choices: Record<string, (ImageChoice & { field: string })[]> = {}
 	const pipelines: Record<string, Omit<PipelineDefinition, "config"> & { config: PipelineConfig }> = {}
 	for (const [id, definition] of Object.entries(recipe.pipelines)) {
 		try {
@@ -69,6 +77,7 @@ export function readImageRecipe() {
 			}
 		let fields: MediaGenerationField[]
 		try {
+			const modelChoices: (ImageChoice & { field: string })[] = []
 			fields = pipeline.config.fields.map((field) => {
 				const { catalog: _catalog, ...presentation } = field
 				const result: MediaGenerationField = {
@@ -84,15 +93,14 @@ export function readImageRecipe() {
 					result[bound] = value
 				}
 				if (field.catalog) {
-					const choices = (
-						read(field.catalog) as (MediaGenerationChoice & { pipeline?: string; models?: string[] })[]
-					).filter(
+					const choices = (read(field.catalog) as ImageChoice[]).filter(
 						(choice) =>
 							(!choice.pipeline || choice.pipeline === model.pipeline) &&
 							(!choice.models || choice.models.includes(id)),
 					)
 					if (new Set(choices.map((choice) => choice.id)).size !== choices.length)
 						throw new Error("Duplicate catalog IDs")
+					modelChoices.push(...choices.map((choice) => ({ ...choice, field: field.key })))
 					const property = pipeline.config.properties[pipeline.config.operations[0]][field.key]
 					const items = property.items as
 						| { type?: string; properties?: { strength?: { minimum?: number; maximum?: number } } }
@@ -115,6 +123,7 @@ export function readImageRecipe() {
 				}
 				return result
 			})
+			choices[id] = modelChoices
 		} catch (error) {
 			warnings.push(`Image model ${id} needs repair: ${error instanceof Error ? error.message : String(error)}`)
 			return {
@@ -144,7 +153,79 @@ export function readImageRecipe() {
 			available: null,
 		}
 	})
-	return { recipe, pipelines, models, warnings }
+	return { recipe, pipelines, models, choices, warnings }
+}
+
+/** Metadata only: no shell, model loading, or generation. Read fresh editable definitions each time. */
+export function imageCatalog(args: Record<string, unknown>, maxBytes = 8000): string {
+	const catalog = readImageRecipe()
+	const model = stringArgOr(args.model, "model", catalog.recipe.default_model)
+	if (!catalog.recipe.models[model]) throw new Error(`Unknown image model: ${model}`)
+	const available = catalog.choices[model]
+	if (!available) throw new Error(catalog.warnings.join("\n") || `Image model ${model} needs repair`)
+	const normalize = (value: string) =>
+		value
+			.trim()
+			.toLowerCase()
+			.replace(/[-_\s]+/g, " ")
+	const kind = normalize(stringArgOr(args.kind, "kind", ""))
+	const tags = (Array.isArray(args.tags) ? args.tags : [args.tags])
+		.flatMap((tag: unknown) => stringArgOr(tag, "tags", "").split(","))
+		.map(normalize)
+		.filter(Boolean)
+	const matches = available.filter((item) => {
+		const itemTags = (item.tags ?? []).map(normalize)
+		return (!kind || normalize(item.kind ?? "content") === kind) && tags.every((tag) => itemTags.includes(tag))
+	})
+	const tagList = (items: typeof available) =>
+		Object.fromEntries(
+			[...new Set(items.map((item) => item.kind ?? "content"))]
+				.sort()
+				.map((kind) => [
+					kind,
+					[
+						...new Set(
+							items
+								.filter((item) => (item.kind ?? "content") === kind)
+								.flatMap((item) => item.tags ?? []),
+						),
+					].sort(),
+				]),
+		)
+	const warnings = catalog.warnings.length ? { warnings: catalog.warnings } : {}
+	if (!tags.length || !matches.length)
+		return JSON.stringify({
+			model,
+			models: catalog.models.filter((item) => item.available !== false).map(({ id, name }) => ({ id, name })),
+			tags: tagList(available.filter((item) => !kind || normalize(item.kind ?? "content") === kind)),
+			next: `${tags.length ? "No matches. " : ""}Choose tags from this list, then call image_catalog with those tags for matching items.`,
+			...warnings,
+		})
+	const entries = matches.map(({ id, name, field, kind, description, tags, triggers, strength }) => ({
+		id,
+		name,
+		field,
+		kind: kind ?? "content",
+		description,
+		tags,
+		triggers,
+		strength,
+	}))
+	const result = JSON.stringify({
+		model,
+		total: entries.length,
+		entries,
+		next: "Pass selected IDs to generate_image or edit_image in the named field. Omitted strengths use defaults; triggers are automatic.",
+		...warnings,
+	})
+	if (Buffer.byteLength(result) <= maxBytes || entries.length <= 1) return result
+	return JSON.stringify({
+		model,
+		total: entries.length,
+		tags: tagList(matches),
+		next: "Many matches. Add another tag from this list to see concise choices.",
+		...warnings,
+	})
 }
 
 export async function imageAvailability(catalog: ReturnType<typeof readImageRecipe>) {

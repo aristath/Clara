@@ -1,1577 +1,2274 @@
 [
-	{
-		"id": "realism-engine",
-		"name": "Realism Engine Krea2 v3.1",
-		"filename": "realism_engine_krea2_v3.1.safetensors",
-		"strength": 0.7,
-		"kind": "content",
-		"pipeline": "krea2",
-		"tags": ["realism", "detail"],
-		"description": "Adds photographic realism and fine surface detail. Useful for lifelike faces, skin and materials.",
-		"triggers": []
-	},
-	{
-		"id": "darkbrush",
-		"name": "Darkbrush · ink wash",
-		"filename": "krea2_darkbrush.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["ink", "wash", "monochrome", "brushwork", "silhouette", "splatter"],
-		"description": "Monochrome ink wash with deep black masses, bleeding grays and expressive brush edges. Useful for dramatic silhouettes, movement and misty natural scenes.",
-		"triggers": ["monochrome ink wash style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-darkbrush",
-			"repository": "krea/Krea-2-LoRA-darkbrush",
-			"revision": "af7645f3502694cfc9fd69b9c2dca113344df33d",
-			"filename": "darkbrush.safetensors",
-			"sha256": "f476ad1c0679bc6b14c815187e78a6ece43248f6d232faeccbfed0c4f37f36de"
-		}
-	},
-	{
-		"id": "dotmatrix",
-		"name": "Dotmatrix · stippling",
-		"filename": "krea2_dotmatrix.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["stippling", "monochrome", "engraving", "dots", "graphic", "texture"],
-		"description": "Monochrome stippling with fine dense dots and carefully separated tones. Useful for engraved-looking figures and nature scenes with a granular graphic surface.",
-		"triggers": ["Monochrome stippling style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-dotmatrix",
-			"repository": "krea/Krea-2-LoRA-dotmatrix",
-			"revision": "47f962a5690534f99a8341d37f10ea6322a0c34a",
-			"filename": "dotmatrix.safetensors",
-			"sha256": "805aa30d863347222485b9d3ce81642dbc70a73cebc95ab57219d98b878fceec"
-		}
-	},
-	{
-		"id": "kidsdrawing",
-		"name": "Kids Drawing · sketch",
-		"filename": "krea2_kidsdrawing.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["sketch", "drawing", "scribble", "colored-pencil", "naive", "expressive"],
-		"description": "Expressive scribbled drawing with repeated rough contours, uneven hatching and colored-pencil-like fills. Useful for energetic sketchbook scenes and intentionally informal illustration.",
-		"triggers": ["naive expressive sketch style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-kidsdrawing",
-			"repository": "krea/Krea-2-LoRA-kidsdrawing",
-			"revision": "0103d1c5f33d5b6d1c7226c879d5debc6d136121",
-			"filename": "kidsdrawing.safetensors",
-			"sha256": "8c1d45d204aeb4e34a7d9e16a7d473917592ba0048b03f4e03e037e3578ca500"
-		}
-	},
-	{
-		"id": "neondrip",
-		"name": "Neon Drip · abstract",
-		"filename": "krea2_neondrip.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["painting", "impasto", "abstract", "texture", "vivid", "brushwork"],
-		"description": "Thick expressive paint with saturated colors, curved smears and roughly modeled forms. Useful when visible brush texture should dominate the subject and background.",
-		"triggers": ["Textured abstract style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-neondrip",
-			"repository": "krea/Krea-2-LoRA-neondrip",
-			"revision": "27b1c13a6feb68fe9abc71dc3dbc813fe6af408c",
-			"filename": "neondrip.safetensors",
-			"sha256": "a779c14435949eabae9ce0bface4320cad6672ef3547e8489107e3498d65e871"
-		}
-	},
-	{
-		"id": "rainywindow",
-		"name": "Rainy Window",
-		"filename": "krea2_rainywindow.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["photography", "rain", "window", "glass", "refraction", "blur", "moody"],
-		"description": "A view through rain-covered glass, with droplets, rivulets and optical distortion. Useful when the scene should feel separated from the viewer by a wet window.",
-		"triggers": ["rainy window style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-rainywindow",
-			"repository": "krea/Krea-2-LoRA-rainywindow",
-			"revision": "b071a8c4201655dcf175e9b5f8ab66db93525747",
-			"filename": "rainywindow.safetensors",
-			"sha256": "7063a6f15ec6112ad3c06d79097b2a30a3ea7d9072821cb36021010d55989fe5"
-		}
-	},
-	{
-		"id": "retroanime",
-		"name": "Retro Anime",
-		"filename": "krea2_retroanime.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["anime", "retro", "cel-shading", "purple", "ink", "animation"],
-		"description": "Retro cel anime with dark contours, broad shadow shapes, painted backgrounds and a violet-purple palette. Useful for vintage action scenes and atmospheric animation frames.",
-		"triggers": ["Purple retro anime style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-retroanime",
-			"repository": "krea/Krea-2-LoRA-retroanime",
-			"revision": "23336fcff3bac43028918a2df795fbb63fdc1ff3",
-			"filename": "retroanime.safetensors",
-			"sha256": "ca42107783d9e517c5d62cb9a9db9ab2ba4887d90e9dad97a9d1a7fe6ff14c56"
-		}
-	},
-	{
-		"id": "softwatercolor",
-		"name": "Soft Watercolor · Art Deco",
-		"filename": "krea2_softwatercolor.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["watercolor", "art-deco", "illustration", "decorative", "muted", "poster"],
-		"description": "Decorative Art Deco watercolor with simplified shapes, rhythmic contours and muted blue, ocher and red. Useful for graceful figures, scenic prints and poster-like compositions.",
-		"triggers": ["Art Deco watercolor style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-softwatercolor",
-			"repository": "krea/Krea-2-LoRA-softwatercolor",
-			"revision": "12ff680b14a869b0e72f225bbdb237ad244b6a94",
-			"filename": "softwatercolor.safetensors",
-			"sha256": "3805e8655f19fbcac116542685e3f78f3a642e8fbfb857b5352bb32a4b3d445a"
-		}
-	},
-	{
-		"id": "sunsetblur",
-		"name": "Sunset Blur",
-		"filename": "krea2_sunsetblur.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["photography", "blur", "motion", "dreamy", "warm-light", "atmospheric"],
-		"description": "Dreamy photographic blur with warm highlights and smeared or doubled edges. Useful for impressionistic movement, hazy evenings and softly rendered portraits.",
-		"triggers": ["ethereal motion blur style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-sunsetblur",
-			"repository": "krea/Krea-2-LoRA-sunsetblur",
-			"revision": "bbc39e05cb5b59f60b00d9cca027495d91f2e10a",
-			"filename": "sunsetblur.safetensors",
-			"sha256": "194abdd531ca190d32799f26ab5bab634aa5ba3f07b7a60ffb282657db8bf3a0"
-		}
-	},
-	{
-		"id": "vintagetarot",
-		"name": "Vintage Tarot",
-		"filename": "krea2_vintagetarot.safetensors",
-		"strength": 1,
-		"kind": "style",
-		"pipeline": "krea2",
-		"tags": ["illustration", "tarot", "vintage", "woodcut", "flat-color", "printed-paper"],
-		"description": "Vintage tarot illustration with thick contours, flat bounded colors and worn printed-paper texture. Useful for emblematic scenes, old cards and decorative storybook art.",
-		"triggers": ["vintage tarot style"],
-		"source": {
-			"url": "https://huggingface.co/krea/Krea-2-LoRA-vintagetarot",
-			"repository": "krea/Krea-2-LoRA-vintagetarot",
-			"revision": "5fb7c2f1d6b7a8a35aca940dbe8c5c02ba85fb3f",
-			"filename": "vintagetarot.safetensors",
-			"sha256": "8cca96c56658fb3ac5269f9ef2245bd07cbf1b7a189f517c8763470bb1385f9f"
-		}
-	},
-	{
-		"id": "emotion-smirk",
-		"name": "Emotion Enhancer · smirk and grin",
-		"strength": 1,
-		"kind": "content",
-		"tags": ["expression", "emotion", "smirk", "grin", "mischievous", "confident"],
-		"description": "Adds sly smirks, mischievous smiles and broad expressive grins. Useful when faces look flat or emotionally neutral.",
-		"triggers": [],
-		"filename": "krea2_civitai_2758632_3105008.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2758632?modelVersionId=3105008",
-			"model_id": 2758632,
-			"version_id": 3105008,
-			"file_id": 2984804,
-			"name": "Krea 2 Emotion Enhancer",
-			"filename": "ImprovedEvilSmile_Krea2.safetensors",
-			"sha256": "fcea76050ec6f2550126404e73c856d1f7cadf20e4e4e921f44589496d9a3c82"
-		}
-	},
-	{
-		"id": "zhangxi",
-		"name": "ZhangXi · illustrated everyday scenes",
-		"strength": 0.85,
-		"kind": "style",
-		"tags": ["illustration", "painterly", "travel", "everyday-life", "soft-colors", "environment"],
-		"description": "Painterly narrative illustration with blocky brush edges, softly modeled faces and subdued natural colors. Useful for everyday moments, travel scenes and illustrated environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2773746_3123196.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2773746?modelVersionId=3123196",
-			"model_id": 2773746,
-			"version_id": 3123196,
-			"file_id": 3003612,
-			"name": "KreaZhangXi",
-			"filename": "KreaZhangXi_E10.safetensors",
-			"sha256": "609375de4f2727cc0cc6b343eadb02295b4c6648999be488eec76f325670bbb6"
-		}
-	},
-	{
-		"id": "cyborgs",
-		"name": "Cyborgs · organic machinery",
-		"strength": 1,
-		"kind": "content",
-		"tags": ["cyborg", "biomechanical", "science-fiction", "implants", "robot", "portrait"],
-		"description": "Integrates mechanical implants, exposed cabling and metallic components into organic anatomy. Useful for cyborg portraits and biomechanical character design.",
-		"triggers": [],
-		"filename": "krea2_civitai_2959182_3356488.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2959182?modelVersionId=3356488",
-			"model_id": 2959182,
-			"version_id": 3356488,
-			"file_id": 3244036,
-			"name": "krea-2 Cyborgs",
-			"filename": "krea-2_cyberbio_krea2_v1.2.safetensors",
-			"sha256": "50e648c68fbc124f6acb6e5b790304a9e3cbcbe9c57a71b8e995b5240097f604"
-		}
-	},
-	{
-		"id": "wator",
-		"name": "Wator · geometric painterly collage",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "geometric", "collage", "faceted", "portrait", "landscape", "color-blocks"],
-		"description": "Painterly subjects broken into translucent geometric planes and layered color blocks. Useful for faceted portraits, collage-like landscapes and decorative art prints.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2842716_3209221.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2842716?modelVersionId=3209221",
-			"model_id": 2842716,
-			"version_id": 3209221,
-			"file_id": 3090854,
-			"name": "KreaWator",
-			"filename": "KreaWator_E10.safetensors",
-			"sha256": "099ae8b8a13b2501f26703dcf0015c5994e2e74c26d103257bae23938f38b5bd"
-		}
-	},
-	{
-		"id": "psycho",
-		"name": "Psycho · psychedelic retro anime",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "retro", "psychedelic", "neon", "graphic", "high-contrast", "ink"],
-		"description": "Retro anime with dark graphic outlines, exaggerated eyes and saturated neon accents. Useful for intense character close-ups, psychedelic posters and dramatic color contrasts.",
-		"triggers": ["k2psych"],
-		"filename": "krea2_civitai_2974740_3371376.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2974740?modelVersionId=3371376",
-			"model_id": 2974740,
-			"version_id": 3371376,
-			"file_id": 3259500,
-			"name": "Krea 2 | Psycho",
-			"filename": "krea2_psycho.safetensors",
-			"sha256": "6de16ade1c5a9392f713bcee8d3b2b19de2522abb92a4d0a2778da6b27fc3fde"
-		}
-	},
-	{
-		"id": "digital-sketch",
-		"name": "Digital sketch · concept draft",
-		"strength": 0.8,
-		"kind": "style",
-		"tags": ["sketch", "concept-art", "monochrome", "brushwork", "linework", "environment"],
-		"description": "Loose digital concept sketches with construction lines, broad gray brush blocks and unfinished edges. Useful for design drafts, storyboards and energetic studies.",
-		"triggers": [],
-		"filename": "krea2_civitai_2924758_3309494.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2924758?modelVersionId=3309494",
-			"model_id": 2924758,
-			"version_id": 3309494,
-			"file_id": 3194712,
-			"name": "Krea Sketch",
-			"filename": "Gritty_Krea_krea2_3282666_epoch_10.safetensors",
-			"sha256": "52719f05d5e9a82cb0562607ff42876a7d1dccabacc3ea2985c969a6969d6c66"
-		}
-	},
-	{
-		"id": "stock",
-		"name": "Stock · atmospheric painted scenes",
-		"strength": 0.75,
-		"kind": "style",
-		"tags": ["painting", "watercolor", "atmospheric", "landscape", "muted", "environment"],
-		"description": "Atmospheric painted scenes with muted grays, soft mist and broken brush edges. Useful for moody landscapes, coastlines and illustrated environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_3022974_3432729.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3022974?modelVersionId=3432729",
-			"model_id": 3022974,
-			"version_id": 3432729,
-			"file_id": 3328988,
-			"name": "KreaStock",
-			"filename": "KreaStock.safetensors",
-			"sha256": "2887736c59a08b1ad1c815f9db01e3ce21219408b26cc7f637eacce17b989503"
-		}
-	},
-	{
-		"id": "papercraft",
-		"name": "Papercraft · folded cardstock",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["papercraft", "origami", "folded-paper", "geometric", "craft", "layered", "three-dimensional"],
-		"description": "Layered cardstock constructions with visible folds, scored edges and angular paper facets. Useful for paper sculptures, crafted dioramas and geometric illustration.",
-		"triggers": ["papercraft style"],
-		"filename": "krea2_civitai_2804008_3161491.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2804008?modelVersionId=3161491",
-			"model_id": 2804008,
-			"version_id": 3161491,
-			"file_id": 3041849,
-			"name": "Krea2 Papercraft",
-			"filename": "krea2_papercraft_v1.safetensors",
-			"sha256": "ae61d17ac93e643393423ee1256c42b8bb895365e1ad61af8181481d3f78818a"
-		}
-	},
-	{
-		"id": "paint",
-		"name": "Paint · colorful decorative brushwork",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "gouache", "decorative", "color-blocks", "architecture", "night"],
-		"description": "Colorful decorative painting with rounded brush dabs, simplified buildings and patterned skies. Useful for lively travel prints and bold scenic illustration.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2981082_3379310.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2981082?modelVersionId=3379310",
-			"model_id": 2981082,
-			"version_id": 3379310,
-			"file_id": 3267844,
-			"name": "KreaPaint",
-			"filename": "KreaPaint.safetensors",
-			"sha256": "0ee651aa6069d481fc89e46a5d08fa22ff310d7ef4fa60fbdc50705446c829ab"
-		}
-	},
-	{
-		"id": "hadida",
-		"name": "Hadida · expressive painted figures",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "figurative", "brushwork", "storybook", "warm", "portrait"],
-		"description": "Expressive figurative painting with broad strokes, soft edges and earthy reds, browns and creams. Useful for warm narrative scenes and characterful storybook illustration.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2976982_3374190.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2976982?modelVersionId=3374190",
-			"model_id": 2976982,
-			"version_id": 3374190,
-			"file_id": 3262760,
-			"name": "KreaHadida",
-			"filename": "KreaHadida.safetensors",
-			"sha256": "a4ebfb199ba29a9422db3f306ce026c2c3968ca6a9e27b1b6e7095735910121d"
-		}
-	},
-	{
-		"id": "kawasaki",
-		"name": "Kawasaki · delicate ornamental fantasy",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "art-nouveau", "ornamental", "delicate", "muted", "fantasy"],
-		"description": "Delicate fantasy illustration with fine contours, pale parchment grounds and flowing ornamental shapes. Useful for intricate portraits and quiet, contemplative scenes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2972312_3368381.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2972312?modelVersionId=3368381",
-			"model_id": 2972312,
-			"version_id": 3368381,
-			"file_id": 3256426,
-			"name": "KreaKawasaki",
-			"filename": "KreaKawasaki.safetensors",
-			"sha256": "7388e68e83bef92f5d55614ade6f94c86b300b6c12ed4bd1cac3d1d79fef8e43"
-		}
-	},
-	{
-		"id": "odd",
-		"name": "Odd · crooked storybook characters",
-		"strength": 0.9,
-		"kind": "style",
-		"tags": ["caricature", "storybook", "creatures", "asymmetry", "whimsical", "gothic"],
-		"description": "Crooked storybook creatures with uneven eyes, elongated shapes and textured outlines. Useful for humorous goblins, odd animals and mildly eerie character design.",
-		"triggers": [],
-		"filename": "krea2_civitai_3003577_3407523.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3003577?modelVersionId=3407523",
-			"model_id": 3003577,
-			"version_id": 3407523,
-			"file_id": 3299150,
-			"name": "KreaOdd",
-			"filename": "KreaOdd_V1.safetensors",
-			"sha256": "6c61701fee24e718b5e6e13ac832f7ed9da52cf56cef3acda8739fc331b95c02"
-		}
-	},
-	{
-		"id": "kaiowa",
-		"name": "Kaiowa · textured adventure portraits",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "character-design", "adventure", "watercolor", "ink", "weathered"],
-		"description": "Fine ink contours, muted watercolor washes and worn-paper texture, with detailed costumes and props. Useful for adventure characters, steampunk designs and illustrated character sheets.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2988452_3388433.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2988452?modelVersionId=3388433",
-			"model_id": 2988452,
-			"version_id": 3388433,
-			"file_id": 3277493,
-			"name": "KreaKaiowa",
-			"filename": "KreaKaiowa.safetensors",
-			"sha256": "0914d321d5a6d044306a00c17d79e5cd83308bf3afba9fbfb91c56a40cd87c04"
-		}
-	},
-	{
-		"id": "trong",
-		"name": "Trong · calm faceted scenery",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "watercolor", "landscape", "faceted", "muted", "reflection"],
-		"description": "Calm scenic painting with simplified planes, chalky washes and muted blue-green distance. Useful for quiet landscapes, water reflections and restrained art prints.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2954612_3346692.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2954612?modelVersionId=3346692",
-			"model_id": 2954612,
-			"version_id": 3346692,
-			"file_id": 3233616,
-			"name": "KreaTrong",
-			"filename": "KreaTrong.safetensors",
-			"sha256": "9510eac28e84e3cf1f8f068d3ff3ba143c1fad440efd1bb7078d705337ee5750"
-		}
-	},
-	{
-		"id": "damos",
-		"name": "Damos · aged decorative illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "textured-paper", "geometric", "landscape", "still-life", "muted"],
-		"description": "Decorative illustration with aged paper, flattened depth and simplified geometric shapes. Useful for weathered landscape prints, still life and quiet compositions.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2882768_3258407.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2882768?modelVersionId=3258407",
-			"model_id": 2882768,
-			"version_id": 3258407,
-			"file_id": 3141648,
-			"name": "KreaDamos",
-			"filename": "KreaDamos.safetensors",
-			"sha256": "f134fec86450afbaab347885e58a18df272df2f071bd85513089f722965ec81c"
-		}
-	},
-	{
-		"id": "pixiv",
-		"name": "Pixiv · stylized anime linework",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "illustration", "linework", "character-design", "stylized", "color"],
-		"description": "Anime illustration with stylized linework, expressive eyes and detailed costumes. Useful for character portraits and illustrated fantasy scenes.",
-		"triggers": ["anime style"],
-		"filename": "krea2_civitai_2757515_3102958.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2757515?modelVersionId=3102958",
-			"model_id": 2757515,
-			"version_id": 3102958,
-			"file_id": 2982782,
-			"name": "Krea 2 Pixiv",
-			"filename": "k2-pixiv-ai_000000225-lora.safetensors",
-			"sha256": "f02a3aaccae4e00ad2499058bb8e18f1f92603c4aba9724cf1f52aab07c781e5"
-		}
-	},
-	{
-		"id": "franscano",
-		"name": "FranScano · textured character illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "portrait", "punk", "ink", "brushwork", "textured"],
-		"description": "Textured character illustration mixing thin sketch lines with rough painted blocks and emphatic facial detail. Useful for personality-driven portraits and punk or editorial styling.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_3002786_3406439.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3002786?modelVersionId=3406439",
-			"model_id": 3002786,
-			"version_id": 3406439,
-			"file_id": 3297874,
-			"name": "KreaFranScano",
-			"filename": "KreaFranScano.safetensors",
-			"sha256": "48c454b63f62508a90396aae0bee90f7f28765b6edc794b8085e16abd82b4483"
-		}
-	},
-	{
-		"id": "nakata",
-		"name": "Nakata · painterly adventure concept art",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["concept-art", "illustration", "science-fiction", "adventure", "brushwork", "ink"],
-		"description": "Painterly adventure concept art with economical contours, loose brush planes and detailed equipment. Useful for science-fiction characters and environmental storytelling.",
-		"triggers": [],
-		"filename": "krea2_civitai_2962690_3356571.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2962690?modelVersionId=3356571",
-			"model_id": 2962690,
-			"version_id": 3356571,
-			"file_id": 3244125,
-			"name": "KreaNakata",
-			"filename": "KreaNakata.safetensors",
-			"sha256": "b3fde10417cbcb10679f863a1694de515835b21904db3843af645fb39d23da24"
-		}
-	},
-	{
-		"id": "gaulke",
-		"name": "Gaulke · ornamental mixed media",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["mixed-media", "ornamental", "spirals", "collage", "illustration", "texture"],
-		"description": "Ornamental mixed-media rendering with curving motifs, layered surfaces and patterned forms. Useful for decorative compositions and exploratory illustration.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2845387_3212574.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2845387?modelVersionId=3212574",
-			"model_id": 2845387,
-			"version_id": 3212574,
-			"file_id": 3094295,
-			"name": "KreaGaulke",
-			"filename": "KreaGaulke_E10.safetensors",
-			"sha256": "4369a5836f5ad2a07bac06a71620de2ff5893d6ec46408df43226faaba3f3a18"
-		}
-	},
-	{
-		"id": "richard",
-		"name": "Richard · expressive scenic brushwork",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "watercolor", "ink", "faceted", "landscape", "portrait"],
-		"description": "Expressive painting with broken brush marks, angular color planes and atmospheric washes. Useful for portraits and scenes shaped by light, weather and movement.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2906067_3286499.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2906067?modelVersionId=3286499",
-			"model_id": 2906067,
-			"version_id": 3286499,
-			"file_id": 3170830,
-			"name": "KreaRichard",
-			"filename": "KreaRichard.safetensors",
-			"sha256": "845b90d1b62912a9e1875a1f4df42913d57c655cb2ea61b7ed417ea9200ea68c"
-		}
-	},
-	{
-		"id": "petvzal-bokeh",
-		"name": "Petvzal · swirled and shaped bokeh",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["photography", "bokeh", "depth-of-field", "optical", "portrait", "background"],
-		"description": "Dreamy lens-like background blur with swirling highlights and color shifts. Useful for soft photographic portraits. Add star_bokwh for star-shaped bokeh; hair color may also shift.",
-		"triggers": ["petvzal85bokeh"],
-		"filename": "krea2_civitai_2799628_3156016.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2799628?modelVersionId=3156016",
-			"model_id": 2799628,
-			"version_id": 3156016,
-			"file_id": 3036833,
-			"name": "[Krea2 Turbo] Petvzal Bokeh Lora",
-			"filename": "hina_Krea2Turbo_petvzalBokeh_v1.0.safetensors",
-			"sha256": "f5ca63563010ac0950dfa2e8be908a923f91ae6c909cba3a4afa02b16cc47a56"
-		}
-	},
-	{
-		"id": "chiakiro",
-		"name": "Chiakiro · bold graphic paint",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "graphic", "painting", "red", "teal", "color-blocks", "watercolor"],
-		"description": "Bold graphic illustration with clean silhouettes, textured fills and strong red, teal and cream contrasts. Useful for decorative art prints and clear focal shapes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2951476_3342776.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2951476?modelVersionId=3342776",
-			"model_id": 2951476,
-			"version_id": 3342776,
-			"file_id": 3229526,
-			"name": "KreaChiakiro",
-			"filename": "KreaChiakiro.safetensors",
-			"sha256": "55dfad2d43293811e76ded6c49e6c01cb496b13fb491135251500d64a578673f"
-		}
-	},
-	{
-		"id": "toon",
-		"name": "Toon · exaggerated cartoon characters",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["cartoon", "caricature", "character-design", "comic", "fantasy", "expressive"],
-		"description": "Exaggerated cartoon characters with oversized heads, expressive eyes and sharp contours. Useful for humorous portraits, fantasy figures and emphatic character design.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2854940_3224356.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2854940?modelVersionId=3224356",
-			"model_id": 2854940,
-			"version_id": 3224356,
-			"file_id": 3106415,
-			"name": "KreaToon",
-			"filename": "KreaToon_E10.safetensors",
-			"sha256": "0fe257610118017bc176b3324c9f1a80e1878f93620cce988b690eac1d87fbf5"
-		}
-	},
-	{
-		"id": "wally",
-		"name": "Wally · muted painterly texture",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "earth-tones", "texture", "geometric", "landscape", "figurative"],
-		"description": "Muted painterly texture with thin contours and earthy gray-green, cream and ocher colors. Useful for subdued figurative scenes, landscapes and geometric art prints.",
-		"triggers": [],
-		"filename": "krea2_civitai_2975017_3371730.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2975017?modelVersionId=3371730",
-			"model_id": 2975017,
-			"version_id": 3371730,
-			"file_id": 3259956,
-			"name": "KreaWally",
-			"filename": "KreaWally.safetensors",
-			"sha256": "23384c0decef7a77aca338e1c0c4a5d2cc5ee1e8f7fadff6f6702628427c7dde"
-		}
-	},
-	{
-		"id": "chromanoir",
-		"name": "ChromaNoir · graphic angular portraits",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["portrait", "graphic", "faceted", "ink", "color-blocks", "high-contrast"],
-		"description": "Angular portraits with bold dark masses, pale backgrounds and segmented color planes. Useful for striking editorial faces and graphic science-fiction character design.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2845108_3212211.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2845108?modelVersionId=3212211",
-			"model_id": 2845108,
-			"version_id": 3212211,
-			"file_id": 3093934,
-			"name": "KreaChromaNoir",
-			"filename": "KreaChromaNoir_E10.safetensors",
-			"sha256": "025a08c7a9b8020c2745b36afd805694e15d900fab5b04996b529e704d1d2919"
-		}
-	},
-	{
-		"id": "moon",
-		"name": "Moon · playful painted illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "watercolor", "ink", "storybook", "decorative", "whimsical"],
-		"description": "Playful painted illustration with loose ink accents, decorative color patches and open white space. Useful for whimsical characters and light storybook scenes.",
-		"triggers": [],
-		"filename": "krea2_civitai_3006205_3410893.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3006205?modelVersionId=3410893",
-			"model_id": 3006205,
-			"version_id": 3410893,
-			"file_id": 3303001,
-			"name": "KreaMoon",
-			"filename": "KreaMoon.safetensors",
-			"sha256": "0b41e77ac70e08a3c14e5f73386ec7592c9e7099a8e39edcb10dba93b86ef975"
-		}
-	},
-	{
-		"id": "fresh",
-		"name": "Fresh · lively narrative painting",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "narrative", "brushwork", "environment", "adventure", "cinematic"],
-		"description": "Lively narrative painting with broad brush planes, textured outlines and warm-cool light. Useful for illustrated action, adventure scenes and atmospheric environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2922877_3307181.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2922877?modelVersionId=3307181",
-			"model_id": 2922877,
-			"version_id": 3307181,
-			"file_id": 3192316,
-			"name": "KreaFresh",
-			"filename": "KreaFresh.safetensors",
-			"sha256": "1dab57dbde03ace4425c4a80c6b32b21c97b69173369dfd69663fa89caead810"
-		}
-	},
-	{
-		"id": "leonid",
-		"name": "Leonid · comic storybook caricature",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["caricature", "storybook", "humor", "animals", "ink", "watercolor"],
-		"description": "Humorous storybook caricature with oversized features, scratchy ink and soft painted color. Useful for expressive animal characters and comic vignettes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2939581_3327934.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2939581?modelVersionId=3327934",
-			"model_id": 2939581,
-			"version_id": 3327934,
-			"file_id": 3213851,
-			"name": "KreaLeonid",
-			"filename": "KreaLeonid.safetensors",
-			"sha256": "5be0d4fa7f02fcbb121ffc21fafcc1c15270dceee8fe2219c22fe3f5a19bda18"
-		}
-	},
-	{
-		"id": "durall",
-		"name": "Durall · ornate fantasy illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["fantasy", "illustration", "ornamental", "ink", "character-design", "parchment"],
-		"description": "Ornate fantasy illustration with fine ink contours, aged paper and restrained gold or red accents. Useful for role-playing characters and decorative story-world design.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2997025_3399207.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2997025?modelVersionId=3399207",
-			"model_id": 2997025,
-			"version_id": 3399207,
-			"file_id": 3289564,
-			"name": "KreaDurall",
-			"filename": "KreaDurall.safetensors",
-			"sha256": "bacdf1bae9dc217bb3bc5f97b9640b602acb79a67d6db8d5915f0e3ebe4e13fe"
-		}
-	},
-	{
-		"id": "warhammer",
-		"name": "Warhammer · gritty painted worlds",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["concept-art", "gritty", "science-fiction", "fantasy", "brushwork", "environment"],
-		"description": "Gritty concept art with rough silhouettes, heavy painted masses and weathered dark or cream grounds. Useful for bleak fantasy worlds and science-fiction environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2920588_3304429.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2920588?modelVersionId=3304429",
-			"model_id": 2920588,
-			"version_id": 3304429,
-			"file_id": 3189490,
-			"name": "KreaWarhammer",
-			"filename": "KreaWarhammer.safetensors",
-			"sha256": "10d562d19ea03aed12b30cb99b45c8ea85113984d6ce8d72a21e5a02f616578a"
-		}
-	},
-	{
-		"id": "lisbeth",
-		"name": "Lisbeth · gentle illustrated stories",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["storybook", "watercolor", "ink", "muted", "figurative", "vintage"],
-		"description": "Gentle storybook illustration with fine outlines, pale watercolor and softly aged backgrounds. Useful for quiet social scenes, old-fashioned travel and intimate narratives.",
-		"triggers": [],
-		"filename": "krea2_civitai_2908957_3290105.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2908957?modelVersionId=3290105",
-			"model_id": 2908957,
-			"version_id": 3290105,
-			"file_id": 3174590,
-			"name": "KreaLisbeth",
-			"filename": "KreaLisbeth.safetensors",
-			"sha256": "502f5d0ce4ef8ba50a9934755e9de93abe3e05115840e789e47c73d0d8761a24"
-		}
-	},
-	{
-		"id": "live-action-pulp",
-		"name": "Live Action Pulp · theatrical cinema",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["cinematic", "pulp", "retro", "film-still", "dramatic-light", "costume"],
-		"description": "Theatrical live-action pulp imagery with strong colored light, hard shadows and conspicuous costumes. Useful for retro adventure, detective and thriller film stills.",
-		"triggers": ["L4PU1P"],
-		"filename": "krea2_civitai_2864155_3235622.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2864155?modelVersionId=3235622",
-			"model_id": 2864155,
-			"version_id": 3235622,
-			"file_id": 3118019,
-			"name": "[Krea2] - Live Action Pulp",
-			"filename": "Live_Action_Pulp_v1.safetensors",
-			"sha256": "fea05a6dea7a6e0e6b0e817b3d8830c65fd690f77c7aae8fc138f7e85bb941b2"
-		}
-	},
-	{
-		"id": "fineart",
-		"name": "FineArt · geometric decorative paint",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "geometric", "decorative", "color-blocks", "mosaic", "abstract"],
-		"description": "Decorative painting built from mosaic-like planes, circles and graphic color blocks. Useful for geometric landscapes, patterned nature and stylized art prints.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2833157_3197181.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2833157?modelVersionId=3197181",
-			"model_id": 2833157,
-			"version_id": 3197181,
-			"file_id": 3078238,
-			"name": "KreaFineArt",
-			"filename": "KreaFineArt_E10.safetensors",
-			"sha256": "e1447f0bcdf5e9046bde2118eaf7862fa66f63438da2e13ad27439901f9566f4"
-		}
-	},
-	{
-		"id": "zenless-zone-zero",
-		"name": "Zenless Zone Zero · game illustration",
-		"strength": 1.5,
-		"kind": "style",
-		"tags": ["anime", "game-art", "cel-shading", "character-design", "stylized", "digital"],
-		"description": "Polished anime game illustration with clean shapes, smooth cel-like shading and bright controlled color. Useful for stylized character designs and detailed costumes.",
-		"triggers": ["3Zgame"],
-		"filename": "krea2_civitai_2827819_3190587.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2827819?modelVersionId=3190587",
-			"model_id": 2827819,
-			"version_id": 3190587,
-			"file_id": 3071303,
-			"name": "【Krea2-style】绝区零/Zenless Zone Zero",
-			"filename": "绝区零风格.safetensors",
-			"sha256": "29dc3830f95b13d3793782b7545337775bfd5ebf86006bd570eef0ae8f02b251"
-		}
-	},
-	{
-		"id": "herouard",
-		"name": "Hérouard · vintage painted figures",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "vintage", "figurative", "ink", "parchment", "ornamental"],
-		"description": "Vintage figurative illustration with fine contours, warm aged paper and detailed clothing. Useful for period portraits and ornamental narrative scenes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_3008064_3413261.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3008064?modelVersionId=3413261",
-			"model_id": 3008064,
-			"version_id": 3413261,
-			"file_id": 3305754,
-			"name": "KreaHérouard",
-			"filename": "KreaHérouard.safetensors",
-			"sha256": "e8d23161b52b96296a544fb7496453132408b5535ea72f207d6ed40d8d59506b"
-		}
-	},
-	{
-		"id": "hogg",
-		"name": "Hogg · illustrative adventure worlds",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "concept-art", "adventure", "ink", "environment", "watercolor"],
-		"description": "Adventure illustration with readable ink contours, broken painted edges and muted earthy colors. Useful for character concepts and coherent illustrated environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_3001211_3404434.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/3001211?modelVersionId=3404434",
-			"model_id": 3001211,
-			"version_id": 3404434,
-			"file_id": 3295619,
-			"name": "KreaHogg",
-			"filename": "KreaHogg.safetensors",
-			"sha256": "858eaadacdb71fbf8a11ba61993e460ac1fc07c77ac7c81ff043197a674c3d9d"
-		}
-	},
-	{
-		"id": "andrea",
-		"name": "Andrea · etched monochrome forms",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["monochrome", "ink", "hatching", "etching", "architecture", "minimal", "texture"],
-		"description": "Monochrome etched rendering with dense parallel marks, flowing hatching and open cream backgrounds. Useful for graphic landscapes, architecture and sculpted natural forms.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2888389_3265309.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2888389?modelVersionId=3265309",
-			"model_id": 2888389,
-			"version_id": 3265309,
-			"file_id": 3148948,
-			"name": "KreaAndrea",
-			"filename": "KreaAndrea.safetensors",
-			"sha256": "e49e68348c0d2e2bf5f15cfffcf1f629de4149d95b7221d38a14924d6321213b"
-		}
-	},
-	{
-		"id": "marvel-cmyk-1980s",
-		"name": "1980s comics · flat CMYK color",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["comic", "retro", "1980s", "cmyk", "flat-color", "ink", "limited-palette"],
-		"description": "1980s printed-comic styling with strong black inks, flat CMYK colors and clearly separated shapes. Useful for retro comic panels and limited-palette character art.",
-		"triggers": ["E_P_P_S, flat color"],
-		"filename": "krea2_civitai_2836761_3201735.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2836761?modelVersionId=3201735",
-			"model_id": 2836761,
-			"version_id": 3201735,
-			"file_id": 3085813,
-			"name": "[Krea 2] 1980s Marvel CMYK “four color” comics style / 1980年代アメコミの作風",
-			"filename": "Krea21980sMarvelComicsStyle.safetensors",
-			"sha256": "2526836797603165b75861b77c83727ff3452b290ab8cddebb66c2e37b137e26"
-		}
-	},
-	{
-		"id": "loisel",
-		"name": "Loisel · finely inked story scenes",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "comic", "ink", "storybook", "landscape", "vintage"],
-		"description": "Finely inked narrative illustration with textured paint, gentle exaggeration and dense environmental detail. Useful for story scenes and atmospheric illustrated landscapes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2959035_3352091.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2959035?modelVersionId=3352091",
-			"model_id": 2959035,
-			"version_id": 3352091,
-			"file_id": 3239343,
-			"name": "KreaLoisel",
-			"filename": "KreaLoisel.safetensors",
-			"sha256": "8c91745865ca424d025791433857f43171f62dd4969a8cce667ec6c6699c24bb"
-		}
-	},
-	{
-		"id": "sam",
-		"name": "Sam · whimsical decorative scenes",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["storybook", "naive", "decorative", "geometric", "whimsical", "muted"],
-		"description": "Whimsical decorative illustration with rounded trees, simplified buildings and patterned color planes. Useful for gentle storybook scenes and naive landscape prints.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2819847_3180823.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2819847?modelVersionId=3180823",
-			"model_id": 2819847,
-			"version_id": 3180823,
-			"file_id": 3061379,
-			"name": "KreaSam",
-			"filename": "KreaSam_E10.safetensors",
-			"sha256": "d48ab4b79a462bf413e4ba856bdb32485e142795622ac7df2ace6d9524b8245b"
-		}
-	},
-	{
-		"id": "birault",
-		"name": "Birault · characterful painted vignettes",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "character-design", "brushwork", "interior", "fantasy", "ink"],
-		"description": "Character-led illustration with confident contours, warm painted shading and clearly drawn props. Useful for expressive fantasy vignettes and detailed interiors.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2993466_3394690.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2993466?modelVersionId=3394690",
-			"model_id": 2993466,
-			"version_id": 3394690,
-			"file_id": 3284480,
-			"name": "KreaBirault",
-			"filename": "KreaBirault.safetensors",
-			"sha256": "b1ac7fe4c95979d8b2253f7635684183e7515c9cca2809f8a2a86be3b53f16cb"
-		}
-	},
-	{
-		"id": "watercolor-bradhamel",
-		"name": "Watercolor · scenic broken washes",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["watercolor", "painting", "landscape", "architecture", "brushwork", "light"],
-		"description": "Scenic watercolor with irregular wash edges, exposed paper and selective architectural detail. Useful for recognizable places with a loose, visibly wet painted surface.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2869084_3241467.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2869084?modelVersionId=3241467",
-			"model_id": 2869084,
-			"version_id": 3241467,
-			"file_id": 3124057,
-			"name": "KreaWatercolor",
-			"filename": "KreaWatercolor_E10.safetensors",
-			"sha256": "2cff5aff1057511ac998fde270c19dcd0fea5ceff1a6e6b213d531a054c00e87"
-		}
-	},
-	{
-		"id": "kelogsloops",
-		"name": "Kelogsloops · flowing fantasy illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["fantasy", "illustration", "watercolor", "flowing", "muted", "adventure"],
-		"description": "Flowing fantasy illustration with long contours, pooled watercolor and pale atmospheric color. Useful for lyrical adventure scenes and carefully drawn focal figures.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2946623_3336703.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2946623?modelVersionId=3336703",
-			"model_id": 2946623,
-			"version_id": 3336703,
-			"file_id": 3223204,
-			"name": "KreaKelogsloops",
-			"filename": "KreaKelogsloops.safetensors",
-			"sha256": "d4d8d5dd25fdaef48105553f7f73b80f6adbc93c15a8e9a9a510536f84775269"
-		}
-	},
-	{
-		"id": "lois",
-		"name": "Lois · luminous digital painting",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["digital-painting", "light", "landscape", "atmospheric", "sunset", "soft"],
-		"description": "Luminous digital painting with softly modeled forms, deep blue shadows and warm reflected light. Useful for dramatic skies, glowing landscapes and expressive atmosphere.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2967803_3362773.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2967803?modelVersionId=3362773",
-			"model_id": 2967803,
-			"version_id": 3362773,
-			"file_id": 3250826,
-			"name": "KreaLois",
-			"filename": "KreaLois.safetensors",
-			"sha256": "36d49e85b66ae17a2ec06b980d7371ce6113e521231d463692cea49e676ff12d"
-		}
-	},
-	{
-		"id": "dmitriev",
-		"name": "Dmitriev · inked narrative illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "ink", "storytelling", "muted", "figurative", "landscape"],
-		"description": "Narrative illustration with economical dark lines, muted paint and clear silhouettes. Useful for readable character scenes and restrained illustrated environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2972142_3368171.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2972142?modelVersionId=3368171",
-			"model_id": 2972142,
-			"version_id": 3368171,
-			"file_id": 3256218,
-			"name": "KreaDmitriev",
-			"filename": "KreaDmitriev.safetensors",
-			"sha256": "ad46b8c1c6173fe110ba9bb7eb870e6a03d47d147a4956717a138fb1fba557ae"
-		}
-	},
-	{
-		"id": "fortiche",
-		"name": "Fortiche · sculpted painted concept art",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["concept-art", "character-design", "painterly", "three-dimensional", "fantasy", "dramatic"],
-		"description": "Dimensional painted characters with angular shapes, detailed materials and sculpted faces. Useful for polished fantasy concept art, armor and elaborate clothing.",
-		"triggers": [],
-		"filename": "krea2_civitai_2944196_3333642.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2944196?modelVersionId=3333642",
-			"model_id": 2944196,
-			"version_id": 3333642,
-			"file_id": 3220005,
-			"name": "KreaFortiche",
-			"filename": "KreaFortiche.safetensors",
-			"sha256": "b1d887d2824195f19cb4f66be3780ee381177523abf254790d01f2bc89f8eb96"
-		}
-	},
-	{
-		"id": "brufal",
-		"name": "Brufal · painterly naturalism",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "naturalistic", "landscape", "animals", "soft-light", "texture"],
-		"description": "Naturalistic painting with atmospheric detail, softened contours and restrained texture. Useful for believable animals and landscapes with a visibly painted finish.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2830328_3193662.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2830328?modelVersionId=3193662",
-			"model_id": 2830328,
-			"version_id": 3193662,
-			"file_id": 3074486,
-			"name": "KreaBrufal",
-			"filename": "KreaBrufal_E10.safetensors",
-			"sha256": "840e4e11eaa1bb5ea8d4ad5ad3a84600fc2b7d94fa169d58d526a6c1977db7ba"
-		}
-	},
-	{
-		"id": "vallee",
-		"name": "Vallée · warm illustrative painting",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "illustration", "vintage", "still-life", "figurative", "brushwork"],
-		"description": "Warm illustrative painting with visible strokes, shaped light and softly defined objects. Useful for vintage interiors, still life and traditional narrative scenes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2951287_3342550.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2951287?modelVersionId=3342550",
-			"model_id": 2951287,
-			"version_id": 3342550,
-			"file_id": 3229298,
-			"name": "KreaVallée",
-			"filename": "KreaVallée.safetensors",
-			"sha256": "05f5b98f2d97cd59bea7f86a2b5e521b74cd7fb711bc434677e3931a19dd16dc"
-		}
-	},
-	{
-		"id": "wetbrush",
-		"name": "Wetbrush · expressive wet paint",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["watercolor", "painting", "wet-brush", "figurative", "architecture", "brushwork"],
-		"description": "Expressive wet paint with fluid shadows, irregular edges and bright reserved highlights. Useful for energetic watercolor scenes and deliberately unfinished portraits.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2927598_3312999.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2927598?modelVersionId=3312999",
-			"model_id": 2927598,
-			"version_id": 3312999,
-			"file_id": 3198301,
-			"name": "KreaWetbrush",
-			"filename": "KreaWetbrush.safetensors",
-			"sha256": "4bd9d7b934d5afe49cc49ba718e6e88cdf988811ba3391005e54e960067df17c"
-		}
-	},
-	{
-		"id": "qingju-anime",
-		"name": "Qingju · restrained watercolor anime",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "watercolor", "muted", "cool-colors", "delicate", "linework", "portrait"],
-		"description": "Quiet anime portraits with delicate contours, cool muted colors and lightly textured fills. Useful for restrained character illustration with fine lace, ribbons and accessories.",
-		"triggers": [],
-		"filename": "krea2_civitai_2729291_3068118.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2729291?modelVersionId=3068118",
-			"model_id": 2729291,
-			"version_id": 3068118,
-			"file_id": 2946856,
-			"name": "krea2-青桔动漫风",
-			"filename": "K2动漫.safetensors",
-			"sha256": "d17683846d6cdb9f83ab95f04ded188a2d278571872f87d8b344804357204dd4"
-		}
-	},
-	{
-		"id": "aesthetic",
-		"name": "Aesthetic · anime and digital-art mix",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "digital-painting", "atmospheric", "illustration", "soft-light", "cinematic"],
-		"description": "A broad anime and digital-painting aesthetic with soft character drawing, environmental depth and atmospheric light. Useful for general illustrated scenes.",
-		"triggers": [],
-		"filename": "krea2_civitai_2727042_3159515.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2727042?modelVersionId=3159515",
-			"model_id": 2727042,
-			"version_id": 3159515,
-			"file_id": 3040016,
-			"name": "Krea2-Aesthetic",
-			"filename": "Krea2-Art2_c2-st8000.safetensors",
-			"sha256": "72fc0e8ceb01401560678311794c3c101d3b607e7491190cddbeb225bc0a7c59"
-		}
-	},
-	{
-		"id": "japanime",
-		"name": "JapAnime · painted animation worlds",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "animation", "illustration", "environment", "watercolor", "background-art"],
-		"description": "Painted animation-style worlds with simplified contours, soft color texture and detailed scenic backgrounds. Useful for animation backgrounds and illustrated travel or adventure.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2860628_3231317.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2860628?modelVersionId=3231317",
-			"model_id": 2860628,
-			"version_id": 3231317,
-			"file_id": 3113676,
-			"name": "KreaJapAnime",
-			"filename": "KreaJapAnime_E10.safetensors",
-			"sha256": "c87f52d6c3b715c476c03345c5a449c7f2ec5f96ac0c3d29e7f5fba910377110"
-		}
-	},
-	{
-		"id": "watt",
-		"name": "Watt · loose detailed illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "concept-art", "sketch", "watercolor", "portrait", "architecture"],
-		"description": "Loose detailed illustration with wiry sketch contours, broken paint and muted natural color. Useful for observational portraits, architecture and adventure concept art.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2867237_3239284.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2867237?modelVersionId=3239284",
-			"model_id": 2867237,
-			"version_id": 3239284,
-			"file_id": 3121816,
-			"name": "KreaWatt",
-			"filename": "KreaWatt.safetensors",
-			"sha256": "e9e1b14ebf2f21a1c238aa8e372d026a61e352b58dea20839df3cd78df5f038b"
-		}
-	},
-	{
-		"id": "cassandra",
-		"name": "Cassandra · clean narrative drawing",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "comic", "linework", "flat-color", "figurative", "vintage"],
-		"description": "Clean narrative drawing with thin outlines, mostly flat colors and expressive simplified figures. Useful for character acting and readable illustrated scenes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2917921_3301159.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2917921?modelVersionId=3301159",
-			"model_id": 2917921,
-			"version_id": 3301159,
-			"file_id": 3186204,
-			"name": "KreaCassandra",
-			"filename": "KreaCassandra.safetensors",
-			"sha256": "11facf8aaefdd718a4ea6b430f08604ce7ed9ac7825b6c5c7e90ba0c7e169356"
-		}
-	},
-	{
-		"id": "helgeson",
-		"name": "Helgeson · expressive graphic caricature",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["caricature", "illustration", "comic", "expressive", "character-design", "ink"],
-		"description": "Expressive caricature with exaggerated features, confident contours and controlled painted shading. Useful for comic portraits and emphatic character acting.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2835227_3199741.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2835227?modelVersionId=3199741",
-			"model_id": 2835227,
-			"version_id": 3199741,
-			"file_id": 3080932,
-			"name": "KreaHelgeson",
-			"filename": "KreaHelgeson_E10.safetensors",
-			"sha256": "ca8db9dfa50910d218695dc63cdaf3cf8bffac9a7a78273e68f35503a0801112"
-		}
-	},
-	{
-		"id": "mcginnis",
-		"name": "McGinnis · vintage editorial illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "vintage", "editorial", "figurative", "painting", "muted"],
-		"description": "Vintage editorial painting with economical shapes, muted colors and open paper texture. Useful for mid-century magazine scenes, fashion-like figures and period settings.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2925902_3310874.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2925902?modelVersionId=3310874",
-			"model_id": 2925902,
-			"version_id": 3310874,
-			"file_id": 3196160,
-			"name": "KreaMcGinnis",
-			"filename": "KreaMcGinnis.safetensors",
-			"sha256": "181650fb28a7ae102d2561e54985e68f8657bb6931d0672d01456c77859fbbb3"
-		}
-	},
-	{
-		"id": "wood",
-		"name": "Wood · rough scenic painting",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["painting", "brushwork", "architecture", "interior", "landscape", "muted"],
-		"description": "Rough scenic painting with broken color blocks, sketch accents and earthy neutrals. Useful for weathered urban scenes, interiors and canal landscapes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2863718_3235102.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2863718?modelVersionId=3235102",
-			"model_id": 2863718,
-			"version_id": 3235102,
-			"file_id": 3117512,
-			"name": "KreaWood",
-			"filename": "KreaWood_E10.safetensors",
-			"sha256": "49aa62336a44d1955a02788cc154bbfbe5ec97113344d62c0ca8e5f07b1e802a"
-		}
-	},
-	{
-		"id": "tactics",
-		"name": "Tactics · graphite fantasy characters",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["fantasy", "jrpg", "character-design", "graphite", "hatching", "traditional-media"],
-		"description": "Fantasy role-playing characters with graphite outlines, visible hatching and subdued color. Useful for standing character designs with detailed clothing and equipment.",
-		"triggers": ["kre4-t4ctics"],
-		"filename": "krea2_civitai_2972691_3368858.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2972691?modelVersionId=3368858",
-			"model_id": 2972691,
-			"version_id": 3368858,
-			"file_id": 3260114,
-			"name": "Krea Tactics: An FFT-Adjacent LoRA",
-			"filename": "KREA TACTICS V1.safetensors",
-			"sha256": "ae498b6062b63919053cbe9ed293301c22871045bb7627e4c456fba4953b2740"
-		}
-	},
-	{
-		"id": "draw",
-		"name": "Draw · clean painted illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "painting", "clean-contours", "landscape", "animals", "figurative"],
-		"description": "Clean illustrative rendering with controlled outlines, soft painted color and simplified forms. Useful for general character, animal and landscape illustration.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2792657_3235426.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2792657?modelVersionId=3235426",
-			"model_id": 2792657,
-			"version_id": 3235426,
-			"file_id": 3117852,
-			"name": "KreaDraw",
-			"filename": "KreaDraw_V2_E10.safetensors",
-			"sha256": "d14d5e5a7a0299e9c20741a8dce17de9db5d735f979201a3504c30822ac49de4"
-		}
-	},
-	{
-		"id": "piotrowiak",
-		"name": "Piotrowiak · delicate textured fantasy",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "fantasy", "ink", "parchment", "architecture", "ornamental"],
-		"description": "Delicate fantasy illustration with fine dark lines, weathered paper and intricate mechanical or architectural detail. Useful for richly drawn imaginative worlds.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2965741_3360353.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2965741?modelVersionId=3360353",
-			"model_id": 2965741,
-			"version_id": 3360353,
-			"file_id": 3248078,
-			"name": "KreaPiotrowiak",
-			"filename": "KreaPiotrowiak.safetensors",
-			"sha256": "2ce4c2985fe8368e8e919c0aa9b3eebd11ee3d6f0132eb818b4fec9abf5a14f7"
-		}
-	},
-	{
-		"id": "molino",
-		"name": "Molino · vintage dramatic illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "vintage", "editorial", "action", "narrative", "painting"],
-		"description": "Vintage dramatic illustration with realistic figure construction, lively action and confident painted detail. Useful for mid-century magazine scenes and illustrated storytelling.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2885696_3261946.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2885696?modelVersionId=3261946",
-			"model_id": 2885696,
-			"version_id": 3261946,
-			"file_id": 3145354,
-			"name": "KreaMolino",
-			"filename": "KreaMolino.safetensors",
-			"sha256": "3c3890949b0268fd52f6ed2e017e30e3287c438a91d3e658b4d130ae926d68a7"
-		}
-	},
-	{
-		"id": "roma",
-		"name": "Roma · cinematic graphic illustration",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "cinematic", "graphic", "dramatic-light", "muted", "painting"],
-		"description": "Cinematic graphic illustration with sculpted shadows, limited detail and strong warm-cool light. Useful for dramatic scenes with clear masses and controlled painted texture.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2751356_3095325.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2751356?modelVersionId=3095325",
-			"model_id": 2751356,
-			"version_id": 3095325,
-			"file_id": 2974887,
-			"name": "KreaRoma",
-			"filename": "Romain_Bonnet_E10.safetensors",
-			"sha256": "6edc48b6e420767fb6dd58c34b47fe9d71cf31fde6c4399b7cc586ffdb96c99a"
-		}
-	},
-	{
-		"id": "illustrator",
-		"name": "Illustrator · architectural scene drawing",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "architecture", "watercolor", "ink", "travel", "environment"],
-		"description": "Architectural illustration with fine sketch contours, translucent paint and selective detail. Useful for location-driven images, travel scenes and hand-rendered streets.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2759107_3283617.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2759107?modelVersionId=3283617",
-			"model_id": 2759107,
-			"version_id": 3283617,
-			"file_id": 3167864,
-			"name": "KreaIllustrator",
-			"filename": "KreaIllustrator_v2.safetensors",
-			"sha256": "3d614a7032c3f904e3182a793a97e656825a387487c565e90d4f66e2f9c4c0a9"
-		}
-	},
-	{
-		"id": "rella",
-		"name": "Rella · airy graphic anime",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "illustration", "airy", "pale-colors", "graphic", "character-design"],
-		"description": "Airy anime illustration with pale blue-gray light, angular graphic accents and fine clothing detail. Useful for clean character compositions with extensive pale space.",
-		"triggers": [],
-		"filename": "krea2_civitai_2752705_3096998.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2752705?modelVersionId=3096998",
-			"model_id": 2752705,
-			"version_id": 3096998,
-			"file_id": 2976590,
-			"name": "Krea2 Rella Style",
-			"filename": "Krea2Rella_c1-st8000.safetensors",
-			"sha256": "3b5b0876a68f88f5d0a5d8ae597af0c55dcf842b71917d7282c54aae83aa820c"
-		}
-	},
-	{
-		"id": "factory",
-		"name": "Factory · painterly narrative design",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["illustration", "concept-art", "character-design", "brushwork", "narrative", "environment"],
-		"description": "Painterly narrative illustration with crisp focal drawing, broad simplified shapes and economical brush marks. Useful for expressive characters and adventure environments.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2765417_3365684.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2765417?modelVersionId=3365684",
-			"model_id": 2765417,
-			"version_id": 3365684,
-			"file_id": 3253620,
-			"name": "KreaFactory",
-			"filename": "KreaFactory_v2.safetensors",
-			"sha256": "94849d52bc0b9868b470c87664815df8c37ca4abbd821d28a90a76b8daae538c"
-		}
-	},
-	{
-		"id": "sketching",
-		"name": "Sketching · hatched line and color",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["sketch", "hatching", "linework", "illustration", "portrait", "architecture"],
-		"description": "Hatched sketch illustration with visible parallel strokes, crisp contours and selective color washes. Useful for detailed portraits and architectural drawings.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2817577_3316359.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2817577?modelVersionId=3316359",
-			"model_id": 2817577,
-			"version_id": 3316359,
-			"file_id": 3201846,
-			"name": "KreaSketching",
-			"filename": "KreaSketching_V2c.safetensors",
-			"sha256": "0d324e5910d1d7453e91eee8f7935b95b5184d7bd06610671c91140077303323"
-		}
-	},
-	{
-		"id": "alex",
-		"name": "Alex · graphic adventure scenes",
-		"strength": 0.8,
-		"kind": "style",
-		"tags": ["illustration", "comic", "adventure", "environment", "graphic", "flat-color"],
-		"description": "Graphic adventure illustration with strong shadow shapes, simplified color planes and economical contours. Useful for dynamic scenes and clear character silhouettes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2771387_3120290.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2771387?modelVersionId=3120290",
-			"model_id": 2771387,
-			"version_id": 3120290,
-			"file_id": 3000597,
-			"name": "KreaAlex",
-			"filename": "KreaAlex_E10.safetensors",
-			"sha256": "42696b823cb5e44c1daf4fca022da2ea9980326a4b3a826b95536ffc29823383"
-		}
-	},
-	{
-		"id": "comics",
-		"name": "Comics · painterly story panels",
-		"strength": 0.8,
-		"kind": "style",
-		"tags": ["comic", "illustration", "brushwork", "environment", "ink", "atmospheric"],
-		"description": "Painterly comic illustration with dark sketch contours, broken color and atmospheric environmental detail. Useful for textured story panels and illustrated landscapes.",
-		"triggers": ["Bradhamel art style"],
-		"filename": "krea2_civitai_2597963_3428682.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2597963?modelVersionId=3428682",
-			"model_id": 2597963,
-			"version_id": 3428682,
-			"file_id": 3324091,
-			"name": "KreaComics",
-			"filename": "KreaComics_V2.safetensors",
-			"sha256": "c3c878a7f6565ffd23663a73416e76a7263b72303721af63bf7b96b0f79af9ed"
-		}
-	},
-	{
-		"id": "illustria-anime-01",
-		"name": "Illustria Anime 01 · dimensional anime",
-		"strength": 1,
-		"kind": "style",
-		"tags": ["anime", "2.5d", "digital-painting", "game-art", "character-design", "environment"],
-		"description": "Dimensional anime digital painting with smooth shading, bright light and polished fantasy detail. Useful for full-body characters and equally stylized environments.",
-		"triggers": ["anime style digital painting"],
-		"filename": "krea2_civitai_2174309_3072531_comfy.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/2174309?modelVersionId=3072531",
-			"model_id": 2174309,
-			"version_id": 3072531,
-			"file_id": 2951481,
-			"name": "Krea2+Qwen2511+Z-Image Illustria Anime 01",
-			"filename": "k2-illustria3_000000400.safetensors",
-			"sha256": "638be9ada15657f217bfe8049f937a4d75646c63d7dd89be155c19abab1df206",
-			"converted_sha256": "b0b306e0aa4e468759ea729c92cee3eb5353ea424e80fed6bb18605a001192b1",
-			"conversion": "Rename 256 AI Toolkit DoRA magnitude keys to native dora_scale; tensor payload unchanged."
-		}
-	},
-	{
-		"id": "vividly-surreal",
-		"name": "Vividly Surreal · intricate imaginative detail",
-		"strength": 0.5,
-		"kind": "style",
-		"tags": ["surreal", "detailed", "illustration", "texture", "vivid", "bioluminescent", "fantasy"],
-		"description": "Intricate imaginative rendering with rich colors, elaborate surfaces and luminous ornamental motifs. Useful for surreal portraits, bioluminescent worlds and densely designed fantasy subjects.",
-		"triggers": [],
-		"filename": "krea2_civitai_930804_3147918.safetensors",
-		"pipeline": "krea2",
-		"source": {
-			"url": "https://civitai.com/models/930804?modelVersionId=3147918",
-			"model_id": 930804,
-			"version_id": 3147918,
-			"file_id": 3028608,
-			"name": "Krea2 / Flux - Vividly Surreal",
-			"filename": "Krea2VividlySurreal.safetensors",
-			"sha256": "7106916770584f0480bdebccc371ff00ec6c5a2434f6c128e1465e35ca4fa709"
-		}
-	}
+  {
+    "id": "realism-engine",
+    "name": "Realism Engine Krea2 v3.1",
+    "filename": "realism_engine_krea2_v3.1.safetensors",
+    "strength": 0.7,
+    "kind": "content",
+    "pipeline": "krea2",
+    "tags": [
+      "realism",
+      "detail"
+    ],
+    "description": "Adds photographic realism and fine surface detail. Useful for lifelike faces, skin and materials.",
+    "triggers": []
+  },
+  {
+    "id": "darkbrush",
+    "name": "Darkbrush · ink wash",
+    "filename": "krea2_darkbrush.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "ink",
+      "wash",
+      "monochrome",
+      "brushwork",
+      "silhouette",
+      "splatter"
+    ],
+    "description": "Monochrome ink wash with deep black masses, bleeding grays and expressive brush edges. Useful for dramatic silhouettes, movement and misty natural scenes.",
+    "triggers": [
+      "monochrome ink wash style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-darkbrush",
+      "repository": "krea/Krea-2-LoRA-darkbrush",
+      "revision": "af7645f3502694cfc9fd69b9c2dca113344df33d",
+      "filename": "darkbrush.safetensors",
+      "sha256": "f476ad1c0679bc6b14c815187e78a6ece43248f6d232faeccbfed0c4f37f36de"
+    }
+  },
+  {
+    "id": "dotmatrix",
+    "name": "Dotmatrix · stippling",
+    "filename": "krea2_dotmatrix.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "stippling",
+      "monochrome",
+      "engraving",
+      "dots",
+      "graphic",
+      "texture"
+    ],
+    "description": "Monochrome stippling with fine dense dots and carefully separated tones. Useful for engraved-looking figures and nature scenes with a granular graphic surface.",
+    "triggers": [
+      "Monochrome stippling style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-dotmatrix",
+      "repository": "krea/Krea-2-LoRA-dotmatrix",
+      "revision": "47f962a5690534f99a8341d37f10ea6322a0c34a",
+      "filename": "dotmatrix.safetensors",
+      "sha256": "805aa30d863347222485b9d3ce81642dbc70a73cebc95ab57219d98b878fceec"
+    }
+  },
+  {
+    "id": "kidsdrawing",
+    "name": "Kids Drawing · sketch",
+    "filename": "krea2_kidsdrawing.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "sketch",
+      "drawing",
+      "scribble",
+      "colored-pencil",
+      "naive",
+      "expressive"
+    ],
+    "description": "Expressive scribbled drawing with repeated rough contours, uneven hatching and colored-pencil-like fills. Useful for energetic sketchbook scenes and intentionally informal illustration.",
+    "triggers": [
+      "naive expressive sketch style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-kidsdrawing",
+      "repository": "krea/Krea-2-LoRA-kidsdrawing",
+      "revision": "0103d1c5f33d5b6d1c7226c879d5debc6d136121",
+      "filename": "kidsdrawing.safetensors",
+      "sha256": "8c1d45d204aeb4e34a7d9e16a7d473917592ba0048b03f4e03e037e3578ca500"
+    }
+  },
+  {
+    "id": "neondrip",
+    "name": "Neon Drip · abstract",
+    "filename": "krea2_neondrip.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "painting",
+      "impasto",
+      "abstract",
+      "texture",
+      "vivid",
+      "brushwork"
+    ],
+    "description": "Thick expressive paint with saturated colors, curved smears and roughly modeled forms. Useful when visible brush texture should dominate the subject and background.",
+    "triggers": [
+      "Textured abstract style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-neondrip",
+      "repository": "krea/Krea-2-LoRA-neondrip",
+      "revision": "27b1c13a6feb68fe9abc71dc3dbc813fe6af408c",
+      "filename": "neondrip.safetensors",
+      "sha256": "a779c14435949eabae9ce0bface4320cad6672ef3547e8489107e3498d65e871"
+    }
+  },
+  {
+    "id": "rainywindow",
+    "name": "Rainy Window",
+    "filename": "krea2_rainywindow.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "photography",
+      "rain",
+      "window",
+      "glass",
+      "refraction",
+      "blur",
+      "moody"
+    ],
+    "description": "A view through rain-covered glass, with droplets, rivulets and optical distortion. Useful when the scene should feel separated from the viewer by a wet window.",
+    "triggers": [
+      "rainy window style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-rainywindow",
+      "repository": "krea/Krea-2-LoRA-rainywindow",
+      "revision": "b071a8c4201655dcf175e9b5f8ab66db93525747",
+      "filename": "rainywindow.safetensors",
+      "sha256": "7063a6f15ec6112ad3c06d79097b2a30a3ea7d9072821cb36021010d55989fe5"
+    }
+  },
+  {
+    "id": "retroanime",
+    "name": "Retro Anime",
+    "filename": "krea2_retroanime.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "anime",
+      "retro",
+      "cel-shading",
+      "purple",
+      "ink",
+      "animation"
+    ],
+    "description": "Retro cel anime with dark contours, broad shadow shapes, painted backgrounds and a violet-purple palette. Useful for vintage action scenes and atmospheric animation frames.",
+    "triggers": [
+      "Purple retro anime style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-retroanime",
+      "repository": "krea/Krea-2-LoRA-retroanime",
+      "revision": "23336fcff3bac43028918a2df795fbb63fdc1ff3",
+      "filename": "retroanime.safetensors",
+      "sha256": "ca42107783d9e517c5d62cb9a9db9ab2ba4887d90e9dad97a9d1a7fe6ff14c56"
+    }
+  },
+  {
+    "id": "softwatercolor",
+    "name": "Soft Watercolor · Art Deco",
+    "filename": "krea2_softwatercolor.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "watercolor",
+      "art-deco",
+      "illustration",
+      "decorative",
+      "muted",
+      "poster"
+    ],
+    "description": "Decorative Art Deco watercolor with simplified shapes, rhythmic contours and muted blue, ocher and red. Useful for graceful figures, scenic prints and poster-like compositions.",
+    "triggers": [
+      "Art Deco watercolor style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-softwatercolor",
+      "repository": "krea/Krea-2-LoRA-softwatercolor",
+      "revision": "12ff680b14a869b0e72f225bbdb237ad244b6a94",
+      "filename": "softwatercolor.safetensors",
+      "sha256": "3805e8655f19fbcac116542685e3f78f3a642e8fbfb857b5352bb32a4b3d445a"
+    }
+  },
+  {
+    "id": "sunsetblur",
+    "name": "Sunset Blur",
+    "filename": "krea2_sunsetblur.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "photography",
+      "blur",
+      "motion",
+      "dreamy",
+      "warm-light",
+      "atmospheric"
+    ],
+    "description": "Dreamy photographic blur with warm highlights and smeared or doubled edges. Useful for impressionistic movement, hazy evenings and softly rendered portraits.",
+    "triggers": [
+      "ethereal motion blur style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-sunsetblur",
+      "repository": "krea/Krea-2-LoRA-sunsetblur",
+      "revision": "bbc39e05cb5b59f60b00d9cca027495d91f2e10a",
+      "filename": "sunsetblur.safetensors",
+      "sha256": "194abdd531ca190d32799f26ab5bab634aa5ba3f07b7a60ffb282657db8bf3a0"
+    }
+  },
+  {
+    "id": "vintagetarot",
+    "name": "Vintage Tarot",
+    "filename": "krea2_vintagetarot.safetensors",
+    "strength": 1,
+    "kind": "style",
+    "pipeline": "krea2",
+    "tags": [
+      "illustration",
+      "tarot",
+      "vintage",
+      "woodcut",
+      "flat-color",
+      "printed-paper"
+    ],
+    "description": "Vintage tarot illustration with thick contours, flat bounded colors and worn printed-paper texture. Useful for emblematic scenes, old cards and decorative storybook art.",
+    "triggers": [
+      "vintage tarot style"
+    ],
+    "source": {
+      "url": "https://huggingface.co/krea/Krea-2-LoRA-vintagetarot",
+      "repository": "krea/Krea-2-LoRA-vintagetarot",
+      "revision": "5fb7c2f1d6b7a8a35aca940dbe8c5c02ba85fb3f",
+      "filename": "vintagetarot.safetensors",
+      "sha256": "8cca96c56658fb3ac5269f9ef2245bd07cbf1b7a189f517c8763470bb1385f9f"
+    }
+  },
+  {
+    "id": "emotion-smirk",
+    "name": "Emotion Enhancer · smirk and grin",
+    "strength": 1,
+    "kind": "content",
+    "tags": [
+      "expression",
+      "emotion",
+      "smirk",
+      "grin",
+      "mischievous",
+      "confident"
+    ],
+    "description": "Adds sly smirks, mischievous smiles and broad expressive grins. Useful when faces look flat or emotionally neutral.",
+    "triggers": [],
+    "filename": "krea2_civitai_2758632_3105008.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2758632?modelVersionId=3105008",
+      "model_id": 2758632,
+      "version_id": 3105008,
+      "file_id": 2984804,
+      "name": "Krea 2 Emotion Enhancer",
+      "filename": "ImprovedEvilSmile_Krea2.safetensors",
+      "sha256": "fcea76050ec6f2550126404e73c856d1f7cadf20e4e4e921f44589496d9a3c82"
+    }
+  },
+  {
+    "id": "zhangxi",
+    "name": "ZhangXi · illustrated everyday scenes",
+    "strength": 0.85,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "painterly",
+      "travel",
+      "everyday-life",
+      "soft-colors",
+      "environment"
+    ],
+    "description": "Painterly narrative illustration with blocky brush edges, softly modeled faces and subdued natural colors. Useful for everyday moments, travel scenes and illustrated environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2773746_3123196.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2773746?modelVersionId=3123196",
+      "model_id": 2773746,
+      "version_id": 3123196,
+      "file_id": 3003612,
+      "name": "KreaZhangXi",
+      "filename": "KreaZhangXi_E10.safetensors",
+      "sha256": "609375de4f2727cc0cc6b343eadb02295b4c6648999be488eec76f325670bbb6"
+    }
+  },
+  {
+    "id": "cyborgs",
+    "name": "Cyborgs · organic machinery",
+    "strength": 1,
+    "kind": "content",
+    "tags": [
+      "cyborg",
+      "biomechanical",
+      "science-fiction",
+      "implants",
+      "robot",
+      "portrait"
+    ],
+    "description": "Integrates mechanical implants, exposed cabling and metallic components into organic anatomy. Useful for cyborg portraits and biomechanical character design.",
+    "triggers": [],
+    "filename": "krea2_civitai_2959182_3356488.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2959182?modelVersionId=3356488",
+      "model_id": 2959182,
+      "version_id": 3356488,
+      "file_id": 3244036,
+      "name": "krea-2 Cyborgs",
+      "filename": "krea-2_cyberbio_krea2_v1.2.safetensors",
+      "sha256": "50e648c68fbc124f6acb6e5b790304a9e3cbcbe9c57a71b8e995b5240097f604"
+    }
+  },
+  {
+    "id": "wator",
+    "name": "Wator · geometric painterly collage",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "geometric",
+      "collage",
+      "faceted",
+      "portrait",
+      "landscape",
+      "color-blocks"
+    ],
+    "description": "Painterly subjects broken into translucent geometric planes and layered color blocks. Useful for faceted portraits, collage-like landscapes and decorative art prints.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2842716_3209221.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2842716?modelVersionId=3209221",
+      "model_id": 2842716,
+      "version_id": 3209221,
+      "file_id": 3090854,
+      "name": "KreaWator",
+      "filename": "KreaWator_E10.safetensors",
+      "sha256": "099ae8b8a13b2501f26703dcf0015c5994e2e74c26d103257bae23938f38b5bd"
+    }
+  },
+  {
+    "id": "psycho",
+    "name": "Psycho · psychedelic retro anime",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "retro",
+      "psychedelic",
+      "neon",
+      "graphic",
+      "high-contrast",
+      "ink"
+    ],
+    "description": "Retro anime with dark graphic outlines, exaggerated eyes and saturated neon accents. Useful for intense character close-ups, psychedelic posters and dramatic color contrasts.",
+    "triggers": [
+      "k2psych"
+    ],
+    "filename": "krea2_civitai_2974740_3371376.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2974740?modelVersionId=3371376",
+      "model_id": 2974740,
+      "version_id": 3371376,
+      "file_id": 3259500,
+      "name": "Krea 2 | Psycho",
+      "filename": "krea2_psycho.safetensors",
+      "sha256": "6de16ade1c5a9392f713bcee8d3b2b19de2522abb92a4d0a2778da6b27fc3fde"
+    }
+  },
+  {
+    "id": "digital-sketch",
+    "name": "Digital sketch · concept draft",
+    "strength": 0.8,
+    "kind": "style",
+    "tags": [
+      "sketch",
+      "concept-art",
+      "monochrome",
+      "brushwork",
+      "linework",
+      "environment"
+    ],
+    "description": "Loose digital concept sketches with construction lines, broad gray brush blocks and unfinished edges. Useful for design drafts, storyboards and energetic studies.",
+    "triggers": [],
+    "filename": "krea2_civitai_2924758_3309494.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2924758?modelVersionId=3309494",
+      "model_id": 2924758,
+      "version_id": 3309494,
+      "file_id": 3194712,
+      "name": "Krea Sketch",
+      "filename": "Gritty_Krea_krea2_3282666_epoch_10.safetensors",
+      "sha256": "52719f05d5e9a82cb0562607ff42876a7d1dccabacc3ea2985c969a6969d6c66"
+    }
+  },
+  {
+    "id": "stock",
+    "name": "Stock · atmospheric painted scenes",
+    "strength": 0.75,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "watercolor",
+      "atmospheric",
+      "landscape",
+      "muted",
+      "environment"
+    ],
+    "description": "Atmospheric painted scenes with muted grays, soft mist and broken brush edges. Useful for moody landscapes, coastlines and illustrated environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_3022974_3432729.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3022974?modelVersionId=3432729",
+      "model_id": 3022974,
+      "version_id": 3432729,
+      "file_id": 3328988,
+      "name": "KreaStock",
+      "filename": "KreaStock.safetensors",
+      "sha256": "2887736c59a08b1ad1c815f9db01e3ce21219408b26cc7f637eacce17b989503"
+    }
+  },
+  {
+    "id": "papercraft",
+    "name": "Papercraft · folded cardstock",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "papercraft",
+      "origami",
+      "folded-paper",
+      "geometric",
+      "craft",
+      "layered",
+      "three-dimensional"
+    ],
+    "description": "Layered cardstock constructions with visible folds, scored edges and angular paper facets. Useful for paper sculptures, crafted dioramas and geometric illustration.",
+    "triggers": [
+      "papercraft style"
+    ],
+    "filename": "krea2_civitai_2804008_3161491.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2804008?modelVersionId=3161491",
+      "model_id": 2804008,
+      "version_id": 3161491,
+      "file_id": 3041849,
+      "name": "Krea2 Papercraft",
+      "filename": "krea2_papercraft_v1.safetensors",
+      "sha256": "ae61d17ac93e643393423ee1256c42b8bb895365e1ad61af8181481d3f78818a"
+    }
+  },
+  {
+    "id": "paint",
+    "name": "Paint · colorful decorative brushwork",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "gouache",
+      "decorative",
+      "color-blocks",
+      "architecture",
+      "night"
+    ],
+    "description": "Colorful decorative painting with rounded brush dabs, simplified buildings and patterned skies. Useful for lively travel prints and bold scenic illustration.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2981082_3379310.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2981082?modelVersionId=3379310",
+      "model_id": 2981082,
+      "version_id": 3379310,
+      "file_id": 3267844,
+      "name": "KreaPaint",
+      "filename": "KreaPaint.safetensors",
+      "sha256": "0ee651aa6069d481fc89e46a5d08fa22ff310d7ef4fa60fbdc50705446c829ab"
+    }
+  },
+  {
+    "id": "hadida",
+    "name": "Hadida · expressive painted figures",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "figurative",
+      "brushwork",
+      "storybook",
+      "warm",
+      "portrait"
+    ],
+    "description": "Expressive figurative painting with broad strokes, soft edges and earthy reds, browns and creams. Useful for warm narrative scenes and characterful storybook illustration.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2976982_3374190.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2976982?modelVersionId=3374190",
+      "model_id": 2976982,
+      "version_id": 3374190,
+      "file_id": 3262760,
+      "name": "KreaHadida",
+      "filename": "KreaHadida.safetensors",
+      "sha256": "a4ebfb199ba29a9422db3f306ce026c2c3968ca6a9e27b1b6e7095735910121d"
+    }
+  },
+  {
+    "id": "kawasaki",
+    "name": "Kawasaki · delicate ornamental fantasy",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "art-nouveau",
+      "ornamental",
+      "delicate",
+      "muted",
+      "fantasy"
+    ],
+    "description": "Delicate fantasy illustration with fine contours, pale parchment grounds and flowing ornamental shapes. Useful for intricate portraits and quiet, contemplative scenes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2972312_3368381.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2972312?modelVersionId=3368381",
+      "model_id": 2972312,
+      "version_id": 3368381,
+      "file_id": 3256426,
+      "name": "KreaKawasaki",
+      "filename": "KreaKawasaki.safetensors",
+      "sha256": "7388e68e83bef92f5d55614ade6f94c86b300b6c12ed4bd1cac3d1d79fef8e43"
+    }
+  },
+  {
+    "id": "odd",
+    "name": "Odd · crooked storybook characters",
+    "strength": 0.9,
+    "kind": "style",
+    "tags": [
+      "caricature",
+      "storybook",
+      "creatures",
+      "asymmetry",
+      "whimsical",
+      "gothic"
+    ],
+    "description": "Crooked storybook creatures with uneven eyes, elongated shapes and textured outlines. Useful for humorous goblins, odd animals and mildly eerie character design.",
+    "triggers": [],
+    "filename": "krea2_civitai_3003577_3407523.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3003577?modelVersionId=3407523",
+      "model_id": 3003577,
+      "version_id": 3407523,
+      "file_id": 3299150,
+      "name": "KreaOdd",
+      "filename": "KreaOdd_V1.safetensors",
+      "sha256": "6c61701fee24e718b5e6e13ac832f7ed9da52cf56cef3acda8739fc331b95c02"
+    }
+  },
+  {
+    "id": "kaiowa",
+    "name": "Kaiowa · textured adventure portraits",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "character-design",
+      "adventure",
+      "watercolor",
+      "ink",
+      "weathered"
+    ],
+    "description": "Fine ink contours, muted watercolor washes and worn-paper texture, with detailed costumes and props. Useful for adventure characters, steampunk designs and illustrated character sheets.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2988452_3388433.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2988452?modelVersionId=3388433",
+      "model_id": 2988452,
+      "version_id": 3388433,
+      "file_id": 3277493,
+      "name": "KreaKaiowa",
+      "filename": "KreaKaiowa.safetensors",
+      "sha256": "0914d321d5a6d044306a00c17d79e5cd83308bf3afba9fbfb91c56a40cd87c04"
+    }
+  },
+  {
+    "id": "trong",
+    "name": "Trong · calm faceted scenery",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "watercolor",
+      "landscape",
+      "faceted",
+      "muted",
+      "reflection"
+    ],
+    "description": "Calm scenic painting with simplified planes, chalky washes and muted blue-green distance. Useful for quiet landscapes, water reflections and restrained art prints.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2954612_3346692.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2954612?modelVersionId=3346692",
+      "model_id": 2954612,
+      "version_id": 3346692,
+      "file_id": 3233616,
+      "name": "KreaTrong",
+      "filename": "KreaTrong.safetensors",
+      "sha256": "9510eac28e84e3cf1f8f068d3ff3ba143c1fad440efd1bb7078d705337ee5750"
+    }
+  },
+  {
+    "id": "damos",
+    "name": "Damos · aged decorative illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "textured-paper",
+      "geometric",
+      "landscape",
+      "still-life",
+      "muted"
+    ],
+    "description": "Decorative illustration with aged paper, flattened depth and simplified geometric shapes. Useful for weathered landscape prints, still life and quiet compositions.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2882768_3258407.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2882768?modelVersionId=3258407",
+      "model_id": 2882768,
+      "version_id": 3258407,
+      "file_id": 3141648,
+      "name": "KreaDamos",
+      "filename": "KreaDamos.safetensors",
+      "sha256": "f134fec86450afbaab347885e58a18df272df2f071bd85513089f722965ec81c"
+    }
+  },
+  {
+    "id": "pixiv",
+    "name": "Pixiv · stylized anime linework",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "illustration",
+      "linework",
+      "character-design",
+      "stylized",
+      "color"
+    ],
+    "description": "Anime illustration with stylized linework, expressive eyes and detailed costumes. Useful for character portraits and illustrated fantasy scenes.",
+    "triggers": [
+      "anime style"
+    ],
+    "filename": "krea2_civitai_2757515_3102958.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2757515?modelVersionId=3102958",
+      "model_id": 2757515,
+      "version_id": 3102958,
+      "file_id": 2982782,
+      "name": "Krea 2 Pixiv",
+      "filename": "k2-pixiv-ai_000000225-lora.safetensors",
+      "sha256": "f02a3aaccae4e00ad2499058bb8e18f1f92603c4aba9724cf1f52aab07c781e5"
+    }
+  },
+  {
+    "id": "franscano",
+    "name": "FranScano · textured character illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "portrait",
+      "punk",
+      "ink",
+      "brushwork",
+      "textured"
+    ],
+    "description": "Textured character illustration mixing thin sketch lines with rough painted blocks and emphatic facial detail. Useful for personality-driven portraits and punk or editorial styling.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_3002786_3406439.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3002786?modelVersionId=3406439",
+      "model_id": 3002786,
+      "version_id": 3406439,
+      "file_id": 3297874,
+      "name": "KreaFranScano",
+      "filename": "KreaFranScano.safetensors",
+      "sha256": "48c454b63f62508a90396aae0bee90f7f28765b6edc794b8085e16abd82b4483"
+    }
+  },
+  {
+    "id": "nakata",
+    "name": "Nakata · painterly adventure concept art",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "concept-art",
+      "illustration",
+      "science-fiction",
+      "adventure",
+      "brushwork",
+      "ink"
+    ],
+    "description": "Painterly adventure concept art with economical contours, loose brush planes and detailed equipment. Useful for science-fiction characters and environmental storytelling.",
+    "triggers": [],
+    "filename": "krea2_civitai_2962690_3356571.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2962690?modelVersionId=3356571",
+      "model_id": 2962690,
+      "version_id": 3356571,
+      "file_id": 3244125,
+      "name": "KreaNakata",
+      "filename": "KreaNakata.safetensors",
+      "sha256": "b3fde10417cbcb10679f863a1694de515835b21904db3843af645fb39d23da24"
+    }
+  },
+  {
+    "id": "gaulke",
+    "name": "Gaulke · ornamental mixed media",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "mixed-media",
+      "ornamental",
+      "spirals",
+      "collage",
+      "illustration",
+      "texture"
+    ],
+    "description": "Ornamental mixed-media rendering with curving motifs, layered surfaces and patterned forms. Useful for decorative compositions and exploratory illustration.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2845387_3212574.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2845387?modelVersionId=3212574",
+      "model_id": 2845387,
+      "version_id": 3212574,
+      "file_id": 3094295,
+      "name": "KreaGaulke",
+      "filename": "KreaGaulke_E10.safetensors",
+      "sha256": "4369a5836f5ad2a07bac06a71620de2ff5893d6ec46408df43226faaba3f3a18"
+    }
+  },
+  {
+    "id": "richard",
+    "name": "Richard · expressive scenic brushwork",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "watercolor",
+      "ink",
+      "faceted",
+      "landscape",
+      "portrait"
+    ],
+    "description": "Expressive painting with broken brush marks, angular color planes and atmospheric washes. Useful for portraits and scenes shaped by light, weather and movement.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2906067_3286499.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2906067?modelVersionId=3286499",
+      "model_id": 2906067,
+      "version_id": 3286499,
+      "file_id": 3170830,
+      "name": "KreaRichard",
+      "filename": "KreaRichard.safetensors",
+      "sha256": "845b90d1b62912a9e1875a1f4df42913d57c655cb2ea61b7ed417ea9200ea68c"
+    }
+  },
+  {
+    "id": "petvzal-bokeh",
+    "name": "Petvzal · swirled and shaped bokeh",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "photography",
+      "bokeh",
+      "depth-of-field",
+      "optical",
+      "portrait",
+      "background"
+    ],
+    "description": "Dreamy lens-like background blur with swirling highlights and color shifts. Useful for soft photographic portraits. Add star_bokwh for star-shaped bokeh; hair color may also shift.",
+    "triggers": [
+      "petvzal85bokeh"
+    ],
+    "filename": "krea2_civitai_2799628_3156016.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2799628?modelVersionId=3156016",
+      "model_id": 2799628,
+      "version_id": 3156016,
+      "file_id": 3036833,
+      "name": "[Krea2 Turbo] Petvzal Bokeh Lora",
+      "filename": "hina_Krea2Turbo_petvzalBokeh_v1.0.safetensors",
+      "sha256": "f5ca63563010ac0950dfa2e8be908a923f91ae6c909cba3a4afa02b16cc47a56"
+    }
+  },
+  {
+    "id": "chiakiro",
+    "name": "Chiakiro · bold graphic paint",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "graphic",
+      "painting",
+      "red",
+      "teal",
+      "color-blocks",
+      "watercolor"
+    ],
+    "description": "Bold graphic illustration with clean silhouettes, textured fills and strong red, teal and cream contrasts. Useful for decorative art prints and clear focal shapes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2951476_3342776.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2951476?modelVersionId=3342776",
+      "model_id": 2951476,
+      "version_id": 3342776,
+      "file_id": 3229526,
+      "name": "KreaChiakiro",
+      "filename": "KreaChiakiro.safetensors",
+      "sha256": "55dfad2d43293811e76ded6c49e6c01cb496b13fb491135251500d64a578673f"
+    }
+  },
+  {
+    "id": "toon",
+    "name": "Toon · exaggerated cartoon characters",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "cartoon",
+      "caricature",
+      "character-design",
+      "comic",
+      "fantasy",
+      "expressive"
+    ],
+    "description": "Exaggerated cartoon characters with oversized heads, expressive eyes and sharp contours. Useful for humorous portraits, fantasy figures and emphatic character design.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2854940_3224356.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2854940?modelVersionId=3224356",
+      "model_id": 2854940,
+      "version_id": 3224356,
+      "file_id": 3106415,
+      "name": "KreaToon",
+      "filename": "KreaToon_E10.safetensors",
+      "sha256": "0fe257610118017bc176b3324c9f1a80e1878f93620cce988b690eac1d87fbf5"
+    }
+  },
+  {
+    "id": "wally",
+    "name": "Wally · muted painterly texture",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "earth-tones",
+      "texture",
+      "geometric",
+      "landscape",
+      "figurative"
+    ],
+    "description": "Muted painterly texture with thin contours and earthy gray-green, cream and ocher colors. Useful for subdued figurative scenes, landscapes and geometric art prints.",
+    "triggers": [],
+    "filename": "krea2_civitai_2975017_3371730.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2975017?modelVersionId=3371730",
+      "model_id": 2975017,
+      "version_id": 3371730,
+      "file_id": 3259956,
+      "name": "KreaWally",
+      "filename": "KreaWally.safetensors",
+      "sha256": "23384c0decef7a77aca338e1c0c4a5d2cc5ee1e8f7fadff6f6702628427c7dde"
+    }
+  },
+  {
+    "id": "chromanoir",
+    "name": "ChromaNoir · graphic angular portraits",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "portrait",
+      "graphic",
+      "faceted",
+      "ink",
+      "color-blocks",
+      "high-contrast"
+    ],
+    "description": "Angular portraits with bold dark masses, pale backgrounds and segmented color planes. Useful for striking editorial faces and graphic science-fiction character design.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2845108_3212211.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2845108?modelVersionId=3212211",
+      "model_id": 2845108,
+      "version_id": 3212211,
+      "file_id": 3093934,
+      "name": "KreaChromaNoir",
+      "filename": "KreaChromaNoir_E10.safetensors",
+      "sha256": "025a08c7a9b8020c2745b36afd805694e15d900fab5b04996b529e704d1d2919"
+    }
+  },
+  {
+    "id": "moon",
+    "name": "Moon · playful painted illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "watercolor",
+      "ink",
+      "storybook",
+      "decorative",
+      "whimsical"
+    ],
+    "description": "Playful painted illustration with loose ink accents, decorative color patches and open white space. Useful for whimsical characters and light storybook scenes.",
+    "triggers": [],
+    "filename": "krea2_civitai_3006205_3410893.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3006205?modelVersionId=3410893",
+      "model_id": 3006205,
+      "version_id": 3410893,
+      "file_id": 3303001,
+      "name": "KreaMoon",
+      "filename": "KreaMoon.safetensors",
+      "sha256": "0b41e77ac70e08a3c14e5f73386ec7592c9e7099a8e39edcb10dba93b86ef975"
+    }
+  },
+  {
+    "id": "fresh",
+    "name": "Fresh · lively narrative painting",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "narrative",
+      "brushwork",
+      "environment",
+      "adventure",
+      "cinematic"
+    ],
+    "description": "Lively narrative painting with broad brush planes, textured outlines and warm-cool light. Useful for illustrated action, adventure scenes and atmospheric environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2922877_3307181.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2922877?modelVersionId=3307181",
+      "model_id": 2922877,
+      "version_id": 3307181,
+      "file_id": 3192316,
+      "name": "KreaFresh",
+      "filename": "KreaFresh.safetensors",
+      "sha256": "1dab57dbde03ace4425c4a80c6b32b21c97b69173369dfd69663fa89caead810"
+    }
+  },
+  {
+    "id": "leonid",
+    "name": "Leonid · comic storybook caricature",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "caricature",
+      "storybook",
+      "humor",
+      "animals",
+      "ink",
+      "watercolor"
+    ],
+    "description": "Humorous storybook caricature with oversized features, scratchy ink and soft painted color. Useful for expressive animal characters and comic vignettes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2939581_3327934.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2939581?modelVersionId=3327934",
+      "model_id": 2939581,
+      "version_id": 3327934,
+      "file_id": 3213851,
+      "name": "KreaLeonid",
+      "filename": "KreaLeonid.safetensors",
+      "sha256": "5be0d4fa7f02fcbb121ffc21fafcc1c15270dceee8fe2219c22fe3f5a19bda18"
+    }
+  },
+  {
+    "id": "durall",
+    "name": "Durall · ornate fantasy illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "fantasy",
+      "illustration",
+      "ornamental",
+      "ink",
+      "character-design",
+      "parchment"
+    ],
+    "description": "Ornate fantasy illustration with fine ink contours, aged paper and restrained gold or red accents. Useful for role-playing characters and decorative story-world design.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2997025_3399207.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2997025?modelVersionId=3399207",
+      "model_id": 2997025,
+      "version_id": 3399207,
+      "file_id": 3289564,
+      "name": "KreaDurall",
+      "filename": "KreaDurall.safetensors",
+      "sha256": "bacdf1bae9dc217bb3bc5f97b9640b602acb79a67d6db8d5915f0e3ebe4e13fe"
+    }
+  },
+  {
+    "id": "warhammer",
+    "name": "Warhammer · gritty painted worlds",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "concept-art",
+      "gritty",
+      "science-fiction",
+      "fantasy",
+      "brushwork",
+      "environment"
+    ],
+    "description": "Gritty concept art with rough silhouettes, heavy painted masses and weathered dark or cream grounds. Useful for bleak fantasy worlds and science-fiction environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2920588_3304429.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2920588?modelVersionId=3304429",
+      "model_id": 2920588,
+      "version_id": 3304429,
+      "file_id": 3189490,
+      "name": "KreaWarhammer",
+      "filename": "KreaWarhammer.safetensors",
+      "sha256": "10d562d19ea03aed12b30cb99b45c8ea85113984d6ce8d72a21e5a02f616578a"
+    }
+  },
+  {
+    "id": "lisbeth",
+    "name": "Lisbeth · gentle illustrated stories",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "storybook",
+      "watercolor",
+      "ink",
+      "muted",
+      "figurative",
+      "vintage"
+    ],
+    "description": "Gentle storybook illustration with fine outlines, pale watercolor and softly aged backgrounds. Useful for quiet social scenes, old-fashioned travel and intimate narratives.",
+    "triggers": [],
+    "filename": "krea2_civitai_2908957_3290105.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2908957?modelVersionId=3290105",
+      "model_id": 2908957,
+      "version_id": 3290105,
+      "file_id": 3174590,
+      "name": "KreaLisbeth",
+      "filename": "KreaLisbeth.safetensors",
+      "sha256": "502f5d0ce4ef8ba50a9934755e9de93abe3e05115840e789e47c73d0d8761a24"
+    }
+  },
+  {
+    "id": "live-action-pulp",
+    "name": "Live Action Pulp · theatrical cinema",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "cinematic",
+      "pulp",
+      "retro",
+      "film-still",
+      "dramatic-light",
+      "costume"
+    ],
+    "description": "Theatrical live-action pulp imagery with strong colored light, hard shadows and conspicuous costumes. Useful for retro adventure, detective and thriller film stills.",
+    "triggers": [
+      "L4PU1P"
+    ],
+    "filename": "krea2_civitai_2864155_3235622.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2864155?modelVersionId=3235622",
+      "model_id": 2864155,
+      "version_id": 3235622,
+      "file_id": 3118019,
+      "name": "[Krea2] - Live Action Pulp",
+      "filename": "Live_Action_Pulp_v1.safetensors",
+      "sha256": "fea05a6dea7a6e0e6b0e817b3d8830c65fd690f77c7aae8fc138f7e85bb941b2"
+    }
+  },
+  {
+    "id": "fineart",
+    "name": "FineArt · geometric decorative paint",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "geometric",
+      "decorative",
+      "color-blocks",
+      "mosaic",
+      "abstract"
+    ],
+    "description": "Decorative painting built from mosaic-like planes, circles and graphic color blocks. Useful for geometric landscapes, patterned nature and stylized art prints.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2833157_3197181.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2833157?modelVersionId=3197181",
+      "model_id": 2833157,
+      "version_id": 3197181,
+      "file_id": 3078238,
+      "name": "KreaFineArt",
+      "filename": "KreaFineArt_E10.safetensors",
+      "sha256": "e1447f0bcdf5e9046bde2118eaf7862fa66f63438da2e13ad27439901f9566f4"
+    }
+  },
+  {
+    "id": "zenless-zone-zero",
+    "name": "Zenless Zone Zero · game illustration",
+    "strength": 1.5,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "game-art",
+      "cel-shading",
+      "character-design",
+      "stylized",
+      "digital"
+    ],
+    "description": "Polished anime game illustration with clean shapes, smooth cel-like shading and bright controlled color. Useful for stylized character designs and detailed costumes.",
+    "triggers": [
+      "3Zgame"
+    ],
+    "filename": "krea2_civitai_2827819_3190587.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2827819?modelVersionId=3190587",
+      "model_id": 2827819,
+      "version_id": 3190587,
+      "file_id": 3071303,
+      "name": "【Krea2-style】绝区零/Zenless Zone Zero",
+      "filename": "绝区零风格.safetensors",
+      "sha256": "29dc3830f95b13d3793782b7545337775bfd5ebf86006bd570eef0ae8f02b251"
+    }
+  },
+  {
+    "id": "herouard",
+    "name": "Hérouard · vintage painted figures",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "vintage",
+      "figurative",
+      "ink",
+      "parchment",
+      "ornamental"
+    ],
+    "description": "Vintage figurative illustration with fine contours, warm aged paper and detailed clothing. Useful for period portraits and ornamental narrative scenes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_3008064_3413261.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3008064?modelVersionId=3413261",
+      "model_id": 3008064,
+      "version_id": 3413261,
+      "file_id": 3305754,
+      "name": "KreaHérouard",
+      "filename": "KreaHérouard.safetensors",
+      "sha256": "e8d23161b52b96296a544fb7496453132408b5535ea72f207d6ed40d8d59506b"
+    }
+  },
+  {
+    "id": "hogg",
+    "name": "Hogg · illustrative adventure worlds",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "concept-art",
+      "adventure",
+      "ink",
+      "environment",
+      "watercolor"
+    ],
+    "description": "Adventure illustration with readable ink contours, broken painted edges and muted earthy colors. Useful for character concepts and coherent illustrated environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_3001211_3404434.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/3001211?modelVersionId=3404434",
+      "model_id": 3001211,
+      "version_id": 3404434,
+      "file_id": 3295619,
+      "name": "KreaHogg",
+      "filename": "KreaHogg.safetensors",
+      "sha256": "858eaadacdb71fbf8a11ba61993e460ac1fc07c77ac7c81ff043197a674c3d9d"
+    }
+  },
+  {
+    "id": "andrea",
+    "name": "Andrea · etched monochrome forms",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "monochrome",
+      "ink",
+      "hatching",
+      "etching",
+      "architecture",
+      "minimal",
+      "texture"
+    ],
+    "description": "Monochrome etched rendering with dense parallel marks, flowing hatching and open cream backgrounds. Useful for graphic landscapes, architecture and sculpted natural forms.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2888389_3265309.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2888389?modelVersionId=3265309",
+      "model_id": 2888389,
+      "version_id": 3265309,
+      "file_id": 3148948,
+      "name": "KreaAndrea",
+      "filename": "KreaAndrea.safetensors",
+      "sha256": "e49e68348c0d2e2bf5f15cfffcf1f629de4149d95b7221d38a14924d6321213b"
+    }
+  },
+  {
+    "id": "marvel-cmyk-1980s",
+    "name": "1980s comics · flat CMYK color",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "comic",
+      "retro",
+      "1980s",
+      "cmyk",
+      "flat-color",
+      "ink",
+      "limited-palette"
+    ],
+    "description": "1980s printed-comic styling with strong black inks, flat CMYK colors and clearly separated shapes. Useful for retro comic panels and limited-palette character art.",
+    "triggers": [
+      "E_P_P_S, flat color"
+    ],
+    "filename": "krea2_civitai_2836761_3201735.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2836761?modelVersionId=3201735",
+      "model_id": 2836761,
+      "version_id": 3201735,
+      "file_id": 3085813,
+      "name": "[Krea 2] 1980s Marvel CMYK “four color” comics style / 1980年代アメコミの作風",
+      "filename": "Krea21980sMarvelComicsStyle.safetensors",
+      "sha256": "2526836797603165b75861b77c83727ff3452b290ab8cddebb66c2e37b137e26"
+    }
+  },
+  {
+    "id": "loisel",
+    "name": "Loisel · finely inked story scenes",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "comic",
+      "ink",
+      "storybook",
+      "landscape",
+      "vintage"
+    ],
+    "description": "Finely inked narrative illustration with textured paint, gentle exaggeration and dense environmental detail. Useful for story scenes and atmospheric illustrated landscapes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2959035_3352091.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2959035?modelVersionId=3352091",
+      "model_id": 2959035,
+      "version_id": 3352091,
+      "file_id": 3239343,
+      "name": "KreaLoisel",
+      "filename": "KreaLoisel.safetensors",
+      "sha256": "8c91745865ca424d025791433857f43171f62dd4969a8cce667ec6c6699c24bb"
+    }
+  },
+  {
+    "id": "sam",
+    "name": "Sam · whimsical decorative scenes",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "storybook",
+      "naive",
+      "decorative",
+      "geometric",
+      "whimsical",
+      "muted"
+    ],
+    "description": "Whimsical decorative illustration with rounded trees, simplified buildings and patterned color planes. Useful for gentle storybook scenes and naive landscape prints.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2819847_3180823.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2819847?modelVersionId=3180823",
+      "model_id": 2819847,
+      "version_id": 3180823,
+      "file_id": 3061379,
+      "name": "KreaSam",
+      "filename": "KreaSam_E10.safetensors",
+      "sha256": "d48ab4b79a462bf413e4ba856bdb32485e142795622ac7df2ace6d9524b8245b"
+    }
+  },
+  {
+    "id": "birault",
+    "name": "Birault · characterful painted vignettes",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "character-design",
+      "brushwork",
+      "interior",
+      "fantasy",
+      "ink"
+    ],
+    "description": "Character-led illustration with confident contours, warm painted shading and clearly drawn props. Useful for expressive fantasy vignettes and detailed interiors.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2993466_3394690.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2993466?modelVersionId=3394690",
+      "model_id": 2993466,
+      "version_id": 3394690,
+      "file_id": 3284480,
+      "name": "KreaBirault",
+      "filename": "KreaBirault.safetensors",
+      "sha256": "b1ac7fe4c95979d8b2253f7635684183e7515c9cca2809f8a2a86be3b53f16cb"
+    }
+  },
+  {
+    "id": "watercolor-bradhamel",
+    "name": "Watercolor · scenic broken washes",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "watercolor",
+      "painting",
+      "landscape",
+      "architecture",
+      "brushwork",
+      "light"
+    ],
+    "description": "Scenic watercolor with irregular wash edges, exposed paper and selective architectural detail. Useful for recognizable places with a loose, visibly wet painted surface.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2869084_3241467.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2869084?modelVersionId=3241467",
+      "model_id": 2869084,
+      "version_id": 3241467,
+      "file_id": 3124057,
+      "name": "KreaWatercolor",
+      "filename": "KreaWatercolor_E10.safetensors",
+      "sha256": "2cff5aff1057511ac998fde270c19dcd0fea5ceff1a6e6b213d531a054c00e87"
+    }
+  },
+  {
+    "id": "kelogsloops",
+    "name": "Kelogsloops · flowing fantasy illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "fantasy",
+      "illustration",
+      "watercolor",
+      "flowing",
+      "muted",
+      "adventure"
+    ],
+    "description": "Flowing fantasy illustration with long contours, pooled watercolor and pale atmospheric color. Useful for lyrical adventure scenes and carefully drawn focal figures.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2946623_3336703.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2946623?modelVersionId=3336703",
+      "model_id": 2946623,
+      "version_id": 3336703,
+      "file_id": 3223204,
+      "name": "KreaKelogsloops",
+      "filename": "KreaKelogsloops.safetensors",
+      "sha256": "d4d8d5dd25fdaef48105553f7f73b80f6adbc93c15a8e9a9a510536f84775269"
+    }
+  },
+  {
+    "id": "lois",
+    "name": "Lois · luminous digital painting",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "digital-painting",
+      "light",
+      "landscape",
+      "atmospheric",
+      "sunset",
+      "soft"
+    ],
+    "description": "Luminous digital painting with softly modeled forms, deep blue shadows and warm reflected light. Useful for dramatic skies, glowing landscapes and expressive atmosphere.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2967803_3362773.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2967803?modelVersionId=3362773",
+      "model_id": 2967803,
+      "version_id": 3362773,
+      "file_id": 3250826,
+      "name": "KreaLois",
+      "filename": "KreaLois.safetensors",
+      "sha256": "36d49e85b66ae17a2ec06b980d7371ce6113e521231d463692cea49e676ff12d"
+    }
+  },
+  {
+    "id": "dmitriev",
+    "name": "Dmitriev · inked narrative illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "ink",
+      "storytelling",
+      "muted",
+      "figurative",
+      "landscape"
+    ],
+    "description": "Narrative illustration with economical dark lines, muted paint and clear silhouettes. Useful for readable character scenes and restrained illustrated environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2972142_3368171.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2972142?modelVersionId=3368171",
+      "model_id": 2972142,
+      "version_id": 3368171,
+      "file_id": 3256218,
+      "name": "KreaDmitriev",
+      "filename": "KreaDmitriev.safetensors",
+      "sha256": "ad46b8c1c6173fe110ba9bb7eb870e6a03d47d147a4956717a138fb1fba557ae"
+    }
+  },
+  {
+    "id": "fortiche",
+    "name": "Fortiche · sculpted painted concept art",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "concept-art",
+      "character-design",
+      "painterly",
+      "three-dimensional",
+      "fantasy",
+      "dramatic"
+    ],
+    "description": "Dimensional painted characters with angular shapes, detailed materials and sculpted faces. Useful for polished fantasy concept art, armor and elaborate clothing.",
+    "triggers": [],
+    "filename": "krea2_civitai_2944196_3333642.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2944196?modelVersionId=3333642",
+      "model_id": 2944196,
+      "version_id": 3333642,
+      "file_id": 3220005,
+      "name": "KreaFortiche",
+      "filename": "KreaFortiche.safetensors",
+      "sha256": "b1d887d2824195f19cb4f66be3780ee381177523abf254790d01f2bc89f8eb96"
+    }
+  },
+  {
+    "id": "brufal",
+    "name": "Brufal · painterly naturalism",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "naturalistic",
+      "landscape",
+      "animals",
+      "soft-light",
+      "texture"
+    ],
+    "description": "Naturalistic painting with atmospheric detail, softened contours and restrained texture. Useful for believable animals and landscapes with a visibly painted finish.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2830328_3193662.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2830328?modelVersionId=3193662",
+      "model_id": 2830328,
+      "version_id": 3193662,
+      "file_id": 3074486,
+      "name": "KreaBrufal",
+      "filename": "KreaBrufal_E10.safetensors",
+      "sha256": "840e4e11eaa1bb5ea8d4ad5ad3a84600fc2b7d94fa169d58d526a6c1977db7ba"
+    }
+  },
+  {
+    "id": "vallee",
+    "name": "Vallée · warm illustrative painting",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "illustration",
+      "vintage",
+      "still-life",
+      "figurative",
+      "brushwork"
+    ],
+    "description": "Warm illustrative painting with visible strokes, shaped light and softly defined objects. Useful for vintage interiors, still life and traditional narrative scenes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2951287_3342550.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2951287?modelVersionId=3342550",
+      "model_id": 2951287,
+      "version_id": 3342550,
+      "file_id": 3229298,
+      "name": "KreaVallée",
+      "filename": "KreaVallée.safetensors",
+      "sha256": "05f5b98f2d97cd59bea7f86a2b5e521b74cd7fb711bc434677e3931a19dd16dc"
+    }
+  },
+  {
+    "id": "wetbrush",
+    "name": "Wetbrush · expressive wet paint",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "watercolor",
+      "painting",
+      "wet-brush",
+      "figurative",
+      "architecture",
+      "brushwork"
+    ],
+    "description": "Expressive wet paint with fluid shadows, irregular edges and bright reserved highlights. Useful for energetic watercolor scenes and deliberately unfinished portraits.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2927598_3312999.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2927598?modelVersionId=3312999",
+      "model_id": 2927598,
+      "version_id": 3312999,
+      "file_id": 3198301,
+      "name": "KreaWetbrush",
+      "filename": "KreaWetbrush.safetensors",
+      "sha256": "4bd9d7b934d5afe49cc49ba718e6e88cdf988811ba3391005e54e960067df17c"
+    }
+  },
+  {
+    "id": "qingju-anime",
+    "name": "Qingju · restrained watercolor anime",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "watercolor",
+      "muted",
+      "cool-colors",
+      "delicate",
+      "linework",
+      "portrait"
+    ],
+    "description": "Quiet anime portraits with delicate contours, cool muted colors and lightly textured fills. Useful for restrained character illustration with fine lace, ribbons and accessories.",
+    "triggers": [],
+    "filename": "krea2_civitai_2729291_3068118.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2729291?modelVersionId=3068118",
+      "model_id": 2729291,
+      "version_id": 3068118,
+      "file_id": 2946856,
+      "name": "krea2-青桔动漫风",
+      "filename": "K2动漫.safetensors",
+      "sha256": "d17683846d6cdb9f83ab95f04ded188a2d278571872f87d8b344804357204dd4"
+    }
+  },
+  {
+    "id": "aesthetic",
+    "name": "Aesthetic · anime and digital-art mix",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "digital-painting",
+      "atmospheric",
+      "illustration",
+      "soft-light",
+      "cinematic"
+    ],
+    "description": "A broad anime and digital-painting aesthetic with soft character drawing, environmental depth and atmospheric light. Useful for general illustrated scenes.",
+    "triggers": [],
+    "filename": "krea2_civitai_2727042_3159515.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2727042?modelVersionId=3159515",
+      "model_id": 2727042,
+      "version_id": 3159515,
+      "file_id": 3040016,
+      "name": "Krea2-Aesthetic",
+      "filename": "Krea2-Art2_c2-st8000.safetensors",
+      "sha256": "72fc0e8ceb01401560678311794c3c101d3b607e7491190cddbeb225bc0a7c59"
+    }
+  },
+  {
+    "id": "japanime",
+    "name": "JapAnime · painted animation worlds",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "animation",
+      "illustration",
+      "environment",
+      "watercolor",
+      "background-art"
+    ],
+    "description": "Painted animation-style worlds with simplified contours, soft color texture and detailed scenic backgrounds. Useful for animation backgrounds and illustrated travel or adventure.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2860628_3231317.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2860628?modelVersionId=3231317",
+      "model_id": 2860628,
+      "version_id": 3231317,
+      "file_id": 3113676,
+      "name": "KreaJapAnime",
+      "filename": "KreaJapAnime_E10.safetensors",
+      "sha256": "c87f52d6c3b715c476c03345c5a449c7f2ec5f96ac0c3d29e7f5fba910377110"
+    }
+  },
+  {
+    "id": "watt",
+    "name": "Watt · loose detailed illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "concept-art",
+      "sketch",
+      "watercolor",
+      "portrait",
+      "architecture"
+    ],
+    "description": "Loose detailed illustration with wiry sketch contours, broken paint and muted natural color. Useful for observational portraits, architecture and adventure concept art.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2867237_3239284.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2867237?modelVersionId=3239284",
+      "model_id": 2867237,
+      "version_id": 3239284,
+      "file_id": 3121816,
+      "name": "KreaWatt",
+      "filename": "KreaWatt.safetensors",
+      "sha256": "e9e1b14ebf2f21a1c238aa8e372d026a61e352b58dea20839df3cd78df5f038b"
+    }
+  },
+  {
+    "id": "cassandra",
+    "name": "Cassandra · clean narrative drawing",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "comic",
+      "linework",
+      "flat-color",
+      "figurative",
+      "vintage"
+    ],
+    "description": "Clean narrative drawing with thin outlines, mostly flat colors and expressive simplified figures. Useful for character acting and readable illustrated scenes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2917921_3301159.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2917921?modelVersionId=3301159",
+      "model_id": 2917921,
+      "version_id": 3301159,
+      "file_id": 3186204,
+      "name": "KreaCassandra",
+      "filename": "KreaCassandra.safetensors",
+      "sha256": "11facf8aaefdd718a4ea6b430f08604ce7ed9ac7825b6c5c7e90ba0c7e169356"
+    }
+  },
+  {
+    "id": "helgeson",
+    "name": "Helgeson · expressive graphic caricature",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "caricature",
+      "illustration",
+      "comic",
+      "expressive",
+      "character-design",
+      "ink"
+    ],
+    "description": "Expressive caricature with exaggerated features, confident contours and controlled painted shading. Useful for comic portraits and emphatic character acting.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2835227_3199741.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2835227?modelVersionId=3199741",
+      "model_id": 2835227,
+      "version_id": 3199741,
+      "file_id": 3080932,
+      "name": "KreaHelgeson",
+      "filename": "KreaHelgeson_E10.safetensors",
+      "sha256": "ca8db9dfa50910d218695dc63cdaf3cf8bffac9a7a78273e68f35503a0801112"
+    }
+  },
+  {
+    "id": "mcginnis",
+    "name": "McGinnis · vintage editorial illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "vintage",
+      "editorial",
+      "figurative",
+      "painting",
+      "muted"
+    ],
+    "description": "Vintage editorial painting with economical shapes, muted colors and open paper texture. Useful for mid-century magazine scenes, fashion-like figures and period settings.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2925902_3310874.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2925902?modelVersionId=3310874",
+      "model_id": 2925902,
+      "version_id": 3310874,
+      "file_id": 3196160,
+      "name": "KreaMcGinnis",
+      "filename": "KreaMcGinnis.safetensors",
+      "sha256": "181650fb28a7ae102d2561e54985e68f8657bb6931d0672d01456c77859fbbb3"
+    }
+  },
+  {
+    "id": "wood",
+    "name": "Wood · rough scenic painting",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "painting",
+      "brushwork",
+      "architecture",
+      "interior",
+      "landscape",
+      "muted"
+    ],
+    "description": "Rough scenic painting with broken color blocks, sketch accents and earthy neutrals. Useful for weathered urban scenes, interiors and canal landscapes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2863718_3235102.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2863718?modelVersionId=3235102",
+      "model_id": 2863718,
+      "version_id": 3235102,
+      "file_id": 3117512,
+      "name": "KreaWood",
+      "filename": "KreaWood_E10.safetensors",
+      "sha256": "49aa62336a44d1955a02788cc154bbfbe5ec97113344d62c0ca8e5f07b1e802a"
+    }
+  },
+  {
+    "id": "tactics",
+    "name": "Tactics · graphite fantasy characters",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "fantasy",
+      "jrpg",
+      "character-design",
+      "graphite",
+      "hatching",
+      "traditional-media"
+    ],
+    "description": "Fantasy role-playing characters with graphite outlines, visible hatching and subdued color. Useful for standing character designs with detailed clothing and equipment.",
+    "triggers": [
+      "kre4-t4ctics"
+    ],
+    "filename": "krea2_civitai_2972691_3368858.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2972691?modelVersionId=3368858",
+      "model_id": 2972691,
+      "version_id": 3368858,
+      "file_id": 3260114,
+      "name": "Krea Tactics: An FFT-Adjacent LoRA",
+      "filename": "KREA TACTICS V1.safetensors",
+      "sha256": "ae498b6062b63919053cbe9ed293301c22871045bb7627e4c456fba4953b2740"
+    }
+  },
+  {
+    "id": "draw",
+    "name": "Draw · clean painted illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "painting",
+      "clean-contours",
+      "landscape",
+      "animals",
+      "figurative"
+    ],
+    "description": "Clean illustrative rendering with controlled outlines, soft painted color and simplified forms. Useful for general character, animal and landscape illustration.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2792657_3235426.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2792657?modelVersionId=3235426",
+      "model_id": 2792657,
+      "version_id": 3235426,
+      "file_id": 3117852,
+      "name": "KreaDraw",
+      "filename": "KreaDraw_V2_E10.safetensors",
+      "sha256": "d14d5e5a7a0299e9c20741a8dce17de9db5d735f979201a3504c30822ac49de4"
+    }
+  },
+  {
+    "id": "piotrowiak",
+    "name": "Piotrowiak · delicate textured fantasy",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "fantasy",
+      "ink",
+      "parchment",
+      "architecture",
+      "ornamental"
+    ],
+    "description": "Delicate fantasy illustration with fine dark lines, weathered paper and intricate mechanical or architectural detail. Useful for richly drawn imaginative worlds.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2965741_3360353.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2965741?modelVersionId=3360353",
+      "model_id": 2965741,
+      "version_id": 3360353,
+      "file_id": 3248078,
+      "name": "KreaPiotrowiak",
+      "filename": "KreaPiotrowiak.safetensors",
+      "sha256": "2ce4c2985fe8368e8e919c0aa9b3eebd11ee3d6f0132eb818b4fec9abf5a14f7"
+    }
+  },
+  {
+    "id": "molino",
+    "name": "Molino · vintage dramatic illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "vintage",
+      "editorial",
+      "action",
+      "narrative",
+      "painting"
+    ],
+    "description": "Vintage dramatic illustration with realistic figure construction, lively action and confident painted detail. Useful for mid-century magazine scenes and illustrated storytelling.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2885696_3261946.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2885696?modelVersionId=3261946",
+      "model_id": 2885696,
+      "version_id": 3261946,
+      "file_id": 3145354,
+      "name": "KreaMolino",
+      "filename": "KreaMolino.safetensors",
+      "sha256": "3c3890949b0268fd52f6ed2e017e30e3287c438a91d3e658b4d130ae926d68a7"
+    }
+  },
+  {
+    "id": "roma",
+    "name": "Roma · cinematic graphic illustration",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "cinematic",
+      "graphic",
+      "dramatic-light",
+      "muted",
+      "painting"
+    ],
+    "description": "Cinematic graphic illustration with sculpted shadows, limited detail and strong warm-cool light. Useful for dramatic scenes with clear masses and controlled painted texture.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2751356_3095325.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2751356?modelVersionId=3095325",
+      "model_id": 2751356,
+      "version_id": 3095325,
+      "file_id": 2974887,
+      "name": "KreaRoma",
+      "filename": "Romain_Bonnet_E10.safetensors",
+      "sha256": "6edc48b6e420767fb6dd58c34b47fe9d71cf31fde6c4399b7cc586ffdb96c99a"
+    }
+  },
+  {
+    "id": "illustrator",
+    "name": "Illustrator · architectural scene drawing",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "architecture",
+      "watercolor",
+      "ink",
+      "travel",
+      "environment"
+    ],
+    "description": "Architectural illustration with fine sketch contours, translucent paint and selective detail. Useful for location-driven images, travel scenes and hand-rendered streets.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2759107_3283617.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2759107?modelVersionId=3283617",
+      "model_id": 2759107,
+      "version_id": 3283617,
+      "file_id": 3167864,
+      "name": "KreaIllustrator",
+      "filename": "KreaIllustrator_v2.safetensors",
+      "sha256": "3d614a7032c3f904e3182a793a97e656825a387487c565e90d4f66e2f9c4c0a9"
+    }
+  },
+  {
+    "id": "rella",
+    "name": "Rella · airy graphic anime",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "illustration",
+      "airy",
+      "pale-colors",
+      "graphic",
+      "character-design"
+    ],
+    "description": "Airy anime illustration with pale blue-gray light, angular graphic accents and fine clothing detail. Useful for clean character compositions with extensive pale space.",
+    "triggers": [],
+    "filename": "krea2_civitai_2752705_3096998.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2752705?modelVersionId=3096998",
+      "model_id": 2752705,
+      "version_id": 3096998,
+      "file_id": 2976590,
+      "name": "Krea2 Rella Style",
+      "filename": "Krea2Rella_c1-st8000.safetensors",
+      "sha256": "3b5b0876a68f88f5d0a5d8ae597af0c55dcf842b71917d7282c54aae83aa820c"
+    }
+  },
+  {
+    "id": "factory",
+    "name": "Factory · painterly narrative design",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "concept-art",
+      "character-design",
+      "brushwork",
+      "narrative",
+      "environment"
+    ],
+    "description": "Painterly narrative illustration with crisp focal drawing, broad simplified shapes and economical brush marks. Useful for expressive characters and adventure environments.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2765417_3365684.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2765417?modelVersionId=3365684",
+      "model_id": 2765417,
+      "version_id": 3365684,
+      "file_id": 3253620,
+      "name": "KreaFactory",
+      "filename": "KreaFactory_v2.safetensors",
+      "sha256": "94849d52bc0b9868b470c87664815df8c37ca4abbd821d28a90a76b8daae538c"
+    }
+  },
+  {
+    "id": "sketching",
+    "name": "Sketching · hatched line and color",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "sketch",
+      "hatching",
+      "linework",
+      "illustration",
+      "portrait",
+      "architecture"
+    ],
+    "description": "Hatched sketch illustration with visible parallel strokes, crisp contours and selective color washes. Useful for detailed portraits and architectural drawings.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2817577_3316359.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2817577?modelVersionId=3316359",
+      "model_id": 2817577,
+      "version_id": 3316359,
+      "file_id": 3201846,
+      "name": "KreaSketching",
+      "filename": "KreaSketching_V2c.safetensors",
+      "sha256": "0d324e5910d1d7453e91eee8f7935b95b5184d7bd06610671c91140077303323"
+    }
+  },
+  {
+    "id": "alex",
+    "name": "Alex · graphic adventure scenes",
+    "strength": 0.8,
+    "kind": "style",
+    "tags": [
+      "illustration",
+      "comic",
+      "adventure",
+      "environment",
+      "graphic",
+      "flat-color"
+    ],
+    "description": "Graphic adventure illustration with strong shadow shapes, simplified color planes and economical contours. Useful for dynamic scenes and clear character silhouettes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2771387_3120290.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2771387?modelVersionId=3120290",
+      "model_id": 2771387,
+      "version_id": 3120290,
+      "file_id": 3000597,
+      "name": "KreaAlex",
+      "filename": "KreaAlex_E10.safetensors",
+      "sha256": "42696b823cb5e44c1daf4fca022da2ea9980326a4b3a826b95536ffc29823383"
+    }
+  },
+  {
+    "id": "comics",
+    "name": "Comics · painterly story panels",
+    "strength": 0.8,
+    "kind": "style",
+    "tags": [
+      "comic",
+      "illustration",
+      "brushwork",
+      "environment",
+      "ink",
+      "atmospheric"
+    ],
+    "description": "Painterly comic illustration with dark sketch contours, broken color and atmospheric environmental detail. Useful for textured story panels and illustrated landscapes.",
+    "triggers": [
+      "Bradhamel art style"
+    ],
+    "filename": "krea2_civitai_2597963_3428682.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2597963?modelVersionId=3428682",
+      "model_id": 2597963,
+      "version_id": 3428682,
+      "file_id": 3324091,
+      "name": "KreaComics",
+      "filename": "KreaComics_V2.safetensors",
+      "sha256": "c3c878a7f6565ffd23663a73416e76a7263b72303721af63bf7b96b0f79af9ed"
+    }
+  },
+  {
+    "id": "illustria-anime-01",
+    "name": "Illustria Anime 01 · dimensional anime",
+    "strength": 1,
+    "kind": "style",
+    "tags": [
+      "anime",
+      "2.5d",
+      "digital-painting",
+      "game-art",
+      "character-design",
+      "environment"
+    ],
+    "description": "Dimensional anime digital painting with smooth shading, bright light and polished fantasy detail. Useful for full-body characters and equally stylized environments.",
+    "triggers": [
+      "anime style digital painting"
+    ],
+    "filename": "krea2_civitai_2174309_3072531_comfy.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/2174309?modelVersionId=3072531",
+      "model_id": 2174309,
+      "version_id": 3072531,
+      "file_id": 2951481,
+      "name": "Krea2+Qwen2511+Z-Image Illustria Anime 01",
+      "filename": "k2-illustria3_000000400.safetensors",
+      "sha256": "638be9ada15657f217bfe8049f937a4d75646c63d7dd89be155c19abab1df206",
+      "converted_sha256": "b0b306e0aa4e468759ea729c92cee3eb5353ea424e80fed6bb18605a001192b1",
+      "conversion": "Rename 256 AI Toolkit DoRA magnitude keys to native dora_scale; tensor payload unchanged."
+    }
+  },
+  {
+    "id": "vividly-surreal",
+    "name": "Vividly Surreal · intricate imaginative detail",
+    "strength": 0.5,
+    "kind": "style",
+    "tags": [
+      "surreal",
+      "detailed",
+      "illustration",
+      "texture",
+      "vivid",
+      "bioluminescent",
+      "fantasy"
+    ],
+    "description": "Intricate imaginative rendering with rich colors, elaborate surfaces and luminous ornamental motifs. Useful for surreal portraits, bioluminescent worlds and densely designed fantasy subjects.",
+    "triggers": [],
+    "filename": "krea2_civitai_930804_3147918.safetensors",
+    "pipeline": "krea2",
+    "source": {
+      "url": "https://civitai.com/models/930804?modelVersionId=3147918",
+      "model_id": 930804,
+      "version_id": 3147918,
+      "file_id": 3028608,
+      "name": "Krea2 / Flux - Vividly Surreal",
+      "filename": "Krea2VividlySurreal.safetensors",
+      "sha256": "7106916770584f0480bdebccc371ff00ec6c5a2434f6c128e1465e35ca4fa709"
+    }
+  }
 ]

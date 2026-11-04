@@ -1,10 +1,30 @@
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, reuseOrSaveImage, sniffMime } from "../chat/assets"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
+import { imageCatalog } from "../integrations/image-recipes"
 import { llmString } from "../llm/strings"
 import { optionalStringArg, stringArgOr, type BuiltinTool } from "./types"
 
 export const imageTools: BuiltinTool[] = [
+	{
+		name: "image_catalog",
+		definition: {
+			type: "function",
+			function: {
+				name: "image_catalog",
+				description: "",
+				parameters: {
+					type: "object",
+					properties: {
+						kind: { type: "string", enum: ["content", "style"], description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
+						model: { type: "string", description: "" },
+					},
+				},
+			},
+		},
+		execute: (args, ctx) => imageCatalog(args, ctx?.maxResultBytes ? ctx.maxResultBytes - 512 : undefined),
+	},
 	{
 		name: "view_image",
 		definition: {
@@ -59,20 +79,18 @@ export const imageTools: BuiltinTool[] = [
 			}
 		},
 	},
-	...(["generate_image", "edit_image"] as const).map(
-		(name): BuiltinTool => ({
-			name,
-			get definition() {
-				return imageToolDefinition(name)
-			},
-			execute: async (args, ctx) =>
-				(await import("./playbooks")).executeToolPlaybook(
-					"generate-clara-image",
-					{ ...args, operation: name === "edit_image" ? "edit" : "generate" },
-					ctx,
-				),
-		}),
-	),
+	...(["generate_image", "edit_image"] as const).map((name): BuiltinTool => ({
+		name,
+		get definition() {
+			return imageToolDefinition(name)
+		},
+		execute: async (args, ctx) =>
+			(await import("./playbooks")).executeToolPlaybook(
+				"generate-clara-image",
+				{ ...args, operation: name === "edit_image" ? "edit" : "generate" },
+				ctx,
+			),
+	})),
 
 	{
 		name: "attach_image",

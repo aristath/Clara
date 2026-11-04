@@ -374,6 +374,16 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).not.toContain("create_chat")
 		expect(names(exposure.visibleTools())).not.toContain("next_chat_message")
 	})
+	it("keeps image generation visible after catalog lookup and other discovery", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		await exposure.execute("tools_list", { group: "images" })
+		exposure.completeStep!(["image_catalog"])
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toEqual(
+			expect.arrayContaining(["image_catalog", "generate_image", "edit_image"]),
+		)
+		expect(names(exposure.visibleTools())).not.toContain("run_playbook")
+	})
 
 	it("reports partial discovery and retries an offline source without losing local tools", async () => {
 		const handles: MCPClientHandle[] = []
