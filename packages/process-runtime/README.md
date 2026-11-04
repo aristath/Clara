@@ -1,6 +1,6 @@
 # Process runtime
 
-Owns shell commands and interactive Linux PTYs. Core supplies trusted command
+Owns direct argument-vector commands, shell commands and interactive Linux PTYs. Core supplies trusted command
 context and retains authentication, tool presentation, and WebSocket delivery.
 
 `npm run process:build` builds `.bin/process-runtime`; `npm run process:check`
@@ -14,6 +14,12 @@ Terminals stream output and accept input, resize and acknowledgement messages.
 The existing browser terminal protocol is unchanged. Output pauses above 128 KiB
 of unacknowledged text and resumes below 32 KiB. Commands retain their 8 MiB
 per-stream capture safeguard; timeouts come from their application callers.
+
+Go callers use `Run` for direct argument-vector execution. Binary stdout can
+stream into a caller-owned writer without UTF-8 conversion. These operations
+share command admission, capture safeguards, deadlines and session cleanup;
+writer failures stop and reap the owned process. Shell result strings retain
+their existing decoding and result shape.
 
 EOF or cancellation stops the owned session, including terminal job-control
 process groups. A native owner lost after admission is followed only by native

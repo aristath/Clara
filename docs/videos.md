@@ -150,3 +150,14 @@ dimensions, duration, frame count and complete decoding are checked before
 success. See [single GPU handoffs](single-gpu-media.md) for router ownership and
 provisioning. The resource key `host:gpu-b60` serializes GPU media work;
 placement is CUDA on the RTX 3090.
+
+
+## Saved-video processing
+
+`media_extract_frames` saves first, middle or last reference frames as PNG assets.
+`media_stitch_videos` joins clips in order, normalizing dimensions and frame rate
+to the first clip. Audio is normalized when requested and available; silent
+segments receive matching silence. These CPU-only operations use the Go media
+package and shared process runtime. Stable derivative IDs allow reuse, while
+provenance follows the resulting assets. Cancellation
+cleans up owned codecs and temporary files without deleting source media.

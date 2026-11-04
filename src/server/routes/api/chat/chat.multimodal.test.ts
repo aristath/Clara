@@ -23,13 +23,9 @@ vi.mock("$lib/server/chat/media-catalog", () => {
 	}
 })
 
-vi.mock("node:fs/promises", async () => {
-	const real = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises")
-	return {
-		...real,
-		readFile: vi.fn(() => Promise.resolve(Buffer.from("png"))),
-	}
-})
+vi.mock("$lib/server/chat/media-processing", () => ({
+	processMedia: vi.fn(() => Promise.resolve("data:image/png;base64,cG5n")),
+}))
 
 const { modelSupportsMultimodalInput, toWireMessages } = await import("$lib/server/chat/messages")
 
@@ -64,6 +60,7 @@ describe("chat multimodal conversion", () => {
 		expect(parts[0].text).toContain("edit_image")
 		expect(parts[0].text).toContain("flower.png")
 		expect(parts.some((part) => part.type === "image_url")).toBe(true)
+		expect(msg.content).toContainEqual({ type: "image_url", image_url: { url: "data:image/png;base64,cG5n" } })
 	})
 
 	it("adds native image guidance for qwen3.6-27b models", async () => {

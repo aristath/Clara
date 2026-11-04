@@ -1,12 +1,9 @@
 import { deleteMediaFiles } from "./media-deletion"
 import { canRegenerateMedia } from "./media-regeneration"
-import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
-import { tmpdir } from "node:os"
-import { basename, extname, join } from "node:path"
-import { promisify } from "node:util"
+import { extname, join } from "node:path"
 import { firstNonEmpty } from "@clara/shared"
 import { mediaCatalog, visibleMediaRecord, visibleMediaRecords, type VisibleMediaRecord } from "./media-catalog"
 import { MediaPublishedError, requestedMediaPrompt, type MediaRecord } from "./media-records.ts"
@@ -18,7 +15,7 @@ import type { Asset, ImagePart } from "$lib/types/chat"
 import { mediaQuery, mediaUpload, mediaFacts } from "./media-engine"
 import { GoTransportError } from "../core/go-engine"
 
-const execFileAsync = promisify(execFile)
+import { processMedia } from "./media-processing"
 
 function assetDir(): string {
 	return join(userDataDir(), "assets")
@@ -52,8 +49,21 @@ export async function saveUploadedAsset(file: File, source: ImagePart["source"] 
 	const filename = file.name || "image"
 	const mimeType =
 		firstNonEmpty(sniffMime(buffer), file.type, mimeFromFilename(filename)) ?? "application/octet-stream"
-	const normalized = await normalizeImageForModel(buffer, filename, mimeType)
-	return saveAssetBuffer(normalized.buffer, { filename: normalized.filename, mimeType: normalized.mimeType, source })
+	if (!mediaQuery<boolean>({ op: "model-image-conversion", mimeType }))
+		return saveAssetBuffer(buffer, { filename, mimeType, source })
+	try {
+		return assetFromRecord(
+			await processMedia<MediaRecord>({
+				op: "upload-image",
+				data: buffer.toString("base64"),
+				options: { id: randomUUID(), filename, mimeType, source },
+			}),
+		)
+	} catch (error) {
+		if ((error as { code?: string }).code === "UNSUPPORTED_IMAGE_FORMAT")
+			throw new UnsupportedImageFormatError((error as Error).message)
+		throw error
+	}
 }
 
 export async function saveAssetBuffer(
@@ -257,10 +267,14 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 		dataUrlCache.set(cacheKey, cached)
 		return cached
 	}
-	const buffer = await readFile(join(userDataDir(visible.owner), "assets", row.storageKey))
-	const mimeType = firstNonEmpty(sniffMime(buffer)) ?? row.mimeType
-	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
-	const dataUrl = `data:${normalized.mimeType};base64,${normalized.buffer.toString("base64")}`
+	let dataUrl: string
+	try {
+		dataUrl = await processMedia<string>({ op: "image-data-url", id })
+	} catch (error) {
+		if ((error as { code?: string }).code === "UNSUPPORTED_IMAGE_FORMAT")
+			throw new UnsupportedImageFormatError((error as Error).message)
+		throw error
+	}
 	if (dataUrlCache.size >= DATA_URL_CACHE_LIMIT) {
 		const firstKey = dataUrlCache.keys().next().value
 		if (firstKey !== undefined) dataUrlCache.delete(firstKey)
@@ -307,97 +321,8 @@ function mimeFromFilename(filename: string): string | null {
 	return null
 }
 
-function extensionForMime(mimeType: string): string | null {
-	if (mimeType === "image/jpeg") return ".jpg"
-	if (mimeType === "image/png") return ".png"
-	if (mimeType === "image/gif") return ".gif"
-	if (mimeType === "image/webp") return ".webp"
-	if (mimeType === "image/avif") return ".avif"
-	if (mimeType === "image/heic") return ".heic"
-	if (mimeType === "image/heif") return ".heif"
-	if (mimeType === "image/svg+xml") return ".svg"
-	return null
-}
-
 export function sniffMime(buffer: Buffer): string | null {
 	return mediaFacts(buffer.subarray(0, 64).toString("base64")).mimeType
-}
-
-async function normalizeImageForModel(
-	buffer: Buffer,
-	filename: string,
-	mimeType: string,
-): Promise<{ buffer: Buffer; filename: string; mimeType: string }> {
-	if (!requiresModelImageConversion(mimeType)) return { buffer, filename, mimeType }
-
-	try {
-		const converted = await convertImageToPng(buffer, extensionForMime(mimeType) ?? ".img")
-		return { buffer: converted, filename: replaceExtension(filename, ".png"), mimeType: "image/png" }
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
-		throw new UnsupportedImageFormatError(
-			`Failed to convert uploaded ${mimeType} image for the local vision model: ${message}`,
-		)
-	}
-}
-
-function requiresModelImageConversion(mimeType: string): boolean {
-	return mimeType === "image/avif" || mimeType === "image/heic" || mimeType === "image/heif"
-}
-
-async function convertImageToPng(buffer: Buffer, inputExt: string): Promise<Buffer> {
-	const dir = await mkdtemp(join(tmpdir(), "assistant-image-"))
-	const inputPath = join(dir, `input${inputExt}`)
-	const outputPath = join(dir, "output.png")
-	const attempts: { command: string; args: string[] }[] = [
-		{
-			command: "ffmpeg",
-			args: [
-				"-y",
-				"-hide_banner",
-				"-loglevel",
-				"error",
-				"-i",
-				inputPath,
-				"-frames:v",
-				"1",
-				"-pix_fmt",
-				"rgb24",
-				outputPath,
-			],
-		},
-		{ command: "magick", args: [inputPath, outputPath] },
-		{ command: "convert", args: [inputPath, outputPath] },
-	]
-	const errors: string[] = []
-
-	try {
-		await writeFile(inputPath, buffer)
-		for (const attempt of attempts) {
-			try {
-				await execFileAsync(attempt.command, attempt.args, { timeout: 60_000, maxBuffer: 1024 * 1024 })
-				return await readFile(outputPath)
-			} catch (err) {
-				if (isMissingCommandError(err)) continue
-				const message = err instanceof Error ? err.message : String(err)
-				errors.push(`${attempt.command}: ${message}`)
-			}
-		}
-	} finally {
-		await rm(dir, { recursive: true, force: true })
-	}
-
-	throw new Error(errors.length ? errors.join("; ") : "no image conversion tool is installed")
-}
-
-function isMissingCommandError(err: unknown): boolean {
-	return typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT"
-}
-
-function replaceExtension(filename: string, ext: string): string {
-	const currentExt = extname(filename)
-	const stem = basename(filename, currentExt) || "image"
-	return `${stem}${ext}`
 }
 
 export function readImageDimensions(buffer: Buffer, mimeType: string): { width: number | null; height: number | null } {

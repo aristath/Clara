@@ -3,26 +3,31 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { appRoot } from "../core/app-root"
 
-interface ProcessEvent {
+interface ProcessEvent<T> {
 	type: string
 	data?: string
 	exitCode?: number
 	pid?: number
 	birth?: string
-	result?: {
-		stdout: string
-		stderr: string
-		exitCode: number | null
-		timedOut: boolean
-		signal: string | null
-		cancelled?: boolean
-	}
+	result?: T
+}
+interface CommandResult {
+	stdout: string
+	stderr: string
+	exitCode: number | null
+	timedOut: boolean
+	signal: string | null
+	cancelled?: boolean
 }
 
 /** A private invocation owns one operation. A lost reply never replays it. */
-export function openNativeProcess(request: Record<string, unknown>) {
-	const binary = join(appRoot(), ".bin/process-runtime")
-	const child = spawn(binary, [], { stdio: "pipe" })
+export function openNativeProcess<T = CommandResult>(
+	request: Record<string, unknown>,
+	name = "process-runtime",
+	args: string[] = [],
+) {
+	const binary = join(appRoot(), ".bin", name)
+	const child = spawn(binary, args, { stdio: "pipe" })
 	let details = "",
 		pid = 0,
 		birth = "",
@@ -57,12 +62,12 @@ export function openNativeProcess(request: Record<string, unknown>) {
 		child.stdin.end()
 		force = setTimeout(() => child.kill("SIGKILL"), 2000)
 	}
-	async function* events(): AsyncGenerator<ProcessEvent> {
+	async function* events(): AsyncGenerator<ProcessEvent<T>> {
 		const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
 		try {
 			send(request)
 			for await (const line of lines) {
-				const event = JSON.parse(line) as ProcessEvent
+				const event = JSON.parse(line) as ProcessEvent<T>
 				if (event.type === "started") {
 					pid = event.pid ?? 0
 					birth = event.birth ?? ""

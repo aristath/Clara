@@ -129,49 +129,96 @@ func utf8Text(data []byte) string {
 	value, _ := unicode.UTF8.NewDecoder().String(string(data))
 	return value
 }
+
+// Command executes an argument vector without a shell. Stdout may stream directly
+// to a caller-owned file; capture limits and process cleanup remain shared.
+type Command struct {
+	File      string
+	Args      []string
+	Cwd       string
+	Env       map[string]any
+	Timeout   time.Duration
+	MaxBuffer int
+	Stdout    io.Writer
+}
+type Output struct {
+	Stdout, Stderr      []byte
+	ExitCode            *int
+	TimedOut, Cancelled bool
+	Signal              *string
+}
+
 func command(ctx context.Context, q Request, controls <-chan Control, emit func(Event) bool) Result {
-	result := Result{}
 	if q.Command == "" {
-		result.Stderr = "The argument 'file' cannot be empty. Received ''"
-		return result
+		return Result{Stderr: "The argument 'file' cannot be empty. Received ''"}
+	}
+	out, err := Run(ctx, Command{File: "/bin/sh", Args: []string{"-c", q.Command}, Cwd: q.Cwd, Env: q.Env, Timeout: time.Duration(number(q.TimeoutMs) * float64(time.Millisecond))}, controls, emit)
+	if err != nil {
+		return launchFailure(ctx, q.Cwd, err)
+	}
+	stderr := utf8Text(out.Stderr)
+	return Result{Stdout: utf8Text(out.Stdout), Stderr: stderr, ExitCode: out.ExitCode, TimedOut: out.TimedOut, Cancelled: out.Cancelled, Signal: out.Signal}
+}
+
+func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Event) bool) (Output, error) {
+	result := Output{}
+	limit := q.MaxBuffer
+	if limit <= 0 {
+		limit = captureLimit
+	}
+	overflowMessage := fmt.Sprintf("Command output exceeded %d bytes", limit)
+	if limit == captureLimit {
+		overflowMessage = "Command output exceeded 8 MiB"
 	}
 	overflow := make(chan struct{}, 1)
-	stdout, stderr := &capture{overflow: overflow}, &capture{overflow: overflow}
-	cmd := exec.Command("/bin/sh", "-c", q.Command)
+	stdout, stderr := &capture{overflow: overflow, limit: limit, output: q.Stdout}, &capture{overflow: overflow, limit: limit}
+	cmd := exec.Command(q.File, q.Args...)
 	cmd.Dir = q.Cwd
 	cmd.Env = environment(q.Env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	outRead, outWrite, err := os.Pipe()
 	if err != nil {
-		return launchFailure(ctx, q.Cwd, err)
+		return result, err
 	}
 	errRead, errWrite, err := os.Pipe()
 	if err != nil {
 		outRead.Close()
 		outWrite.Close()
-		return launchFailure(ctx, q.Cwd, err)
+		return result, err
 	}
 	var readers sync.WaitGroup
 	readers.Add(2)
-	go func() { defer readers.Done(); _, _ = io.Copy(stdout, outRead) }()
-	go func() { defer readers.Done(); _, _ = io.Copy(stderr, errRead) }()
+	readErrors := make(chan error, 2)
+	go func() {
+		defer readers.Done()
+		if _, err := io.Copy(stdout, outRead); err != nil {
+			readErrors <- err
+		}
+	}()
+	go func() {
+		defer readers.Done()
+		if _, err := io.Copy(stderr, errRead); err != nil {
+			readErrors <- err
+		}
+	}()
 	defer func() { outRead.Close(); outWrite.Close(); errRead.Close(); errWrite.Close(); readers.Wait() }()
 	cmd.Stdout = outWrite
 	cmd.Stderr = errWrite
 	if _, err = start(ctx, cmd, controls, emit, func() { outWrite.Close(); errWrite.Close() }); err != nil {
-		return launchFailure(ctx, q.Cwd, err)
+		return result, err
 	}
 
 	pid := cmd.Process.Pid
 	finished := make(chan error, 1)
 	go func() { err := cmd.Wait(); readers.Wait(); finished <- err }()
 	var deadline <-chan time.Time
-	if timeout := number(q.TimeoutMs); timeout > 0 {
-		timer := time.NewTimer(time.Duration(timeout * float64(time.Millisecond)))
+	if q.Timeout > 0 {
+		timer := time.NewTimer(q.Timeout)
 		defer timer.Stop()
 		deadline = timer.C
 	}
 	failure := ""
+	var runError error
 	completed := false
 	select {
 	case <-finished:
@@ -179,9 +226,11 @@ func command(ctx context.Context, q Request, controls <-chan Control, emit func(
 		// Output may have overflowed concurrently with process completion.
 		select {
 		case <-overflow:
-			failure = "Command output exceeded 8 MiB"
+			failure = overflowMessage
 		default:
 		}
+	case runError = <-readErrors:
+		failure = runError.Error()
 	case <-ctx.Done():
 		result.Cancelled = true
 		failure = "The operation was aborted"
@@ -189,7 +238,7 @@ func command(ctx context.Context, q Request, controls <-chan Control, emit func(
 		result.TimedOut = true
 		failure = "Command timed out"
 	case <-overflow:
-		failure = "Command output exceeded 8 MiB"
+		failure = overflowMessage
 	}
 	if failure != "" {
 		stopSession(pid, syscall.SIGTERM)
@@ -212,12 +261,17 @@ func command(ctx context.Context, q Request, controls <-chan Control, emit func(
 			result.ExitCode = &code
 		}
 	}
-	result.Stdout = utf8Text(stdout.data)
-	result.Stderr = utf8Text(stderr.data)
-	if result.Stderr == "" {
-		result.Stderr = failure
+	if completed && runError == nil {
+		select {
+		case runError = <-readErrors:
+		default:
+		}
 	}
-	return result
+	result.Stdout, result.Stderr = stdout.data, stderr.data
+	if len(result.Stderr) == 0 {
+		result.Stderr = []byte(failure)
+	}
+	return result, runError
 }
 
 func launchFailure(ctx context.Context, cwd string, err error) Result {
@@ -239,13 +293,28 @@ func launchFailure(ctx context.Context, cwd string, err error) Result {
 }
 
 type capture struct {
-	data     []byte
-	overflow chan<- struct{}
+	data        []byte
+	size, limit int
+	output      io.Writer
+	overflow    chan<- struct{}
 }
 
 func (c *capture) Write(p []byte) (int, error) {
-	room := captureLimit - len(c.data)
-	c.data = append(c.data, p[:min(room, len(p))]...)
+	room := c.limit - c.size
+	part := p[:min(room, len(p))]
+	if c.output != nil {
+		n, err := c.output.Write(part)
+		c.size += n
+		if err != nil {
+			return n, err
+		}
+		if n != len(part) {
+			return n, io.ErrShortWrite
+		}
+	} else {
+		c.data = append(c.data, part...)
+		c.size += len(part)
+	}
 	if len(p) > room {
 		select {
 		case c.overflow <- struct{}{}:
