@@ -52,6 +52,7 @@ vi.mock("../core/users", () => ({
 }))
 
 vi.mock("./file-store", () => ({
+	chatsDirectory: () => mocks.directory,
 	chatStore: () => ({
 		directory: mocks.directory,
 		read: () => null,
