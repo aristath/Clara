@@ -32,7 +32,11 @@ Clara supplies automatically.
 Memories hold experiences, facts, preferences and growing histories, linked to
 all relevant entities. Entities carry brief identifying descriptions. Enrich a
 memory with its `id` and `append`; omitted connections stay intact. Find an
-entity's memories with `search_memory` using `kind:"memories"` and `related_to`.
+entity's connected accounts with `recall_memory({"text":"NAME"})`. It resolves
+names and returns prose, event times and surrounding story context in one call.
+Follow `next` as `offset` for larger accounts. `read_memory` defaults to prose;
+`view:"source"` exposes original metadata. Search, graph and timeline tools remain
+available for focused inspection.
 Explicit `relations` lists replace connections; omission preserves them and `[]`
 clears them. Targets accept existing IDs or entity names, resolved within the
 same durable write.
