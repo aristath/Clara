@@ -375,8 +375,11 @@ describe("chat context", () => {
 				workspace: settings.workspace,
 				sessionId: "voice-chat",
 				exposure: {
+					visibleTools: () => [],
+					execute: () => Promise.resolve(""),
+					isDiscoveryTool: () => false,
 					availableDefinitions: () => [{ type: "function", function: { name: "generate_speech" } }],
-				} as import("./tool-exposure").ToolExposure,
+				},
 			})
 			expect(prompt).not.toContain("tts_enabled")
 			expect(prompt).toContain("Speech generation is available here")
@@ -397,8 +400,10 @@ describe("chat context", () => {
 		expect(prompt).not.toContain("Attached image files are available to your tools at these paths")
 		expect(prompt).not.toContain("local_path")
 		expect(prompt).toContain("edit_image needs instruction and input_path")
-		expect(prompt).toContain("Content adapters and styles are available: image_catalog() lists tags")
-		expect(prompt).toContain("pass selected IDs in adapters to the image tool")
+		expect(prompt).toContain(
+			"Choose suitable content and styles yourself from the available image catalog already in this context",
+		)
+		expect(prompt).toContain("Call the image tool directly; no discovery or catalog lookup is needed")
 		expect(prompt).toContain(settings.workspace)
 	})
 

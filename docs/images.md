@@ -106,21 +106,19 @@ after the stack when no style is selected.
 
 ## Discovering adapters and styles
 
-Use the native `image_catalog` tool. No arguments returns compatible content/style
-tags and model IDs. Choose tags, then request matching items:
+The initial model request includes `generate_image` and `edit_image` whenever
+permitted, plus a compact catalog of compatible models, content and styles.
+Clara can select IDs from their descriptions and tags and generate immediately;
+no user reminder, discovery call, lookup tool or paged result is needed. The
+catalog is shared once by both image tools. Models with identical choices share
+one list, without filenames, weight hashes, or provenance. Triggers are shown in the detailed catalog; strengths have defaults and the
+pipeline applies both automatically.
 
-```json
-{ "kind": "style", "tags": ["monochrome", "ink"] }
-```
-
-`model` defaults to the recipe default. Tags match ignoring case, spaces and
-hyphens; multiple tags must all match. Matches contain concise descriptions,
-default strengths and triggers,
-without weight filenames or provenance. Broad results ask for more specific tags
-instead of paging a large catalog. Then call `generate_image` or
-`edit_image` with the selected IDs. Discovery reads editable definitions directly;
-it runs no playbook, shell or GPU model. Damaged pipelines report repair warnings
-while healthy definitions remain usable.
+The context is rebuilt from editable playbook definitions for each run. If the detailed catalog cannot fit the context budget, it becomes a shorter
+selection index that still lists every ID, without another model request. Damaged
+pipelines report warnings while healthy definitions stay visible. Denied image
+tools do not expose the catalog. The normal path is a generation call in the
+first model request and, if needed, a final reply in the second.
 
 The single `adapters.json` catalog uses this entry format:
 

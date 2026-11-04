@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { readImageRecipe, imageAvailability, imageCatalog } from "./image-recipes"
+import { readImageRecipe, imageAvailability, imageCatalogContext } from "./image-recipes"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { runCommand } from "./shell-exec"
 vi.mock("./shell-exec", () => ({ runCommand: vi.fn() }))
@@ -152,80 +152,54 @@ it("keeps large ordered catalog choices out of tool enums and filters incompatib
 	})
 })
 
-it("exposes tags then concise compatible choices from arbitrary pipeline catalogs", () => {
+it("supplies compatible choices, guidance and trigger words directly without leaking provisioning metadata", () => {
 	put("brushes.json", [
 		{
 			id: "soft",
-			name: "Soft brush",
+			name: "Soft",
 			kind: "style",
-			tags: ["Ink-Wash", "monochrome"],
+			tags: ["ink"],
 			description: "Soft ink outlines",
 			strength: 0.7,
 			triggers: ["ink wash"],
 			filename: "private.safetensors",
-			source: { description: "purple provenance only" },
+			source: "private provenance",
 		},
-		{ id: "wrong-pipeline", name: "Other", pipeline: "other", tags: ["incompatible"] },
-		{ id: "wrong-model", name: "Other", models: ["other"], tags: ["incompatible"] },
+		{ id: "wrong-pipeline", name: "Wrong", pipeline: "other" },
+		{ id: "wrong-model", name: "Wrong", models: ["other"] },
 	])
-	expect(JSON.parse(imageCatalog({}))).toMatchObject({
-		model: "sketch",
-		models: [{ id: "sketch", name: "Sketch" }],
-		tags: { style: ["Ink-Wash", "monochrome"] },
-	})
-	const result = imageCatalog({ kind: " STYLE ", tags: "ink wash, MONOCHROME" })
-	expect(JSON.parse(result)).toMatchObject({
-		total: 1,
-		entries: [
-			{
-				id: "soft",
-				field: "brush",
-				strength: 0.7,
-				triggers: ["ink wash"],
-			},
-		],
-	})
-	expect(result).not.toContain("private.safetensors")
-	expect(result).not.toContain("provenance")
-	expect(JSON.parse(imageCatalog({ kind: "style" }))).toHaveProperty("tags.style")
-	expect(JSON.parse(imageCatalog({ tags: ["ink-wash", "missing"] }))).toMatchObject({
-		next: expect.stringContaining("No matches") as string,
-	})
-	put("brushes.json", [{ id: "new", name: "New", tags: ["new-tag"] }])
-	expect(JSON.parse(imageCatalog({})) as unknown).toMatchObject({ tags: { content: ["new-tag"] } })
+	const result = imageCatalogContext()
+	for (const text of ["sketch: Sketch", "style choices for brush:", "Soft ink outlines", "Trigger: ink wash"])
+		expect(result).toContain(text)
+	for (const text of ["private.safetensors", "private provenance", "wrong-pipeline", "wrong-model"])
+		expect(result).not.toContain(text)
+	put("brushes.json", [{ id: "new", name: "New", description: "New brush" }])
+	expect(imageCatalogContext()).toContain("New brush")
+	expect(imageCatalogContext()).not.toContain("Soft ink outlines")
 })
-
-it("offers refinement instead of paging broad results, with every match still searchable", () => {
+it("lists complete shared choices once across compatible models, including untagged entries", () => {
+	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
+	recipe.models.other = { name: "Other", pipeline: "drawing" }
+	put("recipe.json", recipe)
 	put(
 		"brushes.json",
 		Array.from({ length: 100 }, (_, i) => ({
-			id: `brush-${i}`,
+			id: `item-${i}`,
 			name: `Brush ${i}`,
-			kind: "style",
-			description: "Soft ink brush",
-			tags: ["ink", `tag-${i}`],
+			description: `Description ${i}`,
 		})),
 	)
-	const broad = imageCatalog({ tags: ["ink"] }, 2000)
-	expect(Buffer.byteLength(broad)).toBeLessThan(2000)
-	expect(JSON.parse(broad)).toMatchObject({ total: 100, next: expect.stringContaining("Add another tag") as string })
-	expect(broad).not.toContain("offset")
-	expect(JSON.parse(imageCatalog({ tags: ["ink", "tag-99"] }))).toMatchObject({
-		total: 1,
-		entries: [{ id: "brush-99" }],
-	})
+	const result = imageCatalogContext()
+	expect(result).toContain("Compatible models: sketch, other")
+	for (let i = 0; i < 100; i++) expect(result.split(`item-${i} | `)).toHaveLength(2)
+	expect(result).not.toContain("offset")
 })
-
-it("reports damaged metadata while continuing discovery for healthy models", () => {
+it("keeps healthy choices visible and reports damaged model definitions", () => {
 	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
 	recipe.models.broken = { name: "Broken", pipeline: "broken" }
 	recipe.pipelines.broken = { config: "bad.json", prepare: "prepare.sh", render: "render.sh", files: [] }
 	put("recipe.json", recipe)
 	files.set("bad.json", "bad")
-	expect(JSON.parse(imageCatalog({}))).toMatchObject({
-		models: [{ id: "sketch" }],
-		warnings: [expect.stringContaining("broken")],
-	})
-	expect(() => imageCatalog({ model: "broken" })).toThrow("needs repair")
-	expect(() => imageCatalog({ model: "missing" })).toThrow("Unknown image model")
+	expect(imageCatalogContext()).toContain("soft | Soft brush")
+	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
 })

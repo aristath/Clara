@@ -99,35 +99,29 @@
     "generate": {
       "width": {
         "type": "integer",
-        "description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+        "multipleOf": 32
       },
       "height": {
         "type": "integer",
-        "description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model’s recipe default."
+        "multipleOf": 32
       },
       "steps": {
-        "type": "integer",
-        "description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+        "type": "integer"
       },
       "guidance": {
-        "type": "number",
-        "description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+        "type": "number"
       },
       "seed": {
-        "type": "integer",
-        "description": "Optional integer seed from -1 to 9007199254740991. -1 means random; nonnegative seeds support repeatability."
+        "type": "integer"
       },
       "negative_prompt": {
-        "type": "string",
-        "description": "Optional description of visual elements to avoid. Defaults to empty."
+        "type": "string"
       },
       "sampler": {
-        "type": "string",
-        "description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+        "type": "string"
       },
       "scheduler": {
-        "type": "string",
-        "description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+        "type": "string"
       },
       "adapters": {
         "type": "array",
@@ -135,60 +129,50 @@
           "type": "object",
           "properties": {
             "id": {
-              "type": "string",
-              "description": "Entry ID from image_catalog."
+              "type": "string"
             },
             "strength": {
               "type": "number",
               "minimum": 0,
-              "maximum": 2,
-              "description": "Optional strength; omit for the catalog default. Zero disables this item."
+              "maximum": 2
             }
           },
           "required": [
             "id"
           ],
           "additionalProperties": false
-        },
-        "description": "Content adapters and styles from image_catalog, in selection order. Combine freely. Omit for defaults; [] disables optional items. Required triggers and default strengths are automatic."
+        }
       }
     },
     "edit": {
       "reid_strength": {
-        "type": "number",
-        "description": "Optional Krea editing strength for preserving the source person’s likeness: 0–2, default from the image recipe. Independent of the style adapter."
+        "type": "number"
       },
       "width": {
         "type": "integer",
-        "description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit to derive dimensions from the source image, fitted within a 1024-pixel edge and rounded to multiples of 32."
+        "multipleOf": 32
       },
       "height": {
         "type": "integer",
-        "description": "Optional output height, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit to derive dimensions from the source image, fitted within a 1024-pixel edge and rounded to multiples of 32."
+        "multipleOf": 32
       },
       "steps": {
-        "type": "integer",
-        "description": "Optional positive integer denoising steps. Omit for the selected model’s defaults in generate-clara-image/recipe.json."
+        "type": "integer"
       },
       "guidance": {
-        "type": "number",
-        "description": "Optional finite nonnegative CFG scale. Omit for the selected model’s defaults in the image recipe."
+        "type": "number"
       },
       "seed": {
-        "type": "integer",
-        "description": "Optional integer seed from -1 to 9007199254740991. -1 means random; nonnegative seeds support repeatability."
+        "type": "integer"
       },
       "negative_prompt": {
-        "type": "string",
-        "description": "Optional description of visual elements to avoid. Defaults to empty."
+        "type": "string"
       },
       "sampler": {
-        "type": "string",
-        "description": "Optional supported sampler override; otherwise the selected model’s recipe setting."
+        "type": "string"
       },
       "scheduler": {
-        "type": "string",
-        "description": "Optional supported scheduler override; otherwise the selected model’s recipe setting."
+        "type": "string"
       },
       "adapters": {
         "type": "array",
@@ -196,22 +180,19 @@
           "type": "object",
           "properties": {
             "id": {
-              "type": "string",
-              "description": "Entry ID from image_catalog."
+              "type": "string"
             },
             "strength": {
               "type": "number",
               "minimum": 0,
-              "maximum": 2,
-              "description": "Optional strength; omit for the catalog default. Zero disables this item."
+              "maximum": 2
             }
           },
           "required": [
             "id"
           ],
           "additionalProperties": false
-        },
-        "description": "Content adapters and styles from image_catalog, in selection order. Combine freely. Omit for defaults; [] disables optional items. Required triggers and default strengths are automatic."
+        }
       }
     }
   },

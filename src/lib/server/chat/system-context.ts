@@ -8,6 +8,7 @@ import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { formatEventContext } from "../events/context"
 import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { roomContext } from "../presence/context"
+import { imageCatalogContext, readImageRecipe } from "../integrations/image-recipes"
 import { soundCatalogContext } from "../integrations/sound-library"
 import { chatStore } from "./file-store"
 import { parseAutonomySessionMetadata, isInnerThoughtMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
@@ -49,6 +50,8 @@ export interface SystemContextFrame {
 	runtime?: (omittedMessages?: number) => string
 	/** Re-budgeting uses the same template and provider snapshot. */
 	render: (omittedMessages?: number) => string
+	/** Complete selection index for contexts that cannot fit the detailed catalog. */
+	compactImages?: (omittedMessages?: number) => string
 }
 
 /** Shared by chats, continuations, previews and tool/Playbook model requests. */
@@ -93,6 +96,23 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		PLAYBOOK_ID: input.playbookId ?? "",
 		PLAYBOOK_CWD: input.playbookCwd ?? "",
 		WORKING_MEMORY: input.workingMemory ?? "",
+	}
+	let imageContext = ""
+	let compactImageContext = ""
+	if (
+		tools &&
+		input.exposure
+			?.visibleTools()
+			.some((tool) => tool.type === "function" && ["generate_image", "edit_image"].includes(tool.function.name))
+	) {
+		try {
+			const catalog = readImageRecipe()
+			imageContext = imageCatalogContext(catalog)
+			compactImageContext = imageCatalogContext(catalog, true)
+		} catch (error) {
+			imageContext = `Image catalog needs repair: ${error instanceof Error ? error.message : String(error)}`
+			console.warn(imageContext)
+		}
 	}
 	let topicContext = ""
 	if (chat) {
@@ -142,18 +162,23 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 			console.warn("event context lookup skipped:", error instanceof Error ? error.message : String(error))
 		}
 	}
+	const render = (omittedMessages: number, images: string) =>
+		[
+			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
+			topicContext,
+			images,
+		]
+			.filter(Boolean)
+			.join("\n\n")
 	return {
 		template: template.source,
 		newThought: input.newThought ? template.render(values, "newThought") : undefined,
 		runtime: (omittedMessages = 0) =>
 			template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }, "runtime"),
-		render: (omittedMessages = 0) =>
-			[
-				template.render({ ...values, OMITTED_MESSAGES: (input.omittedMessages ?? 0) + omittedMessages }),
-				topicContext,
-			]
-				.filter(Boolean)
-				.join("\n\n"),
+		render: (omittedMessages = 0) => render(omittedMessages, imageContext),
+		compactImages: compactImageContext
+			? (omittedMessages = 0) => render(omittedMessages, compactImageContext)
+			: undefined,
 	}
 }
 
@@ -176,17 +201,32 @@ export function projectSystemContext(
 	const header = messages[index]
 	if (!header) throw new Error("Context template requires a leading system message")
 	let omitted = 0
-	for (let step = 0; step <= messages.length + 1; step++) {
-		header.content = frame.render(omitted)
+	let compactImages = false
+	for (let step = 0; step <= messages.length + 2; step++) {
+		header.content = compactImages ? frame.compactImages!(omitted) : frame.render(omitted)
 		const currentState = frame.runtime?.(omitted)
 		if (runtime && currentState) runtime.content = runtimeData({ kind: "context_state", content: currentState })
-		const selected = rollingContext(
-			[...messages, ...(runtime && currentState ? [runtime] : []), ...(control ? [control] : [])],
-			{
-				...options,
-				protectedMessages: [...(options.protectedMessages ?? []), ...(runtime ? [runtime] : [])],
-			},
-		)
+		let selected: ReturnType<typeof rollingContext>
+		try {
+			selected = rollingContext(
+				[...messages, ...(runtime && currentState ? [runtime] : []), ...(control ? [control] : [])],
+				{
+					...options,
+					protectedMessages: [...(options.protectedMessages ?? []), ...(runtime ? [runtime] : [])],
+				},
+			)
+		} catch (error) {
+			if (
+				!compactImages &&
+				frame.compactImages &&
+				error instanceof Error &&
+				error.message === "System instructions, tools and the current request exceed the rolling context budget"
+			) {
+				compactImages = true
+				continue
+			}
+			throw error
+		}
 		if (selected.omittedMessages === omitted)
 			return {
 				...selected,
