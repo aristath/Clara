@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	storage "github.com/aristath/go-storage"
 	"os"
 	"path/filepath"
 )
@@ -22,6 +23,59 @@ func createInputHash(input Object) string {
 	sum := sha256.Sum256([]byte(jsonText(input)))
 	return hex.EncodeToString(sum[:])
 }
+
+// The allocation state records that receipt storage has been established. A
+// missing directory or guard after that point is unavailability, not an empty
+// collection. Legacy stores are adopted once without scanning task bodies.
+func (f *fileStore) ensureCreateReceipts() error {
+	state, err := f.allocation()
+	if err != nil {
+		return err
+	}
+	guard := filepath.Join(f.root, "creates", "initialized")
+	check := func() error {
+		data, err := storage.ReadRegularFile(guard)
+		if err != nil || string(data) != "initialized\n" {
+			return errors.New("Todo create receipt storage is unavailable; restore the creates directory and its initialization guard, then retry")
+		}
+		return nil
+	}
+	if state["createReceiptsInitialized"] == true {
+		return check()
+	}
+	if err := storage.MkdirAllDurable(filepath.Dir(guard), 0700, syncFile); err != nil {
+		return err
+	}
+	exists, err := f.has("creates/initialized")
+	if err != nil {
+		return err
+	}
+	if exists {
+		if err = check(); err != nil {
+			return err
+		}
+	} else {
+		written, err := atomicWrite(guard, []byte("initialized\n"))
+		if err != nil {
+			return err
+		}
+		if !written {
+			if err = flushDirectory(filepath.Dir(guard)); err != nil {
+				return err
+			}
+		}
+	}
+	state["createReceiptsInitialized"] = true
+	state["revision"] = number(state["revision"]) + 1
+	written, err := f.write("state.json", state, validateState)
+	if err != nil {
+		return err
+	}
+	if !written {
+		return flushDirectory(f.root)
+	}
+	return nil
+}
 func (f *fileStore) created(requestID, inputHash string) (Object, error) {
 	if requestID == "" {
 		return nil, nil
@@ -39,6 +93,9 @@ func (f *fileStore) created(requestID, inputHash string) (Object, error) {
 		}
 	}
 	if receipt == nil {
+		if err := f.ensureCreateReceipts(); err != nil {
+			return nil, err
+		}
 		var err error
 		receipt, err = f.read(createReceiptPath(requestID), validateCreateReceipt)
 		if os.IsNotExist(err) {
@@ -61,6 +118,9 @@ func (f *fileStore) created(requestID, inputHash string) (Object, error) {
 	return item, nil
 }
 func (f *fileStore) publishCreateReceipt(receipt Object) error {
+	if err := f.ensureCreateReceipts(); err != nil {
+		return err
+	}
 	path := createReceiptPath(text(receipt["requestId"]))
 	existing, err := f.read(path, validateCreateReceipt)
 	if err == nil {

@@ -142,6 +142,12 @@ func validateTodo(r Object) error {
 	return nil
 }
 func validateState(r Object) error {
+	if value, exists := r["createReceiptsInitialized"]; exists {
+		r["createReceiptsInitialized"] = j.Bool(value)
+		if !isBool(r["createReceiptsInitialized"]) {
+			return errors.New("Invalid todo create receipt initialization state")
+		}
+	}
 	for _, key := range []string{"revision", "nextId", "sortHighWater"} {
 		if value, ok := r[key]; ok {
 			r[key] = j.Number(value)

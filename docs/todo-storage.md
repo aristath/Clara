@@ -20,7 +20,11 @@ The [Go todos package](../packages/todos/README.md) owns
 - `creates/<sha256-request-id>.json`: durable task IDs and input hashes for
   idempotent API creates. These receipts survive task deletion so a delayed
   retry cannot recreate a deleted task. Creates without `requestId` retain
-  their existing behavior.
+  their existing behavior. `creates/initialized` and the allocation state's
+  `createReceiptsInitialized` flag distinguish established storage from first
+  setup. Existing stores are adopted on the first idempotent create. A missing
+  established directory or guard retains the request until storage returns;
+  ordinary reads and edits remain available.
 - `initialized`: the completed initialization guard.
 
 Each task retains the public `TodoItem` fields plus an internal revision,
