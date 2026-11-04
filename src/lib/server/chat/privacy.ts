@@ -57,13 +57,18 @@ export function sessionIsPrivate(row: Pick<PrivacySessionRow, "meta">): boolean 
 	return parseSessionMetadata(row.meta).privacy?.private === true
 }
 
+/** Trusted process-local grants for native read-only projections. */
+export function unlockedSessionIds(userId: string): string[] {
+	return [...(unlockedSessions.get(userId) ?? [])]
+}
+
 export function sessionIsUnlocked(sessionId: string, userId = currentUserId()): boolean {
 	return unlockedSessions.get(userId)?.has(sessionId) === true
 }
 
 export function sessionIsLocked(row: PrivacySessionRow, userId = currentUserId(), files?: FileChatStore): boolean {
 	const visited = new Set<string>()
-	for (let current = row; ; ) {
+	for (let current = row; ;) {
 		if (visited.has(current.id)) return true
 		visited.add(current.id)
 		if (sessionIsPrivate(current) && !sessionIsUnlocked(current.id, userId)) return true

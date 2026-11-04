@@ -15,22 +15,9 @@ type reviewReaction struct {
 	chat, message *Object
 }
 
-func (a *autonomyRequest) reviewDirectories() error {
-	paths, err := roots(str(a.q.Get("directory")))
-	if err != nil {
-		return stateStorage(err)
-	}
-	for _, path := range paths {
-		if err := a.directory(path); err != nil {
-			return stateStorage(err)
-		}
-	}
-	return nil
-}
-
 func (a *autonomyRequest) reviewFiles() ([]any, error) {
 	directory := str(a.q.Get("directory"))
-	if err := a.reviewDirectories(); err != nil {
+	if err := a.chatDirectories(str(a.q.Get("directory"))); err != nil {
 		return nil, err
 	}
 	files, err := scanFiles(directory)
@@ -48,7 +35,7 @@ func (a *autonomyRequest) reviewFiles() ([]any, error) {
 // remain authoritative. Reuse the canonical reader and directory observation.
 func (a *autonomyRequest) reviewChat(session string) (*Object, error) {
 	directory := str(a.q.Get("directory"))
-	if err := a.reviewDirectories(); err != nil {
+	if err := a.chatDirectories(str(a.q.Get("directory"))); err != nil {
 		return nil, err
 	}
 	row, err := a.stateRead(directory, session)
@@ -307,7 +294,7 @@ func (a *autonomyRequest) reactionReview() (any, error) {
 	}
 	switch a.q.Get("operation") {
 	case "observe":
-		if err := a.reviewDirectories(); err != nil {
+		if err := a.chatDirectories(str(a.q.Get("directory"))); err != nil {
 			return nil, err
 		}
 		return mutationResult(New("directories", clone(a.guard.Get("directories")), "files", New()), []any{}), nil

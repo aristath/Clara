@@ -176,7 +176,7 @@ func (f *jobFiles) loadOwner(path, owner string) {
 			key := str(row.Get("callKey"))
 			_, hasOwner := f.owners[id]
 			recovering := f.known[id] != nil && !f.known[id].Has("revision") && f.owners[id] == owner && f.known[id].Get("callKey") == key
-			if row.Get("id") != id || (owner != "" && obj(row.Get("owner")).Get("sessionId") != owner) || calls[key] || (hasOwner && !recovering) || (f.calls[key] != "" && !(recovering && f.calls[key] == id)) {
+			if !jobOwnership(row, id, owner) || calls[key] || (hasOwner && !recovering) || (f.calls[key] != "" && !(recovering && f.calls[key] == id)) {
 				return jobStorage("Conflicting action ownership or identity")
 			}
 			calls[key], rows[id] = true, row
