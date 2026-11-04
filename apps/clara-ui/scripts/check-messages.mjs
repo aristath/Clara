@@ -143,6 +143,24 @@ try {
 		merged: "Already visible complete answer",
 		split: [2, 3],
 	})
+	for (const [sizeBytes, label] of [
+		[0, "0 B"],
+		[42, "42 B"],
+		[2048, "2.0 KiB"],
+		[1048576, "1.0 MiB"],
+	]) {
+		await render([
+			{
+				type: "external_context",
+				source: "web_upload",
+				label: "file.txt",
+				mimeType: "text/plain",
+				sizeBytes,
+				text: "Saved attachment contents",
+			},
+		])
+		assert.ok((await fixture.locator(".external-context-details").textContent()).includes("text/plain · " + label))
+	}
 	// Sound receipts replay only after a click and keep Stop available for looping playback.
 	let soundId = null,
 		soundPlays = 0,
