@@ -51,12 +51,12 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		lease = await acquireMcpPool([saved.mcpServers[1]])
 		expect(lease.states()).toEqual([expect.objectContaining({ name: "songya", status: "available" })])
 		const handle = lease.handles()[0]
-		expect(getMcpToolCatalog([handle])).toHaveLength(10)
+		expect(getMcpToolCatalog([handle])).toHaveLength(13)
 		expect(getMcpToolCatalog([handle]).map((tool) => tool.name)).toContain("mcp__songya__prepare_memory")
 		const prepared = await callMCPToolByRawName(handle, "prepare_memory", {
-			original_text: "A temporary test memory.",
+			text: "A temporary test memory.",
 		})
-		expect(prepared).toContain('"key": "capture_')
+		expect(prepared).not.toContain('"key"')
 		expect(prepared).toContain('"matches": []')
 		expect(prepared).toContain('"query": "A temporary test memory."')
 		const found = await callMCPToolByRawName(handle, "search_memory", {})
@@ -67,7 +67,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 			const text = result as string
 			const envelope = JSON.parse(text.slice(text.indexOf("\n") + 1)) as {
 				data: {
-					refs: Record<string, string>
+					id: string
 					matches: { id: string; user?: string }[]
 					user?: string
 					text?: string
@@ -75,33 +75,27 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 			}
 			return envelope.data
 		}
+		const john = await call("user-1", "save_entity", { name: "John", type: "person" })
 		const userOne = await call("user-1", "save_memory", {
-			key: "user-1-capture",
-			changes: [
-				{ ref: "john", kind: "entities", fields: { name: "John" } },
-				{ ref: "episode", body: "A coffee with John" },
-				{ ref: "story", kind: "stories" },
-			],
-			stories: [{ story: "$story", members: ["$episode"] }],
+			text: "A coffee with John",
+			entities: [{ id: john.id, relation: "with" }],
 		})
-		const userTwo = await call("user-2", "save_memory", {
-			key: "user-2-capture",
-			changes: [{ ref: "episode", body: "Mary's coffee with John" }],
-		})
+		const story = await call("user-1", "save_story", { title: "Coffee story", members: [userOne.id] })
+		const userTwo = await call("user-2", "save_memory", { text: "Mary's coffee with John", entities: ["John"] })
 		const userOneView = await call("user-1", "search_memory", {})
 		expect(userOneView.matches).toHaveLength(3)
-		expect(userOneView.matches.some((match) => match.id === userTwo.refs.episode)).toBe(false)
-		expect(userOneView.matches.find((match) => match.id === userOne.refs.john)?.user).toBeUndefined()
+		expect(userOneView.matches.some((match) => match.id === userTwo.id)).toBe(false)
+		expect(userOneView.matches.find((match) => match.id === john.id)?.user).toBeUndefined()
 		const userTwoView = await call("user-2", "search_memory", {})
 		expect(userTwoView.matches).toHaveLength(2)
-		expect(userTwoView.matches.some((match) => match.id === userOne.refs.john)).toBe(true)
+		expect(userTwoView.matches.some((match) => match.id === john.id)).toBe(true)
 		expect((await call("user-1", "search_memory", { user: "all" })).matches).toHaveLength(4)
 		expect((await call("user-2", "search_memory", { user: "user-1" })).matches).toHaveLength(3)
-		expect(await call("user-1", "read_memory", { id: userTwo.refs.episode, view: "body" })).toMatchObject({
+		expect(await call("user-1", "read_memory", { id: userTwo.id, view: "body" })).toMatchObject({
 			user: "user-2",
 			text: "Mary's coffee with John",
 		})
-		expect(await call("user-2", "compose_story", { id: userOne.refs.story })).toMatchObject({ user: "user-1" })
+		expect(await call("user-2", "compose_story", { id: story.id })).toMatchObject({ user: "user-1" })
 		expect(saved.memoryStore).toEqual(original.memoryStore)
 	} finally {
 		await lease?.release()

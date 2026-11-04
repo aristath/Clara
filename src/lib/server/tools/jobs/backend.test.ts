@@ -43,7 +43,7 @@ vi.mock("../../integrations/mcp-pool", () => ({
 }))
 vi.mock("../../core/settings", () => ({ loadSettings: () => Promise.resolve({ mcpServers: [] }) }))
 vi.mock("../../core/workspace", () => ({ expandSettings: (v: unknown) => v }))
-import { pollExternalJobs } from "./backend"
+import { executeDetachedTool, pollExternalJobs } from "./backend"
 const signal = new AbortController().signal
 function job(external: ToolJob["external"]): ToolJob {
 	return {
@@ -178,4 +178,13 @@ it("drops frozen source bytes once an uncertain submission is observed as accept
 	expect(await pollExternalJobs(pending, signal)).toBeNull()
 	expect(mocks.checkpoint).toEqual({ accepted: true })
 	expect(mocks.render).not.toHaveBeenCalled()
+})
+
+it("forwards the same invocation identity when executing a recovered MCP job", async () => {
+	const saved = job([])
+	saved.name = "mcp__sentinel__task_run_get"
+	saved.args = { run_id: "external" }
+	mocks.call.mockResolvedValue("done")
+	await executeDetachedTool(saved, signal)
+	expect(mocks.call).toHaveBeenLastCalledWith({}, "task_run_get", saved.args, saved.name, signal, "run:call")
 })

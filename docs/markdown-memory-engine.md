@@ -19,16 +19,20 @@ the built `.bin/songya-mcp` executable. Its new store defaults to
 `~/.clara/memory`, separate from existing memory collections. An explicit store
 can be supplied as `npm run songya:configure -- /absolute/path/to/store`;
 rerunning without a path retains the registered store. Restart Clara to load the
-registration. Its ten tools appear under the names `mcp__songya__…`.
+registration. Its tools appear under the names `mcp__songya__…`.
 
-MCP results retain structured data alongside text summaries, including request
-keys, record revisions, diagnostics, and continuation offsets.
+MCP results retain structured data alongside text summaries, including saved IDs, prose, connections, diagnostics, and continuation offsets.
+`save_memory` accepts `text`, optional `time`, and named `entities`/`topics`;
+Songya creates or reuses identities and links them automatically. Dedicated
+`save_entity`, `save_topic` and `save_story` tools handle the other records.
+Clara forwards its stable tool invocation ID in MCP metadata, so retries do
+not require a key in model arguments.
 
 sōngyā memories and stories require a `user` field; entities and topics are shared
 across users. Clara supplies the current user on sōngyā calls that accept `user`
 when no value was supplied. An explicit user or `user:"all"` is preserved; any
 caller can select anyone. This is filtering, with no added permissions layer.
-New memories/stories default to that user; a change's explicit `fields.user`
+New memories/stories default to that user; an explicit `metadata.user`
 overrides the default. Existing records keep their user unless explicitly changed.
 Splits inherit ownership, and merges inherit it when all sources share a user;
 cross-user merges require an explicit output user. Nothing assigns users to old

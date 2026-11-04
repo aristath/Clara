@@ -58,19 +58,14 @@ describe("MCP Core integration", () => {
 			)
 		}
 	})
-	it("leaves shared identities and explicit record ownership unchanged", async () => {
-		const server = handle("songya", "save_memory", {
-			type: "object",
-			properties: { user: { type: "string" }, changes: { type: "array", items: { type: "object" } } },
-		})
-		const changes = [
-			{ kind: "entities", fields: { name: "John" } },
-			{ fields: { user: "user-2" }, body: "Bob" },
-		]
-		await runWithUserContext("user-1", () => callMCPToolByRawName(server, "save_memory", { changes }))
+	it("keeps shared records userless and forwards invocation identity outside model arguments", async () => {
+		const server = handle("songya", "save_entity", { type: "object", properties: { name: { type: "string" } } })
+		await runWithUserContext("user-1", () =>
+			callMCPTool([server], "mcp__songya__save_entity", { name: "John" }, undefined, "run:call"),
+		)
 		expect(native).toHaveBeenLastCalledWith(
 			"call",
-			{ generation: "songya", name: "save_memory", args: { user: "user-1", changes } },
+			{ generation: "songya", name: "save_entity", args: { name: "John" }, callKey: "run:call" },
 			undefined,
 		)
 		const source = handle("songya", "read_memory", { type: "object", properties: { id: { type: "string" } } })

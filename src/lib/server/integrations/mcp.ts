@@ -238,9 +238,10 @@ export async function callMCPTool(
 	toolName: string,
 	args: Record<string, unknown>,
 	signal?: AbortSignal,
+	invocationId?: string,
 ): Promise<string | ToolResult> {
 	const entry = mcpToolEntries(handles).find((candidate) => candidate.name === toolName)
-	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName, signal)
+	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName, signal, invocationId)
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
 }
 
@@ -250,10 +251,11 @@ export async function callMCPToolByRawName(
 	args: Record<string, unknown>,
 	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
 	signal?: AbortSignal,
+	invocationId?: string,
 ): Promise<string | ToolResult> {
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (tool && handle.generation) {
-		const raw = await callMCPResult(handle, rawToolName, args, signal, modelToolName)
+		const raw = await callMCPResult(handle, rawToolName, args, signal, modelToolName, invocationId)
 		const result = await projectMcpResult(raw, modelToolName)
 		if (result.isError) {
 			const err = new Error(
@@ -273,6 +275,7 @@ export async function callMCPResult(
 	args: Record<string, unknown>,
 	signal?: AbortSignal,
 	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
+	invocationId?: string,
 ): Promise<NativeMcpResult> {
 	signal?.throwIfAborted()
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
@@ -291,7 +294,12 @@ export async function callMCPResult(
 	try {
 		let raw: NativeMcpResult = await mcpQueryAsync(
 			"call",
-			{ generation: handle.generation, name: rawToolName, args },
+			{
+				generation: handle.generation,
+				name: rawToolName,
+				args,
+				...(invocationId ? { callKey: invocationId } : {}),
+			},
 			signal,
 		)
 		if (raw.fallback !== undefined)

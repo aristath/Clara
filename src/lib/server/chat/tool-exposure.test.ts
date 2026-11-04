@@ -549,6 +549,7 @@ describe("run-scoped tool exposure", () => {
 			{},
 			"mcp__files__read_file",
 			undefined,
+			undefined,
 		)
 		await expect(exposure.execute("read_file", {})).rejects.not.toThrow(/MCP/)
 	})
