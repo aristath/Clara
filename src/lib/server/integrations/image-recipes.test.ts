@@ -116,3 +116,38 @@ it("isolates readiness failures so another pipeline can still report ready", asy
 	expect(await imageAvailability(catalog)).toEqual({ other: true })
 	expect(catalog.warnings).toEqual([expect.stringContaining("drawing availability")])
 })
+
+it("keeps large ordered catalog choices out of tool enums and filters incompatible entries", () => {
+	put("drawing.json", {
+		operations: ["generate"],
+		defaults: { brushes: [{ id: "soft" }] },
+		fields: [{ key: "brushes", label: "Brushes", catalog: "brushes.json" }],
+		properties: {
+			generate: {
+				brushes: {
+					type: "array",
+					items: {
+						type: "object",
+						properties: { id: { type: "string" }, strength: { type: "number", minimum: 0, maximum: 2 } },
+					},
+				},
+			},
+		},
+	})
+	put("brushes.json", [
+		{ id: "soft", name: "Soft", tags: ["pencil"], description: "Soft pencil", strength: 0.7, pipeline: "drawing" },
+		{ id: "other", name: "Other", pipeline: "elsewhere", strength: 1 },
+	])
+	expect(readImageRecipe().models[0]).toMatchObject({
+		fields: [{ choices: [{ id: "soft", strength: 0.7, tags: ["pencil"] }], min: 0, max: 2 }],
+	})
+	const definition = imageToolDefinition("generate_image")
+	expect(JSON.stringify(definition)).not.toContain('"soft"')
+	expect(definition).toMatchObject({
+		function: {
+			parameters: {
+				properties: { brushes: { items: { properties: { strength: { minimum: 0, maximum: 2 } } } } },
+			},
+		},
+	})
+})

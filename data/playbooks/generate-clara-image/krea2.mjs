@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 const output = (value) => process.stdout.write(JSON.stringify(value))
 const number = (value, field, fallback, min, max, integer = true) => {
 	const raw = value === undefined ? fallback : value
@@ -8,9 +9,10 @@ const number = (value, field, fallback, min, max, integer = true) => {
 }
 
 {
-	const { operation, args, recipe, recipe_sha256, pipeline, saved } = JSON.parse(process.env.REQUEST)
+	const { operation, args, recipe, recipe_sha256, pipeline, saved } = JSON.parse(
+		process.env.OPERATION === "snapshot" ? readFileSync(process.env.REQUEST_FILE, "utf8") : process.env.REQUEST,
+	)
 	const config = JSON.parse(pipeline.sources["krea2.json"])
-	const styles = JSON.parse(pipeline.sources["styles.json"])
 	const adapter_catalog = JSON.parse(pipeline.sources["adapters.json"])
 	if (saved) {
 		output({
@@ -22,6 +24,39 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		process.exit(0)
 	}
 
+	const model_id = args.model ?? recipe.default_model
+	const selected = args.adapters ?? recipe.models[model_id].adapters ?? config.defaults.adapters
+	if (!Array.isArray(selected))
+		throw new Error("adapters must be an ordered array of {id, strength?}; [] disables optional adapters/styles")
+	const seen = new Set()
+	const adapters = selected.map((value) => {
+		const choice = typeof value === "string" ? { id: value } : value
+		if (!choice || typeof choice.id !== "string") throw new Error("Each selected adapter needs an id")
+		if (seen.has(choice.id)) throw new Error(`Adapter ${choice.id} is selected twice; use one strength`)
+		seen.add(choice.id)
+		const matches = adapter_catalog.filter((item) => item.id === choice.id)
+		if (matches.length > 1) throw new Error(`Duplicate catalog ID: ${choice.id}; repair the catalog`)
+		const entry = matches[0]
+		if (!entry) throw new Error(`Unknown adapter: ${choice.id}`)
+		if ((entry.pipeline && entry.pipeline !== pipeline.id) || (entry.models && !entry.models.includes(model_id)))
+			throw new Error(`Adapter ${choice.id} is incompatible with model ${model_id}`)
+		if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.safetensors$/.test(entry.filename))
+			throw new Error(`Invalid adapter filename: ${choice.id}`)
+		return { ...entry, strength: number(choice.strength, "adapter strength", entry.strength, 0, 2, false) }
+	})
+	if (process.env.OPERATION === "snapshot") {
+		const names = new Set([
+			`diffusion_models/${recipe.models[model_id].filename}`,
+			`text_encoders/${config.encoder}`,
+			`vae/${config.vae}`,
+			...adapters.map((item) => `loras/${item.filename}`),
+			...(operation === "edit" ? [`loras/${config.reid}`] : []),
+		])
+		config.weights = Object.fromEntries(Object.entries(config.weights).filter(([path]) => names.has(path)))
+		output({ ...pipeline.sources, "adapters.json": JSON.stringify(adapters), "krea2.json": JSON.stringify(config) })
+		process.exit(0)
+	}
+	const enabled = adapters.filter((item) => item.strength > 0)
 	const identities = JSON.parse(process.env.IDENTITIES)
 	if (
 		!Array.isArray(identities) ||
@@ -35,40 +70,16 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		throw new Error("Invalid text identity")
 	const edit = operation === "edit"
 	const source = JSON.parse(process.env.IMAGE_SOURCE ?? "null")
-	const model_id = args.model ?? recipe.default_model
 	const defaults = recipe.models[model_id]
 	if (!defaults?.filename) throw new Error(`Unknown image model: ${model_id}`)
-	const selected = args.adapters ?? config.defaults.adapters
-	if (!Array.isArray(selected) || selected.some((id) => typeof id !== "string"))
-		throw new Error("adapters must be an array of adapter IDs; [] disables all content adapters")
-	const resolved = [...new Set(selected)].map((id) => {
-		const adapter = adapter_catalog.find((value) => value.id === id)
-		if (!adapter) throw new Error(`Unknown Krea adapter: ${id}`)
-		return adapter
-	})
-	const adapters = resolved
-		.map((adapter) => {
-			if (typeof adapter?.id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.safetensors$/.test(adapter.filename))
-				throw new Error("Invalid Krea adapter settings")
-			return { ...adapter, strength: number(adapter.strength, "adapter strength", 1, 0, 2, false) }
-		})
-		.filter((adapter) => adapter.strength > 0)
-	const styleId = args.style ?? config.defaults.style
-	const style = styleId && styleId !== "none" ? styles.find((value) => value.id === styleId) : undefined
-	if (styleId && styleId !== "none" && !style) throw new Error(`Unknown Krea style: ${styleId}`)
-	const style_strength = number(
-		args.style_strength,
-		"style_strength",
-		style?.default_strength ?? config.defaults.style_strength,
-		0,
-		2,
-		false,
-	)
 	const reid_strength = edit
 		? number(args.reid_strength, "reid_strength", config.defaults.reid_strength, 0, 2, false)
 		: undefined
 	let prompt = [...identities.map((value) => value.description), edit ? args.instruction : args.prompt].join("\n\n")
-	if (style && style_strength > 0 && !prompt.trimEnd().endsWith(style.trigger)) prompt += `\n\n${style.trigger}`
+	for (const trigger of new Set(enabled.flatMap((item) => item.triggers ?? []))) {
+		if (typeof trigger !== "string" || !trigger.trim()) throw new Error("Required triggers must be nonempty text")
+		if (!prompt.includes(trigger)) prompt += `\n\n${trigger}`
+	}
 	let dimensions = defaults
 	if (edit) {
 		const scale = Math.min(1, config.limits.edit_max_edge / Math.max(source.width, source.height))
@@ -83,7 +94,6 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		!config.fields.find((field) => field.key === "scheduler").options.includes(args.scheduler ?? defaults.scheduler)
 	)
 		throw new Error("Unsupported sampler or scheduler")
-	const styleSnapshot = style ? { ...style, strength: style_strength } : null
 	const filename = args.filename?.trim() || (edit ? "edited.png" : `generated-${process.env.RUN_ID}.png`)
 	output({
 		operation,
@@ -96,8 +106,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		steps: number(args.steps, "steps", defaults.steps, 1, 2147483647),
 		guidance: number(args.guidance, "guidance", defaults.guidance, 0, Number.MAX_VALUE, false),
 		seed: number(args.seed, "seed", defaults.seed, -1, Number.MAX_SAFE_INTEGER),
-		adapters,
-		...(style && style_strength > 0 ? { style: styleSnapshot } : {}),
+		adapters: enabled,
 		...(reid_strength === undefined ? {} : { reid_strength }),
 		negative_prompt: args.negative_prompt ?? "",
 		sampler: args.sampler ?? defaults.sampler,
@@ -111,7 +120,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 			identities,
 			image_recipe: recipe,
 			image_recipe_sha256: recipe_sha256,
-			style: styleSnapshot,
+			styles: enabled.filter((item) => item.kind === "style"),
 			reid: reid_strength === undefined ? null : { filename: config.reid, strength: reid_strength },
 			sampler: args.sampler ?? defaults.sampler,
 			scheduler: args.scheduler ?? defaults.scheduler,

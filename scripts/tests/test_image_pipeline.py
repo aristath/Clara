@@ -30,18 +30,64 @@ client = load(PIPELINE / "krea2.py", "client")
 
 
 class ImagePipelineTests(unittest.TestCase):
-    def test_exact_predecessor_graphs_for_all_models_adapters_and_editing(self):
+    def test_predecessor_workflow_semantics_for_all_models_adapters_and_editing(self):
         config = json.loads((PIPELINE / "krea2.json").read_text())
         fixtures = json.loads((Path(__file__).parent / "fixtures/image-workflows.json").read_text())
         self.assertEqual(len(fixtures), 24)
+
+        def canonical(graph):
+            def resolve(value):
+                if (
+                    isinstance(value, list)
+                    and len(value) == 2
+                    and str(value[0]) in graph
+                    and isinstance(value[1], int)
+                ):
+                    return {"node": resolve(graph[str(value[0])]), "output": value[1]}
+                if isinstance(value, dict):
+                    return {key: resolve(item) for key, item in value.items()}
+                if isinstance(value, list):
+                    return [resolve(item) for item in value]
+                return value
+
+            return resolve(graph["9"])
+
         for fixture in fixtures:
-            with self.subTest(model=fixture["settings"]["model"], references=fixture["references"]):
-                self.assertEqual(
-                    workflow.krea_workflow(
-                        fixture["settings"], "probe", fixture["references"], config
-                    ),
-                    fixture["workflow"],
-                )
+            settings = {**fixture["settings"]}
+            settings["adapters"] = [{**entry, "kind": "content"} for entry in settings["adapters"]]
+            if settings.get("style"):
+                settings["adapters"].append({**settings["style"], "kind": "style"})
+            with self.subTest(model=settings["model"], references=fixture["references"]):
+                actual = workflow.krea_workflow(settings, "probe", fixture["references"], config)
+                self.assertEqual(canonical(actual), canonical(fixture["workflow"]))
+
+    def test_multiple_styles_and_content_preserve_selected_order_with_reid(self):
+        config = json.loads((PIPELINE / "krea2.json").read_text())
+        fixture = json.loads((Path(__file__).parent / "fixtures/image-workflows.json").read_text())[
+            0
+        ]
+        settings = {
+            **fixture["settings"],
+            "reid_strength": 0.8,
+            "adapters": [
+                {"kind": kind, "filename": filename, "strength": strength}
+                for kind, filename, strength in [
+                    ("style", "paint.safetensors", 0.4),
+                    ("content", "pose.safetensors", 0.7),
+                    ("style", "ink.safetensors", 0.3),
+                ]
+            ],
+        }
+        graph = workflow.krea_workflow(settings, "probe", ["source.png"], config)
+        current = graph["21"]["inputs"]["model"][0]
+        loaded = []
+        while graph[current]["class_type"] == "LoraLoaderModelOnly":
+            loaded.append(graph[current]["inputs"]["lora_name"])
+            current = graph[current]["inputs"]["model"][0]
+        self.assertEqual(
+            list(reversed(loaded)),
+            [config["reid"], "paint.safetensors", "pose.safetensors", "ink.safetensors"],
+        )
 
     def test_composed_requests_build_real_graphs_when_optional_negative_prompt_is_omitted(self):
         config = json.loads((PIPELINE / "krea2.json").read_text())
@@ -58,7 +104,7 @@ class ImagePipelineTests(unittest.TestCase):
 
             for model in recipe["models"]:
                 for edit in [False, True]:
-                    args = {"model": model, "style": "none", "entities": "[]"}
+                    args = {"model": model, "adapters": "[]", "entities": "[]"}
                     args.update(
                         {
                             "operation": "edit",

@@ -3,7 +3,7 @@
 		"type": "function",
 		"function": {
 			"name": "generate_image",
-			"description": "Generate and attach an image using the editable image playbook. Omit entities to draw Clara; use entities: [] for general images. The playbook supplies saved appearance, model, style and sampling defaults. Describe the scene, pose, clothing, lighting and framing; add appearance details only for a deliberate change. Text inputs only. The saved output is automatically sent to the phone display. Do not repeat an accepted or uncertain request.",
+			"description": "Generate and attach an image using the editable image playbook. Omit entities to draw Clara; use entities: [] for general images. The playbook supplies saved appearance, model, style and sampling defaults. Describe the scene, pose, clothing, lighting and framing; add appearance details only for a deliberate change. Text inputs only. The saved output is automatically sent to the phone display. Do not repeat an accepted or uncertain request. Discover adapters/styles with run_playbook for generate-clara-image, inputs {operation: \"catalog\", query: \"description\", tags: [\"tag\"]}. Pass an ordered adapters: [{id, strength?}] combination, including multiple styles. Required catalog triggers are applied automatically; optional suggestions are usage guidance.",
 			"parameters": {
 				"type": "object",
 				"properties": {
@@ -41,7 +41,7 @@
 		"type": "function",
 		"function": {
 			"name": "edit_image",
-			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. The selected pipeline supplies its editing behavior. Saves and attaches the result. The saved output is automatically sent to the phone display; no display tool call is needed.",
+			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. The selected pipeline supplies its editing behavior. Saves and attaches the result. The saved output is automatically sent to the phone display; no display tool call is needed. Discover adapters/styles with run_playbook for generate-clara-image, inputs {operation: \"catalog\", query: \"description\", tags: [\"tag\"]}. Pass an ordered adapters: [{id, strength?}] combination, including multiple styles. Required catalog triggers are applied automatically; optional suggestions are usage guidance.",
 			"parameters": {
 				"type": "object",
 				"properties": {

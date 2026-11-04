@@ -1,3 +1,4 @@
+import { normalizeNumber } from "../tools/argument-normalization"
 import runtime from "../core/runtime-config.ts"
 import { createHash } from "node:crypto"
 import type {
@@ -288,9 +289,16 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 	if (input.parameters === null || typeof input.parameters !== "object" || Array.isArray(input.parameters))
 		throw new Error("Invalid generation options")
 	const args: Record<string, unknown> = { model: model.id, prompt: input.prompt }
-	for (const [key, value] of Object.entries(input.parameters ?? {})) {
+	for (const [key, raw] of Object.entries(input.parameters ?? {})) {
+		let value = raw
 		const field = model.fields.find((f) => f.key === key)
 		if (!field) throw new Error(`Unsupported option: ${key}`)
+		if (field.choices && Array.isArray(value))
+			value = value.map((item: unknown) =>
+				item && typeof item === "object" && !Array.isArray(item) && "strength" in item
+					? { ...item, strength: normalizeNumber(item.strength) }
+					: item,
+			)
 		if (field.type === "number" || field.type === "integer") {
 			if (
 				typeof value !== "number" ||
@@ -303,7 +311,21 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 		} else if (field.type === "array") {
 			if (
 				!Array.isArray(value) ||
-				value.some((item) => typeof item !== "string" || !field.options?.includes(item))
+				value.some((item: unknown) => {
+					if (!field.choices) return typeof item !== "string" || !field.options?.includes(item)
+					if (!item || typeof item !== "object" || Array.isArray(item)) return true
+					const choice = item as { id?: unknown; strength?: unknown }
+					return (
+						Object.keys(item).some((key) => !["id", "strength"].includes(key)) ||
+						typeof choice.id !== "string" ||
+						!field.choices.some((entry) => entry.id === choice.id) ||
+						(choice.strength !== undefined &&
+							(typeof choice.strength !== "number" ||
+								!Number.isFinite(choice.strength) ||
+								(field.min !== undefined && choice.strength < field.min) ||
+								(field.max !== undefined && choice.strength > field.max)))
+					)
+				})
 			)
 				throw new Error(`Invalid ${field.label.toLowerCase()}`)
 		} else if (typeof value !== field.type) throw new Error(`Invalid ${field.label.toLowerCase()}`)

@@ -649,7 +649,7 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 })
 
 async function generateClara(
-	inputs: Record<string, string | number | boolean | string[]>,
+	inputs: Record<string, unknown>,
 	userId = "user-1",
 	reasoningEffort?: string,
 	playbookId = "generate-clara-image",
@@ -725,7 +725,6 @@ it("runs native generation through text identity and editable recipe defaults", 
 		prompt: "A teapot",
 		entities: [],
 		model: "krea-2-turbo-original-fp8",
-		style: "none",
 		adapters: [],
 		seed: 0,
 	})
@@ -740,8 +739,7 @@ it("runs native generation through text identity and editable recipe defaults", 
 it("runs native editing through one source, automatic ReID and optional styles", async () => {
 	const result = await nativeImage("edit_image", {
 		input_path: ids.best,
-		style: "retroanime",
-		style_strength: 0.7,
+		adapters: [{ id: "retroanime", strength: 0.7 }],
 		reid_strength: 0.8,
 		seed: 0,
 		instruction: "Change the blouse to blue.",
@@ -752,7 +750,7 @@ it("runs native editing through one source, automatic ReID and optional styles",
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
 		seed: 0,
-		style: { id: "retroanime", strength: 0.7 },
+		adapters: [{ id: "retroanime", strength: 0.7 }],
 		reid_strength: 0.8,
 		input_path: expect.stringMatching(/source\.png$/) as unknown,
 	})
@@ -872,7 +870,9 @@ it("generates Clara from the shared text identity without querying seed or home 
 		steps: 8,
 		guidance: 1,
 	})
-	expect(generations[before].style).toMatchObject({ id: "softwatercolor", strength: 1 })
+	expect(generations[before].adapters).toEqual(
+		expect.arrayContaining([expect.objectContaining({ id: "softwatercolor", strength: 1 })]),
+	)
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "visual-identity",
@@ -898,8 +898,7 @@ it("forwards model and style overrides and sampling options", async () => {
 	const scene = "Keep the person, change the blouse to blue"
 	const completed = await generateClara({
 		prompt: scene,
-		style: "retroanime",
-		style_strength: 0.7,
+		adapters: [{ id: "retroanime", strength: 0.7 }],
 		width: 768,
 		height: 1024,
 		steps: 9,
@@ -912,14 +911,13 @@ it("forwards model and style overrides and sampling options", async () => {
 		height: 1024,
 		steps: 9,
 		seed: 123,
-		style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 },
+		adapters: [{ id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 }],
 	})
 	expect(String(generations.at(-1)!.prompt).endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
 	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
 		entities: [],
 		model: "krea-2-turbo-original-fp8",
-		style: "none",
 		adapters: ["realism-engine"],
 	})
 	expect(originalTurbo.result.ok, originalTurbo.result.text).toBe(true)
@@ -966,7 +964,7 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
 			),
 		)
-		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", style: "none" }) }
+		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", adapters: [] }) }
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({
 			model: "krea2_turbo_fp8_scaled.safetensors",
@@ -979,13 +977,13 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 	}
 })
 it.each(["watercolor", "../../video/clara-visual-profile"])(
-	"rejects unknown style %s without model inference",
+	"rejects unknown catalog entry %s without model inference",
 	async (style) => {
 		const before = generations.length,
 			agentBefore = requests.length
-		const failed = await generateClara({ prompt: "Clara reads", style })
+		const failed = await generateClara({ prompt: "Clara reads", adapters: [{ id: style }] })
 		expect(failed.result.ok).toBe(false)
-		expect(failed.result.text).toContain("Unknown Krea style")
+		expect(failed.result.text).toContain("Unknown adapter")
 		expect(generations).toHaveLength(before)
 		expect(requests).toHaveLength(agentBefore)
 	},
@@ -1129,7 +1127,7 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 	})
 })
 
-async function generateClaraVideo(inputs: Record<string, string | number | boolean | string[]>) {
+async function generateClaraVideo(inputs: Record<string, unknown>) {
 	return generateClara(inputs, "user-1", "low", "generate-clara-video")
 }
 
@@ -1160,7 +1158,7 @@ it("uses text identity for the Krea starting frame and its saved style without i
 	expect(video.negative_prompt).toBeUndefined()
 	expect(video.provenance).toMatchObject({
 		identities: [],
-		start_frame_style: { id: "softwatercolor", trigger: "Art Deco watercolor style", strength: 1 },
+		start_frame_styles: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"], strength: 1 }],
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
@@ -1177,7 +1175,7 @@ it.each([
 	["softwatercolor", "Art Deco watercolor style", false],
 	["darkbrush", "monochrome ink wash style", true],
 ] as const)("animates an existing %s image using saved %s (local path=%s)", async (style, trigger, path) => {
-	const image = await generateClara({ prompt: "Clara walks beside a dog.", style })
+	const image = await generateClara({ prompt: "Clara walks beside a dog.", adapters: [{ id: style }] })
 	expect(image.result.ok, image.result.text).toBe(true)
 	let startFrame = image.result.attachments![0].assetId
 	if (path) {
@@ -1189,24 +1187,24 @@ it.each([
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: "She keeps walking.\n\n" + trigger,
-		provenance: { identities: [], start_frame_style: { id: style, trigger, strength: 1 } },
+		provenance: { identities: [], start_frame_styles: [{ id: style, triggers: [trigger], strength: 1 }] },
 	})
 })
 
-it.each([
-	{ style: "none", style_strength: 1 },
-	{ style: "retroanime", style_strength: 0 },
-])("does not add a style line for an unstyled or disabled-style source %j", async (options) => {
-	const image = await generateClara({ prompt: "Clara walks beside a dog.", ...options })
-	expect(image.result.ok, image.result.text).toBe(true)
-	const completed = await generateClaraVideo({
-		prompt: "She keeps walking.",
-		start_frame: image.result.attachments![0].assetId,
-	})
-	expect(completed.result.ok, completed.result.text).toBe(true)
-	expect(videoGenerations.at(-1)!.prompt).toBe("She keeps walking.")
-	expect(videoGenerations.at(-1)!.provenance).not.toHaveProperty("start_frame_style")
-})
+it.each([{ adapters: [] }, { adapters: [{ id: "retroanime", strength: 0 }] }])(
+	"does not add a style line for an unstyled or disabled-style source %j",
+	async (options) => {
+		const image = await generateClara({ prompt: "Clara walks beside a dog.", ...options })
+		expect(image.result.ok, image.result.text).toBe(true)
+		const completed = await generateClaraVideo({
+			prompt: "She keeps walking.",
+			start_frame: image.result.attachments![0].assetId,
+		})
+		expect(completed.result.ok, completed.result.text).toBe(true)
+		expect(videoGenerations.at(-1)!.prompt).toBe("She keeps walking.")
+		expect(videoGenerations.at(-1)!.provenance).not.toHaveProperty("start_frame_styles")
+	},
+)
 
 it("appends the source image's saved custom trigger exactly once instead of using today's style catalogue", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
@@ -1231,7 +1229,7 @@ it("appends the source image's saved custom trigger exactly once instead of usin
 	expect(videoGenerations.at(-1)!.prompt.trim()).toBe("She keeps walking.\n\n" + trigger)
 	expect(videoGenerations.at(-1)!.provenance).toMatchObject({
 		identities: [],
-		start_frame_style: { asset_id: image.id, id: "retroanime", trigger, strength: 0.7 },
+		start_frame_styles: [{ asset_id: image.id, id: "retroanime", trigger, strength: 0.7 }],
 	})
 })
 
@@ -1577,4 +1575,13 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 		),
 	).toEqual([])
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
+})
+
+it("discovers adapters through the real playbook without generating an image", async () => {
+	const before = generations.length
+	const result = await generateClara({ operation: "catalog", tags: ["watercolor"], limit: 2 })
+	expect(result.result.ok, result.result.text).toBe(true)
+	expect(result.result.text).toContain("softwatercolor")
+	expect(result.result.text).toContain("Art Deco watercolor style")
+	expect(generations).toHaveLength(before)
 })

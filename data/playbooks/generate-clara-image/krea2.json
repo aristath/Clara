@@ -57,46 +57,23 @@
 		},
 		{
 			"key": "adapters",
-			"label": "Content adapters",
+			"label": "Adapters and styles",
 			"catalog": "adapters.json"
-		},
-		{
-			"key": "style",
-			"label": "Style",
-			"catalog": "styles.json",
-			"empty": "none",
-			"default_from": {
-				"style_strength": "default_strength"
-			}
-		},
-		{
-			"key": "style_strength",
-			"label": "Style strength",
-			"min": 0,
-			"max": 2,
-			"step": 0.05,
-			"visibleWhen": {
-				"field": "style",
-				"not": "none"
-			}
 		}
 	],
 	"defaults": {
-		"style": "softwatercolor",
-		"style_strength": 1,
-		"adapters": ["realism-engine"],
+		"adapters": [
+			{
+				"id": "realism-engine"
+			},
+			{
+				"id": "softwatercolor"
+			}
+		],
 		"reid_strength": 1
 	},
 	"properties": {
 		"generate": {
-			"style": {
-				"type": "string",
-				"description": "Optional configured style ID. Loads its LoRA and appends its trigger. Omit for the pipeline default; none disables styling."
-			},
-			"style_strength": {
-				"type": "number",
-				"description": "Optional style LoRA strength 0\u20132; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
-			},
 			"width": {
 				"type": "integer",
 				"description": "Optional output width, multiple of 32 from 64 to 4096, subject to the live backend limits. Omit for the selected model\u2019s recipe default."
@@ -132,24 +109,29 @@
 			"adapters": {
 				"type": "array",
 				"items": {
-					"type": "string"
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": "Catalog entry ID; discover entries with the image playbook catalog operation."
+						},
+						"strength": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 2,
+							"description": "Optional strength; omit for the catalog default. Zero disables this item."
+						}
+					},
+					"required": ["id"],
+					"additionalProperties": false
 				},
-				"uniqueItems": true,
-				"description": "Exact ordered content-adapter IDs from the configured catalog. Omit for pipeline defaults; [] disables content adapters. Style and editing adapters are independent."
+				"description": "Ordered combination of content adapters and style LoRAs. Omit for playbook defaults; [] disables all optional adapters/styles. Search the image playbook catalog before selecting IDs. Required editing adapters remain pipeline-owned."
 			}
 		},
 		"edit": {
 			"reid_strength": {
 				"type": "number",
 				"description": "Optional Krea editing strength for preserving the source person\u2019s likeness: 0\u20132, default from the image recipe. Independent of the style adapter."
-			},
-			"style": {
-				"type": "string",
-				"description": "Optional configured style ID. Loads its LoRA and appends its trigger. Omit for the pipeline default; none disables styling."
-			},
-			"style_strength": {
-				"type": "number",
-				"description": "Optional style LoRA strength 0\u20132; default from the selected style entry, falling back to the image recipe. Zero disables the adapter and automatic trigger."
 			},
 			"width": {
 				"type": "integer",
@@ -186,10 +168,23 @@
 			"adapters": {
 				"type": "array",
 				"items": {
-					"type": "string"
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": "Catalog entry ID; discover entries with the image playbook catalog operation."
+						},
+						"strength": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 2,
+							"description": "Optional strength; omit for the catalog default. Zero disables this item."
+						}
+					},
+					"required": ["id"],
+					"additionalProperties": false
 				},
-				"uniqueItems": true,
-				"description": "Exact ordered content-adapter IDs from the configured catalog. Omit for pipeline defaults; [] disables content adapters. Style and editing adapters are independent."
+				"description": "Ordered combination of content adapters and style LoRAs. Omit for playbook defaults; [] disables all optional adapters/styles. Search the image playbook catalog before selecting IDs. Required editing adapters remain pipeline-owned."
 			}
 		}
 	},

@@ -133,7 +133,10 @@ it("exposes Clara's models, rejects invalid inputs and keeps owned durable jobs 
 	expect(catalog.models.some((m) => m.id === "qwen-image-2.1")).toBe(false)
 	expect(catalog.models.find((m) => m.id === "krea")?.fields.find((f) => f.key === "adapters")).toMatchObject({
 		type: "array",
-		options: ["realism-engine"],
+		choices: expect.arrayContaining([
+			expect.objectContaining({ id: "realism-engine" }) as unknown,
+			expect.objectContaining({ id: "retroanime" }) as unknown,
+		]) as unknown,
 	})
 	const input = {
 		requestId: randomUUID(),
@@ -213,8 +216,18 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Misty forest from the library")
 	await dialog.getByRole("button", { name: "Generation options", exact: true }).click()
 	await dialog.getByLabel("Steps", { exact: true }).fill("8")
-	await dialog.getByRole("switch", { name: "Realism Engine Krea2 v3.1", exact: true }).uncheck()
-	await dialog.getByRole("switch", { name: "Realism Engine Krea2 v3.1", exact: true }).check()
+	await dialog.getByRole("button", { name: "Remove Realism Engine Krea2 v3.1", exact: true }).click()
+	await dialog.getByRole("button", { name: "Remove Soft Watercolor · Art Deco", exact: true }).click()
+	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).fill("realism")
+	await page.getByRole("option", { name: "Realism Engine Krea2 v3.1", exact: true }).click()
+	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).fill("retro")
+	await page.getByRole("option", { name: "Retro Anime", exact: true }).click()
+	await dialog.getByLabel("Retro Anime strength", { exact: true }).fill("0.4")
+	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).fill("ink wash")
+	await page.getByRole("option", { name: "Darkbrush · ink wash", exact: true }).click()
+	await dialog.getByLabel("Darkbrush · ink wash strength", { exact: true }).fill("0.3")
+	await dialog.getByRole("button", { name: "Move Darkbrush · ink wash up", exact: true }).click()
+
 	expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 	await expect
 		.poll(async () =>
@@ -224,7 +237,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 			}),
 		)
 		.toBe(true)
-	await page.screenshot({ path: "/tmp/clara-krea-options-create-media-mobile.png", animations: "disabled" })
+	await page.screenshot({ path: "/tmp/clara-catalog-create-media-mobile.png", animations: "disabled" })
 	await dialog.getByRole("button", { name: "Create image", exact: true }).click()
 	await dialog.waitFor({ state: "hidden" })
 	await page.reload()
@@ -234,7 +247,11 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	).jobs
 	const job = jobs.find((j) => j.prompt === "Misty forest from the library")!
 	await expect.poll(() => releases.has(job.id)).toBe(true)
-	expect(executed.find((item) => item.id === job.id)?.args.adapters).toEqual(["realism-engine"])
+	expect(executed.find((item) => item.id === job.id)?.args.adapters).toEqual([
+		{ id: "realism-engine" },
+		{ id: "darkbrush", strength: 0.3 },
+		{ id: "retroanime", strength: 0.4 },
+	])
 	expect(executed.find((item) => item.id === job.id)?.args.model).toBe("krea-2-turbo-original-fp8")
 	releases.get(job.id)!()
 	await page.getByRole("button", { name: "Preview created-image.png", exact: true }).first().waitFor()
@@ -263,7 +280,7 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await page.getByRole("button", { name: "Create media", exact: true }).click()
 	await dialog.getByRole("textbox", { name: /Prompt/ }).waitFor()
 	await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).opacity)).toBe("1")
-	await page.screenshot({ path: "/tmp/clara-krea-options-create-media-desktop.png", animations: "disabled" })
+	await page.screenshot({ path: "/tmp/clara-catalog-create-media-desktop.png", animations: "disabled" })
 })
 
 it("shows request preparation and submission failures without uncaught errors, preserving the retry receipt", async () => {
@@ -359,7 +376,7 @@ it("passes empty and selected video identities as entities to the unified genera
 })
 
 it("retains damaged image definitions as unavailable while healthy video creation remains available", async () => {
-	const path = join(root, "playbooks/generate-clara-image/styles.json")
+	const path = join(root, "playbooks/generate-clara-image/adapters.json")
 	const original = readFileSync(path, "utf8")
 	try {
 		writeFileSync(path, "damaged")
@@ -372,4 +389,35 @@ it("retains damaged image definitions as unavailable while healthy video creatio
 	} finally {
 		writeFileSync(path, original)
 	}
+})
+
+it("accepts ordered style combinations and normalizes equivalent strength inputs", async () => {
+	const input = {
+		requestId: randomUUID(),
+		kind: "image",
+		model: "krea",
+		prompt: "Combined styles",
+		parameters: {
+			adapters: [
+				{ id: "retroanime", strength: "0.4" },
+				{ id: "darkbrush", strength: 0.3 },
+			],
+		},
+	}
+	expect(
+		(
+			await context.request.post("/api/media-generations", {
+				data: { ...input, parameters: { adapters: [{ id: "retroanime", strength: 3 }] } },
+			})
+		).status(),
+	).toBe(400)
+	const accepted = await context.request.post("/api/media-generations", { data: input })
+	expect(accepted.status()).toBe(202)
+	const job = (await accepted.json()) as MediaGenerationJob
+	await expect.poll(() => releases.has(job.id)).toBe(true)
+	expect(executed.find((item) => item.id === job.id)?.args.adapters).toEqual([
+		{ id: "retroanime", strength: 0.4 },
+		{ id: "darkbrush", strength: 0.3 },
+	])
+	releases.get(job.id)!()
 })
