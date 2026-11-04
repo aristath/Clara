@@ -34,6 +34,7 @@ export { resourceValue, resourceSeverity } from "../clara-web/src/shell/resource
 export { attachmentDetail } from "../clara-web/src/features/chat/composer/attachment-detail"
 
 export { contextMessageView } from "../clara-web/src/features/chat/context-message"
+export { chatContextWindow } from "../clara-web/src/features/chat/context-window"
 
 export { createVoiceFocus } from "../clara-web/src/features/chat/voice-focus-controller"
 export { readVoicePause, subscribeVoicePause } from "../clara-web/src/features/chat/voice-pause-storage"

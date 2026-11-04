@@ -37,6 +37,10 @@ resending. Failed edited sends stay in the existing retryable outbox.
 
 Messages stream through the same shared client as the existing UI. Drafts and
 unconfirmed sends are kept in tab storage; retry keeps the same request ID.
+Opening an accessible chat also queues background compaction; transient failures
+retry without blocking the chat. Streaming follows the latest reply only while
+the reader stays within 48px of the bottom. The context counter uses the smaller
+of the configured limit and the model's reported capacity when both are available.
 
 Message presentation reuses the existing UI's framework-independent helpers:
 reasoning/activity grouping, Markdown, shortcode receipts, tool status, canonical
