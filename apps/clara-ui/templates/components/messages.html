@@ -460,6 +460,7 @@
 		SPEECH_RECIPE_MIME,
 		registerPlaybackAudio,
 		registerStreamingAudio,
+		attachmentDetail,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	const element = (tag, text) => {
@@ -922,14 +923,7 @@
 					element("summary", (part.source === "web_upload" ? "Attachment · " : "Context · ") + part.label),
 				)
 				if (part.uri) details.append(element("div", part.uri))
-				if (part.mimeType)
-					details.append(
-						element(
-							"div",
-							part.mimeType +
-								(typeof part.sizeBytes === "number" ? " · " + part.sizeBytes + " bytes" : ""),
-						),
-					)
+				if (part.mimeType) details.append(element("div", attachmentDetail(part.mimeType, part.sizeBytes)))
 				details.append(element(part.text ? "pre" : "p", part.text || "No readable context was provided."))
 				return details
 			}
