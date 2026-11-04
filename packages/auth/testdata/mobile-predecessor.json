@@ -1,0 +1,4470 @@
+{
+	"base": "451c9921",
+	"cases": [
+		{
+			"command": "issue",
+			"input": {
+				"userId": "second-profile"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA"]
+		},
+		{
+			"command": "count",
+			"input": {},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": 1,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "consume",
+			"input": {
+				"token": "unknown"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng",
+				"message": "clara-web-auth-v1\nhYe91_KCxxKirc62WD76rcs6kP6TC4qwqzAhWeFxVmc",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA",
+						"message": "clara-web-auth-v1\nhYe91_KCxxKirc62WD76rcs6kP6TC4qwqzAhWeFxVmc",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng", "hYe91_KCxxKirc62WD76rcs6kP6TC4qwqzAhWeFxVmc"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng",
+				"signature": "MEUCIQD8FvoYM2WkPMq6tB0Gf+7S3QCbPQT6taAx22YhvfpS9AIgYUuarv4OZT53gVDapiB4mGKzUG+6a/E2nZom7qeq3g8="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA": {
+						"userId": "second-profile",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "2KeSpoM_T-hMVvJ7bWVOvMoaVb3EvVSCBGOb2jhKgLA",
+						"message": "clara-web-auth-v1\nhYe91_KCxxKirc62WD76rcs6kP6TC4qwqzAhWeFxVmc",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0",
+				"expiresAt": 40000,
+				"userId": "second-profile"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0": {
+						"deviceId": 1,
+						"generation": "s2Xv9bqvOMAluCUA3kw9ALCLEj6T64UQsn_BDLJeYm8",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM", "c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "d1xNVUnAzNqrpuk59023vsb1eh0ETYdWjb6m8BidTng",
+				"signature": "MEUCIBMC76yJcVo4HEAJaSo+F8dkEONLJ5X/HlvgctbcbpsoAiEAxaVJ/lPolwY7zcTqKEhVjwOreySjG2jfKjRSF6Roo9A="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0": {
+						"deviceId": 1,
+						"generation": "s2Xv9bqvOMAluCUA3kw9ALCLEj6T64UQsn_BDLJeYm8",
+						"expires": 40000
+					}
+				}
+			},
+			"value": null,
+			"error": {
+				"message": "Authentication challenge expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0": {
+						"deviceId": 1,
+						"generation": "s2Xv9bqvOMAluCUA3kw9ALCLEj6T64UQsn_BDLJeYm8",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": []
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0": {
+						"deviceId": 1,
+						"generation": "s2Xv9bqvOMAluCUA3kw9ALCLEj6T64UQsn_BDLJeYm8",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"device": {
+					"id": 1,
+					"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+					"label": "Android",
+					"user": "second-profile",
+					"createdAt": 10000,
+					"lastSeen": 10000,
+					"revoked": false
+				},
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["KYEM1bMgIaLALZxK1QIwDmjrGbcuUEsEg45--MnSuDc"]
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "c8VQ8fLbNOMTbkUSte8sQrExmePsAmji6ECBjl_vlt0"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Browser handoff expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": 1,
+				"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "Android",
+				"user": "second-profile",
+				"createdAt": 10000,
+				"lastSeen": 10000,
+				"revoked": false
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "binding",
+			"input": {
+				"id": 1
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": 1,
+				"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "Android",
+				"user": "second-profile",
+				"createdAt": 10000,
+				"lastSeen": 10000,
+				"revoked": false,
+				"binding": "6c8c0bcea5e354257a5269ace9adfec0e91f944983c498e97013113972a9b723"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc.extra"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6Im90aGVyIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "logout",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "binding",
+			"input": {
+				"id": 1
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew=="
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "cxRZeL9_r2ZylBCJgcGfDthNvSYzP-DWr4iz2xy3yNg",
+				"message": "clara-web-auth-v1\nZnLD95-8H05oIScx77tXjYPQiBXPdAAyX3P0g7MTF-0",
+				"expiresAt": 3670000
+			},
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"cxRZeL9_r2ZylBCJgcGfDthNvSYzP-DWr4iz2xy3yNg": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nZnLD95-8H05oIScx77tXjYPQiBXPdAAyX3P0g7MTF-0",
+						"expires": 3670000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["cxRZeL9_r2ZylBCJgcGfDthNvSYzP-DWr4iz2xy3yNg", "ZnLD95-8H05oIScx77tXjYPQiBXPdAAyX3P0g7MTF-0"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "cxRZeL9_r2ZylBCJgcGfDthNvSYzP-DWr4iz2xy3yNg",
+				"signature": "MEYCIQDPEudxdjnwvdu5bX2J0H3WV3vZ5riUnda+5t95J/QMKwIhALNOi58pTU2YbQ08POx91w8wfEz+ljBHtmJRfCeWUDyC"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"cxRZeL9_r2ZylBCJgcGfDthNvSYzP-DWr4iz2xy3yNg": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nZnLD95-8H05oIScx77tXjYPQiBXPdAAyX3P0g7MTF-0",
+						"expires": 3670000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Device is not paired or has been revoked",
+				"status": 401
+			},
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU",
+				"expiresAt": 3910000
+			},
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU": {
+						"userId": "user-1",
+						"expiresAt": 3910000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "Phone α🙂",
+				"pairingToken": "o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {
+					"o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU": {
+						"userId": "user-1",
+						"expiresAt": 3910000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "BNnm5llx1ZFo872TZDr-LbF3W0ajEPgOLdmw_yqNuF8",
+				"message": "clara-web-auth-v1\n5Qaz6PqgCp3rt7eZo1ktOAm0wTNSo0RsZCNXCkveGHg",
+				"expiresAt": 3670000
+			},
+			"after": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU": {
+						"userId": "user-1",
+						"expiresAt": 3910000
+					}
+				},
+				"challenges": {
+					"BNnm5llx1ZFo872TZDr-LbF3W0ajEPgOLdmw_yqNuF8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"pairingToken": "o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU",
+						"message": "clara-web-auth-v1\n5Qaz6PqgCp3rt7eZo1ktOAm0wTNSo0RsZCNXCkveGHg",
+						"expires": 3670000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["BNnm5llx1ZFo872TZDr-LbF3W0ajEPgOLdmw_yqNuF8", "5Qaz6PqgCp3rt7eZo1ktOAm0wTNSo0RsZCNXCkveGHg"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "BNnm5llx1ZFo872TZDr-LbF3W0ajEPgOLdmw_yqNuF8",
+				"signature": "MEQCIFJm2CJIiNt7CCevDm4dkCG+n1RacJTnTCtXR+u1TSXUAiBFOVMfDLAFPaDK+AS/znNCkgUN/rQFFvD7057Jz5sHcw=="
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 3,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "second-profile",
+						"token": "_ZM2be8SvHba-wcUBpEeTm6ZQJPhdOXn_vchNgNjdZM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 1
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {
+					"o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU": {
+						"userId": "user-1",
+						"expiresAt": 3910000
+					}
+				},
+				"challenges": {
+					"BNnm5llx1ZFo872TZDr-LbF3W0ajEPgOLdmw_yqNuF8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"pairingToken": "o_tC5_9_GvSiSmmSiGGgDYU5ZoeVtNpx4TmAxaKTwpU",
+						"message": "clara-web-auth-v1\n5Qaz6PqgCp3rt7eZo1ktOAm0wTNSo0RsZCNXCkveGHg",
+						"expires": 3670000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY",
+				"expiresAt": 3640000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 5,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE",
+						"created_at": 10000,
+						"last_seen": 3610000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY": {
+						"deviceId": 1,
+						"generation": "NPhRDJdqhGmDmvVD6EXzrLeu0kiIx24GGijj9lUDBmI",
+						"expires": 3640000
+					}
+				}
+			},
+			"entropy": ["T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE", "GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY"]
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InNlY29uZC1wcm9maWxlIiwiZXhwaXJlcyI6MzYxMDAwMCwibm9uY2UiOiJLWUVNMWJNZ0lhTEFMWnhLMVFJd0RtanJHYmN1VUVzRWc0NS0tTW5TdURjIn0.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 5,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE",
+						"created_at": 10000,
+						"last_seen": 3610000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY": {
+						"deviceId": 1,
+						"generation": "NPhRDJdqhGmDmvVD6EXzrLeu0kiIx24GGijj9lUDBmI",
+						"expires": 3640000
+					}
+				}
+			},
+			"value": null,
+			"after": {
+				"revision": 5,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE",
+						"created_at": 10000,
+						"last_seen": 3610000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY": {
+						"deviceId": 1,
+						"generation": "NPhRDJdqhGmDmvVD6EXzrLeu0kiIx24GGijj9lUDBmI",
+						"expires": 3640000
+					}
+				}
+			},
+			"entropy": []
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY"
+			},
+			"now": 3610000,
+			"before": {
+				"revision": 5,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE",
+						"created_at": 10000,
+						"last_seen": 3610000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"GRpJBF0BDmUv_hBsa6lBfyRcgeccQSV9Flhy3YKmDGY": {
+						"deviceId": 1,
+						"generation": "NPhRDJdqhGmDmvVD6EXzrLeu0kiIx24GGijj9lUDBmI",
+						"expires": 3640000
+					}
+				}
+			},
+			"value": {
+				"device": {
+					"id": 1,
+					"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+					"label": "Phone α🙂",
+					"user": "user-1",
+					"createdAt": 10000,
+					"lastSeen": 3610000,
+					"revoked": false
+				},
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjcyMTAwMDAsIm5vbmNlIjoiWGNZVmtRbmp2c0p2UkJPOGNTVEw5RTd2c2QzVnhzZHlRekRmM3ZKTXR1ZyJ9.Offu_bzK_bQ9yQoPjo5027_AnH5Js-D6wym4I74ewUI"
+			},
+			"after": {
+				"revision": 5,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "T9nyKJU_5KqxtvkwaSX_DAzQPnLDhmgzFV-lRwi-0bE",
+						"created_at": 10000,
+						"last_seen": 3610000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["XcYVkQnjvsJvRBO8cSTL9E7vsd3VxsdyQzDf3vJMtug"]
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "Phone α🙂",
+				"pairingToken": "AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "K3fc7Sv3lFWrD56LFaTykaRJuwX96q7Lqybe1Zb65Uo",
+				"message": "clara-web-auth-v1\nE5iffxL1enuviun9BagDl-WgrBPshRG4m8B1lJx5NfQ",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"K3fc7Sv3lFWrD56LFaTykaRJuwX96q7Lqybe1Zb65Uo": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"pairingToken": "AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts",
+						"message": "clara-web-auth-v1\nE5iffxL1enuviun9BagDl-WgrBPshRG4m8B1lJx5NfQ",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["K3fc7Sv3lFWrD56LFaTykaRJuwX96q7Lqybe1Zb65Uo", "E5iffxL1enuviun9BagDl-WgrBPshRG4m8B1lJx5NfQ"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "K3fc7Sv3lFWrD56LFaTykaRJuwX96q7Lqybe1Zb65Uo",
+				"signature": "MEYCIQC2uOyZT6eLvwab129R2ELKWU3SaYGAsVS/4TCoVuI9EgIhAOIFPOWTnvO9+fvW3NVsVmCqPLPJt209Xqb3PbMJr3VT"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"K3fc7Sv3lFWrD56LFaTykaRJuwX96q7Lqybe1Zb65Uo": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"pairingToken": "AEFDzaes7sUOqJsGLdqaSfDUJYqI-77PyZXFQpcQnts",
+						"message": "clara-web-auth-v1\nE5iffxL1enuviun9BagDl-WgrBPshRG4m8B1lJx5NfQ",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ", "g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew=="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"id": "QD8Kx8bXzyd6wV4U4JMtJogjnruUb8tJSrtzNn4weoI",
+				"message": "clara-web-auth-v1\n4i8hp7SDYtfATtT6SONtwRFGhwxMP-a16PF-mcVbKSM",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"QD8Kx8bXzyd6wV4U4JMtJogjnruUb8tJSrtzNn4weoI": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n4i8hp7SDYtfATtT6SONtwRFGhwxMP-a16PF-mcVbKSM",
+						"expires": 70000
+					}
+				},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["QD8Kx8bXzyd6wV4U4JMtJogjnruUb8tJSrtzNn4weoI", "4i8hp7SDYtfATtT6SONtwRFGhwxMP-a16PF-mcVbKSM"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "QD8Kx8bXzyd6wV4U4JMtJogjnruUb8tJSrtzNn4weoI",
+				"signature": "MEUCIQCLUJ+e9jAtSGczTXjQSX+u1+2ZUOwyqhEL/no6htg2MQIgYS22esxfm1C06XPd6xGQTKV+KkXKimYnLzZtGBkY+t4="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"QD8Kx8bXzyd6wV4U4JMtJogjnruUb8tJSrtzNn4weoI": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n4i8hp7SDYtfATtT6SONtwRFGhwxMP-a16PF-mcVbKSM",
+						"expires": 70000
+					}
+				},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"handoff": "nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					},
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0"]
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"g6VZ3CwrbqLyPsActdVkvSf32MGBa-WPVbUoLHDE5PU": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					},
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"device": {
+					"id": 1,
+					"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+					"label": "Phone α🙂",
+					"user": "user-1",
+					"createdAt": 10000,
+					"lastSeen": 10000,
+					"revoked": false
+				},
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjM2MTAwMDAsIm5vbmNlIjoieUJoZHBQaFFlS0dvUTcyVlVfc2lCRWtnSWRJNTVPSi1SNDR0MkxHM1dNUSJ9.RftjssOkvZVjkd5jBIYIr-144pDOPDaKXEudWewbpCI"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["yBhdpPhQeKGoQ72VU_siBEkgIdI55OJ-R44t2LG3WMQ"]
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjM2MTAwMDAsIm5vbmNlIjoieUJoZHBQaFFlS0dvUTcyVlVfc2lCRWtnSWRJNTVPSi1SNDR0MkxHM1dNUSJ9.RftjssOkvZVjkd5jBIYIr-144pDOPDaKXEudWewbpCI"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"id": 1,
+				"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "Phone α🙂",
+				"user": "user-1",
+				"createdAt": 10000,
+				"lastSeen": 10000,
+				"revoked": false
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": []
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0"
+			},
+			"now": 40000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"nR5xJphZ-XDlKS7BHTOifHAYZ8rexZmVt-lJvoWmlw0": {
+						"deviceId": 1,
+						"generation": "l_eO4GKcZ9ChSsX39CBzHEcyNijdOus16XdJRZeFeAA",
+						"expires": 40000
+					}
+				}
+			},
+			"value": null,
+			"error": {
+				"message": "Browser handoff expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone α🙂",
+						"user": "user-1",
+						"token": "1RaiPRji2lBP7iUkeDAVDDrdQO1AmbqQEvoWNM9BuQQ",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "cbeqC83uupu9OPp68xGiWe6JS7VwksFSL9VpkaPrVO4",
+				"message": "clara-web-auth-v1\nnWTU0nItxSKdBmYYd7iy6G3Mpl0KF2kIrMhQvb3uGhc",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"cbeqC83uupu9OPp68xGiWe6JS7VwksFSL9VpkaPrVO4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g",
+						"message": "clara-web-auth-v1\nnWTU0nItxSKdBmYYd7iy6G3Mpl0KF2kIrMhQvb3uGhc",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["cbeqC83uupu9OPp68xGiWe6JS7VwksFSL9VpkaPrVO4", "nWTU0nItxSKdBmYYd7iy6G3Mpl0KF2kIrMhQvb3uGhc"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "cbeqC83uupu9OPp68xGiWe6JS7VwksFSL9VpkaPrVO4",
+				"signature": "MEUCIQCImDfOu2SBqGy2cgoLY64Hbuq3WfVIuyBDPJXir1JTcAIgM7juREy+B6yh02kaxV0ljRLjQ1S6qTIokZH+CvelEKIA"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"cbeqC83uupu9OPp68xGiWe6JS7VwksFSL9VpkaPrVO4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g",
+						"message": "clara-web-auth-v1\nnWTU0nItxSKdBmYYd7iy6G3Mpl0KF2kIrMhQvb3uGhc",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Device signature rejected",
+				"status": 401
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "dHuMGX8hO0jmuMyku8jGg-V5L5LDefRWBD3pCVNXY7I",
+				"message": "clara-web-auth-v1\nF0XSQLa2u3UXMenjZw7-KqioiePLBg1KsERej2EFz5A",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"dHuMGX8hO0jmuMyku8jGg-V5L5LDefRWBD3pCVNXY7I": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g",
+						"message": "clara-web-auth-v1\nF0XSQLa2u3UXMenjZw7-KqioiePLBg1KsERej2EFz5A",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["dHuMGX8hO0jmuMyku8jGg-V5L5LDefRWBD3pCVNXY7I", "F0XSQLa2u3UXMenjZw7-KqioiePLBg1KsERej2EFz5A"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "dHuMGX8hO0jmuMyku8jGg-V5L5LDefRWBD3pCVNXY7I",
+				"signature": "MEYCIQCywJaoPDYpPNsOXZobBjQoCpgRUP7fMTNTqdPBSSdHrwIhAJJTlNO94UnaS10a20jQXdWVBDu+wTkJx8GGTArTg64Y"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"dHuMGX8hO0jmuMyku8jGg-V5L5LDefRWBD3pCVNXY7I": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "zfR45a9uU12niZ-NdorKdfZIVZVQQZ3_StxTHim7k7g",
+						"message": "clara-web-auth-v1\nF0XSQLa2u3UXMenjZw7-KqioiePLBg1KsERej2EFz5A",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "TKsr7p3eA2LCIJtLzKM7S6FpOVt7zExOprv5Ll04OU0",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "dWbvFZ_caf1TJa1XyOWyDSN_ZbYihUis5RCYGL_kO6U",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"TKsr7p3eA2LCIJtLzKM7S6FpOVt7zExOprv5Ll04OU0": {
+						"deviceId": 1,
+						"generation": "KZLymJ880lSOc62Lif7GNbbAdL3jFlLDFrDdWBWCJ8c",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["dWbvFZ_caf1TJa1XyOWyDSN_ZbYihUis5RCYGL_kO6U", "TKsr7p3eA2LCIJtLzKM7S6FpOVt7zExOprv5Ll04OU0"]
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ",
+				"message": "clara-web-auth-v1\nXOk9yx80dmc3PzMd3yrcEq-IFZdKY8Q78tKhTtbV3SQ",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nXOk9yx80dmc3PzMd3yrcEq-IFZdKY8Q78tKhTtbV3SQ",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ", "XOk9yx80dmc3PzMd3yrcEq-IFZdKY8Q78tKhTtbV3SQ"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ",
+				"signature": "MEUCIQC9AadpMzkrSoHk/5LDQkfz/lm4BUs9rDIGQmgri45QEAIgbyIyReq3EBBhRGA93PJrULFP6bKLD3T5k+nL9+mLWzA="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nXOk9yx80dmc3PzMd3yrcEq-IFZdKY8Q78tKhTtbV3SQ",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Device signature rejected",
+				"status": 401
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "8tNTbpG9Sk30yYbkkpL8eBI4g8oPqsetmFqOcoU6kVQ",
+				"signature": "MEQCIC1LO+P5CBJ0QGmXYjZa1Y5F8hu+EFTxwc9KvDLMo13qAiApZwrSEu2ARVmJlYQYucmMPGi5Zj/t4s0mrd32keVm0g=="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Authentication challenge expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "yjegpBQi-j7U7nDZ3mc8cRepUgks7u-GKtZhcUih6gM",
+				"message": "clara-web-auth-v1\nn737_uSV56XmIxoYP6UbIGCOiQbUtYbWqB1CV0rDMxw",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"yjegpBQi-j7U7nDZ3mc8cRepUgks7u-GKtZhcUih6gM": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nn737_uSV56XmIxoYP6UbIGCOiQbUtYbWqB1CV0rDMxw",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["yjegpBQi-j7U7nDZ3mc8cRepUgks7u-GKtZhcUih6gM", "n737_uSV56XmIxoYP6UbIGCOiQbUtYbWqB1CV0rDMxw"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "yjegpBQi-j7U7nDZ3mc8cRepUgks7u-GKtZhcUih6gM",
+				"signature": "MEQCIElrIiUWrlwTP2T6NZA5HDOMgmwvSHiCmrjJ1pW9z2IMAiAy4yjACkyD9nJ3jyOXEC350rKMZTXxc8WjZwOkHubMyQ=="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"yjegpBQi-j7U7nDZ3mc8cRepUgks7u-GKtZhcUih6gM": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nn737_uSV56XmIxoYP6UbIGCOiQbUtYbWqB1CV0rDMxw",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE": {
+						"deviceId": 1,
+						"generation": "2AiZ6Ik0NzC8--ReGWrzFkGiIP7EmoyX34EEoYzsACM",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg", "x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3CJOJuaO9trGUNWnt1EgS2Uo/5fJrdzb+JRzSyFJ4PKqDU92+8m8OG6KNrlw/Bc4h+f6mWX/bVbpjtR3Hp5oPQ==",
+				"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE": {
+						"deviceId": 1,
+						"generation": "2AiZ6Ik0NzC8--ReGWrzFkGiIP7EmoyX34EEoYzsACM",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"id": "bl9HHnhjtoRzC0BKQ0dVUhZ1Mo9MwyROg2jfjyqslxU",
+				"message": "clara-web-auth-v1\nnLQ1PfH2KtexeXo3jF4GuQ_haJEFFPbJiR9BUL6aTdM",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"bl9HHnhjtoRzC0BKQ0dVUhZ1Mo9MwyROg2jfjyqslxU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3CJOJuaO9trGUNWnt1EgS2Uo/5fJrdzb+JRzSyFJ4PKqDU92+8m8OG6KNrlw/Bc4h+f6mWX/bVbpjtR3Hp5oPQ==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nnLQ1PfH2KtexeXo3jF4GuQ_haJEFFPbJiR9BUL6aTdM",
+						"expires": 70000
+					}
+				},
+				"handoffs": {
+					"x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE": {
+						"deviceId": 1,
+						"generation": "2AiZ6Ik0NzC8--ReGWrzFkGiIP7EmoyX34EEoYzsACM",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["bl9HHnhjtoRzC0BKQ0dVUhZ1Mo9MwyROg2jfjyqslxU", "nLQ1PfH2KtexeXo3jF4GuQ_haJEFFPbJiR9BUL6aTdM"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "bl9HHnhjtoRzC0BKQ0dVUhZ1Mo9MwyROg2jfjyqslxU",
+				"signature": "MEYCIQCNEhnOe8BZPhhkCWMZWYNEyJd7+5mWsyKSo5GFryalQgIhAPZbj3icfkNblLI8UThBGIByzB8j1Dt0PwNH8MEnNuYk"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"bl9HHnhjtoRzC0BKQ0dVUhZ1Mo9MwyROg2jfjyqslxU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3CJOJuaO9trGUNWnt1EgS2Uo/5fJrdzb+JRzSyFJ4PKqDU92+8m8OG6KNrlw/Bc4h+f6mWX/bVbpjtR3Hp5oPQ==",
+						"label": "Android",
+						"pairingToken": "mDouC0Th37Pb-OaMXUeoZODCHW4hdrLsgfJfTgCz0Uw",
+						"message": "clara-web-auth-v1\nnLQ1PfH2KtexeXo3jF4GuQ_haJEFFPbJiR9BUL6aTdM",
+						"expires": 70000
+					}
+				},
+				"handoffs": {
+					"x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE": {
+						"deviceId": 1,
+						"generation": "2AiZ6Ik0NzC8--ReGWrzFkGiIP7EmoyX34EEoYzsACM",
+						"expires": 40000
+					}
+				}
+			},
+			"value": null,
+			"error": {
+				"message": "Pairing authorization expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "NAAw5Qf_xGqCfl0VXaMI7thgN2yC8H0AZZo2Oy4lcYg",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"x9UrQqW1oG0WfMA-tdRzLxiAPw4pALB-WcAizxgITLE": {
+						"deviceId": 1,
+						"generation": "2AiZ6Ik0NzC8--ReGWrzFkGiIP7EmoyX34EEoYzsACM",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": []
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "a_YBbkm097Ej_IeBy0OESg61nLJUlntWaQrUpDfSB3o",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"a_YBbkm097Ej_IeBy0OESg61nLJUlntWaQrUpDfSB3o": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["a_YBbkm097Ej_IeBy0OESg61nLJUlntWaQrUpDfSB3o"]
+		},
+		{
+			"command": "consume",
+			"input": {
+				"token": "a_YBbkm097Ej_IeBy0OESg61nLJUlntWaQrUpDfSB3o"
+			},
+			"now": 310000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"a_YBbkm097Ej_IeBy0OESg61nLJUlntWaQrUpDfSB3o": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "count",
+			"input": {},
+			"now": 310000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": 0,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew=="
+			},
+			"now": 310000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "dEMea6kU0F4wnVXziBs_KwIRxZpokqMq2l_NerkZtZw",
+				"message": "clara-web-auth-v1\nfVxx8x8riyw3waLX_Saz2NHb1w95JmGf9e8eaVccWug",
+				"expiresAt": 370000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"dEMea6kU0F4wnVXziBs_KwIRxZpokqMq2l_NerkZtZw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nfVxx8x8riyw3waLX_Saz2NHb1w95JmGf9e8eaVccWug",
+						"expires": 370000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["dEMea6kU0F4wnVXziBs_KwIRxZpokqMq2l_NerkZtZw", "fVxx8x8riyw3waLX_Saz2NHb1w95JmGf9e8eaVccWug"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "dEMea6kU0F4wnVXziBs_KwIRxZpokqMq2l_NerkZtZw",
+				"signature": "MEUCIHC44ddQP6Idp1z3AxPssOn4atQSb7e9d1p0DFX1B/+yAiEAuSWv117tuPoXymO+4WQh2iACN9RBtWtujCnmu8lynlc="
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"dEMea6kU0F4wnVXziBs_KwIRxZpokqMq2l_NerkZtZw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nfVxx8x8riyw3waLX_Saz2NHb1w95JmGf9e8eaVccWug",
+						"expires": 370000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Authentication challenge expired or already used",
+				"status": 401
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": null
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device key",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": 7
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device key",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "broken"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device key",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaewABAg=="
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4",
+				"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+				"expiresAt": 430000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4", "O5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw",
+				"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+				"expiresAt": 430000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw", "2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEZTIwlcUNevQGr27LEC2L4mr51fOTY9H2bqhINke9cYGk6LwMJhQ2haKXctPnC0Ig5oBDhy3kiymcF1LU6nfm7aKlaNOS9knNWW2qFk0hFA60hmZqKPL9AoQj6K6u6fJa"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device key",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": ""
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device label",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "\t"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device label",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "x\u0000y"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device label",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "﻿ Phone ﻿"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8",
+				"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+				"expiresAt": 430000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8", "J6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU",
+				"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+				"expiresAt": 430000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU", "wIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid device label",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+				"pairingToken": "short"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid pairing authorization",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "unknown",
+				"signature": "bad!"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid authentication response",
+				"status": 400
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "short"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"error": {
+				"message": "Invalid browser handoff",
+				"status": 401
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": ""
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "a.b"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "a.b.c"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "not-json.ts9ijR1bXN7TzLZuN6EMtL4ijFTiTzjvCMzH2NY-mbc"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "verify",
+			"input": {
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjEwMDAwMCwibm9uY2UiOiJ4In0.bad"
+			},
+			"now": 370000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": null,
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {
+					"9dmAwO7Je90PWvBtsbMtdIVv-cxL7Z6yD9mhp02tFc4": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\nO5WHrCYPLXCX7CfBRH0wg58kVY50SVJV2XZCl5pdqNQ",
+						"expires": 430000
+					},
+					"syKoFv5YeSOkbnFfowqMfy8FIUTpdIC2wVHM32HtzRw": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Android",
+						"message": "clara-web-auth-v1\n2gKpI_0aub8wnveK9OcLqfeQwDi3yd8lq9k8qsWP8RI",
+						"expires": 430000
+					},
+					"LJXYwQNc5OS-mesJb157E5SPTPttuOLzfWntPqdB8k8": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "Phone",
+						"message": "clara-web-auth-v1\nJ6CIxZMAfcmfPqzVkDBFDKk-yw4hUdEoE7sxDvmPUgs",
+						"expires": 430000
+					},
+					"gEX5TuU_E_x6Y2KaOJUbN-2KCH9hC96Ib-Ib88RDmYU": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4IvEoi1Apl2xi+Rs6OLVe3RSsdFfbVVts43tPjg603Yca6Op4udlUAskKzURnCv5GcbUEGvDMNyFD8t3wCIaew==",
+						"label": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+						"message": "clara-web-auth-v1\nwIDg9nbPeywC_qbbcme3rCtFA-J93b6roOfGHOKIeOY",
+						"expires": 430000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": []
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+				"pairingToken": "bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "lIa_iqkdDgdGxm2BFROHdSBAM7Nuo9gd-yf9xKuwxrw",
+				"message": "clara-web-auth-v1\ntjMpR9Av67Tmi-RI0nzTsdViQm_yD9fofhE-v1OTWL0",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"lIa_iqkdDgdGxm2BFROHdSBAM7Nuo9gd-yf9xKuwxrw": {
+						"key": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+						"label": "Android",
+						"pairingToken": "bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk",
+						"message": "clara-web-auth-v1\ntjMpR9Av67Tmi-RI0nzTsdViQm_yD9fofhE-v1OTWL0",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["lIa_iqkdDgdGxm2BFROHdSBAM7Nuo9gd-yf9xKuwxrw", "tjMpR9Av67Tmi-RI0nzTsdViQm_yD9fofhE-v1OTWL0"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "lIa_iqkdDgdGxm2BFROHdSBAM7Nuo9gd-yf9xKuwxrw",
+				"signature": "MEUCIAR3nLoaKyBRyOnfSj1bG1hH2XeVRJ5xCXqwtqZ96ZPpAiEAnPysmMvYF/NakQ5+IRs7DMtIobS9nX36xt97TPz+Fd8="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"lIa_iqkdDgdGxm2BFROHdSBAM7Nuo9gd-yf9xKuwxrw": {
+						"key": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+						"label": "Android",
+						"pairingToken": "bmtyvUsHOYfDMs9ng_hsLfvLLfzBuGyfnDZoGcuS4fk",
+						"message": "clara-web-auth-v1\ntjMpR9Av67Tmi-RI0nzTsdViQm_yD9fofhE-v1OTWL0",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "PBOyudSGrMH1wcEV_yJbJ7I4HXMeZP8J9u0_ATSYJIs",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+						"label": "Android",
+						"user": "user-1",
+						"token": "-H55uEcJHufDX_v_A6mHiYtzS5iHdxxN9TnOv-tn0VM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"PBOyudSGrMH1wcEV_yJbJ7I4HXMeZP8J9u0_ATSYJIs": {
+						"deviceId": 1,
+						"generation": "iF1JFufZBqXNLhIWgH6HmKvSVZjbcxoqWeDr1wm7-vc",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["-H55uEcJHufDX_v_A6mHiYtzS5iHdxxN9TnOv-tn0VM", "PBOyudSGrMH1wcEV_yJbJ7I4HXMeZP8J9u0_ATSYJIs"]
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "PBOyudSGrMH1wcEV_yJbJ7I4HXMeZP8J9u0_ATSYJIs"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+						"label": "Android",
+						"user": "user-1",
+						"token": "-H55uEcJHufDX_v_A6mHiYtzS5iHdxxN9TnOv-tn0VM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"PBOyudSGrMH1wcEV_yJbJ7I4HXMeZP8J9u0_ATSYJIs": {
+						"deviceId": 1,
+						"generation": "iF1JFufZBqXNLhIWgH6HmKvSVZjbcxoqWeDr1wm7-vc",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"device": {
+					"id": 1,
+					"pubkey": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+					"label": "Android",
+					"user": "user-1",
+					"createdAt": 10000,
+					"lastSeen": 10000,
+					"revoked": false
+				},
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjM2MTAwMDAsIm5vbmNlIjoibzhiTWFHMlJwZmpOVXA0dkNSQlNXVTVlZXJtM0dhdVhWVmhUV2VyMUNESSJ9.ICh1ybtStVogan_8IZHtpSv3rZnPCvKXIEvQsYlc3HQ"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/U=",
+						"label": "Android",
+						"user": "user-1",
+						"token": "-H55uEcJHufDX_v_A6mHiYtzS5iHdxxN9TnOv-tn0VM",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["o8bMaG2RpfjNUp4vCRBSWU5eerm3GauXVVhTWer1CDI"]
+		},
+		{
+			"command": "issue",
+			"input": {
+				"userId": "user-1"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"token": "FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8",
+				"expiresAt": 310000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8"]
+		},
+		{
+			"command": "begin",
+			"input": {
+				"publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+				"pairingToken": "FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"value": {
+				"id": "ISo4OS6jev_udCUHwCl6l5bAwc81tG2peh6uAQEWzqA",
+				"message": "clara-web-auth-v1\n8ce-JeJFXfCalS7osIYjG5VMyJ94E_i6wdI1b96Gu4o",
+				"expiresAt": 70000
+			},
+			"after": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtimeAfter": {
+				"tokens": {
+					"FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"ISo4OS6jev_udCUHwCl6l5bAwc81tG2peh6uAQEWzqA": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+						"label": "Android",
+						"pairingToken": "FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8",
+						"message": "clara-web-auth-v1\n8ce-JeJFXfCalS7osIYjG5VMyJ94E_i6wdI1b96Gu4o",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"entropy": ["ISo4OS6jev_udCUHwCl6l5bAwc81tG2peh6uAQEWzqA", "8ce-JeJFXfCalS7osIYjG5VMyJ94E_i6wdI1b96Gu4o"]
+		},
+		{
+			"command": "finish",
+			"input": {
+				"id": "ISo4OS6jev_udCUHwCl6l5bAwc81tG2peh6uAQEWzqA",
+				"signature": "MEQCIG9RHdBicM1Ubds78Jg0NZlBnyCfX4j8aKr0Rh94rN4SAiAyeHGwC5Mi6LPTDEhoNLNOef2mdG3q4fU23sMgxbSaww=="
+			},
+			"now": 10000,
+			"before": {
+				"revision": 0,
+				"nextId": 1,
+				"devices": []
+			},
+			"runtime": {
+				"tokens": {
+					"FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8": {
+						"userId": "user-1",
+						"expiresAt": 310000
+					}
+				},
+				"challenges": {
+					"ISo4OS6jev_udCUHwCl6l5bAwc81tG2peh6uAQEWzqA": {
+						"key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+						"label": "Android",
+						"pairingToken": "FaOiWyU2X0mOjmtykMb579lDqWrqiE5UuzQQqk-3HE8",
+						"message": "clara-web-auth-v1\n8ce-JeJFXfCalS7osIYjG5VMyJ94E_i6wdI1b96Gu4o",
+						"expires": 70000
+					}
+				},
+				"handoffs": {}
+			},
+			"value": {
+				"handoff": "tTiutAmFUDIWoCvo5O-9h9DuVhguzC2Qmtyd9mCW90w",
+				"expiresAt": 40000,
+				"userId": "user-1"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "y_BI1BO2rsMRMmH8mdbDiiaaSVkR52EmoxJSWIhaZxE",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"tTiutAmFUDIWoCvo5O-9h9DuVhguzC2Qmtyd9mCW90w": {
+						"deviceId": 1,
+						"generation": "VN8rRAbbls3R5YXj1DPMt6GT1QZvfCe4UvXMRLEDvjM",
+						"expires": 40000
+					}
+				}
+			},
+			"entropy": ["y_BI1BO2rsMRMmH8mdbDiiaaSVkR52EmoxJSWIhaZxE", "tTiutAmFUDIWoCvo5O-9h9DuVhguzC2Qmtyd9mCW90w"]
+		},
+		{
+			"command": "redeem",
+			"input": {
+				"handoff": "tTiutAmFUDIWoCvo5O-9h9DuVhguzC2Qmtyd9mCW90w"
+			},
+			"now": 10000,
+			"before": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "y_BI1BO2rsMRMmH8mdbDiiaaSVkR52EmoxJSWIhaZxE",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtime": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {
+					"tTiutAmFUDIWoCvo5O-9h9DuVhguzC2Qmtyd9mCW90w": {
+						"deviceId": 1,
+						"generation": "VN8rRAbbls3R5YXj1DPMt6GT1QZvfCe4UvXMRLEDvjM",
+						"expires": 40000
+					}
+				}
+			},
+			"value": {
+				"device": {
+					"id": 1,
+					"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+					"label": "Android",
+					"user": "user-1",
+					"createdAt": 10000,
+					"lastSeen": 10000,
+					"revoked": false
+				},
+				"cookie": "eyJpZCI6MSwidXNlciI6InVzZXItMSIsImV4cGlyZXMiOjM2MTAwMDAsIm5vbmNlIjoiZVExcmZKenREb2Q3VE9GM3AtVlpWVWNBaC1VdVZzMDJORGdqanF2bk8tYyJ9.xsFEzXjKhlYTm5LRKVSm4m0aNGL97KVLf9E4XNzVMkA"
+			},
+			"after": {
+				"revision": 2,
+				"nextId": 2,
+				"devices": [
+					{
+						"id": 1,
+						"pubkey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAHkAnJmcyp2OBNl+IYI42kLE3XFnvF73YEOCfX7r21S/XNSZAUuIW9r2w73CHM7BVZnLYDuKYlcVV1WWhb1g2ncQ==",
+						"label": "Android",
+						"user": "user-1",
+						"token": "y_BI1BO2rsMRMmH8mdbDiiaaSVkR52EmoxJSWIhaZxE",
+						"created_at": 10000,
+						"last_seen": 10000,
+						"revoked": 0
+					}
+				]
+			},
+			"runtimeAfter": {
+				"tokens": {},
+				"challenges": {},
+				"handoffs": {}
+			},
+			"entropy": ["eQ1rfJztDod7TOF3p-VZVUcAh-UuVs02NDgjjqvnO-c"]
+		}
+	]
+}
