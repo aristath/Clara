@@ -39,13 +39,15 @@ func timestamp(v any) bool { n, ok := v.(float64); return ok && !math.IsNaN(n) &
 func nullableTime(o *j.Object, k string) bool {
 	return o.Has(k) && (o.Get(k) == nil || timestamp(o.Get(k)))
 }
-func token(n int) string {
+
+var token = func(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
+
 func pretty(v any, newline bool) []byte {
 	var b bytes.Buffer
 	if err := json.Indent(&b, j.Encode(v), "", "  "); err != nil {

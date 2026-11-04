@@ -18,7 +18,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 	Email: "Read, search, organize and compose email",
 	Events: "Manage calendar events",
 	Files: "Read files, list directories and perform permitted file writes",
-	Images: "Generate and edit images; discover content adapters and styles by tag with image_catalog",
+	Images: "Generate, edit, attach and inspect images; the available models and creative choices are already in context",
 	"Inner voice": "Start and manage private thought sessions",
 	Lighting: "Control LEDs, colors and lighting animations",
 	Loops: "Run repeated operations and retrieve their results",

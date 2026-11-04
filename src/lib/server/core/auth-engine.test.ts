@@ -72,7 +72,7 @@ it("returns an applied revocation and confirms its flush without revising the re
 		before = readFileSync(path, "utf8")
 	await new Promise((resolve) => setTimeout(resolve, 350))
 	expect(readFileSync(path, "utf8")).toBe(before)
-	expect(call("deviceSessionSecret", { id })).toBeNull()
+	expect(call("deviceBinding", { id })).toBeNull()
 })
 
 it("binds a first profile publication to its directory before a reply can be lost", () => {

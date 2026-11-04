@@ -17,7 +17,7 @@ has its own persistent conversation and rest schedule. See [Autonomy](autonomy.m
 
 ## Discovery and permissions
 
-A chat run directly exposes permitted presence, display, attention and private-thought termination tools, alongside `tools_list`. Other capabilities are discovered by group. The same native dispatcher enforces permissions and retains durable execution results. Tool/playbook prompts use their permitted native schemas.
+A chat run directly exposes permitted image generation/editing, presence, display, attention and private-thought termination tools, alongside `tools_list`. Its initial context already includes the compatible image models and creative choices, so image requests need no discovery or catalog lookup. Other capabilities are discovered by group. The same native dispatcher enforces permissions and retains durable execution results. Tool/playbook prompts use their permitted native schemas.
 
 `tools_list` has one optional `group` argument. Its description includes the live
 permitted group guide, and its schema enumerates those exact identifiers. Clara

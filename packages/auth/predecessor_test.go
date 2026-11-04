@@ -95,6 +95,10 @@ func TestTypeScriptPredecessor(t *testing.T) {
 	for i, v := range fixture.Get("cases").([]any) {
 		c := object(v)
 		q := object(c.Get("query"))
+		// The retired secret getter's revoked-device case is now a credential-free binding lookup.
+		if q.Get("op") == "deviceSessionSecret" {
+			q = q.Copy().Merge(j.New("op", "deviceBinding"))
+		}
 		t.Run(fmt.Sprintf("%02d-%s", i, text(q.Get("op"))), func(t *testing.T) {
 			if q.Has("now") {
 				q.Set("loginNow", q.Get("now"))

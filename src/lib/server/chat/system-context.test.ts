@@ -22,6 +22,101 @@ const settings: Settings = {
 }
 afterEach(() => rmSync(override, { force: true }))
 
+it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
+	"includes the complete image selection data and permitted image tools in the first %s request",
+	async (profile) => {
+		const exposure = createRunToolExposure({
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+			permissionScope: {
+				profile,
+				settings: {
+					toolPermissions: {
+						profiles: {
+							[profile]: { default: "allow", tools: { generate_image: "allow", edit_image: "allow" } },
+						},
+					},
+				},
+			},
+		})
+		const execute = vi.spyOn(exposure, "execute")
+		const frame = await prepareSystemContext({ settings, workspace: "/tmp", exposure })
+		const prompt = frame.render()
+		for (const item of ["emotion-smirk | ", "darkbrush | ", "softwatercolor | ", "Art Deco watercolor style"])
+			expect(prompt).toContain(item)
+		expect(prompt.split("emotion-smirk | ")).toHaveLength(2)
+		expect(exposure.visibleTools().map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual(
+			expect.arrayContaining(["generate_image", "edit_image"]),
+		)
+		expect(execute).not.toHaveBeenCalled()
+		expect(
+			(await prepareSystemContext({ settings, workspace: "/tmp", exposure, toolsEnabled: false })).render(),
+		).not.toContain("emotion-smirk | ")
+	},
+)
+
+it("omits image selection data when both image tools are denied and keeps it for edit-only permission", async () => {
+	for (const edit of ["allow", "deny"] as const) {
+		const exposure = createRunToolExposure({
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: { chat: { default: "allow", tools: { generate_image: "deny", edit_image: edit } } },
+					},
+				},
+			},
+		})
+		const prompt = (await prepareSystemContext({ settings, workspace: "/tmp", exposure })).render()
+		expect(prompt.includes("emotion-smirk | ")).toBe(edit === "allow")
+	}
+})
+
+it("keeps every image choice visible when the detailed catalog cannot fit the context budget", async () => {
+	const { readImageRecipe } = await import("../integrations/image-recipes")
+	const exposure = createRunToolExposure({
+		mcpServers: [],
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+		permissionScope: { profile: "chat", settings: {} },
+	})
+	const frame = await prepareSystemContext({ settings, workspace: "/tmp", exposure })
+	const selected = projectSystemContext(
+		frame,
+		[
+			{ role: "system", content: "" },
+			{ role: "user", content: "Draw a fox." },
+		],
+		{
+			tokenLimit: 22528,
+			tools: exposure.visibleTools(),
+		},
+	)
+	const header = selected.messages[0].content as string
+	expect(header.length).toBeLessThan(frame.render().length)
+	for (const choice of readImageRecipe().choices.krea) expect(header, choice.id).toContain(`${choice.id} | `)
+	expect(selected.messages.findLast((message) => message.role === "user")).toMatchObject({
+		role: "user",
+		content: "Draw a fox.",
+	})
+})
+
 it("retains prior selection omissions when rendering the next request's additional omissions", async () => {
 	mkdirSync(CLARA_DIR, { recursive: true })
 	writeFileSync(override, "Omitted {{OMITTED_MESSAGES}} entries.\n{{CHAT_MESSAGES}}")
@@ -265,6 +360,8 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 				"display_status",
 				"display_set",
 				"display_attention",
+				"generate_image",
+				"edit_image",
 			])
 			expect(messages).toEqual(original)
 			expect(request.messages[1]).toEqual(original[1])

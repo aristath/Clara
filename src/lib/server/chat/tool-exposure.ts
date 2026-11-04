@@ -29,6 +29,7 @@ import { followUpAvailable } from "./follow-ups"
 import { normalizeToolPermissions } from "@clara/shared"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
+const IMAGE_TOOLS = new Set(["generate_image", "edit_image"])
 const DIRECT_TOOLS = new Set([
 	"presence_write",
 	"display_set",
@@ -169,7 +170,7 @@ export function createRunToolExposure(input: {
 					const binding = bindings.get(name)
 					return binding &&
 						(binding.catalog.source === "mcp" ||
-							["Memory", "Conversation memory", "Images"].includes(binding.catalog.category))
+							["Memory", "Conversation memory"].includes(binding.catalog.category))
 						? [binding.parentId]
 						: []
 				}),
@@ -201,6 +202,7 @@ export function createRunToolExposure(input: {
 							(!!input.permissionScope &&
 								input.permissionScope.profile !== "playbooks" &&
 								DIRECT_TOOLS.has(binding.name)) ||
+							(input.permissionScope?.profile !== "playbooks" && IMAGE_TOOLS.has(binding.name)) ||
 							discoveredTools.has(binding.name) ||
 							usedTools.has(binding.name),
 					)
@@ -234,7 +236,6 @@ export function createRunToolExposure(input: {
 					"tool_job_cancel",
 					"loop_results",
 					"read_tool_result",
-					"image_catalog",
 					...WORKING_MEMORY_TOOLS,
 					"chat_read_file",
 					"chat_write_file",
@@ -250,7 +251,6 @@ export function createRunToolExposure(input: {
 				}
 				if (
 					name === "read_tool_result" ||
-					name === "image_catalog" ||
 					WORKING_MEMORY_TOOLS.some((tool) => tool === name) ||
 					["chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files"].includes(name)
 				) {
