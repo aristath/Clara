@@ -2,9 +2,9 @@
 
 Automations are structured rules in the active user's server-owned `automations/` files.
 The [Go automations package](../packages/automations/README.md) owns rule normalization,
-matching, schedule planning, run transitions, and durable event/effect records. It runs in
+matching, scheduling, event dispatch, execution coordination, recovery, and durable event/effect records. It runs in
 `.bin/agenda` with the existing calendar and todo owners. TypeScript supplies user context,
-application timers, activity subscriptions, and calls to the existing action integrations.
+activity subscriptions, and calls to the existing action integrations.
 See [storage and recovery](automation-storage.md).
 [Playbooks](playbooks.md) provide executable
 procedures. Device-global coordination does not mean automation rules are stored
@@ -32,9 +32,9 @@ prevent an observation replay from blindly repeating an action.
 
 Durable run states include observed, recommended, prepared, pending confirmation,
 pending execution, executed, denied, skipped, failed, and cancelled. Each run freezes its rule revision; the rule ID/trigger event identifies the decision across revisions. Actions execute in Core with durable effect records.
-Sources: [scheduler](../src/lib/server/automations/scheduler.ts),
-[dispatcher](../src/lib/server/automations/dispatcher.ts),
-[evaluator](../src/lib/server/automations/evaluator.ts).
+Sources: [native runtime](../packages/automations/runtime.go),
+[native execution](../packages/automations/execution.go), and
+[Core integration](../src/lib/server/automations/execution.ts).
 
 ## API and tools
 

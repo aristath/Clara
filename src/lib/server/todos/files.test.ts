@@ -12,7 +12,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createTodoStore } from "./store"
-import { createAutomationEventDispatcher } from "../automations/dispatcher"
 
 let root: string
 beforeEach(() => {
@@ -144,28 +143,5 @@ describe("Go todo automation outbox", () => {
 		expect(store.outbox.has(event.id)).toBe(true)
 		expect(store.outbox.prune(2001)).toBe(1)
 		expect(store.outbox.has(event.id)).toBe(false)
-	})
-	it("dispatches durable events and retries evaluation through the existing dispatcher", async () => {
-		let now = 1000
-		const store = createTodoStore(root)
-		store.outbox.enqueue({ id: "dispatch:test", kind: "todo", occurredAt: now, payload: {} }, now)
-		const evaluate = vi.fn().mockRejectedValueOnce(new Error("try again")).mockResolvedValue({})
-		const dispatcher = createAutomationEventDispatcher({
-			sources: () => [{ name: "todos", outbox: store.outbox }],
-			evaluate,
-			now: () => now,
-			onError: () => undefined,
-			recoverRuns: () => undefined,
-		})
-		try {
-			await dispatcher.start()
-			expect(evaluate).toHaveBeenCalledTimes(1)
-			now = 2000
-			await dispatcher.drainNow()
-			expect(evaluate).toHaveBeenCalledTimes(2)
-			expect(store.outbox.pending(now)).toEqual([])
-		} finally {
-			await dispatcher.stop()
-		}
 	})
 })

@@ -1,6 +1,7 @@
 package agenda
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -28,7 +29,7 @@ func TestAutomationScheduleAllowsReadsEditsAndOtherAgendaRequests(t *testing.T) 
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
 			defer unblock()
-			c.engine.Automations.Occurrences = func(*j.Object) (*j.Object, error) {
+			c.engine.Automations.Occurrences = func(context.Context, *j.Object) (*j.Object, error) {
 				close(entered)
 				<-release
 				return j.New("occurrences", []any{j.New("itemId", 1, "title", "Scheduled event", "startEpochMs", 2000)}, "nextCursor", nil), nil

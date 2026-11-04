@@ -24,6 +24,34 @@ const rule = {
 	action: { kind: "record" as const },
 	authority: "observation" as const,
 }
+
+it("defers a mutation until the native transaction slot is available", () => {
+	const store = createAutomationStore(root),
+		original = engine.automationQuery
+	store.files.ensure()
+	let blocked = true,
+		calls = 0
+	vi.spyOn(engine, "automationQuery").mockImplementation((request, settled) => {
+		if (blocked && request.op === "filesBegin") {
+			blocked = false
+			return false
+		}
+		return original(request, settled)
+	})
+	let pending: PendingAutomationSave | undefined
+	try {
+		store.atomic(() => {
+			calls++
+			return "published"
+		})
+	} catch (error) {
+		pending = error as PendingAutomationSave
+	}
+	expect(pending).toBeInstanceOf(PendingAutomationSave)
+	expect(calls).toBe(0)
+	expect(pending!.retry()).toBe("published")
+	expect(calls).toBe(1)
+})
 for (const afterCommit of [false, true])
 	it(`retains one admission across a lost reply ${afterCommit ? "after" : "before"} commit`, async () => {
 		const store = createAutomationStore(root)

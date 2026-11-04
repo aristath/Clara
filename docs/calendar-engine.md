@@ -144,7 +144,7 @@ not replace the calculation dependency.
   `npm run calendar:check` checks calendar, agenda and shared storage.
 - [Event integration](../src/lib/server/events/store.test.ts),
   [todo successors](../src/lib/server/todos/store.test.ts), and
-  [automation scheduling](../src/lib/server/automations/scheduler.test.ts) verify
+  [automation scheduling](../packages/agenda/schedule_predecessor_test.go) verify
   their respective consumers. [Context](../src/lib/server/events/context.ts)
   requests bounded previous/next pages from the same engine.
 - [Shared recurrence editor](../apps/clara-web/src/components/RecurrenceEditor.tsx)

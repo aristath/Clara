@@ -154,6 +154,9 @@ func (s *store) listRules(archived any) ([]*Object, error) {
 	if e != nil {
 		return nil, e
 	}
+	if e = s.files.completeInventory("rules"); e != nil {
+		return nil, e
+	}
 	out := []*Object{}
 	for _, r := range rows {
 		if archived == "all" || (archived == true && r.Get("archivedAt") != nil) || (archived != true && r.Get("archivedAt") == nil) {
