@@ -163,18 +163,22 @@ export function createRunToolExposure(input: {
 			return [...bindings.values()].map((binding) => binding.definition)
 		},
 		completeStep: (calledTools) => {
-			// These small working families stay together during lookup, repair and read-back.
+			// Keep related memory and MCP tools available through a complete workflow.
 			const workingGroups = new Set(
 				calledTools.flatMap((name) => {
-					const category = bindings.get(name)?.catalog.category
-					return category && ["Memory", "Conversation memory"].includes(category) ? [category] : []
+					const binding = bindings.get(name)
+					return binding &&
+						(binding.catalog.source === "mcp" ||
+							["Memory", "Conversation memory"].includes(binding.catalog.category))
+						? [binding.parentId]
+						: []
 				}),
 			)
 			const retained = [
 				...new Set([
 					...calledTools,
 					...[...bindings.values()]
-						.filter((binding) => workingGroups.has(binding.catalog.category))
+						.filter((binding) => workingGroups.has(binding.parentId))
 						.map((binding) => binding.name),
 				]),
 			]
@@ -350,6 +354,12 @@ export function createRunToolExposure(input: {
 						description: tool.description.slice(0, 500),
 						parent: bindings.get(tool.name)!.parentId,
 					})),
+					instructions: input.mcpLease
+						.handles()
+						.filter(
+							(handle) => servers.some((server) => server.name === handle.name) && handle.instructions,
+						)
+						.map((handle) => ({ server: handle.name, text: handle.instructions })),
 					unavailable_sources: unavailableSources,
 				})
 			}

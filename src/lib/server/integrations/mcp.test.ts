@@ -119,7 +119,7 @@ describe("MCP Core integration", () => {
 		await callMCPTool(handles, exposed[1], {})
 		expect(native).toHaveBeenCalledWith("call", { generation: "a__b", name: "c", args: {} }, undefined)
 	})
-	it("keeps external catalog descriptions and central editable model descriptions", () => {
+	it("preserves provider guidance in model descriptions and parameter schemas", () => {
 		const h = handle("demo", "external_search", {
 			type: "object",
 			description: "External schema prose.",
@@ -128,10 +128,8 @@ describe("MCP Core integration", () => {
 		h.tools[0].description = " Read account records\n without changing them. "
 		const tool = toOpenAITools([h])[0]
 		if (tool.type !== "function") throw new Error("Expected function tool")
-		expect(tool.function.description).toBe(
-			llmString("mcp_tools.default.description", { server_name: "demo", tool_name: "external_search" }),
-		)
-		expect(JSON.stringify(tool.function.parameters)).not.toContain("External")
+		expect(tool.function.description).toBe("Read account records\n without changing them.")
+		expect(tool.function.parameters).toEqual(h.tools[0].inputSchema)
 		expect(getMcpToolCatalog([h])[0].description).toBe("Read account records without changing them.")
 	})
 	it("namespaces equal child names and rejects raw-name aliases", async () => {

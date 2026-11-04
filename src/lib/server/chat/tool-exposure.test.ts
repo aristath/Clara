@@ -311,7 +311,11 @@ describe("run-scoped tool exposure", () => {
 		await exposure.execute("tools_list", { group: "web" })
 		expect(names(exposure.visibleTools())).not.toContain("event_query")
 		exposure.completeStep!(["mcp__searxng__web_search"])
-		expect(names(exposure.visibleTools())).toEqual([...initialTools, "mcp__searxng__web_search"])
+		expect(names(exposure.visibleTools())).toEqual([
+			...initialTools,
+			"mcp__searxng__web_search",
+			"mcp__searxng__other",
+		])
 		await expect(exposure.execute("mcp__searxng__web_search", { query: "coffee" })).rejects.toThrow(
 			"temporary failure",
 		)
@@ -319,6 +323,33 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toContain("mcp__searxng__web_search")
 		expect(names(exposure.visibleTools())).toContain("memory_read")
 		expect(names(exposure.visibleTools())).toContain("memory_create")
+	})
+
+	it("keeps the Songya capture family and forwards its server instructions", async () => {
+		const handle: MCPClientHandle = {
+			name: "songya",
+			instructions: "Prepare the original text, then save connected records.",
+			tools: ["prepare_memory", "save_memory", "read_memory"].map((name) => ({
+				name,
+				inputSchema: { type: "object" },
+			})),
+		}
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles: [handle] }),
+			mcpServers: [{ name: "songya", command: "songya-mcp" }],
+		})
+		const discovered = JSON.parse(
+			toolResultToText(await exposure.execute("tools_list", { group: "mcp:songya" })),
+		) as { instructions: { server: string; text: string }[] }
+		expect(discovered.instructions).toEqual([{ server: "songya", text: handle.instructions }])
+		for (const name of ["prepare_memory", "save_memory", "read_memory"]) {
+			exposure.completeStep!([`mcp__songya__${name}`])
+			expect(names(exposure.visibleTools())).toEqual(
+				expect.arrayContaining(handle.tools.map((tool) => `mcp__songya__${tool.name}`)),
+			)
+		}
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toContain("mcp__songya__save_memory")
 	})
 
 	it("retains the small memory family through another discovery for correction and read-back", async () => {

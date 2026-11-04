@@ -353,7 +353,7 @@ JSON array of advertised discovery entry points, derived from the actual discove
 
 ### `{{MEMORY_TAXONOMIES}}`
 
-JSON object with taxonomy `names` only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
+JSON object with taxonomy `names` for Clara’s built-in `memory_*` tools only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
 
 ### `{{OMITTED_MESSAGES}}`
 
