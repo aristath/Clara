@@ -174,3 +174,25 @@ other listener is disabled and verify forward recovery. Transport tests kill the
 Go process after each mutation publication but before Core receives its reply, then
 check saved bytes and returned identities. Clear/delete integration tests finish live
 runs without broadcasting discarded text or restoring removed history.
+
+## SOUL reaction reviews
+
+The same conversation owner counts pending reactions without building context,
+and checks the 100-reaction threshold while selecting up to 200 observations in
+one request. Ordering, numeric-ID context windows, archived/worker chats and
+profile boundaries retain their existing semantics. Core sends the original
+public rows to models and retains sparse native observations separately.
+
+Acknowledgement groups work by conversation. Only the reviewed type, content hash
+and reaction timestamp can be consumed. Each logical acknowledgement uses the
+canonical writer and its existing revision behavior. Changed reactions remain
+pending; duplicate acknowledgements and lost replies confirm accepted writes
+without rewriting them. The review retains its native directory identity across
+worker replacement. Damaged conversations stay intact; healthy work continues,
+and incomplete discovery cannot become an authoritative below-threshold result.
+
+Core uses the existing worker asynchronously, retaining timers and LLM/MAGI work.
+`scripts/soul-reactions.mjs` remains a thin count/list/mark adapter. Its 27-step
+TypeScript predecessor fixture checks exact CLI results and canonical bytes;
+recovery tests cover stale observations, partial acknowledgement, real worker
+loss, owning-process restart and concurrent synchronous/asynchronous replies.

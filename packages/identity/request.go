@@ -152,5 +152,8 @@ func Handle(input []byte) (output []byte) {
 	if e.Request.Domain == "presence" {
 		return handlePresence(input, e.ID)
 	}
+	if e.Request.Domain == "soul-proposal" {
+		return handleSoulProposal(input, e.ID)
+	}
 	return encode(Run(e.Request))
 }

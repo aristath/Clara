@@ -3,21 +3,26 @@ import { workerData } from "node:worker_threads"
 
 const { port, executable } = workerData
 const child = spawn(executable, [], { stdio: ["pipe", "pipe", "pipe"] })
-let pending
+const pending = []
 let failure
 let diagnostic = ""
 
 function finish(message) {
-	if (!pending) return
-	port.postMessage(message)
-	Atomics.store(pending.signal, 0, 1)
-	Atomics.notify(pending.signal, 0)
-	pending = undefined
+	const request = pending.shift()
+	if (!request) return
+	if (request.reply) {
+		request.reply.postMessage(message)
+		request.reply.close()
+	} else {
+		port.postMessage(message)
+		Atomics.store(request.signal, 0, 1)
+		Atomics.notify(request.signal, 0)
+	}
 }
 
 function fail(error) {
 	failure = error instanceof Error ? error.message : String(error)
-	finish({ error: failure })
+	while (pending.length) finish({ error: failure })
 }
 
 // JSON strings may contain U+2028/U+2029. readline treats those as boundaries;
@@ -44,7 +49,7 @@ child.stdin.on("error", fail)
 child.on("exit", (code) => fail(diagnostic.trim() || `Go engine exited (${code})`))
 
 port.on("message", (request) => {
-	pending = request
+	pending.push(request)
 	if (failure !== undefined) finish({ error: failure })
 	else child.stdin.write(request.input + "\n")
 })

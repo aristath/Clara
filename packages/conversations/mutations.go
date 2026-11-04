@@ -32,6 +32,9 @@ func mutationResult(value any, changed []any) *Object {
 func (a *autonomyRequest) mutation() (any, error) {
 	q := a.q
 	directory, id, command := str(q.Get("directory")), str(q.Get("sessionId")), str(q.Get("command"))
+	if command == "reaction-review" {
+		return a.reactionReview()
+	}
 	if command == "title-repairs" || command == "repair-titles" {
 		return a.mutationTitleRepairs(directory)
 	}

@@ -1,0 +1,69 @@
+{
+	"predecessor": "75328bd4445bcb675e74c0730ad64f3ef30e5a35",
+	"stdin": "blocking pipe",
+	"case": {
+		"name": "selection-limit",
+		"result": {
+			"value": {
+				"status": "no-change",
+				"reason": "Already covered",
+				"reactions": 200
+			}
+		},
+		"modelCalls": [
+			{
+				"kind": "llm",
+				"hash": "2cd8d84d1c7460a4aaa7d56c7afa69568e7daa67ad8c4571940d53b7d1316bf4"
+			},
+			{
+				"kind": "llm",
+				"hash": "ef20365f887bf3060120d041eab01338e90986cf6880da0cb6287e76766bd40f"
+			}
+		],
+		"events": [
+			{
+				"type": "soul_update.started",
+				"scope": "soul",
+				"trigger": "manual",
+				"userId": "pipeline-selection-limit"
+			},
+			{
+				"type": "soul_update.finished",
+				"scope": "soul",
+				"trigger": "manual",
+				"userId": "pipeline-selection-limit",
+				"status": "no-change",
+				"reason": "Already covered",
+				"reactions": 200
+			}
+		],
+		"pending": [1, 2, 3, 4, 5],
+		"files": {
+			"chats/.message-sequence": {
+				"mode": 384,
+				"bytes": 4,
+				"sha256": "c78a99d2279a1f64709a9adee6bff80120f18bdd0ae7bdc220443d5750f36a92"
+			},
+			"chats/chat.md": {
+				"mode": 384,
+				"bytes": 50549,
+				"sha256": "cab3b94ff6e4bc518b760319715edcc9c7d9c843b54b4b3d7958b06a7450095a"
+			},
+			"identity/soul/000001/manifest.json": {
+				"mode": 384,
+				"bytes": 493,
+				"sha256": "c0ea7489c0f0be403e92a0770f65fb2c60f9214135ce7f31d04e9dfe43fe9f18"
+			},
+			"identity/soul/000001/SOUL-CORE-SUBCONSCIOUS.md": {
+				"mode": 384,
+				"bytes": 25,
+				"sha256": "4f830d99a563a865ebd2c3427d08e41245ccc884249d106746050448a8876310"
+			},
+			"identity/soul/000001/SOUL-CORE.md": {
+				"mode": 384,
+				"bytes": 28,
+				"sha256": "d287d00d64e64fe4a8495c15444d491bf2b4ea1a6c80bbb945d25f21c302b3d7"
+			}
+		}
+	}
+}

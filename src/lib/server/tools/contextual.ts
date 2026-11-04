@@ -3,7 +3,7 @@ import { coreSoul, isInnerProfile, soulView, soulVoiceModes, type SoulVoice } fr
 import { readIdentity, saveIdentity, saveSoulDefinition, IdentityConflictError } from "../core/identity"
 import { currentUserId } from "../core/users"
 import { CLARA_SCOPE_ID } from "../core/paths"
-import { proposedSoul, soulChanges } from "../soul/proposal"
+import { prepareSoulProposal } from "../soul/proposal"
 import { llmString } from "../llm/strings"
 import { isolatedAgent } from "./isolated-agent"
 import { optionalStringArg, requiredStringArg, type ToolContext, type ToolResult } from "./types"
@@ -228,14 +228,15 @@ export async function callContextualTool(
 		const modular = args.modules !== undefined || args.compositions !== undefined
 		if (target === "user" && modular) throw new Error("USER uses content; modules/compositions apply only to SOUL")
 		const voice = callerVoice(ctx)
-		const definition = target === "soul" ? proposedSoul(original, args, voice) : undefined
+		const prepared = target === "soul" ? prepareSoulProposal(original, args, voice) : undefined
+		const definition = prepared?.soulDefinition
 		const content = target === "user" ? requiredStringArg(args.content, "content") : undefined
-		const currentSoul = soulView(original?.soulDefinition ?? coreSoul(original?.content ?? ""), voice)
-		const proposedView = definition ? soulView(definition, voice) : undefined
+		const currentSoul = prepared?.currentView
+		const proposedView = prepared?.proposedView
 		const proposal = llmString("identity.magi_proposal", {
 			key,
 			rationale,
-			changes: definition ? soulChanges(currentSoul, proposedView!) : "USER document replacement",
+			changes: prepared?.changes ?? "USER document replacement",
 			current: definition ? JSON.stringify(currentSoul, null, 2) : (original?.content ?? "(empty)"),
 			proposed: definition ? JSON.stringify(proposedView, null, 2) : content,
 		})

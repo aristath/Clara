@@ -53,3 +53,36 @@ it("reads and marks only the requested profile's reactions through the real CLI"
 	expect(chatStore("_ari").readArchive("chat")?.messages[0].reaction_processed).toBe(true)
 	expect(chatStore("dafni").readArchive("chat")?.messages[0].reaction_processed).not.toBe(true)
 })
+
+it("accepts large streamed CLI acknowledgements without EAGAIN or split UTF-8 corruption", async () => {
+	vi.resetModules()
+	const { chatStore } = await import("../chat/file-store")
+	const { fixtureSession, fixtureMessage } = await import("../chat/file-test-support")
+	const files = chatStore("large-input")
+	fixtureSession(files, "large")
+	const text = "Exact α😀".repeat(4000)
+	const id = fixtureMessage(files, "large", "assistant", text)
+	files.updateMessage("large", id, (message) => {
+		message.reaction = "heart"
+	})
+	const row = {
+		user_id: files.userId,
+		message_id: id,
+		type: "heart",
+		message_content: JSON.stringify(files.messages("large")[0].content),
+		context_window: [],
+	}
+	const input = JSON.stringify(Array.from({ length: 40 }, () => row))
+	expect(Buffer.byteLength(input)).toBeGreaterThan(1024 * 1024)
+	const script = new URL("../../../../scripts/soul-reactions.mjs", import.meta.url).pathname
+	const result = execFileSync(process.execPath, [script, "mark", "--user", files.userId], {
+		env: { ...process.env, HOME: home },
+		input,
+		encoding: "utf8",
+	})
+	expect(JSON.parse(result)).toEqual({ ok: true, updated: 1 })
+	expect(files.messages("large")[0]).toMatchObject({
+		reaction_processed: true,
+		content: { parts: [{ type: "text", text }] },
+	})
+}, 20000)

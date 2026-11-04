@@ -56,7 +56,10 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
   taxonomy-aware retrieval, and context recall.
-- [soul](../src/lib/server/soul): reaction-driven daily identity review.
+- [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
+  selects and acknowledges reviewed reactions; Go identity prepares logical SOUL
+  proposals for both the daily pipeline and interactive tools. Core retains the
+  03:00 local timer, authentication, model/MAGI execution, cancellation and activity.
 - [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
 - [files](../src/lib/server/files): the shared Clara Files workspace, backed by
   [Go workspace files](../packages/workspace-files) through the supervised pipe bridge.
