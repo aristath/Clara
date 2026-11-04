@@ -1,0 +1,679 @@
+{{define "calendar"}}
+<style>
+	.calendar-page {
+		color: #eee;
+		box-sizing: border-box;
+		max-width: 54rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.calendar-page *,
+	.calendar-sheet * {
+		box-sizing: border-box;
+	}
+	.calendar-head {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding-inline: 3.75rem;
+		margin-bottom: 2rem;
+	}
+	.calendar-head h1 {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.calendar-options {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		width: 44px;
+		height: 44px;
+		border: 0;
+		background: #000;
+		color: #eee;
+		font-size: 24px;
+		z-index: 2;
+	}
+	.calendar-page button,
+	.calendar-page input,
+	.calendar-page select,
+	.calendar-page textarea {
+		font: inherit;
+		color: inherit;
+	}
+	.calendar-page button {
+		cursor: pointer;
+	}
+	.calendar-page button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.calendar-page button:focus-visible,
+	.calendar-page a:focus-visible,
+	.calendar-page summary:focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 3px;
+	}
+	.calendar-muted,
+	.calendar-details,
+	.calendar-date {
+		color: #999;
+		font-size: 0.8rem;
+	}
+	.calendar-error {
+		color: #e49a91;
+		overflow-wrap: anywhere;
+	}
+	.calendar-warning {
+		color: #d4ad51;
+	}
+	.calendar-status {
+		margin-bottom: 1.5rem;
+	}
+	.calendar-agenda {
+		display: grid;
+		gap: 1.5rem;
+	}
+	.calendar-day {
+		display: grid;
+		grid-template-columns: 3.1rem minmax(0, 1fr);
+		gap: 0.8rem;
+	}
+	.calendar-date {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-top: 0.7rem;
+		line-height: 1.3;
+	}
+	.calendar-date strong {
+		color: #eee;
+		font-size: 1.4rem;
+		line-height: 1.5;
+	}
+	.calendar-entry {
+		display: flex;
+		align-items: start;
+		gap: 0.25rem;
+		padding: 0.6rem 0;
+	}
+	.calendar-entry + .calendar-entry {
+		border-top: 1px solid #222;
+	}
+	.calendar-entry-main {
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		border: 0;
+		padding: 0.25rem 0;
+		background: none;
+		color: inherit;
+		min-height: 44px;
+	}
+	.calendar-entry-title {
+		display: block;
+		font-weight: 600;
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+	.calendar-entry.done .calendar-entry-title {
+		text-decoration: line-through;
+		color: #999;
+	}
+	.calendar-details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.15rem 0.65rem;
+	}
+	.calendar-entry-note {
+		margin: 0.35rem 0 0;
+		font-size: 0.85rem;
+		color: #aaa;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.calendar-entry-action {
+		flex: none;
+		width: 44px;
+		min-height: 44px;
+		border: 0;
+		padding: 0;
+		background: none;
+		color: #bbb;
+		font-size: 21px;
+	}
+	.calendar-empty {
+		padding: 2rem 0;
+	}
+	.calendar-empty p {
+		margin: 0.4rem 0;
+	}
+	.calendar-past {
+		margin-top: 1.5rem;
+	}
+	.calendar-plain {
+		min-height: 44px;
+		padding: 0.5rem 0.75rem;
+		color: #aaa;
+		background: none;
+		border: 1px solid #333;
+		border-radius: 5px;
+	}
+	.calendar-more {
+		display: block;
+		margin: 1.5rem auto 0;
+	}
+	.calendar-sheet {
+		color: #eee;
+		background: #111;
+		border: 1px solid #333;
+		border-radius: 10px;
+		width: min(36rem, calc(100vw - 2rem));
+		max-height: 90dvh;
+		padding: 1.25rem;
+		overflow: auto;
+		font: inherit;
+	}
+	.calendar-sheet::backdrop {
+		background: #0009;
+	}
+	.calendar-sheet[data-panel="options"] {
+		margin: 0;
+		position: fixed;
+		inset: 4.25rem 1rem auto auto;
+		width: min(24rem, calc(100vw - 2rem));
+	}
+	.calendar-sheet-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+	.calendar-sheet h2 {
+		margin: 0;
+		font-size: 1rem;
+	}
+	.calendar-sheet h3 {
+		margin: 0.5rem 0;
+		font-size: 0.9rem;
+	}
+	.calendar-sheet button {
+		border: 1px solid #3a3a3a;
+		border-radius: 5px;
+		min-height: 44px;
+		padding: 0.5rem 0.75rem;
+		background: #191919;
+		color: inherit;
+	}
+	.calendar-sheet .calendar-close {
+		border: 0;
+		background: none;
+	}
+	.calendar-sheet .calendar-menu {
+		display: grid;
+	}
+	.calendar-menu > button {
+		text-align: left;
+		border: 0;
+		background: none;
+		min-height: 48px;
+	}
+	.calendar-fields {
+		display: grid;
+		gap: 0.85rem;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.calendar-fields label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		min-width: 0;
+		font-size: 0.85rem;
+	}
+	.calendar-fields input,
+	.calendar-fields select,
+	.calendar-fields textarea {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		border: 1px solid #444;
+		border-radius: 5px;
+		min-height: 44px;
+		padding: 0.6rem;
+		background: #080808;
+		color: #eee;
+	}
+	.calendar-fields input:focus-visible,
+	.calendar-fields select:focus-visible,
+	.calendar-fields textarea:focus-visible {
+		outline: 1px solid #aaa;
+		outline-offset: 1px;
+	}
+	.calendar-fields input[type="date"],
+	.calendar-fields input[type="datetime-local"] {
+		color-scheme: dark;
+	}
+	.calendar-fields .calendar-checkbox {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: 44px;
+	}
+	.calendar-checkbox input {
+		width: 18px;
+		height: 18px;
+		min-height: 18px;
+		flex: none;
+	}
+	.calendar-fields summary {
+		cursor: pointer;
+		padding-block: 0.7rem;
+		min-height: 44px;
+	}
+	.calendar-fields details > .calendar-fields {
+		padding-top: 0.65rem;
+	}
+	.calendar-subsection {
+		border-inline-start: 1px solid #444;
+		padding-inline-start: 0.75rem;
+	}
+	.calendar-form-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+	.calendar-form-actions {
+		display: flex;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+		margin-top: 0.5rem;
+	}
+	.calendar-form-actions .calendar-primary {
+		background: #e4e4e4;
+		border-color: #e4e4e4;
+		color: #111;
+	}
+	@media (max-width: 639px) {
+		.calendar-sheet,
+		.calendar-sheet[data-panel="options"] {
+			position: fixed;
+			inset: auto 0 0;
+			margin: 0;
+			width: 100%;
+			max-width: 100%;
+			max-height: 90dvh;
+			border-radius: 14px 14px 0 0;
+			border-bottom: 0;
+			padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+		}
+		.calendar-form-row {
+			grid-template-columns: 1fr;
+		}
+		.calendar-day {
+			grid-template-columns: 2.6rem minmax(0, 1fr);
+			gap: 0.55rem;
+		}
+	}
+</style>
+<main class="calendar-page" x-data="calendarPage" @clara-authenticated.window="authenticate()">
+	<header class="calendar-head">
+		<h1>Calendar</h1>
+		<button
+			class="calendar-options"
+			type="button"
+			aria-label="Calendar options"
+			aria-haspopup="dialog"
+			:aria-expanded="!!panel"
+			@click="openPanel('options')"
+		>
+			⋮
+		</button>
+	</header>
+	<div class="calendar-status" x-show="!profile && !authLoading">
+		<p>Sign in to see your calendar.</p>
+		<button class="calendar-plain" type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<p
+		role="status"
+		x-show="authLoading || (loading && !pages.length)"
+		x-text="authLoading ? 'Loading profile…' : 'Loading calendar…'"
+	></p>
+	<div class="calendar-status" x-show="error">
+		<p role="alert" class="calendar-error" x-text="error"></p>
+		<button class="calendar-plain" type="button" :disabled="loading" @click="refreshAll()">Retry calendar</button>
+	</div>
+	<p class="calendar-warning" role="status" x-show="warnings.length">
+		Some calendar data is temporarily unavailable. Your events are preserved; refresh to retry.
+	</p>
+	<p role="status" x-show="notice" x-text="notice"></p>
+	<button
+		class="calendar-plain"
+		type="button"
+		x-show="(hasDraft || pendingWrite) && !panel"
+		@click="openPanel(form ? 'edit' : 'options')"
+		x-text="pendingWrite ? 'Check saved changes' : 'Continue event draft'"
+	></button>
+	<div class="calendar-empty" x-show="profile && pages.length && !upcoming.length">
+		<strong>Your calendar is clear</strong>
+		<p class="calendar-muted">Add an event when you need one.</p>
+	</div>
+	<div class="calendar-agenda">{{template "calendar-days" "upcomingGroups"}}</div>
+	<div class="calendar-past" x-show="past.length">
+		<button
+			class="calendar-plain"
+			type="button"
+			@click="showPast = !showPast"
+			x-text="showPast ? 'Hide past items' : 'Show ' + past.length + ' past item' + (past.length === 1 ? '' : 's')"
+		></button>
+		<template x-if="showPast"
+			><div class="calendar-agenda" style="margin-top: 1.5rem">
+				{{template "calendar-days" "pastGroups"}}
+			</div></template
+		>
+	</div>
+	<button
+		class="calendar-plain calendar-more"
+		type="button"
+		x-show="nextCursor"
+		:disabled="loading"
+		@click="loadCalendar(true)"
+		x-text="loading ? 'Loading…' : 'Load more occurrences'"
+	></button>
+	<dialog
+		class="calendar-sheet"
+		x-ref="sheet"
+		:data-panel="panel"
+		:aria-label="panelTitle"
+		@cancel.prevent="closePanel()"
+		@click="if ($event.target === $refs.sheet) dismissBackdrop($event)"
+	>
+		<div class="calendar-sheet-head">
+			<h2 x-text="panelTitle"></h2>
+			<button
+				class="calendar-close"
+				type="button"
+				aria-label="Close calendar dialog"
+				:disabled="busy"
+				@click="closePanel()"
+			>
+				Close
+			</button>
+		</div>
+		<p class="calendar-error" role="alert" x-show="panelError" x-text="panelError"></p>
+		<div class="calendar-menu" x-show="panel === 'options'">
+			<button type="button" :disabled="!timeZone || busy" @click="startNew()">New event</button>
+			<button type="button" x-show="hasDraft" @click="openPanel('edit')">Continue event draft</button>
+			<button type="button" :disabled="!profile" @click="openManage()">Manage events</button>
+			<button type="button" :disabled="!profile" @click="openPanel('dates')">Show dates</button>
+			<button type="button" :disabled="!profile || loading" @click="closePanel(); refreshAll()">
+				Refresh calendar
+			</button>
+			<button
+				type="button"
+				x-show="syncState?.calendars?.length"
+				:disabled="syncBusy || syncState?.running"
+				@click="syncCalendars()"
+				x-text="syncBusy || syncState?.running ? 'Syncing calendars…' : 'Sync calendars'"
+			></button>
+			<p class="calendar-muted" x-show="timeZone" x-text="timeZone"></p>
+			<p class="calendar-muted" x-show="syncState?.calendars?.length" x-text="syncSummary"></p>
+			<template x-for="message in syncState?.errors || []" :key="message"
+				><p class="calendar-warning" x-text="message"></p
+			></template>
+			<p class="calendar-error" x-show="syncError" x-text="syncError"></p>
+			<button type="button" x-show="syncError" :disabled="syncBusy" @click="loadSync()">Retry sync status</button>
+		</div>
+		<form class="calendar-fields" x-show="panel === 'dates'" @submit.prevent="showDates()">
+			<label>Show from<input aria-label="Show from" type="date" x-model="rangeFrom" required /></label
+			><label>Show through<input aria-label="Show through" type="date" x-model="rangeTo" required /></label
+			><button type="submit">Show dates</button>
+		</form>
+		<div class="calendar-fields" x-show="panel === 'manage'">
+			<p class="calendar-muted">All stored events, including series with no visible occurrences.</p>
+			<p role="status" x-show="manageLoading">Loading events…</p>
+			<button type="button" x-show="manageError" @click="openManage()">Retry events</button>
+			<p class="calendar-error" x-show="manageError" x-text="manageError"></p>
+			<p x-show="!manageLoading && !storedEvents.length && !manageError">No stored events.</p>
+			<template x-for="event in storedEvents" :key="event.id"
+				><button type="button" @click="startEdit(event.id)" x-text="event.title"></button
+			></template>
+		</div>
+		<div class="calendar-menu" x-show="panel === 'actions'">
+			<button
+				type="button"
+				:disabled="busy"
+				@click="startEdit(actionEntry.sourceId)"
+				x-text="actionEntry?.recurring ? 'Edit series' : 'Edit event'"
+			></button>
+			<button
+				type="button"
+				x-show="actionEntry?.recurring"
+				:disabled="busy"
+				@click="startEdit(actionEntry.sourceId, actionEntry)"
+			>
+				Edit this occurrence
+			</button>
+			<button
+				type="button"
+				x-show="actionEntry?.recurring"
+				:disabled="busy"
+				@click="changeOccurrence(actionEntry)"
+			>
+				Cancel this occurrence
+			</button>
+			<button
+				type="button"
+				x-show="actionEntry?.isException"
+				:disabled="busy"
+				@click="changeOccurrence(actionEntry, true)"
+			>
+				Restore original occurrence
+			</button>
+			<button
+				type="button"
+				class="calendar-error"
+				:disabled="busy"
+				@click="askDelete(actionEntry)"
+				x-text="actionEntry?.recurring ? 'Delete entire series' : 'Delete event'"
+			></button>
+		</div>
+		<div x-show="panel === 'delete'">
+			<p
+				x-text="deleteTarget?.recurring ? 'Delete the entire series?' : 'Delete “' + (deleteTarget?.title || '') + '”?' "
+			></p>
+			<div class="calendar-form-actions">
+				<button type="button" :disabled="busy" @click="openPanel(deleteReturn)">Cancel</button
+				><button type="button" :disabled="busy || !!pendingWrite" @click="deleteEvent()">Delete</button>
+			</div>
+		</div>
+		<template x-if="form && panel === 'edit'"
+			><form @submit.prevent="save()">
+				<fieldset class="calendar-fields" :disabled="busy || !!pendingWrite">
+					<label
+						>Title<input aria-label="Title" required x-model="form.title" placeholder="Event title"
+					/></label>
+					<label
+						>Description<textarea aria-label="Description" rows="2" x-model="form.description"></textarea>
+					</label>
+					<label
+						>Location<input aria-label="Location" x-model="form.location" placeholder="Optional"
+					/></label>
+					<label x-show="syncState?.calendars?.length"
+						>Calendar<select
+							aria-label="Calendar"
+							:disabled="form.id !== null"
+							:value="form.metadata.calendarSync?.calendar || ''"
+							@change="form.metadata = {...form.metadata, calendarSync: {calendar: $event.target.value}}"
+						>
+							<option value="">Default calendar</option>
+							<template x-for="calendar in syncState?.calendars || []" :key="calendar.uid"
+								><option :value="calendar.uid" x-text="calendar.name"></option
+							></template></select
+					></label>
+					<p
+						class="calendar-muted"
+						x-show="form.timeZone !== timeZone"
+						x-text="'This imported series repeats in ' + form.timeZone + '; its schedule below uses that timezone.'"
+					></p>
+					<template x-if="form.yearUnknown"
+						><div class="calendar-form-row">
+							<label
+								>Birthday month<input
+									aria-label="Birthday month"
+									type="number"
+									required
+									x-model="form.birthdayMonth" /></label
+							><label
+								>Birthday day<input
+									aria-label="Birthday day"
+									type="number"
+									required
+									x-model="form.birthdayDay"
+							/></label></div
+					></template>
+					<template x-if="!form.yearUnknown"
+						><div class="calendar-form-row">
+							<label
+								><span x-text="form.allDay ? 'Start date' : 'Starts'"></span
+								><input
+									:aria-label="form.allDay ? 'Start date' : 'Starts'"
+									:type="form.allDay ? 'date' : 'datetime-local'"
+									step="any"
+									required
+									:value="form.atInput"
+									@input="updateStart($event.target.value)"
+							/></label>
+							<label
+								><span x-text="form.allDay ? 'End date' : 'Ends'"></span
+								><input
+									:aria-label="form.allDay ? 'End date' : 'Ends'"
+									:type="form.allDay ? 'date' : 'datetime-local'"
+									step="any"
+									required
+									:value="form.endInput"
+									@input="form.endInput = $event.target.value; form.duration = ''"
+							/></label></div
+					></template>
+					<label class="calendar-checkbox"
+						><input
+							type="checkbox"
+							aria-label="All day"
+							:checked="form.allDay"
+							@change="updateAllDay($event.target.checked)"
+						/>
+						All day</label
+					>
+					<label class="calendar-checkbox" x-show="!form.occurrence"
+						><input
+							type="checkbox"
+							aria-label="Birthday without a known year"
+							:checked="form.yearUnknown"
+							@change="form.yearUnknown = $event.target.checked; if(form.yearUnknown) {form.allDay = true; form.recurrence = {'@type':'RecurrenceRule',frequency:'yearly'}}"
+						/>
+						Birthday without a known year</label
+					>
+					<label
+						>Duration (ISO 8601, optional)<input
+							aria-label="Duration (ISO 8601, optional)"
+							x-model="form.duration"
+							placeholder="PT1H, P1D or P1M; otherwise use the end field"
+					/></label>
+					<label
+						>Reminder<select aria-label="Reminder" x-model="form.reminder">
+							<template x-for="option in reminderOptions" :key="option.value"
+								><option :value="option.value" x-text="option.label"></option
+							></template></select
+					></label>
+					<template x-if="!form.occurrence"
+						><div class="calendar-fields">
+							<div x-data="calendarRule(() => form.recurrence, value => form.recurrence = value)">
+								{{template "calendar-recurrence" .}}
+							</div>
+							{{template "calendar-schedule" .}}
+						</div></template
+					>
+					<div class="calendar-form-actions">
+						<button
+							type="submit"
+							class="calendar-primary"
+							x-text="form.id === null ? 'Add' : form.occurrence ? 'Save occurrence' : form.recurring ? 'Save series' : 'Save event'"
+						></button
+						><button
+							type="button"
+							x-show="form.id !== null"
+							@click="askDelete({sourceId:form.id,title:form.title,recurring:form.recurring})"
+						>
+							Delete</button
+						><button type="button" @click="discardDraft()">Discard draft</button>
+					</div>
+				</fieldset>
+			</form></template
+		>
+		<div x-show="pendingWrite">
+			<p role="status">Save not confirmed. Your changes are retained.</p>
+			<button type="button" :disabled="busy" @click="checkSave()">Check saved changes</button>
+		</div>
+	</dialog>
+</main>
+{{template "calendar-editor-script" .}} {{template "calendar-controller" .}} {{end}} {{define "calendar-days"}}
+<template x-for="group in {{.}}" :key="group.key"
+	><section class="calendar-day" :aria-label="group.label">
+		<div class="calendar-date">
+			<span x-text="group.weekday"></span><strong x-text="group.day"></strong><span x-text="group.month"></span
+			><span x-show="group.year !== today.year" x-text="group.year"></span>
+		</div>
+		<div>
+			<template x-for="entry in group.entries" :key="entry.id"
+				><article class="calendar-entry" :class="entry.done ? 'done' : ''" :data-kind="entry.kind">
+					<button
+						type="button"
+						class="calendar-entry-action"
+						x-show="entry.kind === 'todo'"
+						:disabled="entry.blocked || busy"
+						:aria-label="(entry.done ? 'Reopen ' : 'Complete ') + entry.title"
+						@click="toggleTodo(entry)"
+						x-text="entry.done ? '✓' : '○'"
+					></button>
+					<button
+						type="button"
+						class="calendar-entry-main"
+						:disabled="busy || (entry.kind === 'todo' && entry.blocked)"
+						@click="entry.kind === 'event' ? startEdit(entry.sourceId) : toggleTodo(entry)"
+					>
+						<span class="calendar-entry-title" x-text="entry.title"></span
+						><span class="calendar-details"
+							><span x-text="formatAgendaTime(entry)"></span
+							><span x-show="entry.kind === 'todo'" x-text="entry.done ? 'Completed todo' : 'Todo'"></span
+							><span class="calendar-warning" x-show="entry.blocked">Blocked</span
+							><span x-show="entry.recurring">Repeats</span
+							><span x-show="entry.metadata.location" x-text="entry.metadata.location"></span
+							><span
+								x-show="typeof entry.metadata.reminderMinutesBefore === 'number'"
+								x-text="reminderLabel(entry.metadata.reminderMinutesBefore)"
+							></span
+						></span>
+						<p class="calendar-entry-note" x-show="entry.description" x-text="entry.description"></p>
+					</button>
+					<button
+						type="button"
+						class="calendar-entry-action"
+						x-show="entry.kind === 'event'"
+						:disabled="busy"
+						:aria-label="'Actions for ' + entry.title"
+						@click="actionEntry = entry; openPanel('actions')"
+					>
+						⋮
+					</button>
+				</article></template
+			>
+		</div>
+	</section></template
+>
+{{end}}

@@ -58,18 +58,21 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 			http.Redirect(w, r, "/chat", http.StatusFound)
 			return
 		}
-		if r.URL.Path != "/chat" {
+		page := "chat"
+		if r.URL.Path == "/calendar" {
+			page = "calendar"
+		} else if r.URL.Path != "/chat" {
 			http.NotFound(w, r)
 			return
 		}
 		// Read templates on each request so local edits appear on refresh.
-		view, err := template.ParseFS(views, "layout.html", "pages/chat.html", "components/*.html")
+		view, err := template.ParseFS(views, "layout.html", "pages/"+page+".html", "components/*.html")
 		var rendered bytes.Buffer
 		if err == nil {
 			err = view.ExecuteTemplate(&rendered, "layout.html", nil)
 		}
 		if err != nil {
-			log.Printf("Rendering chat: %v", err)
+			log.Printf("Rendering %s: %v", page, err)
 			http.Error(w, "This page could not be loaded. Please try again.", http.StatusServiceUnavailable)
 			return
 		}
