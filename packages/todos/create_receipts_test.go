@@ -3,6 +3,7 @@ package todos
 import (
 	"context"
 	"errors"
+	"fmt"
 	calendar "github.com/aristath/go-calendar"
 	"os"
 	"path/filepath"
@@ -86,7 +87,7 @@ func TestCreateReceiptRecoveryAndDamageIsolation(t *testing.T) {
 	h := newHarness(t)
 	input := Object{"title": "Retained", "requestId": "interrupted"}
 	renameFile = func(a, b string) error {
-		if filepath.Base(filepath.Dir(b)) == "creates" {
+		if filepath.Base(filepath.Dir(b)) == "creates" && filepath.Ext(b) == ".json" {
 			return errors.New("receipt unavailable")
 		}
 		return os.Rename(a, b)
@@ -112,5 +113,100 @@ func TestCreateReceiptRecoveryAndDamageIsolation(t *testing.T) {
 	}
 	if len(array(h.must("query", nil))) != 2 {
 		t.Fatal("damaged receipt duplicated task")
+	}
+}
+
+func TestUnavailableReceiptStorageNeverBecomesAnEmptyCollection(t *testing.T) {
+	for _, empty := range []bool{false, true} {
+		t.Run(fmt.Sprint("empty=", empty), func(t *testing.T) {
+			h := newHarness(t)
+			input := Object{"title": "Original", "requestId": "guarded-create"}
+			first := h.create(input)
+			dir, away := filepath.Join(h.root, "creates"), filepath.Join(h.root, "saved-creates")
+			if err := os.Rename(dir, away); err != nil {
+				t.Fatal(err)
+			}
+			if empty {
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.restart()
+			h.assertError("create", Object{"input": input}, "receipt storage is unavailable")
+			h.assertError("create", Object{"input": Object{"title": "New identity", "requestId": "new-key"}}, "receipt storage is unavailable")
+			if !empty {
+				if _, err := os.Stat(dir); !os.IsNotExist(err) {
+					t.Fatal("missing receipt directory was recreated")
+				}
+			}
+			if items := array(h.must("query", nil)); len(items) != 1 {
+				t.Fatal("retry duplicated the original", items)
+			}
+			h.update(first["id"], Object{"description": "Still editable"})
+			h.create(Object{"title": "Unrelated ordinary create"})
+			if empty {
+				if err := os.Remove(dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Rename(away, dir); err != nil {
+				t.Fatal(err)
+			}
+			h.restart()
+			if retry := h.create(input); retry["id"] != first["id"] || retry["description"] != "Still editable" {
+				t.Fatal("restored receipt did not recover", retry)
+			}
+			if items := array(h.must("query", nil)); len(items) != 2 {
+				t.Fatal("unexpected effects after recovery", items)
+			}
+		})
+	}
+}
+func TestLegacyCreateReceiptsAreAdoptedWithoutLosingIdentity(t *testing.T) {
+	h := newHarness(t)
+	input := Object{"title": "Legacy", "requestId": "legacy-key"}
+	first := h.create(input)
+	saved, err := h.fs().read("state.json", validateState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(saved, "createReceiptsInitialized")
+	h.write("state.json", saved)
+	if err = os.Remove(filepath.Join(h.root, "creates", "initialized")); err != nil {
+		t.Fatal(err)
+	}
+	h.restart()
+	if retry := h.create(input); retry["id"] != first["id"] {
+		t.Fatal("legacy receipt was lost", retry)
+	}
+	saved, err = h.fs().read("state.json", validateState)
+	if err != nil || saved["createReceiptsInitialized"] != true {
+		t.Fatal("receipt guard not retained", saved, err)
+	}
+}
+
+func TestInterruptedReceiptSetupDoesNotPublishTasks(t *testing.T) {
+	for _, target := range []string{"creates/initialized", "state.json"} {
+		t.Run(target, func(t *testing.T) {
+			h := newHarness(t)
+			h.must("page", nil)
+			renameFile = func(a, b string) error {
+				if b == filepath.Join(h.root, target) {
+					return errors.New("receipt setup interrupted")
+				}
+				return os.Rename(a, b)
+			}
+			input := Object{"title": "Pending setup", "requestId": "setup-key"}
+			h.assertError("create", Object{"input": input}, "setup interrupted")
+			if len(array(h.must("query", nil))) != 0 {
+				t.Fatal("task published before receipt setup was durable")
+			}
+			renameFile = os.Rename
+			h.restart()
+			first := h.create(input)
+			if retry := h.create(input); retry["id"] != first["id"] {
+				t.Fatal("setup retry duplicated work")
+			}
+		})
 	}
 }
