@@ -46,8 +46,6 @@ def weight_paths(config, settings):
         ("vae", config["vae"]),
     ]
     weights += [("loras", adapter["filename"]) for adapter in settings.get("adapters", [])]
-    if settings.get("style"):
-        weights.append(("loras", settings["style"]["filename"]))
     if settings.get("input_path"):
         weights.append(("loras", config["reid"]))
     return weights

@@ -14,8 +14,23 @@ def krea_workflow(settings, job_id, references, config):
     node(2, "CLIPLoader", clip_name=config["encoder"], type="krea2", device="default")
     node(3, "VAELoader", vae_name=config["vae"])
     model = ["1", 0]
-    adapters = settings["adapters"]
-    for key, adapter in enumerate(adapters, 40):
+    reid_loaded = False
+
+    def editing_adapter():
+        nonlocal model, reid_loaded
+        node(
+            20,
+            "LoraLoaderModelOnly",
+            model=model,
+            lora_name=config["reid"],
+            strength_model=settings["reid_strength"],
+        )
+        model = ["20", 0]
+        reid_loaded = True
+
+    for key, adapter in enumerate(settings["adapters"], 40):
+        if references and adapter.get("kind") == "style" and not reid_loaded:
+            editing_adapter()
         node(
             key,
             "LoraLoaderModelOnly",
@@ -25,14 +40,8 @@ def krea_workflow(settings, job_id, references, config):
         )
         model = [str(key), 0]
     if references:
-        node(
-            20,
-            "LoraLoaderModelOnly",
-            model=model,
-            lora_name=config["reid"],
-            strength_model=settings["reid_strength"],
-        )
-        model = ["20", 0]
+        if not reid_loaded:
+            editing_adapter()
         node(11, "LoadImage", image=references[0])
         node(
             12,
@@ -54,16 +63,6 @@ def krea_workflow(settings, job_id, references, config):
     else:
         node(4, "CLIPTextEncode", clip=["2", 0], text=settings["prompt"])
         node(5, "CLIPTextEncode", clip=["2", 0], text=settings["negative_prompt"])
-    if settings.get("style"):
-        style = settings["style"]
-        node(
-            30,
-            "LoraLoaderModelOnly",
-            model=model,
-            lora_name=style["filename"],
-            strength_model=style["strength"],
-        )
-        model = ["30", 0]
     if references:
         node(21, "Krea2OstrisEditModelPatch", model=model, kv_cache=True)
         model = ["21", 0]

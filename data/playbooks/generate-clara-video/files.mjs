@@ -168,35 +168,45 @@ switch (process.env.OPERATION) {
 			return identity.description
 		})
 		args.prompt = [...descriptions, args.prompt].join("\n\n")
-		const style =
-			request.model === "wan-remix" && ["generate_image", "edit_image"].includes(source?.tool)
-				? source.style
-				: null
-		const enabledStyle =
-			style &&
-			typeof style.id === "string" &&
-			style.id.trim() &&
-			style.id !== "none" &&
-			typeof style.trigger === "string" &&
-			style.trigger.trim() &&
-			Number.isFinite(style.strength) &&
-			style.strength > 0
-		const sourceStyle = enabledStyle
-			? { asset_id: source.asset_id, id: style.id, trigger: style.trigger.trim(), strength: style.strength }
-			: null
-		if (sourceStyle)
+		const savedStyles = source?.styles ?? (source?.style ? [source.style] : [])
+		const styles =
+			request.model === "wan-remix" &&
+			["generate_image", "edit_image"].includes(source?.tool) &&
+			Array.isArray(savedStyles)
+				? savedStyles
+				: []
+		const sourceStyles = styles
+			.filter(
+				(style) =>
+					style &&
+					typeof style.id === "string" &&
+					style.id.trim() &&
+					style.id !== "none" &&
+					Number.isFinite(style.strength) &&
+					style.strength > 0,
+			)
+			.map((style) => ({ ...style, asset_id: source.asset_id }))
+		const triggers = [
+			...new Set(
+				sourceStyles
+					.flatMap((style) => style.triggers ?? (style.trigger ? [style.trigger] : []))
+					.filter((trigger) => typeof trigger === "string" && trigger.trim()),
+			),
+		]
+		for (const trigger of triggers)
 			args.prompt = `${args.prompt
 				.split("\n")
-				.filter((line) => line.trim() !== sourceStyle.trigger)
+				.filter((line) => line.trim() !== trigger.trim())
 				.join("\n")
-				.trimEnd()}\n\n${sourceStyle.trigger}`
+				.trimEnd()}\n\n${trigger}`
+
 		if (args.prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		args.provenance = {
 			identities,
 			video_recipe: request.recipe,
 			video_recipe_sha256: request.recipe_sha256,
 			requested_seed: request.requested_seed,
-			...(sourceStyle ? { start_frame_style: sourceStyle } : {}),
+			...(sourceStyles.length ? { start_frame_styles: sourceStyles } : {}),
 		}
 		output("generation-request.json", { ...args, parameters: { ...args, entities: request.entities } })
 		break

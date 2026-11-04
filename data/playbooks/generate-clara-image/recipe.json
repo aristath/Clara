@@ -55,17 +55,10 @@
 		"krea2": {
 			"prepare": "krea2.mjs",
 			"render": "krea2.py",
-			"files": [
-				"krea2.mjs",
-				"krea2.py",
-				"krea2-workflow.py",
-				"krea2-worker.py",
-				"krea2.json",
-				"adapters.json",
-				"styles.json"
-			],
+			"files": ["krea2.mjs", "krea2.py", "krea2-workflow.py", "krea2-worker.py", "krea2.json", "adapters.json"],
 			"config": "krea2.json",
-			"describe": "krea2.py"
+			"describe": "krea2.py",
+			"snapshot": "krea2.mjs"
 		}
 	}
 }

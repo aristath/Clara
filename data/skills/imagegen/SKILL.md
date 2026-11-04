@@ -1,48 +1,62 @@
 ---
 name: imagegen
-description: Generate images and semantic edits with recipe-selected Krea on Clara's RTX 3090. Shared appearance comes from the visual-identity playbook.
+description: Generate or edit images through the configured image playbook. Discover compatible adapters and styles, then combine them with individual strengths.
 ---
 
-Use `generate_image` with a `prompt` describing the scene, pose, clothing,
-lighting and framing. It runs the editable `generate-clara-image` playbook,
-which supplies Clara's exact appearance from `visual-identity`. Omitted `entities`
-uses the recipe's subjects; `entities: []` inserts no identity. Other subject
-names must exist in the visual-identity recipe. Describe appearance only for a
-deliberate change.
+Use `generate_image` with a scene prompt describing subject, pose, clothing,
+lighting and framing. The editable `generate-clara-image` playbook supplies saved
+appearance through `visual-identity`. Omitted `entities` uses the recipe's subjects;
+`entities: []` inserts no identity. Describe appearance only for a deliberate change.
 
-Use `edit_image` with an `instruction` and one required `input_path` (owned asset
-ID or local path). The source establishes appearance; editing adds no automatic
-text identity. Successful generation and editing save, attach and display one
-image. `view_image` inspects existing pixels; `attach_image` attaches an existing
-file without generating.
+Use `edit_image` with an instruction and one required `input_path` (owned image
+asset ID or local path). The source establishes appearance; editing adds no
+automatic text identity. Both tools save, attach and display their result.
 
-Edit `generate-clara-image/tools.json` for tool schemas and instructions,
-`recipe.json` for model filenames and defaults, `styles.json` for style mapping,
-and `playbook.js`/`files.mjs` for image preparation. Core handles durable backend
-jobs, source bytes, storage and delivery. User overrides take effect without
-restarting Core. Edit `visual-identity/recipe.json` to evolve saved appearances.
+## Discover and combine adapters
 
-`model` is optional: `krea` (Moody v3 FP8), `krea-2-turbo-original-fp8`,
-`krea2`, or `krea-wild`. Every model uses Quiho abliterated FP8 text
-encoding and the original Krea VAE. Qwen is not an image-tool option.
-Omission uses the recipe. Generation uses text inputs only. Editing uses one
-source image; Krea automatically loads ReID and exposes `reid_strength` to control
-likeness preservation. Krea supports the catalog's style LoRAs with a separate
-style strength. Selecting a style appends its
-trigger; `style: "none"` disables it.
+Before choosing adapters or styles, use `run_playbook` with
+`playbook_id: "generate-clara-image"` and inputs such as:
 
-Sampling defaults come from the selected model's recipe entry. Width, height,
-steps, guidance, seed, sampler, scheduler and negative_prompt can be overridden.
-Krea output is opaque. There is no mask or img2img strength control.
-Generative edits do not guarantee pixel preservation; use an image-processing
-program for exact cropping/resizing/compositing, then attach the result.
+```json
+{ "operation": "catalog", "query": "ink wash", "tags": ["monochrome"], "kind": "style", "limit": 20 }
+```
 
-Images execute as durable background jobs. Wait for their existing receipt with
-`tool_job_status`/`tool_job_wait`; cancel with `tool_job_cancel`. Do not resubmit an
-accepted or uncertain request. Successful tools save and attach their image;
-do not call `attach_image` again. `view_image` loads pixels for inspection.
-Prompts contain only the supplied identity, scene and selected style trigger; no automatic content filters or safety prompts.
+Filters are optional. `model` selects compatibility; omission uses the image
+recipe's default. Use `ids` to retrieve known entries, or `offset` with the
+returned `next_offset` to browse more. Read the returned descriptions, tags,
+required triggers, default strengths, and compatibility before selecting.
+Catalog lookup generates no image and loads no GPU model.
 
-`adapters` selects an exact list containing `realism-engine`. Omit it for the
-recipe default (Realism Engine); use `[]` to disable it. Style and editing ReID
-remain independent. `adapters.json` owns its filename and strength.
+Pass one ordered `adapters` list to `generate_image` or `edit_image`:
+
+```json
+{
+  "prompt": "A small teapot beside a window",
+  "entities": [],
+  "adapters": [
+    { "id": "retroanime", "strength": 0.4 },
+    { "id": "darkbrush", "strength": 0.3 }
+  ]
+}
+```
+
+Multiple styles and content adapters may be combined and explored freely.
+Each item has an ID and optional strength; omission uses its catalog strength.
+Order is preserved. Omit the entire list for configured defaults; use `[]` to
+disable all optional adapters/styles. Strength zero disables that item.
+Required `triggers` are appended automatically once. Optional wording,
+alternatives, and combination advice are explained in each description; choose
+appropriate optional wording for the scene yourself. Tags are discovery metadata.
+
+For Krea2 editing, ReID remains independent of selected styles/content adapters;
+`reid_strength` controls likeness. Generation settings come from the selected pipeline/model.
+
+The playbook owns its JSON catalog (`adapters.json`), model recipe, controls,
+prompt construction, and backend scripts. Core handles durable execution,
+permissions, source bytes, storage and delivery. Queued requests and saved media
+retain the selected definitions and strengths for recovery and regeneration.
+
+Observe existing background work with `tool_job_status`/`tool_job_wait`, or cancel
+with `tool_job_cancel`. Never resubmit an accepted or uncertain generation to poll
+it. Successful results are already saved and attached. `view_image` inspects pixels;
+`attach_image` attaches an existing file without generating it.

@@ -39,27 +39,49 @@ it("uses Clara by default and permits an explicit scene without identity", () =>
 	expect(compose({ prompt: "A scene" }).request.entities).toEqual(["Clara"])
 	expect(compose({ prompt: "A scene", entities: [] }).request.entities).toEqual([])
 })
-it("freezes identities verbatim and appends the selected style once", () => {
+it("freezes identities and an ordered combination of content adapters and styles", () => {
 	const identities = [{ subject: "Clara", description: "  Exact appearance.\nUnchanged.  " }]
-	const { result } = compose({ prompt: "Scene", style: "retroanime" }, identities)
+	const { result } = compose(
+		{
+			prompt: "Scene",
+			adapters: [
+				{ id: "retroanime", strength: "0.4" },
+				{ id: "realism-engine", strength: 0.6 },
+				{ id: "darkbrush", strength: 0.3 },
+			],
+		},
+		identities,
+	)
 	expect(result).toMatchObject({
-		prompt: identities[0].description + "\n\nScene\n\nPurple retro anime style",
-		model: "krea2_moody_v3_fp8.safetensors",
+		prompt: identities[0].description + "\n\nScene\n\nPurple retro anime style\n\nmonochrome ink wash style",
 		width: 1344,
 		height: 768,
 		steps: 8,
 		guidance: 1,
+		adapters: [
+			{ id: "retroanime", strength: 0.4 },
+			{ id: "realism-engine", strength: 0.6 },
+			{ id: "darkbrush", strength: 0.3 },
+		],
 	})
-	expect(compose({ prompt: "Scene\n\nPurple retro anime style", style: "retroanime" }).result.prompt).toBe(
-		"Scene\n\nPurple retro anime style",
-	)
+	expect(
+		compose({ prompt: "Scene\n\nPurple retro anime style", adapters: [{ id: "retroanime" }] }).result.prompt,
+	).toBe("Scene\n\nPurple retro anime style")
 })
-it("derives edit dimensions from its one source without default identity", () => {
-	const { request, result } = compose({ operation: "edit", instruction: "Blue shirt", input_path: "owned" }, [], {
-		path: "/owned.png",
-		width: 1800,
-		height: 1200,
-	})
+it("derives edit sizing while keeping styles independent of ReID", () => {
+	const { request, result } = compose(
+		{
+			operation: "edit",
+			instruction: "Blue shirt",
+			input_path: "owned",
+			adapters: [
+				{ id: "retroanime", strength: 0.7 },
+				{ id: "darkbrush", strength: 0.4 },
+			],
+		},
+		[],
+		{ path: "/owned.png", width: 1800, height: 1200 },
+	)
 	expect(request.entities).toEqual([])
 	expect(result).toMatchObject({
 		operation: "edit",
@@ -67,22 +89,26 @@ it("derives edit dimensions from its one source without default identity", () =>
 		width: 1024,
 		height: 672,
 		reid_strength: 1,
+		adapters: [
+			{ id: "retroanime", strength: 0.7 },
+			{ id: "darkbrush", strength: 0.4 },
+		],
 	})
 
 })
-it("keeps styling independent of exact adapter selection", () => {
-	const empty = compose({ prompt: "Teapot", adapters: [], style: "retroanime" }).result
-	expect(empty.adapters).toEqual([])
-	expect(empty.style).toMatchObject({ id: "retroanime" })
-	const selected = compose({ prompt: "Teapot", adapters: ["realism-engine"], style: "none" }).result
-	expect(selected.adapters).toEqual([
-		expect.objectContaining({ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.7 }),
-	])
-	expect(selected).not.toHaveProperty("style")
-	expect(compose({ prompt: "Scene", style_strength: 0 }).result).not.toHaveProperty("style")
-	expect((compose({ prompt: "Scene" }).result.adapters as { id: string }[]).map((a) => a.id)).toEqual([
+it("uses configured defaults and respects explicit empty or zero-strength selections", () => {
+	expect((compose({ prompt: "Scene" }).result.adapters as { id: string }[]).map((item) => item.id)).toEqual([
 		"realism-engine",
+		"softwatercolor",
 	])
+	expect(compose({ prompt: "Scene", adapters: [] }).result).toMatchObject({ prompt: "Scene", adapters: [] })
+	expect(compose({ prompt: "Scene", adapters: [{ id: "retroanime", strength: 0 }] }).result).toMatchObject({
+		prompt: "Scene",
+		adapters: [],
+	})
+	expect(compose({ prompt: "Scene", adapters: [{ id: "retroanime", strength: 0 }] }).result.parameters).toMatchObject(
+		{ adapters: [{ id: "retroanime", strength: 0 }], styles: [] },
+	)
 })
 it.each([
 	["krea", "krea2_moody_v3_fp8.safetensors"],
@@ -93,11 +119,10 @@ it.each([
 	expect(compose({ prompt: "Teapot", model, adapters: [] }).result).toMatchObject({ model: filename, adapters: [] })
 })
 it("replays the complete saved pipeline after today's config and adapter choices change", () => {
-	const first = compose({ prompt: "Scene", adapters: ["realism-engine"], style: "retroanime" }).result
+	const first = compose({ prompt: "Scene", adapters: [{ id: "realism-engine" }, { id: "retroanime" }] }).result
 	const generation = (first.parameters as Record<string, unknown>).image_generation
-	const replay = compose({ prompt: "Scene", adapters: [], style: "none", image_generation: generation }).result
+	const replay = compose({ prompt: "Scene", adapters: [], image_generation: generation }).result
 	expect(replay.adapters).toEqual(first.adapters)
-	expect(replay.style).toEqual(first.style)
 	expect(replay.prompt).toEqual(first.prompt)
 	expect(replay.pipeline).toEqual(first.pipeline)
 })
@@ -109,7 +134,9 @@ it.each([
 	{ seed: -2 },
 	{ guidance: -1 },
 	{ model: "missing" },
-	{ adapters: ["missing"] },
+	{ adapters: [{ id: "missing" }] },
+	{ adapters: [{ id: "retroanime" }, { id: "retroanime" }] },
+	{ adapters: [{ id: "retroanime", strength: 3 }] },
 	{ adapters: "realism-engine" },
 	{ model: "qwen-image-2.1" },
 ])("rejects unusable settings before rendering: %j", (input) => {
@@ -173,7 +200,7 @@ it("keeps queued preparation bound to its frozen scripts and definitions", () =>
 	const folder = join(cwd, "editable")
 	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
 	const entry = join(folder, "files.mjs")
-	const request = call("prepare", { prompt: "Frozen scene", style: "none" }, entry)
+	const request = call("prepare", { prompt: "Frozen scene", adapters: [] }, entry)
 	writeFileSync(join(folder, "krea2.mjs"), "throw new Error('Changed implementation')")
 	const recipe = JSON.parse(readFileSync(join(folder, "recipe.json"), "utf8")) as {
 		models: Record<string, { steps: number }>
@@ -200,4 +227,79 @@ it("preserves source identity on regeneration", () => {
 	expect(first.source_sha256).toBe("original-source")
 	expect(replay.source_sha256).toBe("original-source")
 	expect(replay.adapters).toEqual(first.adapters)
+})
+
+it("searches a large editable catalog and freezes only selected definitions and weights", () => {
+	const folder = join(cwd, "large")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const entries = JSON.parse(readFileSync(join(folder, "adapters.json"), "utf8")) as Record<string, unknown>[]
+	const config = JSON.parse(readFileSync(join(folder, "krea2.json"), "utf8")) as { weights: Record<string, string> }
+	for (let i = 0; i < 5000; i++) {
+		entries.push({
+			id: `test-${i}`,
+			name: `Test ${i}`,
+			kind: "style",
+			pipeline: "other",
+			tags: ["test"],
+			description: "Test metadata",
+			filename: `test-${i}.safetensors`,
+			strength: 1,
+		})
+		config.weights[`loras/test-${i}.safetensors`] = "f".repeat(64)
+	}
+	writeFileSync(join(folder, "adapters.json"), JSON.stringify(entries))
+	writeFileSync(join(folder, "krea2.json"), JSON.stringify(config))
+	const prepared = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
+	const pipeline = prepared.pipeline as { sources: Record<string, string> }
+	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(2)
+	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(5)
+	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
+	const lookup = (env: Record<string, string>) =>
+		JSON.parse(
+			execFileSync(process.execPath, [join(folder, "catalog.mjs")], {
+				env: { ...process.env, ...env },
+				encoding: "utf8",
+			}),
+		) as { total: number; next_offset: number | null; entries: { id: string; triggers: string[] }[] }
+	expect(lookup({ tags: '["watercolor"]' })).toMatchObject({
+		total: 1,
+		entries: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"] }],
+	})
+	expect(lookup({ kind: "style", limit: "2" })).toMatchObject({ total: 9, next_offset: 2 })
+	expect(lookup({ ids: '["retroanime"]', query: "purple" })).toMatchObject({
+		total: 1,
+		entries: [{ id: "retroanime" }],
+	})
+	// A selected entry cannot change after preparation, even when its catalog is edited.
+	writeFileSync(join(folder, "adapters.json"), "[]")
+	expect(
+		call("compose", { REQUEST: prepared, IDENTITIES: [], RUN_ID: "large" }, join(folder, "files.mjs")),
+	).toMatchObject({ prompt: "Scene\n\nArt Deco watercolor style" })
+})
+
+it("honors model-specific defaults and rejects incompatible selections before rendering", () => {
+	const folder = join(cwd, "compatible")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const recipe = JSON.parse(readFileSync(join(folder, "recipe.json"), "utf8")) as {
+		models: Record<string, { adapters?: { id: string; strength: number }[] }>
+	}
+	recipe.models.krea.adapters = [{ id: "darkbrush", strength: 0.6 }]
+	writeFileSync(join(folder, "recipe.json"), JSON.stringify(recipe))
+	const catalog = JSON.parse(readFileSync(join(folder, "adapters.json"), "utf8")) as {
+		id: string
+		models?: string[]
+	}[]
+	catalog.find((entry) => entry.id === "darkbrush")!.models = ["krea"]
+	writeFileSync(join(folder, "adapters.json"), JSON.stringify(catalog))
+	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
+	expect(
+		call("compose", { REQUEST: request, IDENTITIES: [], RUN_ID: "model" }, join(folder, "files.mjs")),
+	).toMatchObject({ adapters: [{ id: "darkbrush", strength: 0.6 }] })
+	expect(() =>
+		call(
+			"prepare",
+			{ prompt: "Scene", model: "krea2", adapters: [{ id: "darkbrush" }] },
+			join(folder, "files.mjs"),
+		),
+	).toThrow("incompatible")
 })

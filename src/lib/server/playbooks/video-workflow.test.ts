@@ -34,7 +34,7 @@ beforeEach(() => {
 	mocks.source.mockReturnValue({
 		asset_id: "opening",
 		tool: "generate_image",
-		style: { id: "saved", trigger: "Frozen watercolor style", strength: 1 },
+		styles: [{ id: "saved", triggers: ["Frozen watercolor style"], strength: 1 }],
 	})
 	mocks.nested.mockImplementation(({ playbookId }: { playbookId: string }) =>
 		Promise.resolve(
@@ -88,7 +88,7 @@ it("runs its shell preparation, creates one opening image and replays checkpoint
 	const run = setup({
 		prompt: "She waves",
 		start_frame_prompt: "Standing by a window",
-		start_frame_options: { style: "retroanime", adapters: [] },
+		start_frame_options: { adapters: [{ id: "retroanime" }, { id: "darkbrush", strength: 0.3 }] },
 		frames: 17,
 		fps: 12,
 	})
@@ -98,8 +98,7 @@ it("runs its shell preparation, creates one opening image and replays checkpoint
 		playbookId: "generate-clara-image",
 		inputs: {
 			prompt: "Standing by a window",
-			style: "retroanime",
-			adapters: [],
+			adapters: [{ id: "retroanime" }, { id: "darkbrush", strength: 0.3 }],
 			entities: '["Clara"]',
 		},
 	})
@@ -152,7 +151,7 @@ it("adds configured identity only to text-only MiniMax, and honors an explicit e
 it.each([{ id: "none", trigger: "Ignored", strength: 1 }, { id: "paint", trigger: "Ignored", strength: 0 }, null])(
 	"does not invent a style for an unstyled starting image: %j",
 	async (style) => {
-		mocks.source.mockReturnValue({ asset_id: "owned", tool: "generate_image", style })
+		mocks.source.mockReturnValue({ asset_id: "owned", tool: "generate_image", styles: style ? [style] : [] })
 		await setup({ prompt: "Motion", start_frame: "owned" })()
 		expect(mocks.render.mock.calls[0][0].args.prompt).toBe("Motion")
 	},
@@ -166,5 +165,20 @@ it("preserves failed private-render outcomes for inspection", async () => {
 	expect(await setup({ prompt: "Motion", start_frame: "owned" })()).toMatchObject({
 		ok: false,
 		data: { outcomeUnknown: true, video_job_id: "accepted" },
+	})
+})
+
+it("retains an older cached single-style source when resuming video work", async () => {
+	mocks.source.mockReturnValue({
+		asset_id: "owned",
+		tool: "generate_image",
+		style: { id: "paint", trigger: "Saved old paint", strength: 0.7 },
+	})
+	await setup({ prompt: "Motion", start_frame: "owned" })()
+	expect(mocks.render.mock.calls[0][0].args).toMatchObject({
+		prompt: "Motion\n\nSaved old paint",
+		provenance: {
+			start_frame_styles: [{ asset_id: "owned", id: "paint", trigger: "Saved old paint", strength: 0.7 }],
+		},
 	})
 })
