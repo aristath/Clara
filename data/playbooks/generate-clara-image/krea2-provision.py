@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 
+from krea2 import atomic_json
+
 
 def main():
-    home = Path.home()
-    bundle = home / "models/krea2"
-    root = home / "clara-media-cuda/krea"
+    config = json.loads(Path(__file__).with_name("krea2.json").read_text())
+    bundle = Path(config["bundle"]).expanduser()
+    root = Path(config["runtime"]).expanduser()
     target = json.loads((bundle / "runtime-support/deployment-target.json").read_text())
     weights = {}
     manifest = json.loads((bundle / "SHA256SUMS.json").read_text())
@@ -29,7 +31,7 @@ def main():
         root / "models" / name: bundle / name
         for name in ("diffusion_models", "text_encoders", "vae", "loras")
     }
-    for name in ("ComfyUI-GGUF", "ComfyUI-ClipProj", "ComfyUI-Krea2-Ostris-Edit"):
+    for name in config["custom_nodes"]:
         links[root / "custom_nodes" / name] = bundle / "runtime-support/custom_nodes" / name
     for destination, source in links.items():
         if destination.is_symlink() and destination.resolve() == source.resolve():
@@ -44,7 +46,9 @@ def main():
         "gpu_uuid": target["gpu_uuid"],
         "weights": weights,
     }
-    (root / "runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
+    atomic_json(root / "runtime.json", runtime)
+    config["weights"] = {name: record["sha256"] for name, record in weights.items()}
+    atomic_json(Path(__file__).with_name("krea2.json"), config)
     print(f"Verified {len(weights)} Krea weights and provisioned {root}; no services restarted.")
 
 

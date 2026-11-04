@@ -85,7 +85,9 @@ interface PromptOptions {
 interface OrchestratorContext {
 	videoSource: (path: string) => Promise<{ asset_id: string; tool?: string; style: unknown } | null>
 	renderVideo: (args: Record<string, unknown>) => Promise<ToolResult>
-	imageSource: (path: string) => Promise<{ path: string; width: number; height: number }>
+	imageSource: (
+		path: string,
+	) => Promise<{ path: string; width: number; height: number; sha256: string }>
 	renderImage: (args: Record<string, unknown>) => Promise<ToolResult>
 	runPlaybook: (id: string, inputs?: Record<string, unknown>) => Promise<string>
 	toolResult: (name: string, args?: Record<string, unknown>, options?: { durable?: boolean }) => Promise<ToolResult>
@@ -431,7 +433,7 @@ export async function* runOrchestrator(
 							sessionId: toolPermissionScope.sessionId,
 							workspace,
 						},
-						resources: ["host:gpu-b60"],
+						resources: kind === "video" ? ["host:gpu-b60"] : [],
 						dependencies: [],
 						signal,
 					}),
@@ -449,7 +451,7 @@ export async function* runOrchestrator(
 					const { imageSource } = await import("./image-render")
 					return JSON.stringify(await imageSource(path))
 				}),
-			) as { path: string; width: number; height: number },
+			) as { path: string; width: number; height: number; sha256: string },
 		renderImage: (args) => renderMedia("image", args),
 		renderVideo: (args) => renderMedia("video", args),
 		videoSource: async (path) =>

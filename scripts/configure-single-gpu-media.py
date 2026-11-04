@@ -17,32 +17,8 @@ def main():
     comfy = runtime / "ComfyUI"
     if not (runtime / ".venv/pyvenv.cfg").is_file() or not (comfy / "main.py").is_file():
         raise RuntimeError("Provision the isolated CUDA environment and ComfyUI source first")
-    original = home / "qwen-image21-b60/int8-comfy"
-    image = runtime / "image"
-    for directory in ("input", "output", "temp", "user", "jobs", "custom_nodes"):
-        (image / directory).mkdir(parents=True, exist_ok=True)
-    links = {
-        image / "models": original / "models",
-        image / "custom_nodes/ComfyUI-GGUF-Qwen21-XPU": original
-        / "custom_nodes/ComfyUI-GGUF-Qwen21-XPU",
-    }
-    for destination, source in links.items():
-        if destination.is_symlink() and destination.resolve() == source.resolve():
-            continue
-        if destination.exists() or destination.is_symlink():
-            raise RuntimeError(f"Refusing to replace existing path: {destination}")
-        destination.symlink_to(source, target_is_directory=True)
-    manifest = json.loads((original / "runtime.json").read_text())
-    manifest.update(
-        backend="CUDA ComfyUI",
-        device="NVIDIA RTX 3090 CUDA",
-        gpu_pci="0000:01:00.0",
-        pipeline="int8-convrot-cuda",
-    )
-    (image / "runtime.json").write_text(json.dumps(manifest, indent=2) + "\n")
     workers = {}
     for kind, root, source, port, timeout in [
-        ("image", image, comfy, 8195, 1800),
         (
             "video",
             home / "minimax-h3-b60/comfy-xpu",
@@ -66,8 +42,30 @@ def main():
             ],
             "timeout_secs": timeout,
         }
+    workers["image"] = {
+        "command": [str(python), str(repo / "scripts/clara-playbook-worker.py")],
+        "timeout_secs": 1800,
+    }
     config = home / ".config/inference-router/media.json"
-    content = json.dumps({"resident_model": "default", "workers": workers}, indent=2) + "\n"
+    existing = json.loads(config.read_text()) if config.exists() else {}
+    previous_workers = existing.get("workers", {})
+    if "image" in previous_workers:
+        workers["image"]["command"][0] = previous_workers["image"]["command"][0]
+    workers = {
+        **workers,
+        **{key: value for key, value in previous_workers.items() if key != "image"},
+    }
+    content = (
+        json.dumps(
+            {
+                **existing,
+                "resident_model": existing.get("resident_model", "default"),
+                "workers": workers,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     config.write_text(content)
     config_path = repo / "data/runtime.json"
     application = json.loads(config_path.read_text())
@@ -75,7 +73,6 @@ def main():
     config_path.write_text(json.dumps(application, indent=2) + "\n")
     units = home / ".config/systemd/user"
     for name in [
-        "clara-image.service",
         "clara-video.service.d/single-gpu.conf",
         "clara.service.d/single-gpu.conf",
     ]:

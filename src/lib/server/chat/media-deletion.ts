@@ -1,3 +1,6 @@
+import { runCommand } from "../integrations/shell-exec"
+import { shellQuote } from "../tools/shell"
+import { appRoot } from "../core/app-root"
 import runtime from "../core/runtime-config.ts"
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -38,8 +41,16 @@ function references() {
 	return { assets: [...refs.assets], pending: refs.pending }
 }
 async function removeBackend(b: Backend) {
-	const base = (b.kind === "image" ? runtime.services.imageBaseUrl : runtime.services.videoBaseUrl).replace(/\/$/, "")
-	const path = b.kind === "image" ? "/sdcpp/v1/jobs/" : "/jobs/"
+	if (b.kind === "image") {
+		const result = await runCommand(`python3 ${shellQuote(join(appRoot(), "scripts/clara_media_cleanup.py"))}`, {
+			timeoutMs: 30_000,
+			env: { MEDIA_STORES: JSON.stringify(runtime.media.imageStores), MEDIA_JOB_ID: b.id },
+		})
+		if (result.exitCode !== 0) throw new Error("Image backend cleanup is pending: " + result.stderr)
+		return
+	}
+	const base = runtime.services.videoBaseUrl.replace(/\/$/, "")
+	const path = "/jobs/"
 	const response = await fetch(base + path + encodeURIComponent(b.id), {
 		method: "DELETE",
 		signal: AbortSignal.timeout(30_000),

@@ -8,6 +8,8 @@ export interface MediaGenerationField {
 	step?: number
 	options?: string[]
 	optionLabels?: Record<string, string>
+	optionDefaults?: Record<string, Record<string, string | number | boolean>>
+	visibleWhen?: { field: string; not: string }
 	description?: string
 }
 export interface MediaGenerationModel {
@@ -29,7 +31,6 @@ export interface MediaGenerationModel {
 export interface MediaGenerationCatalog {
 	models: MediaGenerationModel[]
 	defaults: Record<MediaGenerationKind, string>
-	styles: { id: string; name: string; defaultStrength: number }[]
 	identities: string[]
 	warnings: string[]
 }

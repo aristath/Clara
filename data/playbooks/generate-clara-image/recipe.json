@@ -1,8 +1,5 @@
 {
 	"default_model": "krea",
-	"default_style": "softwatercolor",
-	"style_strength": 1,
-	"reid_strength": 1,
 	"models": {
 		"krea": {
 			"width": 1344,
@@ -12,7 +9,9 @@
 			"seed": -1,
 			"sampler": "euler",
 			"scheduler": "simple",
-			"filename": "krea2_moody_v3_fp8.safetensors"
+			"filename": "krea2_moody_v3_fp8.safetensors",
+			"name": "Moody Krea v3 FP8",
+			"pipeline": "krea2"
 		},
 		"krea2": {
 			"width": 1344,
@@ -22,7 +21,9 @@
 			"seed": -1,
 			"sampler": "euler",
 			"scheduler": "simple",
-			"filename": "lusty_krea2_q8_0.gguf"
+			"filename": "lusty_krea2_q8_0.gguf",
+			"name": "Krea-2 Krea Q8",
+			"pipeline": "krea2"
 		},
 		"krea-2-turbo-original-fp8": {
 			"width": 1344,
@@ -32,7 +33,9 @@
 			"seed": -1,
 			"sampler": "euler",
 			"scheduler": "simple",
-			"filename": "krea2_turbo_fp8_scaled.safetensors"
+			"filename": "krea2_turbo_fp8_scaled.safetensors",
+			"name": "Original Krea Turbo FP8",
+			"pipeline": "krea2"
 		},
 		"krea-wild": {
 			"width": 1344,
@@ -42,13 +45,27 @@
 			"seed": -1,
 			"sampler": "euler",
 			"scheduler": "simple",
-			"filename": "wild_krea2_turbo_q8_0.gguf"
+			"filename": "wild_krea2_turbo_q8_0.gguf",
+			"name": "Wild Krea Turbo Q8",
+			"pipeline": "krea2"
 		}
 	},
-	"default_subjects": [
-		"Clara"
-	],
-	"default_adapters": [
-		"realism-engine"
-	]
+	"default_subjects": ["Clara"],
+	"pipelines": {
+		"krea2": {
+			"prepare": "krea2.mjs",
+			"render": "krea2.py",
+			"files": [
+				"krea2.mjs",
+				"krea2.py",
+				"krea2-workflow.py",
+				"krea2-worker.py",
+				"krea2.json",
+				"adapters.json",
+				"styles.json"
+			],
+			"config": "krea2.json",
+			"describe": "krea2.py"
+		}
+	}
 }
