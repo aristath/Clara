@@ -149,8 +149,17 @@
 		cleanForm: "",
 		pendingWrite: null,
 		editorVersion: 0,
-		scheduleBusy: false,
-		scheduleError: "",
+		get scheduleBusy() {
+			return (this.form?.schedule?.exceptions || []).some(
+				(exception) => Object.hasOwn(exception, "originalInput") && !exception.originalError,
+			)
+		},
+		get scheduleError() {
+			return (this.form?.schedule?.exceptions || [])
+				.map((exception) => exception.originalError)
+				.filter(Boolean)
+				.join(" ")
+		},
 		timer: null,
 		tick: 0,
 		formatAgendaTime,
@@ -306,7 +315,6 @@
 					this.busy = false
 					this.syncBusy = false
 					this.manageLoading = false
-					this.scheduleBusy = false
 					this.profile = profile
 					this.pages = []
 					this.retained = []
@@ -318,7 +326,6 @@
 					this.notice = ""
 					this.syncError = ""
 					this.manageError = ""
-					this.scheduleError = ""
 					this.form = null
 					this.pendingWrite = null
 					this.cleanForm = ""
@@ -332,6 +339,10 @@
 								this.form = saved.form
 								this.cleanForm = saved.cleanForm
 								this.pendingWrite = saved.pendingWrite
+								for (const [index, exception] of (this.form?.schedule?.exceptions || []).entries()) {
+									if (Object.hasOwn(exception, "originalInput"))
+										void this.changeOriginal(index, exception.originalInput)
+								}
 							}
 						} catch {
 							this.error = "The saved event draft could not be read. Existing events are preserved."
@@ -514,7 +525,6 @@
 				duration: "",
 			}
 			this.cleanForm = JSON.stringify(this.form)
-			this.scheduleError = ""
 			this.openPanel("edit")
 		},
 		async startEdit(id, occurrence = null) {
@@ -575,7 +585,6 @@
 						!!source.exceptions?.length,
 				})
 				this.cleanForm = JSON.stringify(this.form)
-				this.scheduleError = ""
 				this.openPanel("edit")
 			} catch (error) {
 				if (version === this.editorVersion && generation === this.generation) {
@@ -614,45 +623,57 @@
 			const at = dateInputParts(value, current.at.timeZone)
 			if (at) current.at = at
 		},
-		async changeOriginal(index, value) {
+		changeOriginal(index, value) {
 			const form = this.form,
 				exception = form.schedule.exceptions[index],
-				version = {}
-			originalRequests.set(exception, version)
-			try {
-				const preview = await clara.calendar.preview({
-					at: { ...dateInputParts(value), timeZone: form.timeZone },
-				})
-				if (
-					this.form === form &&
-					originalRequests.get(exception) === version &&
-					form.schedule.exceptions.includes(exception)
-				) {
-					exception.originalStart = preview.startEpochMs
-					this.scheduleError = ""
+				generation = this.generation,
+				request = { value }
+			exception.originalInput = value
+			delete exception.originalError
+			originalRequests.set(exception, request)
+			const current = () =>
+				this.form === form &&
+				generation === this.generation &&
+				originalRequests.get(exception) === request &&
+				form.schedule.exceptions.includes(exception)
+			request.promise = (async () => {
+				try {
+					const at = dateInputParts(value, form.timeZone)
+					if (!at) throw Error("Pick a valid original occurrence date and time.")
+					const preview = await clara.calendar.preview({ at })
+					if (current()) {
+						exception.originalStart = preview.startEpochMs
+						delete exception.originalInput
+						delete exception.originalError
+					}
+				} catch (error) {
+					if (current()) exception.originalError = error.message
 				}
-			} catch (error) {
-				if (this.form === form && originalRequests.get(exception) === version)
-					this.scheduleError = error.message
-			}
+			})()
+			return request.promise
 		},
-		async addException() {
+		addException() {
 			if (this.scheduleBusy) return
-			const form = this.form
-			this.scheduleBusy = true
-			try {
-				const preview = await clara.calendar.preview({ at: this.anchor })
-				if (this.form === form) {
-					form.schedule.exceptions = [
-						...(form.schedule.exceptions || []),
-						{ originalStart: preview.startEpochMs },
-					]
-					this.scheduleError = ""
-				}
-			} catch (error) {
-				if (this.form === form) this.scheduleError = error.message
-			} finally {
-				this.scheduleBusy = false
+			const value = dateInputValue(this.anchor)
+			this.form.schedule.exceptions = [...(this.form.schedule.exceptions || []), { originalInput: value }]
+			return this.changeOriginal(this.form.schedule.exceptions.length - 1, value)
+		},
+		async settleSchedule(form, generation) {
+			while (this.form === form && generation === this.generation) {
+				const pending = (form.schedule.exceptions || []).filter((exception) =>
+					Object.hasOwn(exception, "originalInput"),
+				)
+				if (!pending.length) return
+				await Promise.all(
+					pending.map((exception) => {
+						const request = originalRequests.get(exception)
+						return request?.value === exception.originalInput && !exception.originalError
+							? request.promise
+							: this.changeOriginal(form.schedule.exceptions.indexOf(exception), exception.originalInput)
+					}),
+				)
+				if (this.form !== form || generation !== this.generation) return
+				if (this.scheduleError) throw Error(this.scheduleError)
 			}
 		},
 		async save() {
@@ -660,8 +681,11 @@
 			this.busy = true
 			this.panelError = ""
 			const generation = this.generation,
-				form = clone(this.form)
+				editing = this.form
 			try {
+				await this.settleSchedule(editing, generation)
+				if (this.form !== editing || generation !== this.generation) return
+				const form = clone(editing)
 				const at = form.yearUnknown
 					? { month: Number(form.birthdayMonth), day: Number(form.birthdayDay) }
 					: inputToAt(form.atInput, form.allDay)
@@ -727,6 +751,7 @@
 			}
 		},
 		async write(operation) {
+			operation = { editorDraft: null, ...operation }
 			const generation = this.generation
 			this.notice = ""
 			this.pendingWrite = clone(operation)
@@ -755,19 +780,13 @@
 		async saved(operation) {
 			this.pendingWrite = null
 			if (
-				// Journals written before editorDraft existed can still identify editor writes.
+				// Legacy creates and whole-event editor writes are unambiguous; retain other drafts.
 				(operation.editorDraft !== undefined
 					? operation.editorDraft === JSON.stringify(this.form)
 					: operation.kind === "create" ||
 						(operation.kind === "update" &&
 							this.form?.id === operation.id &&
-							(Object.hasOwn(operation.input, "title") ||
-								(this.form.occurrence &&
-									operation.input.exceptions?.some(
-										(exception) =>
-											exception.originalStart === this.form.occurrence.originalStart &&
-											exception.replacement,
-									))))) ||
+							Object.hasOwn(operation.input, "title"))) ||
 				(operation.kind === "delete" && this.form?.id === operation.id)
 			) {
 				this.form = null

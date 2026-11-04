@@ -162,7 +162,7 @@
 						type="datetime-local"
 						step="any"
 						required
-						:value="instantInputValue(exception.originalStart, form.timeZone)"
+						:value="exception.originalInput ?? instantInputValue(exception.originalStart, form.timeZone)"
 						@change="changeOriginal(index,$event.target.value)"
 				/></label>
 				<label class="calendar-checkbox"
@@ -213,6 +213,7 @@
 			</section></template
 		>
 		<button type="button" :disabled="scheduleBusy" @click="addException()">Add occurrence change</button>
+		<p role="status" x-show="scheduleBusy">Checking occurrence dates…</p>
 		<p class="calendar-error" role="alert" x-show="scheduleError" x-text="scheduleError"></p>
 	</div>
 </details>
