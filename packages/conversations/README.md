@@ -29,6 +29,24 @@ receipts from stale restoration. Deleted chats with send receipts reuse the exis
 hidden tombstone representation, retaining hashes/identities without message content
 or queue options. No separate receipt ledger or persisted format is introduced.
 
+Durable foreground conversation edits use this owner as well: session creation,
+metadata and listening focus, message append/replacement/clear, reactions, deletion,
+and automatic titles. Canonical cleanup removes obsolete derived context and keeps
+accepted action records and outcomes when their messages disappear. History edits
+invalidate queued input in the same publication. Deletion keeps the existing hidden
+tombstone even without queue receipts, preventing late callbacks from recreating an ID.
+Core retains authorization, unlocked state, live aborts and job cancellation, model
+requests, subscriptions, and in-memory caches. Those effects follow publication.
+Listening transfers disable other listeners before selecting the target and recover
+forward after failure; they never roll stale snapshots over concurrent edits.
+Append receipts and retained observations reconcile lost replies through the existing
+worker transport. Automatic naming shares the append/history publication where useful;
+manual names always win over delayed model output.
+History edits retain the native source fingerprint and queue boundary before publication,
+so recovery leaves newer accepted input runnable even when timestamps are equal.
+The Notifications owner can explicitly reopen its fixed system channel after deletion;
+its retained source fingerprint prevents an older post retry from doing so.
+
 Every canonical write invalidates a follow-up whose source changed. Completion
 checks share the existing action ledger and include retired receipts when their
 timestamps anchor a follow-up's pause. It uses storage's durable regular-file operations and
@@ -135,3 +153,17 @@ Markdown/registry bytes, registration renewal/transfer, retry timing and Firebas
 payloads. Application recovery checks interrupt the actual worker around publication,
 registration, unsubscribe and settlement, and repair unavailable acknowledgement
 storage without repeating provider sends.
+
+`testdata/mutation-predecessor.json` preserves 41 scenarios captured from the actual
+TypeScript implementation at `8b159c58a4432a61e0ae99917406e4e20c275628` before
+replacement. Its original normalized capture digest is
+`40fdc0d56fa172d93511356511166ebf3f61d798f15c56e5b14afaae4d2228f3`.
+The differential comparison checks original values, errors, canonical bytes/modes,
+notifications and application effects. Named exceptions assert combined publication
+counts, new append identities, retained terminal outcomes, compact deletion receipts,
+and the captured listening rollback defect. Original fixture bytes are not rewritten
+to match new behavior. Native tests fail the listening target publication after the
+other listener is disabled and verify forward recovery. Transport tests kill the real
+Go process after each mutation publication but before Core receives its reply, then
+check saved bytes and returned identities. Clear/delete integration tests finish live
+runs without broadcasting discarded text or restoring removed history.

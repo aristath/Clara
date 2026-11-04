@@ -2,6 +2,15 @@ import { conversationQuery } from "./conversation-engine.ts"
 import { documentChanges, applyDocumentChanges, type DocumentChange } from "./document-changes.ts"
 import type { FileChatMetadata, MarkdownChat } from "./markdown.ts"
 
+export class ChatFileError extends Error {
+	readonly status = 422
+	readonly body: { message: string }
+	constructor(id: string, cause: unknown) {
+		super(`Conversation ${id}.md needs repair: ${cause instanceof Error ? cause.message : String(cause)}`)
+		this.body = { message: this.message }
+	}
+}
+
 export function documentPath(directory: string, id: string): string {
 	return conversationQuery({ op: "path", directory, id })
 }
@@ -67,6 +76,7 @@ export function writeDocument(
 	createOnly = false,
 	expectedSha256?: string,
 	updateReadState = false,
+	mutationPolicy = false,
 ): MarkdownChat {
 	const source = documentPath(directory, chat.metadata.id)
 	const input = JSON.parse(JSON.stringify(chat)) as MarkdownChat
@@ -78,6 +88,7 @@ export function writeDocument(
 		expectedSha256,
 		observed: saved?.fingerprint,
 		updateReadState,
+		mutationPolicy,
 	}
 	interface WriteResult {
 		revision: number

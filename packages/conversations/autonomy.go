@@ -45,6 +45,14 @@ func autonomy(r *Object) any {
 		if errors.As(err, &stateError) {
 			reply.Set("storage", true)
 		}
+		var conflict *mutationConflict
+		if errors.As(err, &conflict) {
+			reply.Set("conflict", true)
+		}
+		var history *chatReadError
+		if errors.As(err, &history) {
+			reply.Set("historyError", history.id)
+		}
 		var errno syscall.Errno
 		if errors.As(err, &errno) {
 			reply.Set("errno", -int(errno))
@@ -105,6 +113,8 @@ func (a *autonomyRequest) run() (any, error) {
 		return a.session()
 	case "chatRun":
 		return a.chatRun()
+	case "mutation":
+		return a.mutation()
 	case "thought":
 		return a.thought()
 	case "rest":

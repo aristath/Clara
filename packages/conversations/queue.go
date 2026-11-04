@@ -372,7 +372,7 @@ func (a *autonomyRequest) queue() (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				document = New("chat", New("metadata", New("format", 2, "id", session, "name", q.Get("title"), "name_source", "pending", "created_at", q.Get("now"), "updated_at", q.Get("now"), "agent_id", nil, "archived_at", nil, "meta", New()), "messages", []any{}))
+				document = New("chat", New("metadata", New("format", 2, "id", session, "name", emptyChatTitle, "name_source", "pending", "created_at", q.Get("now"), "updated_at", q.Get("now"), "agent_id", nil, "archived_at", nil, "meta", New()), "messages", []any{}))
 			}
 			id, err := runStore(New("op", "next-id", "directory", root))
 			if err != nil {

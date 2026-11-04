@@ -388,7 +388,20 @@ func (s *jobStore) finish(id, status string, result *Object) (*Object, error) {
 	}
 	var event *Object
 	owner := obj(meta.Get("owner"))
-	if !jobTerminal(meta) && truth(owner.Get("sessionId")) && !truth(owner.Get("parentJobId")) && (status == "failed" || status == "unknown") {
+	notifyFailure := !jobTerminal(meta) && truth(owner.Get("sessionId")) && !truth(owner.Get("parentJobId")) && (status == "failed" || status == "unknown")
+	if notifyFailure && truth(meta.Get("cancelRequested")) {
+		chat, err := s.files.chat(str(owner.Get("sessionId")))
+		if err != nil {
+			return nil, err
+		}
+		// An ordinary cancellation may race with a genuine provider failure.
+		// Suppress its continuation only when the owning context was removed.
+		if chat != nil {
+			notifyFailure = !(truth(obj(obj(chat.Get("metadata")).Get("meta")).Get("deleted")) || actionMessageMissing(chat, meta) ||
+				!truth(owner.Get("messageId")) && obj(obj(chat.Get("metadata")).Get("meta")).Has("history_queue_cutoff") && chatRunMessage(chat, "run:"+str(owner.Get("runId"))) == nil)
+		}
+	}
+	if notifyFailure {
 		row, err := s.files.get(id)
 		if err != nil {
 			return nil, err

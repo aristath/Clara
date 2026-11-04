@@ -68,7 +68,22 @@ export function fixtureMessage(
 	now = 1,
 	state: "final" | "streaming" = "final",
 ): number {
-	return files.appendMessage(sessionId, role, normalizeContent(content), { now, state })!.id
+	// Seed historical rows without inventing a new append intent. In particular,
+	// legacy queue recovery fixtures deliberately predate request receipts.
+	const chat = files.read(sessionId)!,
+		id = files.nextMessageId()
+	chat.messages.push({
+		id,
+		session_id: sessionId,
+		role,
+		content: normalizeContent(content),
+		created_at: now,
+		state,
+		finalized_at: state === "final" ? now : null,
+	})
+	chat.metadata.updated_at = now
+	files.write(chat)
+	return id
 }
 export function fixtureSessionChange(files: FileChatStore, id: string, changes: Record<string, unknown>): void {
 	files.update(id, (chat) => {
