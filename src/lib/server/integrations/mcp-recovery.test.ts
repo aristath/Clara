@@ -1,0 +1,176 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+const fault = vi.hoisted(() => ({ loseReply: false, owner: 0, factsLoss: 0, releaseLosses: 0 }))
+vi.mock("../core/go-engine", async (original) => {
+	const actual = await original<typeof import("../core/go-engine")>()
+	return {
+		...actual,
+		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {
+			const query = actual.createGoQuery(...args)
+			const asyncQuery = query.async
+			const sync = <T>(request: Record<string, unknown>): T => {
+				if (request.op === "facts" && fault.factsLoss-- > 0)
+					throw new actual.GoTransportError("Facts worker interrupted")
+				return query<T>(request)
+			}
+			return Object.assign(sync, {
+				async: async <T>(request: Record<string, unknown>): Promise<T> => {
+					if (request.op === "release" && fault.releaseLosses-- > 0)
+						throw new actual.GoTransportError("Lease control temporarily unavailable")
+					const reply = await asyncQuery<T>(request)
+					if (request.op === "call" && fault.loseReply) {
+						fault.loseReply = false
+						process.kill(fault.owner, "SIGKILL")
+						throw new actual.GoTransportError("Reply lost after MCP result")
+					}
+					return reply
+				},
+			})
+		},
+	}
+})
+
+import { acquireMcpPool, shutdownPool } from "./mcp-pool"
+import { callMCPToolByRawName } from "./mcp"
+import * as media from "../chat/media-engine"
+import { GoTransportError } from "../core/go-engine"
+import { runWithUserContext, userDataDir } from "../core/users"
+import { getAsset } from "../chat/assets"
+let directory: string, log: string, ownerFile: string
+beforeEach(() => {
+	directory = mkdtempSync(join(tmpdir(), "clara-mcp-recovery-"))
+	log = join(directory, "calls.jsonl")
+	ownerFile = join(directory, "owner.json")
+	fault.loseReply = false
+	fault.owner = 0
+	fault.factsLoss = 0
+	fault.releaseLosses = 0
+})
+afterEach(async () => {
+	fault.loseReply = false
+	vi.restoreAllMocks()
+	await shutdownPool()
+	rmSync(directory, { recursive: true, force: true })
+	rmSync(userDataDir("mcp-publication"), { recursive: true, force: true })
+})
+async function fixture() {
+	const lease = await acquireMcpPool([
+		{
+			name: "fixture",
+			command: process.execPath,
+			args: [resolve("packages/mcp-client/testdata/server.mjs"), log, `--owner=${ownerFile}`],
+		},
+	])
+	const processes = JSON.parse(readFileSync(ownerFile, "utf8")) as { owner: number; child: number }
+	fault.owner = processes.owner
+	expect(processes.owner).toBeGreaterThan(1)
+	return { lease, processes, handle: lease.handles()[0] }
+}
+function invocationCount() {
+	try {
+		return readFileSync(log, "utf8").trim().split("\n").length
+	} catch {
+		return 0
+	}
+}
+function running(pid: number) {
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch {
+		return false
+	}
+}
+
+it("restores connection/lease control after owner loss before dispatch", async () => {
+	const { lease, handle, processes } = await fixture()
+	process.kill(processes.owner, "SIGKILL")
+	await vi.waitFor(() => expect(running(processes.child)).toBe(false))
+	const restored = await lease.ensureConnected("fixture")
+	expect(restored?.generation).toBe(handle.generation)
+	expect(restored?.id).not.toBe(handle.id)
+	expect(invocationCount()).toBe(0)
+	await expect(callMCPToolByRawName(restored!, "echo", { limit: 3 })).resolves.toBe('{"limit":3}')
+	expect(invocationCount()).toBe(1)
+	await lease.release()
+})
+it.each(["during call", "after result"] as const)(
+	"never replays an external action when the owner is lost %s",
+	async (when) => {
+		const { lease, handle, processes } = await fixture()
+		if (when === "after result") fault.loseReply = true
+		const waiting = callMCPToolByRawName(
+			handle,
+			when === "during call" ? "delay" : "echo",
+			when === "during call" ? { ms: 5000 } : { limit: 3 },
+		)
+		if (when === "during call") {
+			await vi.waitFor(() => expect(invocationCount()).toBe(1))
+			process.kill(processes.owner, "SIGKILL")
+		}
+		await expect(waiting).rejects.toMatchObject({ outcomeUnknown: true })
+		await vi.waitFor(() => expect(running(processes.child)).toBe(false))
+		expect(invocationCount()).toBe(1)
+		const restored = await lease.ensureConnected("fixture")
+		expect(restored).toBeTruthy()
+		expect(invocationCount()).toBe(1)
+		await expect(callMCPToolByRawName(restored!, "echo", { limit: 4 })).resolves.toBe('{"limit":4}')
+		expect(invocationCount()).toBe(2)
+		await lease.release()
+	},
+)
+
+it.each(["before publication", "after publication"] as const)(
+	"recovers local image saving %s without repeating the MCP call",
+	async (when) => {
+		const { lease, handle } = await fixture()
+		const upload = media.mediaUpload
+		const spy = vi.spyOn(media, "mediaUpload").mockImplementationOnce(async (...args) => {
+			if (when === "after publication") await upload(...args)
+			throw when === "before publication"
+				? Object.assign(new Error("Temporary storage failure"), { errno: -5 })
+				: new GoTransportError("Lost media publication reply")
+		})
+		const result = await runWithUserContext("mcp-publication", () => callMCPToolByRawName(handle, "shot", {}))
+		if (typeof result === "string") throw new Error("Image attachment missing")
+		expect(result.ok).toBe(true)
+		expect(result.attachments).toHaveLength(1)
+		expect(invocationCount()).toBe(1)
+		expect(spy).toHaveBeenCalledTimes(2)
+		const ids = spy.mock.calls.map(([request]) => (request.options as { id: string }).id)
+		expect(ids[0]).toBe(ids[1])
+		runWithUserContext("mcp-publication", () => expect(getAsset(ids[0])?.id).toBe(ids[0]))
+		expect(
+			readdirSync(join(userDataDir("mcp-publication"), "assets")).filter((file) => file.endsWith(".meta.json")),
+		).toHaveLength(1)
+		await lease.release()
+	},
+)
+
+it("recovers a lost MIME-facts calculation without repeating the MCP producer", async () => {
+	const { lease, handle } = await fixture()
+	fault.factsLoss = 1
+	const result = await runWithUserContext("mcp-publication", () => callMCPToolByRawName(handle, "shot", {}))
+	if (typeof result === "string") throw new Error("Image attachment missing")
+	expect(result.ok).toBe(true)
+	expect(result.attachments?.[0].assetId).toEqual(expect.any(String))
+	expect(invocationCount()).toBe(1)
+	await lease.release()
+})
+
+it("retains a produced result through repeated lease-release transport loss", async () => {
+	const { lease, handle } = await fixture()
+	fault.releaseLosses = 2
+	const work = async () => {
+		try {
+			return await callMCPToolByRawName(handle, "echo", { limit: 3 })
+		} finally {
+			await lease.release()
+		}
+	}
+	await expect(work()).resolves.toBe('{"limit":3}')
+	expect(invocationCount()).toBe(1)
+}, 15000)

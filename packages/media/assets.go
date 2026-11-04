@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"github.com/aristath/go-media/filetype"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -134,6 +135,9 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	path := filepath.Join(c.Directory, storageKey)
 	f, e := storage.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
+		if os.IsExist(e) && boolean(opts["recover"]) && boolean(opts["buffer"]) {
+			return c.recoverBuffered(input, opts, now, path, storageKey)
+		}
 		return nil, e
 	}
 	keep := false
@@ -168,7 +172,63 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	if e != nil {
 		return nil, e
 	}
-	dimensions := Dimensions(header.data, text(opts["mimeType"]))
+	r := assetRecord(opts, storageKey, Dimensions(header.data, text(opts["mimeType"])), size, hex.EncodeToString(hash.Sum(nil)), now)
+	e = c.Create(r)
+	var published *PublishedError
+	keep = e == nil || errors.As(e, &published)
+	return r, e
+}
+
+// Recover a prepared buffered publication without changing its ID or bytes.
+// Missing/unreadable metadata never authorizes replacing an existing file.
+func (c *Catalog) recoverBuffered(input io.Reader, opts Record, now float64, path, key string) (Record, error) {
+	data, err := io.ReadAll(input)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := storage.ReadRegularFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(data, existing) {
+		return nil, &os.PathError{Op: "recover retained media publication", Path: path, Err: syscall.EEXIST}
+	}
+	f, err := storage.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	err = syncFile(f)
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	id := text(opts["id"])
+	metadata, _ := c.Path(id)
+	old, err := ReadRecord(metadata, id)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("Recover media publication %q: %w", id, err)
+	}
+	hash := sha256.Sum256(data)
+	digest := hex.EncodeToString(hash[:])
+	if old != nil {
+		provenance, _ := encode(old["provenance"])
+		expected, _ := encode(opts["provenance"])
+		if text(old["storageKey"]) != key || text(old["sha256"]) != digest || number(old["sizeBytes"]) != float64(len(data)) || old["mimeType"] != opts["mimeType"] || old["source"] != opts["source"] || !bytes.Equal(provenance, expected) {
+			return nil, fmt.Errorf("Media publication %q does not match the retained bytes and metadata", id)
+		}
+		if err = flushDirectory(c.Directory); err != nil {
+			return old, &PublishedError{err}
+		}
+		return old, nil
+	}
+	r := assetRecord(opts, key, Dimensions(data, text(opts["mimeType"])), int64(len(data)), digest, now)
+	return r, c.Create(r)
+}
+
+func assetRecord(opts Record, key string, dimensions Record, size int64, digest string, now float64) Record {
 	source := opts["source"]
 	if boolean(opts["stream"]) && source == nil {
 		source = "upload"
@@ -176,14 +236,11 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	if boolean(opts["stream"]) {
 		now = float64(time.Now().UnixMilli())
 	}
-	r := Record{"id": id, "storageKey": storageKey, "filename": opts["filename"], "mimeType": opts["mimeType"], "sizeBytes": size, "sha256": hex.EncodeToString(hash.Sum(nil)), "width": dimensions["width"], "height": dimensions["height"], "source": source, "createdAt": now, "description": "", "people": []any{}, "tags": []any{}, "nsfw": boolean(opts["nsfw"]), "provenance": opts["provenance"]}
+	r := Record{"id": opts["id"], "storageKey": key, "filename": opts["filename"], "mimeType": opts["mimeType"], "sizeBytes": size, "sha256": digest, "width": dimensions["width"], "height": dimensions["height"], "source": source, "createdAt": now, "description": "", "people": []any{}, "tags": []any{}, "nsfw": boolean(opts["nsfw"]), "provenance": opts["provenance"]}
 	if owned, ok := opts["ownedAssetIds"]; ok {
 		r["ownedAssetIds"] = owned
 	}
-	e = c.Create(r)
-	var published *PublishedError
-	keep = e == nil || errors.As(e, &published)
-	return r, e
+	return r
 }
 
 type headerWriter struct {

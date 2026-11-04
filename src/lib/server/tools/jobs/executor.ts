@@ -213,12 +213,18 @@ export class ToolJobExecutor {
 				!this.store.getMetadata(job.id)?.cancelRequested
 			)
 				return
-			await this.save(() =>
-				this.store.finish(job.id, signal.aborted ? "cancelled" : "failed", {
-					ok: false,
-					text: errorMessage(error),
-				}),
-			)
+			const outcomeUnknown =
+				error instanceof Error && (error as Error & { outcomeUnknown?: boolean }).outcomeUnknown === true
+			const failure: ToolResult = {
+				ok: false,
+				text: errorMessage(error),
+				...(outcomeUnknown
+					? { data: { outcomeUnknown: true } }
+					: signal.aborted
+						? { data: { cancelled: true } }
+						: {}),
+			}
+			await this.save(() => this.store.finish(job.id, resultJobStatus(failure, signal.aborted), failure))
 			return
 		}
 		// Once execution returned, retry only persistence. Never send a completed action through execute again.
