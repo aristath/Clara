@@ -1,39 +1,159 @@
+import { normalizeNumber, normalizeToolArguments } from "../tools/argument-normalization"
+import { join } from "node:path"
+import { runCommand } from "./shell-exec"
+import { shellQuote } from "../tools/shell"
+import { getPlaybookByName } from "../playbooks/definitions"
+import type { MediaGenerationField, MediaGenerationModel } from "@clara/shared"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 
-export interface ImageDefaults {
-	filename: string
-	width: number
-	height: number
-	steps: number
-	guidance: number
-	seed: number
-	sampler: string
-	scheduler: string
+interface PipelineDefinition {
+	describe?: string
+	prepare: string
+	render: string
+	config: string
+	files: string[]
 }
-export interface ImageStyle {
-	id: string
-	name: string
-	trigger: string
-	filename: string
-	default_strength?: number
+interface PipelineConfig {
+	operations: string[]
+	defaults: Record<string, string | number | boolean | string[]>
+	fields: (Omit<MediaGenerationField, "type"> & {
+		catalog?: string
+		empty?: string
+		default_from?: Record<string, string>
+	})[]
+	references?: MediaGenerationModel["references"]
+	properties: Record<string, Record<string, Record<string, unknown>>>
 }
 export function readImageRecipe() {
-	const source = readFolderPlaybookFile("generate-clara-image", "recipe.json").content
-	const recipe = JSON.parse(source) as {
-		default_model: string
-		default_style: string | null
-		default_subjects: string[]
-		default_adapters: string[]
-		style_strength: number
-		reid_strength: number
-		models: Record<string, ImageDefaults>
+	const files = new Map<string, unknown>()
+	const read = (name: string): unknown => {
+		if (!files.has(name))
+			files.set(name, JSON.parse(readFolderPlaybookFile("generate-clara-image", name).content) as unknown)
+		return files.get(name)
 	}
-	const styles = JSON.parse(readFolderPlaybookFile("generate-clara-image", "styles.json").content) as ImageStyle[]
-	const adapters = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
-		id: string
-		name: string
-		filename: string
-		strength: number
-	}[]
-	return { recipe, styles, adapters }
+	const recipe = read("recipe.json") as {
+		default_model: string
+		default_subjects: string[]
+		models: Record<string, { name: string; pipeline: string; [key: string]: unknown }>
+		pipelines: Record<string, PipelineDefinition>
+	}
+	const warnings: string[] = []
+	const pipelines: Record<string, Omit<PipelineDefinition, "config"> & { config: PipelineConfig }> = {}
+	for (const [id, definition] of Object.entries(recipe.pipelines)) {
+		try {
+			const config = read(definition.config) as PipelineConfig
+			if (typeof config.operations === "string") config.operations = [config.operations]
+			if (!Array.isArray(config.operations)) throw new Error("Pipeline operations are unavailable")
+			pipelines[id] = { ...definition, config }
+		} catch (error) {
+			warnings.push(
+				`Image pipeline ${id} needs repair: ${error instanceof Error ? error.message : String(error)}`,
+			)
+		}
+	}
+	const models: MediaGenerationModel[] = Object.entries(recipe.models).map(([id, model]) => {
+		const pipeline = pipelines[model.pipeline]
+		if (!pipeline)
+			return {
+				id,
+				name: model.name,
+				kind: "image",
+				defaults: {},
+				fields: [],
+				references: { images: 0, videos: 0, audios: 0, total: 0 },
+				available: false,
+			}
+		let fields: MediaGenerationField[]
+		try {
+			fields = pipeline.config.fields.map((field) => {
+				const { catalog: _catalog, empty: _empty, default_from: _defaults, ...presentation } = field
+				const result: MediaGenerationField = {
+					...presentation,
+					type: pipeline.config.properties[pipeline.config.operations[0]][field.key]
+						.type as MediaGenerationField["type"],
+				}
+				for (const bound of ["min", "max", "step"] as const) {
+					if (result[bound] === undefined) continue
+					const value = normalizeNumber(result[bound])
+					if (typeof value !== "number" || !Number.isFinite(value))
+						throw new Error(`Invalid ${field.key} ${bound}`)
+					result[bound] = value
+				}
+				if (field.catalog) {
+					const choices = read(field.catalog) as { id: string; name: string; [key: string]: unknown }[]
+					result.options = [...(field.empty ? [field.empty] : []), ...choices.map((v) => v.id)]
+					result.optionLabels = Object.fromEntries(choices.map((v) => [v.id, v.name]))
+					if (field.empty) result.optionLabels[field.empty] = "None"
+					if (field.default_from)
+						result.optionDefaults = Object.fromEntries(
+							choices.map((value) => [
+								value.id,
+								Object.fromEntries(
+									Object.entries(field.default_from!).map(([target, source]) => [
+										target,
+										value[source] ?? pipeline.config.defaults[target],
+									]),
+								) as Record<string, string | number | boolean>,
+							]),
+						)
+				}
+				return result
+			})
+		} catch (error) {
+			warnings.push(`Image model ${id} needs repair: ${error instanceof Error ? error.message : String(error)}`)
+			return {
+				id,
+				name: model.name,
+				kind: "image",
+				defaults: {},
+				fields: [],
+				references: { images: 0, videos: 0, audios: 0, total: 0 },
+				available: false,
+			}
+		}
+		const name = model.name
+		const defaults = Object.fromEntries(
+			fields.filter((field) => model[field.key] !== undefined).map((field) => [field.key, model[field.key]]),
+		)
+		return {
+			id,
+			name,
+			kind: "image",
+			defaults: normalizeToolArguments(
+				{ ...pipeline.config.defaults, ...defaults },
+				{ type: "object", properties: pipeline.config.properties[pipeline.config.operations[0]] },
+			) as MediaGenerationModel["defaults"],
+			fields,
+			references: pipeline.config.references ?? { images: 0, videos: 0, audios: 0, total: 0 },
+			available: null,
+		}
+	})
+	return { recipe, pipelines, models, warnings }
+}
+
+export async function imageAvailability(catalog: ReturnType<typeof readImageRecipe>) {
+	const directory = getPlaybookByName("generate-clara-image")?.playbookDir
+	if (!directory) throw new Error("Image playbook is unavailable")
+	const ready: Record<string, boolean> = {}
+	for (const [id, pipeline] of Object.entries(catalog.pipelines)) {
+		if (!pipeline.describe) continue
+		const models = Object.fromEntries(
+			Object.entries(catalog.recipe.models).filter(([, model]) => model.pipeline === id),
+		)
+		try {
+			const file = join(directory, pipeline.describe)
+			const interpreter = file.endsWith(".py") ? "python3" : file.endsWith(".sh") ? "sh" : process.execPath
+			const result = await runCommand(`${shellQuote(interpreter)} ${shellQuote(file)}`, {
+				timeoutMs: 4000,
+				env: { OPERATION: "describe", IMAGE_MODELS: JSON.stringify(models) },
+			})
+			if (result.exitCode !== 0) throw new Error(result.stderr || "Image pipeline readiness could not be checked")
+			Object.assign(ready, JSON.parse(result.stdout))
+		} catch (error) {
+			catalog.warnings.push(
+				`Image pipeline ${id} availability could not be checked: ${error instanceof Error ? error.message : String(error)}`,
+			)
+		}
+	}
+	return ready
 }

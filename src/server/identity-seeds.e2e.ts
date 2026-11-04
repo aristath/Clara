@@ -24,7 +24,7 @@ const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",
 )
-const generations: import("$lib/server/integrations/imagegen").ImageGenerationInput[] = []
+const generations: Record<string, unknown>[] = []
 const mp4 = Buffer.from(
 	"AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAPoAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmR0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAD6AAAAAAABAAAAAAHcbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABh21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUdzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2Mi4yOC4xMDMgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMAMA8SJqABAARozg/IAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAUqAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAYAAAIAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAYAAAABAAAALHN0c3oAAAAAAAAAAAAAAAYAAAJoAAAACQAAAAkAAAAJAAAACQAAAAkAAAAUc3RjbwAAAAAAAAABAAADagAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjIuMTIuMTAzAAAACGZyZWUAAAKdbWRhdAAAAlQGBf//UNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xIGRlYmxvY2s9MDowOjAgYW5hbHlzZT0wOjAgbWU9ZGlhIHN1Ym1lPTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MjQgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAAAxliIQ6JigACQLJ114AAAAFQZogJosAAAAFQZpAKosAAAAFQZpgKosAAAAFQZqAKosAAAAFQZqgKos=",
 	"base64",
@@ -140,14 +140,17 @@ beforeAll(async () => {
 		)
 		return {
 			...original,
-			generateImage: (input: import("$lib/server/integrations/imagegen").ImageGenerationInput) => {
-				generations.push(input)
+			generateImage: (
+				input: Parameters<typeof original.generateImage>[0],
+				options: Parameters<typeof original.generateImage>[1],
+			) => {
+				generations.push(input.settings)
 				if (unknownGeneration)
-					throw new original.ImageOutcomeUnknownError(
-						"Image backend result is uncertain; do not resubmit",
-						"uncertain-image-job",
-					)
-				const result = { buffer: png, jobId: `fixture-image-${generations.length}` }
+					throw new original.ImageOutcomeUnknownError("Image backend result is uncertain; do not resubmit")
+				mkdirSync(options.directory, { recursive: true })
+				const path = join(options.directory, "fixture.png")
+				writeFileSync(path, png)
+				const result = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
 				return holdImage
 					? new Promise<typeof result>((resolve) => {
 							releaseImage = () => resolve(result)
@@ -716,7 +719,6 @@ it("runs native generation through text identity and editable recipe defaults", 
 	expect(generations.at(-1)).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		steps: 8,
-		sourceImage: undefined,
 	})
 	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
 	const originalTurbo = await nativeImage("generate_image", {
@@ -751,8 +753,8 @@ it("runs native editing through one source, automatic ReID and optional styles",
 		prompt: "Change the blouse to blue.\n\nPurple retro anime style",
 		seed: 0,
 		style: { id: "retroanime", strength: 0.7 },
-		reidStrength: 0.8,
-		sourceImage: readFileSync(assetPaths.best),
+		reid_strength: 0.8,
+		input_path: expect.stringMatching(/source\.png$/) as unknown,
 	})
 	const before = generations.length
 	const missing = await nativeImage("edit_image", { instruction: "Change the blouse to blue." })
@@ -867,7 +869,6 @@ it("generates Clara from the shared text identity without querying seed or home 
 	expect(generations[before]).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
 		prompt: appearance + "\n\n" + scene + "\n\nArt Deco watercolor style",
-		sourceImage: undefined,
 		steps: 8,
 		guidance: 1,
 	})
@@ -912,9 +913,8 @@ it("forwards model and style overrides and sampling options", async () => {
 		steps: 9,
 		seed: 123,
 		style: { id: "retroanime", filename: "krea2_retroanime.safetensors", strength: 0.7 },
-		sourceImage: undefined,
 	})
-	expect(generations.at(-1)!.prompt.endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
+	expect(String(generations.at(-1)!.prompt).endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
 	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
 		entities: [],
@@ -927,7 +927,6 @@ it("forwards model and style overrides and sampling options", async () => {
 		model: "krea2_turbo_fp8_scaled.safetensors",
 		prompt: "An empty beach",
 		steps: 8,
-		sourceImage: undefined,
 	})
 })
 it("uses edited tool instructions, recipes and scripts without changing Core", async () => {
@@ -959,7 +958,7 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				(tool) => tool.type === "function" && tool.function.name === "generate_image",
 			),
 		).toMatchObject({ function: { description: "Custom image instructions" } })
-		const scriptPath = join(imageFolder, "files.mjs")
+		const scriptPath = join(imageFolder, "krea2.mjs")
 		writeFileSync(
 			scriptPath,
 			readFileSync(scriptPath, "utf8").replace(
@@ -1058,7 +1057,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
 		const output = event.value.output
-		expect(generations.at(-1)!.sourceImage).toBeUndefined()
+		expect(generations.at(-1)!.input_path).toBeUndefined()
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
@@ -1103,7 +1102,10 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 		unknownGeneration = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
+	expect(failed.result.data?.output).toMatchObject({
+		outcomeUnknown: true,
+		image_job_id: expect.any(String) as unknown,
+	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1122,7 +1124,7 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 			{ parentJobId: failed.runId },
 		)) as ToolResult
 		expect(replay.ok).toBe(false)
-		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: "uncertain-image-job" })
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, image_job_id: expect.any(String) as unknown })
 		expect(generations).toHaveLength(before)
 	})
 })
@@ -1544,7 +1546,7 @@ it("generates images without any house or identity-image catalog", async () => {
 		const before = requests.length
 		const completed = await generateClara({ prompt: "Clara drinking coffee at the table" })
 		expect(completed.result.ok).toBe(true)
-		expect(generations.at(-1)!.sourceImage).toBeUndefined()
+		expect(generations.at(-1)!.input_path).toBeUndefined()
 		expect(requests).toHaveLength(before)
 	} finally {
 		await runWithUserContext("user-1", async () => {

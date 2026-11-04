@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -23,20 +23,20 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: join(root, "playbooks"),
 	}))
+	const imageFolder = join(root, "playbooks/generate-clara-image")
+	cpSync(join(process.cwd(), "data/playbooks/generate-clara-image"), imageFolder, { recursive: true })
+	const imageRecipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
+		pipelines: Record<string, { describe: string }>
+	}
+	imageRecipe.pipelines.krea2.describe = "ready.mjs"
+	writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(imageRecipe))
+	writeFileSync(
+		join(imageFolder, "ready.mjs"),
+		`console.log(JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(process.env.IMAGE_MODELS)).map(id=>[id,true]))))`,
+	)
 	const originalFetch = globalThis.fetch
 	vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : input.toString()
-		if (url.includes(":1234/sdcpp/v1/capabilities"))
-			return Promise.resolve(
-				Response.json({
-					models: [
-						"krea2_moody_v3_fp8.safetensors",
-						"lusty_krea2_q8_0.gguf",
-						"krea2_turbo_fp8_scaled.safetensors",
-						"wild_krea2_turbo_q8_0.gguf",
-					].map((name) => ({ model: { name }, ready: true, samplers: ["euler"], schedulers: ["simple"] })),
-				}),
-			)
 		if (url.includes(":8896/health"))
 			return Promise.resolve(
 				Response.json({ models: { "wan-remix": { ready: true }, "minimax-h3": { ready: true } } }),
@@ -355,5 +355,21 @@ it("passes empty and selected video identities as entities to the unified genera
 		expect(queued.args.entities).toEqual(selection)
 		expect(queued.args).not.toHaveProperty("identities")
 		await context.request.delete(`/api/media-generations/${job.id}`)
+	}
+})
+
+it("retains damaged image definitions as unavailable while healthy video creation remains available", async () => {
+	const path = join(root, "playbooks/generate-clara-image/styles.json")
+	const original = readFileSync(path, "utf8")
+	try {
+		writeFileSync(path, "damaged")
+		const response = await context.request.get("/api/media-generations?catalog=1")
+		expect(response.status()).toBe(200)
+		const catalog = (await response.json()) as MediaGenerationCatalog
+		expect(catalog.models.find((model) => model.id === "krea")?.available).toBe(false)
+		expect(catalog.models.find((model) => model.id === "wan-remix")?.available).toBe(true)
+		expect(catalog.warnings.some((message) => message.includes("needs repair"))).toBe(true)
+	} finally {
+		writeFileSync(path, original)
 	}
 })

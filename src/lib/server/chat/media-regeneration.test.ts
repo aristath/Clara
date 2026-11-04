@@ -2,45 +2,47 @@ import { expect, it } from "vitest"
 import { canRegenerateMedia, mediaRegenerationInput } from "./media-regeneration"
 import type { MediaProvenance } from "./media-records"
 
-const image = (): MediaProvenance => ({
+const image = (settings: Record<string, unknown> = {}): MediaProvenance => ({
 	tool: "generate_image",
 	prompt: "Identity.\n\nOlive tree. Style.",
 	parameters: {
 		model_id: "krea",
 		model: "checkpoint",
 		prompt: "Olive tree",
-		width: 544,
-		height: 736,
-		steps: 8,
-		guidance: 1,
-		seed: 42,
-		sampler: "euler",
-		scheduler: "simple",
 		identities: [{ subject: "Clara", description: "Saved identity" }],
-		style: { id: "anime", strength: 0.7 },
+		image_generation: {
+			pipeline: { id: "frozen", render: "render.py", sources: { "render.py": "original" } },
+			recipe: { default_model: "krea", models: { krea: { pipeline: "frozen" } } },
+			settings: {
+				model_id: "krea",
+				prompt: "Identity.\n\nOlive tree. Style.",
+				width: 544,
+				height: 736,
+				steps: 8,
+				guidance: 1,
+				seed: 42,
+				style: { id: "anime", strength: 0.7 },
+				...settings,
+			},
+		},
 	},
 })
-it("replays saved image inputs with a random seed without mutating the original", () => {
-	const p = image(),
-		before = structuredClone(p)
+it("replays the frozen image implementation and inputs without mutating the original", () => {
+	const p = image()
+	const before = structuredClone(p)
 	expect(mediaRegenerationInput("image/png", p)).toMatchObject({
 		name: "generate_image",
 		args: {
 			model: "krea",
 			prompt: "Olive tree",
-			seed: -1,
-			width: 544,
-			height: 736,
-			steps: 8,
-			style: "anime",
-			style_strength: 0.7,
+			image_generation: p.parameters!.image_generation,
 			identities: [{ subject: "Clara", description: "Saved identity" }],
 		},
 	})
 	expect(p).toEqual(before)
 })
-it("keeps image edits' instruction and source instead of editing the output itself", () => {
-	const p = image()
+it("keeps an edit's original instruction and source", () => {
+	const p = image({ input_path: "/original.png", operation: "edit" })
 	p.tool = "edit_image"
 	p.parameters!.instruction = "Make the sky blue"
 	p.parameters!.input_path = "/original.png"
@@ -55,10 +57,11 @@ it("cannot regenerate an edit without its saved source", () => {
 	p.parameters!.instruction = "Make the sky blue"
 	expect(canRegenerateMedia("image/png", p)).toBe(false)
 })
-it("does not adopt today's style defaults for an unstyled image", () => {
-	const p = image()
-	p.parameters!.style = null
-	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({ style: "none" })
+it("retains an explicitly unstyled image and its original adapter stack", () => {
+	const p = image({ style: null, adapters: [] })
+	expect(mediaRegenerationInput("image/png", p).args.image_generation).toMatchObject({
+		settings: { style: null, adapters: [] },
+	})
 })
 const video = (): MediaProvenance => ({
 	tool: "generate_video",
@@ -150,11 +153,7 @@ it("requires the saved model ID instead of guessing from a checkpoint filename",
 it.each([
 	{ adapters: [] },
 	{ adapters: [{ id: "realism-engine", filename: "realism_engine_krea2_v3.1.safetensors", strength: 0.4 }] },
-])("preserves exact saved adapter settings: %j", ({ adapters }) => {
-	const p = image()
-	p.parameters!.adapters = adapters
-	expect(mediaRegenerationInput("image/png", p).args).toMatchObject({
-		adapters: adapters.map((a) => a.id),
-		adapter_settings: adapters,
-	})
+])("preserves the saved adapter settings %j", ({ adapters }) => {
+	const p = image({ adapters })
+	expect(mediaRegenerationInput("image/png", p).args.image_generation).toMatchObject({ settings: { adapters } })
 })

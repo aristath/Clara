@@ -1,9 +1,7 @@
 {
 	"name": "Generate an image",
-	"description": "Editable workflow behind generate_image and edit_image. tools.json owns their public schemas and instructions; recipe.json owns model and sampling defaults; adapters.json owns selectable content adapters; styles.json owns style adapters and triggers. Generation resolves saved text identities (Clara by default, entities: [] for general images). Editing takes one source image. Scripts prepare the prompt and render request; Core handles durable execution, image bytes, storage and phone display. Returns one saved attachment or the recorded failure outcome.",
-	"tags": [
-		"REQUIRES-INPUT"
-	],
+	"description": "Generate or edit an image through the configured pipeline scripts. The editable recipe selects models and pipeline entrypoints; each implementation owns its controls, weights, adapters, prompts, and backend behavior. Sources and settings are frozen for durable execution and regeneration. Core stores the image, returns an attachment, and sends it to the phone display. Generation resolves saved text identities by default; editing uses its source image. Returns one saved attachment or a retained failure outcome.",
+	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}",
 	"verbatimInputs": [
@@ -28,6 +26,6 @@
 		"operation",
 		"identities",
 		"adapters",
-		"adapter_settings"
+		"image_generation"
 	]
 }
