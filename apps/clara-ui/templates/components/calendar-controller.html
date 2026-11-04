@@ -38,56 +38,12 @@
 		return Object.entries(expected).every(([key, value]) => matches(actual[key], value))
 	}
 	const equal = (actual, expected) => matches(actual, expected) && matches(expected, actual)
-	const dateValue = (value) => ({
-		...value,
-		hour: value.hour ?? 0,
-		minute: value.minute ?? 0,
-		second: value.second ?? 0,
-		millisecond: value.millisecond ?? 0,
-		timeZone: value.timeZone || "UTC",
-	})
-	const ruleValue = (value) =>
-		value && {
-			count: 0,
-			until: "",
-			rscale: "gregorian",
-			skip: "omit",
-			...Object.fromEntries(
-				[
-					"byDay",
-					"byMonth",
-					"byMonthDay",
-					"byYearDay",
-					"byWeekNo",
-					"byHour",
-					"byMinute",
-					"bySecond",
-					"bySetPosition",
-				].map((key) => [key, []]),
-			),
-			...value,
-			"@type": "RecurrenceRule",
-			frequency: value.frequency.toLowerCase(),
-			interval: value.interval || 1,
-			firstDayOfWeek: value.firstDayOfWeek || "mo",
-			byDay: (value.byDay || []).map((day) => ({
-				"@type": "NDay",
-				nthOfPeriod: null,
-				...day,
-				day: day.day.toLowerCase(),
-			})),
-		}
+	const scheduleArrays = ["inclusionRules", "additionalDates", "excludedDates", "exclusionRules", "exceptions"]
 	// Check the complete editable schedule, including omitted fields that mean removal.
 	// Server-added envelope fields and provider metadata are allowed outside that schedule.
 	const inputMatches = (event, input) =>
 		Object.entries(input).every(([key, expected]) => {
 			const actual = event[key]
-			if (key === "recurrence") return equal(ruleValue(actual ?? null), ruleValue(expected ?? null))
-			if (["inclusionRules", "exclusionRules"].includes(key))
-				return equal((actual || []).map(ruleValue), (expected || []).map(ruleValue))
-			if (key === "at") return !!actual && equal(dateValue(actual), dateValue(expected))
-			if (["additionalDates", "excludedDates"].includes(key))
-				return equal((actual || []).map(dateValue), (expected || []).map(dateValue))
 			if (key === "exceptions")
 				return (
 					(actual || []).length === (expected || []).length &&
@@ -114,7 +70,7 @@
 						(field) => Object.hasOwn(actual || {}, field) === Object.hasOwn(expected || {}, field),
 					)
 				)
-			return matches(actual, expected)
+			return scheduleArrays.includes(key) ? equal(actual || [], expected || []) : equal(actual, expected)
 		})
 	Alpine.data("calendarPage", () => ({
 		profile: null,
@@ -151,7 +107,7 @@
 		editorVersion: 0,
 		get scheduleBusy() {
 			return (this.form?.schedule?.exceptions || []).some(
-				(exception) => Object.hasOwn(exception, "originalInput") && !exception.originalError,
+				(exception) => exception.originalInput !== undefined && !exception.originalError,
 			)
 		},
 		get scheduleError() {
@@ -750,13 +706,30 @@
 				if (generation === this.generation) this.busy = false
 			}
 		},
+		async canonicalInput(operation, event = {}) {
+			const normalized = await clara.calendar.normalize({ ...event, ...operation.input })
+			// Keep patches partial, including explicit removals omitted by Go's JSON output.
+			return Object.fromEntries(
+				Object.entries(operation.input)
+					.filter(([, value]) => value !== undefined)
+					.map(([key]) => [key, normalized[key] ?? (scheduleArrays.includes(key) ? [] : null)]),
+			)
+		},
 		async write(operation) {
 			operation = { editorDraft: null, ...operation }
 			const generation = this.generation
 			this.notice = ""
-			this.pendingWrite = clone(operation)
-			this.persist()
+			let dispatched = false
 			try {
+				if (["create", "update"].includes(operation.kind)) {
+					const event = operation.kind === "update" ? await clara.events.get(operation.id) : {}
+					const input = await this.canonicalInput(operation, event)
+					if (generation !== this.generation) return
+					operation = { ...operation, input }
+				}
+				this.pendingWrite = clone(operation)
+				this.persist()
+				dispatched = true
 				if (operation.kind === "create") await clara.events.create(operation.input)
 				if (operation.kind === "update") await clara.events.update(operation.id, operation.input)
 				if (operation.kind === "delete") await clara.events.remove(operation.id)
@@ -764,6 +737,11 @@
 				if (generation === this.generation) await this.saved(operation)
 			} catch (error) {
 				if (generation !== this.generation) return
+				if (!dispatched) {
+					this.panelError = error.message
+					if (!this.panel) this.error = error.message
+					return
+				}
 				if (operation.kind === "delete" && error.status === 404) {
 					await this.saved(operation)
 					return
@@ -807,9 +785,10 @@
 			try {
 				let accepted = false
 				if (operation.kind === "create") {
+					const input = await this.canonicalInput(operation)
 					const snapshot = await clara.events.list()
 					const found = snapshot.events.filter(
-						(event) => !operation.before.includes(event.id) && inputMatches(event, operation.input),
+						(event) => !operation.before.includes(event.id) && inputMatches(event, input),
 					)
 					if (!found.length && snapshot.warnings?.length)
 						throw Error("Some stored events are unavailable. Your draft is retained; retry when connected.")
@@ -829,7 +808,9 @@
 				} else {
 					try {
 						const event = await clara.events.get(operation.id)
-						accepted = operation.kind === "update" && inputMatches(event, operation.input)
+						accepted =
+							operation.kind === "update" &&
+							inputMatches(event, await this.canonicalInput(operation, event))
 					} catch (error) {
 						if (error.status === 404 && operation.kind === "delete") accepted = true
 						else throw error

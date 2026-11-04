@@ -138,7 +138,8 @@ let warnings = false,
 	readCaptured,
 	holdPreviews = false,
 	previewFailure = false,
-	previewCaptured
+	previewCaptured,
+	normalizeUnavailable = false
 function projection() {
 	const rows = [structuredClone(todo), structuredClone(blocked)]
 	const source = stored.get(7)
@@ -203,6 +204,18 @@ try {
 				],
 			})
 		}
+		if (path === "/api/calendar/normalize") {
+			if (normalizeUnavailable) return json({ message: "Normalization temporarily unavailable" }, 503)
+			try {
+				const { id: _, ...event } = engine({
+					operation: "normalizeEvent",
+					event: { id: 0, ...request.postDataJSON() },
+				})
+				return json(event)
+			} catch (error) {
+				return json({ message: JSON.parse(String(error.stderr)).error }, 400)
+			}
+		}
 		if (path === "/api/calendar/preview") {
 			const input = request.postDataJSON()
 			if (!Object.hasOwn(input, "duration") && !Object.hasOwn(input, "allDay")) {
@@ -238,7 +251,10 @@ try {
 			if (method === "GET")
 				return eventsUnavailable
 					? json({ message: "Events temporarily unavailable" }, 503)
-					: json({ events: [...stored.values()], warnings: [] })
+					: json({
+							events: [...stored.values()].map((event) => engine({ operation: "normalizeEvent", event })),
+							warnings: [],
+						})
 			const input = request.postDataJSON()
 			creates.push(structuredClone(input))
 			if (createFailure) return json({ message: "Event write interrupted" }, 503)
@@ -277,7 +293,7 @@ try {
 				}
 				return json(stored.get(id))
 			}
-			return json(source)
+			return json(engine({ operation: "normalizeEvent", event: source }))
 		}
 		if (path === "/api/todos/12" && method === "PATCH") {
 			const input = request.postDataJSON()
@@ -472,7 +488,7 @@ try {
 	assert.deepEqual(exceptions[0], { originalStart: 1 })
 	assert.equal(exceptions[1].originalStart, originalStart)
 	assert.equal(exceptions[1].replacement.at.day, 16)
-	assert.equal(Object.hasOwn(exceptions[1].replacement, "recurrence"), false)
+	assert.equal(exceptions[1].replacement.recurrence, null)
 	patchFailure = true
 	await page.getByRole("button", { name: "Actions for Weekly planning", exact: true }).click()
 	await sheet.getByRole("button", { name: "Cancel this occurrence", exact: true }).click()
@@ -561,9 +577,7 @@ try {
 	loseCreate = true
 	loseCreateRead = true
 	await sheet.getByRole("button", { name: "Add", exact: true }).click()
-	await sheet.getByText("Save not confirmed. Your changes are retained.", { exact: true }).waitFor()
-	await page.reload()
-	await page.getByRole("button", { name: "Check saved changes", exact: true }).waitFor()
+	await sheet.getByText("Response lost after saving", { exact: true }).waitFor()
 	eventsUnavailable = false
 	await page.reload()
 	await page.getByText("Saved.", { exact: true }).waitFor()
@@ -616,6 +630,128 @@ try {
 	assert.equal(advanced.additionalDates.length, 1)
 	assert.equal(advanced.excludedDates.length, 1)
 	assert.equal(advanced.exceptions[0].replacement.description, "Keep this replacement")
+	// Equivalent input spellings survive lost POST/PATCH responses without another write.
+	loseCreateRead = false
+	const configureCanonical = async (kind) => {
+		if (kind === "until") {
+			await sheet.getByLabel("Repeat", { exact: true }).selectOption("monthly")
+			await sheet.getByLabel("Repeat ends", { exact: true }).selectOption("until")
+			await sheet.getByLabel("Repeat through", { exact: true }).fill("2027-12-31T10:00")
+		} else if (kind === "month") {
+			await sheet.getByLabel("Repeat", { exact: true }).selectOption("yearly")
+			const summary = sheet.getByText("Advanced recurrence", { exact: true })
+			if (!(await summary.evaluate((element) => element.parentElement.open))) await summary.click()
+			await sheet.getByLabel("Months", { exact: true }).fill("02")
+		} else {
+			const summary = sheet.getByText("Occurrence additions and exceptions", { exact: true })
+			if (!(await summary.evaluate((element) => element.parentElement.open))) await summary.click()
+			if (!(await sheet.getByLabel("Original occurrence", { exact: true }).count())) {
+				await sheet.getByRole("button", { name: "Add occurrence change", exact: true }).click()
+				await sheet.getByText("Checking occurrence dates…", { exact: true }).waitFor({ state: "hidden" })
+			}
+			await sheet.getByLabel("Cancel this occurrence", { exact: true }).uncheck()
+			await sheet.getByLabel("Occurrence title", { exact: true }).fill(" Moved ")
+			await sheet.getByLabel("Occurrence duration", { exact: true }).fill("PT01H")
+		}
+	}
+	for (const [index, kind] of ["until", "month", "replacement"].entries()) {
+		const title = "Canonical " + kind
+		await options("New event")
+		await sheet.getByLabel("Title", { exact: true }).fill(title)
+		await configureCanonical(kind)
+		const beforeCreate = creates.length
+		loseCreate = true
+		await sheet.getByRole("button", { name: "Add", exact: true }).click()
+		await sheet.waitFor({ state: "hidden" })
+		assert.equal(creates.length, beforeCreate + 1)
+		assert.equal([...stored.values()].filter((event) => event.title === title).length, 1)
+		const canonical = structuredClone(creates.at(-1))
+		if (kind === "until") assert.equal(canonical.recurrence.until, "2027-12-31T10:00:00")
+		else if (kind === "month") assert.deepEqual(canonical.recurrence.byMonth, ["2"])
+		else {
+			assert.equal(canonical.exceptions[0].replacement.duration, "PT1H")
+			assert.equal(canonical.exceptions[0].replacement.title, "Moved")
+		}
+		await options("Manage events")
+		await sheet.getByRole("button", { name: title, exact: true }).click()
+		await configureCanonical(kind)
+		await sheet.getByLabel("Description", { exact: true }).fill("Edited after creation")
+		const beforePatch = patches.length
+		losePatch = true
+		await sheet.getByRole("button", { name: "Save series", exact: true }).click()
+		await sheet.waitFor({ state: "hidden" })
+		assert.equal(patches.length, beforePatch + 1)
+		// Simulate an accepted write journal retained by the previous UI version.
+		const legacyTitle = "Legacy " + kind
+		await options("New event")
+		await sheet.getByLabel("Title", { exact: true }).fill(legacyTitle)
+		await configureCanonical(kind)
+		await close()
+		const legacyInput = { ...canonical, title: legacyTitle }
+		if (kind === "until") legacyInput.recurrence.until = "2027-12-31T10:00"
+		else if (kind === "month") legacyInput.recurrence.byMonth = ["02"]
+		else legacyInput.exceptions[0].replacement.duration = "PT01H"
+		const before = [...stored.keys()]
+		stored.set(900 + index, engine({ operation: "normalizeEvent", event: { id: 900 + index, ...legacyInput } }))
+		await page.evaluate(
+			({ input, before }) => {
+				const key = "clara-ui-calendar:fixture",
+					draft = JSON.parse(sessionStorage.getItem(key))
+				draft.pendingWrite = { kind: "create", input, before, editorDraft: JSON.stringify(draft.form) }
+				sessionStorage.setItem(key, JSON.stringify(draft))
+			},
+			{ input: legacyInput, before },
+		)
+		normalizeUnavailable = true
+		await page.reload()
+		await page.waitForFunction(async () => {
+			const { default: Alpine } = await import("/vendor/alpine.min.js")
+			return (
+				Alpine.$data(document.querySelector(".calendar-page")).panelError ===
+				"Normalization temporarily unavailable"
+			)
+		})
+		await page.getByRole("button", { name: "Check saved changes", exact: true }).waitFor()
+		const retained = JSON.parse(await page.evaluate(() => sessionStorage.getItem("clara-ui-calendar:fixture")))
+		assert.ok(retained.pendingWrite)
+		normalizeUnavailable = false
+		await page.reload()
+		await page.getByText("Saved.", { exact: true }).waitFor()
+		await page.getByRole("button", { name: "Continue event draft", exact: true }).waitFor({ state: "hidden" })
+		assert.equal(creates.length, beforeCreate + 1, "legacy recovery must not POST again")
+		assert.equal([...stored.values()].filter((event) => event.title === legacyTitle).length, 1)
+		const patch =
+			kind === "replacement" ? { exceptions: legacyInput.exceptions } : { recurrence: legacyInput.recurrence }
+		await page.evaluate(
+			({ id, input }) =>
+				sessionStorage.setItem(
+					"clara-ui-calendar:fixture",
+					JSON.stringify({
+						form: null,
+						cleanForm: "",
+						pendingWrite: { kind: "update", id, input, editorDraft: null },
+					}),
+				),
+			{ id: 900 + index, input: patch },
+		)
+		await page.reload()
+		await page.getByText("Saved.", { exact: true }).waitFor()
+		assert.equal(patches.length, beforePatch + 1, "legacy partial update recovery must not PATCH again")
+	}
+	await options("New event")
+	await sheet.getByLabel("Title", { exact: true }).fill("Retain preflight draft")
+	normalizeUnavailable = true
+	const beforePreflight = creates.length
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.getByText("Normalization temporarily unavailable", { exact: true }).waitFor()
+	assert.equal(creates.length, beforePreflight, "normalization failure must not dispatch a write")
+	await page.reload()
+	normalizeUnavailable = false
+	await page.getByRole("button", { name: "Continue event draft", exact: true }).click()
+	assert.equal(await sheet.getByLabel("Title", { exact: true }).inputValue(), "Retain preflight draft")
+	await sheet.getByRole("button", { name: "Add", exact: true }).click()
+	await sheet.waitFor({ state: "hidden" })
+	assert.equal(creates.length, beforePreflight + 1)
 	await options("Show dates")
 	await sheet.getByLabel("Show from", { exact: true }).fill("2500-01-01")
 	await sheet.getByLabel("Show through", { exact: true }).fill("2500-12-31")
@@ -669,7 +805,7 @@ try {
 	await page.screenshot({ path: "/tmp/clara-calendar/desktop-agenda.png" })
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; field-removal confirmation; concurrent and failed occurrence previews with reload recovery; profile isolation and mobile layout.",
+		"PASS: agenda and deduplicated pagination; dated/blocked todos; partial-read retention; calendar sync and failures; series/occurrence editing, cancel/restore and hidden-series recovery; metadata round trips; Go-backed DST and inclusive end dates; birthdays and advanced recurrence; interrupted-save recovery without duplicate events; canonical lost-response and legacy journal recovery; normalization outages retain drafts; field-removal confirmation; concurrent and failed occurrence previews with reload recovery; profile isolation and mobile layout.",
 	)
 } finally {
 	await browser.close()
