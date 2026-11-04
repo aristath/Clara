@@ -9,7 +9,6 @@ import { fixtureSession } from "./file-test-support"
 import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext, projectSystemContext } from "./system-context"
 import type { Settings } from "@clara/shared"
-import { ShortcodeStore } from "../shortcodes/store"
 
 vi.mock("../presence/weather", () => ({ currentRoomWeather: () => Promise.resolve(undefined) }))
 const override = join(CLARA_DIR, "CONTEXT.md")
@@ -22,81 +21,6 @@ const settings: Settings = {
 	mcpServers: [],
 }
 afterEach(() => rmSync(override, { force: true }))
-
-it("refreshes hidden corrections with enabled, permitted recipes on each generation", async () => {
-	const store = new ShortcodeStore()
-	const definition = {
-		description: "Save a private state",
-		has_content: true,
-		tool_call: "presence_write",
-		tool_call_args: { text: "$content" },
-		props: { mood: { type: "string", default: "calm" } },
-	}
-	const exposure = createRunToolExposure({
-		mcpLease: {
-			handles: () => [],
-			states: () => [],
-			ensureConnected: () => Promise.resolve(null),
-			release: () => Promise.resolve(),
-		},
-		mcpServers: [],
-	})
-	const input = { settings, workspace: "/tmp", exposure }
-	try {
-		await store.save("notice", definition)
-		const first = await prepareSystemContext(input)
-		expect(exposure.visibleTools().map((t) => t.type === "function" && t.function.name)).toEqual(["tools_list"])
-		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
-			"All properties are optional and have defaults",
-		)
-		const search = await exposure.execute("tools_list", { group: "inline-actions" })
-		const discovered =
-			typeof search === "string" ? (JSON.parse(search) as { tools: { name: string }[] }) : undefined
-		expect(discovered?.tools).toEqual([])
-		expect(JSON.stringify(exposure.visibleTools())).not.toContain("inline-actions")
-		await store.save("notice", { ...definition, props: { mood: { type: "string", default: "happy" } } })
-		await prepareSystemContext(input)
-		expect(exposure.inlineActionCorrection!("notice")!.text).toContain(
-			"All properties are optional and have defaults",
-		)
-		expect(first.shortcodes[0].recipe.props.mood.default).toBe("calm")
-		await store.save("notice", { ...definition, enabled: false })
-		await prepareSystemContext(input)
-		expect(exposure.inlineActionCorrection!("notice")).toBeUndefined()
-		expect(exposure.inlineActionCorrection!('notice mood="happy"/')).toBeUndefined()
-		expect(exposure.visibleTools()).toHaveLength(1)
-		await store.save("notice", definition)
-		await prepareSystemContext(input)
-		await prepareSystemContext({ ...input, kind: "tool" })
-		expect(exposure.visibleTools()).toHaveLength(1)
-		await prepareSystemContext({ ...input, toolsEnabled: false })
-		expect(exposure.visibleTools()).toHaveLength(1)
-		const denied = createRunToolExposure({
-			mcpLease: {
-				handles: () => [],
-				states: () => [],
-				ensureConnected: () => Promise.resolve(null),
-				release: () => Promise.resolve(),
-			},
-			mcpServers: [],
-			permissionScope: {
-				profile: "chat",
-				settings: {
-					toolPermissions: { profiles: { chat: { default: "allow", tools: { presence_write: "deny" } } } },
-				},
-			},
-		})
-		await prepareSystemContext({ ...input, exposure: denied })
-		expect(denied.visibleTools()).toHaveLength(1)
-		expect(denied.inlineActionCorrection!('notice mood="happy"/')).toBeUndefined()
-		await store.save("notice", { ...definition, tool_call: "not_a_real_backend" })
-		const invalid = await prepareSystemContext(input)
-		expect(invalid.shortcodes).toHaveLength(0)
-		expect(exposure.visibleTools()).toHaveLength(1)
-	} finally {
-		rmSync(join(store.directory, "notice.json"), { force: true })
-	}
-})
 
 it("retains prior selection omissions when rendering the next request's additional omissions", async () => {
 	mkdirSync(CLARA_DIR, { recursive: true })
@@ -254,7 +178,7 @@ it("keeps each profile's identity separate and does not load chat documents into
 			expect(tool.render()).toContain("Caller data instructions")
 			expect(tool.render()).toContain("/tmp/pipeline")
 			expect(tool.render()).not.toContain("SOUL")
-			expect(tool.render()).not.toContain("Your inline shortcodes")
+			expect(tool.render()).not.toContain("SOUL — identity")
 			expect(tool.render()).not.toContain("Available tool names")
 		})
 })
@@ -282,7 +206,7 @@ it("keeps generic autonomy free of USER context while user autonomy receives its
 })
 
 it.each(["chat", "tool", "generic", "user", "worker"])(
-	"projects only discovery entry points for %s, with operational schemas separate",
+	"projects permitted direct controls and discovery for %s, with other schemas separate",
 	async (mode) => {
 		const sessionId = `discovery-${mode}`
 		fixtureSession(chatStore(), sessionId)
@@ -335,7 +259,13 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 			expect(request.messages[0].content).toContain('["tools_list"]')
 			expect(request.messages[0].content).not.toContain('"event_query"')
 			expect(request.messages[0].content).not.toContain('"generate_image"')
-			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual(["tools_list"])
+			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
+				"tools_list",
+				"presence_write",
+				"display_status",
+				"display_set",
+				"display_attention",
+			])
 			expect(messages).toEqual(original)
 			expect(request.messages[1]).toEqual(original[1])
 			expect((await prepareSystemContext({ ...input, toolsEnabled: false })).render()).not.toContain(

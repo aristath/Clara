@@ -30,39 +30,34 @@ describe("chat/MessageRow", () => {
 		view?.unmount()
 		view = null
 	})
-
-	it("shows one compact image receipt with backend details collapsed, including historical async results", async () => {
-		const parts = [
-			{
-				type: "tool_call",
-				id: "sc-image",
-				name: "run_playbook",
-				args: {},
-				shortcode: { name: "image", raw: "<image>A garden</image>", revision: "v1", notes: [] },
-			},
-			{
-				type: "tool_result",
-				id: "sc-image",
-				name: "run_playbook",
-				result: 'Tool job accepted.\n{"job_id":"job"}',
-			},
-			{
-				type: "tool_result",
-				id: "job-result:job",
-				name: "run_playbook",
-				result: "Background job job succeeded.\nImage saved",
-			},
-		]
-		view = await renderUi(row({ role: "assistant", content: normalizeContent({ parts }) }))
-		const summaries = [...view.container.querySelectorAll(".tool-details")].map((s) => s.textContent)
-		expect(summaries).toEqual(["<image> ✓"])
-		expect(view.container.querySelector(".tool-details")?.getAttribute("aria-expanded")).toBe("false")
-		expect(view.container.querySelector("pre")).toBeNull()
-		await act(async () => {
-			view!.container.querySelector<HTMLButtonElement>(".tool-details")!.click()
-			await Promise.resolve()
-		})
-		expect(document.body.querySelector(".tool-receipt-panel pre")?.textContent).toContain("run_playbook")
+	it("renders native presence as ordinary collapsed tool details within surrounding prose", async () => {
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						{ type: "text", text: "Before " },
+						{
+							type: "tool_call",
+							id: "presence",
+							name: "presence_write",
+							args: { text: "A private state" },
+						},
+						{ type: "tool_result", id: "presence", name: "presence_write", result: "Presence saved." },
+						{ type: "text", text: " after." },
+					],
+				}),
+			}),
+		)
+		const controls = [...view.container.querySelectorAll(".structured-tool-details")]
+		expect(controls.map((node) => node.textContent)).toEqual([
+			"Tool call: presence_write · completed",
+			"Tool result: presence_write",
+		])
+		expect(controls.every((node) => node.getAttribute("aria-expanded") === "false")).toBe(true)
+		expect(view.container.textContent).toContain("Before")
+		expect(view.container.textContent).toContain("after.")
+		expect(view.container.textContent).not.toContain("A private state")
 	})
 	it("preserves prose and paragraph boundaries around native sounds and receipts", async () => {
 		const sound = {
@@ -122,76 +117,6 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector(".inline-flow")).toBeNull()
 		expect(view.container.querySelectorAll("p")).toHaveLength(3)
 	})
-
-	it.each([
-		"presence",
-		"remember",
-		"image",
-		"edit_image",
-		"video",
-		"inner-thought",
-		"rest",
-		"bring-forward",
-		"terminate-session",
-		"custom-action",
-	])("keeps %s inside the shared Markdown flow", async (name) => {
-		const call = {
-			type: "tool_call",
-			id: "action",
-			name: "backend",
-			args: { sequence: "laugh" },
-			shortcode: { name, raw: `<${name}>example</${name}>`, revision: "test", notes: [] },
-		}
-		view = await renderUi(
-			row({
-				role: "assistant",
-				content: normalizeContent({
-					parts: [
-						{ type: "text", text: "Before " },
-						call,
-						{
-							type: "tool_result",
-							id: "action",
-							name: call.name,
-							result: "Done",
-							shortcode: { name, callId: "action", status: "completed" },
-						},
-						{ type: "text", text: " after." },
-					],
-				}),
-			}),
-		)
-		const prose = view.container.querySelector(".chat-message-content.markdown-content")!
-		expect(prose).toBeTruthy()
-		expect(prose.querySelectorAll(".markdown-content")).toHaveLength(0)
-		expect(prose.querySelector(".shortcode-details")).toBeTruthy()
-		expect(prose.querySelectorAll(":scope > p")).toHaveLength(1)
-		expect(prose.querySelector(".tool-details, .sfx-play-button")?.parentElement).toBe(prose.querySelector("p"))
-		expect(prose.querySelector(".markdown-segments, .text")).toBeNull()
-	})
-
-	it("shows a compact pending receipt before a shortcode result arrives", async () => {
-		view = await renderUi(
-			row(
-				{
-					role: "assistant",
-					content: normalizeContent({
-						parts: [
-							{
-								type: "tool_call",
-								id: "sc-image",
-								name: "run_playbook",
-								args: {},
-								shortcode: { name: "image", raw: "<image>A garden</image>", revision: "v1", notes: [] },
-							},
-						],
-					}),
-				},
-				{ streaming: true },
-			),
-		)
-		expect(view.container.querySelector(".tool-details")?.textContent).toBe("<image> pending")
-	})
 	it("renders assistant markdown and a reaction row for a saved reply", async () => {
 		const message: LocalChatMessage = { id: 7, role: "assistant", content: normalizeContent("Hello **there**") }
 		view = await renderUi(row(message))
@@ -213,36 +138,6 @@ describe("chat/MessageRow", () => {
 		)
 		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain("running")
 		expect(view.container.querySelector(".tool-details")?.getAttribute("aria-expanded")).toBe("false")
-	})
-
-	it("shows pending background work and its final outcome on the original tool call", async () => {
-		const parts = [
-			{ type: "tool_call", id: "call", name: "generate_video", args: {} },
-			{ type: "tool_result", id: "call", name: "generate_video", result: 'Tool job accepted.\n{"job_id":"job"}' },
-		]
-		view = await renderUi(row({ role: "assistant", content: normalizeContent({ parts }) }))
-		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain(
-			"background pending",
-		)
-		view.unmount()
-		view = await renderUi(
-			row({
-				role: "assistant",
-				content: normalizeContent({
-					parts: [
-						...parts,
-						{
-							type: "tool_result",
-							id: "job-result:job",
-							name: "generate_video",
-							result: "Background job job failed.",
-							isError: true,
-						},
-					],
-				}),
-			}),
-		)
-		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain("failed")
 	})
 
 	it("renders headings, lists, fenced code and collapsible reasoning as Markdown", async () => {

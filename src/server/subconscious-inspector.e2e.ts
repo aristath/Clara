@@ -101,19 +101,13 @@ beforeAll(async () => {
 					type: "tool_call",
 					id: "call",
 					name: "presence_write",
-					args: { content: "Exact private presence" },
-					shortcode: {
-						name: "presence",
-						revision: "r1",
-						raw: "<presence>Exact private presence</presence>",
-						notes: [],
-					},
+					args: { text: "Exact private presence" },
 				},
 				{
 					type: "tool_result",
 					id: "call",
 					name: "presence_write",
-					result: "<presence> failed: fixture error",
+					result: "Error: fixture error",
 					isError: true,
 				},
 			],
@@ -310,7 +304,7 @@ it("inspects thinking, execution, results, archives and exact context in a keybo
 	await inspector
 		.getByText("I assumed the old plan was right. Looking again, I changed my mind.", { exact: true })
 		.waitFor()
-	expect(await inspector.getByText("Inline element: <presence>", { exact: true }).count()).toBe(1)
+	expect(await inspector.getByText("Tool call: presence_write", { exact: true }).count()).toBe(1)
 	expect(await inspector.getByText("Returned to source conversation", { exact: true }).count()).toBe(1)
 	expect(
 		await inspector

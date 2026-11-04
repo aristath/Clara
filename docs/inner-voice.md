@@ -56,8 +56,8 @@ its next model generation, then archives the private session. It does not post a
 visible reply, notify the user, or start foreground inference. The passage arrives
 as Clara's own runtime inner reflection, not user speech or a new instruction.
 
-```xml
-<terminate-session/>
+```text
+inner_thought_terminate({})
 ```
 
 This archives without returning anything. No explanation, insight or conclusion is
@@ -108,14 +108,13 @@ Settings → Tools has two separate permission columns:
 - **Inner thoughts** for the private thought-specific sessions.
 - **Self-directed time** for the generic autonomy stream.
 
-Tool overrides and inline-element overrides are editable separately. Blocked names
-are omitted from model capability listings, search results, native schemas and
-inline correction tools. Guessing a denied name still fails at execution. An
-allowed element also needs its backend tool and any media dependencies allowed.
+Tool overrides control availability in each profile. Blocked names are omitted
+from capability listings, discovery results and native schemas. Guessing a denied
+name still fails at execution. Media dependencies also require permission.
 
 Defaults permit reading/listing files, memory operations and research. General file
-writes, shell execution, recipe editing and identity editing are blocked in both
-inner profiles. Speech/breathing are blocked in both. Image/video generation,
+writes and shell execution are blocked in both inner profiles. Identity editing
+is restricted to self-directed time and still uses reviewed proposals. Speech/breathing are blocked in both. Image/video generation,
 creating a chat and notifications are blocked for thought-specific sessions;
 self-directed time retains image creation and its existing outward-sharing options.
 Only thought sessions can return/terminate. Only normal chat can start a thought.
@@ -151,7 +150,7 @@ active/paused thoughts; `inner_thought_sessions({"session_id":"ID"})` resumes a
 paused one if its source still exists. Normal conversation length is bounded by
 ordinary context management, not a new fixed lifetime or character budget.
 
-Each private session selects `CONTEXT_SUBCONSCIOUS.md`; self-directed time selects `CONTEXT_SUBCONSCIOUS_AUTONOMY.md`. Both have independent shared-root overrides and retain SOUL, available inline elements/discovery, date, presence/weather, events, memory taxonomy and applicable agent/skill guidance. They load their own conversation notes and the latest shared TODO reminders. Foreground history and private notes are not copied across sessions. See [context templates](context.md).
+Each private session selects `CONTEXT_SUBCONSCIOUS.md`; self-directed time selects `CONTEXT_SUBCONSCIOUS_AUTONOMY.md`. Both have independent shared-root overrides and retain SOUL, available native tools and discovery, date, presence/weather, events, memory taxonomy and applicable agent/skill guidance. They load their own conversation notes and the latest shared TODO reminders. Foreground history and private notes are not copied across sessions. See [context templates](context.md).
 
 Thought-specific guidance lives in `data/INNER_THOUGHT.md`, overridable by
 `~/.clara/INNER_THOUGHT.md`. Its explicit `{{INNER_THOUGHT}}` placeholder places it in the private template, not copied

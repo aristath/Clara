@@ -1,5 +1,4 @@
-import { shortcodeLabel, shortcodeReceipt, type MessagePart, type ToolResultPart } from "@clara/shared"
-import { ShortcodePart } from "./ShortcodePart"
+import { type MessagePart, type ToolResultPart } from "@clara/shared"
 import { StructuredToolParts, toolCallStatus } from "./StructuredToolParts"
 import { ExternalContextParts } from "./ExternalContextParts"
 import { MessageAudio } from "./MessageAudio"
@@ -17,14 +16,6 @@ export function MessagePartView({
 	parts: MessagePart[]
 	streaming: boolean
 }) {
-	if (part.type === "tool_call" && part.shortcode) return <ShortcodePart call={part} parts={parts} />
-	if (part.type === "tool_result") {
-		const receipt = shortcodeReceipt(part, parts)
-		if (receipt)
-			return parts.some((call) => call.type === "tool_call" && call.id === receipt.callId) ? null : (
-				<StructuredToolParts parts={[part]} label={shortcodeLabel(receipt, part.result)} />
-			)
-	}
 	if (part.type === "tool_call" || part.type === "tool_result") {
 		const results = new Map(
 			parts

@@ -31,13 +31,6 @@ const markers = (parts: MessagePart[]) =>
 
 it("keeps the exact memory reference across compaction without depending on nearby shortened text", () => {
 	const saved = call("save", "memory_create", { action: "create" })
-	saved.shortcode = {
-		name: "remember",
-		revision: "v1",
-		raw: "<remember>Her blue shirt feels like home.</remember>",
-		notes: [],
-		visible: true,
-	}
 	const facts = markers([
 		{ type: "text", text: "A blue shirt." },
 		saved,
@@ -45,10 +38,10 @@ it("keeps the exact memory reference across compaction without depending on near
 	])
 	expect(facts).toEqual([
 		expect.objectContaining({
-			kind: "inline_action_result",
-			name: "remember",
+			kind: "tool_result",
+			name: "memory_create",
 			status: "completed",
-			content_ref: "save",
+			call_id: "save",
 			refs: { id: "memory-blue" },
 		}),
 	])
@@ -71,18 +64,6 @@ it("does not turn a claim or a successful inner thought into proof of a memory s
 		result("wrong", "memory_save", "Error: Unknown or unavailable tool memory_save", true),
 	])
 	expect(wrong).toMatchObject([{ name: "memory_save", status: "failed" }])
-})
-
-it("uses the terminal background result once instead of retaining an obsolete pending receipt", () => {
-	const image = call("image", "run_playbook", {})
-	image.shortcode = { name: "image", revision: "v1", raw: "<illustration>A garden</illustration>", notes: [] }
-	const pending = result("image", "run_playbook", 'Accepted.\n[data]\n{"job_id":"job1","status":"pending"}')
-	pending.shortcode = { name: "image", callId: "image", status: "pending", jobId: "job1" }
-	const completed = result("job-result:job1", "run_playbook", 'Ready.\n[data]\n{"asset_id":"garden"}')
-	completed.shortcode = { name: "image", callId: "image", status: "completed", jobId: "job1" }
-	expect(markers([image, pending, completed])).toEqual([
-		expect.objectContaining({ kind: "inline_action_result", status: "completed", refs: { asset_id: "garden" } }),
-	])
 })
 
 it("refreshes old operational markers from source, preserving existing text summaries and the canonical archive", () => {
@@ -129,7 +110,6 @@ it("removes only old proven repaired rejections while retaining recent, uncertai
 		],
 	})
 	const unknown = result("uncertain", "memory_create", "Unknown outcome: storage disconnected", true)
-	unknown.shortcode = { name: "remember", callId: "uncertain", status: "unknown" }
 	fixtureMessage(files, "chat", "assistant", {
 		parts: [call("uncertain", "memory_create", { action: "create", record: { body: "blue shirt" } }), unknown],
 	})

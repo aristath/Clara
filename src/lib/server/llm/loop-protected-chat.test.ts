@@ -19,46 +19,6 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
-	it("keeps retries cancellable and resamples explicit seeds while retaining only real observations", async () => {
-		const controller = new AbortController()
-		const sent: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
-		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-			sent.push(structuredClone(request))
-			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "!!!" } }] }]))
-		})
-		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const receipt: OpenAI.Chat.ChatCompletionMessageParam = {
-			role: "system",
-			name: "shortcode_receipt",
-			content: "An accepted action result",
-		}
-		await expect(
-			drain(
-				streamLoopProtectedChatCompletion(
-					client,
-					{ model: "model", seed: 42, messages: [{ role: "user", content: "Hello" }], stream: true },
-					{
-						signal: controller.signal,
-						requestHeaders: { "x-inference-priority": "background" },
-						loopGuard: { repeats: 3, checkIntervalMs: 0 },
-						retryObservations: () => Promise.resolve([receipt]),
-						onLoopDetected: ({ attempt }) => {
-							if (attempt === 2) controller.abort(new Error("Stopped by user"))
-						},
-					},
-				),
-			),
-		).rejects.toThrow("Stopped by user")
-		expect(sent.map((request) => request.seed)).toEqual([42, 43, 44])
-		expect(sent[1].messages).toEqual([{ role: "user", content: "Hello" }, receipt])
-		expect(sent[2].messages).toEqual(sent[1].messages)
-		for (let call = 1; call <= 3; call++)
-			expect(create).toHaveBeenNthCalledWith(
-				call,
-				expect.anything(),
-				expect.objectContaining({ headers: { "x-inference-priority": "background" } }),
-			)
-	})
 	it.each([false, true])(
 		"propagates SDK cancellation instead of a successful stream (partial output=%s)",
 		async (partial) => {

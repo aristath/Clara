@@ -7,7 +7,6 @@ export const COMPLETION_NOTICE = "_continue_chat_after_tool_result"
 export type JobStatus = "queued" | "running" | "pending" | "succeeded" | "failed" | "cancelled" | "unknown"
 export const terminalJobStatuses: JobStatus[] = ["succeeded", "failed", "cancelled", "unknown"]
 export interface JobOwner {
-	inlineAction?: boolean
 	userId: string
 	parentJobId?: string
 	playbookRunId?: string

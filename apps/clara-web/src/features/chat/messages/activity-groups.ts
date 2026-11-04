@@ -1,7 +1,6 @@
 import {
 	normalizeContent,
 	reasoningSegments,
-	shortcodeReceipt,
 	type LocalChatMessage,
 	type MessagePart,
 	type ToolCallPart,
@@ -29,13 +28,9 @@ export interface ActivityRow extends MessageSource {
 }
 type Token = { kind: "thinking"; text: string } | { kind: "part"; part: MessagePart }
 
-/** Keep receipt attribution and authored whitespace before deciding which pieces are activities. */
+/** Keep authored whitespace before deciding which pieces are activities. */
 function visibleParts(parts: MessagePart[]): MessagePart[] {
 	return parts.reduce<MessagePart[]>((visible, part) => {
-		if (part.type === "tool_result") {
-			const receipt = shortcodeReceipt(part, parts)
-			if (receipt && parts.some((call) => call.type === "tool_call" && call.id === receipt.callId)) return visible
-		}
 		const previous = visible.at(-1)
 		if (previous?.type === "text" && part.type === "text")
 			visible[visible.length - 1] = { type: "text", text: previous.text + part.text }
@@ -58,8 +53,8 @@ function tokens(parts: MessagePart[]): Token[] {
 	})
 }
 
-/** Inline expressions belong to their paragraph; standalone actions join the activity disclosure. */
-function inlineAction(items: Token[], index: number): boolean {
+/** Tool receipts between prose remain in place; standalone actions join the activity disclosure. */
+function inProse(items: Token[], index: number): boolean {
 	const item = items[index]
 	if (item.kind !== "part" || (item.part.type !== "tool_call" && item.part.type !== "tool_result")) return false
 	const sides = [-1, 1].map((direction) => {
@@ -74,9 +69,7 @@ function inlineAction(items: Token[], index: number): boolean {
 		}
 		return false
 	})
-	return item.part.type === "tool_call" && (item.part.shortcode || item.part.name === "play_sfx")
-		? sides.some(Boolean)
-		: sides.every(Boolean)
+	return item.part.type === "tool_call" && item.part.name === "play_sfx" ? sides.some(Boolean) : sides.every(Boolean)
 }
 
 /** Display projection only: original messages, indexes, and part payloads stay untouched. */
@@ -104,7 +97,7 @@ export function groupMessageActivities(
 		for (const [index, item] of items.entries()) {
 			const part = item.kind === "part" ? item.part : null
 			const action = part?.type === "tool_call" || part?.type === "tool_result"
-			if (item.kind === "thinking" || (action && !inlineAction(items, index))) {
+			if (item.kind === "thinking" || (action && !inProse(items, index))) {
 				const key = `${identity}:${index}`
 				if (!pending) {
 					pending = { key, entries: [], processing: false }

@@ -85,13 +85,13 @@ export function defaultToolIntentGuard(): ToolIntentGuardSettings {
 		preTurnNotice: [
 			"[AUTOMATED CLARA NOTICE] The latest user message may require external action or current external state.",
 			"Matched trigger phrase(s): {{matches}}",
-			"If the request requires an action, perform it using the appropriate inline element or tool before saying the work is done. Inline elements execute actions too; do not make an additional tool call for an action already submitted through an inline element.",
+			"If the request requires an action, perform it using the appropriate tool before saying the work is done. Inspect the existing result before repeating an action.",
 			"If no external action is needed, answer normally. If the action cannot be performed, say that plainly.",
 		].join("\n"),
 		postTurnNotice: [
-			"[AUTOMATED CLARA NOTICE] Your previous assistant message claimed or implied an external action, but no inline element or tool call was executed in this run.",
+			"[AUTOMATED CLARA NOTICE] Your previous assistant message claimed or implied an external action, but no tool call was executed in this run.",
 			"Matched action phrase(s): {{matches}}",
-			"Perform the action using the appropriate inline element or tool, or state plainly that you cannot perform it. Inline elements are valid actions and do not need a duplicate tool call. Inspect any existing receipt or accepted job before repeating an action.",
+			"Perform the action using the appropriate tool, or state plainly that you cannot perform it. Inspect any existing receipt or accepted job before repeating an action.",
 			"Do not repeat the promise without performing the action.",
 		].join("\n"),
 	}

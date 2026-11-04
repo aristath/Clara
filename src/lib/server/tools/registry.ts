@@ -7,7 +7,6 @@ import { autonomyTools } from "./autonomy"
 import { followUpTools } from "./follow-up"
 import { innerVoiceTools } from "./inner-voice"
 import { presenceTools } from "./presence"
-import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
@@ -51,7 +50,6 @@ const tools: BuiltinTool[] = [
 	...autonomyTools,
 	...subconsciousTopicTools,
 	...innerVoiceTools,
-	...shortcodeTools,
 	...presenceTools,
 	...loopTools,
 	...lightingTools,
@@ -93,7 +91,6 @@ const toolCategories: Record<string, string> = {
 	inner_thought_return: "Inner voice",
 	inner_thought_terminate: "Inner voice",
 	inner_thought_source: "Inner voice",
-	shortcode_recipes: "Shortcodes",
 	presence_write: "Presence",
 	presence_read: "Presence",
 	foreach: "Loops",

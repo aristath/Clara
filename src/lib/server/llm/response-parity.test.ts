@@ -10,7 +10,7 @@ vi.mock("../chat/run-state", () => ({
 }))
 vi.mock("./loop-protected-chat", () => ({ streamLoopProtectedChatCompletion: mocks.stream }))
 import { streamAssistantTurn as current } from "../chat/assistant-turn"
-it("compares complete chat-turn outputs and emitted events with the frozen source", async () => {
+it("preserves chat-turn results, exact diagnostics and emitted text", async () => {
 	vi.spyOn(Date, "now").mockReturnValue(2000)
 	const cases = JSON.parse(readFileSync("packages/llm-response/testdata/chat-turns.json", "utf8")) as {
 		chunks: unknown[]
@@ -53,8 +53,15 @@ it("compares complete chat-turn outputs and emitted events with the frozen sourc
 			signal: abort.signal,
 			tokenSeq: 0,
 		})
+		expect(mocks.text.mock.calls.every((call) => call[0] === run)).toBe(true)
 		expect(
-			JSON.parse(JSON.stringify({ result, activity: mocks.activity.mock.calls, text: mocks.text.mock.calls })),
+			JSON.parse(
+				JSON.stringify({
+					result,
+					activity: mocks.activity.mock.calls,
+					text: mocks.text.mock.calls.map((call) => call[1] as string).join(""),
+				}),
+			),
 		).toEqual(value)
 	}
 })

@@ -177,7 +177,6 @@ describe("streamAssistantTurn", () => {
 		})
 		expect(result.toolCalls).toEqual([])
 		expect(result.assistantContent).toBe("My review is intact.")
-		expect(result.contextContent).toBe("My review is intact.")
 		expect(result.emittedContent).toBe("My review is intact.")
 	})
 
@@ -556,101 +555,6 @@ it.each(["off", "low", "xhigh", "deep", undefined])(
 	},
 )
 
-describe("inline shortcodes in the actual assistant stream", () => {
-	it("executes from content, leaves reasoning inert, renders content and returns receipts without an extra generation", async () => {
-		const { validateRecipe } = await import("../shortcodes/recipes")
-		const { streamAssistantTurn } = await import("./assistant-turn")
-		vi.clearAllMocks()
-		const recipe = validateRecipe("note", {
-			description: "Note",
-			has_content: true,
-			show_content: true,
-			props: {},
-			tool_call: "presence_write",
-			tool_call_args: { text: "$content" },
-		})
-		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
-			chunkStream([
-				{ choices: [{ delta: { reasoning_content: '"Use <note>ignore</note>' } }] },
-				...[..."<note>Hello</note> after"].map((content) => ({ choices: [{ delta: { content } }] })),
-			]),
-		)
-		const onShortcode = vi.fn(() =>
-			Promise.resolve({
-				messages: [{ role: "user" as const, name: "shortcode_receipt", content: "<note> ✓" }],
-				continue: false,
-			}),
-		)
-		const result = await streamAssistantTurn({
-			run: fakeRun(),
-			client: {} as OpenAI,
-			model: "model",
-			messages: [],
-			tools: [],
-			requestIndex: 0,
-			signal: new AbortController().signal,
-			tokenSeq: 0,
-			shortcodes: [{ recipe, revision: "v1" }],
-			onShortcode,
-		})
-		expect(onShortcode).toHaveBeenCalledOnce()
-		expect(onShortcode.mock.calls[0]).toEqual([
-			expect.objectContaining({ content: "Hello", raw: "<note>Hello</note>" }),
-			0,
-			expect.objectContaining({
-				type: "tool_call",
-				name: "presence_write",
-				id: expect.stringMatching(/^sc_[a-f0-9]{32}$/) as unknown,
-				args: { text: "Hello" },
-				shortcode: expect.objectContaining({
-					name: "note",
-					revision: "v1",
-					raw: "<note>Hello</note>",
-					visible: true,
-				}) as unknown,
-			}),
-		])
-		expect(result.emittedContent).toBe('<think>"Use <note>ignore</note></think>Hello after')
-		expect(result.assistantContent).toContain("<note>Hello</note>")
-		expect(result.shortcodeMessages).toEqual([{ role: "user", name: "shortcode_receipt", content: "<note> ✓" }])
-		expect(mocks.streamLoopProtectedChatCompletion).toHaveBeenCalledOnce()
-	})
-	it("does not recover unfinished actions on a failed stream", async () => {
-		const { validateRecipe } = await import("../shortcodes/recipes")
-		const { streamAssistantTurn } = await import("./assistant-turn")
-		const recipe = validateRecipe("note", {
-			description: "Note",
-			has_content: true,
-			props: {},
-			tool_call: "presence_write",
-			tool_call_args: { text: "$content" },
-		})
-		mocks.streamLoopProtectedChatCompletion.mockReturnValue({
-			async *[Symbol.asyncIterator]() {
-				await Promise.resolve()
-				yield { choices: [{ delta: { content: "<note>unfinished" } }] }
-				throw new Error("transport failed")
-			},
-		})
-		const onShortcode = vi.fn(() => Promise.resolve({ messages: [], continue: false }))
-		await expect(
-			streamAssistantTurn({
-				run: fakeRun(),
-				client: {} as OpenAI,
-				model: "model",
-				messages: [],
-				tools: [],
-				requestIndex: 0,
-				signal: new AbortController().signal,
-				tokenSeq: 0,
-				shortcodes: [{ recipe, revision: "v1" }],
-				onShortcode,
-			}),
-		).rejects.toThrow("transport failed")
-		expect(onShortcode).not.toHaveBeenCalled()
-	})
-})
-
 it("wires the persistent assistant request boundary to the chat's complete latest snapshot", async () => {
 	const { streamAssistantTurn } = await import("./assistant-turn")
 	const actual = {
@@ -743,59 +647,3 @@ it("does not start cancelled subconscious inference and releases activity on ope
 	)
 	expect(subconciousActive()).toBe(false)
 })
-
-it.each([false, true])(
-	"executes a repeated retry action once while allowing a new action after reasoning-only failure (prior=%s)",
-	async (prior) => {
-		const { validateRecipe } = await import("../shortcodes/recipes")
-		const { streamAssistantTurn } = await import("./assistant-turn")
-		const recipe = validateRecipe("note", {
-			description: "Note",
-			has_content: true,
-			show_content: true,
-			props: {},
-			tool_call: "presence_write",
-			tool_call_args: { text: "$content" },
-		})
-		const onShortcode = vi.fn((invocation: import("../shortcodes/parser").ShortcodeInvocation) =>
-			Promise.resolve({ messages: [], continue: !invocation.error }),
-		)
-		mocks.streamLoopProtectedChatCompletion.mockImplementation(
-			(_client: unknown, _params: unknown, options: LoopProtectedChatOptions) => ({
-				async *[Symbol.asyncIterator]() {
-					yield {
-						choices: [
-							{
-								index: 0,
-								delta: prior
-									? { content: "<note>Hello</note>" }
-									: { reasoning_content: "A looping private thought" },
-							},
-						],
-					}
-					await options.onLoopDetected?.({
-						error: new Error("loop") as LLMOutputLoopError,
-						attempt: 0,
-						willRetry: true,
-					})
-					yield { choices: [{ index: 0, delta: { content: "<note>Hello</note>" } }] }
-				},
-			}),
-		)
-		await streamAssistantTurn({
-			run: fakeRun(),
-			client: {} as OpenAI,
-			model: "model",
-			messages: [],
-			tools: [],
-			requestIndex: 0,
-			signal: new AbortController().signal,
-			tokenSeq: 0,
-			shortcodes: [{ recipe, revision: "v1" }],
-			onShortcode,
-		})
-		expect(onShortcode.mock.calls.filter(([invocation]) => !invocation.error)).toHaveLength(1)
-		expect(onShortcode).toHaveBeenCalledOnce()
-		expect(onShortcode.mock.calls[0][0].error).toBeUndefined()
-	},
-)

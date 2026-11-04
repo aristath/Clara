@@ -1,4 +1,3 @@
-import { ShortcodeStore } from "$lib/server/shortcodes/store"
 import { json } from "$lib/server/http-kit"
 import { TOOL_PERMISSION_PROFILES } from "@clara/shared"
 import { loadSettings } from "$lib/server/core/settings"
@@ -22,9 +21,6 @@ export async function GET() {
 		const unavailable = lease.states().filter((state) => state.status !== "available")
 		return json({
 			profiles: TOOL_PERMISSION_PROFILES,
-			shortcodes: new ShortcodeStore()
-				.list()
-				.items.map(({ recipe }) => ({ name: recipe.name, description: recipe.description })),
 			tools: [...builtinTools, ...mcpTools].sort(
 				(a, b) =>
 					a.category.localeCompare(b.category) ||

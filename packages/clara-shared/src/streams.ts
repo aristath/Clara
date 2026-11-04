@@ -1,7 +1,5 @@
 import {
 	normalizeContent,
-	normalizeShortcode,
-	normalizeShortcodeReceipt,
 	messageHasContent,
 	textContent,
 	type ImagePart,
@@ -81,7 +79,6 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 			id: event.id,
 			name: event.name,
 			args: event.args ?? {},
-			...(normalizeShortcode(event.shortcode) ? { shortcode: normalizeShortcode(event.shortcode)! } : {}),
 		})
 	}
 	if (
@@ -96,9 +93,6 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 			name: event.name,
 			result: event.result,
 			...(event.isError === true ? { isError: true } : {}),
-			...(normalizeShortcodeReceipt(event.shortcode)
-				? { shortcode: normalizeShortcodeReceipt(event.shortcode)! }
-				: {}),
 		})
 	}
 	if (

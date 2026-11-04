@@ -26,11 +26,16 @@ import { builtinGroup, mcpGroup, type ToolGroup } from "./tool-groups"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
 import { autonomyRestAvailable } from "../tools/autonomy"
 import { followUpAvailable } from "./follow-ups"
-import { isShortcodeAllowed, normalizeToolPermissions } from "@clara/shared"
-import type { RecipeSnapshot } from "../shortcodes/recipes"
-import { inlineActionToolCorrection, inlineActionToolName } from "../shortcodes/tool-corrections"
+import { normalizeToolPermissions } from "@clara/shared"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
+const DIRECT_TOOLS = new Set([
+	"presence_write",
+	"display_set",
+	"display_attention",
+	"display_status",
+	"inner_thought_terminate",
+])
 
 interface ResolvedToolBinding {
 	name: string
@@ -42,14 +47,11 @@ interface ResolvedToolBinding {
 		signal?: AbortSignal,
 		invocationId?: string,
 		messageId?: number,
-		inlineAction?: boolean,
 	): Promise<string | ToolResult>
 }
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
-	setInlineActions?: (recipes: readonly RecipeSnapshot[]) => void
-	inlineActionCorrection?: (name: string) => ToolResult | undefined
 	discoveryToolNames?: () => string[]
 	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
 	permissionScope?: ToolPermissionScope
@@ -76,7 +78,6 @@ export function createRunToolExposure(input: {
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const discoveredTools = new Set<string>()
 	const usedTools = new Set<string>()
-	let inlineActions = new Map<string, RecipeSnapshot>()
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -141,8 +142,7 @@ export function createRunToolExposure(input: {
 			const prefix = `mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`.slice(0, 54)
 			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
 		})
-	const catalogue = (): ToolCatalogItem[] =>
-		[...bindings.values()].filter((binding) => !inlineActions.has(binding.name)).map((binding) => binding.catalog)
+	const catalogue = (): ToolCatalogItem[] => [...bindings.values()].map((binding) => binding.catalog)
 	const groups = (): ToolGroup[] => {
 		const result = new Map<string, ToolGroup>()
 		for (const tool of catalogue()) {
@@ -158,26 +158,6 @@ export function createRunToolExposure(input: {
 
 	const exposure: ToolExposure = {
 		permissionScope: input.permissionScope,
-		setInlineActions: (recipes) => {
-			inlineActions = new Map(
-				recipes
-					.filter(
-						(s) =>
-							!input.permissionScope ||
-							isShortcodeAllowed(
-								input.permissionScope.settings,
-								input.permissionScope.profile,
-								s.recipe.name,
-							),
-					)
-					.map((snapshot) => [snapshot.recipe.name, snapshot]),
-			)
-		},
-		inlineActionCorrection: (name) => {
-			const element = inlineActionToolName(name)
-			const snapshot = element ? inlineActions.get(element) : undefined
-			return snapshot ? inlineActionToolCorrection(snapshot.recipe, name) : undefined
-		},
 		availableDefinitions: () => {
 			syncMcpBindings()
 			return [...bindings.values()].map((binding) => binding.definition)
@@ -199,7 +179,6 @@ export function createRunToolExposure(input: {
 				]),
 			]
 			const definitions = retained.flatMap((name) => {
-				if (inlineActions.has(name)) return []
 				const binding = bindings.get(name)
 				return binding ? [binding.definition] : []
 			})
@@ -215,8 +194,11 @@ export function createRunToolExposure(input: {
 				...[...bindings.values()]
 					.filter(
 						(binding) =>
-							!inlineActions.has(binding.name) &&
-							(discoveredTools.has(binding.name) || usedTools.has(binding.name)),
+							(!!input.permissionScope &&
+								input.permissionScope.profile !== "playbooks" &&
+								DIRECT_TOOLS.has(binding.name)) ||
+							discoveredTools.has(binding.name) ||
+							usedTools.has(binding.name),
 					)
 					.map((binding) => binding.definition),
 			]
@@ -313,14 +295,7 @@ export function createRunToolExposure(input: {
 				execute:
 					!workflowNames.has(name) &&
 					!["run_playbook", "propose_identity_edit", "generate_image", "edit_image"].includes(name)
-						? (signal) =>
-								binding.execute(
-									normalized,
-									signal,
-									`${owner.runId}:${callId}`,
-									owner.messageId,
-									owner.inlineAction,
-								)
+						? (signal) => binding.execute(normalized, signal, `${owner.runId}:${callId}`, owner.messageId)
 						: undefined,
 			})
 		},
@@ -458,7 +433,6 @@ function builtinBindings(
 					signal?: AbortSignal,
 					invocationId?: string,
 					messageId?: number,
-					inlineAction?: boolean,
 				) => {
 					assertToolAllowed(scope, name)
 					const result = await callBuiltinTool(name, args, {
@@ -466,7 +440,6 @@ function builtinBindings(
 						signal: signal ?? context?.signal,
 						invocationId,
 						messageId,
-						inlineAction,
 					})
 					if (result === null)
 						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))

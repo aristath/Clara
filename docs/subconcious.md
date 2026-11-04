@@ -13,11 +13,11 @@ records its source automatically.
 
 Each accepted invocation creates one private conversation under Clara's account.
 Its result confirms **saved for reflection**, not finished reflection. It begins when the subconscious model
-becomes available, with SOUL, permitted inline elements and tool discovery,
+becomes available, with SOUL, permitted native tools and discovery,
 current context, memory recall, and its own context-managed history and notes.
 It can investigate and use its permitted tools over multiple generations.
 `inner_thought_return({"content":"the selected reflection"})` returns only her chosen contribution to the exact originating
-chat on its next generation; `<terminate-session/>` ends without a contribution.
+chat on its next generation; `inner_thought_terminate({})` ends without a contribution.
 The private transcript stays private. Starting or returning a thought never copies the full source
 conversation, sends a user-visible reply, or wakes the foreground automatically.
 See [inner voice](inner-voice.md) for lifecycle, permissions and recovery.
@@ -31,7 +31,7 @@ runtime and the configured model control the session.
 
 Compaction still uses the internal text-only `callSubconcious` transport with its
 configured compression prompt and model. It receives no SOUL, chat history or
-private-thinking instructions and cannot execute inline elements or tools.
+private-thinking instructions and cannot execute tools.
 
 The shipped identity-image pipeline uses `select_identity_references` for its
 text-only reference selection. It accepts the scene/candidate selection prompt,

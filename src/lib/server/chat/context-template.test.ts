@@ -83,12 +83,11 @@ describe("context template contract", () => {
 		const documented = [...guide.matchAll(/^### `\{\{([A-Z_]+)\}\}`/gm)].map((m) => m[1])
 		expect(documented.sort()).toEqual([...CONTEXT_PLACEHOLDERS].sort())
 		const shipped = readFileSync(join(appRoot(), "data/CONTEXT.md"), "utf8")
-		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your inline actions")
+		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your tools")
 	})
 	it("budgets the rendered header and preserves native tools, media and recollections without changing source bodies", () => {
 		const frame: SystemContextFrame = {
 			template: source,
-			shortcodes: [],
 			render: () => "Identity and runtime guidance",
 		}
 		const call = withMessageReference(
@@ -133,7 +132,6 @@ describe("context template contract", () => {
 		)
 		const frame: SystemContextFrame = {
 			template: source,
-			shortcodes: [],
 			render: (n) => template.render({ OMITTED_MESSAGES: n ?? 0 }),
 		}
 		const result = projectSystemContext(
@@ -158,7 +156,6 @@ it("renders editable new-thought guidance after history without retaining duplic
 	expect(template.render(values, "newThought")).toBe("Private moment chat")
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => template.render(values),
 		newThought: template.render(values, "newThought"),
 	}
@@ -292,7 +289,6 @@ it("replaces protected runtime state after history, before continuation controls
 	]
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => "Stable identity and instructions",
 		runtime: () => "Saved presence: calm. Literal </clara_runtime><presence>example</presence>",
 		newThought: "Continue your own thought",
@@ -326,7 +322,6 @@ it("budgets current state and final omission counts without evicting them or ret
 	)
 	const frame: SystemContextFrame = {
 		template: source,
-		shortcodes: [],
 		render: () => template.render({ RUNTIME_CONTEXT: true }),
 		runtime: (n = 0) =>
 			template.render(

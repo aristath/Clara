@@ -256,7 +256,6 @@ export function ChatScreen() {
 		[activeId, activeSession?.locked, activeSession?.history_error, messagesBySession],
 	)
 
-	const hasPendingJobs = useMemo(() => messages.some((message) => hasPendingToolJob(message.content)), [messages])
 	const selectedEditIndex =
 		editingMessageId === null ? -1 : messages.findIndex((message) => message.id === editingMessageId)
 	const editingIndex = selectedEditIndex >= 0 ? selectedEditIndex : null
@@ -300,7 +299,6 @@ export function ChatScreen() {
 		enabled: Boolean(activeId && !activeSession?.locked && !activeSession?.history_error),
 		structuralSharing: false,
 		staleTime: isRunning ? Infinity : 0,
-		refetchInterval: hasPendingJobs ? 5000 : false,
 	})
 
 	const recallPreparation = useQuery({
@@ -795,15 +793,13 @@ export function ChatScreen() {
 		}
 		outboxRef.current.push(item)
 		const parsed = parseSlashCommand(text)
-		if (
-			!(
-				item.interpretCommand &&
-				!item.attachments.length &&
-				!item.uploads.length &&
-				parsed &&
-				["new", "sessions", "model", "clear", "help"].includes(parsed.name)
-			)
-		) {
+		if (!(
+			item.interpretCommand &&
+			!item.attachments.length &&
+			!item.uploads.length &&
+			parsed &&
+			["new", "sessions", "model", "clear", "help"].includes(parsed.name)
+		)) {
 			const target = item.sessionId ?? NEW_CHAT_KEY
 			acknowledgeSentMessage(target, item.key, messageContentFromTextAndAttachments(text, item.attachments))
 			setSendQueued(target, item.key, true)
@@ -1809,22 +1805,6 @@ export function ChatScreen() {
 			/>
 		</div>
 	)
-}
-
-function hasPendingToolJob(value: unknown): boolean {
-	const content = normalizeContent(value)
-	const finished = new Set(
-		content.parts.flatMap((part) =>
-			part.type === "tool_result" && part.id.startsWith("job-result:")
-				? [part.id.slice("job-result:".length)]
-				: [],
-		),
-	)
-	return content.parts.some((part) => {
-		if (part.type !== "tool_result" || !part.result.startsWith("Tool job accepted.")) return false
-		const match = /"job_id"\s*:\s*"([^"]+)"/.exec(part.result)
-		return !!match && !finished.has(match[1])
-	})
 }
 
 async function loadSessionMessages(sessionId: string): Promise<{

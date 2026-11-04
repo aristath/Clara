@@ -53,6 +53,5 @@ it.each(["normal", "damaged-follow-up", "locked", "inner", "autonomy", "reminder
 		expect(exposure.visibleTools().some((d) => d.type === "function" && d.function.name === "chat_follow_up")).toBe(
 			eligible,
 		)
-		expect(exposure.inlineActionCorrection!("follow-up")).toBeUndefined()
 	},
 )

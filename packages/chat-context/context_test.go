@@ -5,24 +5,18 @@ import (
 	"testing"
 )
 
-func TestNestedReceiptOriginsAndDamagedCycles(t *testing.T) {
-	call := New("type", "tool_call", "id", "c", "name", "run_playbook", "shortcode", New("name", "image", "revision", "r", "raw", "<image>Garden</image>", "notes", []any{}))
-	first := New("type", "tool_result", "id", "c", "name", "run_playbook", "result", `Tool job accepted. {"job_id":"j1"}`)
-	second := New("type", "tool_result", "id", "job-result:j1", "name", "run_playbook", "result", `Tool job accepted. {"job_id":"j2"}`)
-	terminal := New("type", "tool_result", "id", "job-result:j2", "name", "run_playbook", "result", "Ready.")
-	value, err := j.Decode([]byte(ActionSummary(terminal, []any{call, first, second, terminal}, float64(1), false)))
+func TestNativeActionSummary(t *testing.T) {
+	result := New("type", "tool_result", "id", "c", "name", "presence_write", "result", "Presence saved.")
+	value, err := j.Decode([]byte(ActionSummary(result, float64(1), false)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	facts := object(value)
-	if facts.Get("kind") != "inline_action_result" || facts.Get("name") != "image" || facts.Get("call_id") != "c" || facts.Get("job_id") != "j2" {
-		t.Fatalf("lost origin: %s", js(facts))
-	}
-	cycle := New("type", "tool_result", "id", "job-result:cycle", "name", "run_playbook", "result", `Tool job accepted. {"job_id":"cycle"}`)
-	if origin := shortcodeOrigin(cycle, []any{cycle}); origin != nil {
-		t.Fatal("cycle invented an action origin")
+	if facts.Get("kind") != "tool_result" || facts.Get("name") != "presence_write" || facts.Get("call_id") != "c" || facts.Get("status") != "completed" {
+		t.Fatalf("lost native action result: %s", js(facts))
 	}
 }
+
 func TestCompactionCalculationDoesNotMutateItsPreparedSnapshot(t *testing.T) {
 	message := New("id", 1, "role", "user", "content", New("version", 1, "parts", []any{New("type", "text", "text", "A long description that can be shortened to a gist.")}))
 	prepared := CompactSegments(message, false)

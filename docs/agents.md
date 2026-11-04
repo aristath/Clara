@@ -53,7 +53,7 @@ Optional `skillId` selects a skill for a chat independently of agent selection.
 `reasoning_effort`. It sends only the named agent's Markdown body as a system
 message and the literal prompt as a user message. With no named agent, only the
 user message is sent. It does not load SOUL, USER, CONTEXT templates, skills,
-memories, tool definitions, inline actions, or a parent transcript. Each request
+memories, tool definitions, or a parent transcript. Each request
 uses the model's reported full context window. Inputs and results are retained
 by the durable tool-job ledger; these workers do not create chat sessions.
 

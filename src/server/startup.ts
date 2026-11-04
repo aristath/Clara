@@ -1,7 +1,6 @@
 import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { startMemoryConsolidation, stopMemoryConsolidation } from "$lib/server/memory/consolidation-service"
-import { installInnerRecipes } from "$lib/server/inner-voice/instructions"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
@@ -37,7 +36,6 @@ let started = false
 
 export function startBackgroundServices(corePort = runtime.server.port): void {
 	if (started) return
-	installInnerRecipes()
 	started = true
 	startPushDelivery()
 	startToolJobs()
