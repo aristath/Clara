@@ -1,8 +1,8 @@
+import { modelTestClient } from "../llm/http-test-support"
 import { it, expect, vi } from "vitest"
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { homedir } from "node:os"
-import type OpenAI from "openai"
 import * as sessions from "./sessions"
 import * as titles from "./titles"
 import { chatStore } from "./file-store"
@@ -210,24 +210,19 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			created_at: base,
 		})
 	}
-	function client(text: string, before?: () => void): OpenAI {
-		return {
-			chat: {
-				completions: {
-					create: (request: unknown) => {
-						controlled.effects.push({ modelRequest: request })
-						return {
-							async *[Symbol.asyncIterator]() {
-								before?.()
-								await Promise.resolve()
-								yield { choices: [{ index: 0, delta: { content: text } }] }
-							},
-						}
-					},
+	async function client(text: string, before?: () => void) {
+		return modelTestClient((request) => {
+			controlled.effects.push({ modelRequest: request })
+			return {
+				async *[Symbol.asyncIterator]() {
+					before?.()
+					await Promise.resolve()
+					yield { choices: [{ index: 0, delta: { content: text } }] }
 				},
-			},
-		} as unknown as OpenAI
+			}
+		})
 	}
+
 	try {
 		await scenario("create", async (step) => {
 			for (const name of [undefined, null, "  Manual name  ", "   ", 42])
@@ -411,12 +406,12 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				await step("fallback", () => {
 					titles.repairPendingChatTitles(store)
 				})
-				await step("generate", () =>
+				await step("generate", async () =>
 					titles.generateChatTitle({
 						store,
 						sessionId: "chat",
 						model: "fixture-model",
-						client: client(
+						client: await client(
 							kind === "invalid" ? "New chat" : '### Chat title: "Naxos Holiday Planning"',
 							() => {
 								if (kind === "manual") sessions.updateChatSession("chat", { name: "My manual title" })
@@ -440,7 +435,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 					store.update("chat", (chat) => {
 						chat.metadata.name_source = "pending"
 					})
-				const mutate = () => {
+				const mutate = async () => {
 					switch (operation) {
 						case "create":
 							return sessions.createChatSession("New fixture")
@@ -461,7 +456,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 								store,
 								sessionId: "chat",
 								model: "fixture-model",
-								client: client("Generated fixture"),
+								client: await client("Generated fixture"),
 							})
 					}
 				}

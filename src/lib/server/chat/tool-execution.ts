@@ -15,7 +15,6 @@ import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
-import { parseToolCallArguments } from "../llm/tool-call-history"
 import { boundedResultText } from "../tools/result-context"
 import { toolMediaMessages } from "./messages"
 import { SPEECH_RECIPE_MIME, isSpeechSettings } from "@clara/shared/speech"
@@ -50,7 +49,10 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
-			expandedArgs = expandToolArguments(name, parseToolCallArguments(rawArguments), input.workspace)
+			const parsed: unknown = JSON.parse(rawArguments)
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+				throw new Error("Tool arguments must be a JSON object")
+			expandedArgs = expandToolArguments(name, parsed as Record<string, unknown>, input.workspace)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,

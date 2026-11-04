@@ -1,3 +1,5 @@
+import { modelTestEndpoint } from "../llm/http-test-support"
+import * as settingsModule from "../core/settings"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_CHAT_COMPACTION, resolveChatCompaction } from "@clara/shared"
 import { compactMessage, compactionSubconcious, type CompactionModels } from "./compaction"
@@ -165,9 +167,12 @@ it("routes the configured model through the subconscious model connection with t
 	const fetch = vi
 		.fn<typeof globalThis.fetch>()
 		.mockResolvedValue(Response.json({ choices: [{ message: { content: "Gist." }, finish_reason: "stop" }] }))
-	vi.stubGlobal("fetch", fetch)
+	const endpoint = await modelTestEndpoint(fetch)
+	const settings = await settingsModule.loadSettings()
+	const configured = vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, llmBaseUrl: endpoint })
 	await compactionSubconcious("Summarize.\n\nMessage.", signal, "gemma-cpu")
-	expect(fetch.mock.calls[0][0]).toBe("http://localhost:8080/v1/chat/completions")
+	configured.mockRestore()
+	expect(fetch.mock.calls[0][0]).toBe("http://fixture/v1/chat/completions")
 	expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 		model: "gemma-cpu",
 		messages: [{ role: "user", content: "Summarize.\n\nMessage." }],

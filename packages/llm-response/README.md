@@ -1,28 +1,28 @@
-# LLM response processing
+# LLM requests and responses
 
-Go owns reasoning-field interpretation, tool-call assembly, XML tool-call
-recovery, repetition detection and cadence decisions, malformed-history
-projection, role-rejection recognition, and streamed reasoning/source filtering.
-Chat and the shared agent decoder retain their existing interpretation rules.
-Equivalent numeric indexes are normalized; missing or unusable indexes continue
-the current call rather than losing its fragments.
+Go owns model HTTP requests, incremental SSE decoding, cancellation, provider
+errors, retries, rate-limit waits, repetition protection and healing, request
+history normalization, system-message fallback, model templates, discovery,
+aliases, and context/capability caches. Model capability rules are shared with
+the browser through `model-capabilities.json`.
 
-The interpreter is stateless. Each operation receives its input and any compact
-lexical state, then returns the result and next state. Raw held text, the existing
-bounded repeat tail, process-lifetime call IDs, and model transport stay with the
-application. Worker replacement can repeat a calculation without replaying
-inference, emitted text, callbacks, or actions. There are no native stream
-registries, recovery journals, new chat artifacts, or application settings.
+Each model invocation uses a private request pipe with streaming backpressure.
+Core acknowledges application callbacks before native execution continues.
+Closing or losing the pipe cancels inference; an interrupted invocation is never
+replayed by process recovery. Explicit provider and repetition retries remain
+part of that invocation. Regular connections retain their thirty-minute idle
+limits; subconscious requests retain unlimited prefill waits and caller cancellation.
 
-TypeScript retains SDK connections, HTTP rate-limit waits, timers, cancellation,
-request retries, actual tool execution, and application notifications. Standard JSON
-argument decoding stays at the application boundary so inspecting a stored
-inner-thought source does not depend on the response worker. The pipe
-uses Clara's existing supervised Go bridge. Ordinary streaming sends compact
-state and new text rather than resending the accumulated response. Fast repetition
-checks transfer the existing 4 KB tail; full checks retain their existing cadence.
+The supervised calculation process handles response interpretation, template
+storage and concurrent metadata reads. Metadata cancellation cannot block pure
+calculations. Replacing this process can repeat a pure calculation without
+replaying inference or application actions. There are no execution journals or
+new conversation artifacts.
 
-The package reuses storage's ordered JSON and UTF-16 helpers. Captured fixtures
-come from revision `9ec65215`, including incremental outputs at different chunk
-boundaries. Native race tests and adapter tests cover damaged frames, parallel
-calculations, worker loss, lost replies, and complete chat-turn projections.
+Core owns settings and model selection, application prompts/context, authorized
+tool execution, chat persistence, UI delivery and notifications. TypeScript uses
+OpenAI message types during development and does not execute the SDK.
+
+Filesystem work uses the shared storage package. Native HTTP/process tests and
+consumer tests cover incremental delivery, provider failures, cancellation,
+repetition recovery, discovery/cache behavior and application integration.

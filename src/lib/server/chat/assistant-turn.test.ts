@@ -1,5 +1,5 @@
+import type { ModelClient } from "../llm/native-request"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type OpenAI from "openai"
 import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
 import type { LLMOutputLoopError } from "../llm/repetition-guard"
 import type { ChatRun } from "./run-state"
@@ -97,7 +97,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run,
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [],
 			tools: [],
@@ -116,7 +116,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "assistant", content: "A completed thought." }],
 			tools: [],
@@ -139,7 +139,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [],
 			tools: [],
@@ -167,7 +167,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [],
 			tools: [],
@@ -192,7 +192,7 @@ describe("streamAssistantTurn", () => {
 			const { streamAssistantTurn } = await import("./assistant-turn")
 			const result = await streamAssistantTurn({
 				run: fakeRun(),
-				client: {} as OpenAI,
+				client: {} as ModelClient,
 				model: "model",
 				messages: [],
 				tools: [],
@@ -218,7 +218,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "Read the file" }],
 			tools: [],
@@ -262,7 +262,7 @@ describe("streamAssistantTurn", () => {
 			await expect(
 				streamAssistantTurn({
 					run: fakeRun(),
-					client: {} as OpenAI,
+					client: {} as ModelClient,
 					model: "model",
 					messages: [{ role: "user", content: "Check the date" }],
 					tools: [],
@@ -288,7 +288,7 @@ describe("streamAssistantTurn", () => {
 
 		await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages,
 			tools,
@@ -314,7 +314,7 @@ describe("streamAssistantTurn", () => {
 
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -337,7 +337,7 @@ describe("streamAssistantTurn", () => {
 
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -357,7 +357,7 @@ describe("streamAssistantTurn", () => {
 			const { streamAssistantTurn } = await import("./assistant-turn")
 			const result = await streamAssistantTurn({
 				run: fakeRun(),
-				client: {} as OpenAI,
+				client: {} as ModelClient,
 				model: "model",
 				messages: [],
 				tools: [],
@@ -390,7 +390,7 @@ describe("streamAssistantTurn", () => {
 		await expect(
 			streamAssistantTurn({
 				run: fakeRun(),
-				client: {} as OpenAI,
+				client: {} as ModelClient,
 				model: "model",
 				messages: [],
 				tools: [],
@@ -425,7 +425,7 @@ describe("streamAssistantTurn", () => {
 
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -457,7 +457,7 @@ describe("streamAssistantTurn", () => {
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -481,7 +481,7 @@ describe("streamAssistantTurn", () => {
 
 		await streamAssistantTurn({
 			run,
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -505,7 +505,7 @@ describe("streamAssistantTurn", () => {
 
 		const result = await streamAssistantTurn({
 			run,
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "qwen",
 			messages: [{ role: "user", content: "hi" }],
 			tools: [],
@@ -534,7 +534,7 @@ it.each(["off", "low", "xhigh", "deep", undefined])(
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		await streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "model",
 			messages: [],
 			tools: [],
@@ -571,7 +571,7 @@ it("wires the persistent assistant request boundary to the chat's complete lates
 	)
 	await streamAssistantTurn({
 		run: fakeRun("chat"),
-		client: {} as OpenAI,
+		client: {} as ModelClient,
 		model: "model",
 		messages: [],
 		tools: [],
@@ -597,7 +597,7 @@ it("lets a foreground subconscious chat reach the router while other subconsciou
 	try {
 		const turn = streamAssistantTurn({
 			run: fakeRun(),
-			client: {} as OpenAI,
+			client: {} as ModelClient,
 			model: "subconcious",
 			messages: [],
 			tools: [],
@@ -623,7 +623,7 @@ it("does not start cancelled subconscious inference and releases activity on ope
 	const controller = new AbortController()
 	const input = {
 		run: fakeRun(),
-		client: {} as OpenAI,
+		client: {} as ModelClient,
 		model: "subconcious",
 		messages: [],
 		tools: [],

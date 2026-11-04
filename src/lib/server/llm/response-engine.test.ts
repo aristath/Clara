@@ -1,3 +1,4 @@
+import { modelTestEndpoint } from "./http-test-support"
 import { expect, it, vi } from "vitest"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
@@ -24,7 +25,6 @@ vi.mock("../core/go-engine.ts", async (original) => {
 import { responseCall } from "./response-engine"
 import { ReasoningBuffer } from "../chat/reasoning-buffer"
 import { SourceOutputGuard } from "../chat/source-output"
-import { LLMOutputLoopGuard } from "./repetition-guard"
 import { decodeStream } from "./agent/decode"
 import { extractXmlToolCalls } from "./xml-tool-calls"
 
@@ -89,13 +89,7 @@ it("restores decoder state without replaying already yielded tokens or calling t
 		finishReason: "tool_calls",
 	})
 })
-it("recovers the exact repeat buffer and observation cadence", () => {
-	const guard = new LLMOutputLoopGuard({ windowBytes: 12, repeats: 3, checkIntervalMs: 5 })
-	expect(guard.observe("abcabc", 10)).toBeNull()
-	killWorker()
-	expect(guard.observe("abc", 14)).toBeNull()
-	expect(guard.observe("abc", 15)).toMatchObject({ period: 3, repeats: 3, snippet: "abc" })
-})
+
 it("releases synchronous callers on persistent outage and preserves identity allocation across workers", () => {
 	const first = extractXmlToolCalls("<tool_call><function=a>{}</function></tool_call>")[0].id
 	loss.before = 100
@@ -115,15 +109,6 @@ it("releases synchronous callers on persistent outage and preserves identity all
 	} finally {
 		loss.fatal = false
 	}
-})
-
-it("keeps the repetition tail bounded while a log-only stream continues", () => {
-	const guard = new LLMOutputLoopGuard({ windowBytes: 12, repeats: 3, checkIntervalMs: 5 })
-	for (let i = 0; i < 100; i++) guard.append("abcdef")
-	expect((guard as unknown as { buffer: Buffer }).buffer.length).toBe(12)
-	expect(guard.scan()).toBeNull()
-	guard.append("abcdabcdabcd")
-	expect(guard.scan()).toMatchObject({ period: 4 })
 })
 
 it("keeps an existing inner-thought source available when the response interpreter is unavailable", async () => {
@@ -200,22 +185,38 @@ it("does not repeat a tool action or model round after losing the interpreter be
 	expect(item.value.content).toBe("Done")
 })
 
-it("leaves repeat state unchanged when an observation cannot be interpreted", () => {
-	const guard = new LLMOutputLoopGuard({ windowBytes: 12, repeats: 3, checkIntervalMs: 0 })
-	guard.append("abcabc")
-	loss.before = 100
-	try {
-		expect(() => guard.observe("abc", 1)).toThrow("Disconnected")
-	} finally {
-		loss.before = 0
-	}
-	expect(guard.scan()).toBeNull()
-	expect(guard.observe("abc", 2)).toMatchObject({ period: 3 })
-})
-
 it("recovers an idle worker terminated with SIGTERM without losing held output", () => {
 	const parser = new ReasoningBuffer()
 	expect(parser.push("<think>Still working")).toBe("")
 	killWorker("SIGTERM")
 	expect(parser.push("</think>Done")).toBe("<think>Still working</think>Done")
+})
+
+it("rebuilds a lost metadata owner without failing the caller or starting inference", async () => {
+	const { fetchModelContextWindow } = await import("../integrations/llm")
+	let started!: () => void
+	const admitted = new Promise<void>((resolve) => {
+		started = resolve
+	})
+	let calls = 0
+	const provider = vi.fn<typeof fetch>((url, init) => {
+		if (++calls === 1) {
+			started()
+			return new Promise((_resolve, reject) =>
+				init?.signal?.addEventListener("abort", () => reject(new Error("owner stopped")), { once: true }),
+			)
+		}
+		return Promise.resolve(
+			Response.json(
+				typeof url === "string" && url.endsWith("/api/models") ? [{ id: "fixture", context: 8192 }] : [],
+			),
+		)
+	})
+	const endpoint = await modelTestEndpoint(provider)
+	const pending = fetchModelContextWindow(endpoint, "test", "fixture", new AbortController().signal)
+	await admitted
+	killWorker()
+	expect(await pending).toBe(8192)
+	expect(provider.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true)
+	expect(calls).toBe(3)
 })

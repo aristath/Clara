@@ -1,3 +1,4 @@
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -76,17 +77,12 @@ beforeAll(async () => {
 				},
 			}),
 	}))
+	const nativeFixture = await modelTestClient(() => {
+		throw new Error("Reference selectors must not call the main LLM")
+	}, "file")
 	vi.doMock("$lib/server/integrations/llm", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => ({
-			chat: {
-				completions: {
-					create: () => {
-						throw new Error("Reference selectors must not call the main LLM")
-					},
-				},
-			},
-		}),
+		createLLMClient: () => nativeFixture,
 	}))
 	vi.doMock("$lib/server/integrations/subconcious", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/subconcious")>(

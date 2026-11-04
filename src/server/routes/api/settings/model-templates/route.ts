@@ -1,6 +1,7 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonObjectBody } from "$lib/server/http"
 import { isRecord } from "$lib/server/records"
+import { fetchRouterJSON } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/core/settings"
 import { readModelTemplate, saveModelTemplate } from "$lib/server/chat/model-templates"
 
@@ -11,14 +12,9 @@ interface RouterModel {
 }
 async function router(path: string, body?: object): Promise<unknown> {
 	const settings = await loadSettings()
-	const base = settings.llmBaseUrl.replace(/\/+$/, "").replace(/\/v1$/, "")
-	const response = await fetch(base + path, {
-		method: body ? "POST" : "GET",
-		headers: { "content-type": "application/json", authorization: `Bearer ${settings.llmApiKey}` },
-		...(body ? { body: JSON.stringify(body) } : {}),
-		signal: AbortSignal.timeout(120_000),
-	})
-	const result = (await response.json()) as unknown
+	const response = await fetchRouterJSON(settings.llmBaseUrl, settings.llmApiKey, path, body)
+	const result = response.body
+
 	if (!response.ok) {
 		const detail =
 			isRecord(result) && isRecord(result.error) ? result.error.message : isRecord(result) ? result.error : null

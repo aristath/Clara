@@ -1,10 +1,10 @@
+import type { ModelClient } from "../llm/native-request"
 import { resolveReasoningEffort } from "@clara/shared"
 import { createAgentToolContext } from "./agent-tool-context"
 import { toolResultToText } from "../tools/types"
 import { readFileSync, readdirSync, statSync, rmSync } from "node:fs"
 import { basename, join } from "node:path"
 import { createRequire } from "node:module"
-import type OpenAI from "openai"
 import type { ExecutionEvent } from "./execution-types"
 import type { ToolPermissionScope } from "../tools/permissions"
 import type { ToolContext } from "../tools/registry"
@@ -161,7 +161,7 @@ export interface OrchestratorRuntime {
 	toolPermissionScope: ToolPermissionScope
 	toolContext: ToolContext
 	mcpHandles: MCPClientHandle[]
-	client: OpenAI
+	client: ModelClient
 	model: string
 	signal?: AbortSignal
 	stepControl: StepControl

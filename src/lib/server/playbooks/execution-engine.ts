@@ -1,3 +1,4 @@
+import type { ModelClient } from "../llm/native-request"
 import { interpretationCall } from "./interpretation-engine.ts"
 import { assertToolAllowed } from "../tools/permissions"
 import { isInnerProfile } from "@clara/shared"
@@ -36,7 +37,6 @@ import { durableStateKey, DurableRunState } from "./durable-run-state"
 import { getPlaybook } from "./definitions"
 import { join } from "node:path"
 import type { ExecutionEvent, ExecutionStep, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
-import type OpenAI from "openai"
 
 export type { ExecutionEvent, ExecutionStep, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
 
@@ -77,7 +77,7 @@ interface StepExecutionState {
 interface ExecutionRuntime {
 	settings: Settings
 	playbookStack: string[]
-	client: OpenAI
+	client: ModelClient
 	model: string
 	mcpHandles: MCPClientHandle[]
 	signal?: AbortSignal

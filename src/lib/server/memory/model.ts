@@ -1,7 +1,7 @@
 import type { Settings } from "@clara/shared"
 import type OpenAI from "openai"
 import { buildModelRequest } from "../chat/model-request"
-import { createLLMClient } from "../integrations/llm"
+import { createLLMClient, createChatCompletion } from "../integrations/llm"
 
 /** Small, isolated requests shared by both memory stages. */
 export async function memoryCompletion(
@@ -30,7 +30,8 @@ export async function memoryCompletion(
 	}
 	// A memory response is an atomic document. Proxy streaming recovery can join
 	// partial attempts into one invalid document; let the worker retry whole jobs.
-	const reply = await createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "normal").chat.completions.create(
+	const reply = await createChatCompletion(
+		createLLMClient(settings.llmBaseUrl, settings.llmApiKey, "normal"),
 		request,
 		{
 			signal: bounded,

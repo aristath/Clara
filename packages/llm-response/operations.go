@@ -1,12 +1,13 @@
 package response
 
 import (
-	"encoding/base64"
+	"context"
 	"fmt"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func Run(q *Object) (any, error) {
+func Run(q *Object) (any, error) { return RunContext(context.Background(), q) }
+func RunContext(ctx context.Context, q *Object) (any, error) {
 	args := arr(q.Get("args"))
 	arg := func(i int) any {
 		if i < len(args) {
@@ -15,6 +16,18 @@ func Run(q *Object) (any, error) {
 		return nil
 	}
 	switch text(q.Get("op")) {
+	case "metadata-cancel":
+		return nil, nil
+	case "metadata-health", "metadata-context", "metadata-router-request":
+		return Metadata(ctx, text(q.Get("op")), obj(arg(0)))
+	case "normalize-request":
+		return NormalizeRequest(obj(arg(0))), nil
+	case "template-read":
+		return ReadTemplate(text(arg(0)), text(arg(1)))
+	case "template-save":
+		return SaveTemplate(text(arg(0)), text(arg(1)), truth(arg(2)), text(arg(3)), text(arg(4)))
+	case "templates":
+		return ActiveTemplates(text(arg(0)))
 	case "reasoning-push":
 		r := ReasoningState(obj(arg(0)))
 		parts := r.Push(j.String(arg(1)), truth(arg(2)))
@@ -36,27 +49,6 @@ func Run(q *Object) (any, error) {
 		return Delta(obj(arg(0)), false), nil
 	case "reasoning-delta":
 		return Delta(obj(arg(0)), true).Get("reasoning"), nil
-	case "guard-clock":
-		return GuardClock(num(arg(0)), arg(1), num(arg(2)), truth(arg(3))), nil
-	case "guard-scan", "guard-extent":
-		data, err := base64.StdEncoding.DecodeString(text(arg(0)))
-		if err != nil {
-			return nil, err
-		}
-		guard := Guard{buffer: data, config: New("repeats", arg(1))}
-		if q.Get("op") == "guard-extent" {
-			return guard.Extent(num(arg(1))), nil
-		}
-		return guard.Scan(), nil
-	case "guard-text":
-		delta := obj(arg(0))
-		out := []any{Delta(delta, true).Get("reasoning"), text(delta.Get("content"))}
-		if truth(delta.Get("tool_calls")) {
-			out = append(out, string(j.Encode(delta.Get("tool_calls"))))
-		}
-		return out, nil
-	case "guard-config":
-		return GuardConfig(obj(arg(0))), nil
 	case "calls", "chat-calls":
 		c := Calls{}
 		chat := q.Get("op") == "chat-calls"
@@ -72,16 +64,6 @@ func Run(q *Object) (any, error) {
 		return StripXML(text(arg(0))), nil
 	case "visible":
 		return Visible(text(arg(0))), nil
-	case "history":
-		return History(arr(arg(0))), nil
-	case "rejects-system":
-		return RejectsSystem(obj(arg(0))), nil
-	case "system-fallback":
-		plan := SystemFallback(arr(arg(0)))
-		if plan == nil {
-			return nil, nil
-		}
-		return plan, nil
 	}
 	return nil, fmt.Errorf("Unknown response operation %s", text(q.Get("op")))
 }
