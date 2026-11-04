@@ -314,6 +314,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		calendar: {
+			normalize: (input: CalendarEventInput, signal?: AbortSignal) =>
+				request<Omit<CalendarEvent, "id">>("/api/calendar/normalize", { ...jsonInit("POST", input), signal }),
 			syncStatus: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync"),
 			sync: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync", { method: "POST" }),
 			preview: (
