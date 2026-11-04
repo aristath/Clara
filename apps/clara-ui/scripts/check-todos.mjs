@@ -262,9 +262,11 @@ try {
 	await row("Waiting on archive").getByText("Blocked until Archived prerequisite", { exact: true }).waitFor()
 	// Nest through the same dependency and ordering functions as the predecessor.
 	const move = row("Studio review").getByRole("button", { name: "Move Studio review", exact: true })
+	const dragAnnouncement = page.locator(".todo-sr[role=status]")
 	await move.focus()
 	await move.press("Space")
 	await move.press("ArrowUp")
+	assert.match(await dragAnnouncement.innerText(), /^Moving Studio review over Send proposal\. Position 2 of \d+\.$/)
 	await move.press("ArrowRight")
 	await move.press("Space")
 	await row("Studio review").getByText("Blocked until Prepare project", { exact: true }).waitFor()
@@ -280,6 +282,10 @@ try {
 	await page.mouse.move(grip.x + 22, grip.y + 22)
 	await page.mouse.down()
 	await page.mouse.move(target.x + 22, target.y + 22, { steps: 5 })
+	assert.match(
+		await dragAnnouncement.innerText(),
+		/^Moving Buy groceries over Send proposal\. Position \d+ of \d+\.$/,
+	)
 	await page.mouse.up()
 	await page.getByText("Blocked todos stay below todos that are ready", { exact: true }).waitFor()
 	assert.equal(writes.length, beforeBadDrop)
@@ -572,7 +578,13 @@ try {
 		await page.evaluate(() => window.scrollTo(0, 0))
 		await scrollGrip.focus()
 		await page.keyboard.press("Space")
-		for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowDown")
+		for (let i = 0; i < 20; i++) {
+			await page.keyboard.press("ArrowDown")
+			const title = await list.locator(".drop-target .todo-title > span").innerText()
+			assert.ok(
+				(await dragAnnouncement.innerText()).startsWith("Moving Scroll first over " + title + ". Position "),
+			)
+		}
 		await page.waitForFunction(() => {
 			const target = document.querySelector(".drop-target")?.getBoundingClientRect(),
 				bar = document.querySelector(".clara-systembar").getBoundingClientRect()
@@ -586,7 +598,12 @@ try {
 			return window.scrollY < previous && grip.top >= 0 && grip.bottom <= window.innerHeight
 		}, keyboardLower)
 		assert.equal(await scrollGrip.evaluate((element) => element === document.activeElement), true)
+		assert.match(
+			await dragAnnouncement.innerText(),
+			/^Moving Scroll first over Scroll first\. Position 1 of \d+\.$/,
+		)
 		await page.keyboard.press("Escape")
+		assert.equal(await dragAnnouncement.innerText(), "Move cancelled.")
 		assert.equal(await list.locator(".drop-target").count(), 0)
 		assert.equal(writes.length, keyboardWrites)
 	}
@@ -673,7 +690,7 @@ try {
 
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional keyboard and phone drag scrolling, fixed-strip drop targets, focus, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
+		"PASS: active pagination and lazy archive; dependency hierarchy and archived blockers; keyboard nesting, keyboard/pointer target announcements and pointer drop guards; completion and recurring successor recovery; metadata and clock precision; archive/restore and literal search; canonical lost-create recovery and overlapping POST idempotency; fresh dependency snapshots across archive/read races and later-page updates; bidirectional keyboard and phone drag scrolling, fixed-strip drop targets, focus, touch and cancellation; profile/draft isolation; partial-read retention; live resets; delete confirmation; mobile layout.",
 	)
 } catch (error) {
 	if (page)

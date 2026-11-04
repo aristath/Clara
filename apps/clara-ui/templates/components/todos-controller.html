@@ -736,7 +736,16 @@
 			const x = Math.max(list.left + 1, Math.min(this.drag.x, list.right - 1)),
 				y = Math.max(top + 1, Math.min(this.drag.y, bottom - 1))
 			const target = document.elementFromPoint(x, y)?.closest("[data-todo-id]")
-			if (target) this.drag.over = Number(target.dataset.todoId)
+			if (target) this.setDragTarget(Number(target.dataset.todoId))
+		},
+		setDragTarget(id) {
+			if (!this.drag || this.drag.over === id) return
+			this.drag.over = id
+			const rows = this.rows,
+				index = rows.findIndex((row) => row.todo.id === id),
+				moved = this.todoById.get(this.drag.id)
+			if (index < 0 || !moved) return
+			this.announcement = `Moving ${moved.title} over ${rows[index].todo.title}. Position ${index + 1} of ${rows.length}.`
 		},
 		cancelDrag() {
 			if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame)
@@ -791,8 +800,9 @@
 			const drag = this.drag,
 				previous = drag.over,
 				index = this.rows.findIndex((row) => row.todo.id === drag.over)
-			if (event.key === "ArrowUp" && index > 0) this.drag.over = this.rows[index - 1].todo.id
-			if (event.key === "ArrowDown" && index < this.rows.length - 1) this.drag.over = this.rows[index + 1].todo.id
+			if (event.key === "ArrowUp" && index > 0) this.setDragTarget(this.rows[index - 1].todo.id)
+			if (event.key === "ArrowDown" && index < this.rows.length - 1)
+				this.setDragTarget(this.rows[index + 1].todo.id)
 			if (event.key === "ArrowRight") this.drag.deltaX = 32
 			if (event.key === "ArrowLeft") this.drag.deltaX = 0
 			if (drag.over !== previous) this.$nextTick(() => this.scrollKeyboardTarget(drag))
