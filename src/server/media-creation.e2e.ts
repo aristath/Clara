@@ -331,3 +331,29 @@ it("starts a fresh video request each time an image card action is opened", asyn
 	await expect.poll(() => dialog.getByRole("button", { name: "Create video", exact: true }).isEnabled()).toBe(true)
 	await page.keyboard.press("Escape")
 })
+
+it("passes empty and selected video identities as entities to the unified generation tool", async () => {
+	const catalog = (await (
+		await context.request.get("/api/media-generations?catalog=1")
+	).json()) as MediaGenerationCatalog
+	expect(catalog.identities.length).toBeGreaterThan(0)
+	for (const selection of [[], [catalog.identities[0]]]) {
+		const response = await context.request.post("/api/media-generations", {
+			data: {
+				requestId: randomUUID(),
+				kind: "video",
+				model: "minimax-h3",
+				prompt: "A boat",
+				parameters: {},
+				identities: selection,
+			},
+		})
+		expect(response.status()).toBe(202)
+		const job = (await response.json()) as MediaGenerationJob
+		await expect.poll(() => executed.some((item) => item.id === job.id)).toBe(true)
+		const queued = executed.find((item) => item.id === job.id)!
+		expect(queued.args.entities).toEqual(selection)
+		expect(queued.args).not.toHaveProperty("identities")
+		await context.request.delete(`/api/media-generations/${job.id}`)
+	}
+})

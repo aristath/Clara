@@ -100,3 +100,41 @@ it("requires the requested WAN model, encoder and provisioned runtime before sub
 		expect(fetcher).toHaveBeenCalledOnce()
 	}
 })
+
+it.each([
+	'{"id":"stable-id","status":',
+	'{"id":"wrong-id","status":"queued"}',
+	'{"id":"stable-id","status":"unexpected"}',
+])("keeps an accepted but unreadable receipt uncertain: %s", async (body) => {
+	const fetcher = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json(health))
+		.mockResolvedValueOnce(new Response(body, { status: 202 }))
+	vi.stubGlobal("fetch", fetcher)
+	await expect(submitVideo(input)).rejects.toMatchObject({ outcomeUnknown: true })
+	expect(fetcher).toHaveBeenCalledTimes(2)
+})
+it("treats a server failure after POST as uncertain while preserving definite busy rejection", async () => {
+	const fetcher = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json(health))
+		.mockResolvedValueOnce(new Response("error after acceptance", { status: 500 }))
+	vi.stubGlobal("fetch", fetcher)
+	await expect(submitVideo(input)).rejects.toMatchObject({ outcomeUnknown: true })
+	fetcher.mockResolvedValueOnce(Response.json(health)).mockResolvedValueOnce(new Response("busy", { status: 409 }))
+	const rejected = await submitVideo(input).catch((error: unknown) => error)
+	expect(rejected).toBeInstanceOf(Error)
+	expect((rejected as { outcomeUnknown?: boolean }).outcomeUnknown).not.toBe(true)
+})
+
+it("honors the submission guard after health preflight without making a POST", async () => {
+	const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(health))
+	vi.stubGlobal("fetch", fetcher)
+	const guard = vi.fn(() => {
+		throw new DOMException("Cancelled before submission", "AbortError")
+	})
+	await expect(submitVideo(input, undefined, guard)).rejects.toMatchObject({ name: "AbortError" })
+	expect(guard).toHaveBeenCalledOnce()
+	expect(fetcher).toHaveBeenCalledOnce()
+	expect(fetcher.mock.calls[0][0]).toBe("http://127.0.0.1:8896/health")
+})

@@ -213,7 +213,7 @@ it("includes animations, audio and movies without relying on filenames", async (
 	const ids = await runWithUserContext("clara", async () => {
 		const saved = []
 		for (const [tool, mimeType] of [
-			["generate_clara_animation", "video/mp4"],
+			["generate_video", "video/mp4"],
 			["generate_speech", "audio/wav"],
 			["media_stitch_videos", "video/mp4"],
 			["edit_image", "image/png"],

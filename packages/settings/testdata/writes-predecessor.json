@@ -108,8 +108,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -316,8 +315,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -543,8 +541,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -756,8 +753,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -978,8 +974,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -1185,8 +1180,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -1398,8 +1392,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -1605,8 +1598,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -1819,8 +1811,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -2026,8 +2017,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -2239,8 +2229,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",
@@ -2446,8 +2435,7 @@
 								"generate_image": "deny",
 								"edit_image": "deny",
 								"media_stitch_videos": "deny",
-								"generate_video": "deny",
-								"generate_clara_animation": "deny"
+								"generate_video": "deny"
 							},
 							"shortcodes": {
 								"speak": "deny",

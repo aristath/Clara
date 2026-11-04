@@ -36,8 +36,8 @@ Back up this directory with Clara's other data.
 
 Each enabled, valid element automatically gets a hidden correction handler with
 exactly the same name. No tool schema or discovery listing advertises it. This is
-a correction only: calling `video(...)` returns a concise error directing me to
-write `<video>` in response text. A tag or attribute-bearing fragment used as the
+a correction only: calling `display(...)` returns a concise error directing me to
+write `<display>` in response text. A tag or attribute-bearing fragment used as the
 native tool name is recognised too: `display mode="media" asset_id="ID"/` returns
 `Write: <display mode="media" asset_id="ID"/>`, preserving the supplied selection.
 The suggestion is built from the current recipe and escaped as literal markup;
@@ -51,7 +51,7 @@ Adding, editing, disabling or removing a definition updates them on the next
 generation. Disabled, invalid or unavailable definitions get no correction tool.
 `tools_list` is reserved so a recipe cannot replace native discovery.
 
-If an element and a real tool share a name, such as `edit_image`, a model-authored
+If a custom element and a real tool share a name, a model-authored
 native call gets the correction. An actual inline element still invokes its real
 backend through the ordinary permission checks and dispatcher. Hidden correction handlers
 never replace that internal registry. Tool/playbook prompts have no correction
@@ -200,7 +200,7 @@ Matching actions in the retry reuse their original execution; new actions can
 execute normally with a distinct attempt identity. Repeated identical actions
 within one successful attempt retain their separate occurrences.
 
-The UI labels receipts `<video> ✓`, `<video> pending`, or `<video> failed`. Model-facing receipts are separate system-role runtime observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
+The UI labels receipts `<display> ✓`, `<display> pending`, or `<display> failed`. Model-facing receipts are separate system-role runtime observations in `<clara_runtime>` JSON blocks, with kind `inline_action_result`, the action name, call ID, status and optional job ID. They are runtime data, never new user requests. JSON escapes markup so payloads cannot masquerade as executable elements.
 Clara authored the inline action; the harness ran its backend. Backend arguments and
 results remain in collapsed diagnostics rather than appearing as an additional
 ordinary tool call. The same attribution is preserved in loaded and compacted

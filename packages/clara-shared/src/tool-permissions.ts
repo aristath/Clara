@@ -74,7 +74,6 @@ export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): 
 				"edit_image",
 				"media_stitch_videos",
 				"generate_video",
-				"generate_clara_animation",
 			])
 				tools[name] = "deny"
 	}

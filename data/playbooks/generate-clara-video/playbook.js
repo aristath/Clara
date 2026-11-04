@@ -1,4 +1,4 @@
-/* global playbook, run, runPlaybook, toolResult, finish */
+/* global playbook, run, runPlaybook, videoSource, renderVideo, finish */
 const { mkdirSync, rmSync } = require("node:fs")
 const { join } = require("node:path")
 
@@ -40,6 +40,7 @@ if (request.model === "wan-remix" && !startFrame) {
 		throw new Error(image?.text ?? "Starting-frame generation returned no saved image; do not generate a duplicate")
 	startFrame = image.attachments[0].assetId
 }
+const source = startFrame ? await videoSource(startFrame) : null
 const args = JSON.parse(
 	await run("files.mjs", {
 		cwd: runDir,
@@ -47,13 +48,13 @@ const args = JSON.parse(
 			OPERATION: "compose",
 			REQUEST: JSON.stringify(request),
 			IDENTITIES: JSON.stringify(identities),
+			VIDEO_SOURCE: JSON.stringify(source),
 			...(startFrame ? { START_FRAME: startFrame } : {}),
 		},
 	}),
 )
-const generated = await toolResult("generate_video", args, { durable: true })
-if (!generated.ok) throw new Error(generated.text)
-if (generated.attachments?.length !== 1 || typeof generated.data?.asset_id !== "string")
+const generated = await renderVideo(args)
+if (generated.ok && (generated.attachments?.length !== 1 || typeof generated.data?.asset_id !== "string"))
 	throw new Error("Video generation returned no saved video attachment; do not submit a duplicate")
 await finish(generated)
-rmSync(runDir, { recursive: true, force: true })
+if (generated.ok) rmSync(runDir, { recursive: true, force: true })

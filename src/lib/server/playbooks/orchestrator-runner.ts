@@ -83,6 +83,8 @@ interface PromptOptions {
 }
 
 interface OrchestratorContext {
+	videoSource: (path: string) => Promise<{ asset_id: string; tool?: string; style: unknown } | null>
+	renderVideo: (args: Record<string, unknown>) => Promise<ToolResult>
 	imageSource: (path: string) => Promise<{ path: string; width: number; height: number }>
 	renderImage: (args: Record<string, unknown>) => Promise<ToolResult>
 	runPlaybook: (id: string, inputs?: Record<string, unknown>) => Promise<string>
@@ -407,6 +409,38 @@ export async function* runOrchestrator(
 		return output
 	}
 
+	async function renderMedia(kind: "image" | "video", args: Record<string, unknown>): Promise<ToolResult> {
+		return JSON.parse(
+			await checkpointed(`${kind}-render`, kind, async (callKey) => {
+				if (playbookId !== `generate-clara-${kind}` || !runId)
+					throw new Error("Media rendering requires its durable playbook")
+				assertToolAllowed(
+					toolPermissionScope,
+					kind === "video" ? "generate_video" : args.operation === "edit" ? "edit_image" : "generate_image",
+				)
+				const { dispatchToolJob } = await import("../tools/jobs/service")
+				const result = await stepControl.wait(
+					dispatchToolJob({
+						name: `${kind}_render`,
+						args,
+						callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+						owner: {
+							userId: currentUserId(),
+							runId,
+							profile: toolPermissionScope.profile,
+							sessionId: toolPermissionScope.sessionId,
+							workspace,
+						},
+						resources: ["host:gpu-b60"],
+						dependencies: [],
+						signal,
+					}),
+				)
+				return JSON.stringify(result)
+			}),
+		) as ToolResult
+	}
+
 	const ctx: OrchestratorContext = {
 		imageSource: async (path) =>
 			JSON.parse(
@@ -416,33 +450,16 @@ export async function* runOrchestrator(
 					return JSON.stringify(await imageSource(path))
 				}),
 			) as { path: string; width: number; height: number },
-		renderImage: async (args) =>
+		renderImage: (args) => renderMedia("image", args),
+		renderVideo: (args) => renderMedia("video", args),
+		videoSource: async (path) =>
 			JSON.parse(
-				await checkpointed("image-render", "image", async (callKey) => {
-					if (playbookId !== "generate-clara-image" || !runId)
-						throw new Error("Image rendering requires its durable image playbook")
-					assertToolAllowed(toolPermissionScope, args.operation === "edit" ? "edit_image" : "generate_image")
-					const { dispatchToolJob } = await import("../tools/jobs/service")
-					const result = await stepControl.wait(
-						dispatchToolJob({
-							name: "image_render",
-							args,
-							callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-							owner: {
-								userId: currentUserId(),
-								runId,
-								profile: toolPermissionScope.profile,
-								sessionId: toolPermissionScope.sessionId,
-								workspace,
-							},
-							resources: ["host:gpu-b60"],
-							dependencies: [],
-							signal,
-						}),
-					)
-					return JSON.stringify(result)
+				await checkpointed("video-source", path, async () => {
+					assertToolAllowed(toolPermissionScope, "generate_video")
+					const { videoSource } = await import("./video-render")
+					return JSON.stringify(videoSource(path))
 				}),
-			) as ToolResult,
+			) as { asset_id: string; tool?: string; style: unknown } | null,
 
 		runPlaybook: (id, inputs) =>
 			checkpointed("playbook", id, async (callKey) => {
@@ -564,6 +581,8 @@ export async function* runOrchestrator(
 		"finish",
 		"imageSource",
 		"renderImage",
+		"videoSource",
+		"renderVideo",
 	] as const
 	const wrapped = `(async function (${paramNames.join(", ")}) {\n${source}\n})`
 
@@ -593,6 +612,8 @@ export async function* runOrchestrator(
 				ctx.finish,
 				ctx.imageSource,
 				ctx.renderImage,
+				ctx.videoSource,
+				ctx.renderVideo,
 			)
 		} catch (err) {
 			// A graceful process.exit(0) unwinds via OrchestratorExit — not an error.

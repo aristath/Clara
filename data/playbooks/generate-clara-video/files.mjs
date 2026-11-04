@@ -1,163 +1,204 @@
 import { readFileSync, writeFileSync } from "node:fs"
+import { createHash, randomInt } from "node:crypto"
+
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8")
+const wanKeys = [
+	"start_frame",
+	"end_frame",
+	"fps",
+	"frames",
+	"switch_step",
+	"guidance_high",
+	"guidance_low",
+	"shift_high",
+	"shift_low",
+	"sampler_high",
+	"sampler_low",
+	"scheduler_high",
+	"scheduler_low",
+	"tiled_vae",
+	"tile_size",
+	"tile_overlap",
+	"temporal_size",
+	"temporal_overlap",
+]
+const minimaxKeys = [
+	"reference_images",
+	"reference_videos",
+	"reference_audios",
+	"include_reference_video_audio",
+	"reference_image_size",
+]
+const output = (name, value) => {
+	const json = JSON.stringify(value)
+	writeFileSync(name, json)
+	process.stdout.write(json)
+}
 
 switch (process.env.OPERATION) {
 	case "prepare": {
-		const prompt = process.env.prompt
-		if (!prompt?.trim()) throw new Error("Video prompt must not be empty")
-		const recipe = JSON.parse(readFileSync(new URL("./recipe.json", import.meta.url), "utf8"))
-		const entities = process.env.entities === undefined ? recipe.default_subjects : JSON.parse(process.env.entities)
-		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
-			throw new Error("entities must be an array of visual-identity subjects, or []")
-		const args = { prompt }
-		for (const key of [
-			"model",
-			"start_frame",
-			"end_frame",
-			"negative_prompt",
-			"sampler",
-			"scheduler",
-			"reference_image_size",
-			"sampler_high",
-			"sampler_low",
-			"scheduler_high",
-			"scheduler_low",
-		])
-			if (process.env[key] !== undefined) args[key] = process.env[key]
-		for (const key of [
-			"width",
-			"height",
-			"duration_seconds",
-			"frames",
-			"fps",
-			"steps",
-			"seed",
-			"guidance",
-			"guidance_high",
-			"guidance_low",
-			"switch_step",
-			"shift_high",
-			"shift_low",
-			"tile_size",
-			"tile_overlap",
-			"temporal_size",
-			"temporal_overlap",
-		])
-			if (process.env[key] !== undefined) {
-				const value = Number(process.env[key])
-				if (!process.env[key].trim() || !Number.isFinite(value)) throw new Error(`Invalid ${key}`)
-				args[key] = value
-			}
-		for (const key of ["include_audio", "include_reference_video_audio", "tiled_vae"])
-			if (process.env[key] !== undefined) {
-				if (!["true", "false"].includes(process.env[key])) throw new Error(`${key} must be true or false`)
-				args[key] = process.env[key] === "true"
-			}
-		for (const key of ["reference_images", "reference_videos", "reference_audios"])
-			if (process.env[key] !== undefined) args[key] = JSON.parse(process.env[key])
+		const source = read("./recipe.json"),
+			recipe = JSON.parse(source)
+		const schema = JSON.parse(read("./tools.json")).generate_video.function.parameters.properties
+		const args = {}
+		for (const [key, property] of Object.entries(schema)) {
+			const text = process.env[key]
+			if (text === undefined) continue
+			if (property.type === "boolean") {
+				const value = text.trim().toLowerCase()
+				if (["true", "yes", "on", "1"].includes(value)) args[key] = true
+				else if (["false", "no", "off", "0"].includes(value)) args[key] = false
+				else throw new Error(`Invalid ${key}`)
+			} else if (["object", "array"].includes(property.type)) args[key] = JSON.parse(text)
+			else if (["integer", "number"].includes(property.type)) {
+				if (!text.trim()) throw new Error(`Invalid ${key}`)
+				args[key] = Number(text)
+			} else args[key] = text
+		}
+		if (!args.prompt?.trim()) throw new Error("Video prompt must not be empty")
 		const model = args.model ?? recipe.default_model
 		if (!recipe.models[model]) throw new Error(`Unknown video model: ${model}`)
-		args.model = model
-		const effective = { ...recipe.models[model], ...args }
-		for (const key of ["width", "height"])
-			if (
-				!Number.isInteger(effective[key]) ||
-				effective[key] < (model === "wan-remix" ? 16 : 32) ||
-				effective[key] > 16384 ||
-				effective[key] % (model === "wan-remix" ? 16 : 32)
-			)
-				throw new Error(`${key} must be a multiple of ${model === "wan-remix" ? 16 : 32} up to 16384`)
-		if (
-			!Number.isInteger(effective.steps) ||
-			effective.steps < (model === "wan-remix" ? 2 : 1) ||
-			effective.steps > 10000
-		)
-			throw new Error("Invalid steps")
-		if (!Number.isSafeInteger(effective.seed) || effective.seed < -1) throw new Error("Invalid seed")
-		if (args.duration_seconds !== undefined && args.duration_seconds <= 0)
-			throw new Error("Invalid duration_seconds")
-		if (model === "wan-remix") {
-			if (effective.include_audio !== false) throw new Error("WAN has no audio output")
-			if (
-				args.frames !== undefined &&
-				(!Number.isInteger(args.frames) || args.frames < 1 || args.frames > 16381 || args.frames % 4 !== 1)
-			)
-				throw new Error("WAN frames must be 4k+1")
-			if (
-				args.switch_step !== undefined &&
-				(!Number.isInteger(args.switch_step) || args.switch_step < 1 || args.switch_step >= effective.steps)
-			)
-				throw new Error("Invalid switch_step")
-			for (const key of [
-				"reference_images",
-				"reference_videos",
-				"reference_audios",
-				"reference_image_size",
-				"include_reference_video_audio",
-			])
-				if (args[key] !== undefined) throw new Error(`${key} is MiniMax-only`)
-		} else {
-			if (
-				effective.duration_seconds < 1 ||
-				effective.duration_seconds > 15 ||
-				Math.abs(effective.duration_seconds * 24 - Math.round(effective.duration_seconds * 24)) > 1e-6
-			)
-				throw new Error("MiniMax duration must be 1-15 seconds in whole 24fps frames")
-			for (const key of [
-				"start_frame",
-				"end_frame",
-				"frames",
-				"fps",
-				"switch_step",
-				"guidance_high",
-				"guidance_low",
-				"shift_high",
-				"shift_low",
-				"sampler_high",
-				"sampler_low",
-				"scheduler_high",
-				"scheduler_low",
-				"tiled_vae",
-				"tile_size",
-				"tile_overlap",
-				"temporal_size",
-				"temporal_overlap",
-			])
-				if (args[key] !== undefined) throw new Error(`${key} requires WAN`)
+		const settings = { ...recipe.models[model], ...args, model }
+		for (const key of ["width", "height", "steps", "guidance", "seed", "include_audio"])
+			if (settings[key] === undefined) throw new Error(`Video recipe requires ${key} for ${model}`)
+		for (const [key, value] of Object.entries(settings)) {
+			const property = schema[key]
+			if (!property) throw new Error(`Unsupported video option: ${key}`)
+			const { type, minimum, maximum, enum: choices } = property
+			if (["integer", "number"].includes(type)) {
+				if (
+					!Number.isFinite(value) ||
+					(type === "integer" && !Number.isSafeInteger(value)) ||
+					value < minimum ||
+					value > maximum
+				)
+					throw new Error(`Invalid ${key}`)
+			} else if (type === "array") {
+				if (
+					!Array.isArray(value) ||
+					value.some((v) => typeof v !== "string" || !v.trim()) ||
+					value.length > property.maxItems
+				)
+					throw new Error(`Invalid ${key}`)
+			} else if (type === "object") {
+				if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid ${key}`)
+			} else if (typeof value !== type || (type === "string" && !value.trim() && key !== "negative_prompt"))
+				throw new Error(`Invalid ${key}`)
+			if (choices && !choices.includes(value)) throw new Error(`Invalid ${key}`)
 		}
-		const startFrameOptions = JSON.parse(process.env.start_frame_options ?? "{}")
-		if (!startFrameOptions || typeof startFrameOptions !== "object" || Array.isArray(startFrameOptions))
-			throw new Error("start_frame_options must be a JSON object of image-generation inputs")
-		const request = {
-			args,
+		const wan = model === "wan-remix",
+			multiple = wan ? 16 : 32
+		for (const key of ["width", "height"])
+			if (settings[key] % multiple) throw new Error(`${key} must be a multiple of ${multiple}`)
+		for (const key of wan ? minimaxKeys : wanKeys)
+			if (args[key] !== undefined) throw new Error(`${key} requires ${wan ? "MiniMax" : "WAN"}`)
+		if (wan) {
+			if (settings.include_audio !== false) throw new Error("WAN has no audio output")
+			if (settings.steps < 2) throw new Error("WAN requires at least two steps")
+			const fps = settings.fps
+			const frames =
+				args.frames ??
+				(args.duration_seconds === undefined
+					? settings.frames
+					: Math.max(1, Math.round((args.duration_seconds * fps - 1) / 4) * 4 + 1))
+			if (!Number.isInteger(frames) || frames < 1 || frames > 16381 || frames % 4 !== 1)
+				throw new Error("WAN frames must be 4k+1")
+			settings.frames = frames
+			settings.duration_seconds = frames / fps
+			settings.switch_step ??= Math.floor(settings.steps / 2)
+			if (settings.switch_step >= settings.steps) throw new Error("Invalid switch_step")
+			if (settings.tile_overlap >= settings.tile_size || settings.temporal_overlap >= settings.temporal_size)
+				throw new Error("VAE overlap must be smaller than tile size")
+		} else {
+			const duration = settings.duration_seconds
+			if (duration < 1 || duration > 15 || Math.abs(duration * 24 - Math.round(duration * 24)) > 1e-6)
+				throw new Error("MiniMax duration must be 1-15 seconds in whole 24fps frames")
+			if (
+				["reference_images", "reference_videos", "reference_audios"].reduce(
+					(n, key) => n + (settings[key]?.length ?? 0),
+					0,
+				) > 12
+			)
+				throw new Error("MiniMax supports at most 12 reference files total")
+		}
+		const entities = args.entities ?? recipe.default_subjects
+		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
+			throw new Error("entities must be visual-identity subject names or []")
+		const requestedSeed = settings.seed
+		if (settings.seed === -1) settings.seed = randomInt(2147483648)
+		output("request.json", {
+			args: settings,
 			model,
 			entities: [...new Set(entities)],
-			start_frame_prompt: process.env.start_frame_prompt ?? prompt,
+			recipe,
+			recipe_sha256: createHash("sha256").update(source).digest("hex"),
+			requested_seed: requestedSeed,
+			start_frame_prompt: args.start_frame_prompt ?? args.prompt,
 			start_frame_options: {
-				width: Math.max(64, Math.ceil(effective.width / 32) * 32),
-				height: Math.max(64, Math.ceil(effective.height / 32) * 32),
-				...startFrameOptions,
+				width: Math.max(64, Math.ceil(settings.width / 32) * 32),
+				height: Math.max(64, Math.ceil(settings.height / 32) * 32),
+				...args.start_frame_options,
 			},
-		}
-		writeFileSync("request.json", JSON.stringify(request))
-		process.stdout.write(JSON.stringify(request))
+		})
 		break
 	}
 	case "compose": {
 		const request = JSON.parse(process.env.REQUEST)
 		const identities = JSON.parse(process.env.IDENTITIES)
+		const source = JSON.parse(process.env.VIDEO_SOURCE ?? "null")
+		const {
+			entities: _entities,
+			start_frame_prompt: _prompt,
+			start_frame_options: _options,
+			...args
+		} = request.args
+		if (process.env.START_FRAME) args.start_frame = process.env.START_FRAME
 		const hasVisualReference =
-			process.env.START_FRAME ||
-			request.args.start_frame ||
-			[request.args.reference_images, request.args.reference_videos].some((value) => value?.length)
+			args.start_frame || [args.reference_images, args.reference_videos].some((value) => value?.length)
 		if (!Array.isArray(identities) || identities.length !== (hasVisualReference ? 0 : request.entities.length))
 			throw new Error("Identity count differs from the frozen video request")
-		const args = {
-			...request.args,
+		const descriptions = identities.map((identity) => {
+			if (
+				typeof identity.subject !== "string" ||
+				!identity.subject.trim() ||
+				typeof identity.description !== "string" ||
+				!identity.description.trim()
+			)
+				throw new Error("Invalid text identity")
+			return identity.description
+		})
+		args.prompt = [...descriptions, args.prompt].join("\n\n")
+		const style =
+			request.model === "wan-remix" && ["generate_image", "edit_image"].includes(source?.tool)
+				? source.style
+				: null
+		const enabledStyle =
+			style &&
+			typeof style.id === "string" &&
+			style.id.trim() &&
+			style.id !== "none" &&
+			typeof style.trigger === "string" &&
+			style.trigger.trim() &&
+			Number.isFinite(style.strength) &&
+			style.strength > 0
+		const sourceStyle = enabledStyle
+			? { asset_id: source.asset_id, id: style.id, trigger: style.trigger.trim(), strength: style.strength }
+			: null
+		if (sourceStyle)
+			args.prompt = `${args.prompt
+				.split("\n")
+				.filter((line) => line.trim() !== sourceStyle.trigger)
+				.join("\n")
+				.trimEnd()}\n\n${sourceStyle.trigger}`
+		if (args.prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
+		args.provenance = {
 			identities,
-			...(process.env.START_FRAME ? { start_frame: process.env.START_FRAME } : {}),
+			video_recipe: request.recipe,
+			video_recipe_sha256: request.recipe_sha256,
+			requested_seed: request.requested_seed,
+			...(sourceStyle ? { start_frame_style: sourceStyle } : {}),
 		}
-		writeFileSync("generation-request.json", JSON.stringify(args))
-		process.stdout.write(JSON.stringify(args))
+		output("generation-request.json", { ...args, parameters: { ...args, entities: request.entities } })
 		break
 	}
 	default:

@@ -9,6 +9,15 @@ export function expandToolArguments(
 	context: string | PathExpansionContext,
 ): Record<string, unknown> {
 	if (name.startsWith("memory_")) return args
+	const mediaPlaybook =
+		name === "generate_video"
+			? "generate-clara-video"
+			: ["generate_image", "edit_image"].includes(name)
+				? "generate-clara-image"
+				: null
+	if (mediaPlaybook)
+		return expandToolArguments("run_playbook", { playbook_id: mediaPlaybook, inputs: args }, context)
+			.inputs as Record<string, unknown>
 	if (
 		name !== "run_playbook" ||
 		typeof args.playbook_id !== "string" ||

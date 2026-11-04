@@ -88,7 +88,9 @@ describe("shortcode execution through real tools and persisted chat", () => {
 			...snapshot.recipes,
 			{ recipe: validateRecipe("brand-new-element", definition), revision: "custom" },
 		]
-		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(expect.arrayContaining(["video", "brand-new-element"]))
+		expect(recipes.map(({ recipe }) => recipe.name)).toEqual(
+			expect.arrayContaining(["display", "brand-new-element"]),
+		)
 		input.toolExposure.setInlineActions!(recipes)
 		try {
 			for (const { recipe } of recipes) {

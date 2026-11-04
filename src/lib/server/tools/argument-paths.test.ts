@@ -15,6 +15,22 @@ describe("verbatim memory arguments", () => {
 		)
 	})
 
+	it.each(["generate_image", "edit_image", "generate_video"])(
+		"preserves scene text through the native %s entry point",
+		(name) => {
+			const args = {
+				prompt: literal,
+				...(name === "edit_image" ? { instruction: literal } : {}),
+				entities: ["~/subject"],
+				negative_prompt: literal,
+			}
+			const actual = expandToolArguments(name, args, "/tmp")
+			expect(actual.prompt).toBe(literal)
+			expect(actual.entities).toEqual(["~/subject"])
+			expect(actual.negative_prompt).toBe(literal)
+		},
+	)
+
 	it("leaves unknown playbooks on their existing path-expansion contract", () => {
 		for (const playbook_id of ["nonexistent"])
 			expect(expandToolArguments("run_playbook", { playbook_id, inputs: { prompt: "~/notes" } }, "/tmp")).toEqual(

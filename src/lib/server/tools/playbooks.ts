@@ -317,6 +317,6 @@ export async function executeToolPlaybook(
 	}
 	const result = output ? decodePlaybookResult(output) : null
 	if (!result)
-		throw new Error("Image playbook returned no structured result; inspect the existing run before repeating it")
+		throw new Error("Media playbook returned no structured result; inspect the existing run before repeating it")
 	return result
 }

@@ -11,7 +11,7 @@ import (
 const completionNotice = "_continue_chat_after_tool_result"
 
 var jobIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
-var jobPayloadPattern = regexp.MustCompile(`^(args|result|call-results|image-submission)\.json$|^iterations/\d+/(meta|result)\.json$`)
+var jobPayloadPattern = regexp.MustCompile(`^(args|result|call-results|image-submission|video-submission)\.json$|^iterations/\d+/(meta|result)\.json$`)
 
 type jobStorageError struct{ error }
 
