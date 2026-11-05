@@ -32,16 +32,24 @@ npm ci
 npm run dev
 ```
 
-[scripts/dev.mjs](../scripts/dev.mjs) watches Vite server builds, restarts
-`build/index.js`, and starts the web dev server on port 5174. Web `/api` traffic
-proxies to port 3000. This is an HTTP development process.
-Background work starts with HTTP, so use development-specific home/config/model
-services when you do not intend to use production state.
+[scripts/run.mjs](../scripts/run.mjs) starts the public Go host, one private Node
+Core, the Vite server-build watcher and the web dev server on port 5174. Web
+`/api` traffic still reaches port 3000. A rebuilt Go binary restarts only Go;
+a rebuilt `build/index.js` replaces only the legacy child. Repeated build events
+cannot launch two replacement execution owners. Unexpected child exits recover
+that child independently; stopping the launcher drains both children.
 
-`npm run build` type-checks/builds React, bundles `build/index.js`,
-then copies React assets into the build. `npm start` and `npm run server:start`
-start the standalone backend. `npm run web:preview` serves a
-web preview on port 4174 and still needs the backend on 3000.
+Background work remains in Node, so use disposable home/config/model services
+when development should not use installed state. The `backgroundServices: false`
+runtime option is for controlled fixtures and the native UI preview. Production's
+`--legacy-core` entry keeps background services enabled.
+
+`npm run build` builds the native packages and Go host, type-checks/builds React,
+bundles the legacy Node entry and copies its assets. `npm start` and
+`npm run server:start` launch the complete pair without watchers. The public
+address stays in `server.hostname`/`port`; private Node uses loopback
+`server.legacyPort`. `npm run web:preview` serves port 4174 and still needs the
+application pair on its configured ports.
 
 ## Verification commands
 
@@ -54,6 +62,7 @@ web preview on port 4174 and still needs the backend on 3000.
 - `npm run build`: production build and web type check.
 - `npm run test:e2e`: web build followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
+- `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown.
 - `npm run url-summarizer:check`: Rust tests for the summarizer.
 - `python3 -m unittest discover -s scripts/tests`: Python adapter tests.
 

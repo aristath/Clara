@@ -22,18 +22,20 @@ export interface StartClaraServerOptions {
 	port?: number
 	hostname?: string
 	log?: boolean
+	legacyProxyMode?: boolean
+	backgroundServices?: boolean
 }
 
 export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
-	const port = options.port ?? runtime.server.port
-	const hostname = options.hostname ?? runtime.server.hostname
+	const port = options.port ?? (options.legacyProxyMode ? runtime.server.legacyPort : runtime.server.port)
+	const hostname = options.hostname ?? (options.legacyProxyMode ? "127.0.0.1" : runtime.server.hostname)
 	let shuttingDown = false
 
 	const server = serve(
 		{
 			fetch: async (request, env) => {
 				if (shuttingDown) return new Response("Clara is shutting down", { status: 503 })
-				const appRequest = withLocalServiceRequestMarker(request, env)
+				const appRequest = withLocalServiceRequestMarker(request, env, options.legacyProxyMode)
 				try {
 					await enforceRequestBodyLimit(appRequest, env, requestBodySizeLimit(appRequest))
 				} catch (err) {
@@ -52,7 +54,8 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		},
 	)
 	const closeSockets = attachAppWebSockets(server)
-	startBackgroundServices(port)
+	const background = options.backgroundServices !== false
+	if (background) startBackgroundServices(options.legacyProxyMode ? runtime.server.port : port)
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {
@@ -73,7 +76,10 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 				const httpClosed = closeHttpServer()
 				// Close persistent SSE/stream connections as well as idle keep-alives.
 				if ("closeAllConnections" in server) server.closeAllConnections()
-				const results = await Promise.allSettled([stopBackgroundServices(), httpClosed])
+				const results = await Promise.allSettled([
+					background ? stopBackgroundServices() : Promise.resolve(),
+					httpClosed,
+				])
 				const errors = results.filter((result) => result.status === "rejected")
 				if (errors.length)
 					throw new AggregateError(

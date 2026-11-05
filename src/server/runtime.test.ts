@@ -17,8 +17,22 @@ vi.mock("./startup", () => ({
 }))
 
 import { requestBodySizeLimit, startClaraServer } from "./runtime"
+import { serve } from "@hono/node-server"
+import runtime from "../lib/server/core/runtime-config.ts"
 
 describe("Clara server runtime", () => {
+	it("keeps controlled fixtures and native UI previews out of background execution", async () => {
+		const handle = startClaraServer({ backgroundServices: false, port: 3212, log: false })
+		await handle.close()
+		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
+		expect(mocks.stopBackgroundServices).not.toHaveBeenCalled()
+	})
+	it("keeps the private bind separate from the public mobile-proxy target", async () => {
+		const handle = startClaraServer({ legacyProxyMode: true, port: 3212, log: false })
+		expect(vi.mocked(serve).mock.calls.at(-1)?.[0]).toMatchObject({ port: 3212, hostname: "127.0.0.1" })
+		expect(mocks.startBackgroundServices).toHaveBeenCalledWith(runtime.server.port)
+		await handle.close()
+	})
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.stopBackgroundServices.mockResolvedValue()

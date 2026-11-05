@@ -1,16 +1,22 @@
 # Architecture
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
-Clara Core is a TypeScript modular monolith. It owns assistant execution and durable
-personal data; clients share the same contracts. Local inference and auxiliary
-services have separate process lifecycles.
+Clara Core has a [Go application host](../packages/core) and one temporary private
+Node execution Core. Go owns the public listener and connection lifecycle; Node
+retains application execution, authenticated domain APIs and the existing native
+store owners during M1. Clients share the same contracts. Inference and auxiliary
+services keep their separate process lifecycles.
 
 ## Runtime entry points
 
-- [src/server/index.ts](../src/server/index.ts) starts the standalone HTTP server.
+- [Go entry](../packages/core/cmd/core/main.go) starts the public HTTP/stream/WebSocket host.
+  Its [legacy handler](../packages/core/proxy.go) preserves the Node interface and
+  authenticates peer locality independently of application service/profile auth.
+- [src/server/index.ts](../src/server/index.ts) runs with `--legacy-core` on private
+  loopback `server.legacyPort`. It remains the single execution owner.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
-- [runtime.ts](../src/server/runtime.ts) owns HTTP binding, body limits, admission shutdown,
+- [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
   and closure of persistent connections before awaiting service cleanup.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
@@ -23,13 +29,17 @@ services have separate process lifecycles.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
   HTTP handlers, and serves React under `/app/`.
 
-`npm start` and `npm run server:start` run the same backend, including background
-runtime work. [clara.service](../systemd/clara.service) runs it inside the `clara`
-toolbox without a terminal or graphical-session dependency. See [operations](operations.md).
+`npm start` and `npm run server:start` use the same [launcher](../scripts/run.mjs)
+for Go and private Node, recovering each child independently. Production uses
+[clara.service](../systemd/clara.service) for the native Go process and
+[clara-legacy-core.service](../systemd/clara-legacy-core.service) for Node inside
+the toolbox. A Go-only restart leaves Node jobs and leases alive. Full application
+releases coordinate both units. See [operations](operations.md) and the
+[host handoff](go-host-handoff.md).
 
 ## Modules and ownership
 
-- [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
+- [legacy core adapters](../src/lib/server/core): paths, file facades, settings, authentication, profiles,
   profile-owned file identities, and agent busy state.
   [Go identity](../packages/identity) owns SOUL/USER revision rules and delegates
   filesystem operations to the shared [storage package](../packages/storage).

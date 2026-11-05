@@ -1,3 +1,4 @@
+import { startTestGoHost } from "./test-go-host"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,9 +14,12 @@ let closeSockets: () => void
 const upstream = new Set<Socket>()
 const received: string[][] = []
 const password = "e2e-private-password"
+let front: Awaited<ReturnType<typeof startTestGoHost>>
+
 beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-desktop-e2e-"))
 	mkdirSync(join(directory, "shared"))
+	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	gateway = createServer((socket) => {
 		upstream.add(socket)
 		socket.on("close", () => upstream.delete(socket))
@@ -73,13 +77,23 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	const { createApp } = await import("./app")
+	const { withLocalServiceRequestMarker } = await import("./local-service-request")
 	const { serve } = await import("@hono/node-server")
 	const { attachAppWebSockets } = await import("./app-websockets")
+	const application = createApp()
 	const httpPort = await new Promise<number>((resolve) => {
-		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(
+			{
+				fetch: (request, env) => application.fetch(withLocalServiceRequestMarker(request, env, true)),
+				port: 0,
+				hostname: "127.0.0.1",
+			},
+			(info) => resolve(info.port),
+		)
 		closeSockets = attachAppWebSockets(server)
 	})
-	baseURL = `http://127.0.0.1:${httpPort}`
+	front = await startTestGoHost(httpPort, directory)
+	baseURL = front.url
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -87,6 +101,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
+	await front?.close()
 	closeSockets?.()
 	for (const socket of upstream) socket.destroy()
 	await Promise.all([

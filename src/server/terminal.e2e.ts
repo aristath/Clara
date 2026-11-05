@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { startTestGoHost } from "./test-go-host"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -9,8 +10,12 @@ import { WebSocket } from "ws"
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 let closeTerminals: () => void
 
+let front: Awaited<ReturnType<typeof startTestGoHost>>
+
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-terminal-"))
+	mkdirSync(join(root, "shared"))
+	writeFileSync(join(root, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -22,14 +27,23 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
 	const { createApp } = await import("./app")
+	const { withLocalServiceRequestMarker } = await import("./local-service-request")
 	const { serve } = await import("@hono/node-server")
 	const { attachAppWebSockets: attachTerminalServer } = await import("./app-websockets")
 	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(
+			{
+				fetch: (request, env) => app.fetch(withLocalServiceRequestMarker(request, env, true)),
+				port: 0,
+				hostname: "127.0.0.1",
+			},
+			(info) => resolve(info.port),
+		)
 		closeTerminals = attachTerminalServer(server)
 	})
-	baseURL = `http://127.0.0.1:${port}`
+	front = await startTestGoHost(port, root)
+	baseURL = front.url
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -40,6 +54,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
+	await front?.close()
 	closeTerminals?.()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	rmSync(root, { recursive: true, force: true })
