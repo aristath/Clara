@@ -78,10 +78,16 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		const john = await call("user-1", "save_entity", { name: "John", type: "person" })
 		const userOne = await call("user-1", "save_memory", {
 			text: "A coffee with John",
-			entities: [{ id: john.id, relation: "with" }],
+			relations: [{ type: "related_to", target: john.id }],
 		})
-		const story = await call("user-1", "save_story", { title: "Coffee story", members: [userOne.id] })
-		const userTwo = await call("user-2", "save_memory", { text: "Mary's coffee with John", entities: ["John"] })
+		const story = await call("user-1", "save_story", {
+			title: "Coffee story",
+			relations: [{ type: "related_to", target: userOne.id }],
+		})
+		const userTwo = await call("user-2", "save_memory", {
+			text: "Mary's coffee with John",
+			relations: [{ type: "related_to", target: "John" }],
+		})
 		const userOneView = await call("user-1", "search_memory", {})
 		expect(userOneView.matches).toHaveLength(3)
 		expect(userOneView.matches.some((match) => match.id === userTwo.id)).toBe(false)
@@ -102,6 +108,16 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 			text: "Mary's coffee with John",
 		})
 		expect(await call("user-2", "compose_story", { id: story.id })).toMatchObject({ user: "user-1" })
+		// Updating from another profile must not move a memory or story between collections.
+		expect(await call("user-1", "save_memory", { id: userTwo.id, append: "Another detail." })).toMatchObject({
+			user: "user-2",
+		})
+		expect(await call("user-2", "save_story", { id: story.id, append: "An introduction." })).toMatchObject({
+			user: "user-1",
+		})
+		expect(
+			await call("user-1", "save_memory", { id: userTwo.id, user: "clara", append: "Reviewed ownership change." }),
+		).toMatchObject({ user: "clara" })
 		expect(saved.memoryStore).toEqual(original.memoryStore)
 	} finally {
 		await lease?.release()

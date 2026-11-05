@@ -510,7 +510,7 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 				if obj(s).Get("name") == handle.Get("name") {
 					text := str(handle.Get("instructions"))
 					if handle.Get("name") == "songya" {
-						text += "\n\nClara supplies user " + quote(str(q.Get("userId"))) + " automatically. Omit user to use the current user."
+						text += "\n\nClara supplies user " + quote(str(q.Get("userId"))) + " automatically for queries and new records. Updates preserve ownership unless user is supplied."
 					}
 					instructions = append(instructions, New("server", handle.Get("name"), "text", text))
 					break

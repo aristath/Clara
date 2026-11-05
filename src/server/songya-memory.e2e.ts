@@ -91,8 +91,13 @@ beforeAll(async () => {
 			headers: { "Idempotency-Key": text },
 			data: {
 				text,
-				time: "Around college",
-				entities: [{ name: "Alex", type: "person", description: "A cello player" }],
+				time: { date: null, earliest: "2000-01-01", latest: "2004-12-31" },
+				relations: [
+					{
+						type: "related_to",
+						target: { kind: "entities", name: "Alex", type: "person", description: "A cello player" },
+					},
+				],
 				...(user ? { user } : {}),
 			},
 		})
@@ -158,7 +163,8 @@ it("prepares actual injected context with Songya IDs, both agreed owners, no leg
 	expect(text).toContain("I loved the cello performance")
 	expect(text).not.toContain("MARY_ONLY")
 	expect(text).toContain("joyful afterwards")
-	expect(text).toContain("Long-term memory uses Songya")
+	expect(text).not.toContain("original_accounts")
+	expect(text).toContain("Songya holds lasting memories across conversations")
 	const tools = (await json<{ tools: { name: string }[] }>(await context.request.get("/api/tools"))).tools
 	expect(tools.some((t) => t.name.startsWith("mcp__songya__"))).toBe(true)
 	expect(tools.some((t) => /^memory_(create|read|update|delete|list|search|graph|vocabulary)$/.test(t.name))).toBe(

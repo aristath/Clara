@@ -19,7 +19,9 @@ path retains the registered store. Restart Core to load the registration.
 
 Songya’s stdio MCP owns the active memory-writing tools. Clara forwards the stable
 invocation identity and supplies the current user when omitted. Explicit users
-and `user:"all"` remain available. Structured results retain receipts and diagnostics.
+and `user:"all"` remain available. Structured results retain receipts and diagnostics. All connections use structural
+relations; event time has nullable date/earliest/latest fields. Story relations own
+reading order. The bridge forwards this representation without another schema.
 
 The read bridge takes JSON requests for `configuration`, `list`, `read`, `stats` or `recall`.
 A recall batch contains individual `{text,limit}` queries and explicit owners.

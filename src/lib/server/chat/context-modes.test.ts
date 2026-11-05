@@ -61,7 +61,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			expect(runtime).toContain(marker)
 		}
 		expect(text).not.toContain("TAXONOMY_MARKER")
-		expect(text).toContain("Long-term memory uses Songya")
+		expect(text).toContain("Songya holds lasting memories across conversations")
 		expect(text.includes("INNER_MARKER")).toBe(mode === "subconscious")
 		expect(text.includes("USER_MARKER")).toBe(mode === "chat")
 		if (mode !== "chat") {

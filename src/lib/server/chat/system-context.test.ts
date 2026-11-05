@@ -204,7 +204,7 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 				workingMemory: "PRIVATE_NOTE_MARKER",
 			})
 			expect(frame.render()).not.toContain("Things I wanted to remember")
-			expect(frame.render()).not.toContain("File-based conversation memory")
+			expect(frame.render()).not.toContain("The conversation note holds")
 			expect(frame.runtime!()).not.toContain("PRIVATE_NOTE_MARKER")
 			expect(frame.runtime!()).not.toContain("Shared TODO reminders")
 			expect(todo).not.toHaveBeenCalled()
@@ -228,7 +228,7 @@ it("keeps note guidance available to a permitted scoped tool request even withou
 	const input = { kind: "tool" as const, settings, workspace: "/tmp", exposure }
 	const empty = await prepareSystemContext({ ...input, workingMemory: "" })
 	const filled = await prepareSystemContext({ ...input, workingMemory: "TOOL_NOTE_MARKER" })
-	expect(empty.render()).toContain("File-based conversation memory")
+	expect(empty.render()).toContain("The conversation note holds")
 	expect(empty.render()).not.toContain("Things I wanted to remember")
 	expect(empty.render()).not.toContain("# Events")
 	expect(filled.render()).toBe(empty.render())

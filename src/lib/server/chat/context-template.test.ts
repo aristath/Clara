@@ -268,7 +268,7 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 		])
 			expect(emptyRuntime).toContain(notice)
 		const tool = template.render({ ...populated, IS_CHAT: false, TODOS_AVAILABLE: false, EVENTS_AVAILABLE: false })
-		expect(tool).toContain(file === "CONTEXT.md" ? "File-based conversation memory" : "This note reloads")
+		expect(tool).toContain(file === "CONTEXT.md" ? "The conversation note holds" : "My conversation note holds")
 		expect(template.render({ ...populated, IS_CHAT: false }, "runtime")).toContain("NOTE_VALUE")
 	},
 )

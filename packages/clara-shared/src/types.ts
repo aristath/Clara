@@ -1181,7 +1181,7 @@ export interface SongyaRecord {
 	title: string
 	body: string
 	context?: string
-	time: { description?: string; earliest?: string; latest?: string }
+	time: { date: string | null; earliest: string | null; latest: string | null }
 	relations?: { type: string; target: string }[]
 	redirects?: string[]
 }

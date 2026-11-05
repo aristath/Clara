@@ -108,7 +108,9 @@ async function save(text: string, user?: string, key = text) {
 			{
 				text,
 				...(user ? { user } : {}),
-				entities: [{ name: "Alex", description: "A cello player", relation: "about" }],
+				relations: [
+					{ type: "related_to", target: { kind: "entities", name: "Alex", description: "A cello player" } },
+				],
 			},
 			key,
 		),

@@ -29,8 +29,8 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		) as { instructions: { text: string }[] }
 		expect(userTwo.instructions[0].text).toContain('Clara supplies user "user-2" automatically')
 		expect(userTwo.instructions[0].text).not.toContain('Clara supplies user "user-1" automatically')
-		expect(guide).toContain("Entity descriptions briefly identify")
-		expect(guide).toContain("preferences and history")
+		expect(guide).toContain("Entities briefly identify")
+		expect(guide).toContain("events, experiences, facts and preferences")
 		const tools = exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function] : []))
 		for (const name of ["save_memory", "save_entity", "save_topic", "save_story", "organize_memory"]) {
 			const tool = tools.find((tool) => tool.name === `mcp__songya__${name}`)!
@@ -47,15 +47,13 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 			expect(envelope.status).toBe("ok")
 			return envelope.data
 		}
-		const saved = decode<{ status: string; id: string; entities: { id: string; name: string }[] }>(
+		const saved = decode<{ status: string; id: string; relations: { target: string; name: string }[] }>(
 			await runWithUserContext("user-1", () => exposure.execute("mcp__songya__save_memory", example)),
 		)
 		expect(saved.status).toBe("committed")
-		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["Alex Morgan", "Cedar Café", "Sam Lee"])
+		expect(saved.relations.map((entity) => entity.name).sort()).toEqual(["Alex", "Cedar Café", "Sam"])
 		const recall = decode<{ text: string; truncated: boolean }>(
-			await runWithUserContext("user-1", () =>
-				exposure.execute("mcp__songya__recall_memory", { text: "Alex Morgan" }),
-			),
+			await runWithUserContext("user-1", () => exposure.execute("mcp__songya__recall_memory", { text: "Alex" })),
 		)
 		expect(recall.text).toContain(example.text)
 		expect(recall.text).toContain(saved.id)
@@ -66,14 +64,14 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 			await exposure.execute("mcp__songya__read_memory", { id: saved.id, view: "source" }),
 		)
 		expect(read.text).toContain("user: user-1")
-		for (const entity of saved.entities) expect(read.text).toContain(entity.id)
+		for (const entity of saved.relations) expect(read.text).toContain(entity.target)
 		expect(read.text).toContain(example.text)
 		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
 
 		// Retries use Clara's invocation metadata; the model never supplies a key.
 		const capture = (invocationId: string) =>
 			runWithUserContext("user-1", async () =>
-				decode<{ id: string; entities: { id: string }[] }>(
+				decode<{ id: string; relations: { target: string }[] }>(
 					await callMCPToolByRawName(
 						lease.handles()[0],
 						"save_memory",
@@ -89,8 +87,8 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		const next = await capture("run:next")
 		expect(retry.id).toBe(first.id)
 		expect(next.id).not.toBe(first.id)
-		expect(retry.entities).toEqual(first.entities)
-		expect(next.entities).toEqual(first.entities)
+		expect(retry.relations).toEqual(first.relations)
+		expect(next.relations).toEqual(first.relations)
 	} finally {
 		await lease.release()
 		await shutdownPool()

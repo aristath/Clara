@@ -549,7 +549,7 @@
 				"group": "mcp:songya"
 			}
 		],
-		"valueHash": "731b65367f08e6414dc44adc2de615a05079740d8f7925517e734f9ddd8ed3d4"
+		"valueHash": "5a2c4706a20f93df19c5225653dbcbe3598094d2d2ea02bf0b901916dd86d2a3"
 	},
 	{
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
