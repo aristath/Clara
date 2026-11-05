@@ -70,17 +70,25 @@ function error(reply: Reply<unknown>): Error {
 		retryable: reply.retryable,
 	})
 }
+/** Other native owners retain auth observations through this owner. */
+export function authenticationObservation(): OwnerState | undefined {
+	return owners.get(ownerKey({ root: CLARA_DIR }))
+}
+export function retainAuthenticationObservation(
+	state: OwnerState,
+	input: Record<string, unknown> = { root: CLARA_DIR },
+): void {
+	const key = ownerKey(input),
+		previous = owners.get(key)
+	owners.set(key, {
+		directory: previous?.directory ?? state.directory,
+		securityKnown: previous?.securityKnown === true || state.securityKnown === true,
+		profilesKnown: previous?.profilesKnown === true || state.profilesKnown === true,
+	})
+}
 function report(reply: Reply<unknown>, input: Record<string, unknown>) {
 	if (input.op === "mobile") applyMobile(reply.mobile)
-	if (reply.state) {
-		const key = ownerKey(input),
-			previous = owners.get(key)
-		owners.set(key, {
-			directory: previous?.directory ?? reply.state.directory,
-			securityKnown: previous?.securityKnown === true || reply.state.securityKnown === true,
-			profilesKnown: previous?.profilesKnown === true || reply.state.profilesKnown === true,
-		})
-	}
+	if (reply.state) retainAuthenticationObservation(reply.state, input)
 	if (reply.confirm) {
 		const { root, sharedRoot, usersRoot, defaultUser } = input
 		const key = JSON.stringify([resolve((sharedRoot as string) ?? join(root as string, "shared")), "confirm"])

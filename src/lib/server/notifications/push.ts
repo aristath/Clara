@@ -1,11 +1,11 @@
-import { persistConversationState } from "../chat/state-engine"
-import { FileChatStore, chatsDirectory } from "../chat/file-store"
+import { chatsDirectory } from "../chat/file-store"
 import { loadProfiles, userDataDir } from "../core/users"
 import { getAppHandle } from "../core/app-store"
 import { authenticatedDeviceBinding } from "../mobile/access"
 import type { Cookies } from "../http-kit"
-import { pushStore, notificationQuery, type PushStore, type PushSubscription } from "./push-store"
-import { firebaseReady, sendFirebasePush } from "./firebase"
+import { pushStore, notificationQuery, type PushSubscription } from "./push-store"
+import { wakePushDelivery } from "./runtime"
+export { startPushDelivery, stopPushDelivery } from "./runtime"
 
 function bindingFacts(cookies: Cookies) {
 	const device = authenticatedDeviceBinding(cookies)
@@ -30,7 +30,7 @@ export async function registerPush(
 		profiles,
 		chatDirectory: chatsDirectory(userId),
 	})
-	kickPushDelivery()
+	wakePushDelivery()
 	return subscription
 }
 export function removePush(userId: string, id: string, cookies: Cookies): void {
@@ -61,93 +61,4 @@ export function pushSubscriptionActive(
 		now: Date.now(),
 		devices: deviceFacts(subscription?.deviceId),
 	})
-}
-export async function deliverPush(
-	store: PushStore,
-	files: FileChatStore,
-	send = sendFirebasePush,
-	now = Date.now(),
-): Promise<void> {
-	const plan = store.query<{
-		deliveries: { subscription: PushSubscription; messageIds: number[] }[]
-		damaged: number
-	}>("pending", { chatDirectory: files.directory, now })
-	if (plan.damaged) console.warn("Push delivery skipped damaged subscriptions; their saved records were preserved.")
-	for (const delivery of plan.deliveries) {
-		for (const messageId of delivery.messageIds) {
-			const subscription = store.query<PushSubscription | null>("next", {
-				subscription: delivery.subscription,
-				messageId,
-				userId: files.userId,
-				now,
-				devices: deviceFacts(delivery.subscription.deviceId),
-				activeAt: Date.now(),
-			})
-			if (!subscription) continue
-			let code: string | undefined
-			try {
-				await send(subscription, messageId)
-			} catch (cause) {
-				code =
-					typeof (cause as { code?: unknown })?.code === "string"
-						? (cause as { code: string }).code
-						: "push-delivery-failed"
-			}
-			// Local publication is deliberately outside the provider catch. Retrying an
-			// acknowledgement must never turn an accepted send into another send.
-			await persistConversationState(() => store.query("settle", { subscription, messageId, code, now }))
-			if (code !== undefined) break
-		}
-	}
-}
-
-let timer: ReturnType<typeof setTimeout> | undefined
-let scanning: Promise<void> | undefined
-const deliveries = new Map<string, Promise<void>>()
-let started = false
-export function startPushDelivery(): void {
-	if (started) return
-	started = true
-	kickPushDelivery()
-}
-function kickPushDelivery(): void {
-	if (!started || scanning) return
-	clearTimeout(timer)
-	timer = setTimeout(() => {
-		scanning = (async () => {
-			if (!firebaseReady()) return
-			for (const profile of await loadProfiles()) {
-				if (!started) break
-				if (deliveries.has(profile.id)) continue
-				const work = deliverPush(
-					pushStore(profile.id),
-					new FileChatStore(chatsDirectory(profile.id), profile.id),
-				)
-					.catch(() =>
-						console.warn(
-							"Push delivery deferred for profile",
-							profile.id,
-							"Check its push.json and Notifications conversation.",
-						),
-					)
-					.finally(() => deliveries.delete(profile.id))
-				deliveries.set(profile.id, work)
-			}
-		})()
-			.catch(() => console.warn("Push delivery deferred; profile storage is unavailable."))
-			.finally(() => {
-				scanning = undefined
-				if (started) {
-					timer = setTimeout(kickPushDelivery, 15000)
-					timer.unref()
-				}
-			})
-	}, 0)
-	timer.unref()
-}
-export async function stopPushDelivery(): Promise<void> {
-	started = false
-	clearTimeout(timer)
-	await scanning
-	await Promise.all(deliveries.values())
 }
