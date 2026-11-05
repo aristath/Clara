@@ -154,6 +154,39 @@ async function search(name: string) {
 }
 
 describe("media library", () => {
+	it("waits for the current search before selecting a page", async () => {
+		let release!: () => void
+		const ready = new Promise<void>((resolve) => {
+			release = resolve
+		})
+		await page.route("**/api/media?**", async (route) => {
+			if (new URL(route.request().url()).searchParams.get("search") === photo.filename) await ready
+			await route.continue()
+		})
+		const requested = page.waitForRequest(
+			(request) =>
+				new URL(request.url()).pathname === "/api/media" &&
+				new URL(request.url()).searchParams.get("search") === photo.filename,
+		)
+		await page.getByLabel("Search media").fill(photo.filename)
+		const selecting = page.getByLabel("Select this page", { exact: true }).check()
+		try {
+			await requested
+			expect(
+				await page
+					.getByRole("status")
+					.filter({ hasText: /\d+ selected/ })
+					.count(),
+			).toBe(0)
+			release()
+			await selecting
+			await page.getByRole("status").filter({ hasText: "1 selected" }).waitFor()
+		} finally {
+			release()
+			await selecting.catch(() => undefined)
+			await page.unroute("**/api/media?**")
+		}
+	})
 	it("keeps selected files across pages and clears them when changing filters", async () => {
 		const firstPage = (await (
 			await context.request.get("/api/media?search=archive-&limit=48")
