@@ -105,20 +105,10 @@ In another terminal, start the local API from the repository root:
 npm run ui:core
 ```
 
-Memory recall uses Clara's existing BGE service through a local SSH forward:
+Memory administration belongs to Songya. The Memories link opens the current
+browser hostname on port 8664. Songya supplies storage and embedding configuration;
+Clara's Memory settings control the six recall policy fields.
 
-```sh
-ssh -N -L 127.0.0.1:18200:127.0.0.1:18200 clara.local
-```
-
-Keep that connection open while developing. For automatic reconnection during a
-development session, run the tunnel under the user service manager instead:
-
-```sh
-systemd-run --user --unit=clara-ui-embeddings --property=Restart=on-failure --property=RestartSec=3 ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:18200:127.0.0.1:18200 clara.local
-```
-
-The forward does not change the production service or copy production data.
 Core uses the workstation's configured model through its local inference router;
 the selected model must have its weights available. A healthy model catalogue
 alone does not prove that a particular model can answer a request.
@@ -135,6 +125,15 @@ startup remains unchanged. Restart this command after editing backend code.
 including streaming responses and WebSocket upgrades, are proxied to Core on
 port 3000. Cookies and the browser's original Host and Origin are preserved.
 Core keeps ownership of authentication, permissions, application data, and jobs.
+
+The native host reuses Core's shared proxy and upgrade-aware server lifecycle.
+It reads the existing `~/.clara/shared/service-auth.json` credential for verified
+local assertions; missing credentials leave those assertions disabled. Isolated
+fixtures supply their own `serviceAuthPath` in `config.json`. The private Node
+preview runs in legacy proxy mode and remains the sole execution/store owner.
+Shutdown closes upgraded connections before draining HTTP requests. Paired-phone
+requests retain the advisory expected-user guard while privileged service/proxy
+headers continue to be stripped.
 
 `ui:dev` starts only the UI server. It does not start Core or its background
 workers, load models, or connect to the production instance. Chat requests start

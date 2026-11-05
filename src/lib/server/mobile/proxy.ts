@@ -1,3 +1,4 @@
+import { EXPECTED_USER_HEADER } from "../../../../packages/clara-shared/src/client"
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http"
 import type { Socket } from "node:net"
 import { createRequestCookies } from "../../../server/cookies"
@@ -24,7 +25,7 @@ function headers(request: IncomingMessage, host: string) {
 			key === "connection" ||
 			key === "upgrade" ||
 			key === "transfer-encoding" ||
-			key.startsWith("x-clara-") ||
+			(key.startsWith("x-clara-") && key !== EXPECTED_USER_HEADER.toLowerCase()) ||
 			key.startsWith("x-forwarded-") ||
 			key === "forwarded"
 		)

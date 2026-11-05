@@ -51,7 +51,10 @@ beforeAll(async () => {
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
 	page = await context.newPage()
 	page.setDefaultTimeout(10000)
-	nativeUI = await nativeFixture({ coreBaseUrl: baseURL })
+	nativeUI = await nativeFixture({
+		coreBaseUrl: `http://127.0.0.1:${port}`,
+		serviceAuthPath: join(root, "shared/service-auth.json"),
+	})
 	nativeContext = await nativeUI.browser.newContext({
 		baseURL: `http://127.0.0.1:${nativeUI.port}`,
 		viewport: { width: 390, height: 844 },

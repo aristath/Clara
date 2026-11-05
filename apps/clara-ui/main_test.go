@@ -2,8 +2,10 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +15,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	corehost "github.com/aristath/Clara/packages/core"
 )
 
 func coreURL(raw string) *url.URL { u, _ := url.Parse(raw); return u }
@@ -20,7 +24,7 @@ func coreURL(raw string) *url.URL { u, _ := url.Parse(raw); return u }
 func TestPagesWithoutCore(t *testing.T) {
 	backend := httptest.NewServer(http.NotFoundHandler())
 	backend.Close()
-	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"))
+	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"), "")
 	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -44,7 +48,7 @@ func TestPagesWithoutCore(t *testing.T) {
 
 func TestNotificationWorkerAndExistingConversationLinks(t *testing.T) {
 	assets := fstest.MapFS{"generated/firebase-messaging-sw.min.js": {Data: []byte("self.workerReady = true")}}
-	handler := newHandler(coreURL("http://127.0.0.1:1"), assets, os.DirFS("templates"))
+	handler := newHandler(coreURL("http://127.0.0.1:1"), assets, os.DirFS("templates"), "")
 	worker := httptest.NewRecorder()
 	handler.ServeHTTP(worker, httptest.NewRequest("GET", "/generated/firebase-messaging-sw.min.js", nil))
 	if worker.Code != 200 || worker.Header().Get("Service-Worker-Allowed") != "/" || worker.Header().Get("Cache-Control") != "no-store" {
@@ -58,7 +62,7 @@ func TestNotificationWorkerAndExistingConversationLinks(t *testing.T) {
 }
 
 func TestLegacyNavigationKeepsDestinationsAndQueries(t *testing.T) {
-	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS("templates"))
+	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS("templates"), "")
 	for source, target := range map[string]string{
 		"/sessions": "/chat", "/archive?session=saved": "/chat?session=saved", "/artifacts?kind=image": "/media?kind=image",
 		"/app": "/chat", "/app/": "/chat", "/app/calendar": "/calendar", "/app/todos?filter=active": "/todos?filter=active",
@@ -98,7 +102,7 @@ func TestTemplateEditsAndRecovery(t *testing.T) {
 	}
 	write("components/composer.html", `{{define "composer"}}{{end}}`)
 	write("pages/chat.html", `{{define "content"}}First{{end}}`)
-	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS(dir))
+	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS(dir), "")
 	check := func(want string, code int) {
 		t.Helper()
 		r := httptest.NewRecorder()
@@ -127,7 +131,7 @@ func TestProxyPreservesRequestAndResponse(t *testing.T) {
 		_, _ = io.WriteString(w, "saved")
 	}))
 	defer backend.Close()
-	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"))
+	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"), "")
 	request := httptest.NewRequest("POST", "http://localhost:3001/api/test?q=yes", strings.NewReader("payload"))
 	request.Header.Set("Origin", "http://localhost:3001")
 	request.Header.Set("Cookie", "session=example")
@@ -151,7 +155,7 @@ func TestProxyStreams(t *testing.T) {
 	}))
 	defer backend.Close()
 	defer close(release)
-	front := httptest.NewServer(newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates")))
+	front := httptest.NewServer(newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"), ""))
 	defer front.Close()
 	client := &http.Client{Timeout: 2 * time.Second}
 	response, err := client.Get(front.URL + "/api/events")
@@ -162,5 +166,59 @@ func TestProxyStreams(t *testing.T) {
 	line, err := bufio.NewReader(response.Body).ReadString('\n')
 	if err != nil || line != "data: ready\n" {
 		t.Fatalf("stream not flushed: %q %v", line, err)
+	}
+}
+
+// The native host must compose the same upgrade-aware lifecycle as the public Core.
+func TestNativeHostShutdownClosesUpgradedConnection(t *testing.T) {
+	upstreamClosed := make(chan struct{})
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connection, buffer, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer connection.Close()
+		_, _ = buffer.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+		_ = buffer.Flush()
+		_, _ = io.Copy(io.Discard, connection)
+		close(upstreamClosed)
+	}))
+	defer backend.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := corehost.NewServer(listener.Addr().String(), newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"), ""))
+	defer server.Close()
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	connection, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	_ = connection.SetDeadline(time.Now().Add(3 * time.Second))
+	_, _ = fmt.Fprintf(connection, "GET /api/terminal/ws HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n", listener.Addr())
+	reader := bufio.NewReader(connection)
+	response, err := http.ReadResponse(reader, nil)
+	if err != nil || response.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade failed: %v %v", response, err)
+	}
+	deadline, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := server.Shutdown(deadline); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.ReadByte(); err != io.EOF {
+		t.Fatalf("upgraded connection remained open: %v", err)
+	}
+	select {
+	case <-upstreamClosed:
+	case <-deadline.Done():
+		t.Fatal("private upgraded connection remained open")
+	}
+	if err := <-served; err != http.ErrServerClosed {
+		t.Fatalf("unexpected server exit: %v", err)
 	}
 }
