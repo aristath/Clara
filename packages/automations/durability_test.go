@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testRuleID = "11111111-1111-4111-8111-111111111111"
@@ -23,6 +24,142 @@ func request(t *testing.T, e *Engine, root, op string, fields ...any) any {
 }
 func seed(t *testing.T, e *Engine, root string) *Object {
 	return obj(request(t, e, root, "ruleCreate", "input", newObject("id", testRuleID, "name", "Observe", "trigger", newObject("kind", "clara", "eventTypes", []any{"chat.finished"}), "action", newObject("kind", "record"), "authority", "observation"), "now", 1000))
+}
+
+func TestEstablishedStorageCannotDisappearIntoAnEmptySnapshot(t *testing.T) {
+	for _, missing := range []string{"root", "guard", "collection", "record"} {
+		t.Run(missing, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "automations")
+			e := NewEngine()
+			defer e.Close()
+			seed(t, e, root)
+			request(t, e, root, "ruleList")
+			path := root
+			switch missing {
+			case "guard":
+				path = filepath.Join(root, "initialized")
+			case "collection":
+				path = filepath.Join(root, "rules")
+			case "record":
+				path = filepath.Join(root, relativeRecord("rules", testRuleID))
+			}
+			backup := path + "-unavailable"
+			if err := os.Rename(path, backup); err != nil {
+				t.Fatal(err)
+			}
+			restored := false
+			defer func() {
+				if !restored {
+					_ = os.Rename(backup, path)
+				}
+			}()
+			if value, err := e.Run(newObject("directory", root, "op", "ruleList")); err == nil {
+				t.Fatalf("Unavailable %s became a snapshot: %v", missing, value)
+			}
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("Read recreated unavailable storage: %v", err)
+			}
+			if err := os.Rename(backup, path); err != nil {
+				t.Fatal(err)
+			}
+			restored = true
+			rows := arr(request(t, e, root, "ruleList"))
+			if len(rows) != 1 || obj(rows[0]).Get("id") != testRuleID {
+				t.Fatalf("Restored rule was lost: %v", rows)
+			}
+		})
+	}
+	t.Run("cached empty collection", func(t *testing.T) {
+		root := t.TempDir()
+		e := NewEngine()
+		defer e.Close()
+		request(t, e, root, "ruleList")
+		path := filepath.Join(root, "rules")
+		if err := os.Rename(path, path+"-unavailable"); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Rename(path+"-unavailable", path)
+		if value, err := e.Run(newObject("directory", root, "op", "ruleList")); err == nil {
+			t.Fatalf("Unavailable empty collection was accepted: %v", value)
+		}
+	})
+}
+
+func TestReplacementOwnerDoesNotInitializeMissingEstablishedStorage(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "automations")
+	e := NewEngine()
+	seed(t, e, root)
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(root, root+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+	next := NewEngine()
+	defer next.Close()
+	if _, err := next.Run(newObject("directory", root, "established", true, "op", "filesEnsure")); err == nil {
+		t.Fatal("Missing established storage was initialized")
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Unavailable root was recreated: %v", err)
+	}
+	if err := os.Rename(root+"-offline", root); err != nil {
+		t.Fatal(err)
+	}
+	value, err := next.Run(newObject("directory", root, "established", true, "op", "ruleGet", "id", testRuleID))
+	if err != nil || obj(value).Get("id") != testRuleID {
+		t.Fatalf("Established storage did not recover: %v %v", value, err)
+	}
+}
+
+func TestDamagedRuleInventoryDefersEvaluationAndRecovers(t *testing.T) {
+	root := t.TempDir()
+	previous := NewEngine()
+	seed(t, previous, root)
+	if err := previous.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, relativeRecord("rules", testRuleID), "meta.json")
+	intact, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte("unreadable metadata"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	defer e.Close()
+	event := newObject("id", "retained", "kind", "clara", "occurredAt", 1000, "payload", newObject("eventType", "chat.finished"))
+	for _, q := range []*Object{
+		newObject("op", "evaluationPlan", "event", event),
+		newObject("op", "evaluationPlan", "event", event.Copy().Merge(newObject("targetRuleId", testRuleID))),
+		newObject("op", "activityConsumer", "eventType", "chat.finished"),
+	} {
+		if value, err := e.Run(q.Copy().Merge(newObject("directory", root))); err == nil {
+			t.Fatalf("Unreadable rules became a successful empty result: %v", value)
+		}
+	}
+	plan := obj(request(t, e, root, "schedule", "now", 1000))
+	if len(arr(plan.Get("warnings"))) != 1 || plan.Get("nextEpochMs") != float64(4000) {
+		t.Fatalf("Incomplete schedule did not request recovery: %v", plan)
+	}
+	if err := os.WriteFile(path, intact, 0600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		value, err := e.Run(newObject("directory", root, "op", "evaluationPlan", "event", event))
+		if err == nil {
+			if len(arr(obj(value).Get("rules"))) != 1 {
+				t.Fatalf("Recovered rule was lost: %v", value)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Inventory did not recover automatically: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func TestPruneSkipsUnreadableRulesForOpenRuns(t *testing.T) {

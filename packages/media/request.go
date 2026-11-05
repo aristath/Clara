@@ -23,6 +23,10 @@ func (e *Engine) Catalog(directory string) *Catalog {
 func (e *Engine) Run(q Record) (any, error) {
 	op := text(q["op"])
 	switch op {
+	case "classify-derived":
+		return e.classifyDerived(q)
+	case "model-image-conversion":
+		return convertible(text(q["mimeType"])), nil
 	case "safe-name":
 		return SafeName(text(q["value"])), nil
 	case "filename":
@@ -89,6 +93,10 @@ func Reply(value any, err error) []byte {
 		}
 		if errors.Is(err, ErrInUse) {
 			reply["code"] = "MEDIA_IN_USE"
+		}
+		var unsupported *UnsupportedImageFormatError
+		if errors.As(err, &unsupported) {
+			reply["code"] = "UNSUPPORTED_IMAGE_FORMAT"
 		}
 	}
 	data, e := encode(reply)

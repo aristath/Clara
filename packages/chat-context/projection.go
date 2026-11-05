@@ -68,5 +68,5 @@ func SourceObservation(reference *Object, role string, origin any) *Object {
 	if truth(reference.Get("compacted")) {
 		facts.Set("compacted", true)
 	}
-	return New("role", "system", "name", "clara_runtime", "content", "<clara_runtime>\n"+runtimeJSON(facts)+"\n</clara_runtime>")
+	return wireObservation(facts)
 }

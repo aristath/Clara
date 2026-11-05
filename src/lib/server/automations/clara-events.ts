@@ -73,27 +73,30 @@ export function createClaraAutomationEventBridge(
 }
 
 const bridges = new Map<string, ClaraAutomationEventBridge>()
-let refreshTimer: ReturnType<typeof setInterval> | null = null
-function refreshBridges() {
-	forAutomationUsers((store) => {
-		let bridge = bridges.get(store.userId)
-		if (!bridge) {
-			bridge = createClaraAutomationEventBridge({ store })
-			bridge.start()
-			bridges.set(store.userId, bridge)
-		}
-		return bridge
-	})
+let active = false
+export function refreshClaraAutomationEventBridges() {
+	if (!active) return
+	try {
+		forAutomationUsers((store) => {
+			let bridge = bridges.get(store.userId)
+			if (!bridge) {
+				bridge = createClaraAutomationEventBridge({ store })
+				bridge.start()
+				bridges.set(store.userId, bridge)
+			}
+			return bridge
+		})
+	} catch (error) {
+		console.warn("Automation activity subscriptions deferred", error)
+	}
 }
 export function startClaraAutomationEventBridge(): void {
-	if (refreshTimer) return
-	refreshBridges()
-	refreshTimer = setInterval(refreshBridges, 30_000)
-	refreshTimer.unref()
+	if (active) return
+	active = true
+	refreshClaraAutomationEventBridges()
 }
 export async function stopClaraAutomationEventBridge(): Promise<void> {
-	if (refreshTimer) clearInterval(refreshTimer)
-	refreshTimer = null
+	active = false
 	await Promise.all([...bridges.values()].map((bridge) => bridge.stop()))
 	bridges.clear()
 }

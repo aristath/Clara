@@ -1,3 +1,4 @@
+import { scryptSync } from "node:crypto"
 import { expect } from "vitest"
 import { parseMarkdownChat, serializeMarkdownChat, type MarkdownChat } from "./markdown"
 
@@ -30,6 +31,47 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 			after = structuredClone(actual[index]) as Scenario
 		expect(after.name).toBe(before.name)
 		expect(after.steps.map(({ label }) => label)).toEqual(before.steps.map(({ label }) => label))
+		if (before.name === "privacy") {
+			const oracle = parseMarkdownChat(before.steps[0].files["chats/chat.md"].text!).metadata.meta.privacy as {
+				password: { salt: string; hash: string }
+			}
+			let credential: string | undefined
+			for (const step of after.steps) {
+				for (const [path, file] of Object.entries(step.files)) {
+					if (!path.endsWith(".md") || !file.text?.startsWith("<!-- clara:chat -->")) continue
+					edit(
+						step,
+						(chat) => {
+							const verifier = (chat.metadata.meta.privacy as typeof oracle).password
+							expect(Buffer.from(verifier.salt, "base64url")).toHaveLength(16)
+							expect(verifier.hash).toBe(
+								scryptSync("synthetic fixture password", verifier.salt, 64, {
+									N: 16384,
+									r: 8,
+									p: 1,
+								}).toString("base64url"),
+							)
+							const value = JSON.stringify(verifier)
+							expect(credential ?? value).toBe(value)
+							credential = value
+							// Native entropy is not controlled by the old Node randomBytes mock.
+							verifier.salt = oracle.password.salt
+							verifier.hash = oracle.password.hash
+						},
+						path,
+					)
+				}
+				if (step.result && typeof step.result === "object" && "meta" in step.result) {
+					const result = step.result as { meta: string }
+					const meta = JSON.parse(result.meta) as { privacy?: typeof oracle }
+					if (meta.privacy) {
+						meta.privacy.password.salt = oracle.password.salt
+						meta.privacy.password.hash = oracle.password.hash
+						result.meta = JSON.stringify(meta)
+					}
+				}
+			}
+		}
 		const receipts = new Map<string, string>(),
 			identities = new Map<string, string>()
 		for (const step of after.steps) {

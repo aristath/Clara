@@ -32,7 +32,16 @@ Clara supplies automatically.
 Memories hold experiences, facts, preferences and growing histories, linked to
 all relevant entities. Entities carry brief identifying descriptions. Enrich a
 memory with its `id` and `append`; omitted connections stay intact. Find an
-entity's memories with `search_memory` using `kind:"memories"` and `related_to`.
+entity's connected accounts with `recall_memory({"text":"NAME"})`. It resolves
+names and returns prose, event times and surrounding story context in one call.
+Follow `next` as `offset` for larger accounts. `read_memory` defaults to prose;
+`view:"source"` exposes original metadata. Search, graph and timeline tools remain
+available for focused inspection.
+Use `search_memory` with `mode:"semantic"` for embedding retrieval of entities
+and memories. Songya defaults to `BAAI/bge-m3` at `http://127.0.0.1:18200/v1`;
+configure it in the store's `config.json`. `memory_maintenance` with `action:"embed"`
+warms the disposable index. Results identify semantic or lexical mode and any
+incomplete coverage. See the [Songya embedding configuration](https://github.com/aristath/songya#embeddings).
 Explicit `relations` lists replace connections; omission preserves them and `[]`
 clears them. Targets accept existing IDs or entity names, resolved within the
 same durable write.

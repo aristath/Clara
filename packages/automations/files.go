@@ -37,6 +37,7 @@ type fileStore struct {
 	root                  string
 	engine                *Engine
 	ready, owned, indexed bool
+	established           bool
 	closed, prepared      bool
 	activeOrder           map[string][]string
 	changed               *Object
@@ -89,8 +90,14 @@ func readNames(path string) ([]string, error) {
 	return r, nil
 }
 func (f *fileStore) ensure() (err error) {
-	if f.ready {
-		return nil
+	if f.ready || f.established {
+		info, err := storage.Lstat(filepath.Join(f.root, "initialized"))
+		if err != nil || !info.Mode().IsRegular() {
+			return unavailable("Established automation storage is unavailable", err)
+		}
+		if f.ready {
+			return nil
+		}
 	}
 	defer func() {
 		if err != nil {
@@ -190,6 +197,7 @@ func (f *fileStore) ensure() (err error) {
 		return unavailable("Automation allocation is unavailable", nil)
 	}
 	f.ready = true
+	f.established = true
 	return f.recover()
 }
 func (f *fileStore) retry() {
@@ -393,6 +401,9 @@ func (f *fileStore) metadata(kind string, active bool) ([]*Object, error) {
 	if e := f.load(); e != nil {
 		return nil, e
 	}
+	if err := f.collection(kind); err != nil {
+		return nil, err
+	}
 	source := f.index[kind]
 	keys := f.order[kind]
 	if active {
@@ -448,9 +459,33 @@ func (f *fileStore) assertAvailable() error {
 	}
 	return nil
 }
+
+// An incomplete inventory cannot establish that no rule matches an event.
+// Unrelated unfinished event receipts must not prevent healthy rules running.
+func (f *fileStore) completeInventory(kind string) error {
+	if err := f.load(); err != nil {
+		return err
+	}
+	for path := range f.broken {
+		if strings.HasPrefix(path, kind+"/") || (strings.HasPrefix(path, "pending/") && f.pending[strings.TrimPrefix(path, "pending/")] == nil) {
+			return unavailable("Automation "+kind+" inventory is incomplete; retry shortly", nil)
+		}
+	}
+	for _, op := range f.pending {
+		for _, path := range op.writes.Keys() {
+			if strings.HasPrefix(path, kind+"/") {
+				return unavailable("Automation "+kind+" inventory has an unfinished save; retry shortly", nil)
+			}
+		}
+	}
+	return nil
+}
 func (f *fileStore) read(kind, id string) (*Object, error) {
 	if e := f.ensure(); e != nil {
 		return nil, e
+	}
+	if err := f.collection(kind); err != nil {
+		return nil, err
 	}
 	path := relativeRecord(kind, id) + "/meta.json"
 	if f.stage == nil {
@@ -468,7 +503,7 @@ func (f *fileStore) read(kind, id string) (*Object, error) {
 		record, e := records.Read(absolute)
 		if e != nil {
 			if errors.Is(e, os.ErrNotExist) {
-				if exists(filepath.Dir(absolute)) {
+				if f.index[kind][id] != nil || exists(filepath.Dir(absolute)) {
 					return nil, unavailable("Existing automation metadata is missing", e)
 				}
 				return nil, nil
@@ -508,6 +543,14 @@ func (f *fileStore) read(kind, id string) (*Object, error) {
 		value.Merge(body)
 	}
 	return obj(clone(value)), nil
+}
+
+func (f *fileStore) collection(kind string) error {
+	info, err := storage.Lstat(filepath.Join(f.root, kind))
+	if err != nil || !info.IsDir() {
+		return unavailable("Automation "+kind+" inventory is unavailable", err)
+	}
+	return nil
 }
 func (f *fileStore) put(kind, id string, value *Object, separate []any) error {
 	if f.stage == nil {

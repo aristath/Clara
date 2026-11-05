@@ -18,7 +18,12 @@ interface MutationResult<T> {
 }
 
 /** Durable decisions stay in the conversation owner; Core publishes its saved changes. */
-export function mutateConversation<T>(files: FileChatStore, command: string, fields: Record<string, unknown> = {}): T {
+export function mutateConversation<T>(
+	files: FileChatStore,
+	command: string,
+	fields: Record<string, unknown> = {},
+	committed?: (value: T) => void,
+): T {
 	if (command === "reaction" && !fields.sessionId) {
 		const target = mutateConversation<{ sessionId: string; observed: string } | null>(files, "reaction-target", {
 			messageId: fields.messageId,
@@ -67,6 +72,7 @@ export function mutateConversation<T>(files: FileChatStore, command: string, fie
 		if (cause instanceof Error && (cause as Error & { conflict?: boolean }).conflict) error(409, cause.message)
 		throw cause
 	}
+	committed?.(result.value)
 	if (typeof fields.sessionId === "string") {
 		if (result.clearCaches) clearMessageEmbeddings(files.directory, fields.sessionId)
 		else if (result.pruned?.length) invalidateMessageEmbeddings(files.directory, fields.sessionId, result.pruned)

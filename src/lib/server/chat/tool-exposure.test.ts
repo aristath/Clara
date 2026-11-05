@@ -9,7 +9,7 @@ import * as mcp from "../integrations/mcp"
 import { createRunToolExposure } from "./tool-exposure"
 afterEach(() => vi.restoreAllMocks())
 
-const initialTools = ["tools_list"]
+const initialTools = ["tools_list", "generate_image", "edit_image"]
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
@@ -373,6 +373,30 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toContain("read_chat_messages")
 		expect(names(exposure.visibleTools())).not.toContain("create_chat")
 		expect(names(exposure.visibleTools())).not.toContain("next_chat_message")
+	})
+	it("offers image generation and editing on the first request and retains them after unrelated discovery", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		expect(names(exposure.visibleTools())).toEqual(initialTools)
+		await exposure.execute("tools_list", { group: "events" })
+		expect(names(exposure.visibleTools())).toEqual(expect.arrayContaining(["generate_image", "edit_image"]))
+		expect(names(exposure.visibleTools())).not.toContain("run_playbook")
+	})
+	it("honors image permissions on the initial tool surface", () => {
+		for (const allowed of ["generate_image", "edit_image", "neither"]) {
+			const exposure = createRunToolExposure({
+				mcpLease: lease({}),
+				mcpServers: [],
+				permissionScope: {
+					profile: "chat",
+					settings: {
+						toolPermissions: { profiles: { chat: { default: "deny", tools: { [allowed]: "allow" } } } },
+					},
+				},
+			})
+			expect(names(exposure.visibleTools())).toEqual(
+				allowed === "neither" ? ["tools_list"] : ["tools_list", allowed],
+			)
+		}
 	})
 
 	it("reports partial discovery and retries an offline source without losing local tools", async () => {

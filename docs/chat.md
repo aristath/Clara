@@ -11,6 +11,19 @@ Chat owns sessions, durable multipart messages, assistant runs, tool continuatio
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
 
+## Conversation privacy
+
+The [Go conversations owner](../packages/conversations/README.md#conversation-privacy)
+creates and verifies existing scrypt password records, changes privacy metadata,
+masks locked names, and checks inherited worker locks. Password verifiers and unrelated
+conversation metadata retain their existing format. Private parents also protect
+their worker histories; missing parents, ownership mismatches and cycles remain
+locked. Public summaries retain their own direct-session visibility rules.
+
+Unlocks remain scoped to the current user and Core process. Replacing a native
+worker retains them; restarting Core clears them. Failed writes retain prepared
+changes for recovery without granting access or overwriting newer privacy edits.
+
 ## Thinking and action groups
 
 The transcript groups consecutive thinking and standalone actions into a collapsed

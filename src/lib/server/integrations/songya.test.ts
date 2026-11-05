@@ -51,7 +51,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		lease = await acquireMcpPool([saved.mcpServers[1]])
 		expect(lease.states()).toEqual([expect.objectContaining({ name: "songya", status: "available" })])
 		const handle = lease.handles()[0]
-		expect(getMcpToolCatalog([handle])).toHaveLength(13)
+		expect(getMcpToolCatalog([handle])).toHaveLength(14)
 		expect(getMcpToolCatalog([handle]).map((tool) => tool.name)).toContain("mcp__songya__prepare_memory")
 		const prepared = await callMCPToolByRawName(handle, "prepare_memory", {
 			text: "A temporary test memory.",
@@ -91,6 +91,12 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		expect(bobView.matches.some((match) => match.id === john.id)).toBe(true)
 		expect((await call("ari", "search_memory", { user: "all" })).matches).toHaveLength(4)
 		expect((await call("bob", "search_memory", { user: "ari" })).matches).toHaveLength(3)
+		const ariRecall = await call("ari", "recall_memory", { text: "John" })
+		expect(ariRecall.text).toContain("Ari's coffee with John")
+		expect(ariRecall.text).not.toContain("Bob's coffee with John")
+		const allRecall = await call("ari", "recall_memory", { text: "John", user: "all" })
+		expect(allRecall.text).toContain("Ari's coffee with John")
+		expect(allRecall.text).toContain("Bob's coffee with John")
 		expect(await call("ari", "read_memory", { id: bob.id, view: "body" })).toMatchObject({
 			user: "bob",
 			text: "Bob's coffee with John",

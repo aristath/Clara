@@ -65,17 +65,17 @@ func TestNotificationRegistrySelectionAndBinding(t *testing.T) {
 	if pushActive(subscription, New("now", 1800000000000.)) {
 		t.Fatal("expired browser active")
 	}
-	device := New("id", 1, "user", "ari", "secret", "original", "revoked", false)
+	device := New("id", 1, "user", "ari", "binding", autonomyHash("original"), "revoked", false)
 	bound := subscription.Copy().Without("expiresAt").Merge(New("deviceId", 1, "binding", autonomyHash("original")))
 	context := New("userId", "ari", "now", 1700000000000., "devices", []any{device})
 	if !pushActive(bound, context) {
 		t.Fatal("valid device inactive")
 	}
-	device.Set("secret", "rotated")
+	device.Set("binding", autonomyHash("rotated"))
 	if pushActive(bound, context) {
 		t.Fatal("rotated credential active")
 	}
-	device.Set("secret", "original")
+	device.Set("binding", autonomyHash("original"))
 	device.Set("revoked", true)
 	if pushActive(bound, context) {
 		t.Fatal("revoked device active")

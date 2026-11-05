@@ -3,8 +3,8 @@
 Go implementation of Clara's existing automation rules and durable decisions.
 The package owns rule normalization, trigger matching, templates and action
 previews, frozen run snapshots, approvals/denials/cancellation receipts, cooldowns,
-history and retention, event outbox state, effect intents/results, and schedule
-planning. The current files, identifiers, API/tool shapes, and user ownership are
+history and retention, event outbox state, effect intents/results, scheduling,
+event dispatch, execution coordination, recovery and shutdown draining. The current files, identifiers, API/tool shapes, and user ownership are
 preserved.
 
 The package runs inside `.bin/agenda`. Scheduling reads the existing Go todo and
@@ -12,9 +12,11 @@ calendar owners through that coordinator; it does not open additional writers fo
 their data. Date normalization and recurrence calculations use the calendar
 package and the timezone in `data/calendar.json`.
 
-TypeScript adapters keep application timers, user contexts, activity
-subscriptions, asynchronous callback coalescing, shutdown draining, and calls to
-the existing notification, todo, and model integrations. Model selection remains
+TypeScript adapters supply user contexts, activity subscriptions and calls to
+the existing notification, todo and model integrations. Native timers refresh
+users, expand schedules and drain the existing outboxes. Core invokes integration
+callbacks over the existing agenda transport; returned results are saved before
+acknowledgement, including after a lost reply. Model selection remains
 in Clara's existing settings. There is no separate service or configuration path.
 
 Each user's `automations/` directory retains its existing hashed collections,
@@ -36,3 +38,9 @@ TypeScript implementation at `23549eb1` using synthetic data. It covers rule/run
 operations, filters, normalization, Unicode templates, outbox behavior, and the
 exact final canonical files. Native fault tests and the existing TypeScript
 integration tests exercise interruption, corruption, restart, and lost replies.
+
+`testdata/execution-predecessor.json` compares action calls and complete run results
+against captured TypeScript execution traces. Agenda schedule fixtures cover time,
+DST, calendar and todo reminders. Native runtime and Core integration tests cover
+timers, overlapping wakeups, independent sources, acknowledgement recovery,
+returned and uncertain model results, and shutdown draining.

@@ -52,7 +52,19 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		)
 		expect(saved.status).toBe("committed")
 		expect(saved.entities.map((entity) => entity.name).sort()).toEqual(["Alex Morgan", "Cedar Café", "Sam Lee"])
-		const read = decode<{ text: string }>(await exposure.execute("mcp__songya__read_memory", { id: saved.id }))
+		const recall = decode<{ text: string; truncated: boolean }>(
+			await runWithUserContext("ari", () =>
+				exposure.execute("mcp__songya__recall_memory", { text: "Alex Morgan" }),
+			),
+		)
+		expect(recall.text).toContain(example.text)
+		expect(recall.text).toContain(saved.id)
+		expect(recall.truncated).toBe(false)
+		const body = decode<{ text: string }>(await exposure.execute("mcp__songya__read_memory", { id: saved.id }))
+		expect(body.text).toBe(example.text)
+		const read = decode<{ text: string }>(
+			await exposure.execute("mcp__songya__read_memory", { id: saved.id, view: "source" }),
+		)
 		expect(read.text).toContain("user: ari")
 		for (const entity of saved.entities) expect(read.text).toContain(entity.id)
 		expect(read.text).toContain(example.text)

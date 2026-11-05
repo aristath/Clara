@@ -1,4 +1,5 @@
 import { modelTestClient } from "$lib/server/llm/http-test-support"
+import { orchestratorCheckpointName } from "$lib/server/playbooks/orchestrator-runner"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -445,7 +446,13 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(existsSync(workspaces.at(-1)!)).toBe(false)
 	expect(existsSync(assetPaths.best)).toBe(true)
 	expect(
-		existsSync(join(root, "playbooks/artifacts/identity-seeds/.work", `orchestrator.${completed.runId}.json`)),
+		existsSync(
+			join(
+				root,
+				"playbooks/artifacts/identity-seeds/.work",
+				orchestratorCheckpointName(completed.runId, "orchestrator", ""),
+			),
+		),
 	).toBe(false)
 	const next = await invoke()
 	expect(next.runId).not.toBe(completed.runId)
@@ -620,7 +627,11 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Pipeline did not complete")
 		const output = event.value.output
-		const checkpoint = join(root, "playbooks/artifacts/identity-seeds/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/identity-seeds/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		expect(JSON.parse(output)).toHaveLength(2)
 		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
 		expect(existsSync(checkpoint)).toBe(true)
@@ -1067,7 +1078,11 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		const output = event.value.output
 		expect(generations.at(-1)!.input_path).toBeUndefined()
 		await first.return(undefined)
-		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-image/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1407,7 +1422,11 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 		const output = event.value.output
 		expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
 		await first.return(undefined)
-		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-video/.work",
+			orchestratorCheckpointName(runId, "orchestrator", ""),
+		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
 		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
@@ -1587,11 +1606,17 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
 })
 
-it("discovers adapters through the real playbook without generating an image", async () => {
+it("supplies the entire bundled catalog before the first image call, without generating an image", async () => {
+	const { imageCatalogContext } = await import("$lib/server/integrations/image-recipes")
+	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
 	const before = generations.length
-	const result = await generateClara({ operation: "catalog", tags: ["watercolor"], limit: 2 })
-	expect(result.result.ok, result.result.text).toBe(true)
-	expect(result.result.text).toContain("softwatercolor")
-	expect(result.result.text).toContain("Art Deco watercolor style")
+	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
+		id: string
+	}[]
+	expect(entries.length).toBeGreaterThan(100)
+	const context = imageCatalogContext()
+	for (const entry of entries) expect(context, entry.id).toContain(`${entry.id} | `)
+	expect(context).toContain("Art Deco watercolor style")
+	expect(context).not.toContain("safetensors")
 	expect(generations).toHaveLength(before)
 })

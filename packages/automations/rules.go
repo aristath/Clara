@@ -76,19 +76,19 @@ func optionalList(out, source *Object, key string, max int, code string) error {
 	}
 	return e
 }
-func calendarValue(path string, q *Object) (any, error) {
+func calendarValue(ctx context.Context, path string, q *Object) (any, error) {
 	config, e := calendar.LoadConfig(path)
 	if e != nil {
 		return nil, e
 	}
-	b, e := calendar.ResponseBytes(context.Background(), j.Encode(q), config)
+	b, e := calendar.ResponseBytes(ctx, j.Encode(q), config)
 	if e != nil {
 		return nil, e
 	}
 	return j.Decode(b)
 }
-func calendarCall(path string, q *Object) (*Object, error) {
-	v, e := calendarValue(path, q)
+func calendarCall(ctx context.Context, path string, q *Object) (*Object, error) {
+	v, e := calendarValue(ctx, path, q)
 	return obj(v), e
 }
 func normalizeTrigger(v any, path string) (*Object, error) {
@@ -110,7 +110,7 @@ func normalizeTrigger(v any, path string) (*Object, error) {
 		if source.Get("recurrence") != nil {
 			q.Set("rule", source.Get("recurrence"))
 		}
-		result, e := calendarCall(path, q)
+		result, e := calendarCall(context.Background(), path, q)
 		if e != nil {
 			return nil, e
 		}

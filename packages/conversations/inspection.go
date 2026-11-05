@@ -131,38 +131,12 @@ func (i *inspection) kind(metadata *Object) (string, error) {
 	return "", nil
 }
 func (i *inspection) locked(metadata *Object, user, directory string) (bool, error) {
-	visited := map[string]bool{}
-	for metadata != nil {
-		id := str(metadata.Get("id"))
-		if visited[id] {
-			return true, nil
-		}
-		visited[id] = true
-		meta := obj(metadata.Get("meta"))
-		if obj(meta.Get("privacy")).Get("private") == true && !slices.Contains(arr(obj(i.a.q.Get("unlocked")).Get(user)), any(id)) {
-			return true, nil
-		}
-		if !worker(meta) {
-			return false, nil
-		}
-		system := obj(meta.Get("system"))
-		if system.Get("ownerUserId") != user {
-			return true, nil
-		}
-		if !truth(system.Get("parentSessionId")) {
-			return false, nil
-		}
-		parent, err := i.read(directory, str(system.Get("parentSessionId")))
-		if err != nil {
-			return true, err
-		}
-		metadata = obj(parent.Get("metadata"))
-		if metadata == nil {
-			return true, nil
-		}
-	}
-	return false, nil
+	return privacyLocked(metadata, user, arr(obj(i.a.q.Get("unlocked")).Get(user)), func(id string) (*Object, error) {
+		parent, err := i.read(directory, id)
+		return obj(parent.Get("metadata")), err
+	})
 }
+
 func (i *inspection) session(id string) (*Object, error) {
 	if !inspectionID.MatchString(id) {
 		return nil, inspectionDenied(404, "Private session not found")

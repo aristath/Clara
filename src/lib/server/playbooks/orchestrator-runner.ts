@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { ModelClient } from "../llm/native-request"
 import { resolveReasoningEffort } from "@clara/shared"
 import { createAgentToolContext } from "./agent-tool-context"
@@ -13,6 +14,7 @@ import type { StepControl } from "./step-control"
 import { yieldTokens } from "./llm-tokens"
 import { normalizeJsonOutput } from "./step-output"
 import { runShell } from "../integrations/shell"
+import { shellQuote } from "../tools/shell"
 import { callBuiltinTool } from "../tools/registry"
 import { callMCPTool, getResolvedMcpTools } from "../integrations/mcp"
 import { assertToolAllowed } from "../tools/permissions"
@@ -34,15 +36,6 @@ class OrchestratorExit extends Error {
 		super(`Orchestrator exited with code ${code}`)
 		this.name = "OrchestratorExit"
 	}
-}
-
-/**
- * Shell-escape a string using POSIX single-quote escaping.
- * Wraps the value in single quotes, with any internal single quotes
- * handled via the '\'' pattern (close, escaped quote, reopen).
- */
-function shellEscape(s: string): string {
-	return "'" + s.replace(/'/g, "'\\''") + "'"
 }
 
 /** Derive an abort signal that fires when the parent aborts OR a timeout elapses. */
@@ -113,6 +106,7 @@ interface OrchestratorContext {
 export interface OrchestratorCheckpoint {
 	get(callKey: string): string | undefined
 	set(callKey: string, output: string): Promise<void>
+	delete(callKey: string): Promise<void>
 }
 
 /** Checkpoints older than this are treated as abandoned (crashed, never resumed). */
@@ -124,6 +118,13 @@ const CHECKPOINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
  * (keepRunId) and any younger than the TTL are kept; only clearly-stale ones are
  * removed. Best-effort: never throws.
  */
+export function orchestratorCheckpointName(runId: string, stepId: string, loopPath: string): string {
+	const scope = createHash("sha256")
+		.update(JSON.stringify([loopPath, stepId]))
+		.digest("hex")
+	return `orchestrator.${runId}.${scope}.json`
+}
+
 export function pruneOrchestratorCheckpoints(workDir: string, keepRunId: string): void {
 	let entries: string[]
 	try {
@@ -131,10 +132,10 @@ export function pruneOrchestratorCheckpoints(workDir: string, keepRunId: string)
 	} catch {
 		return // .work doesn't exist yet — nothing to prune
 	}
-	const keepName = `orchestrator.${keepRunId}.json`
+	const keepPrefix = `orchestrator.${keepRunId}.`
 	const cutoff = Date.now() - CHECKPOINT_TTL_MS
 	for (const name of entries) {
-		if (name === keepName) continue
+		if (name.startsWith(keepPrefix)) continue
 		if (!name.startsWith("orchestrator.") || !name.endsWith(".json")) continue
 		const full = join(workDir, name)
 		try {
@@ -307,7 +308,7 @@ export async function* runOrchestrator(
 		const scriptFile = file.startsWith("/") ? file : join(playbookDir, file)
 		const ext = file.split(".").pop()?.toLowerCase()
 		const interp = ext === "js" || ext === "mjs" ? "node" : ext === "py" ? "python" : ext === "sh" ? "sh" : "node"
-		const cmd = `${interp} ${shellEscape(scriptFile)}`
+		const cmd = `${interp} ${shellQuote(scriptFile)}`
 		// Start from the shared orchestrator env (so process.env edits propagate), then
 		// layer the Clara vars and any per-call overrides on top.
 		const env = {
@@ -323,7 +324,11 @@ export async function* runOrchestrator(
 				? options.cwd
 				: join(playbookDir, options.cwd)
 			: workDir
-		const result = await stepControl.wait(runShell(cmd, cwd, options?.timeoutSeconds, env))
+		const running = runShell(cmd, cwd, options?.timeoutSeconds, env, signal)
+		const result = await stepControl.wait(running).catch(async (error) => {
+			await running.catch(() => undefined)
+			throw error
+		})
 		if (result.exitCode !== 0) {
 			throw new Error(`Script "${file}" exited with code ${result.exitCode}: ${result.stderr}`)
 		}
@@ -399,8 +404,8 @@ export async function* runOrchestrator(
 
 	// Each prompt/run/tool/magi call gets a stable sequential id. On a resumed run the
 	// checkpoint replays completed calls (skipping LLM work and side effects) and only
-	// the first not-yet-cached call onward re-executes. Requires deterministic call
-	// ordering (await calls in sequence) — the standard durable-execution constraint.
+	// later calls execute unless a shell result is uncertain. Requires deterministic
+	// call ordering (await calls in sequence).
 	let callIndex = 0
 	async function checkpointed(
 		kind: string,
@@ -413,8 +418,34 @@ export async function* runOrchestrator(
 			lastOutput = cached
 			return cached
 		}
-		const output = await exec(callKey)
+		const pendingKey = `${callKey}:run`
+		if (kind === "run") {
+			if (checkpoint?.get(pendingKey))
+				throw Object.assign(
+					new Error(
+						`Shell call ${callKey} has an uncertain result; it was not repeated. Inspect the retained run before resuming.`,
+					),
+					{ outcomeUnknown: true },
+				)
+			await checkpoint?.set(pendingKey, "started")
+		}
+		let output: string
+		try {
+			output = await exec(callKey)
+		} catch (error) {
+			if (
+				kind === "run" &&
+				!signal?.aborted &&
+				!(error instanceof Error && (error as Error & { outcomeUnknown?: boolean }).outcomeUnknown)
+			)
+				await checkpoint?.delete(pendingKey)
+			throw error
+		}
 		await checkpoint?.set(callKey, output)
+		if (kind === "run")
+			await checkpoint
+				?.delete(pendingKey)
+				.catch((error) => console.warn("Shell result saved; checkpoint cleanup needs repair:", error))
 		lastOutput = output
 		return output
 	}

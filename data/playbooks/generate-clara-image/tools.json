@@ -1,82 +1,75 @@
 {
-	"generate_image": {
-		"type": "function",
-		"function": {
-			"name": "generate_image",
-			"description": "Generate and attach an image using the editable image playbook. Omit entities to draw Clara; use entities: [] for general images. The playbook supplies saved appearance, model, style and sampling defaults. Describe the scene, pose, clothing, lighting and framing; add appearance details only for a deliberate change. Text inputs only. The saved output is automatically sent to the phone display. Do not repeat an accepted or uncertain request. Discover adapters/styles with run_playbook for generate-clara-image, inputs {operation: \"catalog\", query: \"description\", tags: [\"tag\"]}. Pass an ordered adapters: [{id, strength?}] combination, including multiple styles. Required catalog triggers are applied automatically; optional suggestions are usage guidance.",
-			"parameters": {
-				"type": "object",
-				"properties": {
-					"prompt": {
-						"type": "string",
-						"description": "Specific visual description: subject, composition, style, lighting, and any exact text to render."
-					},
-					"nsfw": {
-						"type": "boolean",
-						"description": "Mark intimate or sexually explicit output as NSFW. Independent of generation settings. Defaults to false."
-					},
-					"model": {
-						"type": "string",
-						"description": "Optional image model ID from the editable image playbook catalog. Omit for its configured default."
-					},
-					"entities": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"minLength": 1
-						},
-						"description": "Subjects from visual-identity. Omit to draw Clara using the recipe defaults; use [] for an image without a saved identity."
-					},
-					"filename": {
-						"type": "string",
-						"description": "Optional display filename for the PNG result."
-					},
-					"alt": {
-						"type": "string",
-						"description": "Optional short alt text or caption."
-					}
-				},
-				"required": ["prompt"],
-				"additionalProperties": false
-			}
-		}
-	},
-	"edit_image": {
-		"type": "function",
-		"function": {
-			"name": "edit_image",
-			"description": "Edit one source image using instruction and required input_path. The image recipe supplies the default model; override it with model. The selected pipeline supplies its editing behavior. Saves and attaches the result. The saved output is automatically sent to the phone display; no display tool call is needed. Discover adapters/styles with run_playbook for generate-clara-image, inputs {operation: \"catalog\", query: \"description\", tags: [\"tag\"]}. Pass an ordered adapters: [{id, strength?}] combination, including multiple styles. Required catalog triggers are applied automatically; optional suggestions are usage guidance.",
-			"parameters": {
-				"type": "object",
-				"properties": {
-					"instruction": {
-						"type": "string",
-						"description": "Natural-language description of the edit, e.g. \"tidy and declutter the kitchen\" or \"make the sofa green velvet\"."
-					},
-					"input_path": {
-						"type": "string",
-						"description": "Required source image: owned image asset ID or local PNG/JPEG/WebP path, at most 32 MiB. Supports @/ and ~/."
-					},
-					"nsfw": {
-						"type": "boolean",
-						"description": "Optional saved NSFW classification, independent of generator settings. Use true for intimate or sexually explicit media, false to clear it. Omit to inherit a marked source; otherwise false."
-					},
-					"model": {
-						"type": "string",
-						"description": "Optional image model ID from the editable image playbook catalog. Omit for its configured default."
-					},
-					"filename": {
-						"type": "string",
-						"description": "Optional display filename for the PNG result."
-					},
-					"alt": {
-						"type": "string",
-						"description": "Optional short alt text or caption."
-					}
-				},
-				"required": ["instruction", "input_path"],
-				"additionalProperties": false
-			}
-		}
-	}
+  "generate_image": {
+    "type": "function",
+    "function": {
+      "name": "generate_image",
+      "description": "Generate, save and attach an image. Select matching content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. Omit entities for Clara; [] for no saved identity. Other settings have defaults. Never resubmit accepted or uncertain work. NSFW/explicit flags classify saved output. Seed -1 is random.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "nsfw": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "filename": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "edit_image": {
+    "type": "function",
+    "function": {
+      "name": "edit_image",
+      "description": "Edit, save and attach one image using instruction and input_path. Select content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. The source establishes appearance. Other settings have defaults. Never resubmit accepted or uncertain work. NSFW/explicit flags classify saved output. Seed -1 is random. input_path is an asset ID or local path.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "input_path": {
+            "type": "string"
+          },
+          "nsfw": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instruction",
+          "input_path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
 }

@@ -70,6 +70,10 @@ function setup(inputs: Record<string, unknown>) {
 			Object.entries(inputs).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
 		),
 		checkpoint: {
+			delete: (key) => {
+				cache.delete(key)
+				return Promise.resolve()
+			},
 			get: (key) => cache.get(key),
 			set: (key, value) => {
 				cache.set(key, value)

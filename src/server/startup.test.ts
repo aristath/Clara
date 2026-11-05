@@ -8,8 +8,7 @@ const mocks = vi.hoisted(() => ({
 	stopMemoryConsolidation: vi.fn(),
 	stopCompaction: vi.fn(),
 	stopPlaybooks: vi.fn(),
-	stopScheduler: vi.fn(),
-	stopDispatcher: vi.fn(),
+	stopAutomationRuntime: vi.fn(),
 	stopBridge: vi.fn(),
 	stopSoul: vi.fn(),
 	stopHeartbeat: vi.fn(),
@@ -42,13 +41,9 @@ vi.mock("$lib/server/playbooks/queue-worker", () => ({
 	ensurePlaybookQueueStarted: vi.fn(),
 	stopPlaybookQueue: mocks.stopPlaybooks,
 }))
-vi.mock("$lib/server/automations/scheduler", () => ({
-	startAutomationScheduler: vi.fn(),
-	stopAutomationScheduler: mocks.stopScheduler,
-}))
-vi.mock("$lib/server/automations/dispatcher", () => ({
-	startAutomationEventDispatcher: vi.fn(),
-	stopAutomationEventDispatcher: mocks.stopDispatcher,
+vi.mock("$lib/server/automations/runtime", () => ({
+	startAutomationRuntime: vi.fn(),
+	stopAutomationRuntime: mocks.stopAutomationRuntime,
 }))
 vi.mock("$lib/server/automations/clara-events", () => ({
 	startClaraAutomationEventBridge: vi.fn(),
@@ -98,8 +93,7 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 		mocks.stopPlaybooks,
 		mocks.stopQueue,
 		mocks.stopMemoryConsolidation,
-		mocks.stopScheduler,
-		mocks.stopDispatcher,
+		mocks.stopAutomationRuntime,
 		mocks.stopBridge,
 		mocks.stopHeartbeat,
 	]) {
@@ -110,9 +104,9 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	for (const mock of Object.values(mocks)) expect(mock).toHaveBeenCalledOnce()
 })
 
-it("retains integrations until the automation dispatcher finishes its active evaluation", async () => {
+it("retains integrations until the automation runtime finishes its active evaluation", async () => {
 	let drain!: () => void
-	mocks.stopDispatcher.mockImplementation(
+	mocks.stopAutomationRuntime.mockImplementation(
 		() =>
 			new Promise<void>((resolve) => {
 				drain = resolve

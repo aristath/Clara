@@ -1,112 +1,135 @@
 {
-	"default_model": "krea",
-	"models": {
-		"krea": {
-			"width": 1344,
-			"height": 768,
-			"steps": 8,
-			"guidance": 1,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "krea2_moody_v3_fp8.safetensors",
-			"name": "Moody Krea v3 FP8",
-			"pipeline": "krea2"
-		},
-		"krea-lusty": {
-			"width": 1344,
-			"height": 768,
-			"steps": 52,
-			"guidance": 3.5,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "lusty_krea2_q8_0.gguf",
-			"name": "Lusty Krea Q8",
-			"pipeline": "krea2"
-		},
-		"krea-2-turbo-original-fp8": {
-			"width": 1344,
-			"height": 768,
-			"steps": 8,
-			"guidance": 1,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "krea2_turbo_fp8_scaled.safetensors",
-			"name": "Original Krea Turbo FP8",
-			"pipeline": "krea2"
-		},
-		"krea-wild": {
-			"width": 1344,
-			"height": 768,
-			"steps": 8,
-			"guidance": 1,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "wild_krea2_turbo_q8_0.gguf",
-			"name": "Wild Krea Turbo Q8",
-			"pipeline": "krea2"
-		},
-		"krea-kreanima-v2": {
-			"width": 1344,
-			"height": 768,
-			"steps": 8,
-			"guidance": 1,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "kreanima_v2_fp8.safetensors",
-			"name": "Kreanima v2 · FP8 checkpoint",
-			"description": "Anime base model with dimensional faces, bright eyes, glossy materials and strong character styling. Useful for polished 2.5D anime imagery.",
-			"pipeline": "krea2",
-			"adapters": [],
-			"tags": ["anime", "checkpoint", "2.5d", "digital-painting", "character-design", "glossy"],
-			"source": {
-				"url": "https://civitai.com/models/2800474?modelVersionId=3410918",
-				"model_id": 2800474,
-				"version_id": 3410918,
-				"file_id": 3305850,
-				"name": "Kreanima",
-				"filename": "kreanima_v20_3305850.safetensors",
-				"sha256": "3eca9570f09ac03b4e3de1cc9e5cc1da4c8af3974d4ffcf352fbf81afc8c2ed8"
-			}
-		},
-		"krea-kreation-v4": {
-			"width": 1344,
-			"height": 768,
-			"steps": 8,
-			"guidance": 1,
-			"seed": -1,
-			"sampler": "euler",
-			"scheduler": "simple",
-			"filename": "kreation_v4_fp8.safetensors",
-			"name": "Kreation v4 · FP8 checkpoint",
-			"description": "Art-focused base model for painting, illustration and flexible graphic stylization. Useful when expressive shape and textured surfaces should dominate over photographic realism.",
-			"pipeline": "krea2",
-			"adapters": [],
-			"tags": ["checkpoint", "painting", "illustration", "graphic", "stylized", "art"],
-			"source": {
-				"url": "https://civitai.com/models/2838525?modelVersionId=3377061",
-				"model_id": 2838525,
-				"version_id": 3377061,
-				"file_id": 3265806,
-				"name": "Kreation",
-				"filename": "kreation_variant4_3265806.safetensors",
-				"sha256": "a6731b298f51fa19d624f439b50b93ade4c500ffc7c4824fe19fe4c6a2fd25bb"
-			}
-		}
-	},
-	"default_subjects": ["Clara"],
-	"pipelines": {
-		"krea2": {
-			"prepare": "krea2.mjs",
-			"render": "krea2.py",
-			"files": ["krea2.mjs", "krea2.py", "krea2-workflow.py", "krea2-worker.py", "krea2.json", "adapters.json"],
-			"config": "krea2.json",
-			"describe": "krea2.py",
-			"snapshot": "krea2.mjs"
-		}
-	}
+  "default_model": "krea",
+  "models": {
+    "krea": {
+      "width": 1344,
+      "height": 768,
+      "steps": 8,
+      "guidance": 1,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "krea2_moody_v3_fp8.safetensors",
+      "name": "Moody Krea v3 FP8",
+      "pipeline": "krea2"
+    },
+    "krea-lusty": {
+      "width": 1344,
+      "height": 768,
+      "steps": 52,
+      "guidance": 3.5,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "lusty_krea2_q8_0.gguf",
+      "name": "Lusty Krea Q8",
+      "pipeline": "krea2"
+    },
+    "krea-2-turbo-original-fp8": {
+      "width": 1344,
+      "height": 768,
+      "steps": 8,
+      "guidance": 1,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "krea2_turbo_fp8_scaled.safetensors",
+      "name": "Original Krea Turbo FP8",
+      "pipeline": "krea2"
+    },
+    "krea-wild": {
+      "width": 1344,
+      "height": 768,
+      "steps": 8,
+      "guidance": 1,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "wild_krea2_turbo_q8_0.gguf",
+      "name": "Wild Krea Turbo Q8",
+      "pipeline": "krea2"
+    },
+    "krea-kreanima-v2": {
+      "width": 1344,
+      "height": 768,
+      "steps": 8,
+      "guidance": 1,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "kreanima_v2_fp8.safetensors",
+      "name": "Kreanima v2 · FP8 checkpoint",
+      "description": "Anime base model with dimensional faces, bright eyes, glossy materials and strong character styling. Useful for polished 2.5D anime imagery.",
+      "pipeline": "krea2",
+      "adapters": [],
+      "tags": [
+        "anime",
+        "checkpoint",
+        "2.5d",
+        "digital-painting",
+        "character-design",
+        "glossy"
+      ],
+      "source": {
+        "url": "https://civitai.com/models/2800474?modelVersionId=3410918",
+        "model_id": 2800474,
+        "version_id": 3410918,
+        "file_id": 3305850,
+        "name": "Kreanima",
+        "filename": "kreanima_v20_3305850.safetensors",
+        "sha256": "3eca9570f09ac03b4e3de1cc9e5cc1da4c8af3974d4ffcf352fbf81afc8c2ed8"
+      }
+    },
+    "krea-kreation-v4": {
+      "width": 1344,
+      "height": 768,
+      "steps": 8,
+      "guidance": 1,
+      "seed": -1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "filename": "kreation_v4_fp8.safetensors",
+      "name": "Kreation v4 · FP8 checkpoint",
+      "description": "Art-focused base model for painting, illustration and flexible graphic stylization. Useful when expressive shape and textured surfaces should dominate over photographic realism.",
+      "pipeline": "krea2",
+      "adapters": [],
+      "tags": [
+        "checkpoint",
+        "painting",
+        "illustration",
+        "graphic",
+        "stylized",
+        "art"
+      ],
+      "source": {
+        "url": "https://civitai.com/models/2838525?modelVersionId=3377061",
+        "model_id": 2838525,
+        "version_id": 3377061,
+        "file_id": 3265806,
+        "name": "Kreation",
+        "filename": "kreation_variant4_3265806.safetensors",
+        "sha256": "a6731b298f51fa19d624f439b50b93ade4c500ffc7c4824fe19fe4c6a2fd25bb"
+      }
+    }
+  },
+  "default_subjects": [
+    "Clara"
+  ],
+  "pipelines": {
+    "krea2": {
+      "prepare": "krea2.mjs",
+      "render": "krea2.py",
+      "files": [
+        "krea2.mjs",
+        "krea2.py",
+        "krea2-workflow.py",
+        "krea2-worker.py",
+        "krea2.json",
+        "adapters.json"
+      ],
+      "config": "krea2.json",
+      "describe": "krea2.py",
+      "snapshot": "krea2.mjs"
+    }
+  }
 }

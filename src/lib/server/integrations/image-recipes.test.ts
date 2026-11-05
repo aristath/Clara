@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { readImageRecipe, imageAvailability } from "./image-recipes"
+import { readImageRecipe, imageAvailability, imageCatalogContext } from "./image-recipes"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { runCommand } from "./shell-exec"
 vi.mock("./shell-exec", () => ({ runCommand: vi.fn() }))
@@ -150,4 +150,56 @@ it("keeps large ordered catalog choices out of tool enums and filters incompatib
 			},
 		},
 	})
+})
+
+it("supplies compatible choices, guidance and trigger words directly without leaking provisioning metadata", () => {
+	put("brushes.json", [
+		{
+			id: "soft",
+			name: "Soft",
+			kind: "style",
+			tags: ["ink"],
+			description: "Soft ink outlines",
+			strength: 0.7,
+			triggers: ["ink wash"],
+			filename: "private.safetensors",
+			source: "private provenance",
+		},
+		{ id: "wrong-pipeline", name: "Wrong", pipeline: "other" },
+		{ id: "wrong-model", name: "Wrong", models: ["other"] },
+	])
+	const result = imageCatalogContext()
+	for (const text of ["sketch: Sketch", "style choices for brush:", "Soft ink outlines", "Trigger: ink wash"])
+		expect(result).toContain(text)
+	for (const text of ["private.safetensors", "private provenance", "wrong-pipeline", "wrong-model"])
+		expect(result).not.toContain(text)
+	put("brushes.json", [{ id: "new", name: "New", description: "New brush" }])
+	expect(imageCatalogContext()).toContain("New brush")
+	expect(imageCatalogContext()).not.toContain("Soft ink outlines")
+})
+it("lists complete shared choices once across compatible models, including untagged entries", () => {
+	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
+	recipe.models.other = { name: "Other", pipeline: "drawing" }
+	put("recipe.json", recipe)
+	put(
+		"brushes.json",
+		Array.from({ length: 100 }, (_, i) => ({
+			id: `item-${i}`,
+			name: `Brush ${i}`,
+			description: `Description ${i}`,
+		})),
+	)
+	const result = imageCatalogContext()
+	expect(result).toContain("Compatible models: sketch, other")
+	for (let i = 0; i < 100; i++) expect(result.split(`item-${i} | `)).toHaveLength(2)
+	expect(result).not.toContain("offset")
+})
+it("keeps healthy choices visible and reports damaged model definitions", () => {
+	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
+	recipe.models.broken = { name: "Broken", pipeline: "broken" }
+	recipe.pipelines.broken = { config: "bad.json", prepare: "prepare.sh", render: "render.sh", files: [] }
+	put("recipe.json", recipe)
+	files.set("bad.json", "bad")
+	expect(imageCatalogContext()).toContain("soft | Soft brush")
+	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
 })

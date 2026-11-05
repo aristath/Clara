@@ -46,6 +46,24 @@ func NewEngine(calculator string) *Engine {
 	e := &Engine{Events: events.NewEngine(), Todos: todos.NewEngine(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
 	e.CalendarSync = calendarsync.NewEngine(e.Events.Run)
 	e.Automations = automations.NewEngine()
+	e.Automations.Outbox = func(source *j.Object, op string, args *j.Object) (any, error) {
+		var q Object
+		if err := calendar.Decode(j.Encode(source.Copy().Merge(args)), &q); err != nil {
+			return nil, err
+		}
+		q["op"] = op
+		var value any
+		var err error
+		if source.Get("domain") == "todos" {
+			value, err = e.Todos.Run(q)
+		} else {
+			value, err = e.Events.Run(q)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return j.Decode(encode(value))
+	}
 	e.Automations.Todos = func(directory string) ([]any, error) {
 		value, err := e.Todos.Run(Object{"op": "query", "directory": directory, "options": Object{"done": false}})
 		if err != nil {
@@ -57,7 +75,7 @@ func NewEngine(calculator string) *Engine {
 		}
 		return decoded.([]any), nil
 	}
-	e.Automations.Occurrences = func(input *j.Object) (*j.Object, error) {
+	e.Automations.Occurrences = func(ctx context.Context, input *j.Object) (*j.Object, error) {
 		var q Object
 		if err := calendar.Decode(j.Encode(input), &q); err != nil {
 			return nil, err
@@ -66,7 +84,7 @@ func NewEngine(calculator string) *Engine {
 		if err != nil {
 			return nil, err
 		}
-		value, err := e.query(context.Background(), q, events, todos, warnings)
+		value, err := e.query(ctx, q, events, todos, warnings)
 		if err != nil {
 			return nil, err
 		}
