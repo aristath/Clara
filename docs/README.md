@@ -34,6 +34,7 @@ current feature guide and inspect the actual operation's result.
 - [Repository setup](../README.md).
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
+- [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Device settings](device-settings.md) — file storage, recovery.
