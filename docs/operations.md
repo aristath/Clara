@@ -7,22 +7,25 @@ one-command installer. The production host is `clara.local`, checkout
 
 ## Service ownership and boot
 
-[clara.service](../systemd/clara.service) runs `build/index.js` in the toolbox
-without interactive stdin or a graphical-session dependency. It requires the
-toolbox service, wants auxiliary services, and starts at the user manager's
-default target. It explicitly signals and waits for the container process during
-shutdown so a replacement cannot leave an orphan on port 3000. The server drains
-its queue, tool-job supervision, host audio, mobile web access, and HTTP resources on SIGTERM;
-shutdown has a 25-second deadline inside the unit's 30-second stop timeout.
+[clara.service](../systemd/clara.service) runs `.bin/core` directly as the service
+owner. Its main PID is the public Go listener. It wants/orders the temporary
+[clara-legacy-core.service](../systemd/clara-legacy-core.service), which runs one
+Node Core inside the toolbox on loopback `server.legacyPort`. Node retains all
+background execution, native workers, subscriptions and host-wide resource leases.
+A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
+The legacy unit is static and is pulled in by Go, rather than independently enabled.
 
-This is the headless service template supplied by this branch. Inspect the effective installed unit
-before treating a tracked template as the active runtime.
+Go drains ordinary HTTP and closes upgraded tunnels; persistent execution stays
+in Node. Both processes have a 25-second application shutdown budget within their
+30-second service stop timeout. A full release waits for useful work and restarts
+both owners; a replaced Go connection is not an application cancellation command.
+Readiness comes from the authenticated application health contract through Go.
+An unavailable legacy listener returns an unavailable response, not fake health.
 
-The Core service uses Node 24.22.2 from
-`~/.local/lib/clara-node-v24.22.2/bin/node`, shared with the toolbox. Keep this
-runtime installed when applying the unit; current Firebase browser SDK dependencies
-require Node 24.12 or newer during installation. Build with that runtime first in
-`PATH` so native dependencies match the service's Node version.
+Node still uses `~/.local/lib/clara-node-v24.22.2/bin/node`. Build with Node24 first
+in `PATH` inside the toolbox. The Go host has no Node/container supervisor and
+uses the existing JSON configuration and shared storage. Inspect effective units
+and drop-ins before assuming templates match the running service.
 
 [self-update.service](../systemd/self-update.service) runs the installed
 `~/self-update.sh`, whose tracked template is
@@ -120,8 +123,8 @@ hostname
 git -C /var/home/aristath/clara rev-parse HEAD
 systemctl --user list-jobs
 systemctl --user show clara.service -p ActiveState -p SubState -p ExecStart
-systemctl --user status clara.service inference-router.service
-journalctl --user -u clara.service -n 100 --no-pager
+systemctl --user status clara.service clara-legacy-core.service inference-router.service
+journalctl --user -u clara.service -u clara-legacy-core.service -n 100 --no-pager
 journalctl --user -u self-update.service -n 100 --no-pager
 ss -ltn
 curl --fail --max-time 5 http://127.0.0.1:8894/v1/asr
@@ -158,7 +161,7 @@ check; HTTP uploads can process media independently of chat runs.
 When deployment is authorized:
 
 ```sh
-systemctl --user restart clara.service
+systemctl --user restart clara-legacy-core.service clara.service
 ```
 
 Then prove the effective unit/process started the intended build, authenticated
@@ -166,6 +169,35 @@ health/affected API behavior, and the web bundle actually served. Build success,
 Git SHA, and running service status each prove different things. Perform this one brief verification after the restart settles, including the
 affected capability and served artifact, then stop when it passes. Android packaging/install and model provisioners are
 separate release operations; see their guides.
+
+### First M1 cutover and rollback
+
+Qualify the combined candidate against disposable data and controlled providers
+first. After obtaining the release slot and a fresh full idle observation, stop
+the old `clara.service` **while its old Node unit is still installed**. Wait for
+the actual Node process to exit. Changing the unit before that stop can lose its
+container-process cleanup command.
+
+Install the versioned Go and legacy unit templates and update self-update ordering.
+Inspect and retire the obsolete Node-only
+`clara.service.d/single-gpu.conf` ExecStart override; the media configuration helper
+no longer installs it. Preserve unrelated embeddings, inference and system
+configuration. Reload the manager, then start legacy and Go in order. Keep the
+same home, checkout, public address, credential and canonical data. Prove the
+public listener is the new Go process and exactly one private Node owner remains.
+
+For an ordinary full application release, the two-unit restart command above
+stops Go before Node and starts Node before Go. This also ensures a changed TS
+build is actually loaded. `systemctl --user restart clara.service` is a Go-only
+operation: accepted legacy jobs keep running and clients reconnect. Do not use
+that operation as a substitute for activating a changed legacy build.
+
+Rollback first quiesces/stops both units and waits for their actual processes.
+Restore the chosen versioned code and prior Node unit with its correct Node24
+ExecStart/public bind; remove Go's legacy activation dependency before starting
+one old Core. The static legacy unit must remain stopped. Restore code/config,
+not user data or inference tuning. Existing formats and receipts remain valid;
+there is no request-time TS fallback or new deployment backup scheme.
 
 ## Backup and restoration
 

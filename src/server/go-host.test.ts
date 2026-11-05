@@ -1,0 +1,162 @@
+import { WebSocket } from "ws"
+import { LIVE_PROTOCOL } from "@clara/shared"
+import { beforeAll, afterAll, expect, it, vi } from "vitest"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR, SHARED_DIR } from "$lib/server/core/paths"
+import { saveProfiles } from "$lib/server/core/users"
+import { startClaraServer, type ClaraServerHandle } from "./runtime"
+import { startTestGoHost } from "./test-go-host"
+import { fixtureServiceToken, verifyAuthProfileScenario, type ProfileRequest } from "./test-auth-profile"
+import baseline from "./testdata/auth-profile-baseline.json"
+import { ToolJobExecutor } from "$lib/server/tools/jobs/executor"
+import { testJobStore } from "$lib/server/tools/jobs/test-support"
+
+let core: ClaraServerHandle
+let front: Awaited<ReturnType<typeof startTestGoHost>>
+beforeAll(async () => {
+	expect(CLARA_DIR).toContain("clara-unit-home-")
+	mkdirSync(SHARED_DIR, { recursive: true })
+	await saveProfiles([
+		{ id: "ari", label: "Ari" },
+		{ id: "bea", label: "Bea" },
+	])
+	writeFileSync(join(SHARED_DIR, "service-auth.json"), JSON.stringify({ token: fixtureServiceToken }))
+	core = startClaraServer({ legacyProxyMode: true, backgroundServices: false, port: 0, log: false })
+	await new Promise<void>((resolve) => core.server.once("listening", resolve))
+	const port = (core.server.address() as { port: number }).port
+	front = await startTestGoHost(port, CLARA_DIR)
+	expect(
+		front.remoteUrl,
+		"fixture needs a local non-loopback address to exercise real remote peer provenance",
+	).not.toBeNull()
+})
+afterAll(async () => {
+	await front?.close()
+	await core?.close()
+})
+
+const request: ProfileRequest = (path, headers = {}, body, peer = "192.0.2.10") => {
+	const local = peer.startsWith("127.") || peer === "::1"
+	return fetch((local ? front.url : front.remoteUrl!) + path, {
+		method: body === undefined ? "GET" : "POST",
+		headers,
+		...(body === undefined ? {} : { body: JSON.stringify(body) }),
+	})
+}
+
+it.each(baseline.requests)(
+	"replays predecessor HTTP admission through the real Go front door: $name",
+	async (sample) => {
+		const response = await request(sample.path, sample.headers as HeadersInit | undefined, sample.body, sample.peer)
+		expect(response.headers.get("content-type")).toBe("application/json")
+		expect({ status: response.status, body: (await response.json()) as unknown }).toEqual(sample.expected)
+		expect(response.headers.getSetCookie()).toEqual([])
+	},
+)
+
+it("preserves the complete predecessor cookie/service/profile scenario through Go", () =>
+	verifyAuthProfileScenario(request))
+
+it("keeps the real execution owner and resource lease alive across a Go crash and restart", async () => {
+	const store = testJobStore()
+	let release!: () => void
+	const held = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	const execute = vi.fn(async () => {
+		await held
+		return { ok: true, text: "accepted fixture output" }
+	})
+	const executor = new ToolJobExecutor(store, { execute })
+	const makeJob = (callId: string) =>
+		store.create({
+			name: "action",
+			args: {},
+			callId,
+			owner: { userId: "ari", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
+			resources: ["test:m1-device"],
+			dependencies: [],
+		})
+	try {
+		const accepted = makeJob("accepted")
+		await executor.tick()
+		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+		const waiting = makeJob("waiting-for-same-resource")
+		await executor.tick()
+		expect(store.get(waiting.id)?.status).toBe("queued")
+		const owner = process.pid,
+			oldFront = front.pid,
+			originalURL = front.url
+		await front.restart("SIGKILL")
+		expect(front.pid).not.toBe(oldFront)
+		expect(front.url).toBe(originalURL)
+		expect(process.pid).toBe(owner)
+		await executor.tick()
+		expect(store.get(accepted.id)?.status).toBe("running")
+		expect(store.get(waiting.id)?.status).toBe("queued")
+		expect(execute).toHaveBeenCalledOnce()
+		const response = await request("/api/sessions", { "x-clara-service-token": fixtureServiceToken })
+		expect(response.status).toBe(200)
+		await response.json()
+		release()
+		expect((await executor.wait(accepted.id, undefined, 5000)).result?.text).toBe("accepted fixture output")
+		expect((await executor.wait(waiting.id, undefined, 5000)).status).toBe("succeeded")
+		expect(execute).toHaveBeenCalledTimes(2)
+	} finally {
+		release()
+		await executor.shutdown()
+	}
+}, 15000)
+
+it("does not authenticate any WebSocket with a service or proxy token alone", async () => {
+	for (const path of ["/api/live/ws", "/api/terminal/ws", "/api/desktop/ws"]) {
+		const status = await new Promise<number>((resolve, reject) => {
+			const socket = new WebSocket(front.url.replace("http:", "ws:") + path, LIVE_PROTOCOL, {
+				origin: front.url,
+				headers: {
+					"x-clara-service-token": fixtureServiceToken,
+					"x-clara-proxy-token": fixtureServiceToken,
+					"x-clara-proxy-local": "1",
+				},
+			})
+			socket.once("unexpected-response", (_, response) => {
+				response.resume()
+				socket.terminate()
+				resolve(response.statusCode ?? 0)
+			})
+			socket.once("open", () => {
+				socket.terminate()
+				reject(new Error("Service-only socket acquired a browser identity"))
+			})
+			socket.on("error", () => undefined)
+		})
+		expect(status).toBe(401)
+	}
+})
+
+it("retains the native 64KiB message limit across fragmented WebSocket frames", async () => {
+	const login = await request("/api/auth/login", {}, { userId: "ari", pin: "0000" })
+	const cookie = login.headers
+		.getSetCookie()
+		.map((header) => header.split(";")[0])
+		.join("; ")
+	const code = await new Promise<number>((resolve, reject) => {
+		const socket = new WebSocket(front.url.replace("http:", "ws:") + "/api/live/ws", LIVE_PROTOCOL, {
+			origin: front.url,
+			headers: { cookie },
+		})
+		socket.once("message", () => {
+			socket.send(Buffer.alloc(32 * 1024), { binary: true, fin: false })
+			socket.send(Buffer.alloc(33 * 1024), { binary: true, fin: true })
+		})
+		socket.once("unexpected-response", (_, response) => {
+			response.resume()
+			socket.terminate()
+			reject(new Error(`Browser socket rejected: ${response.statusCode}`))
+		})
+		socket.once("close", resolve)
+		socket.on("error", () => undefined)
+	})
+	expect(code).toBe(1009)
+})

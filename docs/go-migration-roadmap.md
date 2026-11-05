@@ -194,6 +194,10 @@ overlapping another session's work. The running release is still usable.
 
 ### M1 — Introduce the Go application host
 
+Claimed **M1.1–M1.5** by GO migrations - 1, session
+`01a19048-5074-7820-a5e8-70208859c4e9`, in `clara-go-core` /
+`feat/go-core-host`. M0.4 integration precedes runtime implementation.
+
 - [ ] **M1.1** Add the Go Core entry point, configuration, startup/shutdown,
       readiness, service lifecycle and graceful admission/drain behavior. Reuse native
       configuration/auth owners. Compose the native UI server with this application

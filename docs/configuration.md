@@ -88,8 +88,19 @@ See [chat](chat.md) for capacity checks and history retrieval.
 
 [Runtime settings](../data/runtime.json) hold the Core bind address, default profile,
 service addresses, native executable paths, and speech process settings.
-Core and the Python services read this JSON when they start. Edit the file and
-restart the affected process. There are no environment-variable overrides.
+Go, legacy Core and the Python services read this JSON at startup. Public
+`server.hostname`/`port` stay unchanged. `server.legacyPort` must be a separate
+port; Node binds it only on loopback. `internalMediaBaseUrl` and the mobile proxy
+still target the public Go port. Edit the file and restart the affected owners;
+a full application release restarts both Go and legacy Core. There are no
+environment-variable overrides.
+
+The Go host reads the existing supplied `~/.clara/shared/service-auth.json`
+credential through shared storage for private locality assertions. It never
+creates or rotates that file. Verify its availability before cutover. During an
+outage, cookie-authenticated requests can continue while local service shortcuts
+remain closed until repair. Private proxy credentials never authenticate a public
+service user or select a profile.
 Saved-file and live speech recognition use [`data/audio.json`](../data/audio.json).
 
 UI-managed settings, including LLM credentials and all memory settings, remain

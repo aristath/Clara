@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream"
 import { WebSocketServer, type WebSocket } from "ws"
 import { authenticatedUserIdFromCookies } from "$lib/server/core/auth"
 import { createRequestCookies } from "./cookies"
+import { LOCAL_SERVICE_REQUEST_HEADER, PROXY_LOCAL_HEADER, PROXY_TOKEN_HEADER } from "./local-service-request"
 
 type Route = (socket: WebSocket, userId: string, url: URL) => void | Promise<void>
 
@@ -14,6 +15,9 @@ export function attachAuthenticatedWebSockets(server: ServerType, routes: Record
 	const reject = (socket: Duplex, status: number) =>
 		socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
 	const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+		delete request.headers[PROXY_TOKEN_HEADER]
+		delete request.headers[PROXY_LOCAL_HEADER]
+		delete request.headers[LOCAL_SERVICE_REQUEST_HEADER]
 		socket.on("error", () => socket.destroy())
 		void (async () => {
 			const url = new URL(request.url ?? "/", "http://localhost")
