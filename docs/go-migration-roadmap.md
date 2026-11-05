@@ -191,10 +191,19 @@ infrastructure progress, not a completed application migration.
 Transfer coherent domain groups, one owner at a time. Remaining TS code must use
 that owner; it cannot retain an independently initialized native writer.
 
-Go becomes the authentication/profile application owner;
-Node retains other execution and domain owners until their roadmap handoffs.
+Completed **M2.1** in runtime release
+`686fe45881d31b9be7869eacb825ed60c8e18f8c` is merged, pushed, built and deployed.
+Go owns authentication/profiles; Node retains the existing execution and other
+native domain owners. Both use private mode-0600 Unix sockets.
 
-- [ ] **M2.1** Move authentication and profile lifecycle: users, pairing, service
+The unchanged candidate passed parity, isolation, holistic and simplification
+reviews, plus the normal gate: 4,033 unit tests (3 existing skips), 262 browser
+tests (4 existing skips), all native race/vet checks, types, lint, docs and build.
+Fixture lifetime follow-up `527607ab` passed the same full gate and left no
+auth fixture process running. Predecessor HTTP/body/path/Origin captures,
+mobile recovery/expiry, identity repair and job/lease survival are covered.
+
+- [x] **M2.1** Move authentication and profile lifecycle: users, pairing, service
       auth, sessions/cookies, logout/revocation, selected-profile guards and trusted
       request context. Preserve opaque security/profile observations after reconnect.
 - [ ] **M2.2** Move settings, identity, instructions, agents and skills editing,
@@ -455,8 +464,8 @@ release record; this document should remain a usable checklist.
 | M0.2                 | Complete: GO migrations - 2; [source inventory](go-migration-inventory.md) | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; 1292 paths reconciled; docs/format checks          | Documentation only; no application, configuration or canonical data changes                |
 | M0.3                 | Complete: GO migrations - 1; [host handoff](go-host-handoff.md)            | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; locked docs/format checks                          | Documentation only; one legacy execution owner specified, no runtime/data/config changes   |
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                    |
-| M1                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                          |
-| M2                   | Planned; reuse native domain owners                                        | —                                                          | —                                                                                                        | —                                                                                          |
+| M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                   |
+| M2                   | M2.1 complete; remaining groups open                         | `686fe458` (M2.1)                                          | Four clean reviews; normal gate 4,033 unit / 262 browser plus native/types/lint/docs/build               | Auth/profile cutover verified; existing cookies/device reconnect and records preserved     |
 | M3                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                          |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                          |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                          |

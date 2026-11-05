@@ -34,7 +34,8 @@ and drop-ins before assuming templates match the running service.
 app repositories and builds them before the dependent stack starts. Its update
 path includes hard resets and best-effort component builds; don't run it as a
 read-only diagnostic or assume its completion proves every build succeeded.
-Toolbox initialization can stop containers, so the unit orders independent
+The Clara build selects the installed Node24 executable before `npm ci`; the
+toolbox default Node may be older than Clara supports. Toolbox initialization can stop containers, so the unit orders independent
 Search/tunnel services after it.
 
 URL summarizer, Firefox MCP, browser search, inference router, CPU ASR, and image/TTS

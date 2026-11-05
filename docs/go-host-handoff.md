@@ -312,3 +312,13 @@ renewal, transport loss, full auth-owner restart, and a running job/resource lea
 across a Go crash. The browser restart fixture waits for both listeners and keeps
 its original public port. These describe coverage; completion and exact release
 proof belong in the roadmap after qualification and deployment.
+
+## M2.1 release evidence
+
+Runtime `686fe45881d31b9be7869eacb825ed60c8e18f8c` completed the full normal
+qualification gate: 4,033 unit and 262 browser tests, with 3 and 4 existing skips,
+all native module race/vet stages, root/shared types, lint, docs and production
+build. The four source reviews found no further issues on the unchanged candidate.
+Fixture lifecycle follow-up `527607ab` passed the same gate; module resets retain
+one disposable owner, and parent pipe EOF stops it after an interrupted test.
+No auth fixture process survived the full suite.
